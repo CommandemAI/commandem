@@ -202,14 +202,24 @@ extension ChatPaneView {
 
             HStack(spacing: 6) {
                 attachButton
-                commandMenu
+                ComposerCommandMenu(project: project, chat: chat, model: model,
+                                    chatAgent: $chatAgent, chatModel: $chatModel,
+                                    chatEffort: $chatEffort, switchOnFlag: $switchOnFlag,
+                                    flagFallbackModel: $flagFallbackModel, pick: $pick,
+                                    models: models, efforts: efforts,
+                                    attachImage: attachImage,
+                                    forkConversation: forkConversation,
+                                    exportConversation: exportConversation)
+                    .equatable()
                 usageRing
                 Spacer(minLength: 8)
                 // The text-size (zoom) control lives with the bottom-bar
                 // controls (where utility buttons belong), left of mode/
                 // session; Send stays in the actual bottom-right corner.
                 appearanceMenu
-                composerControls
+                ComposerControlsCluster(chat: chat, mode: $mode, pick: $pick,
+                                        sessions: sessions, sessionLabel: sessionLabel)
+                    .equatable()
                 sidecarButton
                 composerActionButton(canSend: canSend)
             }
@@ -326,134 +336,6 @@ extension ChatPaneView {
         .help("Attach an image; clipboard image if there is one, else pick a file. You can also drag image files onto the chat or paste (⌘V).")
     }
 
-    // The / command menu: chat actions on top, then project commands that
-    // dispatch the commandem CLI verbs we already support (open/run/stop/
-    // ack/snooze) against this project. Real actions, no dead buttons.
-    private var commandMenu: some View {
-        Menu {
-            Section("Chat") {
-                Button { attachImage() } label: { Label("Attach image…", systemImage: "paperclip") }
-                Button { pick = .fresh } label: { Label("New conversation", systemImage: "square.and.pencil") }
-                // claude's /compact: condense the running conversation to free
-                // context. Sends the slash command on the live session (same as
-                // typing /compact); only when connected + idle.
-                Button { chat.send("/compact") } label: {
-                    Label("Compact conversation", systemImage: "arrow.down.right.and.arrow.up.left")
-                }
-                .disabled(!chat.connected || chat.busy)
-                // Branch the current conversation into a new session, leaving
-                // the original intact (claude --fork-session). Explore a
-                // different direction without losing where you were.
-                Button { forkConversation() } label: {
-                    Label("Fork conversation", systemImage: "arrow.triangle.branch")
-                }
-                .disabled((chat.sessionID ?? "").isEmpty || chat.busy)
-                // Save the whole transcript to Markdown (client-side -- the
-                // messages are already in memory).
-                Button { exportConversation() } label: {
-                    Label("Export conversation…", systemImage: "square.and.arrow.up")
-                }
-                .disabled(!chat.hasMessages)
-                // Disconnect the claude proxy for this project. Niche -- the
-                // session also tears down on window/app close -- so it lives
-                // here rather than crowding the header. NOT the same as Stop
-                // (which interrupts the current reply but keeps chatting); this
-                // ends the session entirely.
-                Button(role: .destructive) { chat.stop() } label: {
-                    Label("End session", systemImage: "xmark.circle")
-                }
-                .disabled(!chat.connected)
-            }
-            // The live slash commands claude advertises (built-in + this
-            // project's custom .claude/commands), in a submenu so the list
-            // doesn't crowd the menu. Sends the command as a turn.
-            if !chat.slashCommands.isEmpty {
-                Menu("Slash commands") {
-                    ForEach(chat.slashCommands.sorted(), id: \.self) { cmd in
-                        Button("/\(cmd)") { chat.send("/\(cmd)") }
-                            .disabled(!chat.connected || chat.busy)
-                    }
-                }
-            }
-            Section("Agent") {
-                Picker("Agent", selection: $chatAgent) {
-                    ForEach(ChatAgentPrefs.all, id: \.self) { Text(ChatAgentPrefs.label($0)).tag($0) }
-                }
-            }
-            // Model / effort are claude-only (a claude model id is invalid for
-            // codex/gemini, which use their own default), so hide them when a
-            // non-claude agent is selected.
-            if chatAgent == "claude" {
-                Section("Model") {
-                    Picker("Model", selection: $chatModel) {
-                        ForEach(models, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
-                    }
-                    Picker("Effort", selection: $chatEffort) {
-                        ForEach(efforts, id: \.self) { Text($0).tag($0) }
-                    }
-                }
-            }
-            Section("When flagged") {
-                Toggle("Switch model when flagged", isOn: $switchOnFlag)
-                Picker("Fallback model", selection: $flagFallbackModel) {
-                    // "default" excluded: a flagged turn already ran on the
-                    // session's model, so falling back to "default" is a no-op.
-                    ForEach(models.filter { $0 != "default" }, id: \.self) {
-                        Text(ChatModelPrefs.label($0)).tag($0)
-                    }
-                }
-            }
-            Section("Project commands") {
-                Button { CommandemDispatch.openCode(commandemPath: model.commandemPath, project: project) } label: {
-                    Label("Open in VS Code", systemImage: "chevron.left.forwardslash.chevron.right")
-                }
-                Button { CommandemDispatch.openTerminal(commandemPath: model.commandemPath, project: project) } label: {
-                    Label("Open in Terminal", systemImage: "terminal")
-                }
-                Button { CommandemDispatch.runJob(commandemPath: model.commandemPath, project: project) } label: {
-                    Label("Run", systemImage: "play")
-                }
-                Button { CommandemDispatch.stopJob(commandemPath: model.commandemPath, project: project) } label: {
-                    Label("Stop", systemImage: "stop")
-                }
-                Button { CommandemDispatch.ack(commandemPath: model.commandemPath, project: project) } label: {
-                    Label("Ack (mute attention)", systemImage: "bell.slash")
-                }
-                Button { CommandemDispatch.snooze(commandemPath: model.commandemPath, project: project, duration: "24h") } label: {
-                    Label("Snooze 24h", systemImage: "moon.zzz")
-                }
-            }
-        } label: {
-            // Match the + attach button's glyph + 26x26 hit area.
-            //
-            // DO NOT restyle this back to `.menuStyle(.button)` +
-            // `.buttonStyle(HoverFillButtonStyle())` to chase hover-fill parity
-            // with "+". That combination pegs the main thread at 99% CPU: a
-            // custom ButtonStyle on a `.button`-styled Menu makes SwiftUI rebuild
-            // the ENTIRE menu item list every layout pass, and because every item
-            // here is a Label(systemImage:), each rebuild re-resolves every
-            // symbol's localized accessibility description (AXSwiftUIDescription-
-            // ForSymbolName -> CoreFoundation string-table lookups) -- a render
-            // storm that froze the app (root-caused from a `sample` of the hang;
-            // the top frames were AppKitPopUpAdaptor -> PlatformItemList.Item.-
-            // update, bottoming out in the symbol AX lookups). `.menuStyle(-
-            // .borderlessButton)` is the known-good style that never storms.
-            // Consistency with the adjacent "+" is kept by leveling "+" DOWN to
-            // `.buttonStyle(.plain)` (see attachButton) so both are plain
-            // glyphs -- NOT by making this Menu masquerade as a filled button,
-            // which is the pattern that stormed.
-            Text("/")
-                .font(ChatAppearancePrefs.chromeFont(15, weight: .medium))
-                .frame(width: 26, height: 26)
-                .contentShape(Rectangle())
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .foregroundStyle(.secondary)
-        .help("Commands: chat actions + project commands (commandem CLI)")
-        .accessibilityLabel("Command menu")
-    }
 
     // Color-coded subscription-usage ring. The FILL is commandem's
     // observed-activity estimate (the only source of a smooth percentage --
@@ -518,42 +400,7 @@ extension ChatPaneView {
         return parts.isEmpty ? "Claude usage: no data yet" : parts.joined(separator: "\n")
     }
 
-    // Inline composer controls: just Mode (the Edit-automatically analog)
-    // and the session menu. Model + Effort moved into the / command menu's
-    // Model section to keep this right cluster from crowding the send button
-    // on a narrow window.
-    private var composerControls: some View {
-        HStack(spacing: 6) {
-            ModeMenu(mode: $mode)
-                .fixedSize()
-            autoContinueToggle
-            sessionMenu
-        }
-        .font(.caption)
-        .controlSize(.small)
-    }
 
-    // Auto-continue toggle: when ON, the pane keeps the agent going after each
-    // turn (bounded) without you sending every message -- the interactive-chat
-    // analog of `commandem nudge --watch`. The number is the remaining turn
-    // budget; sending a message refills it, and it stops on a question, an
-    // approval prompt, or the cap.
-    private var autoContinueToggle: some View {
-        Button {
-            chat.autoContinue.toggle()
-        } label: {
-            HStack(spacing: 3) {
-                Image(systemName: chat.autoContinue ? "infinity.circle.fill" : "infinity")
-                if chat.autoContinue { Text("\(chat.autoContinueRemaining)") }
-            }
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(chat.autoContinue ? Color.accentColor : .secondary)
-        .fixedSize()
-        .help(chat.autoContinue
-            ? "Auto-continue ON: the agent keeps going after each turn (\(chat.autoContinueRemaining) left). Sending a message refills it; it stops on a question, an approval, or the cap."
-            : "Auto-continue: keep the agent going after each turn without sending every message (bounded by a turn cap).")
-    }
 
     // Upper-bar text-size (zoom) control: shows the current size, scroll
     // over it to step, click to pick. Bound to the same per-app @AppStorage
@@ -566,32 +413,6 @@ extension ChatPaneView {
             .accessibilityLabel("Chat text size")
     }
 
-    private var sessionMenu: some View {
-        Menu {
-            Button("New conversation") { pick = .fresh }
-            if !sessions.isEmpty {
-                Divider()
-                Section("Resume a session") {
-                    ForEach(sessions) { s in
-                        Button {
-                            pick = .resume(s.id)
-                        } label: {
-                            Text("\(s.displayTitle)  ·  \(s.lastActivity.prefix(16))  ·  \(s.messages) msgs")
-                        }
-                    }
-                }
-            }
-        } label: {
-            // Icon-only to declutter the composer bar: the resolved session id
-            // already shows in the header, so the text label here was
-            // redundant. The current pick stays available on hover.
-            Label(sessionLabel, systemImage: "bubble.left.and.bubble.right")
-                .labelStyle(.iconOnly)
-        }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .help("Session: \(sessionLabel)")
-    }
 
     // The primary composer button: a filled rounded square that sends when
     // idle and morphs into a stop square while a turn is in flight. This is
