@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// FileLinkOpen decides where a tapped file link opens: the in-app preview pane
@@ -28,12 +29,30 @@ enum FileLinkOpen {
             openFileInVSCode(absPath, onError: { model.flash($0) })
             return
         }
-        guard let wd = model.projects.first(where: { $0.name == project })?.workingDir,
-              !wd.isEmpty, let rel = relativePath(absPath, under: wd) else {
-            openFileInVSCode(absPath, onError: { model.flash($0) })
+        // Resolve against the named project first, then EVERY registered
+        // project -- one agent writing a file into another project's repo is
+        // normal here (the command center spans them), and the old
+        // clicked-project-only resolution sent any cross-project file
+        // straight to VS Code (which then just fails without the `code`
+        // CLI). "One surface for many projects" applies to file views too.
+        if let raw = model.projects.first(where: { $0.name == project })?.workingDir,
+           !raw.isEmpty,
+           let rel = relativePath(absPath, under: (raw as NSString).expandingTildeInPath) {
+            model.openFileRequest = FileOpenRequest(project: project, relativePath: rel)
             return
         }
-        model.openFileRequest = FileOpenRequest(project: project, relativePath: rel)
+        for p in model.projects where p.name != project {
+            let wd = (p.workingDir as NSString).expandingTildeInPath
+            guard !wd.isEmpty, let rel = relativePath(absPath, under: wd) else { continue }
+            model.openFileRequest = FileOpenRequest(project: p.name, relativePath: rel)
+            return
+        }
+        // Under no registered project: external is the only option. VS Code
+        // if available; else the system default app, so the click always
+        // opens SOMETHING instead of dead-ending on a missing `code` CLI.
+        openFileInVSCode(absPath, onError: { _ in
+            NSWorkspace.shared.open(URL(fileURLWithPath: absPath))
+        })
     }
 
     /// relativePath strips a working-dir prefix, or nil if abs isn't under dir.
