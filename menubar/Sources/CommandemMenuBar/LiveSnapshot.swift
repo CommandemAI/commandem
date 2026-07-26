@@ -67,7 +67,15 @@ enum LiveSnapshot {
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let dst = out.appendingPathComponent("\(name).png")
 
-        if let png = compositedWindowPNG(win) {
+        // Composite capture is OPT-IN (COMMANDEM_LIVE_COMPOSITE=1): it calls the
+        // Screen-Recording-gated CGWindowListCreateImage, and because dev
+        // builds are ad-hoc signed, EVERY rebuild is a new TCC identity -- so
+        // each harness run on a fresh build re-prompted the user ("keeps
+        // asking to screen record"). cacheDisplay (below) needs no permission
+        // and is the documented reliable floor; ask for the composite only
+        // when its sidebar fidelity is actually wanted.
+        if ProcessInfo.processInfo.commandemEnv("LIVE_COMPOSITE") == "1",
+           let png = compositedWindowPNG(win) {
             try? png.write(to: dst)
             log("wrote \(name).png (composited)")
             return
