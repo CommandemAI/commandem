@@ -1202,20 +1202,20 @@ struct CommandemWindowView: View {
             // process; relaunch is always the USER's click (no-kill doctrine).
             .safeAreaInset(edge: .top, spacing: 0) {
                 if model.updateAvailable {
+                    // Terse by request: a notice names the fact and the two
+                    // choices, nothing else (the explanatory sentence read as
+                    // clutter). "What's new" carries any detail someone wants.
                     HStack(spacing: Space.sm) {
                         Image(systemName: "arrow.down.circle.fill")
                             .foregroundStyle(Color.accentColor)
-                        Text("A new build is installed.")
-                            .font(.callout.weight(.medium))
-                        Text("Relaunch picks it up; your project and layout restore.")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text("Update ready").font(.callout.weight(.medium))
                         Spacer()
                         Button("What's new") { showChangelog = true }
                             .controlSize(.small)
-                        Button("Relaunch now") { AppUpdateWatch.relaunch() }
+                        Button("Relaunch") { AppUpdateWatch.relaunch() }
                             .buttonStyle(.borderedProminent).controlSize(.small)
                     }
-                    .padding(.horizontal, Space.md).padding(.vertical, 6)
+                    .padding(EdgeInsets(top: 5, leading: Space.md, bottom: 5, trailing: Space.md))
                     .background(.thinMaterial)
                     .overlay(alignment: .bottom) { Divider() }
                 }
