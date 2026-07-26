@@ -99,8 +99,19 @@ struct ChatBackgroundView: View {
         .ignoresSafeArea()
         .onAppear {
             guard !Motion.reduced else { return }
-            withAnimation(.easeInOut(duration: 16).repeatForever(autoreverses: true)) {
-                drift = true
+            // Deterministic RESTART, not a one-shot flip: after any
+            // detach/re-attach (tab switch, pane re-parent) `drift` is still
+            // true, so the old `withAnimation { drift = true }` mutated
+            // nothing and the repeatForever never restarted -- blobs parked
+            // at an endpoint, "animated" backgrounds visibly static. Reset
+            // without animation, then start the drift on the next turn.
+            var tx = Transaction()
+            tx.disablesAnimations = true
+            withTransaction(tx) { drift = false }
+            DispatchQueue.main.async {
+                withAnimation(.easeInOut(duration: 12).repeatForever(autoreverses: true)) {
+                    drift = true
+                }
             }
         }
     }
