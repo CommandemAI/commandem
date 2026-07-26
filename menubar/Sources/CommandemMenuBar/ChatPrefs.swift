@@ -485,6 +485,28 @@ enum ChatTabPrefs {
     }
 }
 
+// Per-project DEFAULT landing view (right-click a project row > Default
+// view). When set, the project OPENS on this tab -- it outranks the
+// last-used tab memory at ProjectViewState mint -- so "beacon always opens
+// on Roadmap" is one setting, not a habit. Unset (the default) keeps the
+// long-standing reopen-on-last-used behavior. Primary pane only: the
+// secondary pane's whole point is ad-hoc side-by-side, so it keeps pure
+// last-used memory.
+enum ProjectDefaultViewPrefs {
+    private static func storeKey(_ p: String) -> String { "commandem.defaultView.\(p)" }
+    static func tab(for project: String) -> ProjectDetailView.Tab? {
+        UserDefaults.standard.string(forKey: storeKey(project))
+            .flatMap(ProjectDetailView.Tab.init(rawValue:))
+    }
+    static func set(_ t: ProjectDetailView.Tab?, for project: String) {
+        if let t {
+            UserDefaults.standard.set(t.rawValue, forKey: storeKey(project))
+        } else {
+            UserDefaults.standard.removeObject(forKey: storeKey(project))
+        }
+    }
+}
+
 @MainActor
 final class ProjectViewState: ObservableObject {
     let project: String
@@ -514,9 +536,11 @@ final class ProjectViewState: ObservableObject {
         self.project = project
         let pk = prefKey ?? project
         self.prefKey = pk
-        // Per-(project, pane) tab memory; fall back to the legacy global "last
-        // tab" for a first visit (one-time migration), then .chat.
-        let saved = ChatTabPrefs.tab(forKey: pk)
+        // Tab precedence: an explicit per-project DEFAULT view (primary pane
+        // only) > per-(project, pane) last-used memory > the legacy global
+        // "last tab" (one-time migration) > .chat.
+        let saved = (pk == project ? ProjectDefaultViewPrefs.tab(for: project)?.rawValue : nil)
+            ?? ChatTabPrefs.tab(forKey: pk)
             ?? UserDefaults.standard.string(forKey: "commandem.lastTab")
         self.tab = ProjectDetailView.Tab(rawValue: saved ?? "") ?? .chat
         self.chatMode = ChatModePrefs.mode(for: project)
