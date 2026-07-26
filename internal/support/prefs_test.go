@@ -159,8 +159,12 @@ func TestDefaultModeOr(t *testing.T) {
 }
 
 func TestValidModeNames_Complete(t *testing.T) {
-	// Ensure the duplicated mode set covers the expected values.
-	expected := []string{"plan", "acceptEdits", "dontAsk", "bypassPermissions", "default"}
+	// Ensure the duplicated mode set covers the expected values. This list
+	// itself once drifted alongside the set it checks (both lacked "auto"
+	// while --mode accepted it) -- the authoritative pin is now
+	// TestPrefsModeNamesLockstep in internal/agents, which compares this
+	// set against agents.ValidModes directly.
+	expected := []string{"plan", "acceptEdits", "dontAsk", "auto", "bypassPermissions", "default"}
 	for _, m := range expected {
 		if !ValidModeNames[m] {
 			t.Errorf("ValidModeNames missing %q", m)
