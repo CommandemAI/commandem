@@ -34,8 +34,20 @@ var isSnapshotting: Bool {
 }
 
 enum HiddenProjects {
+    // Memoized: the sidebar List content reads the hidden + pinned sets
+    // several times per window body eval, re-splitting the same @AppStorage
+    // string each time (visible in the 2026-07-26 hang capture as
+    // StringProtocol._split under the List builder). The raw string only
+    // changes on an explicit hide/pin action, so one (raw -> parsed) pair
+    // is a full cache. Main-thread only (body + action paths).
+    private static var lastRaw: String = "\u{0}never-matches"
+    private static var lastParsed: Set<String> = []
     static func parse(_ raw: String) -> Set<String> {
-        Set(raw.split(separator: "\n").map(String.init))
+        if raw == lastRaw { return lastParsed }
+        let parsed = Set(raw.split(separator: "\n").map(String.init))
+        lastRaw = raw
+        lastParsed = parsed
+        return parsed
     }
     static func serialize(_ s: Set<String>) -> String {
         s.sorted().joined(separator: "\n")

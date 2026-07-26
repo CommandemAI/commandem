@@ -392,6 +392,15 @@ struct ChatPaneView: View {
                                onShowAllHistory: { showAllHistory = true },
                                actions: transcriptRowActions)
                 .equatable()
+                // Identity per project: WITHOUT this, a project switch reuses
+                // the transcript view instance, so its @State fastFirstPaint
+                // survives as FALSE (where the previous project's two-phase
+                // paint left it) and the switch frame lays out the full
+                // 60-row clamp -- the round-3 fix inverted into a triple
+                // paint. Fresh identity re-seeds fastFirstPaint=true, so the
+                // critical frame paints 12 rows and the rest lands +120ms
+                // (the 2026-07-26 hang capture's 5.8s beacon switch is this).
+                .id(project)
                 // The optional chat background sits BEHIND the transcript (a
                 // sibling layer, outside the Equatable boundary, so it never
                 // re-runs the rows). scrollContentBackground(.hidden) lets it
