@@ -33,6 +33,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/store"
 )
@@ -1140,6 +1141,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// the machine), but doing it SILENTLY read as "commandem didn't resume my
 	// session" -- the user deserves the reason and the escape hatch.
 	var skippedOversizeNote string
+	// continuationSeed is the oversize-continue carry (reseed.ContinuationSeed):
+	// armed at the skip below, prepended to the fresh session's FIRST user turn
+	// (consumed once, in the stdin classifier goroutine -- written before that
+	// goroutine starts, so no lock needed).
+	var continuationSeed string
 	if opts.ResumeID == ResumeLatest {
 		opts.ResumeID = ""
 		if agentStore != nil {
@@ -1154,6 +1160,15 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 							"starts over instead. The full conversation stays readable in the "+
 							"session history; this is a fresh (or older) session.",
 						id[:min(8, len(id))], size>>20, maxLastChatResumeBytes>>20)
+					// Oversize-CONTINUE: carry where the old session left off
+					// into this fresh one -- its own newest compaction summary +
+					// facts ledger + final exchanges, all already on disk (zero
+					// LLM calls), riding the first user turn.
+					if seed := reseed.ContinuationSeed(id, p); seed != "" {
+						continuationSeed = seed
+						skippedOversizeNote += " I carried a summary of where it left off into " +
+							"this session; your first message will include that context automatically."
+					}
 				}
 			}
 		}
@@ -1508,6 +1523,14 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// ledger so the first turn restores those facts too.
 	rs := &reseedHolder{}
 	rs.primeFromResume(opts.ResumeID, emit)
+	// Oversize-continue (armed at the @latest skip above): the previous
+	// session's carried context rides the SAME holder/first-turn injection as
+	// the compaction re-seed. Prepended to any resume-primed ledger (an older
+	// session may have been resumed in the marathon's place) rather than
+	// clobbering it. Still pre-goroutine, so no lock ordering to worry about.
+	if continuationSeed != "" {
+		rs.set(continuationSeed + rs.take())
+	}
 
 	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts.Project, senderDone, stdin, &stdinMu, tail, sidecar, rs)
 

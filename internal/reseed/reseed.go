@@ -144,5 +144,20 @@ func cleanLedger(resp string) string {
 			kept = append(kept, "- "+strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(t, "*"), "-")))
 		}
 	}
-	return strings.Join(kept, "\n")
+	out := strings.Join(kept, "\n")
+	if isPromptEcho(out) {
+		return "" // a failed distillation, not facts -- never store it
+	}
+	return out
+}
+
+// isPromptEcho detects a failed on-device distillation that returned the
+// prompt's own instruction bullets instead of facts. Observed live: a
+// 251-byte "ledger" that was the distill prompt's bullet list verbatim, which
+// then poisoned every seed composed from the store (the bullets ARE "- "
+// lines, so cleanLedger's shape filter kept them). The first instruction
+// line's distinctive phrasing is the fingerprint; a real facts ledger has no
+// reason to contain it.
+func isPromptEcho(s string) bool {
+	return strings.Contains(s, "decisions made and constraints stated")
 }
