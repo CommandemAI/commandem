@@ -678,4 +678,11 @@ check_interval_minutes = 15
   note = "The third named exception, and the strongest: chat --approve --allow-override (env COMMANDEM_CHAT_ALLOW_OVERRIDE / prefs chat_allow_override) arms ONE-TIME hard-floor overrides -- policyChatWall drops the entire default floor from argv ONLY with a live gate (elevated fail-safe reused), MatchFloorTool labels each prompt as a HARD-FLOOR OVERRIDE, every decision audits kind=override, approvals emit a logged ran-ONCE disclosure. Invariants pinned by tests: user-authored deny never drops, nothing standing is granted, unattended/bypass tiers untouched. Rationale: the floor exists because no human watches; the override puts the human AT the gate per call. Plus: denials explain themselves inline (explainDenial) incl. the arm path; in-window Relaunch-now banner for pending builds; chat bubble context menu reachable over text (selectable-Text right-click swallow)."
   milestone = "Prove the cross-project moat"
   issue = 0
+
+[[phase]]
+  title = "Perf deep pass: baselines banked, extraction next"
+  status = "now"
+  note = "Evidence-first pass 2026-07-26. FIVE symptoms, one family: project-switch lag, typing/send lag, Files hangs (fixed leaf, recursion remains), post-NSOpenPanel lag, giant AttributeGraph transactions. BASELINES CAPTURED on the live app under scripted workloads (support dir: before_typing.txt / before_switch.txt): typing 12s = 2112 sizeThatFits frames + 37 updateNSView + 30 popup-adaptor; switching 12s (8 switches) = 10124 sizeThatFits + 2288 placeChildren + 104 popup-adaptor. REFRAME from the data: LAYOUT renegotiation dominates; popup/AX churn is the secondary term (the earlier 5s wedge bottomed in popup+AX because of cold caches at creation). ComposerField already memoizes (text,width)->height with an at-cap fast path -- NOT the offender. NEXT (fresh session, surgical): (1) extract the composer commandMenu (4 Pickers = the popup adaptors) + composerControls/sessionMenu into Equatable structs (boundaries read: ChatComposerViews ~332-425 + ~525-560); (2) A/B the SAME scripted workloads against these baselines; (3) if switch layout still dominates, flatten the detail's nested flex stacks (structural). Shipped en route: reply chips sanitized (StripHarnessTags at both ingestion points)."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<
