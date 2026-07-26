@@ -139,9 +139,11 @@ check_interval_minutes = 15
 
   [[phase.task]]
     title = "Pre-public sweep: secrets/PII/real-name audit of tree + git history (leakcheck-style)"
+    done = true
 
   [[phase.task]]
     title = "Verify LICENSE file exists + matches the README's MIT claim"
+    done = true
 
   [[phase.task]]
     title = "README + docs/img screenshot accuracy pass against the current app"
