@@ -321,16 +321,13 @@ struct CommandemWindowView: View {
                 if roadmapCompanionHidden { didDefaultPanes = true }
                 return
             }
-        case .file(let n, let rel):
-            // Drop the restore if the project is gone OR the file was
-            // deleted/renamed between launches (a broken FilePaneView otherwise).
-            guard let p = model.projects.first(where: { $0.name == n }),
-                  FileManager.default.fileExists(atPath: "\(p.workingDir)/\(rel)") else {
-                if roadmapCompanionHidden { didDefaultPanes = true }
-                return
-            }
-        case .image:
-            break // never persisted; unreachable
+        case .file, .image:
+            // Transient panes are no longer persisted (a glanced file must not
+            // become the permanent companion), but an OLD lastSecondaryRaw may
+            // still hold one -- ignore it so the roadmap companion defaults
+            // back in, and let the next .project pane overwrite the stale raw.
+            if roadmapCompanionHidden { didDefaultPanes = true }
+            return
         }
         secondaryContent = pane
         didDefaultPanes = true
@@ -1499,13 +1496,20 @@ struct CommandemWindowView: View {
             secondaryContent = .file(req.project, req.relativePath)
             model.openFileRequest = nil
         }
-        // Persist the exact 2nd-pane composition so it restores next launch.
-        // A transient image encodes to "" but is NOT an explicit close -- keep
-        // the last persistable pane so it still restores; only clear on nil.
+        // Persist the 2nd-pane composition so it restores next launch -- but
+        // ONLY a .project pane. A .file preview is a GLANCE, not layout: when
+        // it persisted, one tap on a chat file chip silently became the
+        // permanent companion, evicting the roadmap companion on every later
+        // launch ("roadmap no longer opens; files shows instead" -- user
+        // regression 2026-07-25). Images are transient the same way. Only an
+        // explicit close (nil) clears.
         .onChange(of: secondaryContent) { content in
             if let content {
-                let enc = content.encoded
-                if !enc.isEmpty { lastSecondaryRaw = enc }
+                if case .project = content {
+                    let enc = content.encoded
+                    if !enc.isEmpty { lastSecondaryRaw = enc }
+                }
+                // .file / .image: keep the last durable pane untouched.
             } else {
                 lastSecondaryRaw = ""
             }
