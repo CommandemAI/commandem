@@ -94,8 +94,8 @@ func TestChatArgsElevatedDisallowedTools(t *testing.T) {
 		}
 		return ""
 	}
-	off := find(chatArgs(policy.EffectiveFor(""), "default", "", false, "", "", "", false, AutonomyStandard))
-	on := find(chatArgs(policy.EffectiveFor(""), "default", "", false, "", "", "", true, AutonomyStandard))
+	off := find(chatArgs(policy.EffectiveFor(""), "default", "", false, "", "", "", false, false, AutonomyStandard))
+	on := find(chatArgs(policy.EffectiveFor(""), "default", "", false, "", "", "", true, false, AutonomyStandard))
 
 	if !containsSub(off, "git push") {
 		t.Error("elevated OFF: git push should be in --disallowedTools (hard-walled)")
