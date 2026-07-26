@@ -5,6 +5,7 @@ All notable changes to Commandem are documented here. Versions follow semver tag
 ## [Unreleased]
 
 ### Added
+- Chat follows the conversation: pinned to the bottom while you're there (including tool results filling in mid-turn, which used to escape follow), released the moment you scroll up to read, with a floating "Latest" button to re-pin -- plus a Slack-style "New" divider marking where unseen messages begin (survives restarts).
 - `commandem prefs focus_window 2h`: how recent Claude activity counts as "working on it" is now one pref honored by both the CLI and the app's sidebar marker (they could previously disagree).
 - One default mode across surfaces: the app and `commandem prefs default_mode` now sync (settings.toml is the source of truth at launch; app changes write through). Also fixes `prefs default_mode auto` being rejected while `--mode auto` worked.
 - Per-project default view: right-click a project row > Default view to pin the tab it opens on (e.g. beacon always opens Roadmap); "Last used" keeps the reopen-where-you-were behavior.

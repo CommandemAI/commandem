@@ -45,6 +45,10 @@ struct StreamingTail: View {
 struct StreamScrollDriver: View {
     var chat: CommandemChat
     let proxy: ScrollViewProxy
+    // The transcript's pin state: follow only while the user is at the
+    // bottom. Passed by value -- a flip re-inits this zero-size leaf, which
+    // costs nothing and keeps the gate out of the transcript's own body.
+    var atBottom: Bool = true
 
     @State private var throttle = ScrollThrottle()
 
@@ -57,9 +61,17 @@ struct StreamScrollDriver: View {
             .frame(width: 0, height: 0)
             .onChange(of: chat.streaming) { _, _ in scroll("streaming") }
             .onChange(of: chat.thinking) { _, _ in scroll("thinking") }
+            // Content GROWTH without a count change -- a tool row's result
+            // filling in, a coalesced flush editing the tail row -- used to
+            // escape follow entirely (the "chat waits for me to scroll"
+            // report): count-based scrolls never fired and streaming was
+            // empty. Observing the array itself catches every mutation; the
+            // compare runs at the coalesced flush rate, not token rate.
+            .onChange(of: chat.messages) { _, _ in scroll("chatBottom") }
     }
 
     private func scroll(_ id: String) {
+        guard atBottom else { return }
         let now = Date()
         guard now.timeIntervalSince(throttle.last) >= 0.25 else { return }
         throttle.last = now
