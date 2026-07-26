@@ -183,7 +183,10 @@ extension ChatPaneView {
                         || chat.pendingConfirm != nil)
         return VStack(spacing: 0) {
             rewindBar
-            ComposerField(text: $draft, placeholder: "Message \(project)…",
+            // Not "Message <project>" -- a project isn't a person, and the
+            // composer takes TASKS as much as questions. "What's next" is the
+            // product's own vocabulary (rules.Suggest, the suggestion chips).
+            ComposerField(text: $draft, placeholder: "What's next for \(project)?",
                           isEnabled: chat.pendingConfirm == nil,
                           slashCommands: chat.slashCommands,
                           workingDir: projectWorkingDir,
