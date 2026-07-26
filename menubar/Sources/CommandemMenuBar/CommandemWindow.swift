@@ -1208,12 +1208,18 @@ struct CommandemWindowView: View {
                     HStack(spacing: Space.sm) {
                         Image(systemName: "arrow.down.circle.fill")
                             .foregroundStyle(Color.accentColor)
-                        Text("Update ready").font(.callout.weight(.medium))
+                        Text("Update").font(.callout.weight(.medium))
                         Spacer()
-                        Button("What's new") { showChangelog = true }
-                            .controlSize(.small)
+                        // Icon-only: the sidebar column is too narrow for a
+                        // text label ("What's new" truncated there).
+                        Button { showChangelog = true } label: {
+                            Image(systemName: "sparkles")
+                        }
+                        .controlSize(.small).fixedSize()
+                        .help("What's new")
                         Button("Relaunch") { AppUpdateWatch.relaunch() }
                             .buttonStyle(.borderedProminent).controlSize(.small)
+                            .fixedSize()
                     }
                     .padding(EdgeInsets(top: 5, leading: Space.md, bottom: 5, trailing: Space.md))
                     .background(.thinMaterial)
