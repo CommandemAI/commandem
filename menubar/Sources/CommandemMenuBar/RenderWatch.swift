@@ -95,6 +95,33 @@ enum RenderWatch {
         return 5
     }()
 
+    /// Seconds of main-thread wedge that counts as a STALL -- the sub-HANG
+    /// tier. The 2026-07-26 switch-probe session exposed the gap: every
+    /// 1-4.9s lag the user actually felt was structurally invisible (HANG
+    /// fires at 5s), and by the time a stall is over there is nothing left
+    /// to sample. So: (a) the heartbeat's SERVICE side logs any wedge that
+    /// lasted >= this threshold with its TRUE duration (measured
+    /// enqueue -> service, so a healthy main -- which services in
+    /// microseconds -- can never false-positive); (b) the sampler side
+    /// mid-captures a stall it catches still in flight, cooldown-gated so a
+    /// recurring stall can't spam hang_samples/. Logged only, never
+    /// notified (warn-tier philosophy: wasted time that isn't a freeze).
+    /// COMMANDEM_STALL_THRESHOLD_SECONDS overrides; 0 disables the tier.
+    private static let stallThreshold: TimeInterval = {
+        if let s = ProcessInfo.processInfo.commandemEnv("STALL_THRESHOLD_SECONDS"),
+           let n = TimeInterval(s), n >= 0 { return n }
+        return 1
+    }()
+
+    /// Minimum gap between stall-triggered self-samples. A pre-fix beacon
+    /// switch stalled 3-6s EVERY time; without a cooldown each one would
+    /// burn a capture slot and churn disk.
+    private static let stallSampleCooldown: TimeInterval = 180
+    /// True once THIS episode has captured a sample (stall- or hang-side);
+    /// one capture per wedge, the two tiers share it.
+    private static var episodeSampled = false
+    private static var lastStallSampleAt: Date?
+
     /// Seconds of CONTINUOUS main-thread wedge after which the app auto-restarts
     /// itself onto the current build, instead of leaving you staring at a frozen
     /// window with no way to act.
@@ -198,6 +225,27 @@ enum RenderWatch {
         threshold > 0 && since >= threshold && !alreadyRecovering
     }
 
+    /// shouldLogStall: the service-side decision -- a completed wedge of
+    /// `duration` logs as a STALL when the tier is on, it met the threshold,
+    /// and the HANG tier didn't already own the episode (a >=5s wedge logs
+    /// as HANG + recovery, not twice). Pure for tests.
+    static func shouldLogStall(duration: TimeInterval, threshold: TimeInterval,
+                               hangReported: Bool) -> Bool {
+        threshold > 0 && duration >= threshold && !hangReported
+    }
+
+    /// shouldSampleStall: the sampler-side decision -- mid-capture a stall
+    /// still in flight, once per episode, cooldown-gated across episodes.
+    /// Pure for tests.
+    static func shouldSampleStall(since: TimeInterval, threshold: TimeInterval,
+                                  alreadySampled: Bool,
+                                  lastSample: Date?, cooldown: TimeInterval,
+                                  now: Date) -> Bool {
+        guard threshold > 0, since >= threshold, !alreadySampled else { return false }
+        if let last = lastSample, now.timeIntervalSince(last) < cooldown { return false }
+        return true
+    }
+
     /// tick records one body evaluation of `view`. Cheap (a locked dict bump);
     /// a no-op when disabled.
     static func tick(_ view: String) {
@@ -234,7 +282,8 @@ enum RenderWatch {
                                  body: "A freeze recurred right after restarting. Auto-restart is off this session.")
             }
         }
-        log("on (storm threshold \(threshold)/s, hang threshold \(ht), auto-restart \(rt))")
+        let st = stallThreshold > 0 ? "\(stallThreshold)s" : "off"
+        log("on (storm threshold \(threshold)/s, stall threshold \(st), hang threshold \(ht), auto-restart \(rt))")
         schedule(on: DispatchQueue(label: "commandem.renderwatch", qos: .utility))
         #if DEBUG
         debugFreezeIfRequested()
@@ -344,6 +393,14 @@ enum RenderWatch {
         let report = shouldReportHang(since: since, threshold: hangThreshold,
                                       alreadyReported: hangReported)
         if report { hangReported = true }
+        // STALL mid-capture: a wedge the sampler catches in flight below the
+        // HANG bar still gets its stack recorded -- the stall is unsampleable
+        // once it's over. One capture per episode (shared with HANG).
+        let stallSample = shouldSampleStall(since: since, threshold: stallThreshold,
+                                            alreadySampled: episodeSampled,
+                                            lastSample: lastStallSampleAt,
+                                            cooldown: stallSampleCooldown, now: now)
+        if stallSample { episodeSampled = true; lastStallSampleAt = now }
         let recover = !recoveryDisabledThisSession &&
             shouldRecover(since: since, threshold: recoverThreshold,
                           alreadyRecovering: recovering)
@@ -352,6 +409,12 @@ enum RenderWatch {
         let arm = beatSentAt == nil
         if arm { beatSentAt = now }
         lock.unlock()
+
+        if stallSample {
+            lock.lock(); let ctx = lastContext; lock.unlock()
+            log("STALL main thread busy \(String(format: "%.1f", since))s in pane '\(ctx)' -- capturing stack mid-stall")
+            captureSelfSample(context: "stall-" + ctx)
+        }
 
         if report {
             let s = String(format: "%.1f", since)
@@ -367,7 +430,13 @@ enum RenderWatch {
             // (GeometryReader / StackLayout / _FlexFrameLayout) even in a
             // release build where our own view frames are inlined away. Now the
             // freeze records its own stack the instant it starts.
-            captureSelfSample(context: ctx)
+            // Skip the capture if the STALL tier already sampled this same
+            // wedge on an earlier tick -- one stack per episode.
+            lock.lock()
+            let alreadySampled = episodeSampled
+            episodeSampled = true
+            lock.unlock()
+            if !alreadySampled { captureSelfSample(context: ctx) }
             if ProcessInfo.processInfo.commandemEnv("RENDER_NO_NOTIFY") != "1" {
                 postNotification(
                     title: "Commandem: app frozen",
@@ -390,14 +459,25 @@ enum RenderWatch {
             // True wedge duration: enqueue -> service.
             let stalled = beatSentAt.map { t.timeIntervalSince($0) } ?? 0
             let wasReported = hangReported
+            let ctx = lastContext
             beatSentAt = nil
             hangReported = false
             recovering = false
+            episodeSampled = false
             lock.unlock()
             if wasReported {
                 let s = String(format: "%.1f", stalled)
                 log("main thread recovered after \(s)s")
                 persist("HANG recovered after \(s)s")
+            } else if shouldLogStall(duration: stalled, threshold: stallThreshold,
+                                     hangReported: wasReported) {
+                // Sub-HANG wedge, logged with its TRUE duration now that it
+                // is knowable (the block runs the moment main frees). This
+                // is the tier that makes 1-4.9s "why did that click lag"
+                // moments self-documenting instead of invisible.
+                let s = String(format: "%.1f", stalled)
+                log("STALL main busy \(s)s pane=\(ctx)")
+                persist("STALL main busy \(s)s pane=\(ctx)")
             }
         }
     }
