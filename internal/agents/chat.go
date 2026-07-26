@@ -25,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -93,6 +94,20 @@ const maxResumableBytes = 25 << 20 // 25 MB
 // reload + lock-wedge is a worse experience than the notice + a fresh start.
 const maxLastChatResumeBytes = 150 << 20 // 150 MB
 
+// resumeCeilingBytes is the EFFECTIVE oversize ceiling: the 150MB default,
+// overridable via COMMANDEM_CHAT_RESUME_MAX_MB (the escape-hatch doctrine --
+// named, opt-in; a power user with patience and RAM can raise it, or lower it
+// on a constrained machine). 0/garbage keeps the default; the floor is 1MB so
+// a typo can't make every session "too large".
+func resumeCeilingBytes() int64 {
+	if v := os.Getenv("COMMANDEM_CHAT_RESUME_MAX_MB"); v != "" {
+		if mb, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && mb >= 1 {
+			return int64(mb) << 20
+		}
+	}
+	return maxLastChatResumeBytes
+}
+
 // statSize is the byte size of path, or 0 if it can't be stat'd (an unstat-able
 // session is treated as small -- never skipped on a stat error).
 func statSize(path string) int64 {
@@ -121,8 +136,8 @@ func statSize(path string) int64 {
 // that claude then refuses is caught by the resume-peek retry (degrades to
 // fresh). Returns "" (fall through to the on-disk pick) when absent or past the
 // ceiling. Pure (injected exists + size) so the gate is unit-testable.
-func resumableLastChat(id string, exists bool, size int64) string {
-	if id == "" || !exists || size > maxLastChatResumeBytes {
+func resumableLastChat(id string, exists bool, size, ceiling int64) string {
+	if id == "" || !exists || size > ceiling {
 		return ""
 	}
 	return id
@@ -1146,20 +1161,22 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// (consumed once, in the stdin classifier goroutine -- written before that
 	// goroutine starts, so no lock needed).
 	var continuationSeed string
+	resumeCeiling := resumeCeilingBytes()
 	if opts.ResumeID == ResumeLatest {
 		opts.ResumeID = ""
 		if agentStore != nil {
 			if id, ok := agentStore.LastChatSession(opts.Project); ok {
 				p, exists := claude.SessionPath(opts.WorkingDir, id)
 				size := statSize(p)
-				opts.ResumeID = resumableLastChat(id, exists, size)
-				if opts.ResumeID == "" && exists && size > maxLastChatResumeBytes {
+				opts.ResumeID = resumableLastChat(id, exists, size, resumeCeiling)
+				if opts.ResumeID == "" && exists && size > resumeCeiling {
 					skippedOversizeNote = fmt.Sprintf(
 						"Your last session here (%s, %d MB) is too large to auto-resume -- "+
 							"replaying it stalls the chat for minutes, so anything past %d MB "+
-							"starts over instead. The full conversation stays readable in the "+
-							"session history; this is a fresh (or older) session.",
-						id[:min(8, len(id))], size>>20, maxLastChatResumeBytes>>20)
+							"starts over instead (ceiling adjustable via COMMANDEM_CHAT_RESUME_MAX_MB). "+
+							"The full conversation stays readable in the session history; this is a "+
+							"fresh (or older) session.",
+						id[:min(8, len(id))], size>>20, resumeCeiling>>20)
 					// Oversize-CONTINUE: carry where the old session left off
 					// into this fresh one -- its own newest compaction summary +
 					// facts ledger + final exchanges, all already on disk (zero
@@ -1187,15 +1204,16 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		// would be fake -- the memwatch kills it anyway -- so it gets the same
 		// skip + disclosure + carried context as @latest.
 		if p, ok := claude.SessionPath(opts.WorkingDir, opts.ResumeID); ok {
-			if size := statSize(p); size > maxLastChatResumeBytes {
+			if size := statSize(p); size > resumeCeiling {
 				id := opts.ResumeID
 				opts.ResumeID = ""
 				skippedOversizeNote = fmt.Sprintf(
 					"The picked session (%s, %d MB) is too large to replay -- past %d MB the "+
 						"reload wedges the chat and gets killed by the memory watchdog, so this "+
-						"is a fresh session instead. The full conversation stays readable in the "+
-						"session history.",
-					id[:min(8, len(id))], size>>20, maxLastChatResumeBytes>>20)
+						"is a fresh session instead (ceiling adjustable via "+
+						"COMMANDEM_CHAT_RESUME_MAX_MB). The full conversation stays readable in "+
+						"the session history.",
+					id[:min(8, len(id))], size>>20, resumeCeiling>>20)
 				if seed := reseed.ContinuationSeed(id, p); seed != "" {
 					continuationSeed = seed
 					skippedOversizeNote += " I carried a summary of where it left off into " +

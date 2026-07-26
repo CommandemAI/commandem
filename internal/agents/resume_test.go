@@ -77,7 +77,7 @@ func TestResumableLastChatGate(t *testing.T) {
 		{"empty id skipped", "", true, 1 << 10, ""},
 	}
 	for _, c := range cases {
-		if got := resumableLastChat(c.id, c.exists, c.size); got != c.want {
+		if got := resumableLastChat(c.id, c.exists, c.size, maxLastChatResumeBytes); got != c.want {
 			t.Errorf("%s: resumableLastChat(%q,%v,%d)=%q want %q",
 				c.name, c.id, c.exists, c.size, got, c.want)
 		}
@@ -100,5 +100,26 @@ func TestLargeSessionNotice(t *testing.T) {
 	}
 	if !strings.Contains(note, "106 MB") {
 		t.Errorf("notice should report the size in MB, got %q", note)
+	}
+}
+
+// TestResumeCeilingBytes pins the escape hatch: default 150MB, env-overridable,
+// floored at 1MB so a typo can't make every session "too large".
+func TestResumeCeilingBytes(t *testing.T) {
+	t.Setenv("COMMANDEM_CHAT_RESUME_MAX_MB", "")
+	if got := resumeCeilingBytes(); got != maxLastChatResumeBytes {
+		t.Errorf("default = %d, want %d", got, maxLastChatResumeBytes)
+	}
+	t.Setenv("COMMANDEM_CHAT_RESUME_MAX_MB", "500")
+	if got := resumeCeilingBytes(); got != 500<<20 {
+		t.Errorf("override = %d, want 500MB", got)
+	}
+	t.Setenv("COMMANDEM_CHAT_RESUME_MAX_MB", "0")
+	if got := resumeCeilingBytes(); got != maxLastChatResumeBytes {
+		t.Errorf("sub-floor value must keep the default, got %d", got)
+	}
+	t.Setenv("COMMANDEM_CHAT_RESUME_MAX_MB", "banana")
+	if got := resumeCeilingBytes(); got != maxLastChatResumeBytes {
+		t.Errorf("garbage must keep the default, got %d", got)
 	}
 }
