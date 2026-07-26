@@ -31,10 +31,20 @@ fi
 fail=0
 
 echo "== gate 1: identity/affiliation strings in the tracked tree =="
-if git grep -inE "<redacted>|jonathan|mids-2[0-9][0-9]|research-school|I School" -- . >/tmp/relgate1 2>/dev/null; then
+# The patterns live OUTSIDE the repo (the scrub-replacements file's left-hand
+# sides), never in this script: an embedded literal would itself put the
+# scrubbed string back into the tree -- the original version of this gate made
+# exactly that mistake and was then rewritten by the history scrub it fed.
+REPL="$HOME/Library/Application Support/commandem/scrub-replacements.txt"
+if [ ! -f "$REPL" ]; then
+    echo "REFUSE: $REPL missing -- the identity gate has no patterns to check."
+    echo "        (Recreate it: one 'literal==>replacement' rule per line.)"
+    fail=1
+elif sed 's/==>.*//' "$REPL" | grep -v '^ *$' >/tmp/relpats && \
+     git grep -inF -f /tmp/relpats -- . >/tmp/relgate1 2>/dev/null; then
     echo "REFUSE: identity strings present:"; head -10 /tmp/relgate1; fail=1
 else
-    echo "   clean"
+    echo "   clean (patterns: $(wc -l < /tmp/relpats | tr -d ' ') rules from scrub-replacements.txt)"
 fi
 
 echo "== gate 2: secret patterns in the tracked tree (test fixtures excluded) =="
