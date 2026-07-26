@@ -1004,6 +1004,16 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 						Event: "tool_result", Ts: ts,
 						ToolID: c.ToolUseID, ToolError: c.IsError, Text: txt,
 					})
+					// A --disallowedTools denial lands here as an opaque claude
+					// error with no why and no next step (the gate tiers get
+					// Allow/Deny UI; pre-emptive denials got nothing). Classify
+					// it and answer inline.
+					if c.IsError {
+						if note := explainDenial(txt); note != "" {
+							out = append(out, ChatEvent{Event: "message", Ts: ts,
+								Role: "system", Text: note})
+						}
+					}
 				}
 			}
 		}
