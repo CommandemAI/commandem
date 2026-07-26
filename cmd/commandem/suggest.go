@@ -267,7 +267,11 @@ func suggestReplies(cfg *registry.ProjectConfig, model string, n int, jsonOut bo
 func readReplyTarget(workingDir string) string {
 	if fi, err := os.Stdin.Stat(); err == nil && (fi.Mode()&os.ModeCharDevice) == 0 {
 		b, _ := io.ReadAll(io.LimitReader(os.Stdin, 64*1024))
-		if s := strings.TrimSpace(string(b)); s != "" {
+		// Strip the harness's paired context blocks (<task-notification>,
+		// <system-reminder>, ...) BEFORE chip generation: a session tail ending
+		// in a task-notification reached the chips verbatim, so the "suggested
+		// messages" echoed raw XML. Only-noise input -> no target -> no chips.
+		if s := claude.StripHarnessTags(strings.TrimSpace(string(b))); s != "" {
 			return s
 		}
 	}
@@ -283,7 +287,7 @@ func readReplyTarget(workingDir string) string {
 	turns := claude.TailTurns(sess[0].Path, 16)
 	for i := len(turns) - 1; i >= 0; i-- {
 		if turns[i].Role == "assistant" {
-			if c := strings.TrimSpace(turns[i].Text); c != "" {
+			if c := claude.StripHarnessTags(strings.TrimSpace(turns[i].Text)); c != "" {
 				return c
 			}
 		}

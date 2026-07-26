@@ -589,10 +589,13 @@ var harnessTagRes = func() []*regexp.Regexp {
 	return out
 }()
 
-// stripHarnessTags removes those wrapper blocks, leaving the user's
+// StripHarnessTags removes those wrapper blocks, leaving the user's
 // actual text. If the message was ONLY context (returns ""), the caller
-// falls through to the next user message for the title.
-func stripHarnessTags(s string) string {
+// falls through to the next user message for the title. EXPORTED because
+// the reply-chip pipeline must strip the same noise: a session tail that
+// ends in a <task-notification> block was reaching `suggest --reply`
+// verbatim, so the suggested messages echoed raw harness XML.
+func StripHarnessTags(s string) string {
 	for _, re := range harnessTagRes {
 		s = re.ReplaceAllString(s, "")
 	}
@@ -600,7 +603,7 @@ func stripHarnessTags(s string) string {
 }
 
 func shortenSnippet(s string) string {
-	s = stripHarnessTags(s)
+	s = StripHarnessTags(s)
 	s = strings.ReplaceAll(strings.TrimSpace(s), "\n", " ")
 	const cap = 80
 	if len([]rune(s)) <= cap {
