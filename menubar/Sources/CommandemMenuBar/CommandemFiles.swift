@@ -310,11 +310,17 @@ struct FilesPaneView: View {
 
     var body: some View {
         HSplitView {
+            // The tree is a NAVIGATOR, not the content: keep it narrow so the
+            // file being read gets the width (user feedback 2026-07-25 -- the
+            // 280pt ideal was crowding the preview). Long names truncate with
+            // the row's help tooltip carrying the full name; the divider still
+            // drags wider when someone wants it.
             treePanel
-                .frame(minWidth: 200, idealWidth: 280)
+                .frame(minWidth: 150, idealWidth: 200)
             if previewNode != nil {
                 previewPanel
-                    .frame(minWidth: 260, idealWidth: 440)
+                    .frame(minWidth: 260, idealWidth: 560)
+                    .layoutPriority(1)
             }
         }
         .task {
