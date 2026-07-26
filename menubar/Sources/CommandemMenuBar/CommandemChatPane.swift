@@ -568,6 +568,21 @@ struct ChatPaneView: View {
                        mode: mode, resume: effectiveResume,
                        model: chatModel, effort: chatEffort, agent: chatAgent)
         }
+        // COLD-START RESUME RETRY: at app launch the chat pane can appear
+        // before the stream's first snapshot resolves the commandem binary, so
+        // the .task above calls start(nil) -- which marks everStarted, posts
+        // "Connecting… (resolving the commandem binary)", and returns without
+        // spawning. Nothing re-fired when the path arrived (the task's id
+        // hadn't changed), so the chat sat "connecting" forever and the last
+        // session never auto-resumed. When the path resolves, retry the same
+        // start; start()'s `process == nil` guard makes this spawn-once-safe.
+        .onChange(of: model.commandemPath) { path in
+            guard path != nil, chat.controlKey == chatKey,
+                  chat.everStarted, !chat.isRunning else { return }
+            chat.start(commandemPath: path, project: project,
+                       mode: mode, resume: effectiveResume,
+                       model: chatModel, effort: chatEffort, agent: chatAgent)
+        }
         .task(id: project) {
             // Picker menu only - no longer on the chat-start path, so
             // a slow full session scan never delays opening a chat.
