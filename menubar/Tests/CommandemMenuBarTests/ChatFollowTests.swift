@@ -42,3 +42,28 @@ final class ChatFollowTests: XCTestCase {
         XCTAssertEqual(ChatLastRead.get(proj)?.timeIntervalSince1970, d.timeIntervalSince1970)
     }
 }
+
+// LiveTextCap: the streaming/thinking LAYOUT budget (the 2026-07-26T23:20
+// freeze class). Wrong slicing here re-opens a wedge-the-app hole.
+extension ChatFollowTests {
+    func testLiveTextCapUnderCapUntouched() {
+        let (shown, hidden) = LiveTextCap.tail("hello", cap: 10)
+        XCTAssertEqual(String(shown), "hello")
+        XCTAssertEqual(hidden, 0)
+    }
+
+    func testLiveTextCapSlicesTailOnLineBoundary() {
+        let s = String(repeating: "x", count: 50) + "\nline2\nline3"
+        let (shown, hidden) = LiveTextCap.tail(s, cap: 12)
+        XCTAssertEqual(String(shown), "line2\nline3",
+                       "slice starts on a whole line (partial head line dropped)")
+        XCTAssertEqual(hidden, s.count - shown.count)
+    }
+
+    func testLiveTextCapNoNewlineFallsBackToRawTail() {
+        let s = String(repeating: "a", count: 100)
+        let (shown, hidden) = LiveTextCap.tail(s, cap: 10)
+        XCTAssertEqual(shown.count, 10)
+        XCTAssertEqual(hidden, 90)
+    }
+}

@@ -515,6 +515,31 @@ struct ChatMessageRow: View, Equatable {
 // Live reasoning - distinct dimmed/italic block so the user plainly sees
 // the command IS being processed (not the final answer). Equatable so a
 // streaming-text delta doesn't re-render it (and vice versa).
+// LiveTextCap bounds what the LIVE streaming/thinking views LAY OUT. The
+// settled transcript already folds rows past contentFoldThreshold, but the
+// live bubble rendered chat.streaming UNBOUNDED -- one Text SwiftUI re-lays
+// out in FULL on every coalesced flush, under the detail split's
+// GeometryReader proposal fan-out. A long agent reply therefore wedged main
+// for seconds-to-tens-of-seconds mid-turn (the 2026-07-26T23:20 freeze +
+// auto-restart: 1,328/1,337 samples inside ONE flushTransactions, the
+// GeometryReader->StackLayout->FlexFrame signature of the Files-preview
+// hang, pane=detail:Chat). Doctrine: a stream cap is a LAYOUT budget --
+// the user watches the leading edge anyway, and the full text lands
+// (foldable) when the message settles.
+enum LiveTextCap {
+    static let cap = 6000
+    /// tail returns the last `cap` characters snapped forward to a line
+    /// boundary, plus how many characters were hidden. Pure, for tests.
+    static func tail(_ s: String, cap: Int = cap) -> (shown: Substring, hidden: Int) {
+        guard s.count > cap else { return (Substring(s), 0) }
+        var slice = s.suffix(cap)
+        if let nl = slice.firstIndex(of: "\n"), slice.index(after: nl) < slice.endIndex {
+            slice = slice[slice.index(after: nl)...]
+        }
+        return (slice, s.count - slice.count)
+    }
+}
+
 struct ChatThinkingIndicator: View, Equatable {
     let text: String
 
@@ -523,7 +548,12 @@ struct ChatThinkingIndicator: View, Equatable {
             Label("thinking", systemImage: "brain")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-            Text(text)
+            let t = LiveTextCap.tail(text)
+            if t.hidden > 0 {
+                Text("… earlier thinking hidden (\(t.hidden) chars)")
+                    .font(.caption2).foregroundStyle(.tertiary)
+            }
+            Text(t.shown)
                 .font(.caption).italic()
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
@@ -550,10 +580,17 @@ struct ChatStreamingBubble: View, Equatable {
     var body: some View {
         let chatFont = Font.system(size: ChatAppearancePrefs.size(fontSizeName),
                                    design: ChatAppearancePrefs.design(fontDesignName))
+        let t = LiveTextCap.tail(text)
         return HStack {
-            Text(text)
-                .font(chatFont)
-                .textSelection(.enabled)
+            VStack(alignment: .leading, spacing: 2) {
+                if t.hidden > 0 {
+                    Text("… streaming (\(t.hidden) earlier chars land when the reply completes)")
+                        .font(.caption2).foregroundStyle(.tertiary)
+                }
+                Text(t.shown)
+                    .font(chatFont)
+                    .textSelection(.enabled)
+            }
                 .padding(EdgeInsets(top: Space.sm, leading: Space.md,
                                     bottom: Space.sm, trailing: Space.md))
                 .background(Color.gray.opacity(0.22),
