@@ -1193,6 +1193,30 @@ struct CommandemWindowView: View {
             } // end Group (project list vs file browser)
             .navigationSplitViewColumnWidth(min: 220, ideal: 260)
             .navigationTitle("Commandem")
+            // Visible update affordance (user request): the persistent tray
+            // MENU item exists, but a pending build deserves an in-window
+            // button like every self-updating app -- you should never have to
+            // wonder whether a fresh build is waiting. Appears when
+            // AppUpdateWatch detects the installed bundle is newer than this
+            // process; relaunch is always the USER's click (no-kill doctrine).
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if model.updateAvailable {
+                    HStack(spacing: Space.sm) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .foregroundStyle(Color.accentColor)
+                        Text("A new build is installed.")
+                            .font(.callout.weight(.medium))
+                        Text("Relaunch picks it up; your project and layout restore.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Relaunch now") { AppUpdateWatch.relaunch() }
+                            .buttonStyle(.borderedProminent).controlSize(.small)
+                    }
+                    .padding(.horizontal, Space.md).padding(.vertical, 6)
+                    .background(.thinMaterial)
+                    .overlay(alignment: .bottom) { Divider() }
+                }
+            }
             .sheet(isPresented: $showingAdd) {
                 AddProjectView(model: model)
             }
