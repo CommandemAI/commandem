@@ -59,8 +59,8 @@ func Color(name string) string {
 
 // Monogram returns the 1-2 rune initials fallback avatar: the first
 // rune of the first two words ("Stellar Research" -> "SR",
-// "course-b" -> "M2"), or the first rune alone for a single-word name
-// ("Commandem" -> "P"). Uppercased; "" for an empty name.
+// "labs-267" -> "L2"), or the first rune alone for a single-word name
+// ("Commandem" -> "C"). Uppercased; "" for an empty name.
 func Monogram(name string) string {
 	fields := strings.FieldsFunc(name, func(r rune) bool {
 		return r == ' ' || r == '-' || r == '_' || r == '.'

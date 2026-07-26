@@ -54,7 +54,7 @@ const (
 
 // starterPrefixes are the build-a-new-project blueprint families: a web/service
 // surface ("site-"/"app-") or a reproducible-research repo ("research-", the
-// research-group-shaped family: research-repro, research-pipeline, research-ml, ...
+// reproducible-research family: research-repro, research-pipeline, research-ml, ...
 // whose quality bar is reproducibility/provenance rather than a11y/Lighthouse).
 // build-gallery.py mirrors this list -- keep them in lockstep.
 var starterPrefixes = []string{"site-", "app-", "research-"}

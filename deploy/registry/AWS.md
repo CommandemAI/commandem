@@ -92,7 +92,7 @@ docker run -d --restart=always cloudflare/cloudflared:latest tunnel run --token 
 #      commandem monitor  # after adding the check to this repo's manifest
 ```
 
-stellar-research's services consolidate onto the same instance (that's the
+the research repo's services consolidate onto the same instance (that's the
 point of the dumb-VPS shape — one box, N containers).
 
 ## Azure wind-down

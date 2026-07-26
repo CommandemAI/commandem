@@ -60,7 +60,7 @@ on the website CTA + the app Scan button; website copy nits fixed._
   `registry.ManifestName`. (S)
 - **This repo's own manifest is stale** -- root `polaris.toml` (name = "Polaris",
   `polaris_check.sh`); rename to `commandem.toml` + `name = "Commandem"`, and fix
-  the stale registry entry (it pointed at a dead `<old-repo-name>` dir). (S)
+  the stale registry entry (it pointed at a dead pre-rename repo dir). (S)
 - **`~/Code` framed as the standard** -- soften to "your projects folder" in the
   website CTA + the app's Scan button; keep `~/Code` as the CLI zero-config
   default. (S)
@@ -109,7 +109,7 @@ on the website CTA + the app Scan button; website copy nits fixed._
 - **Today:** `commandem doctor` flags a stale `working_dir` and tries to
   auto-suggest the new location by basename/prefix match
   (`COMMANDEM_PROJECT_PREFIXES`). It CANNOT resolve a full rename (e.g.
-  `<old-repo-name>` -> `scarcrux-commandem`, where the base word changed), and
+  `<old-name>-polaris` -> `scarcrux-commandem`, where the base word changed), and
   there is NO in-app repoint UI, so a stale project just sits broken.
 - **Build:** flag renamed/missing projects in the app, and offer an interactive
   "Locate..." menu -- **Browse...** (NSOpenPanel folder picker) + a **Paste
