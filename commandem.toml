@@ -706,4 +706,11 @@ check_interval_minutes = 15
   note = "docs/customizability-audit.md (2026-07-26 full-sweep). Quick wins queued: global default agent (parity with model/mode/effort), app snooze duration submenu + pref, prefs knownPrefs completeness (chat_allow_override, local_llm_*), resettableKeys completeness. Decisions listed: default_mode split-brain (Go vs app vocab), full keyboard rebind pass, focus-window mirror divergence. Non-exposure of layout-safety clamps + poll cadences recorded as deliberate."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "Perf round 4 A/B verdict + stall-sampler first catch"
+  status = "done"
+  note = "A/B on the round-4 build: ORGANIC switches 125-204ms (was 617-5780ms pre-fix) -- the felt lag is fixed; the .id(project) + XPC-cache fixes verified by real usage data in switch_timings.log. The STALL tier's first live catch (22:04 wedge, pane=home, mid-sampled at ~2s with correct one-capture-per-episode) named two more render-path defects, both fixed (323a234): PathemAvailability's per-row LaunchServices lookup (a .contextMenu closure evaluates during ROW RENDER -- eager, like Menu; doctrine amended mentally: contextMenu IS a render path) and the HiddenProjects one-slot memo thrashing on alternating hidden/pinned raws. REMAINING known wedge class: rapid commandem://open bursts stack home-pane layout (8 opens in 11s wedged ~10s); organic use unaffected; the stall sampler will keep naming it if it matters."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<
