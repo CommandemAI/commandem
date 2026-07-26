@@ -117,7 +117,10 @@ struct ComposerField: NSViewRepresentable {
                     if win.firstResponder !== tv { win.makeFirstResponder(tv) }
                 }
             }
-            attempt(4)
+            // ~1.5s of 50ms hops: a COLD LAUNCH attaches the window well after
+            // the first updateNSView (the 4-hop ladder lost that race in the
+            // field); a switch between live panes latches on hop one.
+            attempt(30)
         }
     }
 

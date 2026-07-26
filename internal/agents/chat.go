@@ -1177,6 +1177,32 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 				opts.ResumeID = pickResumable(sessions, statSize)
 			}
 		}
+	} else if opts.ResumeID != "" {
+		// EXPLICIT pick oversize guard. The @latest ceiling above never applied
+		// here ("explicit picks skip this branch"), so a persisted session-picker
+		// choice pointing at a marathon transcript forced a doomed replay every
+		// spawn: claude reloads 200MB+, the memory watchdog kills the worker,
+		// and the user sees a dead chat -- "I typed and nothing happened"
+		// (observed live: a stale pick of a 215MB session). Honoring the pick
+		// would be fake -- the memwatch kills it anyway -- so it gets the same
+		// skip + disclosure + carried context as @latest.
+		if p, ok := claude.SessionPath(opts.WorkingDir, opts.ResumeID); ok {
+			if size := statSize(p); size > maxLastChatResumeBytes {
+				id := opts.ResumeID
+				opts.ResumeID = ""
+				skippedOversizeNote = fmt.Sprintf(
+					"The picked session (%s, %d MB) is too large to replay -- past %d MB the "+
+						"reload wedges the chat and gets killed by the memory watchdog, so this "+
+						"is a fresh session instead. The full conversation stays readable in the "+
+						"session history.",
+					id[:min(8, len(id))], size>>20, maxLastChatResumeBytes>>20)
+				if seed := reseed.ContinuationSeed(id, p); seed != "" {
+					continuationSeed = seed
+					skippedOversizeNote += " I carried a summary of where it left off into " +
+						"this session; your first message will include that context automatically."
+				}
+			}
+		}
 	}
 	tlog("resolved @latest")
 	enc := json.NewEncoder(out)
