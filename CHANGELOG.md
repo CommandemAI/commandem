@@ -1,10 +1,17 @@
 # Changelog
 
-All notable changes to Polaris are documented here. Versions follow semver tags.
+All notable changes to Commandem are documented here. Versions follow semver tags.
 
 ## [Unreleased]
 
 ### Added
+- In-window update banner ("A new build is installed -- Relaunch now") with this opt-in What's new sheet; the tray relaunch item remains.
+- Dock: right-click the icon for attention/active projects (urgency-ordered, one-click jump); drop a project folder on it to register + open.
+- One-time hard-floor overrides (`--allow-override` / `chat_allow_override`): denied tools prompt per call at the live gate, every approval logged; denials now explain themselves inline with the exact enable path.
+- Marathon-session continuity: an oversized last session (past the adjustable resume ceiling) auto-carries its own compaction summary + final exchanges into the fresh session -- zero extra model calls.
+- Resume-like-last-session launch: last project restored, chat auto-resumed, composer focused and ready to type.
+- Chat polish: right-click menu now works over message text (Copy/Reply/Edit & rewind); reply chips no longer echo harness XML; the composer's menus sit behind render boundaries (typing cost down).
+- Files: narrower navigator tree, display-bounded previews (the multi-second freeze class root-caused + fixed).
 - `polaris analyze --against <design>`: design-verify mode -- compare an implementation screenshot against the mockup it was built from; structured MATCHES/CLOSE/DIVERGES verdict with per-gap severity and concrete fixes. Completes the design->code pipeline (intake -> implement -> verify).
 - Starter blueprint recipes: 8 opinionated build-this-project-type prompts (site-landing, site-blog, site-portfolio, site-docs, site-store, site-dashboard, app-api, app-cli), each carrying the shared Polaris quality bar (trunk-based + hooks + tests from day one, WCAG AA, performance budgets, design tokens, static-first/minimal dependencies). `polaris recipe run site-landing <project> "<brief>"` renders the full prompt; the guided mode will surface these as its project-type gallery.
 - `polaris design`: the design->code intake. Stage an implement-this-design agent task from a Figma link (auto-wires Figma's remote MCP into the repo's .mcp.json), a claude.ai published-artifact link (downloads the HTML mockup), or a local mockup file -- plan-only staging, nothing runs until the runner/approval. The first rung of the design->code pipeline for opening polaris to non-power users.
