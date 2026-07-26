@@ -93,14 +93,31 @@ struct ComposerField: NSViewRepresentable {
         context.coordinator.reloadFiles(workingDir)
         // Auto-focus on a focusKey change (project switch / first appearance):
         // clicking a project lands the caret in the composer, VS Code-style.
-        // Deferred to the next tick so the window/first-responder chain is
-        // settled (the field may still be attaching on a fresh switch).
+        // Deferred so the window/first-responder chain settles. The key is
+        // latched ONLY once the field is attached to a window: the old code
+        // latched up front, so when the view hadn't attached yet (a fresh pane
+        // on a project switch -- the common case) the one attempt hit
+        // `tv.window == nil`, bailed, and never retried -- "focus sometimes
+        // doesn't happen". Now a nil-window attempt leaves the key unlatched
+        // and a short retry ladder covers the attach race; any later
+        // updateNSView retries too.
         if isEnabled, !focusKey.isEmpty, context.coordinator.lastFocusKey != focusKey {
-            context.coordinator.lastFocusKey = focusKey
-            DispatchQueue.main.async { [weak tv] in
-                guard let tv, let win = tv.window, win.firstResponder !== tv else { return }
-                win.makeFirstResponder(tv)
+            let key = focusKey
+            let coord = context.coordinator
+            func attempt(_ remaining: Int) {
+                DispatchQueue.main.async { [weak tv] in
+                    guard let tv, coord.lastFocusKey != key else { return }
+                    guard let win = tv.window else {
+                        if remaining > 0 {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { attempt(remaining - 1) }
+                        }
+                        return // not attached yet; stay unlatched so updates retry
+                    }
+                    coord.lastFocusKey = key
+                    if win.firstResponder !== tv { win.makeFirstResponder(tv) }
+                }
             }
+            attempt(4)
         }
     }
 
