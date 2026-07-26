@@ -34,19 +34,21 @@ var isSnapshotting: Bool {
 }
 
 enum HiddenProjects {
-    // Memoized: the sidebar List content reads the hidden + pinned sets
-    // several times per window body eval, re-splitting the same @AppStorage
-    // string each time (visible in the 2026-07-26 hang capture as
-    // StringProtocol._split under the List builder). The raw string only
-    // changes on an explicit hide/pin action, so one (raw -> parsed) pair
-    // is a full cache. Main-thread only (body + action paths).
-    private static var lastRaw: String = "\u{0}never-matches"
-    private static var lastParsed: Set<String> = []
+    // Memoized PER RAW STRING: the sidebar List content reads the hidden and
+    // pinned sets several times per window body eval, re-splitting the same
+    // @AppStorage strings each time (visible in the 2026-07-26 hang capture
+    // as StringProtocol._split under the List builder). The first cut was a
+    // ONE-slot cache -- which the very next stall sample showed thrashing at
+    // a 100% miss rate, because hidden and pinned are two different strings
+    // read alternately. A tiny dictionary keyed by the raw string serves
+    // both; it is cleared past a small bound so stale raws can't accumulate.
+    // Main-thread only (body + action paths).
+    private static var parsedCache: [String: Set<String>] = [:]
     static func parse(_ raw: String) -> Set<String> {
-        if raw == lastRaw { return lastParsed }
+        if let hit = parsedCache[raw] { return hit }
         let parsed = Set(raw.split(separator: "\n").map(String.init))
-        lastRaw = raw
-        lastParsed = parsed
+        if parsedCache.count > 8 { parsedCache.removeAll(keepingCapacity: true) }
+        parsedCache[raw] = parsed
         return parsed
     }
     static func serialize(_ s: Set<String>) -> String {
