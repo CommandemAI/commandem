@@ -54,3 +54,6 @@ packaging/npm/*.tgz
 
 # Outpost node secrets (never commit the filled-in env)
 deploy/node/.env
+
+# XcodeGen output (generated from ios/project.yml, never committed)
+ios/*.xcodeproj/
