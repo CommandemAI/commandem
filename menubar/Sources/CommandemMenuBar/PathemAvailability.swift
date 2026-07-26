@@ -8,10 +8,20 @@ import AppKit
 enum PathemAvailability {
     static let bundleID = "com.scarcrux.pathem"
 
-    // Recomputed on each menu build (SwiftUI rebuilds the menu when it opens),
-    // so installing Pathem while Commandem runs surfaces the item without a
-    // relaunch. The LaunchServices lookup is cached by the OS and cheap.
+    // CACHED with a slow TTL. The original claim here -- "recomputed on each
+    // menu build (when it opens); the lookup is cached by the OS and cheap" --
+    // was refuted by the 2026-07-26 stall sample: a .contextMenu closure is
+    // evaluated during ROW RENDER (eager, like Menu), so this ran a
+    // LaunchServices lookup (_LSCopyBundleURLWithIdentifier) per sidebar row
+    // per render -- the blocking-call-in-render class. The TTL keeps the
+    // original goal (installing Pathem surfaces without a relaunch, within a
+    // minute) with at most one lookup per interval.
+    private static var cached: (value: Bool, at: Date)?
+    private static let ttl: TimeInterval = 60
     static var isInstalled: Bool {
-        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil
+        if let c = cached, Date().timeIntervalSince(c.at) < ttl { return c.value }
+        let v = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil
+        cached = (v, Date())
+        return v
     }
 }
