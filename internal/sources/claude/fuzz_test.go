@@ -40,7 +40,7 @@ func FuzzStripHarnessTags(f *testing.F) {
 	f.Add("plain text")
 	f.Add("")
 	f.Fuzz(func(t *testing.T, s string) {
-		out := stripHarnessTags(s)
+		out := StripHarnessTags(s)
 		if utf8.ValidString(s) && !utf8.ValidString(out) {
 			t.Fatalf("valid UTF-8 in, invalid out: %q -> %q", s, out)
 		}
