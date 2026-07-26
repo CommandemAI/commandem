@@ -3,6 +3,7 @@ package claude
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -103,5 +104,44 @@ func TestDroppedTurnsMultipleBoundariesUsesLastWindow(t *testing.T) {
 	want := []string{"between boundaries dropped"}
 	if len(got) != len(want) || got[0] != want[0] {
 		t.Errorf("dropped = %v, want %v", got, want)
+	}
+}
+
+// TestLastCompactSummaryTail pins the bounded reverse-window reader behind
+// oversize-continue: the NEWEST summary wins, the mid-file seek (torn first
+// line) still finds it, and a summary-free window reports ok=false.
+func TestLastCompactSummaryTail(t *testing.T) {
+	lines := []string{
+		`{"type":"user","uuid":"u1","timestamp":"2026-07-01T10:00:00Z","message":{"role":"user","content":"` + strings.Repeat("pad ", 300) + `"}}`,
+		`{"type":"user","isCompactSummary":true,"uuid":"s1","timestamp":"2026-07-01T11:00:00Z","message":{"role":"user","content":"FIRST SUMMARY"}}`,
+		`{"type":"user","isCompactSummary":true,"uuid":"s2","timestamp":"2026-07-02T09:00:00Z","message":{"role":"user","content":"LATEST SUMMARY wins"}}`,
+		`{"type":"assistant","uuid":"a1","timestamp":"2026-07-02T09:01:00Z","message":{"role":"assistant","content":[{"type":"text","text":"after"}]}}`,
+	}
+	p := filepath.Join(t.TempDir(), "s.jsonl")
+	if err := os.WriteFile(p, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Full-window scan.
+	got, ok := LastCompactSummaryTail(p, 1<<20)
+	if !ok || got != "LATEST SUMMARY wins" {
+		t.Fatalf("full scan = (%q, %v), want the latest summary", got, ok)
+	}
+
+	// Bounded scan smaller than the file: seeks mid-file (tearing the padded
+	// first line) and must still find the summaries near the tail.
+	got, ok = LastCompactSummaryTail(p, 600)
+	if !ok || got != "LATEST SUMMARY wins" {
+		t.Fatalf("bounded scan = (%q, %v), want the latest summary", got, ok)
+	}
+
+	// A window past every summary: ok=false, never a stale value.
+	if got, ok := LastCompactSummaryTail(p, 60); ok {
+		t.Fatalf("summary-free window should report ok=false, got %q", got)
+	}
+
+	// Missing file degrades to ok=false.
+	if _, ok := LastCompactSummaryTail(filepath.Join(t.TempDir(), "nope.jsonl"), 0); ok {
+		t.Fatal("missing file must be ok=false")
 	}
 }
