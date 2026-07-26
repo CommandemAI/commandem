@@ -699,4 +699,11 @@ check_interval_minutes = 15
   note = "SwitchProbe (per-switch selection->first-committed-frame ms, switch_timings.log) replaced censuses as the switch instrument and immediately named the causes: beacon 5780ms; the hang auto-sample named (1) the round-3 two-phase paint INVERTED by @State surviving view reuse (fix .id(project)), (2) SMAppService.status sync XPC per tray-menu eval (fix cache), (3) HiddenProjects.parse re-splits (fix memo). Detection gap closed: STALL tier logs 1-4.9s wedges with true duration + mid-stall self-sample (cooldown, one capture/episode). Static sweep for the blocking-call class: clean. Doctrine updated with the three classes. Also shipped: per-project default view (rowMenu), terse sidebar-fit update banner."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "Customizability round (audit-driven)"
+  status = "next"
+  note = "docs/customizability-audit.md (2026-07-26 full-sweep). Quick wins queued: global default agent (parity with model/mode/effort), app snooze duration submenu + pref, prefs knownPrefs completeness (chat_allow_override, local_llm_*), resettableKeys completeness. Decisions listed: default_mode split-brain (Go vs app vocab), full keyboard rebind pass, focus-window mirror divergence. Non-exposure of layout-safety clamps + poll cadences recorded as deliberate."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<
