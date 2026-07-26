@@ -21,6 +21,22 @@ struct MarkdownText: View {
     // are an absolute size ramp -- without this, a 150% chat zoom left h3s
     // SMALLER than body text. 1 everywhere outside chat.
     var scale: CGFloat = 1
+    // Context-menu items attached DIRECTLY to each selectable Text. A
+    // selectable Text is AppKit-hosted on macOS and CONSUMES right-clicks
+    // (system selection menu when a selection exists, nothing otherwise), so
+    // an ancestor .contextMenu never fires over the text itself -- the chat
+    // bubble's menu existed but was reachable only on its padding. nil = no
+    // menu (non-chat surfaces). Content is cheap Buttons; rows are Equatable-
+    // gated, so the per-paragraph eager build stays negligible.
+    var menu: (() -> AnyView)? = nil
+
+    @ViewBuilder private func withMenu<V: View>(_ v: V) -> some View {
+        if let menu {
+            v.contextMenu { menu() }
+        } else {
+            v
+        }
+    }
 
     var body: some View {
         // Named so a render storm in the markdown/AttributedString layer is
@@ -32,15 +48,15 @@ struct MarkdownText: View {
             ForEach(Array(Self.cachedBlocks(text).enumerated()), id: \.offset) { _, blk in
                 switch blk {
                 case .prose(let s):
-                    Text(inlineMarkdown(s))
-                        .textSelection(.enabled)
+                    withMenu(Text(inlineMarkdown(s))
+                        .textSelection(.enabled))
                         .fixedSize(horizontal: false, vertical: true)
 
                 case .heading(let level, let s):
-                    Text(inlineMarkdown(s))
+                    withMenu(Text(inlineMarkdown(s))
                         .font(.system(size: headingSize(level),
                                       weight: .bold))
-                        .textSelection(.enabled)
+                        .textSelection(.enabled))
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, level <= 2 ? 4 : 2)
 
@@ -64,8 +80,8 @@ struct MarkdownText: View {
                                 Text(it.marker)
                                     .font(.callout.monospacedDigit())
                                     .foregroundStyle(.secondary)
-                                Text(inlineMarkdown(it.body))
-                                    .textSelection(.enabled)
+                                withMenu(Text(inlineMarkdown(it.body))
+                                    .textSelection(.enabled))
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             .padding(.leading, CGFloat(it.indent) * 16)
@@ -77,9 +93,9 @@ struct MarkdownText: View {
                         RoundedRectangle(cornerRadius: 1)
                             .fill(Color.secondary.opacity(0.5))
                             .frame(width: 3)
-                        Text(inlineMarkdown(s))
+                        withMenu(Text(inlineMarkdown(s))
                             .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
+                            .textSelection(.enabled))
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
