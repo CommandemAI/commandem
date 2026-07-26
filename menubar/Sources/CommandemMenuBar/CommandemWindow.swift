@@ -100,6 +100,14 @@ struct CommandemWindowView: View {
     // were viewing (the tab is restored separately via ProjectViewState's
     // commandem.lastTab). Replaces a plain @State, which reset to nil every launch.
     @SceneStorage("commandem.selectedProject") private var selection: String?
+    // SceneStorage only restores when macOS scene-restoration fires, and it
+    // reliably DOESN'T for a menubar app relaunched programmatically (the
+    // update/relaunch flow) -- selection came back nil and launch landed on
+    // the no-project home instead of where you left off. This AppStorage
+    // mirror is the fallback restore (applied in restoreOrDefaultPanes once
+    // projects load), completing resume-like-last-session together with chat
+    // auto-resume + composer focus. Home stays one click away.
+    @AppStorage("commandem.lastSelection") private var lastSelectionRaw = ""
     // Sidebar click actions (Settings -> Layout). "open" = select only, keep
     // the project's last-used tab; a tab name jumps there. Both default to
     // "open" -- a click just selects; jumping the detail pane to Files on a
@@ -301,6 +309,16 @@ struct CommandemWindowView: View {
             // the projects-count onChange below.
             guard !model.projects.isEmpty else { return }
             didRestoreSession = true
+            // Primary-selection fallback restore: when SceneStorage came back
+            // nil (programmatic relaunch -- the common case for this app), put
+            // the user back on their last project. The selection onChange then
+            // dismisses a launch home overlay instantly (the <3s branch), the
+            // chat auto-resumes, and the composer takes focus -- the full
+            // "resume like the last session" launch.
+            if selection == nil, !lastSelectionRaw.isEmpty,
+               model.projects.contains(where: { $0.name == lastSelectionRaw }) {
+                selection = lastSelectionRaw
+            }
             restoreSecondaryContent()
         }
         applyDefaultPanesIfNeeded() // no-ops if restore established a layout
@@ -1451,6 +1469,10 @@ struct CommandemWindowView: View {
             }
         }
         .onChange(of: selection) { sel in
+            // Mirror the selection for the launch-restore fallback (see the
+            // lastSelectionRaw declaration). Never cleared on nil: "last
+            // project" should survive passing through the no-selection state.
+            if let sel { lastSelectionRaw = sel }
             // Companion-follow: a second pane showing the project you were JUST
             // on (the common "detail + its roadmap/diff" split) follows the new
             // selection -- carrying its tab over, so a roadmap on the right
