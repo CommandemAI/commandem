@@ -1449,6 +1449,23 @@ and **no silent execution**:
   unchanged (full hard wall). This is the doctrine held, not loosened: an
   UNATTENDED agent still gets a hard wall (no human to gate); an interactive
   session gets a human-gated prompt instead of a silent wall.
+- A THIRD named exception, the strongest and the most explicit (OWNER DECISION
+  2026-07-26): `commandem chat --approve --allow-override` (env
+  COMMANDEM_CHAT_ALLOW_OVERRIDE=1, prefs `chat_allow_override`) arms ONE-TIME
+  HARD-FLOOR OVERRIDES. Rationale: the hard floor exists because no human is
+  watching; an armed override puts the human AT the gate for every single
+  call, so it does not contradict the floor's premise -- it completes it for a
+  power-user tool. Mechanics: `policyChatWall` drops the ENTIRE default floor
+  from --disallowedTools ONLY when armed alongside a LIVE gate (the elevated
+  fail-safe, reused); each floor call then PROMPTS with the card's heaviest
+  label (`MatchFloorTool`, disjoint from the liftable matcher by
+  construction); every decision is audited kind="override" and an approval
+  emits a logged "ran ONCE because you said so" system message. Three
+  invariants hold: USER-AUTHORED deny entries never drop (a standing "never"
+  outranks the in-the-moment hatch); nothing standing is ever granted (the
+  gate is per-call); and UNATTENDED runs + bypass autonomy tiers are untouched
+  -- the absolute wall still applies wherever no human watches. The denial
+  explainer names the arm path, so a wall is never a dead-end.
 - Single-flight: the existing cross-process quota `flock` serializes
   runner work against interactive `chat`/`ask`. `RunnerShouldPause`
   holds the loop off while Claude quota is in overage; `--budget-runs`

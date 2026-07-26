@@ -546,6 +546,9 @@ check_interval_minutes = 15
   note = "promote theming from preset (appearance mode + accent + bubble + status palette) to a FULL-PALETTE Theme model (background/surfaces/foreground/accent/status + the 16-color terminal ANSI palette + editor bg/fg + syntax token colors), and import VS Code themes (.json). Clean maps: VS Code terminal.ansi* <-> SwiftTerm's 16-color palette; editor.background/foreground <-> source editor + chrome; focusBorder/button.background -> accent. Harder (phase 2): tokenColors (TextMate scopes) -> tree-sitter captures for syntax. Power-dev 'make it yours' customization; user brings their own theme .json (attribution/licensing stays theirs). -- Theme engine DONE. Chrome pass: Phase A foundation (f311237) + Tier 1 structural surfaces (bb53507: sidebar/detail/overlays/7 bars, safe conditional seam) SHIPPED. REMAINING T2-T4 = ~40 translucent-tint sites (cards/rows/popovers/insets) needing per-site judgment (translucent overlays stay translucent; opaque cards->surface; fields->inset) + LIVE-window verification the snapshot harness can't give for window-level surfaces. Recommend: verify Tier 1 live + tune the surface ladder elevation steps if needed BEFORE grinding T2-4."
   issue = 0
 
+  [[phase.task]]
+    title = "BUG (evidence 2026-07-25): editor syntax highlighting renders MONOCHROME for every language (user report: swift; snapshot 22-source-editor proves toml too). Ruled out: languageForFile + SyntaxHighlight regex maps both support swift (preview path fine); ThemeStore.active nil (no imported theme); built-in CommandemEditorTheme.dark token hexes distinct + parser sound; CodeEditLanguages grammar bundles present in app Resources AND .build. Suspect: the CodeEditSourceEditor init/highlight-provider wiring (upstream API drift?) -- next session, read the package sources + a minimal repro"
+
 [[phase]]
   title = "VS Code-style activity bar + collapsible side panel"
   status = "next"
@@ -666,6 +669,13 @@ check_interval_minutes = 15
   title = "Oversize-continue (marathon-session continuity)"
   status = "done"
   note = "When @latest skips a session past the 150MB replay ceiling (the marathon case: pathem's 215MB / 40k messages), the fresh session no longer starts cold: reseed.ContinuationSeed composes a carried-context block from what is ALREADY ON DISK -- the session's own newest claude-written compaction summary (claude.LastCompactSummaryTail, a seek-bounded 16MB reverse-window scan; a new uncapped fullText extractor because flatten/oneLine's 200-rune snippet cap gutted the summary), the accumulated phase-31 facts ledger when valid, and the final exchanges (TailTurns) -- capped at 7.5KB, ZERO LLM calls by construction, riding the existing reseedHolder first-turn injection (primeFromResume precedent; prepends rather than clobbering a resume-primed ledger). The skip disclosure now says the context was carried. ALSO fixed en route: cleanLedger accepts a prompt-echo no more (a failed on-device distillation had stored the distill prompt's own bullets as pathem's 'ledger', poisoning seeds -- isPromptEcho fingerprint guard, tested). Live-probed against the real marathon: 5.7KB seed carrying the full working-state summary. Unit-tested (bounded reader seek/torn-line/newest-wins, seed composition/caps/echo-rejection)."
+  milestone = "Prove the cross-project moat"
+  issue = 0
+
+[[phase]]
+  title = "One-time hard-floor overrides (owner decision)"
+  status = "done"
+  note = "The third named exception, and the strongest: chat --approve --allow-override (env COMMANDEM_CHAT_ALLOW_OVERRIDE / prefs chat_allow_override) arms ONE-TIME hard-floor overrides -- policyChatWall drops the entire default floor from argv ONLY with a live gate (elevated fail-safe reused), MatchFloorTool labels each prompt as a HARD-FLOOR OVERRIDE, every decision audits kind=override, approvals emit a logged ran-ONCE disclosure. Invariants pinned by tests: user-authored deny never drops, nothing standing is granted, unattended/bypass tiers untouched. Rationale: the floor exists because no human watches; the override puts the human AT the gate per call. Plus: denials explain themselves inline (explainDenial) incl. the arm path; in-window Relaunch-now banner for pending builds; chat bubble context menu reachable over text (selectable-Text right-click swallow)."
   milestone = "Prove the cross-project moat"
   issue = 0
 # <<< commandem roadmap <<<
