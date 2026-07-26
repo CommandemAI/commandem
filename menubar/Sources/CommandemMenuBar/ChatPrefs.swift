@@ -485,6 +485,22 @@ enum ChatTabPrefs {
     }
 }
 
+// ChatLastRead tracks, per project, the timestamp of the newest message the
+// user has actually SEEN (they were pinned at the transcript bottom when it
+// was visible). Message timestamps are stable across resume replays (replay
+// carries the original ts), unlike the per-replay UUID ids -- so the "New"
+// divider survives restarts. Backs the Slack-style new-messages marker.
+enum ChatLastRead {
+    private static func key(_ p: String) -> String { "commandem.chatLastRead.\(p)" }
+    static func get(_ project: String) -> Date? {
+        let t = UserDefaults.standard.double(forKey: key(project))
+        return t > 0 ? Date(timeIntervalSince1970: t) : nil
+    }
+    static func set(_ project: String, _ d: Date) {
+        UserDefaults.standard.set(d.timeIntervalSince1970, forKey: key(project))
+    }
+}
+
 // Per-project DEFAULT landing view (right-click a project row > Default
 // view). When set, the project OPENS on this tab -- it outranks the
 // last-used tab memory at ProjectViewState mint -- so "beacon always opens

@@ -738,6 +738,44 @@ struct ChatTranscriptView: View, Equatable {
     @State private var fastFirstPaint = true
     static let firstPaintCount = 12
 
+    // Pin-to-bottom follow state. TRUE while the bottom sentinel is realized
+    // (the user is at/near the latest message): every growth -- new rows,
+    // streaming text, a tool result filling in -- keeps the view pinned.
+    // Scrolling UP releases the pin (reading history must never be yanked
+    // away); the floating "Latest" button re-pins. Fresh per project via the
+    // transcript's .id(project) identity.
+    @State private var atBottom = true
+    // The Slack-style "New" divider anchor: the stored last-read timestamp,
+    // captured ONCE per project visit (before markRead starts advancing the
+    // store), then frozen so the divider doesn't chase the bottom while you
+    // read. nil = captured-nothing-yet or no unread boundary.
+    @State private var newMarkerTS: Date?
+    @State private var markerCaptured = false
+
+    private func markRead() {
+        if !markerCaptured {
+            markerCaptured = true
+            newMarkerTS = ChatLastRead.get(project)
+        }
+        if let last = chat.messages.last {
+            ChatLastRead.set(project, last.timestamp)
+        }
+    }
+
+    /// True when the "New" divider belongs directly above displayed[idx].
+    /// Static + pure so the boundary contract is unit-testable: a divider
+    /// appears exactly where the last-read timestamp splits the list, never
+    /// at the very top (everything-new needs no divider to find), never
+    /// with no marker.
+    static func isNewBoundary(_ displayed: [CommandemChat.ChatMessage],
+                              _ idx: Int, marker: Date?) -> Bool {
+        guard let mk = marker, idx > 0, idx < displayed.count else { return false }
+        return displayed[idx - 1].timestamp <= mk && displayed[idx].timestamp > mk
+    }
+    private func newBoundary(_ displayed: [CommandemChat.ChatMessage], _ idx: Int) -> Bool {
+        Self.isNewBoundary(displayed, idx, marker: newMarkerTS)
+    }
+
     var body: some View {
         let _ = RenderWatch.tick("ChatTranscript[\(project)]")
         let _ = SwitchProbe.markBody(project)
@@ -792,6 +830,20 @@ struct ChatTranscriptView: View, Equatable {
                     // switch-lag cost. Per-row `.equatable()` skips the unchanged
                     // rows on a streaming re-eval.
                     ForEach(Array(displayed.enumerated()), id: \.element.id) { idx, m in
+                        if newBoundary(displayed, idx) {
+                            // "New" divider: where this project's unseen
+                            // messages begin (sibling of the rows, so the
+                            // per-row Equatable boundaries are untouched).
+                            HStack(spacing: Space.sm) {
+                                Rectangle().fill(Color.accentColor.opacity(0.5)).frame(height: 1)
+                                Text("New")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(Color.accentColor)
+                                Rectangle().fill(Color.accentColor.opacity(0.5)).frame(height: 1)
+                            }
+                            .padding(.vertical, Space.xs)
+                            .accessibilityLabel("New messages below")
+                        }
                         ChatMessageRow(message: m,
                                        bubbleColorName: bubbleColorName,
                                        fontDesignName: fontDesignName,
@@ -823,6 +875,14 @@ struct ChatTranscriptView: View, Equatable {
                     StreamingTail(chat: chat,
                                   fontDesignName: fontDesignName,
                                   fontSizeName: fontSizeName)
+                    // Bottom sentinel: its presence in the lazy container's
+                    // realized window IS the at-bottom signal (the classic
+                    // technique; no scroll-geometry API on macOS 14). Also
+                    // the stable scroll target for every follow/jump.
+                    Color.clear.frame(height: 1)
+                        .id("chatBottom")
+                        .onAppear { atBottom = true; markRead() }
+                        .onDisappear { atBottom = false }
                     // The in-list "thinking" indicator was moved
                     // out to the composer area (anchored below the
                     // ScrollView in ChatPaneView), where it's always
@@ -836,8 +896,10 @@ struct ChatTranscriptView: View, Equatable {
                 // Defer the scroll a tick so the LazyVStack has
                 // laid out the new rows - otherwise it lands short
                 // and visibly corrects (the "awkward jump").
-                let id = chat.messages.last?.id
-                Task { @MainActor in proxy.scrollTo(id, anchor: .bottom) }
+                // Gated on the pin: a user reading history is never yanked.
+                guard atBottom else { return }
+                markRead()
+                Task { @MainActor in proxy.scrollTo("chatBottom", anchor: .bottom) }
             }
             // Two-phase first paint (see fastFirstPaint): the id-keyed task
             // cancels on a project switch and re-arms for the new pane, so
@@ -861,7 +923,7 @@ struct ChatTranscriptView: View, Equatable {
             // Follow-along scroll now lives in StreamScrollDriver: onChange's
             // value read would otherwise make THIS body observe the hot
             // properties under @Observable, re-creating the freeze.
-            .background(StreamScrollDriver(chat: chat, proxy: proxy))
+            .background(StreamScrollDriver(chat: chat, proxy: proxy, atBottom: atBottom))
             .onChange(of: findScrollTarget) { target in
                 if let target { withAnimation(Motion.animation(.default)) { proxy.scrollTo(target, anchor: .center) } }
             }
@@ -870,7 +932,7 @@ struct ChatTranscriptView: View, Equatable {
                 // same state mutation, so a synchronous scrollTo
                 // would target a not-yet-realized LazyVStack row and
                 // no-op (same lesson as the messages.count scroll).
-                guard chat.busy else { return }
+                guard chat.busy, atBottom else { return }
                 DispatchQueue.main.async {
                     proxy.scrollTo("thinking", anchor: .bottom)
                 }
@@ -892,6 +954,26 @@ struct ChatTranscriptView: View, Equatable {
                 // conversation). Isolated, the spinner's animation stays contained.
                 TranscriptEmptyOverlay(chat: chat, isResume: isResume,
                                        project: project)
+            }
+            .overlay(alignment: .bottom) {
+                // Floating re-pin: visible only while reading history. One
+                // click returns to the latest message and re-arms follow.
+                if !atBottom {
+                    Button {
+                        withAnimation(Motion.animation(.default)) {
+                            proxy.scrollTo("chatBottom", anchor: .bottom)
+                        }
+                    } label: {
+                        Label("Latest", systemImage: "arrow.down.to.line")
+                            .font(.caption.weight(.medium))
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(.thinMaterial, in: Capsule())
+                            .overlay(Capsule().strokeBorder(.separator, lineWidth: 0.5))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, Space.sm)
+                    .transition(.opacity)
+                }
             }
         }
     }
