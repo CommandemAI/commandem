@@ -351,16 +351,16 @@ struct ChatMessageRow: View, Equatable {
                                      menu: { AnyView(self.menuItems) })
                             .font(chatFont)
                             .foregroundStyle(.white)
-                            .padding(.horizontal, Space.md)
-                            .padding(.vertical, Space.sm)
+                            .padding(EdgeInsets(top: Space.sm, leading: Space.md,
+                                                bottom: Space.sm, trailing: Space.md))
                             .background(sentColor,
                                         in: RoundedRectangle(cornerRadius: 16))
                     } else {
                         MarkdownText(text: shown, scale: ChatAppearancePrefs.chromeScale,
                                      menu: { AnyView(self.menuItems) })
                             .font(chatFont)
-                            .padding(.horizontal, Space.md)
-                            .padding(.vertical, Space.sm)
+                            .padding(EdgeInsets(top: Space.sm, leading: Space.md,
+                                                bottom: Space.sm, trailing: Space.md))
                             .background(Color.gray.opacity(0.22),
                                         in: RoundedRectangle(cornerRadius: 16))
                     }
@@ -554,8 +554,8 @@ struct ChatStreamingBubble: View, Equatable {
             Text(text)
                 .font(chatFont)
                 .textSelection(.enabled)
-                .padding(.horizontal, Space.md)
-                .padding(.vertical, Space.sm)
+                .padding(EdgeInsets(top: Space.sm, leading: Space.md,
+                                    bottom: Space.sm, trailing: Space.md))
                 .background(Color.gray.opacity(0.22),
                             in: RoundedRectangle(cornerRadius: 16))
                 // Match the finalized assistant bubble's width cap so the
@@ -727,16 +727,30 @@ struct ChatTranscriptView: View, Equatable {
         return out
     }
 
+    // fastFirstPaint clamps the FIRST painted frame after a project switch to
+    // the last firstPaintCount rows. The 60-row clamp bounds the transcript,
+    // but scroll-to-bottom materializes the whole clamp on the way down --
+    // measured as the dominant per-switch layout cost (round-3 census: the
+    // rows' padding/flex/stack nodes). Painting a short tail first makes the
+    // switch frame cheap; the rest arrives a beat later ABOVE the viewport,
+    // where LazyVStack laziness actually holds. The hidden-history banner
+    // keeps reporting the TRUE count throughout.
+    @State private var fastFirstPaint = true
+    static let firstPaintCount = 12
+
     var body: some View {
         let _ = RenderWatch.tick("ChatTranscript[\(project)]")
-        let displayed = Self.displayedMessages(messages: chat.messages,
+        var displayed = Self.displayedMessages(messages: chat.messages,
                                                showAll: showAllHistory)
+        if fastFirstPaint && displayed.count > Self.firstPaintCount {
+            displayed = Array(displayed.suffix(Self.firstPaintCount))
+        }
         let hiddenCount = Self.hiddenHistoryCount(messages: chat.messages,
                                                   showAll: showAllHistory)
         let busy = chat.busy
         let canRegenerate = !busy && chat.messages.contains(where: { $0.role == "user" })
         let userIdx = Self.userIndexByID(chat.messages)
-        ScrollViewReader { proxy in
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     // Earlier-history expander: rendering 150
@@ -821,6 +835,18 @@ struct ChatTranscriptView: View, Equatable {
                 // Defer the scroll a tick so the LazyVStack has
                 // laid out the new rows - otherwise it lands short
                 // and visibly corrects (the "awkward jump").
+                let id = chat.messages.last?.id
+                Task { @MainActor in proxy.scrollTo(id, anchor: .bottom) }
+            }
+            // Two-phase first paint (see fastFirstPaint): the id-keyed task
+            // cancels on a project switch and re-arms for the new pane, so
+            // every switch gets the cheap 12-row frame, then the full clamp
+            // 120ms later with the bottom anchor re-asserted.
+            .task(id: project) {
+                fastFirstPaint = true
+                try? await Task.sleep(nanoseconds: 120_000_000)
+                guard !Task.isCancelled else { return }
+                fastFirstPaint = false
                 let id = chat.messages.last?.id
                 Task { @MainActor in proxy.scrollTo(id, anchor: .bottom) }
             }
@@ -997,7 +1023,7 @@ extension ChatPaneView {
                 .help("Close find")
         }
         .buttonStyle(.borderless)
-        .padding(.horizontal, 10).padding(.vertical, 6)
+        .padding(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10))
         .themedSurface(.surface, fallback: .bar)
     }
 
