@@ -193,6 +193,7 @@ struct CommandemWindowView: View {
     @State private var showRunner = false
     @State private var showCommandCenter = false
     @State private var showDiscover = false
+    @State private var showChangelog = false
     @State private var showBranchReview = false
     @State private var showRunMonitor = false
     @State private var showGitRollup = false
@@ -1209,6 +1210,8 @@ struct CommandemWindowView: View {
                         Text("Relaunch picks it up; your project and layout restore.")
                             .font(.caption).foregroundStyle(.secondary)
                         Spacer()
+                        Button("What's new") { showChangelog = true }
+                            .controlSize(.small)
                         Button("Relaunch now") { AppUpdateWatch.relaunch() }
                             .buttonStyle(.borderedProminent).controlSize(.small)
                     }
@@ -1216,6 +1219,9 @@ struct CommandemWindowView: View {
                     .background(.thinMaterial)
                     .overlay(alignment: .bottom) { Divider() }
                 }
+            }
+            .sheet(isPresented: $showChangelog) {
+                ChangelogView()
             }
             .sheet(isPresented: $showingAdd) {
                 AddProjectView(model: model)
@@ -1985,6 +1991,11 @@ struct CommandemWindowView: View {
         }
         Button("Open Terminal") {
             CommandemDispatch.openTerminal(commandemPath: model.commandemPath, project: p.name)
+        }
+        if PathemAvailability.isInstalled {
+            Button("Open with Pathem") {
+                CommandemDispatch.openPathem(commandemPath: model.commandemPath, project: p.name)
+            }
         }
         Divider()
         Button("Edit files side-by-side") {

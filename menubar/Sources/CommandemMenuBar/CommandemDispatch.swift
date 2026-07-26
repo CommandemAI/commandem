@@ -19,6 +19,10 @@ enum CommandemDispatch {
         run(commandemPath, ["open", project, "--terminal"])
     }
 
+    static func openPathem(commandemPath: String?, project: String) {
+        run(commandemPath, ["open", project, "--pathem"])
+    }
+
     // The argv for the highest-stakes dispatches are pulled into pure
     // builders so they're table-tested (CommandemDispatchArgsTests): a
     // typo'd verb or a reordered flag (snooze's `--for` MUST precede the

@@ -48,6 +48,8 @@ for b in .build/"${CONFIG}"/*.bundle; do
   [ -e "$b" ] && cp -R "$b" "${APP}/Contents/Resources/"
 done
 cp Resources/Info.plist "${APP}/Contents/Info.plist"
+# Bundle the changelog for the in-app "What's new" sheet (opt-in reading).
+[ -f ../CHANGELOG.md ] && cp ../CHANGELOG.md "${APP}/Contents/Resources/CHANGELOG.md"
 # App/Dock icon (generate with: swift Tools/iconGen.swift). The menu
 # bar uses an SF Symbol directly in SwiftUI — no bundled image.
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "${APP}/Contents/Resources/AppIcon.icns"
