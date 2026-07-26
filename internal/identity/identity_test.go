@@ -9,15 +9,15 @@ import (
 
 func TestMonogram(t *testing.T) {
 	cases := map[string]string{
-		"Polaris":            "P",
+		"Polaris":      "P",
 		"Summit Ridge": "SR",
-		"course-b":           "M2",
+		"labs-267":     "L2",
 		"summit-ridge": "SR",
-		"beacon":             "B",
-		"My Oasys":           "MO",
-		"a_b_c":              "AB", // caps at two initials
-		"":                   "",
-		"étude one":          "ÉO", // rune-safe, uppercased
+		"beacon":       "B",
+		"My Oasys":     "MO",
+		"a_b_c":        "AB", // caps at two initials
+		"":             "",
+		"étude one":    "ÉO", // rune-safe, uppercased
 	}
 	for name, want := range cases {
 		if got := Monogram(name); got != want {
