@@ -989,8 +989,11 @@ audit-trail patterns. See "Migration trigger status" below.
    (displayed "Idle"; the internal bucket token is still `quiet`).
    "active" is presence-inclusive: a running long-run OR a *focused*
    project. `rules.Focus` = open in VS Code (the `vscode` source) or
-   recent Claude/chat activity (default 30m; `POLARIS_FOCUS_WINDOW`
-   overrides, CLI-side only - the menubar mirrors a fixed 30m). Focus
+   recent Claude/chat activity (default 30m; the `focus_window`
+   settings.toml pref tunes it EVERYWHERE -- ApplyEnv seeds the env for
+   the Go core and the app adopts it via `prefs --json` at launch, so
+   the menubar marker agrees; an explicit COMMANDEM_FOCUS_WINDOW env
+   still wins CLI-side as the per-invocation hatch). Focus
    is strictly AMBIENT: it only promotes idle->active and adds the
    `rules.FocusTag` "working ..." annotation; it never produces
    attention and never notifies. `rules.Suggest` returns the one

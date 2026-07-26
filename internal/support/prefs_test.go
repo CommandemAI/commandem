@@ -174,3 +174,19 @@ func TestValidModeNames_Complete(t *testing.T) {
 		t.Errorf("ValidModeNames has %d entries, want %d", len(ValidModeNames), len(expected))
 	}
 }
+
+func TestFocusWindowValidation(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, bad := range []string{"banana", "-5m", "0s"} {
+		if err := SavePreferences(Preferences{FocusWindow: bad}); err == nil {
+			t.Errorf("focus_window %q: want validation error, got nil", bad)
+		}
+	}
+	if err := SavePreferences(Preferences{FocusWindow: "45m"}); err != nil {
+		t.Errorf("focus_window 45m rejected: %v", err)
+	}
+	p, err := LoadPreferences()
+	if err != nil || p.FocusWindow != "45m" {
+		t.Errorf("round-trip: got (%q, %v), want (45m, nil)", p.FocusWindow, err)
+	}
+}

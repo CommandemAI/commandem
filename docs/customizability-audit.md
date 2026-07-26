@@ -62,10 +62,11 @@ audit and is excluded from the gap list.
 6. **Keyboard: 3 of many.** Only open/ack/snooze are rebindable; the rest
    of KeyBindingsView is display-only. A full rebind pass is real work --
    roadmap item, not a quick fix.
-7. **Focus-window mirror.** `COMMANDEM_FOCUS_WINDOW` tunes the Go core but
-   the menubar hardcodes 30m (recorded as deliberate in CLAUDE.md). Leave
-   as accepted divergence OR surface the env value through the stream
-   hello so the app mirrors it. Decision, not oversight.
+7. **Focus-window mirror.** FIXED (2026-07-26, owner call): `focus_window`
+   is now a settings.toml pref (`commandem prefs focus_window 2h`) --
+   ApplyEnv seeds COMMANDEM_FOCUS_WINDOW for the Go core (explicit env
+   still wins) and PrefsSync adopts it into the app's marker at launch,
+   so both surfaces read one value.
 
 ### Deliberately NOT exposing (recorded so it's a choice)
 

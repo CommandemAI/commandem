@@ -15,6 +15,18 @@ import (
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
+// validModeNamesSorted derives the prefs-facing mode list from the
+// validation set (support.ValidModeNames), sorted for stable help text.
+// One source instead of a third hand-copy of the mode vocabulary.
+func validModeNamesSorted() []string {
+	out := make([]string, 0, len(support.ValidModeNames))
+	for m := range support.ValidModeNames {
+		out = append(out, m)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // knownPrefs lists every preference key, its description, and valid
 // values (empty slice = freeform). The slice is the single source of
 // truth for `commandem prefs` listing and validation.
@@ -24,9 +36,11 @@ var knownPrefs = []struct {
 	Valid []string // empty = any string accepted
 }{
 	{
-		Key:   "default_mode",
-		Desc:  "claude permission mode used when --mode is not explicitly set",
-		Valid: []string{"plan", "acceptEdits", "dontAsk", "bypassPermissions", "default"},
+		Key:  "default_mode",
+		Desc: "claude permission mode used when --mode is not explicitly set",
+		// Derived from the validation set, not a third hand-copy -- the
+		// hand-copied list here drifted once (lacked "auto").
+		Valid: validModeNamesSorted(),
 	},
 	{
 		Key:  "worker_mem_limit_mb",
@@ -35,6 +49,10 @@ var knownPrefs = []struct {
 	{
 		Key:  "attention_decay_hours",
 		Desc: "auto-snooze projects in attention for longer than this (default 24, 0 = disabled)",
+	},
+	{
+		Key:  "focus_window",
+		Desc: "how recent Claude activity counts as \"working on it\" (Go duration, default 30m; the app's marker follows it too)",
 	},
 	{
 		Key:  "ntfy_topic",
@@ -167,6 +185,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 			return fmt.Sprintf("%d", prefs.AttentionDecayHours)
 		}
 		return ""
+	case "focus_window":
+		return prefs.FocusWindow
 	case "ntfy_topic":
 		return prefs.NtfyTopic
 	case "lang":
@@ -212,6 +232,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 			return fmt.Errorf("invalid value %q for %s (must be a non-negative integer)", value, key)
 		}
 		prefs.AttentionDecayHours = n
+	case "focus_window":
+		prefs.FocusWindow = value // SavePreferences validates the duration
 	case "ntfy_topic":
 		prefs.NtfyTopic = value
 	case "lang":
@@ -230,6 +252,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.WorkerMemLimitMB = 0
 	case "attention_decay_hours":
 		prefs.AttentionDecayHours = 0
+	case "focus_window":
+		prefs.FocusWindow = ""
 	case "ntfy_topic":
 		prefs.NtfyTopic = ""
 	case "lang":

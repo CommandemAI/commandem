@@ -1,9 +1,13 @@
 import Foundation
 
-// ModeSync unifies the app's default chat mode with the CLI's settings.toml
-// `default_mode` -- previously two stores for ONE preference that never
-// talked (the customizability audit's split-brain finding, fixed on the
-// owner's call: "they should be in sync").
+// PrefsSync unifies app-side preference mirrors with the CLI's
+// settings.toml -- previously separate stores for ONE preference that never
+// talked (the customizability audit's split-brain findings, fixed on the
+// owner's call: "they should be in sync"). Two prefs ride it today:
+//   - default_mode  <-> the app's default chat mode (two-way; see below)
+//   - focus_window  ->  the "working ... ago" marker window (read-only:
+//     the app has no UI to set it, so there is nothing to write back;
+//     `commandem prefs focus_window 2h` is the authoring surface)
 //
 // Direction of truth follows the settings.toml doctrine (the `commandem
 // model` precedent: TOML is what BOTH the shell and the GUI can see; a GUI
@@ -25,8 +29,8 @@ import Foundation
 // keys). The defaults observer fires for ANY defaults write (it is not
 // per-key), so the handler is one in-memory read + compare -- cheap.
 @MainActor
-final class ModeSync {
-    static let shared = ModeSync()
+final class PrefsSync {
+    static let shared = PrefsSync()
     private var observer: NSObjectProtocol?
     private var lastSeen = ""
     private var commandemPath: (() -> String?)?
@@ -38,7 +42,7 @@ final class ModeSync {
         observer = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { _ in
-            Task { @MainActor in ModeSync.shared.defaultsChanged() }
+            Task { @MainActor in PrefsSync.shared.defaultsChanged() }
         }
         Task { await adoptFromToml() }
     }
@@ -55,8 +59,39 @@ final class ModeSync {
         }
     }
 
+    /// The effective focus window (seconds) for the sidebar's "working ...
+    /// ago" marker, adopted from settings.toml `focus_window` at launch.
+    /// Defaults to the same 30m as rules.defaultFocusWindow. Read from the
+    /// sidebar render path -- a plain static, never a published property
+    /// (the marker re-derives each render anyway; a mid-session pref edit
+    /// lands on next launch, like every other TOML-side change).
+    nonisolated(unsafe) static var focusWindowSeconds: TimeInterval = 1800
+
+    /// parseGoDuration handles the Go duration syntax settings.toml uses
+    /// ("45m", "2h", "1h30m", "90s", "1.5h"). Returns seconds, or nil on
+    /// anything it doesn't understand (the caller keeps the default).
+    nonisolated static func parseGoDuration(_ s: String) -> TimeInterval? {
+        let units: [(String, Double)] = [("h", 3600), ("m", 60), ("s", 1)]
+        var rest = Substring(s.trimmingCharacters(in: .whitespaces))
+        guard !rest.isEmpty else { return nil }
+        var total: Double = 0
+        while !rest.isEmpty {
+            let digits = rest.prefix { $0.isNumber || $0 == "." }
+            guard let n = Double(digits), !digits.isEmpty else { return nil }
+            rest = rest.dropFirst(digits.count)
+            guard let (u, mult) = units.first(where: { rest.hasPrefix($0.0) })
+            else { return nil }
+            total += n * mult
+            rest = rest.dropFirst(u.count)
+        }
+        return total > 0 ? total : nil
+    }
+
     private struct Envelope: Decodable {
-        struct Settings: Decodable { let defaultMode: String? }
+        struct Settings: Decodable {
+            let defaultMode: String?
+            let focusWindow: String?
+        }
         let settings: Settings
         enum CodingKeys: String, CodingKey { case settings }
     }
@@ -71,6 +106,9 @@ final class ModeSync {
             let dec = JSONDecoder()
             dec.keyDecodingStrategy = .convertFromSnakeCase
             guard let env = try? dec.decode(Envelope.self, from: d) else { return }
+            if let fw = env.settings.focusWindow, let secs = Self.parseGoDuration(fw) {
+                Self.focusWindowSeconds = secs
+            }
             let toml = env.settings.defaultMode ?? ""
             let mirror = UserDefaults.standard.string(forKey: ChatModePrefs.defaultKey) ?? ""
             if !toml.isEmpty, toml != mirror {
