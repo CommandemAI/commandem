@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 
@@ -31,7 +32,15 @@ type Preferences struct {
 	DefaultMode         string `json:"default_mode,omitempty" toml:"default_mode,omitempty"`
 	WorkerMemLimitMB    int    `json:"worker_mem_limit_mb,omitempty" toml:"worker_mem_limit_mb,omitzero"`
 	AttentionDecayHours int    `json:"attention_decay_hours,omitempty" toml:"attention_decay_hours,omitzero"`
-	NtfyTopic           string `json:"ntfy_topic,omitempty" toml:"ntfy_topic,omitempty"`
+
+	// FocusWindow is how recently a project must have had Claude activity to
+	// count as "working on it now" (rules.Focus). A Go duration ("45m", "2h");
+	// empty means the built-in 30m. Seeds COMMANDEM_FOCUS_WINDOW via ApplyEnv
+	// (explicit env still wins), and the app reads it through `prefs --json`
+	// so the menubar's "working ... ago" marker agrees with the CLI -- the
+	// two used to diverge because the env var never reaches a GUI process.
+	FocusWindow string `json:"focus_window,omitempty" toml:"focus_window,omitempty"`
+	NtfyTopic   string `json:"ntfy_topic,omitempty" toml:"ntfy_topic,omitempty"`
 	// Lang is the preferred UI locale (language subtag, e.g. "es"). Empty
 	// means "detect from the environment". The COMMANDEM_LANG env var overrides
 	// this for a single invocation. See internal/i18n.
@@ -178,6 +187,11 @@ func SavePreferences(p Preferences) error {
 	if p.DefaultMode != "" && !ValidModeNames[p.DefaultMode] {
 		return fmt.Errorf("invalid default_mode %q", p.DefaultMode)
 	}
+	if p.FocusWindow != "" {
+		if d, err := time.ParseDuration(p.FocusWindow); err != nil || d <= 0 {
+			return fmt.Errorf("invalid focus_window %q (want a positive Go duration like 45m or 2h)", p.FocusWindow)
+		}
+	}
 	path := SettingsPath()
 	if path == "" {
 		return errors.New("could not determine settings path")
@@ -233,6 +247,7 @@ func SavePreferences(p Preferences) error {
 	setStr("default_mode", p.DefaultMode, cur.DefaultMode)
 	setInt("worker_mem_limit_mb", p.WorkerMemLimitMB, cur.WorkerMemLimitMB)
 	setInt("attention_decay_hours", p.AttentionDecayHours, cur.AttentionDecayHours)
+	setStr("focus_window", p.FocusWindow, cur.FocusWindow)
 	setStr("ntfy_topic", p.NtfyTopic, cur.NtfyTopic)
 	setStr("lang", p.Lang, cur.Lang)
 	setStr("autonomy", p.Autonomy, cur.Autonomy)
@@ -299,6 +314,7 @@ func (p Preferences) ApplyEnv() {
 	setIfUnset("COMMANDEM_LOCAL_LLM_MODEL", p.LocalLLMModel)
 	setIfUnset("COMMANDEM_LOCAL_LLM_TIER", p.LocalLLMTier)
 	setIfUnset("COMMANDEM_CHAT_AUTONOMY", p.Autonomy)
+	setIfUnset("COMMANDEM_FOCUS_WINDOW", p.FocusWindow)
 	if p.ChatAllowOverride {
 		setIfUnset("COMMANDEM_CHAT_ALLOW_OVERRIDE", "1")
 	}
