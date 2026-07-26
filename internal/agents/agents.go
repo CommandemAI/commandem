@@ -685,6 +685,31 @@ func MatchElevatedTool(tool, command string) (friendly string, ok bool) {
 	return "", false
 }
 
+// MatchFloorTool reports whether a gated tool call corresponds to a HARD-FLOOR
+// denylist entry (git history rewrite, remote shells, publishers, cloud CLIs)
+// -- the set that reaches the gate ONLY when the session armed one-time
+// overrides (policyChatWall drops the floor from --disallowedTools there).
+// Mirrors MatchElevatedTool's matching exactly; the two sets are disjoint by
+// construction. Pure + exported for unit testing.
+func MatchFloorTool(tool, command string) (friendly string, ok bool) {
+	cmd := strings.TrimSpace(command)
+	for _, entry := range RiskyToolDenylist {
+		if !denylistHardFloor[entry] {
+			continue
+		}
+		if entry == tool {
+			return denylistFriendlyName(entry), true
+		}
+		if strings.HasPrefix(entry, "Bash(") {
+			prefix := denylistFriendlyName(entry)
+			if cmd == prefix || strings.HasPrefix(cmd, prefix+" ") {
+				return prefix, true
+			}
+		}
+	}
+	return "", false
+}
+
 // claudeArgs builds the argv for a headless agent run. Pure + exported-
 // to-package so it's unit-testable without invoking claude. Order:
 // flags before the positional task (the prompt is the final arg).

@@ -19,11 +19,11 @@ func effWith(t *testing.T, global policy.Policy) policy.Effective {
 // entries OFF the wall; no gate folds them in.
 func TestPolicyChatWallAskFold(t *testing.T) {
 	eff := effWith(t, policy.Policy{Ask: []string{"docker push"}})
-	withGate := strings.Join(policyChatWall(eff, false, true), " ")
+	withGate := strings.Join(policyChatWall(eff, false, false, true), " ")
 	if strings.Contains(withGate, "docker push") {
 		t.Fatal("with a live gate, ask entries must stay OFF the wall (they prompt)")
 	}
-	noGate := strings.Join(policyChatWall(eff, false, false), " ")
+	noGate := strings.Join(policyChatWall(eff, false, false, false), " ")
 	if !strings.Contains(noGate, "Bash(docker push:*)") {
 		t.Fatal("without a gate, ask must fold into the wall")
 	}
@@ -32,7 +32,7 @@ func TestPolicyChatWallAskFold(t *testing.T) {
 // allowElevated drops ONLY the liftable floor remainder -- never a user deny.
 func TestPolicyChatWallElevatedKeepsUserDeny(t *testing.T) {
 	eff := effWith(t, policy.Policy{Deny: []string{"terraform apply"}})
-	wall := strings.Join(policyChatWall(eff, true, true), " ")
+	wall := strings.Join(policyChatWall(eff, true, false, true), " ")
 	if strings.Contains(wall, "Bash(git push:*)") {
 		t.Fatal("elevated must drop the liftable floor remainder (git push routes to the gate)")
 	}
@@ -47,7 +47,7 @@ func TestPolicyChatWallElevatedKeepsUserDeny(t *testing.T) {
 // unsafe_allow lifts reach the chat wall too (editable floor, everywhere).
 func TestPolicyChatWallHonorsLifts(t *testing.T) {
 	eff := effWith(t, policy.Policy{UnsafeAllow: []string{"git push"}})
-	wall := strings.Join(policyChatWall(eff, false, true), " ")
+	wall := strings.Join(policyChatWall(eff, false, false, true), " ")
 	if strings.Contains(wall, "Bash(git push:*)") {
 		t.Fatal("an unsafe_allow lift must remove the entry from the chat wall")
 	}
