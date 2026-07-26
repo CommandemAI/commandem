@@ -361,6 +361,17 @@ keeps the logging but suppresses alerts (use it when probing).
   "1.1s hang" every second against a HEALTHY app (51 in 45s). A responsive
   main has no outstanding beat and therefore a stall of zero.
 
+- **STALL** -- the sub-HANG tier (added 2026-07-26, from the switch-probe
+  session): wedges of 1-4.9s -- every lag the user actually FEELS short of a
+  freeze -- were structurally invisible (HANG starts at 5s) and unsampleable
+  after the fact. The heartbeat's service side now logs any completed wedge
+  >= COMMANDEM_STALL_THRESHOLD_SECONDS (default 1, 0 disables) with its TRUE
+  enqueue->service duration ("STALL main busy 2.3s pane=..."), and the
+  sampler side mid-captures a stall it catches still in flight (same
+  hang_samples/ dir, "stall-" prefix, 180s cooldown, ONE capture per episode
+  shared with HANG so a 6s wedge doesn't sample twice). Logged + persisted
+  only, never notified -- warn-tier philosophy.
+
 **Stale-build detection (`AppUpdateWatch`)** is the sibling diagnostic, from
 the same incident: the app binary was rebuilt at 13:11 while the running
 process had started at 03:47, so for nine hours the window on screen ran
@@ -1167,6 +1178,23 @@ action-bar storm, the typing-lag grind, the 199MB queue-parse):**
   Motion.animation (Reduce Motion + storm safety in one gate).
 - A new row/pane gets a probe test (PaneRowBoundaryTests /
   ChatMessageRowTests pattern) the way a new verb gets an e2e case.
+- A render path (body, a computed var body reads, a Binding get -- and
+  remember a Menu builds its content EAGERLY, so a menu body IS a render
+  path) must never block: no XPC (SMAppService.status cost 127 main-thread
+  samples from the tray menu's Toggle get, 2026-07-26), no subprocess, no
+  whole-file reads. A single stat() is tolerated; anything heavier moves to
+  a cache or a Task. Derived data parsed from a pref string gets memoized
+  (HiddenProjects.parse).
+- @State that means "per LOGICAL instance" (per project, per session) needs
+  the view's IDENTITY tied to that instance (.id(project)) -- a reused view
+  keeps its @State across a prop change, which INVERTED the two-phase
+  first-paint into a triple paint on every project switch (round 3's fix
+  silently not working; found only when the switch probe put numbers on it).
+- The per-switch latency instrument is SwitchProbe (switch_timings.log under
+  the support dir): selection-change -> first COMMITTED transcript frame,
+  one line per switch. Frame-count sampling censuses CANNOT see first-frame
+  latency (they count deferred work identically) -- use the probe for
+  switch-feel questions, censuses for total-work questions.
 - CommandemChat is @Observable (per-property tracking), NOT ObservableObject:
   a body READ is a subscription, so pane/transcript bodies must never read
   token-rate properties (chat.streaming/chat.thinking) -- hot reads live only
