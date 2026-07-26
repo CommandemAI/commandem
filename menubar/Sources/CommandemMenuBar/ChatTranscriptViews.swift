@@ -740,6 +740,7 @@ struct ChatTranscriptView: View, Equatable {
 
     var body: some View {
         let _ = RenderWatch.tick("ChatTranscript[\(project)]")
+        let _ = SwitchProbe.markBody(project)
         var displayed = Self.displayedMessages(messages: chat.messages,
                                                showAll: showAllHistory)
         if fastFirstPaint && displayed.count > Self.firstPaintCount {

@@ -1502,7 +1502,12 @@ struct CommandemWindowView: View {
             // Mirror the selection for the launch-restore fallback (see the
             // lastSelectionRaw declaration). Never cleared on nil: "last
             // project" should survive passing through the no-selection state.
-            if let sel { lastSelectionRaw = sel }
+            if let sel {
+                lastSelectionRaw = sel
+                // Per-switch latency probe: stamp the moment the switch
+                // lands; the transcript's first committed frame closes it.
+                SwitchProbe.begin(sel)
+            }
             // Companion-follow: a second pane showing the project you were JUST
             // on (the common "detail + its roadmap/diff" split) follows the new
             // selection -- carrying its tab over, so a roadmap on the right
