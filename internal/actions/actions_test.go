@@ -85,6 +85,32 @@ func TestOpenTerminal(t *testing.T) {
 	}
 }
 
+func TestOpenPathem(t *testing.T) {
+	orig := runCombined
+	defer func() { runCombined = orig }()
+
+	var gotArgv []string
+	runCombined = func(name string, args ...string) ([]byte, error) {
+		gotArgv = append([]string{name}, args...)
+		return nil, nil
+	}
+	if code := OpenPathem("/my/dir", "proj"); code != 0 {
+		t.Errorf("OpenPathem (ok) = %d, want 0", code)
+	}
+	// Launch by bundle id so Pathem resolves wherever it's installed.
+	want := []string{"open", "-b", "com.scarcrux.pathem", "/my/dir"}
+	if !reflect.DeepEqual(gotArgv, want) {
+		t.Errorf("argv = %v, want %v", gotArgv, want)
+	}
+
+	runCombined = func(name string, args ...string) ([]byte, error) {
+		return []byte("boom"), errors.New("fail")
+	}
+	if code := OpenPathem("/my/dir", "proj"); code != 1 {
+		t.Errorf("OpenPathem (err) = %d, want 1", code)
+	}
+}
+
 func TestClaudeAuthLogin(t *testing.T) {
 	if claudebin.Path() == "" {
 		t.Skip("claude not on PATH (the verb early-returns 1; nothing to assert)")

@@ -212,11 +212,12 @@ func subcommands() []*cobra.Command {
 				fs.Duration("since", 0, "Show what CHANGED in this lookback window (e.g. 24h) instead of the current snapshot.")
 				fs.Int("top", 0, "Show only the N most-urgent attention items (0 = all).")
 			}, cmdStatus),
-		withProjectCompletion(leafCobra("open [flags] <pattern>", "Open a project in a coding agent (claude default), VS Code, or Terminal. From inside tmux, opens a new tmux window instead of Terminal.app.",
+		withProjectCompletion(leafCobra("open [flags] <pattern>", "Open a project in a coding agent (claude default), VS Code, Terminal, or Pathem. From inside tmux, opens a new tmux window instead of Terminal.app.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("claude", false, "Open a claude session in the project working_dir (default).")
 				fs.Bool("code", false, "Open the project in VS Code.")
 				fs.Bool("terminal", false, "Open a Terminal window in the project working_dir.")
+				fs.Bool("pathem", false, "Open the project in the Pathem file manager (if installed).")
 				fs.String("agent", "", "Coding agent CLI to launch (claude/codex/gemini/copilot/aider); overrides the project's polaris.toml `agent`.")
 				fs.Bool("print", false, "Print the `cd <dir> && exec <agent>` launch line to stdout and spawn nothing (for your own keybind / tmux binding).")
 				fs.Bool("list-agents", false, "List the known agent CLIs and whether each is installed, then exit.")
