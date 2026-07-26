@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // ---------------------------------------------------------------------------
@@ -971,5 +972,21 @@ func TestPolicyReachesClaudeArgs(t *testing.T) {
 	}
 	if !strings.Contains(disallowed, "Bash(docker push:*)") {
 		t.Error("ask tier must fold into the UNATTENDED deny set (docker push missing)")
+	}
+}
+
+// The prefs-side mode set is a hand-duplicate of ModeNames (dependency
+// direction: support cannot import agents). It drifted once -- "auto" was
+// valid for --mode but rejected by `prefs default_mode` -- so the two sets
+// are pinned equal here, where both packages are importable.
+func TestPrefsModeNamesLockstep(t *testing.T) {
+	if len(support.ValidModeNames) != len(ValidModes) {
+		t.Fatalf("support.ValidModeNames (%d) and agents.ValidModes (%d) differ in size",
+			len(support.ValidModeNames), len(ValidModes))
+	}
+	for m := range ValidModes {
+		if !support.ValidModeNames[m] {
+			t.Errorf("mode %q valid for --mode but missing from support.ValidModeNames", m)
+		}
 	}
 }

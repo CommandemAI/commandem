@@ -49,11 +49,16 @@ audit and is excluded from the gap list.
 
 ### Fix deliberately (needs a design decision)
 
-5. **`default_mode` split-brain.** Go settings.toml `default_mode` and the
-   app's `commandem.defaultChatMode` are separate stores with different
-   vocabularies (`dontAsk` CLI-only, `auto` app-only) that never sync.
-   Either unify on the TOML pref (app reads/writes it via prefs --json)
-   or document the split as intended (CLI posture vs app posture).
+5. **`default_mode` split-brain.** FIXED (2026-07-26, owner call "they
+   should be in sync"): settings.toml is the source of truth at rest --
+   the app adopts it at launch and writes changes back through
+   `commandem prefs` (ModeSync.swift). The drift bug underneath -- the
+   hand-duplicated support.ValidModeNames lacked "auto", so
+   `prefs default_mode auto` was rejected while `--mode auto` worked --
+   is fixed and pinned by TestPrefsModeNamesLockstep (internal/agents,
+   where both packages import). The app picker stays curated (no
+   dontAsk, recorded rationale); an adopted TOML value passes through
+   verbatim regardless.
 6. **Keyboard: 3 of many.** Only open/ack/snooze are rebindable; the rest
    of KeyBindingsView is display-only. A full rebind pass is real work --
    roadmap item, not a quick fix.

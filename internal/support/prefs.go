@@ -129,11 +129,15 @@ func loadLegacyJSON() (Preferences, bool) {
 // ValidModeNames lists the claude --permission-mode values commandem
 // recognizes, used for validation in SavePreferences and the prefs
 // verb. Duplicated from internal/agents to avoid a dependency cycle
-// (support is imported by agents, not the reverse).
+// (support is imported by agents, not the reverse). The duplication
+// DRIFTED once (this set lacked "auto" while --mode accepted it, so
+// `prefs default_mode auto` was rejected); TestPrefsModeNamesLockstep
+// in internal/agents now pins the two sets equal.
 var ValidModeNames = map[string]bool{
 	"plan":              true,
 	"acceptEdits":       true,
 	"dontAsk":           true,
+	"auto":              true,
 	"bypassPermissions": true,
 	"default":           true,
 }

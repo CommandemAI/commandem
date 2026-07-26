@@ -5,6 +5,7 @@ All notable changes to Commandem are documented here. Versions follow semver tag
 ## [Unreleased]
 
 ### Added
+- One default mode across surfaces: the app and `commandem prefs default_mode` now sync (settings.toml is the source of truth at launch; app changes write through). Also fixes `prefs default_mode auto` being rejected while `--mode auto` worked.
 - Per-project default view: right-click a project row > Default view to pin the tab it opens on (e.g. beacon always opens Roadmap); "Last used" keeps the reopen-where-you-were behavior.
 - Update banner slimmed to "Update" + icon buttons, sized for the sidebar.
 - Switch-latency probe: every project switch logs selection-to-first-frame milliseconds to switch_timings.log, so "switching feels slow" is a number, not a vibe.

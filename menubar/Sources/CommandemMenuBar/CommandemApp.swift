@@ -396,6 +396,11 @@ struct CommandemApp: App {
         // jump. Weak static, so this never extends the model's lifetime.
         SnapshotDelegate.dockModel = model
 
+        // One default mode, two surfaces: adopt settings.toml's default_mode
+        // into the app mirror at launch and write app-side changes back
+        // through `commandem prefs` (see ModeSync's header).
+        ModeSync.shared.start(commandemPath: { [weak model] in model?.commandemPath })
+
         // Ignore SIGPIPE process-wide. The chat proxy is a subprocess we
         // write user turns to over a pipe (CommandemChat.send/decide); if it
         // has already exited -- session ended, quota exhausted, error --
