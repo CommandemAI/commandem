@@ -52,7 +52,10 @@ func explainDenial(text string) string {
 		"Why that was denied: %q matches a never-run rule -- the guardrail HARD FLOOR "+
 			"(git history rewrite, remote shells, publishers, cloud CLIs) or a policy "+
 			"never-tier entry. No agent override exists by design: the floor's value is "+
-			"that it cannot be argued with. If you intend this command, run it yourself "+
-			"in the Shell tab. Full decision chain: commandem policy test \"%s\"",
+			"that it cannot be argued with in this session. If you intend this command, "+
+			"run it yourself in the Shell tab -- or arm ONE-TIME overrides (each such "+
+			"call then prompts you Allow/Deny, logged): set chat_allow_override = true "+
+			"via `commandem prefs --edit`, or `commandem chat --approve --allow-override`. "+
+			"Full decision chain: commandem policy test \"%s\"",
 		display, display)
 }

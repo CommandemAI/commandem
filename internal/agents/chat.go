@@ -257,6 +257,10 @@ type ChatEvent struct {
 	// Additive optional fields -- an old client ignores them (no schema bump).
 	Elevated     bool   `json:"elevated,omitempty"`
 	ElevatedNote string `json:"elevated_note,omitempty"`
+	// Floor marks a HARD-FLOOR override prompt (one-time overrides armed): the
+	// card should render its heaviest warning. Additive/omitempty.
+	Floor     bool   `json:"floor,omitempty"`
+	FloorNote string `json:"floor_note,omitempty"`
 	// PolicyAsk marks a confirm card raised by an ASK-TIER fleet-policy rule
 	// (vs the standard gate): the user said "ask me first" for this command.
 	// Additive fields; older shells ignore them by contract.
@@ -343,6 +347,12 @@ type ChatOpts struct {
 	// "default"); otherwise ignored and the full floor applies (fail-safe).
 	// Off -> exact prior behavior.
 	AllowElevated bool
+	// AllowOverride arms ONE-TIME hard-floor overrides: the ENTIRE floor routes
+	// to the live gate, each call prompts the watching human, approvals are
+	// logged kind="override". Honored ONLY with a live gate (same fail-safe as
+	// AllowElevated); implies elevated approval. Armed via --allow-override,
+	// COMMANDEM_CHAT_ALLOW_OVERRIDE=1, or prefs chat_allow_override.
+	AllowOverride bool
 	// Autonomy is the user's bypass-mode contract (autonomy.go). Honored ONLY
 	// when Mode == "bypassPermissions": a Guarded/GuardedWeb tier installs the
 	// scoped gate (reversible auto, liftable outward prompts, hard floor walled);
@@ -370,7 +380,7 @@ type ChatOpts struct {
 // the denylist, and server-side quota -- not dollars. The unattended
 // agent runtime (claudeArgs) keeps the $5 backstop, where a runaway
 // loop genuinely needs one.
-func chatArgs(eff policy.Effective, mode, resumeID string, fork bool, model, effort, settingsJSON string, allowElevated bool, tier AutonomyTier) []string {
+func chatArgs(eff policy.Effective, mode, resumeID string, fork bool, model, effort, settingsJSON string, allowElevated, allowOverride bool, tier AutonomyTier) []string {
 	if mode == "" {
 		mode = "default"
 	}
@@ -383,7 +393,7 @@ func chatArgs(eff policy.Effective, mode, resumeID string, fork bool, model, eff
 	// policy: user deny entries and (gate-less) ask entries stay walled even
 	// under Full -- the user's explicit policy outranks the tier's permissiveness.
 	gatePresent := settingsJSON != ""
-	disallowed := policyChatWall(eff, allowElevated, gatePresent)
+	disallowed := policyChatWall(eff, allowElevated, allowOverride, gatePresent)
 	if mode == "bypassPermissions" && tier != AutonomyStandard {
 		disallowed = policyTierWall(eff, tier, gatePresent)
 	}
@@ -1294,6 +1304,10 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	}
 
 	allowElevated := false
+	allowOverride := false
+	if os.Getenv("COMMANDEM_CHAT_ALLOW_OVERRIDE") == "1" {
+		opts.AllowOverride = true // prefs/app arm (ApplyEnv); flag also sets it
+	}
 	if opts.InteractiveApproval && opts.Mode == "default" {
 		if exe, err := os.Executable(); err != nil {
 			emit(ChatEvent{Event: "message", Role: "system",
@@ -1307,6 +1321,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			gate = g
 			g.policy = eff
 			allowElevated = opts.AllowElevated // gate is live in this branch
+			allowOverride = opts.AllowOverride // same fail-safe: gate required
+			if allowOverride {
+				allowElevated = true // override implies elevated (superset)
+			}
+			g.allowOverride = allowOverride
 			settingsJSON = g.settingsJSON(exe, allowElevated)
 			go gate.serve(ctx)
 			defer gate.close()
@@ -1378,7 +1397,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	var stderr strings.Builder
 	resumeFellBack := false
 	for attempt := 0; ; attempt++ {
-		c := exec.CommandContext(ctx, claudeBin, chatArgs(eff, opts.Mode, opts.ResumeID, opts.Fork, opts.Model, opts.Effort, settingsJSON, allowElevated, opts.Autonomy)...)
+		c := exec.CommandContext(ctx, claudeBin, chatArgs(eff, opts.Mode, opts.ResumeID, opts.Fork, opts.Model, opts.Effort, settingsJSON, allowElevated, allowOverride, opts.Autonomy)...)
 		c.Dir = opts.WorkingDir
 		c.Env = claudeEnv() // strip nested-session markers (see agents.go)
 		reapProcessGroup(c) // group-reap claude + MCP grandchildren on teardown

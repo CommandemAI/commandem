@@ -77,11 +77,12 @@ type permDecision struct {
 
 // permGate is the proxy-side permission rendezvous.
 type permGate struct {
-	dir     string // 0700 temp dir holding the socket
-	sock    string // absolute unix socket path
-	project string // owning project (for the cross-project approvals registry)
-	ln      net.Listener
-	emit    func(ChatEvent)
+	allowOverride bool   // one-time hard-floor overrides armed (gate prompts the floor)
+	dir           string // 0700 temp dir holding the socket
+	sock          string // absolute unix socket path
+	project       string // owning project (for the cross-project approvals registry)
+	ln            net.Listener
+	emit          func(ChatEvent)
 
 	// tier, when a bypass tier (Guarded / GuardedWeb), makes handle() CLASSIFY
 	// each call: a reversible/local (or, under GuardedWeb, web-read) call is
@@ -259,6 +260,15 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// blocks it pre-hook). Label it so the card can show a heightened prompt,
 	// and so an approval is logged as a deliberate escalation.
 	elevNote, isElevated := MatchElevatedTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+	// A HARD-FLOOR call reaches the gate only when the session armed one-time
+	// overrides (policyChatWall dropped the floor from argv). Without the arm,
+	// deny outright -- belt over the argv wall.
+	floorNote, isFloor := MatchFloorTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+	if isFloor && !g.allowOverride {
+		writeDecision(conn, permDecision{Decision: "deny",
+			Reason: "commandem: hard-floor tool (overrides not armed)"})
+		return
+	}
 	// Publish to the cross-project approvals registry so the inbox (and
 	// `commandem approvals`) can see and answer this prompt, not only the
 	// chat pane that spawned it. Best-effort: a registry write failure
@@ -277,6 +287,8 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		Diff:          diff,
 		Elevated:      isElevated,
 		ElevatedNote:  elevNote,
+		Floor:         isFloor,
+		FloorNote:     floorNote,
 		PolicyAsk:     isPolicyAsk,
 		PolicyAskNote: askNote,
 	})
@@ -284,6 +296,8 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	auditKind := "gate"
 	if isPolicyAsk {
 		auditKind = "ask"
+	} else if isFloor {
+		auditKind = "override"
 	} else if isElevated {
 		auditKind = "elevated"
 	}
@@ -293,6 +307,11 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			Preview: preview, Kind: auditKind, Decision: d.Decision, Reason: d.Reason})
 		// Log an approved escalation: a normally-blocked tool ran because the
 		// human said so (the doctrine: escalations are explicit AND logged).
+		if isFloor && d.Decision == "allow" {
+			g.emit(ChatEvent{Event: "message", Role: "system",
+				Ts:   time.Now().UTC().Format(time.RFC3339),
+				Text: fmt.Sprintf("HARD-FLOOR override approved: %s ran ONCE because you said so (never allowed for unattended agents; logged)", floorNote)})
+		}
 		if isElevated && d.Decision == "allow" {
 			g.emit(ChatEvent{Event: "message", Role: "system",
 				Ts:   time.Now().UTC().Format(time.RFC3339),
@@ -527,7 +546,7 @@ var policyEffectiveFor = policy.EffectiveFor
 // LIFTABLE floor remainder -- floor entries outside denylistHardFloor -- so
 // those route to the gate; user-authored deny entries are never dropped
 // (deny means never). Without a gate, ask folds into the wall.
-func policyChatWall(eff policy.Effective, allowElevated, gatePresent bool) []string {
+func policyChatWall(eff policy.Effective, allowElevated, allowOverride, gatePresent bool) []string {
 	floorSet := map[string]bool{}
 	for _, e := range policy.DefaultFloor() {
 		floorSet[e] = true
@@ -536,6 +555,16 @@ func policyChatWall(eff policy.Effective, allowElevated, gatePresent bool) []str
 	for _, r := range eff.Deny {
 		if allowElevated && floorSet[r.Entry] && !denylistHardFloor[r.Entry] {
 			continue // liftable floor remainder: gate prompts it instead
+		}
+		// ONE-TIME OVERRIDES (owner decision 2026-07-26): with overrides armed
+		// (which callers pass ONLY alongside a live gate), the ENTIRE default
+		// floor -- hard floor included -- routes to the gate, where each call
+		// prompts the watching human and every approval is logged kind=
+		// "override". USER-AUTHORED deny entries are deliberately NOT dropped:
+		// the user wrote "never" in policy; a standing rule outranks the
+		// in-the-moment hatch (delete the rule to change your mind).
+		if allowOverride && floorSet[r.Entry] {
+			continue
 		}
 		out = append(out, r.Entry)
 	}

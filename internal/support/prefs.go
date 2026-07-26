@@ -44,6 +44,12 @@ type Preferences struct {
 	// apply` (or `commandem prefs autonomy <tier>`). See ApplyEnv.
 	Autonomy string `json:"autonomy,omitempty" toml:"autonomy,omitempty"`
 
+	// ChatAllowOverride arms ONE-TIME hard-floor overrides in interactive chat:
+	// floor tools prompt per call at the live gate instead of being argv-
+	// blocked; approvals are logged. Exported to COMMANDEM_CHAT_ALLOW_OVERRIDE
+	// by ApplyEnv so the app's spawned proxies honor it too.
+	ChatAllowOverride bool `json:"chat_allow_override,omitempty" toml:"chat_allow_override,omitzero"`
+
 	// Local-model selection. These live in settings.toml rather than only in the
 	// environment for a load-bearing reason: the menubar app is a GUI process, so
 	// it inherits launchd's environment, NOT your shell's. A COMMANDEM_LOCAL_LLM_MODEL
@@ -289,4 +295,7 @@ func (p Preferences) ApplyEnv() {
 	setIfUnset("COMMANDEM_LOCAL_LLM_MODEL", p.LocalLLMModel)
 	setIfUnset("COMMANDEM_LOCAL_LLM_TIER", p.LocalLLMTier)
 	setIfUnset("COMMANDEM_CHAT_AUTONOMY", p.Autonomy)
+	if p.ChatAllowOverride {
+		setIfUnset("COMMANDEM_CHAT_ALLOW_OVERRIDE", "1")
+	}
 }
