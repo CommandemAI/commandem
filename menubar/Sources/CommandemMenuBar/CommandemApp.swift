@@ -391,6 +391,11 @@ struct CommandemApp: App {
         // @AppStorage("commandem.*") reads, so settings survive the rebrand.
         PrefsMigration.run()
 
+        // Expose the model to the Dock icon's context menu (DockMenu.swift):
+        // right-click the Dock mascot -> attention/active projects, one-click
+        // jump. Weak static, so this never extends the model's lifetime.
+        SnapshotDelegate.dockModel = model
+
         // Ignore SIGPIPE process-wide. The chat proxy is a subprocess we
         // write user turns to over a pipe (CommandemChat.send/decide); if it
         // has already exited -- session ended, quota exhausted, error --
