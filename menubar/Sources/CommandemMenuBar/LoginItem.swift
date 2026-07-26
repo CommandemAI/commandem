@@ -18,8 +18,23 @@ enum LoginItem {
     private static let initKey = "loginItem.didInit"
 
     /// True when the app is currently registered to launch at login.
+    ///
+    /// CACHED, and the cache is load-bearing: SMAppService.status is a
+    /// synchronous XPC round-trip to launchd (mach_msg). The tray menu's
+    /// Toggle reads this in its Binding get, and a Menu builds content
+    /// EAGERLY -- so every menu content re-eval blocked the main thread on
+    /// IPC (127 of MenuContent's 128 main-thread samples in the 2026-07-26
+    /// hang capture sat under -[SMAppService status]). Render paths must
+    /// only ever hit this cache; it is seeded on first read and kept fresh
+    /// by setEnabled (which reconcileAtLaunch also routes through). An
+    /// external flip in System Settings shows after relaunch -- the price
+    /// of never doing IPC in a render path.
+    private static var cachedEnabled: Bool?
     static var isEnabled: Bool {
-        SMAppService.mainApp.status == .enabled
+        if let c = cachedEnabled { return c }
+        let v = SMAppService.mainApp.status == .enabled
+        cachedEnabled = v
+        return v
     }
 
     /// Register / unregister, recording intent + the bundle path the
@@ -38,6 +53,7 @@ enum LoginItem {
             if svc.status == .enabled { try svc.unregister() }
             d.removeObject(forKey: pathKey)
         }
+        cachedEnabled = enabled
     }
 
     /// True when the running bundle is in /Applications (the durable
