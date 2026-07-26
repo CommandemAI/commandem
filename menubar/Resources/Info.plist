@@ -29,6 +29,26 @@
             </array>
         </dict>
     </array>
+    <!-- Accept FOLDER drops on the Dock icon (and Finder "Open With"): a
+         dropped project directory registers (if new) and opens -- the
+         command-center gesture. Without CFBundleDocumentTypes the Dock
+         refuses drops entirely (no highlight). Folders only; files are out
+         of scope (the Files tab is the in-app file surface). -->
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Project Folder</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.folder</string>
+            </array>
+        </dict>
+    </array>
     <!-- Full Dock app: a Dock icon + a persistent top-of-screen menu bar.
          (Was LSUIElement=true, a menubar accessory.) The MenuBarExtra tray
          icon still works, and "Minimize to Tray" can drop back to accessory
