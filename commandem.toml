@@ -713,4 +713,11 @@ check_interval_minutes = 15
   note = "A/B on the round-4 build: ORGANIC switches 125-204ms (was 617-5780ms pre-fix) -- the felt lag is fixed; the .id(project) + XPC-cache fixes verified by real usage data in switch_timings.log. The STALL tier's first live catch (22:04 wedge, pane=home, mid-sampled at ~2s with correct one-capture-per-episode) named two more render-path defects, both fixed (323a234): PathemAvailability's per-row LaunchServices lookup (a .contextMenu closure evaluates during ROW RENDER -- eager, like Menu; doctrine amended mentally: contextMenu IS a render path) and the HiddenProjects one-slot memo thrashing on alternating hidden/pinned raws. REMAINING known wedge class: rapid commandem://open bursts stack home-pane layout (8 opens in 11s wedged ~10s); organic use unaffected; the stall sampler will keep naming it if it matters."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "Localization: deferred (owner decision 2026-07-26)"
+  status = "later"
+  note = "Assessed: i18n layer is a sound seed (catalog + fallback contract + lang pref, es/de) at ~1% CLI coverage, 0% app. Decision: defer -- English-primary fits the power-dev audience; keep the catalog as the community-contribution vector (add-a-locale = canonical good-first-issue). If revisited: selectively grow the CLI catalog to the daily-loop verbs (~40-60 keys) before touching the app."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<
