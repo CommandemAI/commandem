@@ -68,4 +68,44 @@ extension SnapshotDelegate {
     @objc private func summonFromDock() {
         NotificationCenter.default.post(name: .commandemSummon, object: nil)
     }
+
+    // Folder drops on the Dock icon (declared via CFBundleDocumentTypes:
+    // public.folder). The command-center gesture: an already-registered
+    // project's folder just opens; a new folder REGISTERS headlessly
+    // (`commandem add` auto-detects the check command) and then opens.
+    // Registration is registry-only and trivially reversible (`remove`).
+    public func application(_ application: NSApplication, open urls: [URL]) {
+        Task { @MainActor in
+            for url in urls {
+                var isDir: ObjCBool = false
+                guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir),
+                      isDir.boolValue else { continue }
+                await Self.openOrRegisterFolder(url.path)
+            }
+        }
+    }
+
+    @MainActor
+    static func openOrRegisterFolder(_ path: String) async {
+        guard let model = dockModel else { return }
+        let std = URL(fileURLWithPath: path).standardizedFileURL.path
+        if let p = model.projects.first(where: {
+            URL(fileURLWithPath: $0.workingDir).standardizedFileURL.path == std
+        }) {
+            model.pendingNavigation = p.name
+            model.flash("Opening \(p.name)")
+            return
+        }
+        let name = (std as NSString).lastPathComponent
+        model.flash("Registering \(name)…")
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath, ["add", std])
+        if r.ok {
+            // Navigation lands once the next snapshot carries the new project.
+            model.pendingNavigation = name
+            model.flash("Registered \(name) — opening")
+        } else {
+            let first = r.combined.split(separator: "\n").first.map(String.init) ?? "unknown error"
+            model.flash("Add failed: \(first)")
+        }
+    }
 }
