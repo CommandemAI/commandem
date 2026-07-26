@@ -347,7 +347,8 @@ struct ChatMessageRow: View, Equatable {
                             .foregroundStyle(.secondary)
                             .padding(6)
                     } else if isUser {
-                        MarkdownText(text: shown, scale: ChatAppearancePrefs.chromeScale)
+                        MarkdownText(text: shown, scale: ChatAppearancePrefs.chromeScale,
+                                     menu: { AnyView(self.menuItems) })
                             .font(chatFont)
                             .foregroundStyle(.white)
                             .padding(.horizontal, Space.md)
@@ -355,7 +356,8 @@ struct ChatMessageRow: View, Equatable {
                             .background(sentColor,
                                         in: RoundedRectangle(cornerRadius: 16))
                     } else {
-                        MarkdownText(text: shown, scale: ChatAppearancePrefs.chromeScale)
+                        MarkdownText(text: shown, scale: ChatAppearancePrefs.chromeScale,
+                                     menu: { AnyView(self.menuItems) })
                             .font(chatFont)
                             .padding(.horizontal, Space.md)
                             .padding(.vertical, Space.sm)
