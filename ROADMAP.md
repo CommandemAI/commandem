@@ -181,6 +181,12 @@ this cycle (noted below).
   roadmap tab as the default second pane.
 - **UI persistence.** Per-project, per-pane tab selection and
   second-pane session persist across relaunches.
+- **Open with Pathem.** The project row context menu gains an "Open
+  with Pathem" item that opens the working_dir in the Pathem file
+  manager, shown only when Pathem is installed (detected by bundle id
+  `com.scarcrux.pathem` via LaunchServices). Backed by `commandem open
+  <project> --pathem` (a new sibling of `--code` / `--terminal`, launched
+  by bundle id so it resolves wherever Pathem lives).
 
 ## Later (v1.2+)
 

@@ -211,6 +211,22 @@ func OpenTerminal(workingDir, name string) int {
 	return 0
 }
 
+// OpenPathem opens workingDir in the Pathem file manager. Launched by bundle id
+// (`open -b`), so it resolves Pathem wherever it lives and fails with a clear
+// message when Pathem isn't installed - the menubar already hides the item in
+// that case, but a CLI user gets the hint.
+func OpenPathem(workingDir, name string) int {
+	out, err := runCombined("open", "-b", "com.scarcrux.pathem", workingDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr,
+			"commandem: failed to open Pathem in %s (is Pathem installed?).\nstderr: %s\n",
+			name, strings.TrimSpace(string(out)))
+		return 1
+	}
+	fmt.Printf("commandem: opened Pathem in %s (%s).\n", name, workingDir)
+	return 0
+}
+
 // polarisAppRunning returns true if Commandem.app is currently running.
 func polarisAppRunning() bool {
 	out, err := exec.Command("pgrep", "-f", "Commandem.app/Contents/MacOS/Commandem").Output()

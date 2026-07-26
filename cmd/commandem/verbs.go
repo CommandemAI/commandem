@@ -76,6 +76,7 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 	useClaude, _ := cmd.Flags().GetBool("claude")
 	useCode, _ := cmd.Flags().GetBool("code")
 	useTerminal, _ := cmd.Flags().GetBool("terminal")
+	usePathem, _ := cmd.Flags().GetBool("pathem")
 	agentFlag, _ := cmd.Flags().GetString("agent")
 	listAgents, _ := cmd.Flags().GetBool("list-agents")
 
@@ -86,19 +87,19 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 	}
 
 	count := 0
-	for _, b := range []bool{useClaude, useCode, useTerminal} {
+	for _, b := range []bool{useClaude, useCode, useTerminal, usePathem} {
 		if b {
 			count++
 		}
 	}
 	if count > 1 {
-		fmt.Fprintln(os.Stderr, "commandem: --claude, --code, --terminal are mutually exclusive.")
+		fmt.Fprintln(os.Stderr, "commandem: --claude, --code, --terminal, --pathem are mutually exclusive.")
 		return 2
 	}
-	// --agent picks the coding agent; --code/--terminal pick a non-agent
+	// --agent picks the coding agent; --code/--terminal/--pathem pick a non-agent
 	// target, so they don't combine. --claude is shorthand for --agent claude.
-	if agentFlag != "" && (useCode || useTerminal) {
-		fmt.Fprintln(os.Stderr, "commandem: --agent doesn't apply with --code/--terminal.")
+	if agentFlag != "" && (useCode || useTerminal || usePathem) {
+		fmt.Fprintln(os.Stderr, "commandem: --agent doesn't apply with --code/--terminal/--pathem.")
 		return 2
 	}
 	if useClaude && agentFlag != "" {
@@ -129,8 +130,8 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 	// dispatch from their own binding: `$(commandem open <pat> --print)` or pipe
 	// it into a tmux/split. Applies to the coding-agent target only.
 	if printMode, _ := cmd.Flags().GetBool("print"); printMode {
-		if useCode || useTerminal {
-			fmt.Fprintln(os.Stderr, "commandem: --print applies to the agent target, not --code/--terminal.")
+		if useCode || useTerminal || usePathem {
+			fmt.Fprintln(os.Stderr, "commandem: --print applies to the agent target, not --code/--terminal/--pathem.")
 			return 2
 		}
 		bare := "claude"
@@ -151,6 +152,8 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 		return actions.OpenCode(match.WorkingDir, match.Name)
 	case useTerminal:
 		return actions.OpenTerminal(match.WorkingDir, match.Name)
+	case usePathem:
+		return actions.OpenPathem(match.WorkingDir, match.Name)
 	default:
 		// Resolve the agent: --agent flag > the project's polaris.toml `agent`
 		// field > default (claude). The conductor routes per project.
