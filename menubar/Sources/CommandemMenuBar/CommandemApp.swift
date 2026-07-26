@@ -396,10 +396,10 @@ struct CommandemApp: App {
         // jump. Weak static, so this never extends the model's lifetime.
         SnapshotDelegate.dockModel = model
 
-        // One default mode, two surfaces: adopt settings.toml's default_mode
-        // into the app mirror at launch and write app-side changes back
-        // through `commandem prefs` (see ModeSync's header).
-        ModeSync.shared.start(commandemPath: { [weak model] in model?.commandemPath })
+        // One pref, two surfaces: adopt settings.toml's default_mode +
+        // focus_window into the app at launch and write mode changes back
+        // through `commandem prefs` (see PrefsSync's header).
+        PrefsSync.shared.start(commandemPath: { [weak model] in model?.commandemPath })
 
         // Ignore SIGPIPE process-wide. The chat proxy is a subprocess we
         // write user turns to over a pipe (CommandemChat.send/decide); if it
@@ -1147,13 +1147,14 @@ private func compactAgo(_ secs: TimeInterval) -> String {
 
 // focusMarker mirrors rules.Focus client-side (a UNION: open in VS
 // Code, sourced server-side into vscode_open, OR recent Claude
-// activity within 30m with a 1h future-skew grace). Reason-aware so
-// it works with zero Claude history. Ambient only - never a
-// notification, never a bucket change. NOTE: the 30m matches
-// rules.defaultFocusWindow; the POLARIS_FOCUS_WINDOW override is
-// CLI-only and intentionally not mirrored here (the menubar is a
-// glance surface).
-func focusMarker(_ p: CommandemProject) -> String? {
+// activity within the focus window with a 1h future-skew grace).
+// Reason-aware so it works with zero Claude history. Ambient only -
+// never a notification, never a bucket change. The window follows the
+// settings.toml `focus_window` pref (PrefsSync, default 30m matching
+// rules.defaultFocusWindow) -- it used to hardcode 30m while the CLI
+// honored an env override, so the two surfaces could disagree about
+// "working now"; the pref is visible to both, ending the divergence.
+func focusMarker(_ p: CommandemProject, window: TimeInterval = PrefsSync.focusWindowSeconds) -> String? {
     if p.vscodeOpen == true {
         return "working (vs code)"
     }
@@ -1161,7 +1162,7 @@ func focusMarker(_ p: CommandemProject) -> String? {
     // Memoized: this is another PER-ROW parse in the sidebar render path.
     guard let d = ISODateCache.parse(iso) else { return nil }
     let secs = Date().timeIntervalSince(d)
-    guard secs < 1800, secs > -3600 else { return nil }
+    guard secs < window, secs > -3600 else { return nil }
     return "working \(compactAgo(secs)) ago"
 }
 
