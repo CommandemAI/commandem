@@ -1134,12 +1134,27 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// is live -- the same end state as before, never worse.
 	//
 	// (Explicit session picks arrive as a concrete id and skip this branch.)
+	// skippedOversizeNote records WHY the recorded last chat was passed over,
+	// emitted as a system message once the event stream is up. The skip is
+	// deliberate (a >150MB replay wedges the chat for minutes; it once OOM'd
+	// the machine), but doing it SILENTLY read as "commandem didn't resume my
+	// session" -- the user deserves the reason and the escape hatch.
+	var skippedOversizeNote string
 	if opts.ResumeID == ResumeLatest {
 		opts.ResumeID = ""
 		if agentStore != nil {
 			if id, ok := agentStore.LastChatSession(opts.Project); ok {
 				p, exists := claude.SessionPath(opts.WorkingDir, id)
-				opts.ResumeID = resumableLastChat(id, exists, statSize(p))
+				size := statSize(p)
+				opts.ResumeID = resumableLastChat(id, exists, size)
+				if opts.ResumeID == "" && exists && size > maxLastChatResumeBytes {
+					skippedOversizeNote = fmt.Sprintf(
+						"Your last session here (%s, %d MB) is too large to auto-resume -- "+
+							"replaying it stalls the chat for minutes, so anything past %d MB "+
+							"starts over instead. The full conversation stays readable in the "+
+							"session history; this is a fresh (or older) session.",
+						id[:min(8, len(id))], size>>20, maxLastChatResumeBytes>>20)
+				}
 			}
 		}
 		if opts.ResumeID == "" {
@@ -1425,6 +1440,13 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 					Text: note})
 			}
 		}
+	}
+	// The oversize-skip disclosure (see resolution above): the one case where
+	// @latest deliberately does NOT resume your recorded last session.
+	if skippedOversizeNote != "" {
+		emit(ChatEvent{Event: "message", Role: "system",
+			Ts:   time.Now().UTC().Format(time.RFC3339),
+			Text: skippedOversizeNote})
 	}
 
 	// Tracks whether the user ever sent a turn. A fresh (non-resumed)
