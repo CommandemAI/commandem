@@ -692,4 +692,11 @@ check_interval_minutes = 15
   note = "Round 3 (two-phase transcript first-paint + merged row paddings, be770bc) A/B'd on the identical switch workload: CENSUS-FLAT (9449 vs round-2's 8386 sizeThatFits -- within run noise; padding nodes unchanged within +/-10%). The honest finding is about the INSTRUMENT: the two-phase paint redistributes row layout off the critical frame (12 rows on the switch frame, the rest at +120ms above the viewport) -- a 12s frame-count sample counts both phases identically and is structurally blind to first-frame latency, the thing the fix targets. The padding merge sits below the noise floor. VERDICT SOURCE: felt switching latency (user), or -- if still laggy -- the next instrument is a per-switch one-shot timing (pendingNavigation -> first transcript tick), not another census. Round 2's typing -67% stands as the pass's measured win."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "Perf round 4 + lag-class detection (probe-driven)"
+  status = "done"
+  note = "SwitchProbe (per-switch selection->first-committed-frame ms, switch_timings.log) replaced censuses as the switch instrument and immediately named the causes: beacon 5780ms; the hang auto-sample named (1) the round-3 two-phase paint INVERTED by @State surviving view reuse (fix .id(project)), (2) SMAppService.status sync XPC per tray-menu eval (fix cache), (3) HiddenProjects.parse re-splits (fix memo). Detection gap closed: STALL tier logs 1-4.9s wedges with true duration + mid-stall self-sample (cooldown, one capture/episode). Static sweep for the blocking-call class: clean. Doctrine updated with the three classes. Also shipped: per-project default view (rowMenu), terse sidebar-fit update banner."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<

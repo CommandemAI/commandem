@@ -5,6 +5,10 @@ All notable changes to Commandem are documented here. Versions follow semver tag
 ## [Unreleased]
 
 ### Added
+- Per-project default view: right-click a project row > Default view to pin the tab it opens on (e.g. beacon always opens Roadmap); "Last used" keeps the reopen-where-you-were behavior.
+- Update banner slimmed to "Update" + icon buttons, sized for the sidebar.
+- Switch-latency probe: every project switch logs selection-to-first-frame milliseconds to switch_timings.log, so "switching feels slow" is a number, not a vibe.
+- Stall watchdog: any 1s+ main-thread stall now logs itself with its true duration (and captures its own stack mid-stall) -- lag below the 5s freeze bar is no longer invisible.
 - In-window update banner ("A new build is installed -- Relaunch now") with this opt-in What's new sheet; the tray relaunch item remains.
 - Dock: right-click the icon for attention/active projects (urgency-ordered, one-click jump); drop a project folder on it to register + open.
 - One-time hard-floor overrides (`--allow-override` / `chat_allow_override`): denied tools prompt per call at the live gate, every approval logged; denials now explain themselves inline with the exact enable path.
@@ -24,6 +28,7 @@ All notable changes to Commandem are documented here. Versions follow semver tag
 - `polaris ask --worktree` and `polaris runner --worktree`: isolate each run in a throwaway git worktree on a fresh branch, never touching the live working tree. Same isolation as `autopilot --worktree`. `AgentRun.WorktreeBranch` persists the branch name for post-run review.
 
 ### Fixed
+- Project switching: the switch frame painted the full 60-row transcript (a state-reuse bug inverted the fast-first-paint fix); switches now paint 12 rows first. A beacon switch measured 5.8s before, and the tray menu no longer does a launchd round-trip per render.
 - The "fails only under pre-commit" test-flake class: pre-commit's exported GIT_INDEX_FILE poisoned fixture repos, in-process git children, and the e2e binary build; both test harnesses now scrub GIT_* in TestMain.
 - Chat action-bar render storm (100% CPU scrolling history with multiple chats live): the hover-gated animated opacity was replaced with an always-visible bar.
 - Approve & proceed now auto-sends the approved plan with write permission; switching to full-auto no longer re-pops a replayed plan card.
