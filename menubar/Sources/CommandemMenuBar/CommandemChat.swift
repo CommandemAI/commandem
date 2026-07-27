@@ -162,6 +162,8 @@ final class CommandemChat {
         // A normally-DENIED tool (git push / gh / ...) the session elevated to
         // a human decision. The card shows a heightened "normally blocked"
         // banner; elevatedNote is the friendly label.
+        // Suggested always-allow pattern from the proxy ("git push").
+        var pattern: String = ""
         var elevated: Bool = false
         var elevatedNote: String = ""
     }
@@ -978,11 +980,17 @@ final class CommandemChat {
     // policy + fail-closed timeout; clearing pendingConfirm here is
     // just the UI returning to the composer. If the write fails the
     // proxy still fails closed (denies) on its own timeout.
-    func decide(_ id: String, allow: Bool) {
+    func decide(_ id: String, allow: Bool, scope: String? = nil, pattern: String? = nil) {
         pendingConfirm = nil
         guard let stdin else { return }
-        let payload: [String: Any] = [
+        var payload: [String: Any] = [
             "confirm_id": id, "decision": allow ? "allow" : "deny"]
+        // Always-allow (no dead ends): scope session|project|global + the
+        // pattern; the proxy records it (session memory or policy write).
+        if allow, let scope, let pattern, !pattern.isEmpty {
+            payload["scope"] = scope
+            payload["pattern"] = pattern
+        }
         guard var data = try? JSONSerialization.data(withJSONObject: payload)
         else {
             // Encode failed: the card is already dismissed, so surface why
@@ -1472,6 +1480,7 @@ final class CommandemChat {
                     tool: ev.tool ?? "tool",
                     preview: ev.toolInput ?? "",
                     diff: ev.diff ?? "",
+                    pattern: ev.pattern ?? "",
                     elevated: ev.elevated ?? false,
                     elevatedNote: ev.elevatedNote ?? "")
             }
@@ -1719,6 +1728,7 @@ struct ChatEvent: Decodable {
     let filePath: String?    // tool: absolute path a file tool touched (click-to-open)
     let diff: String?        // confirm: bounded -/+ edit preview
     let elevated: Bool?      // confirm: a normally-denied tool, elevated to a human prompt
+    let pattern: String?     // confirm: suggested always-allow pattern ("git push")
     let elevatedNote: String? // confirm: friendly label of the elevated tool ("git push")
     let promptTokens: Int?    // result: full context sent this turn
     let outputTokens: Int?    // result: output tokens this turn
@@ -1739,6 +1749,7 @@ struct ChatEvent: Decodable {
         case event, ts, text, role, tool, message, mode, project, resumed
         case historical, overage, diff, flagged, pending, elevated
         case elevatedNote = "elevated_note"
+        case pattern
         case promptTokens = "prompt_tokens"
         case outputTokens = "output_tokens"
         case contextWindow = "context_window"
