@@ -1100,6 +1100,11 @@ struct CommandemWindowView: View {
                 Divider()
                 Button { showHealth = true } label: { Label("Health", systemImage: "stethoscope") }
                 Button { showMonitor = true } label: { Label("Monitor", systemImage: "antenna.radiowaves.left.and.right") }
+                Button { showApprovals = true } label: { Label("Tool approvals", systemImage: "checkmark.shield") }
+                Divider()
+                Button { showingAdd = true } label: { Label("Add project…", systemImage: "plus") }
+                Button { showGuidedNew = true } label: { Label("New project (guided)…", systemImage: "wand.and.stars") }
+                Button { showChangelog = true } label: { Label("What's new", systemImage: "sparkles") }
                 Divider()
                 Toggle(isOn: $paneSplitVertical) {
                     Label("Stack split panes vertically", systemImage: "rectangle.split.1x2")
