@@ -500,6 +500,18 @@ enum RenderWatch {
         // Drop a marker so the NEXT launch can detect a freeze/restart loop and
         // stop auto-restarting (recentlyAutoRestarted / the start() loop guard).
         try? String(Date().timeIntervalSince1970).write(to: restartMarker, atomically: true, encoding: .utf8)
+        // Reap our chat proxies BEFORE the hard exit. exit() orphans them,
+        // and an orphaned proxy keeps its claude session LIVE-HELD -- which
+        // makes the relaunched app's resume fail ("No conversation found";
+        // claude cannot --resume a held session). Field report 2026-07-27:
+        // Reconnect after an auto-restart didn't resume. TERM to the
+        // proxies; each tears down its claude child on the way out. Off-main
+        // on purpose (main is wedged); pkill is out-of-process like sample.
+        let reap = Process()
+        reap.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
+        reap.arguments = ["-f", "commandem chat"]
+        try? reap.run()
+        reap.waitUntilExit()
         let bundle = Bundle.main.bundleURL.path
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
