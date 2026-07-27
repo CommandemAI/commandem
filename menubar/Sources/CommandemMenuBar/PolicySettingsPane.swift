@@ -33,6 +33,7 @@ struct PolicyEffective: Decodable, Equatable {
     var ask: [PolicyRule]
     var allow: [PolicyRule]
     var lifts: [PolicyRule]
+    var floorMode: String = ""
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -40,12 +41,15 @@ struct PolicyEffective: Decodable, Equatable {
         ask = (try? c.decode([PolicyRule].self, forKey: .ask)) ?? []
         allow = (try? c.decode([PolicyRule].self, forKey: .allow)) ?? []
         lifts = (try? c.decode([PolicyRule].self, forKey: .lifts)) ?? []
+        floorMode = (try? c.decode(String.self, forKey: .floorMode)) ?? ""
     }
     init(deny: [PolicyRule] = [], ask: [PolicyRule] = [],
          allow: [PolicyRule] = [], lifts: [PolicyRule] = []) {
         self.deny = deny; self.ask = ask; self.allow = allow; self.lifts = lifts
     }
-    enum CodingKeys: String, CodingKey { case deny, ask, allow, lifts }
+    enum CodingKeys: String, CodingKey { case deny, ask, allow, lifts
+        case floorMode = "floor_mode"
+    }
 }
 
 struct PolicyEnvelope: Decodable {
@@ -207,6 +211,28 @@ struct PolicyEditorSheet: View {
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             .padding()
+            // The persona-hardness knob, VISIBLE (owner request): Hard wall
+            // (regulated posture; hard-floor lifts refused) vs Disclosed
+            // (solo posture; everything liftable, always disclosed).
+            HStack(spacing: 8) {
+                Text("Floor").font(.callout.weight(.semibold))
+                Picker("", selection: Binding(
+                    get: { eff.floorMode == "disclosed" ? "disclosed" : "hard" },
+                    set: { runSeq([["policy", "floor-mode", $0]],
+                                  then: $0 == "disclosed"
+                                  ? "Disclosed: everything is liftable; every lift is disclosed at spawn."
+                                  : "Hard wall: hard-floor lifts are refused (regulated posture).") }
+                )) {
+                    Text("Hard wall").tag("hard")
+                    Text("Disclosed").tag("disclosed")
+                }
+                .pickerStyle(.segmented).fixedSize().labelsHidden()
+                Text(eff.floorMode == "disclosed"
+                     ? "Your machine, your rules — protection is disclosure, not walls."
+                     : "Catastrophic-class commands refuse lifts (ssh, publishers, cloud CLIs).")
+                    .font(.caption2).foregroundStyle(.secondary)
+                Spacer()
+            }
             Text("What agents may run unattended, per command. Deny = blocked · Ask = prompt you in interactive chat · Allow = permitted. Allowing a gated command is disclosed at every run start.")
                 .font(.caption).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -252,7 +278,7 @@ struct PolicyEditorSheet: View {
                     ForEach(policyCatalog) { cat in
                         Section {
                             ForEach(cat.commands) { c in
-                                PolicyCommandRow(info: c, tier: tier(for: c.pattern)) { newTier in
+                                PolicyCommandRow(info: c, tier: tier(for: c.pattern), floorModeHard: eff.floorMode != "disclosed") { newTier in
                                     setTier(c.pattern, to: newTier, isFloor: true)
                                 }
                                 .equatable()
@@ -567,9 +593,14 @@ struct PolicyEditorSheet: View {
 struct PolicyCommandRow: View, Equatable {
     let info: PolicyCommandInfo
     let tier: PolicyTier
+    // Hard-floor rows show the lock ONLY in hard mode; disclosed mode
+    // unlocks every row (the persona-scoped hardness decision).
+    var floorModeHard: Bool = true
     var onChange: (PolicyTier) -> Void
 
-    static func == (a: Self, b: Self) -> Bool { a.info.pattern == b.info.pattern && a.tier == b.tier }
+    static func == (a: Self, b: Self) -> Bool {
+        a.info.pattern == b.info.pattern && a.tier == b.tier && a.floorModeHard == b.floorModeHard
+    }
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -579,7 +610,7 @@ struct PolicyCommandRow: View, Equatable {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            if info.hardFloor {
+            if info.hardFloor && floorModeHard {
                 Label("Agent-proof", systemImage: "lock.fill")
                     .font(.caption)
                     .foregroundStyle(.secondary)
