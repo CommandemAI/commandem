@@ -776,4 +776,11 @@ check_interval_minutes = 15
   note = "All 20 audited sites bounded (0d95c31 + c61cdb7): DisplaySlice shared slicer (head/tail/rowCap, unit-pinned), MarkdownText 48KB internal budget, DiffText routing for patches, Go-side plan capText, scrollTo throttles for Shell/Log, ChangelogView render-path IO removed. The freeze class is extinct by construction -- every variable-content sink renders through a named budget. docs/unbounded-render-audit.md struck complete. If the stall sampler ever fires again it is a NEW class, not this one."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "Minor-edit parity (stop switching to VS Code for small edits)"
+  status = "next"
+  note = "Owner decision 2026-07-27: the bar is minor-edit parity, not IDE parity -- never leave for a rename/config tweak/quick fix. Bundle, in build order: (1) cmd-P quick-open (fuzzy project-scoped file finder); (2) open-buffers strip (lightweight tabs, dirty dots, save-all, cmd-W); (3) editor-commands audit + keybinding wiring (comment-toggle, go-to-line, duplicate/move line -- verify what CodeEditSourceEditor ships free); (4) in-file find AND replace; (5) check-command failures as inline gutter annotations (file:line mapping from existing output parsing). Deliberate non-goals stay: LSP, debugger, extension host (route to VS Code -- the escape hatch IS the design). SIBLING ITEM, top strategic priority within the phase: merge-conflict resolution UI for Review & Merge (agent branches make conflicts routine; currently dead-ends to a terminal)."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<
