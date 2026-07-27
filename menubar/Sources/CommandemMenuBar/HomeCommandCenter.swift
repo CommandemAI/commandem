@@ -389,6 +389,10 @@ struct HomeFleetFeed: View {
             fleetSection
             if !approvals.isEmpty { approvalsSection }
             liveChatsSection
+            LiveChatFlow(onOpen: { proj in
+                model.pendingNavigation = proj
+                ChatRegistry.shared.viewState(for: proj).tab = .chat
+            })
             if !reviewRows.isEmpty { branchesSection }
             if let g = git { gitSection(g) }
         }
@@ -646,5 +650,101 @@ struct HomeChatRow: View {
             Button("Open") { onOpen() }.controlSize(.small)
         }
         .padding(.vertical, 2)
+    }
+}
+
+
+// LiveChatFlow: the merged conversation stream across every ACTIVE project's
+// chat -- the command center reading the fleet's dialogue in one timeline.
+// Render doctrine, held hard (home is the historically wedge-prone pane):
+//   - This leaf does the chat.messages reads, so a coalesced message flush
+//     re-evaluates THIS view, never the whole command center body.
+//   - It reads ONLY settled messages (turn-grade flushes) -- never
+//     chat.streaming/chat.thinking (token-rate; the freeze class). An
+//     in-flight reply shows as the overview row's "replying" chip until it
+//     settles into the flow.
+//   - Bounded everywhere: 8 recent messages per chat considered, 24 rows
+//     rendered, one clipped line per row (no MarkdownText, no layout of
+//     arbitrary content -- a plain single-line Text cannot wedge).
+struct LiveChatFlow: View {
+    let onOpen: (String) -> Void
+
+    struct FlowEntry: Identifiable, Equatable {
+        let id: UUID
+        let project: String
+        let role: String
+        let line: String
+        let ts: Date
+    }
+
+    private static let perChat = 8
+    private static let maxRows = 24
+    private static let lineClip = 160
+
+    private var entries: [FlowEntry] {
+        var out: [FlowEntry] = []
+        for (project, chat) in ChatRegistry.shared.allChats()
+        where chat.connected || chat.busy {
+            for m in chat.messages.suffix(Self.perChat)
+            where m.role == "user" || m.role == "assistant" {
+                var line = m.text.replacingOccurrences(of: "\n", with: "  ")
+                if line.count > Self.lineClip {
+                    line = String(line.prefix(Self.lineClip)) + "…"
+                }
+                if line.trimmingCharacters(in: .whitespaces).isEmpty { continue }
+                out.append(FlowEntry(id: m.id, project: project, role: m.role,
+                                     line: line, ts: m.timestamp))
+            }
+        }
+        out.sort { $0.ts < $1.ts }
+        return Array(out.suffix(Self.maxRows))
+    }
+
+    var body: some View {
+        let _ = RenderWatch.tick("LiveChatFlow")
+        let rows = entries
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Live flow", systemImage: "waveform")
+                    .font(.headline)
+                ForEach(rows) { e in
+                    LiveChatFlowRow(entry: e, onOpen: onOpen).equatable()
+                }
+            }
+        }
+    }
+}
+
+private struct LiveChatFlowRow: View, Equatable {
+    let entry: LiveChatFlow.FlowEntry
+    let onOpen: (String) -> Void
+
+    static func == (a: Self, b: Self) -> Bool { a.entry == b.entry }
+
+    var body: some View {
+        let _ = RenderWatch.tick("LiveChatFlowRow")
+        Button {
+            onOpen(entry.project)
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(entry.project)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                Image(systemName: entry.role == "user"
+                      ? "person.fill" : "sparkle")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Text(entry.line)
+                    .font(.caption)
+                    .foregroundStyle(entry.role == "user" ? .primary : .secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Open \(entry.project)'s chat")
     }
 }
