@@ -793,7 +793,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Release ops affordances (push visibility, tag/release UI)"
-  status = "later"
+  status = "next"
   note = "From the dev-ops support map: push works via lift but has no UI affordance (a Push button on Review & Merge rows with ahead-count); release tagging is CLI-only (a small Tag Release action on the repos rollup: git describe context + annotated tag + optional gh release). Rebase/conflict lands with the conflict-resolution UI in the minor-edit-parity phase."
   milestone = "Ship publicly (v1.0)"
   issue = 0
