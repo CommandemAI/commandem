@@ -811,4 +811,11 @@ check_interval_minutes = 15
   note = "3e6bb7c: the confirm card offers Always allow '<pattern>' -> This session / This project / All projects. Proxy suggests the pattern per confirm (tested); session scope in gate memory (pre-ask match, audited kind=session-allow); project/global write through policy add allow (disclosed) + apply immediately. Remaining no-dead-ends half: DENIAL rows in the notification center (queued run f386138bbc7c)."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "Custom alert rules (user-defined thresholds in triggers)"
+  status = "next"
+  note = "Owner ask 2026-07-27: 'alert me if a project is stalled for more than a day'. Today: triggers.toml reacts to attention ENTER events (notify/slack/enqueue, project-filterable) but has NO duration/threshold conditions; stall window is one global env (POLARIS_STALL_WINDOW); attention_decay_hours auto-snoozes. Build: extend triggers.toml entries with condition params -- event kind (stalled|attention|monitor-down|idle), for=\"24h\" duration threshold, per-project/tag scope -- evaluated in the existing notify/triggers watch loop (no new event source; the constrained-trigger doctrine holds: notify/slack/enqueue-plan-only actions only). App: a simple rule editor in Settings or the notification center. CLI: triggers add \"stalled>24h in beacon -> notify\"."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<
