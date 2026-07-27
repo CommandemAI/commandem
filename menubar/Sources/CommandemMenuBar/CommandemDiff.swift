@@ -769,7 +769,13 @@ struct DiffText: View {
     // only the visible lines and can't build tens of thousands of Texts eagerly.
     @State private var lines: [String] = []
     @State private var total = 0
-    private static let maxLines = 4000
+    // 600, down from 4000 (the 2026-07-27T08:32 freeze: a Diff-pane wedge
+    // hit the 30s auto-restart bar. The LazyVStack sits inside a PLAIN
+    // VStack inside the ScrollView, which demands full intrinsic height and
+    // defeats the laziness -- all rows materialize under the detail split's
+    // proposal fan-out. 4000 was a read cap doing render-cap duty; the
+    // banner + open-in-editor remain the full-diff path).
+    private static let maxLines = 600
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
