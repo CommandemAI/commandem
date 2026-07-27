@@ -1694,3 +1694,34 @@ func TestPolicyProjectWrites(t *testing.T) {
 		t.Fatalf("empty [policy] section should be removed:\n%s", b)
 	}
 }
+
+// `commandem skills` enumerates .claude/skills packages (dir + SKILL.md
+// frontmatter) per project; a repo without any lists as empty, not an error.
+func TestSkillsListsSkillPackages(t *testing.T) {
+	c := newCLI(t)
+	dir := c.gitRepo("skillproj")
+	if _, errOut, code := c.run("add", dir); code != 0 {
+		t.Fatalf("add: %s", errOut)
+	}
+	sd := filepath.Join(dir, ".claude", "skills", "deploy-checklist")
+	if err := os.MkdirAll(sd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeF(t, filepath.Join(sd, "SKILL.md"),
+		"---\nname: deploy-checklist\ndescription: Steps before shipping\n---\nBody\n")
+	// A bundled resource beside SKILL.md should count.
+	writeF(t, filepath.Join(sd, "checklist.sh"), "#!/bin/sh\n")
+	out, errOut, code := c.run("skills", "skillproj")
+	if code != 0 {
+		t.Fatalf("skills exited %d: %s", code, errOut)
+	}
+	for _, want := range []string{"deploy-checklist", "Steps before shipping", "+1 bundled"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("skills output missing %q:\n%s", want, out)
+		}
+	}
+	out, _, code = c.run("skills", "--json", "skillproj")
+	if code != 0 || !strings.Contains(out, `"resources": 1`) {
+		t.Errorf("skills --json wrong (code %d):\n%s", code, out)
+	}
+}
