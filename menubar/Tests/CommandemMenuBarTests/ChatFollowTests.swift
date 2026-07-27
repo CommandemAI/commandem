@@ -67,3 +67,18 @@ extension ChatFollowTests {
         XCTAssertEqual(hidden, 90)
     }
 }
+
+// Tab-layout ordering contract (TabLayoutPrefs.ordered is pure).
+extension ChatFollowTests {
+    func testTabGroupOrdering() {
+        let g = ["Chat", "Code", "Activity", "Roadmap"]
+        XCTAssertEqual(TabLayoutPrefs.ordered(g, titles: { $0 }, orderRaw: ""), g,
+                       "no pref = default order")
+        XCTAssertEqual(TabLayoutPrefs.ordered(g, titles: { $0 }, orderRaw: "Roadmap\nChat"),
+                       ["Roadmap", "Chat", "Code", "Activity"],
+                       "named titles lead; unnamed keep relative default order")
+        XCTAssertEqual(TabLayoutPrefs.ordered(g, titles: { $0 }, orderRaw: "Ghost\nCode"),
+                       ["Code", "Chat", "Activity", "Roadmap"],
+                       "unknown titles in the pref are ignored")
+    }
+}
