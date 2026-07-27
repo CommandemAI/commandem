@@ -748,4 +748,11 @@ check_interval_minutes = 15
   note = "Owner decision 2026-07-27: strictness is a persona, not a universal. floor_mode=hard|disclosed shipped in internal/policy (2ebe9da): disclosed makes unsafe_allow reach the hard floor (disclosure machinery intact; project manifests can NEVER set it -- test-pinned against the 07-24 hole). REMAINING SLICES: (1) persona apply wiring -- solo/oss personas set floor_mode=disclosed, regulated/balanced keep hard; (2)  subcommand (tomledit RMW like disable-floor); (3) app policy pane: lock rows become normal pickers when eff.floor_mode==disclosed (read from policy ls --json); (4) docs: plugin-security/README honest-claims tables gain the mode column; (5) CapBroker remains the ATTENDED-grade mechanism for hard-mode personas."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "Unified notification center (replaces scattered inboxes)"
+  status = "next"
+  note = "Owner direction 2026-07-27: one notifications center instead of separate peer-review/approvals/update surfaces. Fold: attention entries, tool approvals, awaiting-approval runs, PR review inbox, fleet attention, update-ready, monitor/links transitions -- one chronological panel, each row actionable inline (the Home console pattern generalized). PR loop already fully supported CLI-side: reviews (list PRs), pr --view/--diff/--comment/--approve/--merge, review --pr N --post (AI review posted back), check (tests) -- the center surfaces these as row actions."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<
