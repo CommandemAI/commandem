@@ -1085,6 +1085,10 @@ struct CommandemWindowView: View {
                 Button { selection = nil } label: { Label("Overview", systemImage: "house") }
                 Button { showInsights = true } label: { Label("Activity chart", systemImage: "chart.bar.xaxis") }
                 Button { showUsage = true } label: { Label("Usage", systemImage: "chart.bar") }
+                Button {
+                    if let sel = selection { chatRegistry.viewState(for: sel).tab = .stats }
+                } label: { Label("Stats (current project)", systemImage: "chart.pie") }
+                .disabled(selection == nil)
                 Button { showActivity = true } label: { Label("Activity log", systemImage: "clock.arrow.circlepath") }
                 Divider()
                 Button { showAgents = true } label: { Label("Agents", systemImage: "brain") }
