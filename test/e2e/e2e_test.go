@@ -1725,3 +1725,34 @@ func TestSkillsListsSkillPackages(t *testing.T) {
 		t.Errorf("skills --json wrong (code %d):\n%s", code, out)
 	}
 }
+
+// `skills install <proj:name> <target>` copies the package; re-running is
+// in-sync; a diverged copy shows DRIFT in the listing.
+func TestSkillsInstallAndDrift(t *testing.T) {
+	c := newCLI(t)
+	src := c.gitRepo("skillsrc")
+	dst := c.gitRepo("skilldst")
+	sd := filepath.Join(src, ".claude", "skills", "lint-ritual")
+	if err := os.MkdirAll(sd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeF(t, filepath.Join(sd, "SKILL.md"), "---\nname: lint-ritual\ndescription: Lint before commit\n---\nBody\n")
+	out, errOut, code := c.run("skills", "install", "skillsrc:lint-ritual", "skilldst", "--yes")
+	if code != 0 {
+		t.Fatalf("install exited %d: %s%s", code, out, errOut)
+	}
+	if _, err := os.Stat(filepath.Join(dst, ".claude", "skills", "lint-ritual", "SKILL.md")); err != nil {
+		t.Fatalf("skill not copied: %v", err)
+	}
+	// Idempotent: second run reports in-sync, writes nothing.
+	out, _, code = c.run("skills", "install", "skillsrc:lint-ritual", "skilldst", "--yes")
+	if code != 0 || !strings.Contains(out, "in-sync") {
+		t.Errorf("re-install not in-sync (code %d):\n%s", code, out)
+	}
+	// Diverge the copy -> the fleet listing marks DRIFT.
+	writeF(t, filepath.Join(dst, ".claude", "skills", "lint-ritual", "SKILL.md"), "---\nname: lint-ritual\ndescription: Lint before commit\n---\nEdited\n")
+	out, _, code = c.run("skills")
+	if code != 0 || !strings.Contains(out, "DRIFT") {
+		t.Errorf("drift not marked (code %d):\n%s", code, out)
+	}
+}
