@@ -1,0 +1,233 @@
+package main
+
+// `commandem skills install` -- the DISTRIBUTE rung of the skills pillar.
+// Copies one skill package (the whole dir: SKILL.md + bundled resources)
+// into target projects' .claude/skills/, brief-style: per-target
+// create/update/in-sync statuses, one confirm for a multi-project write
+// (unless --yes). The source of truth stays a real skill dir -- a path, or
+// `<project>:<name>` naming an already-installed skill -- so "sync the
+// fleet from the canonical copy" is the core gesture. Content identity is
+// a sha256 over the package's sorted file names + bytes; the same hash
+// backs the listing's drift marking.
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/commandem/internal/registry"
+)
+
+func cmdSkillsInstall(cmd *cobra.Command, args []string) int {
+	all, _ := cmd.Flags().GetBool("all")
+	group, _ := cmd.Flags().GetString("group")
+	tag, _ := cmd.Flags().GetString("tag")
+	yes, _ := cmd.Flags().GetBool("yes")
+
+	if len(args) < 1 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem skills install <dir|project:name> [<pattern>|--all|--group G|--tag T]")
+		return 2
+	}
+	srcDir, skillName, err := resolveSkillSource(args[0])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+
+	pattern := ""
+	if len(args) > 1 {
+		pattern = args[1]
+	}
+	if !all && group == "" && tag == "" && pattern == "" {
+		fmt.Fprintln(os.Stderr, "commandem: skills install needs a target: <pattern>, --all, --group, or --tag.")
+		return 2
+	}
+	targets, err := selectExecProjects(all, tag, group, pattern)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	// Never install a skill into the repo it already canonically lives in.
+	srcStd, _ := filepath.Abs(srcDir)
+	var filtered []registry.ProjectConfig
+	for _, t := range targets {
+		wd := (t.WorkingDir)
+		if strings.HasPrefix(srcStd, filepath.Join(wd, ".claude", "skills")+string(os.PathSeparator)) {
+			continue
+		}
+		filtered = append(filtered, t)
+	}
+	targets = filtered
+	if len(targets) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: no target projects matched.")
+		return 1
+	}
+
+	srcHash, err := hashSkillDir(srcDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: hash source: %v\n", err)
+		return 1
+	}
+
+	// Classify each target first so the confirm shows real work, not a guess.
+	type plan struct {
+		proj   registry.ProjectConfig
+		status string // create | update | in-sync
+	}
+	plans := make([]plan, 0, len(targets))
+	work := 0
+	for _, t := range targets {
+		dest := filepath.Join(t.WorkingDir, ".claude", "skills", skillName)
+		st := "create"
+		if h, err := hashSkillDir(dest); err == nil {
+			if h == srcHash {
+				st = "in-sync"
+			} else {
+				st = "update"
+			}
+		}
+		if st != "in-sync" {
+			work++
+		}
+		plans = append(plans, plan{t, st})
+	}
+
+	fmt.Printf("Installing skill %q (%s) to %d project(s):\n",
+		skillName, srcHash[:12], len(plans))
+	for _, p := range plans {
+		fmt.Printf("  %-9s %s\n", p.status, p.proj.Name)
+	}
+	if work == 0 {
+		fmt.Println("Everything already in sync.")
+		return 0
+	}
+	if len(plans) > 1 && !yes {
+		fmt.Printf("Write to %d project(s)? [y/N] ", work)
+		var resp string
+		fmt.Scanln(&resp)
+		if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(resp)), "y") {
+			fmt.Println("Aborted.")
+			return 1
+		}
+	}
+
+	fails := 0
+	for _, p := range plans {
+		if p.status == "in-sync" {
+			continue
+		}
+		dest := filepath.Join(p.proj.WorkingDir, ".claude", "skills", skillName)
+		if err := copySkillDir(srcDir, dest); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %s: %v\n", p.proj.Name, err)
+			fails++
+			continue
+		}
+		fmt.Printf("  wrote     %s\n", p.proj.Name)
+	}
+	if fails > 0 {
+		return 1
+	}
+	return 0
+}
+
+// resolveSkillSource accepts a skill directory path or `<project>:<name>`.
+func resolveSkillSource(src string) (dir, name string, err error) {
+	if fi, statErr := os.Stat(src); statErr == nil && fi.IsDir() {
+		if _, e := os.Stat(filepath.Join(src, "SKILL.md")); e != nil {
+			return "", "", fmt.Errorf("%s has no SKILL.md (not a skill package)", src)
+		}
+		abs, _ := filepath.Abs(src)
+		return abs, filepath.Base(abs), nil
+	}
+	proj, skill, ok := strings.Cut(src, ":")
+	if !ok {
+		return "", "", fmt.Errorf("source %q is neither a directory nor <project>:<name>", src)
+	}
+	configs, err := registry.Load()
+	if err != nil {
+		return "", "", err
+	}
+	ps := registry.ToProjects(configs)
+	hit := matchProject(proj, ps)
+	if hit == nil {
+		return "", "", fmt.Errorf("no project matched %q", proj)
+	}
+	d := filepath.Join(hit.WorkingDir, ".claude", "skills", skill)
+	if _, e := os.Stat(filepath.Join(d, "SKILL.md")); e != nil {
+		return "", "", fmt.Errorf("project %s has no skill %q", hit.Name, skill)
+	}
+	return d, skill, nil
+}
+
+// hashSkillDir is the package content identity: sha256 over each regular
+// file's relative path + bytes, in sorted order. Any content or file-set
+// change changes the hash; the listing's drift marking uses the same fn.
+func hashSkillDir(dir string) (string, error) {
+	var files []string
+	err := filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if info.Mode().IsRegular() {
+			files = append(files, p)
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	if len(files) == 0 {
+		return "", fmt.Errorf("empty skill dir %s", dir)
+	}
+	sort.Strings(files)
+	h := sha256.New()
+	for _, f := range files {
+		rel, _ := filepath.Rel(dir, f)
+		io.WriteString(h, rel)
+		h.Write([]byte{0})
+		data, err := os.ReadFile(f)
+		if err != nil {
+			return "", err
+		}
+		h.Write(data)
+		h.Write([]byte{0})
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// copySkillDir replaces dest with an exact copy of src (a skill package is
+// small; whole-replace keeps update semantics obvious -- removed resources
+// don't linger).
+func copySkillDir(src, dest string) error {
+	if err := os.RemoveAll(dest); err != nil {
+		return err
+	}
+	return filepath.Walk(src, func(p string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, rerr := filepath.Rel(src, p)
+		if rerr != nil {
+			return rerr
+		}
+		target := filepath.Join(dest, rel)
+		if info.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		if !info.Mode().IsRegular() {
+			return nil // no symlinks/devices in a skill package
+		}
+		data, rerr := os.ReadFile(p)
+		if rerr != nil {
+			return rerr
+		}
+		return os.WriteFile(target, data, info.Mode().Perm())
+	})
+}

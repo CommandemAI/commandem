@@ -36,6 +36,10 @@ type skillFile struct {
 	Path        string `json:"path"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
+	// Hash is the package content identity (hashSkillDir); the listing
+	// marks same-named skills whose hashes differ across the fleet as
+	// DRIFTED -- the signal `skills install` exists to fix.
+	Hash string `json:"hash"`
 	// Resources counts bundled files beside SKILL.md (scripts, references)
 	// -- a quick signal that a skill is a package, not just instructions.
 	Resources int `json:"resources"`
@@ -55,6 +59,10 @@ type skillsOutput struct {
 }
 
 func cmdSkills(cmd *cobra.Command, args []string) int {
+	// Sub-action: `skills install <src> [target]` (the recipe-verb idiom).
+	if len(args) > 0 && args[0] == "install" {
+		return cmdSkillsInstall(cmd, args[1:])
+	}
 	asJSON, _ := cmd.Flags().GetBool("json")
 
 	projects, err := registry.Load()
@@ -133,19 +141,52 @@ func loadSkillDirs(dir string) ([]skillFile, error) {
 				}
 			}
 		}
+		hash, _ := hashSkillDir(skillDir)
 		out = append(out, skillFile{
-			Path: md, Name: af.Name, Description: af.Description, Resources: res,
+			Path: md, Name: af.Name, Description: af.Description,
+			Resources: res, Hash: hash,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
 }
 
+// driftNames returns skill names that appear in more than one place with
+// DIFFERENT content hashes -- the fleet has diverged on that skill.
+func driftNames(out skillsOutput) map[string]bool {
+	hashes := map[string]map[string]bool{}
+	add := func(s skillFile) {
+		if s.Hash == "" {
+			return
+		}
+		if hashes[s.Name] == nil {
+			hashes[s.Name] = map[string]bool{}
+		}
+		hashes[s.Name][s.Hash] = true
+	}
+	for _, s := range out.User {
+		add(s)
+	}
+	for _, p := range out.Projects {
+		for _, s := range p.Skills {
+			add(s)
+		}
+	}
+	drift := map[string]bool{}
+	for name, hs := range hashes {
+		if len(hs) > 1 {
+			drift[name] = true
+		}
+	}
+	return drift
+}
+
 func writeSkillsTable(out skillsOutput) int {
+	drift := driftNames(out)
 	if len(out.User) > 0 {
 		fmt.Println("=== User skills (~/.claude/skills, every session) ===")
 		for _, s := range out.User {
-			printSkillRow(s, "")
+			printSkillRow(s, "", drift[s.Name])
 		}
 		fmt.Println()
 	}
@@ -158,7 +199,7 @@ func writeSkillsTable(out skillsOutput) int {
 			continue
 		}
 		for _, s := range p.Skills {
-			printSkillRow(s, p.Dir)
+			printSkillRow(s, p.Dir, drift[s.Name])
 		}
 		total += len(p.Skills)
 		fmt.Println()
@@ -168,8 +209,12 @@ func writeSkillsTable(out skillsOutput) int {
 	return 0
 }
 
-func printSkillRow(s skillFile, baseDir string) {
-	fmt.Printf("  %-24s  %s\n", s.Name, oneLine(s.Description))
+func printSkillRow(s skillFile, baseDir string, drifted bool) {
+	mark := ""
+	if drifted {
+		mark = "  [DRIFT: copies differ -- `commandem skills install` re-syncs]"
+	}
+	fmt.Printf("  %-24s  %s%s\n", s.Name, oneLine(s.Description), mark)
 	loc := s.Path
 	if baseDir != "" {
 		if rel, err := filepath.Rel(baseDir, s.Path); err == nil {

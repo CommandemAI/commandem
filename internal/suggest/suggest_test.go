@@ -511,3 +511,30 @@ func TestOrChoiceChips(t *testing.T) {
 		}
 	}
 }
+
+// The reported leak (2026-07-27): a <task-notification> block recorded as a
+// user turn surfaced as a suggestion chip -- the tag was missing from every
+// noise list, and the CLIPPED variant (closing tag truncated away) slipped
+// even the paired-tag regex. Both layers are pinned here.
+func TestHarvestDropsTaskNotifications(t *testing.T) {
+	full := "<task-notification><task-id>abc</task-id><summary>Monitor event</summary></task-notification>"
+	clipped := "<task-notification> <task-id>bdmc39yuw</task-id> <summary>Monitor event: \"Wait for labtest results\"</summary> <event>labtest: 200 games MCTS(20)"
+	for _, in := range []string{full, clipped} {
+		if got := cleanPrompt(in); got != "" {
+			t.Errorf("cleanPrompt(%.40q...) = %q, want dropped", in, got)
+		}
+		if got := cleanContext(in); got != "" {
+			t.Errorf("cleanContext(%.40q...) = %q, want dropped", in, got)
+		}
+	}
+	// A turn CONTAINING a notification drops wholesale -- even with real
+	// prose attached (e.g. the user pasting a block while reporting a bug),
+	// resurfacing it as a chip is noise. Whole-turn drop is the contract.
+	if got := cleanPrompt(full + " now fix the flaky test"); got != "" {
+		t.Errorf("notification-bearing turn survived: %q", got)
+	}
+	// Ordinary IDE-prefixed prompts still survive via the paired strip.
+	if got := cleanPrompt("<ide_selection>x</ide_selection> fix the flaky test"); got != "fix the flaky test" {
+		t.Errorf("ide-prefixed real prompt mangled: %q", got)
+	}
+}

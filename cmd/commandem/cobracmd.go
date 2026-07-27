@@ -702,9 +702,13 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdAgents)),
-		withProjectCompletion(leafCobra("skills [<pattern>]", "List .claude/skills packages across projects + the user level (observation only).",
+		withProjectCompletion(leafCobra("skills [<pattern>]", "List .claude/skills packages across projects + user level; `skills install <dir|proj:name> [target|--all|--group|--tag]` syncs one across the fleet.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("all", false, "Install target: every registered project.")
+				fs.String("group", "", "Install target: projects in this group.")
+				fs.String("tag", "", "Install target: projects with this tag.")
+				fs.Bool("yes", false, "Skip the multi-project write confirmation.")
 			}, cmdSkills)),
 		leafCobra("doctor", "Audit the registry for stale working_dirs; --apply writes the fixes. --deps preflights external tools.",
 			func(fs *pflag.FlagSet) {
