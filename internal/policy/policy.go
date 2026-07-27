@@ -121,6 +121,20 @@ type Policy struct {
 	Ask         []string `toml:"ask"`
 	Allow       []string `toml:"allow"`
 	UnsafeAllow []string `toml:"unsafe_allow"`
+	// FloorMode scopes the HARD floor's hardness to the user's posture
+	// (owner decision 2026-07-27: strictness is a chosen persona, not a
+	// universal -- corporate/regulated keeps the immutable wall, a solo/
+	// hobbyist dev on their own machine may opt down to disclosure-only).
+	//   "hard" / ""  -> hard-floor entries IGNORE unsafe_allow (refused
+	//                   lifts; the shipped default, unchanged).
+	//   "disclosed"  -> unsafe_allow reaches EVERYTHING; every lift is
+	//                   still disclosed at spawn + visible in policy ls.
+	// GLOBAL policy.toml only -- a repo manifest can never set it (that
+	// would re-open the 2026-07-24 self-escalation exactly). In disclosed
+	// mode the residual risk is accepted BY the posture choice: the global
+	// file is agent-writable too, so the protection level is disclosure,
+	// not immutability -- precisely the owner's recorded invariant.
+	FloorMode string `toml:"floor_mode"`
 }
 
 // Rule is one effective entry with its provenance, for `policy ls/test` and
@@ -143,6 +157,8 @@ type Effective struct {
 	// the request is IGNORED (the entry stays denied) and recorded here so the
 	// attempt is visible in `policy ls/test` rather than silently dropped.
 	RefusedLifts []Rule `json:"refused_lifts,omitempty"`
+	// FloorMode is the resolved hardness posture (see Policy.FloorMode).
+	FloorMode string `json:"floor_mode,omitempty"`
 }
 
 // GlobalPath is the hand-editable global policy file.
@@ -231,14 +247,18 @@ func effective(global, project Policy) Effective {
 		}
 	}
 
-	// Floor minus lifts.
+	// Floor minus lifts. In "disclosed" floor mode (GLOBAL policy only;
+	// never a repo manifest) the hard set loses its immutability and lifts
+	// like the rest -- the persona-scoped hardness decision.
+	disclosedMode := global.FloorMode == "disclosed"
+	eff.FloorMode = global.FloorMode
 	hard := hardFloorSet()
 	seen := map[string]bool{}
 	for _, e := range DefaultFloor() {
 		if src, ok := lifted[e]; ok {
 			// The hard floor is NEVER liftable, by any source. Record the
 			// refused attempt for disclosure, but keep the entry denied.
-			if hard[e] {
+			if hard[e] && !disclosedMode {
 				eff.RefusedLifts = append(eff.RefusedLifts, Rule{Entry: e, Tier: "deny", Source: src})
 				eff.Deny = append(eff.Deny, Rule{Entry: e, Tier: "deny", Source: "floor"})
 				seen[e] = true
