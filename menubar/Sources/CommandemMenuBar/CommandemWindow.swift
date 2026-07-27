@@ -1106,6 +1106,45 @@ struct CommandemWindowView: View {
                 Button { showGuidedNew = true } label: { Label("New project (guided)…", systemImage: "wand.and.stars") }
                 Button { showChangelog = true } label: { Label("What's new", systemImage: "sparkles") }
                 Divider()
+                Menu {
+                    Picker("Appearance", selection: $quickAppearanceMode) {
+                        Text("System").tag("system")
+                        Text("Light").tag("light")
+                        Text("Dark").tag("dark")
+                    }
+                    Divider()
+                    Button {
+                        Task { await ThemeStore.deactivate(commandemPath: model.commandemPath)
+                               await refreshThemeList() }
+                    } label: {
+                        if themeActive.isEmpty { Label("Presets (built-in)", systemImage: "checkmark") }
+                        else { Text("Presets (built-in)") }
+                    }
+                    ForEach(themeNames, id: \.self) { name in
+                        Button {
+                            Task { await ThemeStore.activate(name, commandemPath: model.commandemPath)
+                                   await refreshThemeList() }
+                        } label: {
+                            if themeActive == name { Label(name, systemImage: "checkmark") }
+                            else { Text(name) }
+                        }
+                    }
+                    Divider()
+                    Button("Import VS Code / Cursor themes") {
+                        Task {
+                            let n = await ThemeStore.importAllVSCode(commandemPath: model.commandemPath)
+                            await refreshThemeList()
+                            model.flash(n > 0 ? "Imported \(n) theme(s)" : "No VS Code themes found to import")
+                        }
+                    }
+                    Button("More theme options…") {
+                        UserDefaults.standard.set("appearance", forKey: "commandem.settingsTab")
+                        homeActive = false
+                        settingsActive = true
+                    }
+                } label: {
+                    Label("Theme", systemImage: "paintpalette")
+                }
                 Toggle(isOn: $paneSplitVertical) {
                     Label("Stack split panes vertically", systemImage: "rectangle.split.1x2")
                 }
@@ -1619,6 +1658,7 @@ struct CommandemWindowView: View {
         .onChange(of: model.projects) { _ in recomputeGroups() }
         .onChange(of: model.groupOverrides) { _ in recomputeGroups() }
         .onAppear { recomputeGroups() }
+        .task { await refreshThemeList() }
         .onChange(of: model.pendingNavigation) { nav in
             guard let nav, !nav.isEmpty else { return }
             // Consume ONLY when satisfiable. A just-registered project (dock
@@ -2022,6 +2062,19 @@ struct CommandemWindowView: View {
             p, statusMode: sidebarStatusRaw,
             attention: model.attentionNames.contains(p.name),
             active: model.activeNames.contains(p.name))
+    }
+
+    // Theme quick-switch backing (the ellipsis Theme submenu). Menus build
+    // eagerly, so the list is CACHED state loaded at window appear + after
+    // any change -- never an await inside menu content.
+    @State private var themeNames: [String] = []
+    @State private var themeActive = ""
+    @AppStorage(ThemePrefs.modeKey) private var quickAppearanceMode = "system"
+
+    private func refreshThemeList() async {
+        let inst = await ThemeStore.installed(commandemPath: model.commandemPath)
+        themeNames = inst.names
+        themeActive = inst.active
     }
 
     /// navigateToProject selects a project by exact name, else unique
