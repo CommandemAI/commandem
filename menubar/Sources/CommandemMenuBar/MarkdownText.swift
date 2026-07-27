@@ -366,7 +366,25 @@ struct MarkdownText: View {
     // everything else coalesces into prose paragraphs with newlines
     // preserved. Static so the cache wrapper can call it without a
     // view instance.
+    // The cross-cutting LAYOUT budget (unbounded-render audit #13,
+    // docs/unbounded-render-audit.md): every MarkdownText renders through a
+    // plain non-lazy VStack, so its input size IS a one-pass layout cost --
+    // the freeze class. One cap here bounds every consumer (roadmap doc,
+    // changelog, sidecar answers, LLM reports, oversize markdown previews).
+    // Sliced on a line boundary with an explicit trailer, never silently.
+    static let displayCharCap = 48 * 1024
+
     static func parseBlocks(from text: String) -> [Block] {
+        var text = text
+        if text.count > displayCharCap {
+            var head = String(text.prefix(displayCharCap))
+            if let nl = head.lastIndex(of: "\n") { head = String(head[..<nl]) }
+            text = head + "\n\n*… content truncated for display (\(text.count) chars total) — open the source for the rest.*"
+        }
+        return parseBlocksUncapped(from: text)
+    }
+
+    static func parseBlocksUncapped(from text: String) -> [Block] {
         let lines = text.components(separatedBy: "\n")
         var out: [Block] = []
         var prose: [String] = []
