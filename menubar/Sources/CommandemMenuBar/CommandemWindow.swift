@@ -1266,7 +1266,6 @@ struct CommandemWindowView: View {
                     HStack(spacing: Space.sm) {
                         Image(systemName: "arrow.down.circle.fill")
                             .foregroundStyle(Color.accentColor)
-                        Text("Update").font(.callout.weight(.medium))
                         Spacer()
                         // Icon-only: the sidebar column is too narrow for a
                         // text label ("What's new" truncated there).
@@ -1275,7 +1274,7 @@ struct CommandemWindowView: View {
                         }
                         .controlSize(.small).fixedSize()
                         .help("What's new")
-                        Button("Relaunch") { AppUpdateWatch.relaunch() }
+                        Button("Relaunch to Update") { AppUpdateWatch.relaunch() }
                             .buttonStyle(.borderedProminent).controlSize(.small)
                             .fixedSize()
                     }
