@@ -2,6 +2,8 @@ package ctxeval
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -166,11 +168,16 @@ func TestRunAndSummarize(t *testing.T) {
 	for _, s := range sums {
 		byArt[s.Artifact] = s
 	}
-	if s := byArt["helps-artifact"]; s.Verdict != "HELPS" || s.Delta != 100 || s.WithN != 2 || s.WithoutN != 2 {
-		t.Errorf("helps-artifact = %+v, want HELPS delta 100 n 2/2", s)
+	// Two trials = two pairs: below MinPairs, so even a perfect sweep is
+	// honestly UNDERPOWERED under the statistical verdicts (the pre-stats
+	// harness would have claimed HELPS off n=2 -- exactly the over-claim
+	// the paired layer exists to prevent). Delta and counts still report.
+	if s := byArt["helps-artifact"]; s.Verdict != "UNDERPOWERED" || s.Delta != 100 ||
+		s.WithN != 2 || s.WithoutN != 2 || s.Pairs != 2 || s.WithOnly != 2 {
+		t.Errorf("helps-artifact = %+v, want UNDERPOWERED delta 100 pairs 2 b 2", s)
 	}
-	if s := byArt["inert-artifact"]; s.Verdict != "INERT" || s.Delta != 0 {
-		t.Errorf("inert-artifact = %+v, want INERT delta 0", s)
+	if s := byArt["inert-artifact"]; s.Verdict != "UNDERPOWERED" || s.Delta != 0 {
+		t.Errorf("inert-artifact = %+v, want UNDERPOWERED delta 0 at n=2", s)
 	}
 	if s := byArt["err-artifact"]; s.Verdict != "NO-DATA" || s.WithN != 0 || s.WithoutN != 0 {
 		t.Errorf("err-artifact = %+v, want NO-DATA with errored calls excluded", s)
@@ -184,5 +191,114 @@ func TestFilterKind(t *testing.T) {
 	}
 	if got := len(FilterKind(all, "")); got != len(all) {
 		t.Errorf("empty filter should return everything")
+	}
+}
+
+// --- paired statistics (stats.go) -------------------------------------------
+
+func TestMcNemarExact(t *testing.T) {
+	// b=c or no discordant pairs: no evidence, p = 1.
+	if p := McNemarExact(0, 0); p != 1 {
+		t.Errorf("McNemar(0,0) = %v, want 1", p)
+	}
+	if p := McNemarExact(3, 3); p != 1 {
+		t.Errorf("McNemar(3,3) = %v, want 1", p)
+	}
+	// The smallest significant sweep: 6 vs 0 -> 2 * 0.5^6 = 0.03125.
+	if p := McNemarExact(6, 0); p < 0.031 || p > 0.032 {
+		t.Errorf("McNemar(6,0) = %v, want ~0.03125", p)
+	}
+	// 5 vs 0 is NOT significant at 0.05 (2 * 0.5^5 = 0.0625) -- the reason
+	// MinPairs is 6.
+	if p := McNemarExact(5, 0); p <= Alpha {
+		t.Errorf("McNemar(5,0) = %v, should not clear alpha", p)
+	}
+	// Symmetry.
+	if McNemarExact(2, 7) != McNemarExact(7, 2) {
+		t.Error("McNemar not symmetric")
+	}
+}
+
+func TestWilsonInterval(t *testing.T) {
+	lo, hi := Wilson(6, 6) // 100% observed: interval must NOT be [1,1]
+	if hi != 1 || lo > 0.62 || lo < 0.5 {
+		t.Errorf("Wilson(6,6) = [%v,%v], want lo ~0.61, hi 1", lo, hi)
+	}
+	lo, hi = Wilson(0, 6)
+	if lo != 0 || hi < 0.38 || hi > 0.5 {
+		t.Errorf("Wilson(0,6) = [%v,%v], want lo 0, hi ~0.39", lo, hi)
+	}
+}
+
+func TestPairUpAndStatVerdict(t *testing.T) {
+	mk := func(task string, trial int, arm string, pass bool) Result {
+		return Result{Task: task, Trial: trial, Arm: arm, Pass: pass, Artifact: "A"}
+	}
+	var rs []Result
+	// 6 pairs, all discordant in the artifact's favor -> HELPS (p ~0.031).
+	for i := 1; i <= 6; i++ {
+		rs = append(rs, mk("t", i, ArmWith, true), mk("t", i, ArmWithout, false))
+	}
+	pc := PairUp(rs)["A"]
+	if pc.Pairs != 6 || pc.WithOnly != 6 || pc.WithoutOnly != 0 {
+		t.Fatalf("PairUp wrong: %+v", pc)
+	}
+	if v := StatVerdict(pc); v != "HELPS" {
+		t.Errorf("verdict = %q, want HELPS", v)
+	}
+	// Same sweep at 5 pairs: honest UNDERPOWERED, not HELPS.
+	pc5 := PairCounts{Pairs: 5, WithOnly: 5}
+	if v := StatVerdict(pc5); v != "UNDERPOWERED" {
+		t.Errorf("5-pair verdict = %q, want UNDERPOWERED", v)
+	}
+	// Concordant-only pairs: INERT.
+	pcIn := PairCounts{Pairs: 10, Both: 10}
+	if v := StatVerdict(pcIn); v != "INERT" {
+		t.Errorf("concordant verdict = %q, want INERT", v)
+	}
+	// An errored row never forms a pair.
+	rs = append(rs, Result{Task: "t9", Trial: 1, Arm: ArmWith, Pass: true, Artifact: "A", Err: "x"},
+		Result{Task: "t9", Trial: 1, Arm: ArmWithout, Pass: false, Artifact: "A"})
+	if got := PairUp(rs)["A"].Pairs; got != 6 {
+		t.Errorf("errored row paired: %d pairs, want 6", got)
+	}
+}
+
+// --- declared-eval protocol (skilleval.go) ----------------------------------
+
+func TestLoadSkillTasks(t *testing.T) {
+	dir := t.TempDir()
+	sd := filepath.Join(dir, "commit-style")
+	if err := os.MkdirAll(sd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(sd, "SKILL.md"),
+		[]byte("---\nname: commit-style\ndescription: d\n---\nAlways prefix fix commits with fix:"), 0o644)
+	os.WriteFile(filepath.Join(sd, "eval.toml"), []byte(`
+[[case]]
+prompt = "Write a commit subject for a null-pointer fix"
+expect_contains = ["fix"]
+forbid_contains = ["WIP"]
+expect_regex = '^[a-z]+(\(|:)'
+`), 0o644)
+	tasks, err := LoadSkillTasks(sd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tasks) != 1 || tasks[0].Kind != KindSkill || tasks[0].Artifact != "skill:commit-style" {
+		t.Fatalf("tasks wrong: %+v", tasks)
+	}
+	if !tasks[0].Check("fix: handle nil frame") {
+		t.Error("passing output failed the declared check")
+	}
+	if tasks[0].Check("WIP fix stuff") || tasks[0].Check("Fixed it maybe") {
+		t.Error("failing outputs passed")
+	}
+	// No eval.toml -> unmeasurable by declaration, a named error.
+	sd2 := filepath.Join(dir, "bare")
+	os.MkdirAll(sd2, 0o755)
+	os.WriteFile(filepath.Join(sd2, "SKILL.md"), []byte("---\nname: bare\n---\nx"), 0o644)
+	if _, err := LoadSkillTasks(sd2); err == nil {
+		t.Error("skill without eval.toml should error")
 	}
 }

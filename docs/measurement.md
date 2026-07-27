@@ -24,9 +24,9 @@ A with/without A/B. Each micro-task runs twice against the same provider:
   commandem injects).
 
 Every task is scored by a **deterministic checker** — string/regex predicates,
-no LLM judge (the same doctrine as `model --grade`). Verdicts per artifact:
-**HELPS** (with-arm pass rate higher), **INERT** (equal), **HURTS** (lower),
-plus the artifact's token cost (chars/4 estimate of the injected text).
+no LLM judge (the same doctrine as `model --grade`). Verdicts are statistical
+claims (see Statistics below), plus the artifact's token cost (chars/4
+estimate of the injected text).
 
 ## The v1 battery
 
@@ -53,13 +53,65 @@ Design notes:
   — prune it there, keep it for weaker models. Producing exactly that kind of
   conclusion is the point of the harness.
 
+
+## Statistics (the publication-grade layer)
+
+The (task, trial) pairing makes **exact McNemar** the correct significance
+test: only the DISCORDANT pairs (exactly one arm passed) carry evidence.
+The exact binomial form is used — two-sided p from X ~ Bin(b+c, 1/2) —
+because n is small by design, which is precisely where the chi-square
+approximation is invalid. Per-arm rates carry **95% Wilson intervals**
+(the Wald interval collapses to a zero-width lie at the 0/n and n/n rates
+these batteries actually hit). Implementation + unit pins:
+`internal/ctxeval/stats.go`.
+
+Verdicts are claims, and claims need evidence (alpha = 0.05 — a constant,
+not a flag; a tunable alpha invites p-hacking the showcase table):
+
+| Verdict | Meaning |
+|---|---|
+| HELPS / HURTS | p <= 0.05 on the discordant pairs, in that direction |
+| INERT | enough pairs, no significant difference |
+| UNDERPOWERED | fewer than 6 complete pairs — run more `--trials` (6 all-discordant pairs is the smallest n where exact McNemar can reach p < 0.05) |
+| NO-DATA | no error-free paired observations |
+
+Errored calls form no pair and count for nothing — an outage is not
+evidence. Every result row is stamped with the **battery version**
+(`ctxeval.BatteryVersion`); changing a task, checker, or artifact text
+bumps it, and analysis never pools across versions.
+
+## The skills protocol (declared eval)
+
+Hand-written checkers can't scale to arbitrary third-party skills, so
+skills invert the contract: **a skill that wants a verdict declares its
+own deterministic cases** in an `eval.toml` beside its SKILL.md:
+
+```toml
+[[case]]
+prompt = "Write a commit subject for a null-pointer fix"
+expect_contains = ["fix"]        # all must appear (case-insensitive)
+forbid_contains = ["WIP"]        # none may appear
+expect_regex = '^[a-z]+(\(|:)'   # optional, RE2
+```
+
+`commandem measure --skill <dir|project:name> --trials 6 --execute` runs
+the cases through the identical paired pipeline, with the FULL SKILL.md
+(frontmatter included — byte-for-byte what the agent loads) as the
+with-arm context. A skill without an eval.toml is **unmeasurable by
+declaration** — a fact a gallery can and should surface. This is the
+measured-skills thesis: public skill indexes are stockpiles with no
+quality signal; declared evals + paired verdicts are the missing
+Consumer-Reports layer, and the registry can carry per-model
+HELPS/INERT badges.
+
 ## Running it
 
 ```bash
 commandem measure                # free dry-run: the battery + token costs + call count
 commandem measure --execute      # run the A/B (confirms; spends provider tokens)
 commandem measure seeds --execute --yes   # one kind only
-commandem measure --trials 5 --execute    # more n per run
+commandem measure --trials 6 --execute    # 6+ trials enables significant verdicts
+commandem measure --skill proj:commit-style --trials 6 --execute  # a skill's declared eval
 commandem measure --history      # every accumulated measurement, summarized
 commandem measure --json         # machine-readable (all modes)
 ```
@@ -85,3 +137,12 @@ credentials into a file).
 - **Provider-dependent.** A verdict is per-model (that's the value: the same
   directive can be INERT for Opus and HELPS for a small local model). The
   `--history` record keys results by model.
+- **Model drift.** A provider-side model update silently changes the subject
+  under measurement; re-run after known upgrades. The battery version stamp
+  guards the task side the same way.
+- **Declared-eval gaming.** A skill's eval.toml can be written so loosely it
+  always passes; the expect-required rule blocks the degenerate case, and
+  adversarial review of declared evals is registry moderation's job, exactly
+  like recipe review.
+- **Prompt position.** The artifact is prepended; system-slot or mid-context
+  placement could measure differently. One placement is measured and named.

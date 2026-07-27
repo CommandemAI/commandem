@@ -1101,7 +1101,8 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("execute", false, "Run the A/B against a provider (spends its tokens/quota; default is a free dry-run plan).")
 				fs.Bool("yes", false, "With --execute: skip the confirmation prompt.")
-				fs.Int("trials", 1, "Trials per (task, arm) this run.")
+				fs.Int("trials", 1, "Trials per (task, arm) this run (6+ enables significant verdicts; see docs/measurement.md).")
+				fs.String("skill", "", "Measure a skill package via its declared eval.toml (dir path or <project>:<name>) instead of the built-in battery.")
 				fs.String("model", "auto", "Provider under measurement: claude, gemini, openai, local, apple, or auto (routed quality-first).")
 				fs.Int("max-tokens", 800, "Maximum output tokens per call.")
 				fs.Bool("history", false, "Summarize ALL accumulated measurements (measurements.jsonl), grouped per model.")
