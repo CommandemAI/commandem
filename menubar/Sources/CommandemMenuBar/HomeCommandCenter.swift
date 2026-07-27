@@ -700,6 +700,41 @@ struct LiveChatFlow: View {
         return Array(out.suffix(Self.maxRows))
     }
 
+    // The inbox state: which thread the composer targets. Row taps SELECT
+    // (they never navigate -- the whole point is replying without leaving
+    // Home); the per-row chevron is the explicit "open the full chat" out.
+    @State private var target: String?
+    @State private var draft = ""
+
+    private var participants: [String] {
+        ChatRegistry.shared.allChats()
+            .filter { $0.chat.connected || $0.chat.busy }
+            .map(\.project)
+    }
+
+    private var effectiveTarget: String? {
+        if let t = target, participants.contains(t) { return t }
+        return entries.last?.project ?? participants.first
+    }
+
+    private func send() {
+        guard let t = effectiveTarget else { return }
+        let msg = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !msg.isEmpty else { return }
+        draft = ""
+        let chat = ChatRegistry.shared.chat(for: t)
+        if chat.isRunning {
+            // Mid-turn is safe: claude queues a second stdin message as the
+            // next turn. The sent message appears in the flow immediately.
+            chat.send(msg)
+        } else {
+            // A cold thread needs the pane's start assembly once: park the
+            // message (pendingResend survives start) and open the chat.
+            chat.pendingResend = msg
+            onOpen(t)
+        }
+    }
+
     var body: some View {
         let _ = RenderWatch.tick("LiveChatFlow")
         let rows = entries
@@ -708,23 +743,76 @@ struct LiveChatFlow: View {
                 Label("Live flow", systemImage: "waveform")
                     .font(.headline)
                 ForEach(rows) { e in
-                    LiveChatFlowRow(entry: e, onOpen: onOpen).equatable()
+                    LiveChatFlowRow(entry: e,
+                                    selected: e.project == effectiveTarget,
+                                    onSelect: { target = $0 },
+                                    onOpen: onOpen)
+                        .equatable()
+                }
+                // Participant chips: pick the thread the composer targets.
+                if participants.count > 1 {
+                    HStack(spacing: 6) {
+                        ForEach(participants, id: \.self) { p in
+                            Button(p) { target = p }
+                                .buttonStyle(.plain)
+                                .font(.caption.weight(p == effectiveTarget ? .semibold : .regular))
+                                .foregroundStyle(p == effectiveTarget ? Color.accentColor : .secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.top, 2)
+                }
+                if let t = effectiveTarget {
+                    LiveFlowComposer(target: t,
+                                     chat: ChatRegistry.shared.chat(for: t),
+                                     draft: $draft,
+                                     onSend: send)
                 }
             }
         }
     }
 }
 
+// The inbox composer, its own leaf so its busy-flag read re-renders only
+// this bar (turn-grade flag; never streaming/thinking).
+private struct LiveFlowComposer: View {
+    let target: String
+    var chat: CommandemChat
+    @Binding var draft: String
+    let onSend: () -> Void
+
+    var body: some View {
+        let _ = RenderWatch.tick("LiveFlowComposer")
+        HStack(spacing: 6) {
+            TextField("What's next for \(target)?", text: $draft)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.small)
+                .onSubmit(onSend)
+            if chat.busy {
+                Label("replying", systemImage: "ellipsis.bubble")
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .labelStyle(.titleAndIcon)
+            }
+            Button("Send", action: onSend)
+                .controlSize(.small)
+                .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+        .padding(.top, 2)
+    }
+}
+
 private struct LiveChatFlowRow: View, Equatable {
     let entry: LiveChatFlow.FlowEntry
+    let selected: Bool
+    let onSelect: (String) -> Void
     let onOpen: (String) -> Void
 
-    static func == (a: Self, b: Self) -> Bool { a.entry == b.entry }
+    static func == (a: Self, b: Self) -> Bool { a.entry == b.entry && a.selected == b.selected }
 
     var body: some View {
         let _ = RenderWatch.tick("LiveChatFlowRow")
         Button {
-            onOpen(entry.project)
+            onSelect(entry.project)
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(entry.project)
@@ -741,10 +829,20 @@ private struct LiveChatFlowRow: View, Equatable {
                     .foregroundStyle(entry.role == "user" ? .primary : .secondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
+                Button {
+                    onOpen(entry.project)
+                } label: {
+                    Image(systemName: "arrow.up.forward.square")
+                        .font(.caption2).foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .help("Open the full chat")
             }
             .contentShape(Rectangle())
+            .background(selected ? Color.accentColor.opacity(0.08) : .clear,
+                        in: RoundedRectangle(cornerRadius: 4))
         }
         .buttonStyle(.plain)
-        .help("Open \(entry.project)'s chat")
+        .help("Reply to \(entry.project) from here")
     }
 }
