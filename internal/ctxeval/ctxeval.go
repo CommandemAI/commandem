@@ -42,7 +42,14 @@ const (
 	KindDirective = "directive"
 	KindRecipe    = "recipe"
 	KindSeed      = "memory-seed"
+	KindSkill     = "skill"
 )
+
+// BatteryVersion stamps every result row with the task-set revision it ran
+// against, so accumulated history is never pooled across a corpus change
+// (adding/editing a task or checker bumps this; old rows stay analyzable
+// but separately). A publication requirement, not bookkeeping.
+const BatteryVersion = "v1"
 
 // Arms of the A/B.
 const (
@@ -77,6 +84,7 @@ type Result struct {
 	OutLen       int       `json:"out_len"`
 	PromptTokens int       `json:"prompt_tokens"` // estimated (chars/4)
 	Ms           int64     `json:"ms"`
+	Battery      string    `json:"battery,omitempty"` // BatteryVersion at run time
 	Err          string    `json:"err,omitempty"`
 }
 
@@ -309,7 +317,7 @@ func Run(q Querier, tasks []Task, trials int, model string, maxTokens int, onPro
 				resp, err := q(prompt, maxTokens)
 				r := Result{
 					TS: time.Now().UTC(), Task: t.ID, Kind: t.Kind, Artifact: t.Artifact,
-					Arm: arm, Trial: trial, Model: model,
+					Arm: arm, Trial: trial, Model: model, Battery: BatteryVersion,
 					OutLen: len(resp), PromptTokens: EstTokens(prompt),
 					Ms: time.Since(start).Milliseconds(),
 				}
@@ -345,7 +353,16 @@ type ArtifactSummary struct {
 	WithoutN      int     `json:"without_n"`
 	Delta         float64 `json:"delta"` // with-rate minus without-rate, in points
 	ContextTokens int     `json:"context_tokens"`
-	Verdict       string  `json:"verdict"` // HELPS | INERT | HURTS | NO-DATA
+	// Paired statistics (see stats.go): verdicts are CLAIMS and claims need
+	// evidence -- HELPS/HURTS require exact-McNemar p <= Alpha on the
+	// discordant pairs; small n reports UNDERPOWERED, never a quiet INERT.
+	Pairs       int     `json:"pairs"`
+	WithOnly    int     `json:"with_only"`    // b: discordant, artifact side
+	WithoutOnly int     `json:"without_only"` // c: discordant, bare side
+	PValue      float64 `json:"p_value"`
+	WithCILo    float64 `json:"with_ci_lo"` // Wilson 95% on the with-arm rate
+	WithCIHi    float64 `json:"with_ci_hi"`
+	Verdict     string  `json:"verdict"` // HELPS | INERT | HURTS | UNDERPOWERED | NO-DATA
 }
 
 // Summarize folds results into per-artifact verdicts. Errored calls count
@@ -361,6 +378,7 @@ func Summarize(results []Result, tasks []Task) []ArtifactSummary {
 		ctxTokens[t.Artifact] = EstTokens(t.Context)
 		kind[t.Artifact] = t.Kind
 	}
+	paired := PairUp(results)
 	type acc struct{ wp, wn, op, on int }
 	byArt := map[string]*acc{}
 	for _, r := range results {
@@ -404,14 +422,13 @@ func Summarize(results []Result, tasks []Task) []ArtifactSummary {
 			with := float64(a.wp) / float64(a.wn)
 			without := float64(a.op) / float64(a.on)
 			s.Delta = (with - without) * 100
-			switch {
-			case s.Delta > 0:
-				s.Verdict = "HELPS"
-			case s.Delta < 0:
-				s.Verdict = "HURTS"
-			default:
-				s.Verdict = "INERT"
-			}
+			pc := paired[art]
+			s.Pairs = pc.Pairs
+			s.WithOnly = pc.WithOnly
+			s.WithoutOnly = pc.WithoutOnly
+			s.PValue = McNemarExact(pc.WithOnly, pc.WithoutOnly)
+			s.WithCILo, s.WithCIHi = Wilson(a.wp, a.wn)
+			s.Verdict = StatVerdict(pc)
 		} else {
 			s.Verdict = "NO-DATA"
 		}

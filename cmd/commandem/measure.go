@@ -52,6 +52,7 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 	execute, _ := cmd.Flags().GetBool("execute")
 	yes, _ := cmd.Flags().GetBool("yes")
 	trials, _ := cmd.Flags().GetInt("trials")
+	skillRef, _ := cmd.Flags().GetString("skill")
 	model, _ := cmd.Flags().GetString("model")
 	maxTokens, _ := cmd.Flags().GetInt("max-tokens")
 	history, _ := cmd.Flags().GetBool("history")
@@ -64,6 +65,22 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	tasks := ctxeval.FilterKind(ctxeval.Battery(), kind)
+	// --skill <dir|project:name>: measure a SKILL PACKAGE via its declared
+	// eval (eval.toml beside SKILL.md) instead of the built-in battery --
+	// the protocol that makes third-party skills measurable at all. The
+	// skill's cases run through the identical paired A/B + stats pipeline.
+	if skillRef != "" {
+		skillDir, _, err := resolveSkillSource(skillRef)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		tasks, err = ctxeval.LoadSkillTasks(skillDir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+	}
 
 	if costs {
 		return measureCosts(jsonOut)
@@ -366,15 +383,22 @@ func loadMeasurements() []ctxeval.Result {
 }
 
 func printMeasureSummary(sums []ctxeval.ArtifactSummary) {
-	fmt.Printf("  %-28s %-11s %7s %9s %8s %11s  %s\n",
-		"ARTIFACT", "KIND", "WITH", "WITHOUT", "DELTA", "CTX TOKENS", "VERDICT")
+	fmt.Printf("  %-28s %-11s %7s %9s %8s %7s %8s %11s  %s\n",
+		"ARTIFACT", "KIND", "WITH", "WITHOUT", "DELTA", "PAIRS", "P", "CTX TOKENS", "VERDICT")
 	for _, s := range sums {
-		fmt.Printf("  %-28s %-11s %7s %9s %8s %11s  %s\n",
+		pcol := "-"
+		if s.Pairs > 0 {
+			pcol = fmt.Sprintf("%.3f", s.PValue)
+		}
+		fmt.Printf("  %-28s %-11s %7s %9s %8s %7d %8s %11s  %s\n",
 			s.Artifact, s.Kind,
 			fmt.Sprintf("%d/%d", s.WithPass, s.WithN),
 			fmt.Sprintf("%d/%d", s.WithoutPass, s.WithoutN),
 			fmt.Sprintf("%+.0fpt", s.Delta),
+			s.Pairs, pcol,
 			fmt.Sprintf("~%d", s.ContextTokens),
 			s.Verdict)
 	}
+	fmt.Println("\n  Verdicts are exact-McNemar claims on the discordant pairs (alpha 0.05,")
+	fmt.Println("  Wilson CIs in --json); UNDERPOWERED = under 6 pairs -- run more --trials.")
 }
