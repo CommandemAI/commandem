@@ -818,4 +818,18 @@ check_interval_minutes = 15
   note = "Owner ask 2026-07-27: 'alert me if a project is stalled for more than a day'. Today: triggers.toml reacts to attention ENTER events (notify/slack/enqueue, project-filterable) but has NO duration/threshold conditions; stall window is one global env (POLARIS_STALL_WINDOW); attention_decay_hours auto-snoozes. Build: extend triggers.toml entries with condition params -- event kind (stalled|attention|monitor-down|idle), for=\"24h\" duration threshold, per-project/tag scope -- evaluated in the existing notify/triggers watch loop (no new event source; the constrained-trigger doctrine holds: notify/slack/enqueue-plan-only actions only). App: a simple rule editor in Settings or the notification center. CLI: triggers add \"stalled>24h in beacon -> notify\"."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "Customizable surfaces: smart groups, Home layout, workspaces"
+  status = "next"
+  note = "Owner-approved 2026-07-27. (1) SMART GROUPS: filter-defined sidebar sections (dirty AND stalled; tag:client AND attention; has-open-PRs) -- rule expressions over the snapshot's existing fields, evaluated Go-side next to rules.Bucket so every shell inherits them; static groups/tags unchanged. (2) HOME SECTION LAYOUT: show/hide/reorder the command center's sections (flow/chats/approvals/runs/receipts/git) via the TabLayoutPrefs pattern. (3) NAMED WORKSPACE LAYOUTS: save window state (project, tab, second pane, split) as palette-switchable presets on the existing restore machinery."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
+
+[[phase]]
+  title = "Custom commands + templates (palette, row, statusline)"
+  status = "next"
+  note = "Owner-approved 2026-07-27. (4) CUSTOM PALETTE COMMANDS: user-defined cmd-K entries (name + commandem verb or recipe + scope) + surface installed plugins in the palette. (5) SIDEBAR ROW TEMPLATE: starship-style format string ({branch} {ahead} {last-action} {stall}) replacing the fixed status-mode picker's four options; memoized render per doctrine. (6) CLI statusline template for the commandem statusline provider. Doctrine boundaries hold: no custom trigger ACTIONS, no attention-weight editing, chat appearance stays global."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<
