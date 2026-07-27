@@ -138,6 +138,14 @@ func cleanPrompt(s string) string {
 	if strings.HasPrefix(s, "/") {
 		return ""
 	}
+	// Whole-turn harness artifacts: a <task-notification>/<persisted-output>
+	// block is NEVER part of a real prompt, and its NESTED tags defeat the
+	// lazy paired regex below (match ends at the first inner close tag,
+	// leaving residue) -- so the drop must run on the RAW text, first.
+	if lowRaw := strings.ToLower(s); strings.Contains(lowRaw, "<task-notification") ||
+		strings.Contains(lowRaw, "<persisted-output") {
+		return ""
+	}
 	// Tool-result / attachment placeholders flatten() left behind, e.g. "[image]".
 	if strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]") {
 		return ""
@@ -155,7 +163,8 @@ func cleanPrompt(s string) string {
 	// Any injected tag markers still present (unpaired/malformed) => not a real
 	// prompt.
 	if strings.Contains(low, "<ide_") || strings.Contains(low, "<system-reminder") ||
-		strings.Contains(low, "<command-") || strings.Contains(low, "<local-command") {
+		strings.Contains(low, "<command-") || strings.Contains(low, "<local-command") ||
+		strings.Contains(low, "<task-notification") || strings.Contains(low, "<persisted-output") {
 		return ""
 	}
 	// Harness-generated turns (compaction summary, auto-continue, caveats).
@@ -247,12 +256,18 @@ func cleanContext(s string) string {
 	if s == "" {
 		return ""
 	}
+	// Whole-turn harness artifacts drop on the RAW text (see cleanPrompt).
+	if lowRaw := strings.ToLower(s); strings.Contains(lowRaw, "<task-notification") ||
+		strings.Contains(lowRaw, "<persisted-output") {
+		return ""
+	}
 	s = injectedTagRE.ReplaceAllString(s, " ")
 	s = bracketPlaceholderRE.ReplaceAllString(s, " ")
 	s = strings.Join(strings.Fields(s), " ")
 	low := strings.ToLower(s)
 	if strings.Contains(low, "<ide_") || strings.Contains(low, "<system-reminder") ||
-		strings.Contains(low, "<command-") || strings.Contains(low, "<local-command") {
+		strings.Contains(low, "<command-") || strings.Contains(low, "<local-command") ||
+		strings.Contains(low, "<task-notification") || strings.Contains(low, "<persisted-output") {
 		return ""
 	}
 	for _, p := range injectedPrefixes {
@@ -275,7 +290,7 @@ var listPrefixRE = regexp.MustCompile(`^\s*(?:[-*#•]+\s+|\d{1,3}[.)]\s+)`)
 
 // injectedTagRE matches harness/IDE-injected XML blocks that appear inside user
 // turns (opened-file notices, system reminders, slash-command echoes).
-var injectedTagRE = regexp.MustCompile(`(?s)<(ide_opened_file|ide_selection|ide_diagnostics|system-reminder|command-name|command-message|command-args|local-command-stdout|local-command-stderr|user-prompt-submit-hook)>.*?</[a-z_-]+>`)
+var injectedTagRE = regexp.MustCompile(`(?s)<(ide_opened_file|ide_selection|ide_diagnostics|system-reminder|command-name|command-message|command-args|local-command-stdout|local-command-stderr|user-prompt-submit-hook|task-notification|persisted-output)>.*?</[a-z_-]+>`)
 
 // injectedPrefixes flag whole user turns the harness generated, not the
 // developer -- compaction re-injection, auto-continue, and command caveats.
