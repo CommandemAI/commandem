@@ -1803,6 +1803,13 @@ final class ChatRegistry: ObservableObject {
     private init() {}
 
     private var chats: [String: CommandemChat] = [:]
+
+    /// Every project with a chat instance this session, for the command
+    /// center's chats overview (view + override in one place -- the owner's
+    /// "one queue of everything agents are doing" decision, 2026-07-27).
+    func allChats() -> [(project: String, chat: CommandemChat)] {
+        chats.map { ($0.key, $0.value) }.sorted { $0.project < $1.project }
+    }
     private var viewStates: [String: ProjectViewState] = [:]
 
     // Per-project view state (tab/mode/model/effort/picked-session)
