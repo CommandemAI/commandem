@@ -125,6 +125,26 @@ func cmdPolicy(cmd *cobra.Command, args []string) int {
 			return withPolicyLock(func() int { return policyEditProject(tier, pattern, wd, name, args[0] == "add") })
 		}
 		return withPolicyLock(func() int { return policyEditGlobal(tier, pattern, args[0] == "add") })
+	case "floor-mode":
+		// Persona-scoped hardness knob (owner decision 2026-07-27). GLOBAL
+		// only by design: a per-repo mode would reopen the 07-24
+		// self-escalation (the registry-scoped variant is the recorded
+		// next slice). Show with no arg; set with hard|disclosed.
+		if len(args) < 2 {
+			mode := policy.LoadGlobal().FloorMode
+			if mode == "" {
+				mode = "hard"
+			}
+			fmt.Printf("floor_mode = %s\n", mode)
+			return 0
+		}
+		want := args[1]
+		if want != "hard" && want != "disclosed" {
+			fmt.Fprintln(os.Stderr, "commandem: floor-mode takes hard or disclosed.")
+			return 2
+		}
+		return withPolicyLock(func() int { return policyFloorMode(want) })
+
 	case "disable-floor", "restore-floor":
 		// One-click bulk lift/restore of the ENTIRE shipped floor (all
 		// DefaultFloor entries) in one atomic write -- the backend for the
@@ -612,6 +632,31 @@ func policyAudit(n int, jsonOut bool) int {
 		}
 		fmt.Printf("  %s  %-5s %-9s %-14s %s\n",
 			e.TS, mark, "["+kind+"]", e.Project, preview)
+	}
+	return 0
+}
+
+// policyFloorMode writes the global floor_mode key (tomledit, comment-safe).
+func policyFloorMode(mode string) int {
+	path := policy.GlobalPath()
+	raw, _ := os.ReadFile(path)
+	if len(raw) == 0 {
+		raw = []byte("# commandem fleet policy -- edit by hand or via `commandem policy add|rm`.\n\n")
+	}
+	lines := strings.Split(string(raw), "\n")
+	if mode == "hard" {
+		lines = tomledit.RemoveKey(lines, "floor_mode") // default; keep the file minimal
+	} else {
+		lines = tomledit.SetKey(lines, "floor_mode", tomledit.EncString(mode))
+	}
+	if err := store.WriteAtomic(path, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if mode == "disclosed" {
+		fmt.Println("floor_mode = disclosed: unsafe_allow now reaches the hard floor too. Every lift stays disclosed at spawn + in `policy ls`.")
+	} else {
+		fmt.Println("floor_mode = hard: hard-floor lifts are refused again (recorded as refused lifts).")
 	}
 	return 0
 }
