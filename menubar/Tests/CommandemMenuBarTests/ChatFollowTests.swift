@@ -82,3 +82,15 @@ extension ChatFollowTests {
                        "unknown titles in the pref are ignored")
     }
 }
+
+// Single-divider contract: non-monotonic timestamps (tool rows, replay
+// interleavings) fire the crossing predicate more than once; exactly ONE
+// divider (the first crossing) may render.
+extension ChatFollowTests {
+    func testSingleDividerUnderNonMonotonicTimestamps() {
+        let msgs = [msg(100), msg(300), msg(150), msg(400)]
+        let marker = Date(timeIntervalSince1970: 200)
+        XCTAssertEqual(ChatTranscriptView.firstNewBoundary(msgs, marker: marker), 1)
+        XCTAssertNil(ChatTranscriptView.firstNewBoundary(msgs, marker: nil))
+    }
+}
