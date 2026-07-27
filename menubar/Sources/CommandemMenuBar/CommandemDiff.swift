@@ -516,13 +516,24 @@ private struct HunkStagingView: View {
     // so body re-runs on every publish (mode toggle, staging in flight), and
     // re-parsing BOTH hunk lists each time was needless work on a large diff.
     @State private var display: [CommandemDiff.Hunk] = []
+    static let hunkDisplayCap = 60
     @State private var raw: [CommandemDiff.Hunk] = []
 
     var body: some View {
         let staged = diff.mode == .staged
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(display.enumerated()), id: \.element.id) { i, h in
+                // Display cap (freeze #5, 2026-07-27T13:15, pane=detail:Diff
+                // WITH the per-DiffText cap live): hunk COUNT was the
+                // unbounded axis -- each row's nested DiffText materializes
+                // fully under the lazy row's unbounded height proposal, so a
+                // huge diff in staging mode wedged main for 31s. Same
+                // doctrine as every cap: bound what ONE pass lays out.
+                if display.count > Self.hunkDisplayCap {
+                    Text("Showing first \(Self.hunkDisplayCap) of \(display.count) hunks. Stage from the CLI (`git add -p`) or narrow the diff for the rest.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(Array(display.prefix(Self.hunkDisplayCap).enumerated()), id: \.element.id) { i, h in
                     VStack(alignment: .leading, spacing: Space.xs) {
                         HStack(spacing: Space.sm) {
                             Text(h.filePath)
