@@ -809,8 +809,16 @@ struct ChatTranscriptView: View, Equatable {
         guard let mk = marker, idx > 0, idx < displayed.count else { return false }
         return displayed[idx - 1].timestamp <= mk && displayed[idx].timestamp > mk
     }
-    private func newBoundary(_ displayed: [CommandemChat.ChatMessage], _ idx: Int) -> Bool {
-        Self.isNewBoundary(displayed, idx, marker: newMarkerTS)
+
+    /// The SINGLE divider position: the FIRST boundary crossing only.
+    /// Transcript timestamps are not strictly monotonic (tool rows, replay
+    /// interleavings), so the crossing predicate can fire more than once --
+    /// which rendered multiple "New" lines (field report 2026-07-27). One
+    /// marker per project is the contract.
+    static func firstNewBoundary(_ displayed: [CommandemChat.ChatMessage],
+                                 marker: Date?) -> Int? {
+        guard marker != nil else { return nil }
+        return displayed.indices.first { isNewBoundary(displayed, $0, marker: marker) }
     }
 
     var body: some View {
@@ -866,8 +874,9 @@ struct ChatTranscriptView: View, Equatable {
                     // profile (sizeThatFits/placeChildren) showed as the dominant
                     // switch-lag cost. Per-row `.equatable()` skips the unchanged
                     // rows on a streaming re-eval.
+                    let boundaryIdx = Self.firstNewBoundary(displayed, marker: newMarkerTS)
                     ForEach(Array(displayed.enumerated()), id: \.element.id) { idx, m in
-                        if newBoundary(displayed, idx) {
+                        if idx == boundaryIdx {
                             // "New" divider: where this project's unseen
                             // messages begin (sibling of the rows, so the
                             // per-row Equatable boundaries are untouched).
@@ -928,6 +937,14 @@ struct ChatTranscriptView: View, Equatable {
                 .padding(Space.md)
             }
             .onChange(of: chat.messages.count) { _ in
+                // The marker is DYNAMIC: your own activity dismisses it.
+                // Sending a message means you're caught up (even if
+                // scrolled elsewhere); so does watching a new message
+                // arrive while pinned at the bottom. It never nags a
+                // conversation you're actively in.
+                if let last = chat.messages.last, last.role == "user", !last.historical {
+                    newMarkerTS = nil
+                }
                 // History now arrives as ONE batch (CommandemChat
                 // buffers it until "ready"), so this fires once.
                 // Defer the scroll a tick so the LazyVStack has
@@ -935,6 +952,7 @@ struct ChatTranscriptView: View, Equatable {
                 // and visibly corrects (the "awkward jump").
                 // Gated on the pin: a user reading history is never yanked.
                 guard atBottom else { return }
+                newMarkerTS = nil
                 markRead()
                 Task { @MainActor in proxy.scrollTo("chatBottom", anchor: .bottom) }
             }
