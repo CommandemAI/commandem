@@ -65,7 +65,7 @@ struct BriefEditorView: View {
 
             if !dryRunOutput.isEmpty {
                 ScrollView {
-                    Text(dryRunOutput)
+                    Text(String(DisplaySlice.tail(dryRunOutput, cap: 16 * 1024).shown))  // audit #19
                         .font(.system(.caption, design: .monospaced))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)

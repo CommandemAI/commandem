@@ -94,3 +94,18 @@ extension ChatFollowTests {
         XCTAssertNil(ChatTranscriptView.firstNewBoundary(msgs, marker: nil))
     }
 }
+
+// DisplaySlice: the shared layout-budget slicer behind the 20-site
+// unbounded-render worklist. Head keeps whole leading lines; tail keeps
+// whole trailing lines; under-cap passes through untouched.
+extension ChatFollowTests {
+    func testDisplaySliceHeadAndTail() {
+        let s = "line1\nline2\nline3"
+        XCTAssertEqual(String(DisplaySlice.head(s, cap: 100).shown), s)
+        let h = DisplaySlice.head(s, cap: 8)
+        XCTAssertEqual(String(h.shown), "line1", "head snaps back to a whole line")
+        XCTAssertEqual(h.hidden, s.count - 5)
+        let t = DisplaySlice.tail(s, cap: 8)
+        XCTAssertEqual(String(t.shown), "line3", "tail snaps forward to a whole line")
+    }
+}

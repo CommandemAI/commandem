@@ -483,6 +483,7 @@ struct PluginReviewSheet: View {
     @State private var status = ""
     @State private var needsCapAccept = false
     @State private var capDelta: [String] = []
+    @State private var showFullSource = false
 
     struct Detail: Decodable {
         let plugin: Inner
@@ -542,7 +543,18 @@ struct PluginReviewSheet: View {
                         }
 
                         Text("Full source (this is exactly what will run)").font(.headline)
-                        Text(d.script)
+                        // Audit #4: up to 512KB of plugin source as one Text.
+                        // The review CONTRACT (see the full source before
+                        // install) survives: the remainder expands in chunks.
+                        let srcSlice = DisplaySlice.head(d.script,
+                                                         cap: showFullSource ? .max : DisplaySlice.cap)
+                        if srcSlice.hidden > 0 {
+                            Button("Show remaining \(srcSlice.hidden) chars (layout may be slow)") {
+                                showFullSource = true
+                            }
+                            .font(.caption)
+                        }
+                        Text(String(srcSlice.shown))
                             .font(.system(.caption, design: .monospaced))
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)

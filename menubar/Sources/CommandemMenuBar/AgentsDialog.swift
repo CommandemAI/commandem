@@ -214,7 +214,8 @@ struct AgentsView: View {
             }
             if r.isAwaitingApproval, let plan = r.plan, !plan.isEmpty {
                 DisclosureGroup("Plan preview") {
-                    Text(plan)
+                    Text(String(DisplaySlice.head(plan, cap: DisplaySlice.rowCap).shown)
+                         + (plan.count > DisplaySlice.rowCap ? "\n… (full plan in the run receipt)" : ""))  // audit #16
                         .font(.system(.caption2, design: .monospaced))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
