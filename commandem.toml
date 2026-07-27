@@ -783,4 +783,18 @@ check_interval_minutes = 15
   note = "Owner decision 2026-07-27: the bar is minor-edit parity, not IDE parity -- never leave for a rename/config tweak/quick fix. Bundle, in build order: (1) cmd-P quick-open (fuzzy project-scoped file finder); (2) open-buffers strip (lightweight tabs, dirty dots, save-all, cmd-W); (3) editor-commands audit + keybinding wiring (comment-toggle, go-to-line, duplicate/move line -- verify what CodeEditSourceEditor ships free); (4) in-file find AND replace; (5) check-command failures as inline gutter annotations (file:line mapping from existing output parsing). Deliberate non-goals stay: LSP, debugger, extension host (route to VS Code -- the escape hatch IS the design). SIBLING ITEM, top strategic priority within the phase: merge-conflict resolution UI for Review & Merge (agent branches make conflicts routine; currently dead-ends to a terminal)."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "Cross-file replace + full keyboard rebind"
+  status = "next"
+  note = "The two primary-use gaps not covered by minor-edit parity: (1) find AND REPLACE across a project's files with a preview-before-apply diff (we search, we don't transform; mechanical renames shouldn't cost agent tokens) -- build on the existing search tab + DiffText preview + atomic writes; (2) the full keyboard pass -- every palette command and tab action rebindable, not just open/ack/snooze (KeyBindingsView is display-only for the rest; the keyboard-first pitch needs coverage)."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
+
+[[phase]]
+  title = "Release ops affordances (push visibility, tag/release UI)"
+  status = "later"
+  note = "From the dev-ops support map: push works via lift but has no UI affordance (a Push button on Review & Merge rows with ahead-count); release tagging is CLI-only (a small Tag Release action on the repos rollup: git describe context + annotated tag + optional gh release). Rebase/conflict lands with the conflict-resolution UI in the minor-edit-parity phase."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<
