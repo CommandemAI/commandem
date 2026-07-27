@@ -804,4 +804,11 @@ check_interval_minutes = 15
   note = "Per-file ours/theirs/both chooser with DiffText rendering, atomic writes, re-run-check gate before completing the merge. Top strategic item of the primary-use push: agent branches make conflicts routine and Review & Merge currently dead-ends to a terminal. Staged in the agent queue (run 1785171123-1571779751c5)."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "Always-allow with scope SHIPPED (no-dead-ends prompt half)"
+  status = "done"
+  note = "3e6bb7c: the confirm card offers Always allow '<pattern>' -> This session / This project / All projects. Proxy suggests the pattern per confirm (tested); session scope in gate memory (pre-ask match, audited kind=session-allow); project/global write through policy add allow (disclosed) + apply immediately. Remaining no-dead-ends half: DENIAL rows in the notification center (queued run f386138bbc7c)."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<
