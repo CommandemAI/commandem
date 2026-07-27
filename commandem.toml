@@ -769,4 +769,11 @@ check_interval_minutes = 15
   note = "docs/unbounded-render-audit.md: the freeze class mapped wholesale by the 8-agent adversarial sweep -- 20 confirmed sites with file:line + one-line fixes. SHIPPED: MarkdownText.displayCharCap 48KB (#13, covers the changelog/roadmap-doc/sidecar-markdown/LLM-report sinks). HIGH remaining: SidebarFileBrowser 2MB oversize path (#1-2, 8x the original Files incident), Config-tab whole-file Text (#3), plugin review sheet 512KB source (#4), session turn viewer per-turn cap (#5), BranchReview raw patch (#6 -> route through DiffText), fleet exec output (#7), Runner raw JSON (#8-9), Actions outputs (#10), shell/log scrollTo defeats (#11-12). MEDIUM: plan capText Go-side (#14), sidecar fold (#15), agents plan fold (#16), Brief dry-run (#19), ImagePane (#20). Strike as shipped."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "Unbounded-render worklist COMPLETE (20/20)"
+  status = "done"
+  note = "All 20 audited sites bounded (0d95c31 + c61cdb7): DisplaySlice shared slicer (head/tail/rowCap, unit-pinned), MarkdownText 48KB internal budget, DiffText routing for patches, Go-side plan capText, scrollTo throttles for Shell/Log, ChangelogView render-path IO removed. The freeze class is extinct by construction -- every variable-content sink renders through a named budget. docs/unbounded-render-audit.md struck complete. If the stall sampler ever fires again it is a NEW class, not this one."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<
