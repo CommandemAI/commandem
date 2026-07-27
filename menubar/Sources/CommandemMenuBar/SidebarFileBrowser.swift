@@ -328,8 +328,19 @@ struct FilePaneView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, Space.sm).padding(.top, 4)
                 }
+                // Audit #1: this rendered up to the FULL 2MB read buffer as
+                // one highlighted Text -- 8x the original Files freeze. The
+                // layout budget is what one Text lays out; slice first,
+                // highlight the slice.
+                let sl = DisplaySlice.head(editBuffer)
+                if sl.hidden > 0 {
+                    Text("Showing the first \(sl.shown.count) of \(editBuffer.count) chars. Open in VS Code for the rest.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, Space.sm).padding(.top, 2)
+                }
                 ScrollView([.horizontal, .vertical]) {
-                    Text(SyntaxHighlight.highlight(code: editBuffer, language: fileLanguage(fileName)))
+                    Text(SyntaxHighlight.highlight(code: String(sl.shown), language: fileLanguage(fileName)))
                         .font(.system(.caption, design: .monospaced))
                         .textSelection(.enabled)
                         .padding(Space.sm).frame(maxWidth: .infinity, alignment: .leading)

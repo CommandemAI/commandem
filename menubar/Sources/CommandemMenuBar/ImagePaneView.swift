@@ -60,7 +60,8 @@ struct ImagePaneView: View {
             if let analysis {
                 Divider()
                 ScrollView {
-                    Text(analysisFailed ? "Analysis failed: \(analysis)" : analysis)
+                    Text(analysisFailed ? "Analysis failed: \(analysis)"
+                         : String(DisplaySlice.head(analysis, cap: 16 * 1024).shown))  // audit #20
                         .font(.callout).textSelection(.enabled)
                         .foregroundStyle(analysisFailed ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
                         .frame(maxWidth: .infinity, alignment: .leading).padding(Space.sm)

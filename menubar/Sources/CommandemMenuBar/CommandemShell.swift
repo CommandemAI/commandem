@@ -170,6 +170,9 @@ struct ShellPaneView: View {
         _shell = StateObject(wrappedValue: CommandemShell(project: project))
     }
 
+        final class ScrollThrottleBox { var last = Date.distantPast }
+    static let scrollThrottle = ScrollThrottleBox()
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: Space.sm) {
@@ -226,6 +229,11 @@ struct ShellPaneView: View {
                 }
                 .onChange(of: shell.lines.count) { _ in
                     // Auto-scroll to the latest line as commands run.
+                    // Audit #11: throttled -- per-append scrollTo forced a
+                    // full 8000-row lazy materialization per output line.
+                    let now = Date()
+                    guard now.timeIntervalSince(Self.scrollThrottle.last) >= 0.15 else { return }
+                    Self.scrollThrottle.last = now
                     if let last = shell.lines.last?.id {
                         withAnimation(nil) { proxy.scrollTo(last, anchor: .bottom) }
                     }

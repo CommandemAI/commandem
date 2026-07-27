@@ -7,7 +7,12 @@ import SwiftUI
 struct ChangelogView: View {
     @Environment(\.dismiss) private var dismiss
 
-    private var text: String {
+    // Audit #18: this was a COMPUTED var doing Bundle lookup + a file read
+    // from body -- IO in a render path (the doctrine violation the sweep
+    // flagged). Loaded once in .task; size bounded by MarkdownText's cap.
+    @State private var text = ""
+
+    private static func loadText() -> String {
         guard let url = Bundle.main.url(forResource: "CHANGELOG", withExtension: "md"),
               let s = try? String(contentsOf: url, encoding: .utf8) else {
             return "_This build carries no bundled changelog._"
@@ -29,6 +34,7 @@ struct ChangelogView: View {
                     .padding()
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .task { text = Self.loadText() }
         }
         .frame(minWidth: 560, idealWidth: 660, minHeight: 460, idealHeight: 620)
     }

@@ -167,8 +167,9 @@ struct ChatMessageRow: View, Equatable {
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(.secondary)
-                // The question.
-                Text(message.text)
+                // The question. Audit #15: paste-sized questions fold.
+                Text(String(DisplaySlice.head(message.text, cap: DisplaySlice.rowCap).shown)
+                     + (message.text.count > DisplaySlice.rowCap ? " …" : ""))
                     .font(chatFont.italic())
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
