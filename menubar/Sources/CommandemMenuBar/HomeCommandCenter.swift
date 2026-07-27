@@ -388,6 +388,7 @@ struct HomeFleetFeed: View {
             atAGlance          // always visible -> reads as a command center even when idle
             fleetSection
             if !approvals.isEmpty { approvalsSection }
+            liveChatsSection
             if !reviewRows.isEmpty { branchesSection }
             if let g = git { gitSection(g) }
         }
@@ -459,6 +460,28 @@ struct HomeFleetFeed: View {
                 }
                 ForEach(queued) { r in
                     MissionStageRow(run: r, live: false, onKill: { Task { await kill(r) } }).equatable()
+                }
+            }
+        }
+    }
+
+    // The chats overview: every live/loaded session, its state, and the
+    // override controls (open / stop / decide a pending approval) -- the
+    // command center as the one place everything agents are doing is
+    // visible AND overridable. Rows observe their own chat (@Observable
+    // per-property), so a turn flip re-renders one row, not the pane.
+    @ViewBuilder
+    private var liveChatsSection: some View {
+        let entries = ChatRegistry.shared.allChats()
+        if !entries.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Chats", systemImage: "bubble.left.and.bubble.right")
+                    .font(.headline)
+                ForEach(entries, id: \.project) { e in
+                    HomeChatRow(project: e.project, chat: e.chat, onOpen: {
+                        model.pendingNavigation = e.project
+                        ChatRegistry.shared.viewState(for: e.project).tab = .chat
+                    })
                 }
             }
         }
@@ -579,5 +602,49 @@ struct HomeFleetFeed: View {
     private func killAll() async {
         _ = await CommandemExec.capture(commandemPath: model.commandemPath, ["kill", "--all"])
         model.flash("Stopped all runs (halt between turns)"); await pollFast()
+    }
+}
+
+
+// One chat's line in the command center: state chip + override controls.
+// Reads ONLY turn-grade flags (busy/connected/pendingConfirm) -- never the
+// token-rate streaming/thinking properties (render doctrine).
+struct HomeChatRow: View {
+    let project: String
+    var chat: CommandemChat
+    let onOpen: () -> Void
+
+    var body: some View {
+        let _ = RenderWatch.tick("HomeChatRow")
+        HStack(spacing: 8) {
+            Text(project).font(.system(.body, design: .monospaced))
+            if let pc = chat.pendingConfirm {
+                Label(pc.tool.isEmpty ? "awaiting approval" : pc.tool,
+                      systemImage: "hand.raised")
+                    .font(.caption).foregroundStyle(StatusPalette.warn)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Button("Allow") { chat.decide(pc.id, allow: true) }
+                    .controlSize(.small)
+                Button("Deny") { chat.decide(pc.id, allow: false) }
+                    .controlSize(.small)
+            } else if chat.busy {
+                Label("replying", systemImage: "ellipsis.bubble")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                Button("Stop") { chat.interrupt() }
+                    .controlSize(.small)
+            } else if chat.connected {
+                Label("live", systemImage: "circle.fill")
+                    .font(.caption).foregroundStyle(StatusPalette.good)
+                Spacer(minLength: 8)
+            } else {
+                Label("idle", systemImage: "circle")
+                    .font(.caption).foregroundStyle(.tertiary)
+                Spacer(minLength: 8)
+            }
+            Button("Open") { onOpen() }.controlSize(.small)
+        }
+        .padding(.vertical, 2)
     }
 }

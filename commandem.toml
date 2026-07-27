@@ -734,4 +734,11 @@ check_interval_minutes = 15
   note = "skills install (fleet sync, drift marking, e2e) + publication-grade measure (exact McNemar + Wilson + UNDERPOWERED honesty, battery versioning, eval.toml declared-eval protocol, measure --skill) shipped -- the capstone-POC foundation (measured-skills thesis). Freeze leaf #3 (Diff pane, 08:32 auto-restart) root-caused from its own stall sample in minutes and display-capped (600 lines; LazyVStack-in-plain-VStack defeats laziness). Policy Set-all no-op root-caused: hard-floor lifts recorded-but-refused with zero disclosure; UI now locks hard-floor rows + bulk reports skips honestly."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "CapBroker: app-enforced floors (OWNER GREEN-LIT)"
+  status = "next"
+  note = "Owner decisions 2026-07-27: (1) the APP enforces + EXECUTES floor operations -- the agent requests, Commandem performs; claude must not be able to override the app (= CapBroker's supervisor-mediated exec, docs/cap-broker-design.md); (2) spawn-time --cap grants pre-empt pause-and-page; (3) the COMMAND CENTER is the approval console: all chats + all agent actions viewable AND overridable there. First slice shipped: home Chats overview (every session, state chip, inline Allow/Deny on pending confirms, Stop, Open) joining the already-decidable approvals + killable runs. Next: cap exec verb + broker + ceremony + pause-and-page queue kind."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<
