@@ -1,6 +1,9 @@
 import AppKit
 import SwiftUI
 
+final class LogScrollThrottleBox { var last = Date.distantPast }
+let logScrollThrottle = LogScrollThrottleBox()
+
 // Date-grouping and time-formatting helpers extracted from
 // ActivityPaneView so they are testable (@testable import). The view
 // calls these; the logic is identical.
@@ -272,6 +275,11 @@ struct LogPaneView: View {
                         .padding(Space.sm)
                     }
                     .onChange(of: log.lines.count) { _ in
+                        // Audit #12: throttled (see CommandemShell #11) --
+                        // --follow appends forced full re-materialization.
+                        let now = Date()
+                        guard now.timeIntervalSince(logScrollThrottle.last) >= 0.15 else { return }
+                        logScrollThrottle.last = now
                         proxy.scrollTo("logEnd", anchor: .bottom)
                     }
                 }
@@ -525,7 +533,16 @@ struct ConfigPaneView: View {
                             .padding(Space.xs)
                     } else {
                         ScrollView {
-                            Text(contents.isEmpty ? "(empty)" : contents)
+                            // Audit #3: whole config files (a 180KB CLAUDE.md)
+                            // rendered as one Text. Head-slice the display.
+                            let sl = DisplaySlice.head(contents)
+                            if sl.hidden > 0 {
+                                Text("Showing the first \(sl.shown.count) of \(contents.count) chars — open in VS Code for the rest.")
+                                    .font(.caption2).foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 10)
+                            }
+                            Text(contents.isEmpty ? "(empty)" : String(sl.shown))
                                 .font(.system(.callout, design: .monospaced))
                                 .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -757,7 +774,11 @@ struct HistoryPaneView: View {
                                                     .foregroundStyle(.tertiary)
                                             }
                                         }
-                                        Text(t.text).font(.callout).textSelection(.enabled)
+                                        // Audit #5: a pasted-file-sized turn
+                                        // laid out in full per row. Row fold.
+                                        Text(String(DisplaySlice.head(t.text, cap: DisplaySlice.rowCap).shown)
+                                             + (t.text.count > DisplaySlice.rowCap ? "\n… (\(t.text.count) chars — resume in Chat for the full turn)" : ""))
+                                            .font(.callout).textSelection(.enabled)
                                     }
                                     .padding(.vertical, 2)
                                 }
@@ -971,7 +992,7 @@ struct ActionsPaneView: View {
             }
             if !agentOutput.isEmpty {
                 ScrollView {
-                    Text(agentOutput)
+                    Text(String(DisplaySlice.tail(agentOutput, cap: 16 * 1024).shown))  // audit #10
                         .font(.system(.caption, design: .monospaced))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1077,7 +1098,7 @@ struct ActionsPaneView: View {
             }
             if !geminiOutput.isEmpty {
                 ScrollView {
-                    Text(geminiOutput)
+                    Text(String(DisplaySlice.tail(geminiOutput, cap: 16 * 1024).shown))  // audit #10
                         .font(.system(.caption, design: .monospaced))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)

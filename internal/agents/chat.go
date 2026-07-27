@@ -996,7 +996,11 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 							Plan string `json:"plan"`
 						}
 						_ = json.Unmarshal(c.Input, &pin)
-						out = append(out, ChatEvent{Event: "plan", Ts: ts, Text: pin.Plan})
+						// Audit #14: an uncapped plan laid out in one pass
+						// Swift-side (the plan card). Same budget as tool
+						// results; the full plan lives in the session file.
+						capped, _ := capText(pin.Plan)
+						out = append(out, ChatEvent{Event: "plan", Ts: ts, Text: capped})
 					} else if c.Name != "" {
 						out = append(out, ChatEvent{
 							Event: "tool", Ts: ts, Tool: c.Name,

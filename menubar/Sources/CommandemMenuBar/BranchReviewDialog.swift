@@ -111,11 +111,13 @@ struct BranchReviewView: View {
             }
             if expanded == row.id, let d = diffText[row.id] {
                 ScrollView {
-                    Text(d.isEmpty ? "(no diff)" : d)
-                        .font(.system(.caption2, design: .monospaced))
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(6)
+                    // Audit #6: a full autopilot-branch patch as one Text.
+                    // DiffText brings the 600-line display cap + coloring.
+                    if d.isEmpty {
+                        Text("(no diff)").font(.system(.caption2, design: .monospaced)).padding(6)
+                    } else {
+                        DiffText(raw: d).padding(6)
+                    }
                 }
                 .frame(maxHeight: 220)
                 .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))

@@ -477,7 +477,12 @@ struct ExecResult: Decodable, Identifiable {
         if let e = error, !e.isEmpty { parts.append(e) }
         if let o = stdout?.trimmingCharacters(in: .whitespacesAndNewlines), !o.isEmpty { parts.append(o) }
         if let s = stderr?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty { parts.append(s) }
-        return parts.joined(separator: "\n")
+        let joined = parts.joined(separator: "\n")
+        // Audit #7: exec --all over 40+ repos put MBs into one layout pass
+        // (this feeds both the Command Center and Home). Tail slice: the
+        // END of command output is what matters.
+        let sl = DisplaySlice.tail(joined, cap: 16 * 1024)
+        return sl.hidden > 0 ? "… (\(sl.hidden) earlier chars omitted)\n" + sl.shown : joined
     }
 }
 

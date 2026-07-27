@@ -38,7 +38,8 @@ struct RunnerPanelView: View {
                             Text("No status loaded yet.")
                                 .font(.callout).foregroundStyle(.secondary)
                         } else {
-                            Text(status)
+                            // Audit #8: queue --json is routinely 100s of KB.
+                            Text(String(DisplaySlice.head(status, cap: 16 * 1024).shown))
                                 .font(.system(.callout, design: .monospaced))
                                 .textSelection(.enabled)
                         }
@@ -85,7 +86,7 @@ struct RunnerPanelView: View {
                     if !lastOutput.isEmpty {
                         Divider()
                         SectionHeader("Output")
-                        Text(lastOutput)
+                        Text(String(DisplaySlice.tail(lastOutput, cap: 8 * 1024).shown))
                             .font(.system(.caption, design: .monospaced))
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
