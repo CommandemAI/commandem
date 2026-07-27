@@ -580,10 +580,10 @@ struct PolicyCommandRow: View, Equatable {
             }
             Spacer(minLength: 8)
             if info.hardFloor {
-                Label("Hard floor", systemImage: "lock.fill")
+                Label("Agent-proof", systemImage: "lock.fill")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .help("Never liftable, by any setting -- the absolute wall for unattended agents. Interactive chat can still one-time-override at a live gate (chat_allow_override).")
+                    .help("Not human-proof -- agent-proof. YOU can run this live in chat (one-time override at the gate, chat_allow_override). What no SETTING can do is grant it to an UNATTENDED run, because every setting is a file the agent itself can write -- honoring one lets the agent impersonate you (the 2026-07-24 incident). A forgery-proof grant channel (CapBroker: Touch ID / phone approval at spawn or pause-and-page) is the designed fix.")
             } else {
                 Picker("", selection: Binding(get: { tier }, set: { onChange($0) })) {
                     Text("Deny").tag(PolicyTier.deny)
