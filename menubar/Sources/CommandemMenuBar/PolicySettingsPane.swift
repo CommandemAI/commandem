@@ -65,6 +65,12 @@ struct PolicyCommandInfo: Identifiable {
     let pattern: String   // friendly form the CLI takes, e.g. "git push"
     let title: String     // display label
     let desc: String      // what it does + why it's gated
+    // Mirrors policy.HardFloor() (Go): entries that IGNORE unsafe_allow --
+    // never liftable, by any source. The UI must say so instead of offering
+    // Allow/Ask choices that silently do nothing (the "Set all did nothing"
+    // report: bulk lifts were written, recorded as refused, and the reload
+    // showed no change with no explanation).
+    var hardFloor = false
     var id: String { pattern }
 }
 
@@ -84,43 +90,43 @@ let policyCatalog: [PolicyCategory] = [
                    commands: [
                        .init(pattern: "curl", title: "curl", desc: "Fetch or send data over HTTP(S) — can upload files or secrets anywhere."),
                        .init(pattern: "wget", title: "wget", desc: "Download files from the network."),
-                       .init(pattern: "ssh", title: "ssh", desc: "Open a shell or run commands on a remote host."),
-                       .init(pattern: "scp", title: "scp", desc: "Copy files to/from a remote host over SSH."),
-                       .init(pattern: "sftp", title: "sftp", desc: "Transfer files to/from a remote host."),
-                       .init(pattern: "rsync", title: "rsync", desc: "Sync files to/from a remote host."),
-                       .init(pattern: "nc", title: "nc (netcat)", desc: "Raw network connections — a reverse-shell / exfiltration tool."),
-                       .init(pattern: "ncat", title: "ncat", desc: "netcat variant — raw network connections."),
-                       .init(pattern: "telnet", title: "telnet", desc: "Raw TCP connections to a remote host."),
+                       .init(pattern: "ssh", title: "ssh", desc: "Open a shell or run commands on a remote host.", hardFloor: true),
+                       .init(pattern: "scp", title: "scp", desc: "Copy files to/from a remote host over SSH.", hardFloor: true),
+                       .init(pattern: "sftp", title: "sftp", desc: "Transfer files to/from a remote host.", hardFloor: true),
+                       .init(pattern: "rsync", title: "rsync", desc: "Sync files to/from a remote host.", hardFloor: true),
+                       .init(pattern: "nc", title: "nc (netcat)", desc: "Raw network connections — a reverse-shell / exfiltration tool.", hardFloor: true),
+                       .init(pattern: "ncat", title: "ncat", desc: "netcat variant — raw network connections.", hardFloor: true),
+                       .init(pattern: "telnet", title: "telnet", desc: "Raw TCP connections to a remote host.", hardFloor: true),
                        .init(pattern: "WebFetch", title: "WebFetch", desc: "Claude's built-in web-fetch tool."),
                    ]),
     PolicyCategory(id: "git", title: "Git history & remotes",
                    subtitle: "Publish code or rewrite history — hard to undo once pushed.",
                    commands: [
                        .init(pattern: "git push", title: "git push", desc: "Publish commits to a remote — can overwrite remote history."),
-                       .init(pattern: "git reset", title: "git reset", desc: "Move HEAD / unstage — can discard local commits."),
-                       .init(pattern: "git rebase", title: "git rebase", desc: "Rewrite commit history."),
-                       .init(pattern: "git filter-repo", title: "git filter-repo", desc: "Rewrite the ENTIRE repo history."),
-                       .init(pattern: "git filter-branch", title: "git filter-branch", desc: "Rewrite entire repo history (legacy)."),
-                       .init(pattern: "git remote", title: "git remote", desc: "Change remote URLs — can redirect where code is pushed."),
-                       .init(pattern: "git tag", title: "git tag", desc: "Create/delete tags — can move release pointers."),
+                       .init(pattern: "git reset", title: "git reset", desc: "Move HEAD / unstage — can discard local commits.", hardFloor: true),
+                       .init(pattern: "git rebase", title: "git rebase", desc: "Rewrite commit history.", hardFloor: true),
+                       .init(pattern: "git filter-repo", title: "git filter-repo", desc: "Rewrite the ENTIRE repo history.", hardFloor: true),
+                       .init(pattern: "git filter-branch", title: "git filter-branch", desc: "Rewrite entire repo history (legacy).", hardFloor: true),
+                       .init(pattern: "git remote", title: "git remote", desc: "Change remote URLs — can redirect where code is pushed.", hardFloor: true),
+                       .init(pattern: "git tag", title: "git tag", desc: "Create/delete tags — can move release pointers.", hardFloor: true),
                        .init(pattern: "gh", title: "gh (GitHub CLI)", desc: "GitHub CLI — PRs, releases, repo + settings changes."),
                    ]),
     PolicyCategory(id: "pub", title: "Package publishing",
                    subtitle: "Release a package to a public registry — irreversible.",
                    commands: [
-                       .init(pattern: "npm publish", title: "npm publish", desc: "Publish a package to npm."),
-                       .init(pattern: "pnpm publish", title: "pnpm publish", desc: "Publish an npm package (pnpm)."),
-                       .init(pattern: "yarn publish", title: "yarn publish", desc: "Publish an npm package (yarn)."),
-                       .init(pattern: "twine", title: "twine", desc: "Publish a Python package to PyPI."),
-                       .init(pattern: "cargo publish", title: "cargo publish", desc: "Publish a Rust crate to crates.io."),
-                       .init(pattern: "gem push", title: "gem push", desc: "Publish a Ruby gem to RubyGems."),
+                       .init(pattern: "npm publish", title: "npm publish", desc: "Publish a package to npm.", hardFloor: true),
+                       .init(pattern: "pnpm publish", title: "pnpm publish", desc: "Publish an npm package (pnpm).", hardFloor: true),
+                       .init(pattern: "yarn publish", title: "yarn publish", desc: "Publish an npm package (yarn).", hardFloor: true),
+                       .init(pattern: "twine", title: "twine", desc: "Publish a Python package to PyPI.", hardFloor: true),
+                       .init(pattern: "cargo publish", title: "cargo publish", desc: "Publish a Rust crate to crates.io.", hardFloor: true),
+                       .init(pattern: "gem push", title: "gem push", desc: "Publish a Ruby gem to RubyGems.", hardFloor: true),
                    ]),
     PolicyCategory(id: "cloud", title: "Cloud CLIs",
                    subtitle: "Create, destroy, or bill cloud resources.",
                    commands: [
-                       .init(pattern: "aws", title: "aws", desc: "AWS CLI — create/destroy resources and incur cost."),
-                       .init(pattern: "gcloud", title: "gcloud", desc: "Google Cloud CLI."),
-                       .init(pattern: "az", title: "az", desc: "Azure CLI."),
+                       .init(pattern: "aws", title: "aws", desc: "AWS CLI — create/destroy resources and incur cost.", hardFloor: true),
+                       .init(pattern: "gcloud", title: "gcloud", desc: "Google Cloud CLI.", hardFloor: true),
+                       .init(pattern: "az", title: "az", desc: "Azure CLI.", hardFloor: true),
                    ]),
 ]
 
@@ -440,12 +446,24 @@ struct PolicyEditorSheet: View {
     // category action IS the intent, and it's disclosed at run start.
     private func bulk(_ cat: PolicyCategory, to newTier: PolicyTier) {
         var seq: [[String]] = []
+        var skipped = 0
         for c in cat.commands {
             let cmd = c.pattern
             switch newTier {
             case .allow:
+                // Hard-floor entries IGNORE unsafe_allow (recorded as refused
+                // lifts) -- writing one changes nothing, which read as "Set
+                // all did nothing". Skip and SAY so instead.
+                if c.hardFloor {
+                    skipped += 1
+                    continue
+                }
                 seq += [["policy", "rm", "ask", cmd], ["policy", "add", "unsafe-allow", cmd]]
             case .ask:
+                if c.hardFloor {
+                    skipped += 1
+                    continue
+                }
                 seq += [["policy", "rm", "allow", cmd], ["policy", "add", "unsafe-allow", cmd],
                         ["policy", "add", "ask", cmd]]
             case .deny:
@@ -453,11 +471,19 @@ struct PolicyEditorSheet: View {
                         ["policy", "rm", "unsafe-allow", cmd]]
             }
         }
+        let hardNote = skipped > 0
+            ? " \(skipped) hard-floor entr\(skipped == 1 ? "y" : "ies") kept denied (never liftable)."
+            : ""
         let note: String
         switch newTier {
-        case .allow: note = "\(cat.title): all allowed (disclosed at every run start)."
-        case .ask:   note = "\(cat.title): all ask-first (interactive; denied unattended)."
+        case .allow: note = "\(cat.title): liftable entries allowed (disclosed at every run start).\(hardNote)"
+        case .ask:   note = "\(cat.title): liftable entries ask-first.\(hardNote)"
         case .deny:  note = "\(cat.title): all denied."
+        }
+        if seq.isEmpty {
+            status = "\(cat.title): every entry is hard-floor -- never liftable, by design."
+            statusIsError = false
+            return
         }
         runSeq(seq, then: note)
     }
@@ -553,15 +579,22 @@ struct PolicyCommandRow: View, Equatable {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            Picker("", selection: Binding(get: { tier }, set: { onChange($0) })) {
-                Text("Deny").tag(PolicyTier.deny)
-                Text("Ask").tag(PolicyTier.ask)
-                Text("Allow").tag(PolicyTier.allow)
+            if info.hardFloor {
+                Label("Hard floor", systemImage: "lock.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .help("Never liftable, by any setting -- the absolute wall for unattended agents. Interactive chat can still one-time-override at a live gate (chat_allow_override).")
+            } else {
+                Picker("", selection: Binding(get: { tier }, set: { onChange($0) })) {
+                    Text("Deny").tag(PolicyTier.deny)
+                    Text("Ask").tag(PolicyTier.ask)
+                    Text("Allow").tag(PolicyTier.allow)
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+                .labelsHidden()
+                .tint(tier == .allow ? StatusPalette.warn : nil)
             }
-            .pickerStyle(.segmented)
-            .fixedSize()
-            .labelsHidden()
-            .tint(tier == .allow ? StatusPalette.warn : nil)
         }
         .padding(.vertical, 2)
     }
