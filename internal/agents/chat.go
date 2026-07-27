@@ -1284,9 +1284,14 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	defer release()
 	tlog("acquired single-flight lock")
 
-	// Interactive per-tool approval: honored only in "default" mode
-	// (the other modes carry explicit non-interactive intent). If
-	// anything in the setup fails we log a notice and continue WITHOUT
+	// Interactive per-tool approval: honored in "default" AND "acceptEdits"
+	// mode (owner decision 2026-07-27: a human at an acceptEdits chat is
+	// PRESENT -- auto-accepting edits is not consent to unattended-class
+	// treatment for gated commands; the old default-only condition made
+	// plan approval, which flips to acceptEdits, silently demote the
+	// session to the gateless wall with unattended-flavored denials).
+	// plan/bypassPermissions keep their explicit non-interactive intent.
+	// If anything in the setup fails we log a notice and continue WITHOUT
 	// the gate — degrade to the static floor, never fail the chat.
 	var gate *permGate
 	settingsJSON := ""
@@ -1308,7 +1313,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	if os.Getenv("COMMANDEM_CHAT_ALLOW_OVERRIDE") == "1" {
 		opts.AllowOverride = true // prefs/app arm (ApplyEnv); flag also sets it
 	}
-	if opts.InteractiveApproval && opts.Mode == "default" {
+	if opts.InteractiveApproval && (opts.Mode == "default" || opts.Mode == "acceptEdits") {
 		if exe, err := os.Executable(); err != nil {
 			emit(ChatEvent{Event: "message", Role: "system",
 				Ts:   time.Now().UTC().Format(time.RFC3339),
