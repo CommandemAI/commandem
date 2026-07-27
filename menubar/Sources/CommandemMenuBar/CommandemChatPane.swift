@@ -416,7 +416,11 @@ struct ChatPaneView: View {
             if let pc = chat.pendingConfirm {
                 ConfirmCard(pc: pc,
                             onAllow: { chat.decide(pc.id, allow: true) },
-                            onDeny: { chat.decide(pc.id, allow: false) })
+                            onDeny: { chat.decide(pc.id, allow: false) },
+                            onAlways: { scope in
+                                chat.decide(pc.id, allow: true,
+                                            scope: scope, pattern: pc.pattern)
+                            })
             }
             if let plan = chat.pendingPlan {
                 // A plan-mode turn finished (ExitPlanMode). "Approve &
@@ -791,6 +795,9 @@ struct ConfirmCard: View {
     let pc: CommandemChat.PendingConfirm
     let onAllow: () -> Void
     let onDeny: () -> Void
+    // Always-allow with scope (no dead ends): session | project | global.
+    // nil hides the menu (callers that can't route scope, e.g. fixtures).
+    var onAlways: ((String) -> Void)? = nil
 
     private var accent: Color { pc.elevated ? .red : .orange }
     private var title: String {
@@ -835,6 +842,17 @@ struct ConfirmCard: View {
                 Spacer()
                 Button("Deny", action: onDeny)
                     .keyboardShortcut(.cancelAction)
+                if let onAlways, !pc.pattern.isEmpty {
+                    // VS Code-style scope: the always-allow decision names
+                    // where it applies. Session lives in gate memory;
+                    // project/global write policy (disclosed, revisitable).
+                    Menu("Always allow \"\(pc.pattern)\"") {
+                        Button("This session") { onAlways("session") }
+                        Button("This project") { onAlways("project") }
+                        Button("All projects") { onAlways("global") }
+                    }
+                    .menuStyle(.borderlessButton).fixedSize()
+                }
                 Button("Allow", action: onAllow)
             }
         }

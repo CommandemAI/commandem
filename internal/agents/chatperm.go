@@ -29,8 +29,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -77,7 +79,12 @@ type permDecision struct {
 
 // permGate is the proxy-side permission rendezvous.
 type permGate struct {
-	allowOverride bool   // one-time hard-floor overrides armed (gate prompts the floor)
+	allowOverride bool // one-time hard-floor overrides armed (gate prompts the floor)
+	// sessionAllows: friendly patterns the user "always allowed" for THIS
+	// session via the confirm card (the no-dead-ends prompt). Matched
+	// before the ask tier -- an always-allow is the user's newer, explicit
+	// word. Guarded by mu; dies with the gate.
+	sessionAllows []string
 	dir           string // 0700 temp dir holding the socket
 	sock          string // absolute unix socket path
 	project       string // owning project (for the cross-project approvals registry)
@@ -223,6 +230,20 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// ALWAYS prompts -- it preempts every tier's auto-approve. This is the
 	// interactive half of the ask contract (unattended runs fold ask into
 	// deny before spawn).
+	// Session always-allows first (the user's newest explicit word): a
+	// pattern allowed via the card's "Always allow -> this session" never
+	// prompts again this session.
+	g.mu.Lock()
+	sessAllowed := sessionAllowMatch(g.sessionAllows, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+	g.mu.Unlock()
+	if sessAllowed {
+		writeDecision(conn, permDecision{Decision: "allow"})
+		appendAudit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
+			Project: g.project, Tool: p.ToolName,
+			Preview: bashCommand(p.ToolName, p.ToolInput),
+			Kind:    "session-allow", Decision: "allow"})
+		return
+	}
 	askNote, isPolicyAsk := policyAskMatch(g.policy, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 
 	// Autonomy tier: in a bypass tier, AUTO-APPROVE a call that shouldn't prompt
@@ -291,6 +312,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		FloorNote:     floorNote,
 		PolicyAsk:     isPolicyAsk,
 		PolicyAskNote: askNote,
+		Pattern:       suggestAllowPattern(p.ToolName, bashCommand(p.ToolName, p.ToolInput)),
 	})
 
 	auditKind := "gate"
@@ -338,6 +360,66 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 
 // resolve routes a window decision (arrived on the proxy stdin) to the
 // waiting hook handler. Unknown/duplicate ids are ignored (idempotent).
+// suggestAllowPattern derives the friendly always-allow pattern for a call:
+// Bash commands use the first token (two for git/gh subcommand shapes);
+// non-Bash tools allow by tool name. Pure, tested.
+func suggestAllowPattern(tool, command string) string {
+	if tool != "Bash" {
+		return tool
+	}
+	f := strings.Fields(command)
+	if len(f) == 0 {
+		return tool
+	}
+	if (f[0] == "git" || f[0] == "gh") && len(f) > 1 {
+		return f[0] + " " + f[1]
+	}
+	return f[0]
+}
+
+// sessionAllowMatch reports whether a call matches a stored session allow
+// (claude's own prefix semantics: Bash by command prefix, others by name).
+func sessionAllowMatch(allows []string, tool, command string) bool {
+	for _, pat := range allows {
+		if tool == "Bash" {
+			if strings.HasPrefix(command, pat) {
+				return true
+			}
+		} else if tool == pat {
+			return true
+		}
+	}
+	return false
+}
+
+// alwaysAllow records an always-allow decision from the confirm card.
+// session scope lives in gate memory; project/global write through
+// `commandem policy add allow` (the same disclosed, locked path every
+// policy edit uses) AND join the session list so it applies immediately
+// (policy is read once per session).
+func (g *permGate) alwaysAllow(pattern, scope, project string, emit func(ChatEvent)) {
+	g.mu.Lock()
+	g.sessionAllows = append(g.sessionAllows, pattern)
+	g.mu.Unlock()
+	note := fmt.Sprintf("always allowing %q for this session", pattern)
+	if scope == "project" || scope == "global" {
+		args := []string{"policy", "add", "allow", pattern}
+		where := "all projects"
+		if scope == "project" {
+			args = append(args, project)
+			where = project
+		}
+		note = fmt.Sprintf("always allowing %q (%s; `commandem policy` to revisit)", pattern, where)
+		if exe, err := os.Executable(); err == nil {
+			cmd := exec.Command(exe, args...)
+			cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
+			go func() { _ = cmd.Run() }()
+		}
+	}
+	emit(ChatEvent{Event: "message", Role: "system",
+		Ts: time.Now().UTC().Format(time.RFC3339), Text: note})
+}
+
 func (g *permGate) resolve(id, decision, reason string) {
 	if decision != "allow" {
 		decision = "deny" // fail-closed: anything not an explicit allow

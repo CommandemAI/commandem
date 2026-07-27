@@ -266,6 +266,10 @@ type ChatEvent struct {
 	// Additive fields; older shells ignore them by contract.
 	PolicyAsk     bool   `json:"policy_ask,omitempty"`
 	PolicyAskNote string `json:"policy_ask_note,omitempty"`
+	// Pattern is the suggested always-allow pattern for a confirm event
+	// (friendly form: "git push", "gh", or the tool name) -- what the
+	// card's "Always allow" menu writes to policy / the session list.
+	Pattern string `json:"pattern,omitempty"`
 	// tool / tool_result: a tool call and its outcome, correlated by
 	// ToolID (claude's tool_use id). `tool` carries Tool+ToolInput;
 	// `tool_result` carries Text (server-capped) + ToolError. The
@@ -448,6 +452,12 @@ type decisionLine struct {
 	ConfirmID string `json:"confirm_id"`
 	Decision  string `json:"decision"` // "allow" | "deny"
 	Reason    string `json:"reason,omitempty"`
+	// Always-allow (the no-dead-ends prompt): scope "session" | "project"
+	// | "global" with the pattern to allow. Session scope lives in the
+	// gate's memory; project/global write through `commandem policy add`
+	// (disclosed like every policy edit). Empty scope = a one-time allow.
+	Scope   string `json:"scope,omitempty"`
+	Pattern string `json:"pattern,omitempty"`
 }
 
 // sidecarRequest is a stdin control line asking for a SIDE answer while the
@@ -1697,6 +1707,9 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		var d decisionLine
 		if json.Unmarshal([]byte(line), &d) == nil && d.ConfirmID != "" {
 			if gate != nil {
+				if d.Decision == "allow" && d.Scope != "" && d.Pattern != "" {
+					gate.alwaysAllow(d.Pattern, d.Scope, project, emit)
+				}
 				gate.resolve(d.ConfirmID, d.Decision, d.Reason)
 			}
 			continue

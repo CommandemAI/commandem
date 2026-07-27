@@ -97,3 +97,26 @@ func TestDenialExplainerNamesTheOverridePath(t *testing.T) {
 		t.Errorf("hard-floor explainer must name the override arm:\n%s", got)
 	}
 }
+
+// The no-dead-ends always-allow: pattern derivation + session matching.
+func TestSuggestAllowPatternAndSessionMatch(t *testing.T) {
+	if p := suggestAllowPattern("Bash", "git push origin main"); p != "git push" {
+		t.Errorf("git two-token pattern: got %q", p)
+	}
+	if p := suggestAllowPattern("Bash", "aws s3 sync ./x s3://b"); p != "aws" {
+		t.Errorf("single-token pattern: got %q", p)
+	}
+	if p := suggestAllowPattern("WebFetch", ""); p != "WebFetch" {
+		t.Errorf("non-bash pattern: got %q", p)
+	}
+	allows := []string{"git push", "WebFetch"}
+	if !sessionAllowMatch(allows, "Bash", "git push --force-with-lease") {
+		t.Error("prefix match failed")
+	}
+	if sessionAllowMatch(allows, "Bash", "git pull") {
+		t.Error("git pull must not match git push")
+	}
+	if !sessionAllowMatch(allows, "WebFetch", "") {
+		t.Error("tool-name match failed")
+	}
+}
