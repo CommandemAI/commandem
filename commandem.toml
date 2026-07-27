@@ -755,4 +755,11 @@ check_interval_minutes = 15
   note = "Owner direction 2026-07-27: one notifications center instead of separate peer-review/approvals/update surfaces. Fold: attention entries, tool approvals, awaiting-approval runs, PR review inbox, fleet attention, update-ready, monitor/links transitions -- one chronological panel, each row actionable inline (the Home console pattern generalized). PR loop already fully supported CLI-side: reviews (list PRs), pr --view/--diff/--comment/--approve/--merge, review --pr N --post (AI review posted back), check (tests) -- the center surfaces these as row actions."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "No dead ends: overridable blocks as the marquee feature"
+  status = "next"
+  note = "Owner positioning decision 2026-07-27: every blocked agent action is a DECISION, never a wall -- the differentiator vs competitors whose agents hit walls and die (maps to the approval-fatigue pain-point research). Pieces already live: denial explainer, one-time overrides, acceptEdits live gate, floor_mode personas, Home console inline Allow/Deny. To build: every denial lands in the unified notification center as an actionable row -- Allow once / Always allow (writes policy) / Deny -- plus README+site positioning leading with it. CapBroker pause-and-page is the unattended half."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<
