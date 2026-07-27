@@ -797,4 +797,11 @@ check_interval_minutes = 15
   note = "From the dev-ops support map: push works via lift but has no UI affordance (a Push button on Review & Merge rows with ahead-count); release tagging is CLI-only (a small Tag Release action on the repos rollup: git describe context + annotated tag + optional gh release). Rebase/conflict lands with the conflict-resolution UI in the minor-edit-parity phase."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "Merge-conflict resolution UI (own phase; queued as agent run)"
+  status = "next"
+  note = "Per-file ours/theirs/both chooser with DiffText rendering, atomic writes, re-run-check gate before completing the merge. Top strategic item of the primary-use push: agent branches make conflicts routine and Review & Merge currently dead-ends to a terminal. Staged in the agent queue (run 1785171123-1571779751c5)."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<
