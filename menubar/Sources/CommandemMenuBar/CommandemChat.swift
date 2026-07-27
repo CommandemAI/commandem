@@ -1118,6 +1118,16 @@ final class CommandemChat {
 
     func stop() {
         commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
+        // Cache the CURRENT transcript before teardown, so any restart that
+        // resumes this session (mode flip, plan approval -> acceptEdits)
+        // preloads what's on screen instead of blanking through the replay
+        // window ("chat disappeared after I clicked approve", 2026-07-27).
+        // start()'s outgoing capture only covers restarts of THIS instance;
+        // a mode flip starts a DIFFERENT instance, and reconcileHistory's
+        // cache write is only as fresh as the last replay.
+        if let sid = sessionID, !messages.isEmpty {
+            ChatTranscriptCache.set(sid, messages)
+        }
         // Invalidate any stdout-reader work already dispatched to the main
         // actor: a line split before this cancel can still be mid-hop, and
         // would otherwise mutate state belonging to the next session.
