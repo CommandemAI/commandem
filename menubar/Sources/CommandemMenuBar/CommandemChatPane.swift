@@ -435,12 +435,14 @@ struct ChatPaneView: View {
                         Spacer()
                     }
                     ScrollView {
-                        Text(plan)
-                            .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
+                        // Rendered markdown, not raw ## and ``` (field
+                        // report); plans are agent-authored markdown. Layout
+                        // bounded: plans are KB-scale and the card scrolls.
+                        MarkdownText(text: plan)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxHeight: 160)
+                    .frame(maxHeight: 200)
                     HStack {
                         Spacer()
                         Button("Keep planning") { chat.pendingPlan = nil }
