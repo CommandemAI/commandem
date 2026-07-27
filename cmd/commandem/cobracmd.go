@@ -171,7 +171,7 @@ var verbGroupID = map[string]string{
 	// Agent runtime
 	"enqueue": "agent", "queue": "agent", "runner": "agent", "kill": "agent", "fleet": "agent",
 	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "nudge": "agent",
-	"agents": "agent", "approvals": "agent", "approve-tool": "agent",
+	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
 	"commit":        "agent",
 	"eval-codebase": "agent", "route": "agent", "measure": "agent",
@@ -702,6 +702,10 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdAgents)),
+		withProjectCompletion(leafCobra("skills [<pattern>]", "List .claude/skills packages across projects + the user level (observation only).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdSkills)),
 		leafCobra("doctor", "Audit the registry for stale working_dirs; --apply writes the fixes. --deps preflights external tools.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Write the proposed working_dir fixes to the registry.")

@@ -520,7 +520,7 @@ section above or in `commandem <verb> -h`.
   confirm in JSON mode), and every dispatched worker registers a
   queue-visible AgentRun (created before spawn, done/failed on finish)
   so `commandem queue` shows the fleet live and `kill --run <id>` stops
-  one worker between turns; `agents` list .claude/agents; `approvals`
+  one worker between turns; `agents` list .claude/agents; `skills` list .claude/skills capability packages per project + user level (observation only, --json; the cross-fleet skills view -- distribute/measure are the roadmap); `approvals`
   cross-project approval inbox; `approve-tool` allow/deny one; `policy` the
   FLEET POLICY surface: an editable never/ask-first/allowed command policy
   applied across every repo + agent (`internal/policy`; ls/add/rm/test,
