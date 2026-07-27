@@ -13,9 +13,50 @@ import SwiftUI
 // the chat at ProjectDetailView level re-evaluated the whole detail view on every
 // 120Hz streaming flush (a NavigationSplitView layout cascade); keeping the
 // @ObservedObject in this tiny view contains that blast radius.
+// TabLayoutPrefs: the user's tab-strip layout (VS Code-style customization,
+// owner request 2026-07-27). Two prefs: hidden tabs (raw values, newline-sep)
+// and group order (titles, newline-sep; unknown/missing titles keep default
+// position). Parsed via a memoized keyed cache -- the strip renders per open
+// pane per window body eval (render-path doctrine: no re-splitting per eval).
+enum TabLayoutPrefs {
+    static let hiddenKey = "commandem.tabHidden"
+    static let orderKey = "commandem.tabGroupOrder"
+    private static var cache: [String: [String]] = [:]
+
+    static func list(_ raw: String) -> [String] {
+        if let hit = cache[raw] { return hit }
+        let v = raw.split(separator: "\n").map(String.init)
+        if cache.count > 8 { cache.removeAll(keepingCapacity: true) }
+        cache[raw] = v
+        return v
+    }
+
+    /// ordered re-sorts `groups` by the saved title order; titles absent from
+    /// the pref keep their default relative position, appended after the
+    /// ordered ones only when the pref names at least one title. Pure, tested.
+    static func ordered<T>(_ groups: [T], titles: (T) -> String, orderRaw: String) -> [T] {
+        let want = list(orderRaw)
+        guard !want.isEmpty else { return groups }
+        var byTitle: [String: T] = [:]
+        for g in groups { byTitle[titles(g)] = g }
+        var out: [T] = []
+        for t in want {
+            if let g = byTitle.removeValue(forKey: t) { out.append(g) }
+        }
+        for g in groups where byTitle[titles(g)] != nil {
+            byTitle.removeValue(forKey: titles(g))
+            out.append(g)
+        }
+        return out
+    }
+}
+
 struct ProjectTabBar: View {
     var chat: CommandemChat
     @Binding var tab: ProjectDetailView.Tab
+
+    @AppStorage(TabLayoutPrefs.hiddenKey) private var hiddenRaw = ""
+    @AppStorage(TabLayoutPrefs.orderKey) private var orderRaw = ""
 
     private typealias Tab = ProjectDetailView.Tab
 
@@ -42,14 +83,82 @@ struct ProjectTabBar: View {
               tabs: [.roadmap]),
     ]
 
+    // The rendered layout: saved order applied, hidden tabs filtered, empty
+    // groups dropped. If customization would hide EVERYTHING, the default
+    // layout renders instead -- an empty tab bar is never a valid state.
+    private var visibleGroups: [Group] {
+        let hidden = Set(TabLayoutPrefs.list(hiddenRaw))
+        let filtered = TabLayoutPrefs.ordered(groups, titles: { $0.title }, orderRaw: orderRaw)
+            .compactMap { g -> Group? in
+                let tabs = g.tabs.filter { !hidden.contains($0.rawValue) }
+                return tabs.isEmpty ? nil : Group(title: g.title, icon: g.icon, tabs: tabs)
+            }
+        return filtered.isEmpty ? groups : filtered
+    }
+
     var body: some View {
+        let vis = visibleGroups
         HStack(spacing: 6) {
-            ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
+            ForEach(Array(vis.enumerated()), id: \.offset) { _, g in
                 groupView(g)
             }
             Spacer(minLength: 0)
         }
         .background(shortcuts)
+        // Right-click the strip to customize it, VS Code style: show/hide
+        // any tab, reorder groups, reset. A hidden tab stays reachable via
+        // the palette + cmd-shift-[] cycle; the layout is display, not access.
+        .contextMenu {
+            ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
+                Menu(g.title) {
+                    ForEach(g.tabs, id: \.self) { t in
+                        Button {
+                            toggleHidden(t)
+                        } label: {
+                            if !Set(TabLayoutPrefs.list(hiddenRaw)).contains(t.rawValue) {
+                                Label(t.rawValue, systemImage: "checkmark")
+                            } else {
+                                Text(t.rawValue)
+                            }
+                        }
+                    }
+                    Divider()
+                    Button("Move group left") { moveGroup(g.title, by: -1) }
+                    Button("Move group right") { moveGroup(g.title, by: 1) }
+                }
+            }
+            Divider()
+            Button("Reset tab layout") {
+                hiddenRaw = ""
+                orderRaw = ""
+            }
+        }
+    }
+
+    private func toggleHidden(_ t: Tab) {
+        var hidden = Set(TabLayoutPrefs.list(hiddenRaw))
+        if hidden.contains(t.rawValue) {
+            hidden.remove(t.rawValue)
+        } else {
+            // Never allow hiding the last visible tab.
+            let visibleCount = Tab.allCases.count - hidden.count
+            guard visibleCount > 1 else { return }
+            hidden.insert(t.rawValue)
+        }
+        hiddenRaw = hidden.sorted().joined(separator: "\n")
+    }
+
+    private func moveGroup(_ title: String, by delta: Int) {
+        var order = TabLayoutPrefs.list(orderRaw)
+        if order.isEmpty { order = groups.map(\.title) }
+        guard let idx = order.firstIndex(of: title) else {
+            order.append(title)
+            return moveGroup(title, by: delta)
+        }
+        let to = idx + delta
+        guard to >= 0, to < order.count else { return }
+        order.swapAt(idx, to)
+        orderRaw = order.joined(separator: "\n")
     }
 
     @ViewBuilder
