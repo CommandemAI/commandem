@@ -25,6 +25,21 @@ enum FileLinkOpen {
     /// repo-relative path the preview pane can resolve).
     @MainActor
     static func open(absPath: String, project: String, model: CommandemModel) {
+        // Claude frequently reports RELATIVE paths in tool calls (Read/Edit/
+        // Write with cwd-relative inputs). The resolver assumed absolute, so
+        // a relative path failed every containment check and fell through to
+        // the external editor -- "links still don't open in the app"
+        // (field report 2026-07-27). Anchor it to the clicked project's dir.
+        var absPath = absPath
+        if !absPath.hasPrefix("/"),
+           let wd = model.projects.first(where: { $0.name == project })?.workingDir {
+            absPath = ((wd as NSString).expandingTildeInPath as NSString)
+                .appendingPathComponent(absPath)
+        }
+        defer {
+            NSLog("commandem-filelink: %@ (project %@) -> %@", absPath, project,
+                  model.openFileRequest.map { "pane \($0.project):\($0.relativePath)" } ?? "external")
+        }
         if mode() == "vscode" {
             openFileInVSCode(absPath, onError: { model.flash($0) })
             return
