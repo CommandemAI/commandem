@@ -365,10 +365,15 @@ enum ChatModelPrefs {
 // fresh session.
 enum ChatAgentPrefs {
     static let all = ["claude", "codex", "gemini"]
+    // Global default (audit quick-win #1): the agent a NEW project's chat
+    // uses -- parity with model/mode/effort, which always had one. A
+    // per-project pick still wins.
+    static let defaultKey = "commandem.defaultChatAgent"
     private static func key(_ p: String) -> String { "commandem.chatAgent.\(p)" }
     static func label(_ a: String) -> String { a.prefix(1).uppercased() + a.dropFirst() }
     static func agent(for project: String) -> String {
         if let a = UserDefaults.standard.string(forKey: key(project)), all.contains(a) { return a }
+        if let g = UserDefaults.standard.string(forKey: defaultKey), all.contains(g) { return g }
         return "claude"
     }
     static func setAgent(_ a: String, for project: String) {
