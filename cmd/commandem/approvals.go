@@ -80,7 +80,7 @@ func cmdApproveTool(cmd *cobra.Command, args []string) int {
 	if allow {
 		decision = "allow"
 	}
-	if err := deliverDecision(e.Socket, id, decision, reason); err != nil {
+	if err := deliverDecision(e.Socket, id, decision, reason, e.Nonce); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: deliver decision: %v\n", err)
 		return 1
 	}
@@ -95,14 +95,16 @@ func cmdApproveTool(cmd *cobra.Command, args []string) int {
 // deliverDecision dials the proxy's permission socket and writes one
 // decision message. It reads (and discards) the proxy's ack so the
 // write is flushed before the connection closes.
-func deliverDecision(sock, id, decision, reason string) error {
+func deliverDecision(sock, id, decision, reason, nonce string) error {
 	c, err := net.DialTimeout("unix", sock, 3*time.Second)
 	if err != nil {
 		return err
 	}
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(3 * time.Second))
-	msg := map[string]string{"type": "decision", "id": id, "decision": decision}
+	// The nonce (audit H1) proves this decision came from a surface that
+	// could read the 0600 approvals entry.
+	msg := map[string]string{"type": "decision", "id": id, "decision": decision, "nonce": nonce}
 	if reason != "" {
 		msg["reason"] = reason
 	}

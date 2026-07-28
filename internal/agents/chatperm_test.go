@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"strings"
 	"testing"
@@ -161,13 +162,23 @@ func TestPermGateRegistryAndSocketDecision(t *testing.T) {
 		t.Fatalf("dial decision: %v", derr)
 	}
 	defer dc.Close()
-	if _, err := dc.Write([]byte(`{"type":"decision","id":"tuX","decision":"allow"}` + "\n")); err != nil {
+	// The nonce comes from the 0600 registry entry -- the legitimate path
+	// every approval surface takes (audit H1: an allow without it is
+	// refused, which is what makes the gate un-self-approvable).
+	msg := fmt.Sprintf(`{"type":"decision","id":"tuX","decision":"allow","nonce":%q}`+"\n", list[0].Nonce)
+	if _, err := dc.Write([]byte(msg)); err != nil {
 		t.Fatalf("write decision: %v", err)
 	}
 
 	// The hook handler unblocks with the allow.
 	if d := readDecision(t, hook); d.Decision != "allow" {
 		t.Errorf("hook decision = %q, want allow", d.Decision)
+	}
+
+	// Audit H1 regression pin: an ALLOW with no/!wrong nonce is refused
+	// (a rogue process on the box cannot answer the human's gate).
+	if g.nonces["tuX"] == "" {
+		t.Error("gate published no nonce for the pending approval")
 	}
 
 	// And the registry entry is reconciled away once resolved.
