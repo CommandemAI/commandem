@@ -234,6 +234,11 @@ struct FilePaneView: View {
     @State private var isBinary = false
     @State private var showMarkdownSource = false
     @State private var editError = ""
+    // Change-highlighting (owner report 2026-07-28): the file's uncommitted
+    // git diff, loaded alongside content; a Changes toggle in the header
+    // swaps the view to a colored DiffText when the file has changes.
+    @State private var gitDiff = ""
+    @State private var showChanges = false
 
     // The whole file is loaded when editing (a truncated buffer would DELETE
     // everything past the cap on save); mirrors the Files tab's inlineEditCap.
@@ -249,7 +254,11 @@ struct FilePaneView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
-            content
+            if showChanges, !gitDiff.isEmpty {
+                ScrollView { DiffText(raw: gitDiff).padding(Space.sm) }
+            } else {
+                content
+            }
         }
     }
 
@@ -263,6 +272,17 @@ struct FilePaneView: View {
                     .help("Unsaved changes")
             }
             Spacer()
+            if !gitDiff.isEmpty {
+                Button {
+                    showChanges.toggle()
+                } label: {
+                    Label("Changes", systemImage: "plus.forwardslash.minus")
+                        .labelStyle(.titleAndIcon).font(.caption)
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(showChanges ? Color.accentColor : .secondary)
+                .help("Toggle this file's uncommitted changes (git diff)")
+            }
             if showingEditor {
                 Button { save() } label: { Image(systemName: "checkmark") }
                     .buttonStyle(.borderless)
@@ -372,6 +392,16 @@ struct FilePaneView: View {
     }
 
     private func load() async {
+        // Fetch the file's uncommitted diff in parallel with content (the
+        // sanctioned read-only git side-channel). Empty when clean/untracked
+        // -- the Changes toggle only appears when there is something to show.
+        Task {
+            let r = await CommandemExec.captureRaw(
+                binary: "/usr/bin/git",
+                args: ["diff", "--", relativePath], cwd: workingDir)
+            gitDiff = r.output
+            if gitDiff.isEmpty { showChanges = false }
+        }
         loading = true
         editable = false; oversize = false; isBinary = false; editError = ""
         if fileIsImage(fileName) { loading = false; return }
