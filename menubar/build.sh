@@ -45,7 +45,19 @@ cp ".build/${CONFIG}/CommandemMenuBar" "${APP}/Contents/MacOS/Commandem"
 # accessor (or a distribution build) needs an in-.app bundle, it's already
 # there and signed.
 for b in .build/"${CONFIG}"/*.bundle; do
-  [ -e "$b" ] && cp -R "$b" "${APP}/Contents/Resources/"
+  [ -e "$b" ] || continue
+  # CodeEditLanguages fix (roadmap 54.1, the universal monochrome editor):
+  # upstream queryURL appends "Resources/" to a resourceURL that ALREADY ends
+  # in Resources under SwiftPM's bundle layout, so every highlight query
+  # resolved to .../Resources/Resources/... and silently loaded nothing --
+  # grammar present, zero token captures, plain text for every language. A
+  # relative self-symlink makes the doubled path resolve. Applied to the
+  # .build bundle (what the dev-machine accessor actually loads) before the
+  # sealed copy inherits it.
+  if [ -d "$b/Resources" ] && [ ! -e "$b/Resources/Resources" ]; then
+    ln -s . "$b/Resources/Resources"
+  fi
+  cp -R "$b" "${APP}/Contents/Resources/"
 done
 cp Resources/Info.plist "${APP}/Contents/Info.plist"
 # Bundle the changelog for the in-app "What's new" sheet (opt-in reading).

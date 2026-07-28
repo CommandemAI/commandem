@@ -548,6 +548,7 @@ check_interval_minutes = 15
 
   [[phase.task]]
     title = "BUG (evidence 2026-07-25): editor syntax highlighting renders MONOCHROME for every language (user report: swift; snapshot 22-source-editor proves toml too). Ruled out: languageForFile + SyntaxHighlight regex maps both support swift (preview path fine); ThemeStore.active nil (no imported theme); built-in CommandemEditorTheme.dark token hexes distinct + parser sound; CodeEditLanguages grammar bundles present in app Resources AND .build. Suspect: the CodeEditSourceEditor init/highlight-provider wiring (upstream API drift?) -- next session, read the package sources + a minimal repro"
+    done = true
 
 [[phase]]
   title = "VS Code-style activity bar + collapsible side panel"
