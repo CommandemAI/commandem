@@ -842,7 +842,10 @@ struct ConfirmCard: View {
                 Spacer()
                 Button("Deny", action: onDeny)
                     .keyboardShortcut(.cancelAction)
-                if let onAlways, !pc.pattern.isEmpty {
+                // No standing grant for a floor/elevated call (audit C3):
+                // those are per-call decisions by construction, so the
+                // Always menu is suppressed on exactly those cards.
+                if let onAlways, !pc.pattern.isEmpty, !pc.floor, !pc.elevated {
                     // VS Code-style scope: the always-allow decision names
                     // where it applies. Session lives in gate memory;
                     // project/global write policy (disclosed, revisitable).

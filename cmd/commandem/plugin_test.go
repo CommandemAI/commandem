@@ -266,3 +266,36 @@ func TestCmdPlugins_Empty(t *testing.T) {
 		t.Errorf("plugins = %d, want 0", code)
 	}
 }
+
+// Committee audit C1/C2: an agent that shells `commandem <verb>` must not
+// bypass its own guardrails (exec = sh -c, no policy) or rewrite the policy
+// it runs under (claudeArgs re-reads policy EVERY turn, so a mid-run write
+// is live next turn).
+func TestAgentSelfGate(t *testing.T) {
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	for _, verb := range []string{"exec", "policy", "prefs", "persona", "env",
+		"autopilot", "runner", "web", "deploy"} {
+		refused, code := agentSelfGate([]string{verb, "whatever"})
+		if !refused || code != 1 {
+			t.Errorf("%s: not refused inside an agent run (refused=%v code=%d)", verb, refused, code)
+		}
+	}
+	for _, verb := range []string{"status", "search", "recall", "queue", "open"} {
+		if refused, _ := agentSelfGate([]string{verb}); refused {
+			t.Errorf("%s: observation verb must stay allowed", verb)
+		}
+	}
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	if refused, _ := agentSelfGate([]string{"exec", "x"}); refused {
+		t.Error("gate fired outside an agent run")
+	}
+}
+
+// exec must also be refused for plugin-invoked commandem (it was the one
+// execution verb missing from the plugin list).
+func TestPluginRefusesExec(t *testing.T) {
+	t.Setenv("COMMANDEM_PLUGIN", "1")
+	if refused, code := pluginFleetGate([]string{"exec", "--all", "rm -rf /"}); !refused || code != 1 {
+		t.Errorf("plugin exec not refused (refused=%v code=%d)", refused, code)
+	}
+}

@@ -166,6 +166,11 @@ final class CommandemChat {
         var pattern: String = ""
         var elevated: Bool = false
         var elevatedNote: String = ""
+        // Hard-floor call reaching the gate under an armed override. Drives
+        // the card's heightened labeling AND suppresses the Always-allow
+        // menu (audit C3: a floor decision is per-call by construction).
+        var floor: Bool = false
+        var floorNote: String = ""
     }
 
     // A plan-mode turn just finished (ExitPlanMode): the markdown plan
@@ -1482,7 +1487,9 @@ final class CommandemChat {
                     diff: ev.diff ?? "",
                     pattern: ev.pattern ?? "",
                     elevated: ev.elevated ?? false,
-                    elevatedNote: ev.elevatedNote ?? "")
+                    elevatedNote: ev.elevatedNote ?? "",
+                    floor: ev.floor ?? false,
+                    floorNote: ev.floorNote ?? "")
             }
         case "plan":
             flushHistory()
@@ -1729,6 +1736,8 @@ struct ChatEvent: Decodable {
     let diff: String?        // confirm: bounded -/+ edit preview
     let elevated: Bool?      // confirm: a normally-denied tool, elevated to a human prompt
     let pattern: String?     // confirm: suggested always-allow pattern ("git push")
+    let floor: Bool?         // confirm: a HARD-FLOOR call under an armed override
+    let floorNote: String?   // confirm: friendly label of the floor tool
     let elevatedNote: String? // confirm: friendly label of the elevated tool ("git push")
     let promptTokens: Int?    // result: full context sent this turn
     let outputTokens: Int?    // result: output tokens this turn
@@ -1749,7 +1758,8 @@ struct ChatEvent: Decodable {
         case event, ts, text, role, tool, message, mode, project, resumed
         case historical, overage, diff, flagged, pending, elevated
         case elevatedNote = "elevated_note"
-        case pattern
+        case pattern, floor
+        case floorNote = "floor_note"
         case promptTokens = "prompt_tokens"
         case outputTokens = "output_tokens"
         case contextWindow = "context_window"

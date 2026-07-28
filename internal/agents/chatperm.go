@@ -242,8 +242,18 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// Session always-allows first (the user's newest explicit word): a
 	// pattern allowed via the card's "Always allow -> this session" never
 	// prompts again this session.
+	// Committee audit C3 (2026-07-28): classification MUST precede the
+	// session-allow check. It ran first, so approving one hard-floor call
+	// via "Always allow -> this session" converted a ONE-TIME override
+	// into a standing session grant -- contradicting the recorded
+	// invariant "nothing standing is ever granted (the gate is per-call)".
+	// A floor or elevated call now always re-prompts, whatever is in the
+	// session list.
+	_, isElevatedPre := MatchElevatedTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+	_, isFloorPre := MatchFloorTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	g.mu.Lock()
-	sessAllowed := sessionAllowMatch(g.sessionAllows, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+	sessAllowed := !isFloorPre && !isElevatedPre &&
+		sessionAllowMatch(g.sessionAllows, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	g.mu.Unlock()
 	if sessAllowed {
 		writeDecision(conn, permDecision{Decision: "allow"})
@@ -402,7 +412,11 @@ func suggestAllowPattern(tool, command string) string {
 func sessionAllowMatch(allows []string, tool, command string) bool {
 	for _, pat := range allows {
 		if tool == "Bash" {
-			if strings.HasPrefix(command, pat) {
+			// TOKEN-boundary prefix (audit C3): raw HasPrefix meant an
+			// allow of "npm" also matched "npm publish" -- a publisher on
+			// the hard floor. The command must equal the pattern or
+			// continue with a space.
+			if command == pat || strings.HasPrefix(command, pat+" ") {
 				return true
 			}
 		} else if tool == pat {
