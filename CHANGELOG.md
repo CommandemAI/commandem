@@ -5,6 +5,24 @@ All notable changes to Commandem are documented here. Versions follow semver tag
 ## [Unreleased]
 
 ### Added
+- Power mode (`commandem prefs power_mode true`, or Settings > Agents): policy becomes the only gate -- everything your rules allow auto-approves in every chat mode; prompts surface only for Ask-tier entries and the gated sets.
+- Floor postures: `commandem policy floor-mode hard|disclosed` (and a Floor picker in Settings > Agents). Disclosed makes every floor entry liftable by your GLOBAL policy -- your machine, your rules -- while a repo manifest can never lift the hard set.
+- Always-allow with scope on approval prompts: This session / This project / All projects, with the suggested pattern named on the card.
+- Smart groups: `commandem group create Hot --filter "dirty stalled"` -- filter-defined sidebar sections (predicates: dirty, stalled, attention, active, idle, running, prs, error, tag:<t>; `!` negates).
+- Customizable surfaces: right-click the tab strip or Home to show/hide/reorder; "Save workspace…" in the palette captures project+tab+pane+split as a switchable preset; custom palette commands (Settings > Keyboard); a starship-style sidebar row template and `statusline_format`.
+- Merge-conflict resolution: a conflicted branch merge opens a resolver (per-file Ours/Theirs, editor escape, bounded previews, a check gate before commit, one-click abort) instead of dead-ending in a terminal.
+- Custom alert rules: `triggers.toml` entries take `event = stalled|attention|idle` and `for = "24h"` -- "tell me when a project has been stalled a day" is now a rule.
+- `commandem skills` + `skills install`: the fleet view of .claude/skills packages, with drift marking and one-command sync across projects.
+- Changes toggle in the file pane: any file with uncommitted changes shows its diff in one click.
+- Publication-grade measurement: exact McNemar + Wilson intervals, UNDERPOWERED honesty, battery versioning, and `measure --skill` running a skill's declared eval.toml.
+
+### Fixed
+- Syntax highlighting works again for every language (a doubled Resources path made the editor monochrome).
+- The freeze class is closed: 20 audited unbounded-render sites now render through named display budgets, and the chat follows the latest message reliably.
+- Security (committee audit): `commandem exec` and the policy-writing verbs are refused inside unattended runs; hard-floor lifts require a global source; session always-allows can no longer cover a floor call; the approval gate is no longer self-approvable.
+- Preferences with boolean values actually persist (power_mode silently did nothing before).
+- Cmd-W closes the pane or window instead of quitting; the menu-bar mascot keeps its antenna.
+
 - Chat follows the conversation: pinned to the bottom while you're there (including tool results filling in mid-turn, which used to escape follow), released the moment you scroll up to read, with a floating "Latest" button to re-pin -- plus a Slack-style "New" divider marking where unseen messages begin (survives restarts).
 - `commandem prefs focus_window 2h`: how recent Claude activity counts as "working on it" is now one pref honored by both the CLI and the app's sidebar marker (they could previously disagree).
 - One default mode across surfaces: the app and `commandem prefs default_mode` now sync (settings.toml is the source of truth at launch; app changes write through). Also fixes `prefs default_mode auto` being rejected while `--mode auto` worked.
@@ -19,16 +37,16 @@ All notable changes to Commandem are documented here. Versions follow semver tag
 - Resume-like-last-session launch: last project restored, chat auto-resumed, composer focused and ready to type.
 - Chat polish: right-click menu now works over message text (Copy/Reply/Edit & rewind); reply chips no longer echo harness XML; the composer's menus sit behind render boundaries (typing cost down).
 - Files: narrower navigator tree, display-bounded previews (the multi-second freeze class root-caused + fixed).
-- `polaris analyze --against <design>`: design-verify mode -- compare an implementation screenshot against the mockup it was built from; structured MATCHES/CLOSE/DIVERGES verdict with per-gap severity and concrete fixes. Completes the design->code pipeline (intake -> implement -> verify).
-- Starter blueprint recipes: 8 opinionated build-this-project-type prompts (site-landing, site-blog, site-portfolio, site-docs, site-store, site-dashboard, app-api, app-cli), each carrying the shared Polaris quality bar (trunk-based + hooks + tests from day one, WCAG AA, performance budgets, design tokens, static-first/minimal dependencies). `polaris recipe run site-landing <project> "<brief>"` renders the full prompt; the guided mode will surface these as its project-type gallery.
-- `polaris design`: the design->code intake. Stage an implement-this-design agent task from a Figma link (auto-wires Figma's remote MCP into the repo's .mcp.json), a claude.ai published-artifact link (downloads the HTML mockup), or a local mockup file -- plan-only staging, nothing runs until the runner/approval. The first rung of the design->code pipeline for opening polaris to non-power users.
-- `polaris conduct`: the multi-agent conductor. LLM-decomposes ONE goal into tailored per-project sub-tasks, dispatches each as an isolated worktree autopilot run (shared guardrail core with `orchestrate --goal`), and integrates the outcomes into a synthesis. Plan-binding `--assign` executes a previewed plan verbatim; every worker is a queue-visible AgentRun; targeted `kill --run` stops one fleet worker without touching its siblings.
+- `commandem analyze --against <design>`: design-verify mode -- compare an implementation screenshot against the mockup it was built from; structured MATCHES/CLOSE/DIVERGES verdict with per-gap severity and concrete fixes. Completes the design->code pipeline (intake -> implement -> verify).
+- Starter blueprint recipes: 8 opinionated build-this-project-type prompts (site-landing, site-blog, site-portfolio, site-docs, site-store, site-dashboard, app-api, app-cli), each carrying the shared Commandem quality bar (trunk-based + hooks + tests from day one, WCAG AA, performance budgets, design tokens, static-first/minimal dependencies). `commandem recipe run site-landing <project> "<brief>"` renders the full prompt; the guided mode will surface these as its project-type gallery.
+- `commandem design`: the design->code intake. Stage an implement-this-design agent task from a Figma link (auto-wires Figma's remote MCP into the repo's .mcp.json), a claude.ai published-artifact link (downloads the HTML mockup), or a local mockup file -- plan-only staging, nothing runs until the runner/approval. The first rung of the design->code pipeline for opening commandem to non-power users.
+- `commandem conduct`: the multi-agent conductor. LLM-decomposes ONE goal into tailored per-project sub-tasks, dispatches each as an isolated worktree autopilot run (shared guardrail core with `orchestrate --goal`), and integrates the outcomes into a synthesis. Plan-binding `--assign` executes a previewed plan verbatim; every worker is a queue-visible AgentRun; targeted `kill --run` stops one fleet worker without touching its siblings.
 - Mission Control (macOS) is now the conductor centerpiece: a command inlet (Goal | Command modes, scope chips, plan preview -> Dispatch fleet), a live conductor stage, and an actionable feed (attention alerts, tool approvals, review branches, git chips) with the on-device AI briefing.
 - The phone commands the fleet: `/api/queue` enriched (kind/live/tokens/started_at), dispatch gains `kill` (per-run/all/project) and `enqueue` (stage-only), and `/api/conduct/plan` + `/api/conduct/execute` bring plan-approved fleet dispatch to iOS. New FleetView (live monitor + kill), ComposeTaskView (dictatable staged tasks), ConductView (goal -> plan -> dispatch), demo mode for App Review, and an auto-refreshing status home.
 - iOS test harness: 12 logic tests (wire-contract decodes, RFC3339 edges, demo coherence, API request construction) via `make ios-test` (SwiftPM, ~1s) with a simulator lane (`make ios-test-sim`) sharing the same Tests/ dir.
 - Status-color schemes: Standard / Stoplight (true traffic-light semantics) / Color-blind safe, replacing the lone color-blind toggle; legacy setting migrates.
 - On-device AI glosses: per-branch "what this change does" in Review & Merge; a "what matters now" briefing in Mission Control (Foundation Models, display-only).
-- `polaris ask --worktree` and `polaris runner --worktree`: isolate each run in a throwaway git worktree on a fresh branch, never touching the live working tree. Same isolation as `autopilot --worktree`. `AgentRun.WorktreeBranch` persists the branch name for post-run review.
+- `commandem ask --worktree` and `commandem runner --worktree`: isolate each run in a throwaway git worktree on a fresh branch, never touching the live working tree. Same isolation as `autopilot --worktree`. `AgentRun.WorktreeBranch` persists the branch name for post-run review.
 
 ### Fixed
 - Project switching: the switch frame painted the full 60-row transcript (a state-reuse bug inverted the fast-first-paint fix); switches now paint 12 rows first. A beacon switch measured 5.8s before, and the tray menu no longer does a launchd round-trip per render.
@@ -36,20 +54,20 @@ All notable changes to Commandem are documented here. Versions follow semver tag
 - Chat action-bar render storm (100% CPU scrolling history with multiple chats live): the hover-gated animated opacity was replaced with an always-visible bar.
 - Approve & proceed now auto-sends the approved plan with write permission; switching to full-auto no longer re-pops a replayed plan card.
 - The post-commit menubar build is debounced: a burst of commits coalesces into sequential builds instead of N concurrent CPU-saturating ones.
-- `polaris web`'s WriteTimeout (90s) was below /api/conduct/plan's 120s decompose ceiling, which would kill a slow plan response mid-write; raised to 150s.
-- `polaris runner --install` now embeds `--worktree` in the launchd plist when the flag is set, so the installed job inherits the isolation choice.
-- `.polarisignore` per-project file gates sensitive paths out of coderag indexing and session-import ingestion (gitignore-style basename matching).
-- `polaris post-commit`: new verb captures a lesson from the most recent git commit into cross-project memory (resolves project by CWD match; `--install` appends the hook script to `.git/hooks/post-commit`). Source tag: `commit:<sha>`.
+- `commandem web`'s WriteTimeout (90s) was below /api/conduct/plan's 120s decompose ceiling, which would kill a slow plan response mid-write; raised to 150s.
+- `commandem runner --install` now embeds `--worktree` in the launchd plist when the flag is set, so the installed job inherits the isolation choice.
+- `.commandemignore` per-project file gates sensitive paths out of coderag indexing and session-import ingestion (gitignore-style basename matching).
+- `commandem post-commit`: new verb captures a lesson from the most recent git commit into cross-project memory (resolves project by CWD match; `--install` appends the hook script to `.git/hooks/post-commit`). Source tag: `commit:<sha>`.
 - Auto-capture on verified autopilot runs: when `--verify` passes, a lesson is recorded automatically (template-based, no LLM call). Source tag: `autopilot`.
 - State-aware seeding: `autopilot --seed` and `ask --seed` now prepend the turn-1 prompt with failing health-check findings and open PRs alongside cross-project memory (reads cached on-disk data; no network calls). Both flags default to `true`.
-- `polaris runner --verify <cmd>`: global verify gate applied after every auto-executed task; non-zero exit marks the run Failed. Embedded in launchd plist on `--install`. `polaris enqueue --verify` now persists a per-task `VerifyCmd` (takes precedence over the global flag).
-- Runner auto-execute now writes receipts on all outcomes (done / error / verify-failed) via `agents.AppendReceipt`; visible in `polaris queue --receipts`. Fixed `WorktreeBranch` storing diffstat instead of branch name (P2 bug).
+- `commandem runner --verify <cmd>`: global verify gate applied after every auto-executed task; non-zero exit marks the run Failed. Embedded in launchd plist on `--install`. `commandem enqueue --verify` now persists a per-task `VerifyCmd` (takes precedence over the global flag).
+- Runner auto-execute now writes receipts on all outcomes (done / error / verify-failed) via `agents.AppendReceipt`; visible in `commandem queue --receipts`. Fixed `WorktreeBranch` storing diffstat instead of branch name (P2 bug).
 - `agents.Execute/Plan/Run` now thread real cost (USD) from `runClaudeTurn` up to callers; `printReceipts` shows "Max plan" when cost is zero (Max-plan/offline session).
 - Menubar `ReceiptsView`: lists finished run receipts with project, reason (color-coded), cost, duration, and worktree branch. Accessible via palette ("Run receipts"), ellipsis menu, and keyboard shortcut.
-- `polaris issue <pattern> <number>`: fetches a GitHub issue via `gh issue view` and enqueues it as an `AgentRun`. `--check <run-id>` enqueues from a failing GitHub Actions run (failed job names included). Flags: `--mode`, `--model`, `--effort`, `--verify`, `--force`.
+- `commandem issue <pattern> <number>`: fetches a GitHub issue via `gh issue view` and enqueues it as an `AgentRun`. `--check <run-id>` enqueues from a failing GitHub Actions run (failed job names included). Flags: `--mode`, `--model`, `--effort`, `--verify`, `--force`.
 - `autopilot --auto-merge`: after a successful `--worktree` run, fast-forward merges the branch into the main checkout and deletes it. Skipped with a warning if not fast-forwardable.
 - `autopilot --reviewer-prompt`: a second LLM pass after the model signals done; reviewer must begin its reply with YES to accept, or the feedback is fed back and the loop continues. Uses `agents.Run` at low effort. Wired as `Hooks.Reviewer` in `internal/autopilot`.
-- `polaris enqueue --verify`: now properly registered as a flag (was read but not registered).
+- `commandem enqueue --verify`: now properly registered as a flag (was read but not registered).
 
 ## [v1.0.0] - 2026-05-29
 
@@ -57,36 +75,36 @@ The v1.0 release. 274 commits, 22K Go LOC, 11K Swift LOC, 301 Swift tests,
 310+ Go test functions across 27 packages.
 
 ### New commands
-- `polaris scan` (bulk-register git repos from a directory tree)
-- `polaris completion` (bash/zsh/fish shell completions with dynamic project names)
-- `polaris notify` (macOS notifications for attention-bucket changes; launchd persistence)
-- `polaris web` (mobile web dashboard with status + dispatch over HTTP)
-- `polaris diff` (cross-project uncommitted changes view)
-- `polaris pull` (parallel git pull across all projects)
-- `polaris time` (estimated hours per project from git commit clustering)
-- `polaris digest` (weekly work summary: commits, files, branches, attention)
-- `polaris new` (project scaffolding with go/python/node/swift/bare templates)
-- `polaris reviews` (aggregate GitHub PRs awaiting your review)
-- `polaris tags` (list project tags; --tag flag filters status/diff/pull/time/digest/health)
-- `polaris cost` (estimated Claude spend per project from token counts)
-- `polaris stash` (cross-project git stash listing)
-- `polaris notes` (per-project timestamped scratchpad)
-- `polaris backup` (export/restore all polaris state as tar.gz)
-- `polaris changelog` (generate release notes from conventional commits)
-- `polaris deps` (cross-project dependency graph from manifest files)
-- `polaris archive` (hide projects from status; restore with --restore)
-- `polaris webhook` (GitHub webhook receiver with HMAC-SHA256 verification)
+- `commandem scan` (bulk-register git repos from a directory tree)
+- `commandem completion` (bash/zsh/fish shell completions with dynamic project names)
+- `commandem notify` (macOS notifications for attention-bucket changes; launchd persistence)
+- `commandem web` (mobile web dashboard with status + dispatch over HTTP)
+- `commandem diff` (cross-project uncommitted changes view)
+- `commandem pull` (parallel git pull across all projects)
+- `commandem time` (estimated hours per project from git commit clustering)
+- `commandem digest` (weekly work summary: commits, files, branches, attention)
+- `commandem new` (project scaffolding with go/python/node/swift/bare templates)
+- `commandem reviews` (aggregate GitHub PRs awaiting your review)
+- `commandem tags` (list project tags; --tag flag filters status/diff/pull/time/digest/health)
+- `commandem cost` (estimated Claude spend per project from token counts)
+- `commandem stash` (cross-project git stash listing)
+- `commandem notes` (per-project timestamped scratchpad)
+- `commandem backup` (export/restore all commandem state as tar.gz)
+- `commandem changelog` (generate release notes from conventional commits)
+- `commandem deps` (cross-project dependency graph from manifest files)
+- `commandem archive` (hide projects from status; restore with --restore)
+- `commandem webhook` (GitHub webhook receiver with HMAC-SHA256 verification)
 
 ### Architecture
 - Status caching (file-backed, 5s TTL; CLI/web/MCP read cache instead of fan-out)
 - Event-driven git watching (mtime monitor, ~1s latency instead of 3s poll)
 - Structured logging (`POLARIS_LOG_LEVEL=debug` for diagnostic output)
-- Daemon consolidation (`polaris daemon --notify --web` runs all services in one process)
-- URL scheme dispatch (`polaris://open/<project>` routes to the app instead of Terminal)
-- Terminal cleanup (close stale "polaris:" windows on app launch and quit)
+- Daemon consolidation (`commandem daemon --notify --web` runs all services in one process)
+- URL scheme dispatch (`commandem://open/<project>` routes to the app instead of Terminal)
+- Terminal cleanup (close stale "commandem:" windows on app launch and quit)
 
 ### Custom attention rules
-- `[attention]` table in polaris.toml: `stale_branch_days`, `max_uncommitted_files`, `require_recent_commit`
+- `[attention]` table in commandem.toml: `stale_branch_days`, `max_uncommitted_files`, `require_recent_commit`
 - Git source now fetches `LastCommitTime` and `DirtyFileCount` for rule evaluation
 
 ### macOS Shortcuts
@@ -96,7 +114,7 @@ The v1.0 release. 274 commits, 22K Go LOC, 11K Swift LOC, 301 Swift tests,
 ### Desktop app
 - Text animation speed setting (Instant/Fast/Normal/Slow)
 - Accessibility labels on decorative icons (VoiceOver support)
-- Resource cleanup (PolarisChat deinit, pipe/task race fixes, PolarisStream rearm cleanup)
+- Resource cleanup (CommandemChat deinit, pipe/task race fixes, CommandemStream rearm cleanup)
 
 ### Testing
 - 480+ new tests across Go and Swift (from ~350 to 610+ total)
@@ -110,10 +128,10 @@ The v1.0 release. 274 commits, 22K Go LOC, 11K Swift LOC, 301 Swift tests,
 
 ## [v0.9.0] - 2026-05-28
 
-- feat: MCP server (`polaris mcp`) for AI agent integration (JSON-RPC 2.0 stdio)
+- feat: MCP server (`commandem mcp`) for AI agent integration (JSON-RPC 2.0 stdio)
 - feat: worker memory protection (RSS watchdog + per-project limits)
 - feat: waiting-input yellow dot + global default mode preference
-- fix: capitalize Polaris in user-visible UI text
+- fix: capitalize Commandem in user-visible UI text
 - fix: deduplicate Terminal tabs via custom title matching
 - fix: audit round 4 (ASCII usage output, shell cancel state, formatter hoist)
 - docs: README and portfolio screenshots for public launch
@@ -128,13 +146,13 @@ The v1.0 release. 274 commits, 22K Go LOC, 11K Swift LOC, 301 Swift tests,
 
 ## [v0.7.0] - 2026-05-23
 
-- feat: uptime monitoring (`polaris monitor`), health auto-fixes, health dashboard
-- feat: `polaris health` (engineering hygiene audit + auto-fix)
+- feat: uptime monitoring (`commandem monitor`), health auto-fixes, health dashboard
+- feat: `commandem health` (engineering hygiene audit + auto-fix)
 - feat: menubar 20-feature UI batch (files, search, diff split, shell history, overview cards, keyboard nav, brief editor, runner panel)
 - feat: snapshot harness + baseline tests for 6 PNG renders
-- feat: `polaris doctor` (registry audit + auto-fix stale paths)
-- feat: `polaris control` HTTP surface (loopback-only, bearer-token auth)
-- feat: `polaris brief` (sync CLAUDE.md managed block across projects)
+- feat: `commandem doctor` (registry audit + auto-fix stale paths)
+- feat: `commandem control` HTTP surface (loopback-only, bearer-token auth)
+- feat: `commandem brief` (sync CLAUDE.md managed block across projects)
 - feat: agent runtime phase 15b (enqueue, queue, runner, kill, approve --all, crash reconciler, quota gate, auto-execute opt-in, runner launchd auto-start)
 - feat: chat image attachments, block-level markdown, live thinking display
 - feat: chat appearance prefs, VS Code focus signal, command palette
@@ -147,18 +165,18 @@ The v1.0 release. 274 commits, 22K Go LOC, 11K Swift LOC, 301 Swift tests,
 
 ## [v0.6.0] - 2026-05-15
 
-- feat: `polaris chat` live Claude proxy + desktop window shell
+- feat: `commandem chat` live Claude proxy + desktop window shell
 - feat: Launch at Login, per-project right-click menu, add/remove/hide projects
 - feat: chat transcript replay, log viewer, run/stop/ask/approve from window
 - feat: sidebar search, dispatch toasts, chat markdown/code rendering
-- feat: `polaris stats`, `polaris config`, `polaris sessions --view`
+- feat: `commandem stats`, `commandem config`, `commandem sessions --view`
 - feat: the Great Bear icon (Dock + menu bar)
 
 ## [v0.5.0] - 2026-05-15
 
-- feat: `polaris version` + notify-only update check
-- feat: `polaris sync notion`, `polaris ui`, `polaris stream --listen`
-- feat: project manifest contract (SPEC.md + polaris.toml + init/add)
+- feat: `commandem version` + notify-only update check
+- feat: `commandem sync notion`, `commandem ui`, `commandem stream --listen`
+- feat: project manifest contract (SPEC.md + commandem.toml + init/add)
 - feat: daemon surface, process control, dry-run-first agent
 - feat: agent safety (non-overridable denylist, single-flight quota guard)
 - refactor: extract attention policy, dispatch primitives, support paths

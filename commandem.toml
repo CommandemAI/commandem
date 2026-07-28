@@ -840,4 +840,11 @@ check_interval_minutes = 15
   note = "Smart groups (b1ff774), Home section layout + named workspaces (cec12ff), custom palette commands + sidebar row template + statusline template (this). Queue runs for these two phases can be dropped as superseded."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "v1.0 release gates (committee-cut milestone)"
+  status = "now"
+  note = "Committee audit 2026-07-28 cut the milestone from 15 phases to the real blockers. DONE: C1-C4 (exec/agentSelfGate, source-aware lift, session-allow ordering, honest floor claims), H1 (gate nonce + approve-tool gating), H4 (auto-approve tests), H5 (conflict-sheet exit-2 + abort surfacing), H6 (changelog). REMAINING BLOCKERS: H2 (support-dir .env + prefs escalation channels -- gate or document as trusted-by-design), H3 (manifest command fields = scheduled host execution; show+confirm at add), H7 (cross-boundary enum drift: floor catalog, chat modes, autonomy tiers into contract/vocab.json with paired assertions), M1 (README measurement table cannot regenerate -- re-trial at n>=6 or restate). NOT BLOCKERS (defer past v1.0): minor-edit parity, cross-file replace, keyboard rebind, CapBroker, release-ops UI, notification center. NO history purge needed (no remote, clean history)."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<
