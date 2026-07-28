@@ -147,3 +147,34 @@ func TestSessionAllowNeverCoversFloorAndIsTokenBounded(t *testing.T) {
 		t.Error("npm publish must classify as hard floor")
 	}
 }
+
+// Audit H4: the gate's AUTO-APPROVE rung had zero behavioral tests -- and
+// that is exactly where the 2026-07-28 mass-denial regression shipped (the
+// acceptEdits gate carded every bash command and failed closed on timeout,
+// so a working project's agent was denied on everything). These pin the
+// contract in both directions.
+func TestAutoApproveRungContract(t *testing.T) {
+	// A plain local command is NOT floor and NOT elevated -- under
+	// autoApproveDefault it must never reach a card.
+	if _, isFloor := MatchFloorTool("Bash", "go test ./..."); isFloor {
+		t.Error("go test classified as hard floor")
+	}
+	if _, isElev := MatchElevatedTool("Bash", "go test ./..."); isElev {
+		t.Error("go test classified as elevated")
+	}
+	if _, isFloor := MatchFloorTool("Edit", ""); isFloor {
+		t.Error("Edit classified as hard floor")
+	}
+	// The gated sets still classify, so power/acceptEdits sessions keep
+	// prompting for exactly those (the fix must not become a bypass).
+	for _, c := range []string{"ssh host", "aws s3 ls", "npm publish", "git reset --hard"} {
+		if _, isFloor := MatchFloorTool("Bash", c); !isFloor {
+			t.Errorf("%q must classify as hard floor", c)
+		}
+	}
+	for _, c := range []string{"git push", "gh pr merge", "curl https://x"} {
+		if _, isElev := MatchElevatedTool("Bash", c); !isElev {
+			t.Errorf("%q must classify as elevated (liftable)", c)
+		}
+	}
+}
