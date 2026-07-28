@@ -27,7 +27,11 @@ type Group struct {
 	Emoji       string
 	Description string
 	Members     []string // canonical project names, insertion-ordered
-	ConfigPath  string   // path to the file on disk
+	// Filter makes this a SMART group: membership is COMPUTED per snapshot
+	// by rules.SmartMatch (a conjunction of predicates like "dirty
+	// stalled tag:client") instead of stored. Members is ignored when set.
+	Filter     string
+	ConfigPath string // path to the file on disk
 }
 
 // tomlGroup is the on-disk wire shape for a group, mirroring tomlProject.
@@ -36,6 +40,7 @@ type tomlGroup struct {
 	Emoji       string   `toml:"emoji"`
 	Description string   `toml:"description"`
 	Members     []string `toml:"members"`
+	Filter      string   `toml:"filter,omitempty"`
 }
 
 // GroupsDir returns commandem's group registry directory:
@@ -81,6 +86,7 @@ func LoadGroupsFrom(dir string) ([]Group, error) {
 			Emoji:       tg.Emoji,
 			Description: tg.Description,
 			Members:     tg.Members,
+			Filter:      tg.Filter,
 			ConfigPath:  path,
 		})
 	}
@@ -109,6 +115,7 @@ func SaveGroup(g Group) (string, error) {
 		Emoji:       g.Emoji,
 		Description: g.Description,
 		Members:     dedupMembers(g.Members),
+		Filter:      g.Filter,
 	}
 	var buf bytes.Buffer
 	if err := toml.NewEncoder(&buf).Encode(tg); err != nil {
