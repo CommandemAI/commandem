@@ -25,8 +25,11 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
+	"time"
 )
 
 // Action is the closed set of things a trigger may do. Note what is ABSENT:
@@ -46,6 +49,30 @@ type Rule struct {
 	Contains string `toml:"contains"` // optional: the attention reason must contain this
 	Do       string `toml:"do"`       // an Action
 	Task     string `toml:"task"`     // for enqueue: the plan-only task prompt
+
+	// Custom alert conditions (owner ask 2026-07-27: owner decision). Event picks the SIGNAL the rule
+	// watches -- still only commandem's own attention-derived state, no new
+	// event sources (the constrained-trigger doctrine holds):
+	//   "" / "attention"  in the attention bucket (the original behavior)
+	//   "stalled"         a stalled claude session (rules.Stalled)
+	//   "idle"            in the idle bucket
+	// For is an optional Go-duration threshold the condition must have
+	// PERSISTED for: attention measures from the bucket-entry timestamp,
+	// stalled/idle from the last claude activity.
+	Event string `toml:"event"`
+	For   string `toml:"for"`
+}
+
+// forDuration parses Rule.For ("" = no threshold -> zero).
+func (r Rule) forDuration() time.Duration {
+	if strings.TrimSpace(r.For) == "" {
+		return 0
+	}
+	d, err := time.ParseDuration(r.For)
+	if err != nil || d < 0 {
+		return 0
+	}
+	return d
 }
 
 // Config is the parsed triggers.toml.
@@ -101,6 +128,54 @@ func validate(r Rule) error {
 
 // Match returns the rules that fire for a project that just entered attention
 // with the given reason.
+// MatchProject is the condition-aware evaluator: it takes the full project
+// (for stalled/idle signals), attention membership + its entry time, and
+// the clock. The legacy Match remains for attention-only callers/tests.
+func (c Config) MatchProject(p project.Project, inAttention bool, reason string,
+	attentionSince time.Time, now time.Time) []Firing {
+	var out []Firing
+	lastAct := time.Time{}
+	if p.Claude != nil {
+		lastAct = p.Claude.LastActivity
+	}
+	for _, r := range c.Rules {
+		if !matchesProject(r.Project, p.Name) {
+			continue
+		}
+		need := r.forDuration()
+		switch strings.ToLower(strings.TrimSpace(r.Event)) {
+		case "", "attention":
+			if !inAttention {
+				continue
+			}
+			if r.Contains != "" && !strings.Contains(strings.ToLower(reason), strings.ToLower(r.Contains)) {
+				continue
+			}
+			if need > 0 && (attentionSince.IsZero() || now.Sub(attentionSince) < need) {
+				continue
+			}
+		case "stalled":
+			if !rules.Stalled(p) {
+				continue
+			}
+			if need > 0 && (lastAct.IsZero() || now.Sub(lastAct) < need) {
+				continue
+			}
+		case "idle":
+			if inAttention || rules.Bucket(p) != rules.BucketQuiet {
+				continue
+			}
+			if need > 0 && (lastAct.IsZero() || now.Sub(lastAct) < need) {
+				continue
+			}
+		default:
+			continue // unknown event: never fires (visible in --dry-run as absent)
+		}
+		out = append(out, Firing{Rule: r, Project: p.Name, Reason: reason})
+	}
+	return out
+}
+
 func (c Config) Match(project, reason string) []Firing {
 	var out []Firing
 	for _, r := range c.Rules {
