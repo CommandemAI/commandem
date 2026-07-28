@@ -22,6 +22,7 @@ struct BranchReviewView: View {
 
     @State private var rows: [BranchRow] = []
     @State private var loading = true
+    @State private var conflictRow: BranchRow?
     @State private var busy: Set<String> = []
     @State private var expanded: String? = nil
     @State private var diffText: [String: String] = [:]
@@ -70,6 +71,18 @@ struct BranchReviewView: View {
         }
         .frame(minWidth: 640, idealWidth: 760, minHeight: 460, idealHeight: 560)
         .task { await load() }
+        .sheet(item: $conflictRow) { row in
+            ConflictResolveSheet(project: row.project, branch: row.branch,
+                                 dir: row.dir, commandemPath: model.commandemPath) { merged in
+                if merged {
+                    notice = "Merged \(row.branch) into \(row.project)."
+                    rows.removeAll { $0.id == row.id }
+                } else {
+                    notice = "Merge of \(row.branch) pending -- resolve or abort from the row."
+                }
+                conflictRow = nil
+            }
+        }
         .confirmationDialog("Discard branch \(discardTarget?.branch ?? "")?",
                             isPresented: Binding(get: { discardTarget != nil }, set: { if !$0 { discardTarget = nil } }),
                             titleVisibility: .visible) {
@@ -200,7 +213,16 @@ struct BranchReviewView: View {
             model.flash("Merged \(row.branch)")
             rows.removeAll { $0.id == row.id }
         } else {
-            notice = "Merge failed for \(row.project): \(firstLine(r.combined)) (resolve in the repo)."
+            // Conflict? Open the resolver instead of dead-ending (the
+            // no-dead-ends doctrine applied to merges). Other failures
+            // keep the plain notice.
+            let conf = await CommandemExec.captureRaw(binary: "/usr/bin/git",
+                args: ["diff", "--name-only", "--diff-filter=U"], cwd: row.dir)
+            if !conf.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                conflictRow = row
+            } else {
+                notice = "Merge failed for \(row.project): \(firstLine(r.combined)) (resolve in the repo)."
+            }
         }
     }
 
