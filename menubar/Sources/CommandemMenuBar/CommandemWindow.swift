@@ -1717,6 +1717,15 @@ struct CommandemWindowView: View {
         .onChange(of: model.groupOverrides) { _ in recomputeGroups() }
         .onAppear { recomputeGroups() }
         .task { await refreshThemeList() }
+        .onReceive(NotificationCenter.default.publisher(for: .commandemCloseTab)) { _ in
+            // Cmd-W: close the second pane first (the "tab" a user means),
+            // else hide the window -- the app lives in the tray either way.
+            if secondaryContent != nil {
+                secondaryContent = nil
+            } else {
+                NSApp.keyWindow?.performClose(nil)
+            }
+        }
         .onChange(of: model.pendingNavigation) { nav in
             guard let nav, !nav.isEmpty else { return }
             // Consume ONLY when satisfiable. A just-registered project (dock
