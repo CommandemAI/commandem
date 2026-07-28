@@ -53,6 +53,15 @@ type Preferences struct {
 	// apply` (or `commandem prefs autonomy <tier>`). See ApplyEnv.
 	Autonomy string `json:"autonomy,omitempty" toml:"autonomy,omitempty"`
 
+	// PowerMode: the gate becomes a POLICY ENFORCEMENT POINT everywhere --
+	// every chat call the policy permits auto-approves with no card, in
+	// every mode; prompts surface ONLY for policy-ask entries and the
+	// elevated/floor set (which floor_mode + lifts control). The owner's
+	// "automatically accept all approved security settings" (2026-07-27):
+	// your rules decide, presence never adds friction. Exported to
+	// COMMANDEM_POWER_MODE by ApplyEnv so app-spawned proxies honor it.
+	PowerMode bool `json:"power_mode,omitempty" toml:"power_mode,omitzero"`
+
 	// ChatAllowOverride arms ONE-TIME hard-floor overrides in interactive chat:
 	// floor tools prompt per call at the live gate instead of being argv-
 	// blocked; approvals are logged. Exported to COMMANDEM_CHAT_ALLOW_OVERRIDE
@@ -315,6 +324,9 @@ func (p Preferences) ApplyEnv() {
 	setIfUnset("COMMANDEM_LOCAL_LLM_TIER", p.LocalLLMTier)
 	setIfUnset("COMMANDEM_CHAT_AUTONOMY", p.Autonomy)
 	setIfUnset("COMMANDEM_FOCUS_WINDOW", p.FocusWindow)
+	if p.PowerMode {
+		setIfUnset("COMMANDEM_POWER_MODE", "1")
+	}
 	if p.ChatAllowOverride {
 		setIfUnset("COMMANDEM_CHAT_ALLOW_OVERRIDE", "1")
 	}

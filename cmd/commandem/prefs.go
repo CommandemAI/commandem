@@ -51,6 +51,11 @@ var knownPrefs = []struct {
 		Desc: "auto-snooze projects in attention for longer than this (default 24, 0 = disabled)",
 	},
 	{
+		Key:   "power_mode",
+		Desc:  "auto-accept everything policy allows, in every chat mode (prompts only for ask-tier + gated sets)",
+		Valid: []string{"true", "false"},
+	},
+	{
 		Key:  "focus_window",
 		Desc: "how recent Claude activity counts as \"working on it\" (Go duration, default 30m; the app's marker follows it too)",
 	},
@@ -185,6 +190,11 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 			return fmt.Sprintf("%d", prefs.AttentionDecayHours)
 		}
 		return ""
+	case "power_mode":
+		if prefs.PowerMode {
+			return "true"
+		}
+		return ""
 	case "focus_window":
 		return prefs.FocusWindow
 	case "ntfy_topic":
@@ -232,6 +242,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 			return fmt.Errorf("invalid value %q for %s (must be a non-negative integer)", value, key)
 		}
 		prefs.AttentionDecayHours = n
+	case "power_mode":
+		prefs.PowerMode = value == "true"
 	case "focus_window":
 		prefs.FocusWindow = value // SavePreferences validates the duration
 	case "ntfy_topic":
@@ -252,6 +264,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.WorkerMemLimitMB = 0
 	case "attention_decay_hours":
 		prefs.AttentionDecayHours = 0
+	case "power_mode":
+		prefs.PowerMode = false
 	case "focus_window":
 		prefs.FocusWindow = ""
 	case "ntfy_topic":
