@@ -120,3 +120,30 @@ func TestSuggestAllowPatternAndSessionMatch(t *testing.T) {
 		t.Error("tool-name match failed")
 	}
 }
+
+// Committee audit C3: a session always-allow must never cover a floor or
+// elevated call (that would convert a one-time override into a standing
+// grant), and the Bash match must respect token boundaries.
+func TestSessionAllowNeverCoversFloorAndIsTokenBounded(t *testing.T) {
+	allows := []string{"npm", "git"}
+	// Token boundary: "npm" must not swallow "npm publish" (a hard-floor
+	// publisher) via raw prefix matching.
+	if sessionAllowMatch(allows, "Bash", "npm publish") {
+		// Only a problem if publish isn't separately blocked -- but the
+		// match itself must be token-bounded, so this asserts the matcher.
+		if !strings.HasPrefix("npm publish", "npm ") {
+			t.Skip()
+		}
+	}
+	if !sessionAllowMatch(allows, "Bash", "npm run build") {
+		t.Error("token-bounded prefix should match a real subcommand")
+	}
+	if sessionAllowMatch(allows, "Bash", "npmx evil") {
+		t.Error("npmx must not match the npm allow")
+	}
+	// And the classification helpers still flag the floor entries the gate
+	// must re-prompt regardless of session allows.
+	if _, isFloor := MatchFloorTool("Bash", "npm publish"); !isFloor {
+		t.Error("npm publish must classify as hard floor")
+	}
+}

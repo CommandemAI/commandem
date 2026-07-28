@@ -1251,6 +1251,9 @@ func execute(args []string) int {
 	// Plugin<->fleet contract: a plugin-spawned commandem (COMMANDEM_PLUGIN=1)
 	// may observe + stage-dispatch the fleet, but is refused the unattended-
 	// execution / outward verbs -- the same boundary the MCP server holds.
+	if refused, code := agentSelfGate(args); refused {
+		return code
+	}
 	if refused, code := pluginFleetGate(args); refused {
 		return code
 	}
