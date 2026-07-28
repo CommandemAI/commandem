@@ -1113,6 +1113,14 @@ func sidebarRowDetail(_ p: CommandemProject, statusMode: String,
         return summary(of: p)
     }
     switch statusMode {
+    case "custom":
+        // Starship-style row template (customizable-surfaces phase 2):
+        // token substitution over the same fields the fixed modes use.
+        // Parsed per call but the template is a short string and rows are
+        // already Equatable-skipped; a memo can come if RenderWatch says so.
+        let tpl = UserDefaults.standard.string(forKey: "commandem.rowTemplate")
+            ?? "{action}"
+        return renderRowTemplate(tpl, p, active: active)
     case "recency":
         if active { let s = summary(of: p); if !s.isEmpty { return s } }
         return recencyText(p)
@@ -1124,6 +1132,26 @@ func sidebarRowDetail(_ p: CommandemProject, statusMode: String,
     default: // "action" -- last performed action + recency
         return lastActionLine(p, active: active)
     }
+}
+
+// renderRowTemplate substitutes the documented row tokens. Unknown tokens
+// pass through literally (visible, so a typo is diagnosable at a glance).
+func renderRowTemplate(_ tpl: String, _ p: CommandemProject, active: Bool) -> String {
+    var out = tpl
+    let git = p.git
+    let repl: [String: String] = [
+        "{name}": p.name,
+        "{branch}": git?.branch ?? "",
+        "{ahead}": (git?.ahead).flatMap { $0 > 0 ? "\($0)↑" : "" } ?? "",
+        "{behind}": (git?.behind).flatMap { $0 > 0 ? "\($0)↓" : "" } ?? "",
+        "{dirty}": (git?.dirty ?? false) ? "●" : "",
+        "{action}": lastActionLine(p, active: active),
+        "{ago}": recencyText(p),
+        "{tags}": (p.tags ?? []).joined(separator: ","),
+    ]
+    for (k, v) in repl { out = out.replacingOccurrences(of: k, with: v) }
+    return out.replacingOccurrences(of: "  ", with: " ")
+        .trimmingCharacters(in: .whitespaces)
 }
 
 // Lenient RFC3339(Nano) parser: the Go side emits time.RFC3339Nano

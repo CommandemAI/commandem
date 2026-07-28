@@ -30,6 +30,8 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
+	"strings"
 )
 
 // statusLineInput is the subset of Claude Code's statusLine stdin payload
@@ -154,6 +156,28 @@ func formatStatusLine(in statusLineInput) string {
 	}
 	if out == "" {
 		return "polaris"
+	}
+	// statusline_format template (customizable-surfaces phase 2): when the
+	// pref is set, it replaces the fixed segment layout. Tokens: {model}
+	// {5h} {7d} {cost}. Unknown tokens pass through literally (typos are
+	// visible, never silent). Empty pref keeps the shipped format.
+	if prefs, err := support.LoadPreferences(); err == nil && prefs.StatuslineFormat != "" {
+		tpl := prefs.StatuslineFormat
+		model := ""
+		if name := in.Model.DisplayName; name != "" {
+			model = name
+		} else {
+			model = in.Model.ID
+		}
+		r := strings.NewReplacer(
+			"{model}", model,
+			"{5h}", fmt.Sprintf("%.0f%%", rl.FiveHour.UsedPercentage),
+			"{7d}", fmt.Sprintf("%.0f%%", rl.SevenDay.UsedPercentage),
+			"{cost}", fmt.Sprintf("$%.2f", in.Cost.TotalCostUSD),
+		)
+		if t := strings.TrimSpace(r.Replace(tpl)); t != "" {
+			return t
+		}
 	}
 	return out
 }
