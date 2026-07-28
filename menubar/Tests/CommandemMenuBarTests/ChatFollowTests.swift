@@ -147,3 +147,22 @@ extension ChatFollowTests {
         for b in s.buffers { s.close(b) }
     }
 }
+
+// CheckFinding parses the near-universal path:line[:col]: message shape and
+// keeps only failures naming the open file.
+extension ChatFollowTests {
+    func testCheckFindingParse() {
+        let out = """
+        internal/rules/rules.go:42:5: undefined: foo
+        internal/other.go:9:1: unused variable
+        rules.go:7: missing return
+        not a finding line
+        """
+        let f = CheckFinding.parse(out, forFile: "internal/rules/rules.go")
+        XCTAssertEqual(f.count, 2, "both the full path and the basename form match")
+        XCTAssertEqual(f.first?.line, 42)
+        XCTAssertTrue(f.first?.message.contains("undefined") ?? false,
+                      "column must not leak into the message: \(f.first?.message ?? "")")
+        XCTAssertTrue(CheckFinding.parse(out, forFile: "nothing/here.go").isEmpty)
+    }
+}
