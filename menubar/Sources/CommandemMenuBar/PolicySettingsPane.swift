@@ -152,6 +152,7 @@ struct PolicyEditorSheet: View {
     // floor-deny wins and the ask is inert), so both routes confirm the lift;
     // `ask` distinguishes them.
     @State private var liftCandidate: LiftReq?
+    @State private var powerModeOn = false
     struct LiftReq: Equatable { let cmd: String; let ask: Bool }
     // Scope: nil = global (ALL projects); else a specific project name whose
     // manifest [policy] table is edited. Threaded through every policy command.
@@ -232,6 +233,31 @@ struct PolicyEditorSheet: View {
                      : "Catastrophic-class commands refuse lifts (ssh, publishers, cloud CLIs).")
                     .font(.caption2).foregroundStyle(.secondary)
                 Spacer()
+            }
+            // POWER MODE: policy is the only gate. Everything the rules above
+            // permit auto-approves with no card, in every chat mode; prompts
+            // surface only for ask-tier entries and the gated sets.
+            HStack(spacing: 8) {
+                Toggle(isOn: Binding(
+                    get: { powerModeOn },
+                    set: { on in
+                        powerModeOn = on
+                        runSeq([["prefs", "power_mode", on ? "true" : "false"]],
+                               then: on
+                               ? "Power mode ON: policy decides; presence never adds prompts. New sessions pick it up."
+                               : "Power mode off: interactive modes prompt per call again.")
+                    }
+                )) {
+                    Text("Power mode").font(.callout.weight(.semibold))
+                }
+                .toggleStyle(.switch).controlSize(.small)
+                Text("Auto-accept everything the policy allows — prompts only for Ask entries and gated sets.")
+                    .font(.caption2).foregroundStyle(.secondary)
+                Spacer()
+            }
+            .task {
+                let r = await CommandemExec.capture(commandemPath: commandemPath, ["prefs", "power_mode"])
+                powerModeOn = r.ok && r.output.trimmingCharacters(in: .whitespacesAndNewlines) == "true"
             }
             Text("What agents may run unattended, per command. Deny = blocked · Ask = prompt you in interactive chat · Allow = permitted. Allowing a gated command is disclosed at every run start.")
                 .font(.caption).foregroundStyle(.secondary)
