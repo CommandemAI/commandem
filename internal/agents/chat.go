@@ -1322,12 +1322,24 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		fmt.Fprintln(os.Stderr, line)
 	}
 
-	allowElevated := false
+	// Power mode implies the ELEVATED lift when a gate is live: the liftable
+	// floor (git push/gh/curl/wget/WebFetch) routes to the gate instead of
+	// the argv wall, so nothing dead-ends -- and the gate approves it under
+	// your policy. The HARD floor still needs an explicit override arm.
+	powerMode := os.Getenv("COMMANDEM_POWER_MODE") == "1"
+	allowElevated := powerMode
 	allowOverride := false
 	if os.Getenv("COMMANDEM_CHAT_ALLOW_OVERRIDE") == "1" {
 		opts.AllowOverride = true // prefs/app arm (ApplyEnv); flag also sets it
 	}
-	if opts.InteractiveApproval && (opts.Mode == "default" || opts.Mode == "acceptEdits") {
+	// bypassPermissions had NO gate, so a floor denial hit the argv wall
+	// with no possible prompt -- the reported "denials with no override
+	// option" (2026-07-28). With power mode or overrides armed, the gate
+	// comes up in EVERY mode: non-gated calls auto-approve (autoApproveDefault
+	// below), and a floor call can actually ask.
+	if opts.InteractiveApproval &&
+		(opts.Mode == "default" || opts.Mode == "acceptEdits" ||
+			((powerMode || opts.AllowOverride) && opts.Mode == "bypassPermissions")) {
 		if exe, err := os.Executable(); err != nil {
 			emit(ChatEvent{Event: "message", Role: "system",
 				Ts:   time.Now().UTC().Format(time.RFC3339),
@@ -1339,7 +1351,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		} else {
 			gate = g
 			g.autoApproveDefault = opts.Mode == "acceptEdits" ||
-				os.Getenv("COMMANDEM_POWER_MODE") == "1"
+				opts.Mode == "bypassPermissions" || powerMode
 			g.policy = eff
 			allowElevated = opts.AllowElevated // gate is live in this branch
 			allowOverride = opts.AllowOverride // same fail-safe: gate required
@@ -1378,7 +1390,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			g.policy = eff
 			gate = g
 			g.autoApproveDefault = opts.Mode == "acceptEdits" ||
-				os.Getenv("COMMANDEM_POWER_MODE") == "1"
+				opts.Mode == "bypassPermissions" || powerMode
 			settingsJSON = g.settingsJSON(exe, false)
 			go gate.serve(ctx)
 			defer gate.close()
