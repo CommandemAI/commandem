@@ -143,7 +143,12 @@ struct ConflictResolveSheet: View {
         // the merge commits (skippable only by resolving + committing in a
         // terminal -- the honest escape, not a button that hides failures).
         let chk = await CommandemExec.capture(commandemPath: commandemPath, ["check", project])
-        if !chk.ok {
+        // Exit 2 = "not a periodic project" (no check_command), NOT a
+        // failing check (audit H5): treating it as failure dead-ended every
+        // project without checks configured. Skip the gate and say so.
+        if chk.exitCode == 2 {
+            checkOutput = "No check_command configured for \(project) -- completing without a check gate."
+        } else if !chk.ok {
             checkOutput = chk.combined
             notice = "Checks failed -- the merge is NOT committed. Fix (or abort), then retry."
             return
@@ -160,7 +165,13 @@ struct ConflictResolveSheet: View {
     }
 
     private func abort() async {
-        _ = await git(["merge", "--abort"])
+        let r = await git(["merge", "--abort"])
+        if !r.ok {
+            // Never discard this failure (audit H5): an abort that didn't
+            // work leaves a half-merged tree the user must know about.
+            notice = "merge --abort FAILED: \(r.combined.prefix(160)) -- the working tree may still be mid-merge."
+            return
+        }
         onDone(false)
         dismiss()
     }
