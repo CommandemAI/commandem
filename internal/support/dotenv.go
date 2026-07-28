@@ -33,8 +33,17 @@ func LoadDotenv() {
 	if os.Getenv("COMMANDEM_NO_DOTENV") != "" {
 		return
 	}
-	loadCwdDotenv()              // cwd first (wins) -- gated on directory trust
-	loadDotenvFile(Path(".env")) // support-dir home -- always trusted
+	loadCwdDotenv() // cwd first (wins) -- gated on directory trust
+	// The support-dir .env is TRUSTED BY DESIGN, and audit H2 asks that the
+	// design be stated rather than implied: it is the user's own home for
+	// provider keys, written by `commandem env`. It is also agent-WRITABLE
+	// like every file under the support dir, so an unattended run could in
+	// principle plant a var there -- which is why the escalation-relevant
+	// vars it could set (COMMANDEM_POWER_MODE, CHAT_ALLOW_OVERRIDE,
+	// NO_SANDBOX, PLUGIN/AGENT_RUN markers) are IGNORED from this file:
+	// posture belongs to settings.toml + the policy verbs, which
+	// agentSelfGate refuses inside a run.
+	loadDotenvFileFiltered(Path(".env"), escalationVars)
 }
 
 // AliasCommandemEnv accepts the LEGACY POLARIS_* environment variables by
@@ -279,4 +288,46 @@ func validEnvKey(k string) bool {
 		}
 	}
 	return true
+}
+
+// escalationVars are environment names the SUPPORT-DIR .env may not set
+// (audit H2): each one changes the guardrail posture of a run, and the file
+// is writable by the agents those guardrails constrain. Provider keys and
+// ordinary config still load normally.
+var escalationVars = map[string]bool{
+	"COMMANDEM_POWER_MODE":          true,
+	"COMMANDEM_CHAT_ALLOW_OVERRIDE": true,
+	"COMMANDEM_CHAT_ALLOW_ELEVATED": true,
+	"COMMANDEM_CHAT_AUTONOMY":       true,
+	"COMMANDEM_NO_SANDBOX":          true,
+	"COMMANDEM_AGENT_RUN":           true,
+	"COMMANDEM_PLUGIN":              true,
+	"POLARIS_POWER_MODE":            true,
+	"POLARIS_CHAT_ALLOW_OVERRIDE":   true,
+	"POLARIS_NO_SANDBOX":            true,
+}
+
+// loadDotenvFileFiltered is loadDotenvFile with a refusal set. A refused
+// assignment is skipped with a stderr note -- never silent, per the
+// disclosure invariant.
+func loadDotenvFileFiltered(path string, refuse map[string]bool) {
+	prev := map[string]string{}
+	for k := range refuse {
+		if v, ok := os.LookupEnv(k); ok {
+			prev[k] = v
+		}
+	}
+	loadDotenvFile(path)
+	for k := range refuse {
+		cur, ok := os.LookupEnv(k)
+		was, had := prev[k]
+		if ok && (!had || cur != was) {
+			fmt.Fprintf(os.Stderr, "commandem: ignoring %s from the support-dir .env (guardrail posture belongs to settings.toml; see docs)\n", k)
+			if had {
+				_ = os.Setenv(k, was)
+			} else {
+				_ = os.Unsetenv(k)
+			}
+		}
+	}
 }

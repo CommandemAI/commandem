@@ -989,6 +989,20 @@ func cmdAdd(args []string) int {
 	}
 	fmt.Printf("commandem: registered %q (%s) -> %s\n", cfg.Name, mode, out)
 	fmt.Println("commandem: `commandem status` will now include it.")
+	// Audit H3: a manifest's command fields are SCHEDULED HOST EXECUTION --
+	// checks run under the daemon, links under launchd, run/deploy on
+	// dispatch, all via /bin/sh -c and none policy-consulting. Registering
+	// a repo therefore grants recurring execution of whatever that repo's
+	// manifest says. Show the commands at the moment of the grant instead
+	// of leaving it implicit.
+	if cmds := manifestCommandSummary(cfg); len(cmds) > 0 {
+		fmt.Println("commandem: this project's manifest declares commands commandem will RUN on your machine:")
+		for _, c := range cmds {
+			fmt.Printf("  %s\n", c)
+		}
+		fmt.Println("commandem: they run via `sh -c` (checks on the daemon's schedule, others on dispatch).")
+		fmt.Println("commandem: review them with `commandem manifest " + cfg.Name + "`; `commandem remove` un-tracks the project.")
+	}
 	return 0
 }
 
@@ -1717,4 +1731,20 @@ func cmdSync(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// manifestCommandSummary lists the manifest fields that become host
+// execution, for the disclosure at registration time (audit H3).
+func manifestCommandSummary(cfg registry.ProjectConfig) []string {
+	var out []string
+	add := func(label, v string) {
+		if strings.TrimSpace(v) != "" {
+			out = append(out, label+": "+v)
+		}
+	}
+	add("check_command", cfg.CheckCommand)
+	add("run_command", cfg.RunCommand)
+	add("deploy_command", cfg.DeployCommand)
+	add("links_check_command", cfg.LinksCheckCommand)
+	return out
 }
