@@ -213,6 +213,7 @@ struct CommandemWindowView: View {
     @State private var showCommandCenter = false
     @State private var showDiscover = false
     @State private var showChangelog = false
+    @State private var showQuickOpen = false
     @State private var showBranchReview = false
     @State private var showRunMonitor = false
     @State private var showGitRollup = false
@@ -599,6 +600,15 @@ struct CommandemWindowView: View {
                 .keyboardShortcut("/", modifiers: .command)
             Button("") { showHelp = true }
                 .keyboardShortcut("/", modifiers: [.command, .shift])
+            // Quick-open (minor-edit parity). PRIMARY is Cmd-Shift-O --
+            // Xcode's "Open Quickly", the Mac-native binding for exactly
+            // this feature; Cmd-P is kept as a VS Code muscle-memory alias
+            // because Commandem has no print command for it to collide
+            // with. Project-scoped, so it needs a selection.
+            Button("") { if selection != nil { showQuickOpen = true } }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+            Button("") { if selection != nil { showQuickOpen = true } }
+                .keyboardShortcut("p", modifiers: .command)
         }
         .opacity(0)
         .frame(width: 0, height: 0)
@@ -1333,6 +1343,15 @@ struct CommandemWindowView: View {
                     .padding(EdgeInsets(top: 5, leading: Space.md, bottom: 5, trailing: Space.md))
                     .background(.thinMaterial)
                     .overlay(alignment: .bottom) { Divider() }
+                }
+            }
+            .sheet(isPresented: $showQuickOpen) {
+                if let sel = selection,
+                   let p = model.projects.first(where: { $0.name == sel }) {
+                    QuickOpenSheet(project: p.name,
+                                   workingDir: (p.workingDir as NSString).expandingTildeInPath) { rel in
+                        secondaryContent = .file(p.name, rel)
+                    }
                 }
             }
             .sheet(isPresented: $showChangelog) {
