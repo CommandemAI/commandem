@@ -833,4 +833,11 @@ check_interval_minutes = 15
   note = "Owner-approved 2026-07-27. (4) CUSTOM PALETTE COMMANDS: user-defined cmd-K entries (name + commandem verb or recipe + scope) + surface installed plugins in the palette. (5) SIDEBAR ROW TEMPLATE: starship-style format string ({branch} {ahead} {last-action} {stall}) replacing the fixed status-mode picker's four options; memoized render per doctrine. (6) CLI statusline template for the commandem statusline provider. Doctrine boundaries hold: no custom trigger ACTIONS, no attention-weight editing, chat appearance stays global."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "Customizable surfaces + custom commands: BOTH PHASES SHIPPED"
+  status = "done"
+  note = "Smart groups (b1ff774), Home section layout + named workspaces (cec12ff), custom palette commands + sidebar row template + statusline template (this). Queue runs for these two phases can be dropped as superseded."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<
