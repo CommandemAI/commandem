@@ -1,8 +1,62 @@
 {
-  "_comment": "Canonical wire-string vocabulary shared across the Go core, the Swift menubar, and MCP/JSON consumers. This file is the single source of truth. A Go test (cmd/polaris/contract_test.go) asserts the Go consts match it; a Swift test (WireVocabTests) asserts the menubar's WireVocab matches it. A rename on either side fails its test -- which is the point: these strings cross a build/install boundary and cannot drift silently. To change one, update this file AND both sides; the tests will tell you what you missed.",
-  "buckets": ["attention", "active", "quiet"],
-  "agent_phases": ["queued", "planning", "planned", "awaiting-approval", "executing", "executed", "running", "done", "failed", "killed"],
-  "check_statuses": ["pass", "fail", "skip"],
-  "monitor_statuses": ["up", "down", "unknown"],
-  "stream_events": ["hello", "snapshot", "attention_enter", "attention_leave", "approvals", "error"]
+  "_comment": "Canonical wire-string vocabulary shared across the Go core, the Swift menubar, and MCP/JSON consumers. This file is the single source of truth. A Go test (cmd/commandem/contract_test.go) asserts the Go consts match it; a Swift test (WireVocabTests) asserts the menubar's WireVocab matches it. A rename on either side fails its test -- which is the point: these strings cross a build/install boundary and cannot drift silently. To change one, update this file AND both sides; the tests will tell you what you missed.",
+  "buckets": [
+    "attention",
+    "active",
+    "quiet"
+  ],
+  "agent_phases": [
+    "queued",
+    "planning",
+    "planned",
+    "awaiting-approval",
+    "executing",
+    "executed",
+    "running",
+    "done",
+    "failed",
+    "killed"
+  ],
+  "check_statuses": [
+    "pass",
+    "fail",
+    "skip"
+  ],
+  "monitor_statuses": [
+    "up",
+    "down",
+    "unknown"
+  ],
+  "stream_events": [
+    "hello",
+    "snapshot",
+    "attention_enter",
+    "attention_leave",
+    "approvals",
+    "error"
+  ],
+  "chat_modes": [
+    "plan",
+    "default",
+    "acceptEdits",
+    "dontAsk",
+    "auto",
+    "bypassPermissions"
+  ],
+  "autonomy_tiers": [
+    "standard",
+    "guarded",
+    "guarded-web",
+    "full"
+  ],
+  "floor_modes": [
+    "hard",
+    "disclosed"
+  ],
+  "policy_tiers": [
+    "deny",
+    "ask",
+    "allow",
+    "unsafe_allow"
+  ]
 }

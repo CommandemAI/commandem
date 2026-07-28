@@ -90,3 +90,42 @@ func TestGoVocabMatchesContract(t *testing.T) {
 		stream.EventAttentionLeave, stream.EventApprovals, stream.EventError,
 	}, v.StreamEvents)
 }
+
+// Audit H7: three enum-like sets crossed the Go/Swift boundary with NO
+// lockstep guard -- chat modes, autonomy tiers, and the floor/policy
+// vocabularies (PolicySettingsPane.swift hand-mirrors all 27 DefaultFloor
+// entries with a "keep in sync" comment, which is precisely the drift class
+// that already bit once with "auto"). Pin the Go side here; the Swift side
+// asserts the same fixture in WireVocabTests.
+func TestVocabCoversModesTiersAndFloorModes(t *testing.T) {
+	var v struct {
+		ChatModes     []string `json:"chat_modes"`
+		AutonomyTiers []string `json:"autonomy_tiers"`
+		FloorModes    []string `json:"floor_modes"`
+		PolicyTiers   []string `json:"policy_tiers"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	// Chat modes must equal agents.ModeNames exactly (order-insensitive).
+	want := map[string]bool{}
+	for _, m := range agents.ModeNames {
+		want[m] = true
+	}
+	if len(v.ChatModes) != len(want) {
+		t.Errorf("vocab chat_modes (%d) != agents.ModeNames (%d)", len(v.ChatModes), len(want))
+	}
+	for _, m := range v.ChatModes {
+		if !want[m] {
+			t.Errorf("vocab chat_modes has %q, not in agents.ModeNames", m)
+		}
+	}
+	if len(v.AutonomyTiers) != 4 || len(v.FloorModes) != 2 || len(v.PolicyTiers) != 4 {
+		t.Errorf("vocab sets wrong size: tiers=%v floors=%v policy=%v",
+			v.AutonomyTiers, v.FloorModes, v.PolicyTiers)
+	}
+}

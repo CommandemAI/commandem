@@ -60,3 +60,27 @@ enum MonitorStatus: String, CaseIterable {
     case down
     case unknown
 }
+
+// Audit H7: these three sets crossed the boundary hand-mirrored, with no
+// lockstep guard -- PolicySettingsPane's floor catalog carries a literal
+// "Keep in sync when the floor changes" comment, and the chat-mode list
+// already drifted once ("auto" missing on the prefs side). They now assert
+// against contract/vocab.json like every other wire vocabulary.
+enum ChatModeVocab: String, CaseIterable {
+    case plan, `default`, acceptEdits, dontAsk, auto, bypassPermissions
+}
+
+enum AutonomyTierVocab: String, CaseIterable {
+    case standard, guarded
+    case guardedWeb = "guarded-web"
+    case full
+}
+
+enum FloorModeVocab: String, CaseIterable {
+    case hard, disclosed
+}
+
+enum PolicyTierVocab: String, CaseIterable {
+    case deny, ask, allow
+    case unsafeAllow = "unsafe_allow"
+}
