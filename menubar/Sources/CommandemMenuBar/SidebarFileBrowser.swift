@@ -240,6 +240,13 @@ struct FilePaneView: View {
     // Change-highlighting (owner report 2026-07-28): the file's uncommitted
     // git diff, loaded alongside content; a Changes toggle in the header
     // swaps the view to a colored DiffText when the file has changes.
+    // In-file find & replace (minor-edit parity 4/5): the editor ships find;
+    // replace was the missing half for mechanical touch-ups, and a rename
+    // shouldn't cost agent tokens.
+    @State private var showReplace = false
+    @State private var findText = ""
+    @State private var replaceText = ""
+    @State private var replaceNote = ""
     @State private var gitDiff = ""
     @State private var showChanges = false
 
@@ -256,6 +263,25 @@ struct FilePaneView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+            if showReplace, editable {
+                HStack(spacing: 6) {
+                    TextField("Find", text: $findText)
+                    TextField("Replace with", text: $replaceText)
+                    Button("Replace all") { replaceAll() }
+                        .disabled(findText.isEmpty)
+                    Button { showReplace = false; replaceNote = "" } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(.borderless)
+                }
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.small)
+                .padding(.horizontal, Space.sm).padding(.vertical, 4)
+                if !replaceNote.isEmpty {
+                    Text(replaceNote).font(.caption2).foregroundStyle(.secondary)
+                        .padding(.horizontal, Space.sm)
+                }
+            }
             OpenBuffersStrip(
                 current: OpenBuffers.Buffer(project: project, path: relativePath),
                 onOpen: { b in onOpenBuffer?(b) })
@@ -278,6 +304,17 @@ struct FilePaneView: View {
                     .help("Unsaved changes")
             }
             Spacer()
+            if editable {
+                Button {
+                    showReplace.toggle()
+                } label: {
+                    Label("Replace", systemImage: "text.magnifyingglass")
+                        .labelStyle(.titleAndIcon).font(.caption)
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(showReplace ? Color.accentColor : .secondary)
+                .help("Find and replace in this file")
+            }
             if !gitDiff.isEmpty {
                 Button {
                     showChanges.toggle()
@@ -434,6 +471,22 @@ struct FilePaneView: View {
             oversize = result.size > cap
         }
         loading = false
+    }
+
+    // replaceAll edits the BUFFER only -- the existing Save/Revert controls
+    // stay the commit point, so a bad replace is one Revert away and never
+    // touches disk on its own.
+    private func replaceAll() {
+        guard !findText.isEmpty else { return }
+        let before = editBuffer
+        let after = before.replacingOccurrences(of: findText, with: replaceText)
+        if before == after {
+            replaceNote = "No matches for \(findText)."
+            return
+        }
+        let n = before.components(separatedBy: findText).count - 1
+        editBuffer = after
+        replaceNote = "Replaced \(n) occurrence\(n == 1 ? "" : "s") -- Save to write, Revert to undo."
     }
 
     private func save() {
