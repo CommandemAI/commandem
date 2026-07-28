@@ -38,6 +38,8 @@ import (
 	"sync"
 	"time"
 
+	"crypto/rand"
+	"encoding/hex"
 	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/store"
@@ -89,6 +91,8 @@ type permGate struct {
 	// anything". Presence counts means the INTERESTING calls reach you,
 	// not that everything stops.
 	autoApproveDefault bool
+	// nonces authenticate socket decisions per pending id (audit H1).
+	nonces map[string]string
 	// sessionAllows: friendly patterns the user "always allowed" for THIS
 	// session via the confirm card (the no-dead-ends prompt). Matched
 	// before the ask tier -- an always-allow is the user's newer, explicit
@@ -217,8 +221,21 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		ID       string `json:"id"`
 		Decision string `json:"decision"`
 		Reason   string `json:"reason"`
+		Nonce    string `json:"nonce"`
 	}
 	if json.Unmarshal(line, &dec) == nil && dec.Type == "decision" {
+		// Authenticate (audit H1): the nonce is published only in the 0600
+		// approvals entry, so a decision must come from a surface that
+		// could read it. An unauthenticated allow is refused; a DENY is
+		// always honored (failing closed is never an escalation).
+		g.mu.Lock()
+		want := g.nonces[dec.ID]
+		g.mu.Unlock()
+		if dec.Decision == "allow" && want != "" && dec.Nonce != want {
+			writeDecision(conn, permDecision{Decision: "deny",
+				Reason: "commandem: unauthenticated approval refused (missing/invalid nonce)"})
+			return
+		}
 		g.resolve(dec.ID, dec.Decision, dec.Reason)
 		writeDecision(conn, permDecision{Decision: "ok"}) // ack to the caller
 		return
@@ -324,9 +341,16 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// `commandem approvals`) can see and answer this prompt, not only the
 	// chat pane that spawned it. Best-effort: a registry write failure
 	// must not block the in-pane approval path.
+	nonce := randomNonce()
+	g.mu.Lock()
+	if g.nonces == nil {
+		g.nonces = map[string]string{}
+	}
+	g.nonces[id] = nonce
+	g.mu.Unlock()
 	_ = approvals.Write(approvals.Entry{
 		ID: id, Project: g.project, Tool: p.ToolName,
-		Preview: preview, Diff: diff, Socket: g.sock,
+		Preview: preview, Diff: diff, Socket: g.sock, Nonce: nonce,
 	})
 
 	g.emit(ChatEvent{
@@ -768,4 +792,13 @@ func appendAudit(e auditEntry) {
 		return
 	}
 	_ = store.AppendLine(support.Path("policy_audit.jsonl"), b, 0o644)
+}
+
+// randomNonce returns a short unguessable token for gate authentication.
+func randomNonce() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return fmt.Sprintf("t%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(b)
 }
