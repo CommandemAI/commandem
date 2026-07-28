@@ -80,6 +80,15 @@ type permDecision struct {
 // permGate is the proxy-side permission rendezvous.
 type permGate struct {
 	allowOverride bool // one-time hard-floor overrides armed (gate prompts the floor)
+	// autoApproveDefault: acceptEdits-mode semantics -- the gate is a
+	// POLICY enforcement point, not a universal prompter: any call that is
+	// not policy-ask, elevated, or floor auto-approves without a card.
+	// The 2026-07-27 incident this encodes: arming the gate in acceptEdits
+	// with default-mode prompting carded EVERY bash command, and unattended
+	// cards fail closed on timeout -- "the agent literally can't do
+	// anything". Presence counts means the INTERESTING calls reach you,
+	// not that everything stops.
+	autoApproveDefault bool
 	// sessionAllows: friendly patterns the user "always allowed" for THIS
 	// session via the confirm card (the no-dead-ends prompt). Matched
 	// before the ask tier -- an always-allow is the user's newer, explicit
@@ -255,6 +264,17 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		!g.tier.ShouldPrompt(p.ToolName, bashCommand(p.ToolName, p.ToolInput)) {
 		writeDecision(conn, permDecision{Decision: "allow"})
 		return
+	}
+	// acceptEdits semantics (autoApproveDefault): only policy-interesting
+	// calls prompt; everything else auto-approves like claude's own
+	// acceptEdits behavior did before the gate armed in this mode.
+	if g.autoApproveDefault && !isPolicyAsk {
+		_, isElev := MatchElevatedTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+		_, isFlr := MatchFloorTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+		if !isElev && !isFlr {
+			writeDecision(conn, permDecision{Decision: "allow"})
+			return
+		}
 	}
 
 	ch := make(chan permDecision, 1)
