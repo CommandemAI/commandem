@@ -11,6 +11,11 @@ final class WireVocabTests: XCTestCase {
         let check_statuses: [String]
         let monitor_statuses: [String]
         let stream_events: [String]
+        // Audit H7 additions.
+        let chat_modes: [String]
+        let autonomy_tiers: [String]
+        let floor_modes: [String]
+        let policy_tiers: [String]
     }
 
     private func loadFixture() throws -> Vocab {
@@ -77,5 +82,29 @@ final class WireVocabTests: XCTestCase {
         let reason = CommandemStreamTestShim.attentionReason(projects: ps, project: "X")
         XCTAssertEqual(reason, "agent awaiting approval",
             "awaiting-approval phase must map to its reason (the underscore-typo regression)")
+    }
+}
+
+extension WireVocabTests {
+    // Audit H7: chat modes / autonomy tiers / floor + policy vocabularies
+    // must match contract/vocab.json (the Go side asserts the same file).
+    func testModeTierAndFloorVocab() throws {
+        let v = try loadFixtureForExtension()
+        assertSetForExtension("chat_modes", ChatModeVocab.allCases.map(\.rawValue), v.chat_modes)
+        assertSetForExtension("autonomy_tiers", AutonomyTierVocab.allCases.map(\.rawValue), v.autonomy_tiers)
+        assertSetForExtension("floor_modes", FloorModeVocab.allCases.map(\.rawValue), v.floor_modes)
+        assertSetForExtension("policy_tiers", PolicyTierVocab.allCases.map(\.rawValue), v.policy_tiers)
+    }
+
+    func loadFixtureForExtension() throws -> Vocab {
+        var url = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { url.deleteLastPathComponent() }
+        url.appendPathComponent("contract/vocab.json")
+        return try JSONDecoder().decode(Vocab.self, from: Data(contentsOf: url))
+    }
+
+    func assertSetForExtension(_ name: String, _ got: [String], _ want: [String]) {
+        XCTAssertEqual(Set(got), Set(want),
+            "\(name): Swift WireVocab drifted from contract/vocab.json")
     }
 }
