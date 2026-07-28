@@ -926,7 +926,12 @@ struct ChatTranscriptView: View, Equatable {
                     // realized window IS the at-bottom signal (the classic
                     // technique; no scroll-geometry API on macOS 14). Also
                     // the stable scroll target for every follow/jump.
-                    Color.clear.frame(height: 1)
+                    // 12pt, not 1pt: a 1-point sentinel frequently never
+                    // entered the LazyVStack's realized window, so atBottom
+                    // latched false and follow mode silently died ("chat
+                    // doesn't jump to the latest message like VS Code",
+                    // 2026-07-28). A row-height sentinel realizes reliably.
+                    Color.clear.frame(height: 12)
                         .id("chatBottom")
                         .onAppear { atBottom = true; markRead() }
                         .onDisappear { atBottom = false }
@@ -951,6 +956,16 @@ struct ChatTranscriptView: View, Equatable {
                 // Defer the scroll a tick so the LazyVStack has
                 // laid out the new rows - otherwise it lands short
                 // and visibly corrects (the "awkward jump").
+                // YOUR OWN send always jumps to the bottom and re-pins --
+                // sending is an unambiguous "I'm at the live edge" gesture,
+                // and VS Code behaves the same way. (Assistant/tool growth
+                // still respects the pin so reading history isn't yanked.)
+                if let last = chat.messages.last, last.role == "user", !last.historical {
+                    atBottom = true
+                    markRead()
+                    Task { @MainActor in proxy.scrollTo("chatBottom", anchor: .bottom) }
+                    return
+                }
                 // Gated on the pin: a user reading history is never yanked.
                 guard atBottom else { return }
                 newMarkerTS = nil
