@@ -35,12 +35,20 @@ import (
 // entry (proxy crashed) can be reconciled away (pid-reuse defended by
 // the process start time).
 type Entry struct {
-	ID          string    `json:"id"`
-	Project     string    `json:"project"`
-	Tool        string    `json:"tool"`
-	Preview     string    `json:"preview"`
-	Diff        string    `json:"diff,omitempty"` // bounded -/+ preview for Edit/Write
-	Socket      string    `json:"socket"`
+	ID      string `json:"id"`
+	Project string `json:"project"`
+	Tool    string `json:"tool"`
+	Preview string `json:"preview"`
+	Diff    string `json:"diff,omitempty"` // bounded -/+ preview for Edit/Write
+	Socket  string `json:"socket"`
+	// Nonce authenticates a decision written to the gate socket (audit
+	// H1): the socket accepted any {"decision":"allow"} from any process
+	// on the box. The nonce lives ONLY in this 0600 registry entry and in
+	// the gate's memory, so answering requires the same read privilege the
+	// human surfaces already have. Not a defense against root or the
+	// user's own agent reading the file -- it closes the "any process can
+	// approve" hole, which is the one the audit found.
+	Nonce       string    `json:"nonce,omitempty"`
 	OwnerPID    int       `json:"owner_pid"`
 	ProcStarted string    `json:"proc_started,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`

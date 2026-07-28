@@ -91,6 +91,11 @@ var agentSelfVerbs = map[string]bool{
 	"exec": true, "autopilot": true, "nudge": true, "runner": true,
 	"web": true, "control": true, "node": true, "deploy": true,
 	"policy": true, "prefs": true, "persona": true, "env": true,
+	// The approval gate itself (audit H1): an agent could answer its OWN
+	// pending prompt by shelling `commandem approve-tool <id> --allow`,
+	// making the human gate self-approvable by the party it gates. The
+	// id is even published in the approvals registry the agent can read.
+	"approve-tool": true,
 }
 
 // agentSelfGate refuses those verbs inside an unattended run.
