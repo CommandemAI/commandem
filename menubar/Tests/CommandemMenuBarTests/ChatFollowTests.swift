@@ -109,3 +109,18 @@ extension ChatFollowTests {
         XCTAssertEqual(String(t.shown), "line3", "tail snaps forward to a whole line")
     }
 }
+
+// Quick-open ranking: transparent + predictable (basename hits and
+// contiguous runs win), and a non-subsequence never matches.
+extension ChatFollowTests {
+    func testQuickOpenScoring() {
+        XCTAssertNil(QuickOpenSheet.score(path: "internal/rules/rules.go", query: "zzz"))
+        let base = QuickOpenSheet.score(path: "internal/rules/rules.go", query: "rules")
+        let deep = QuickOpenSheet.score(path: "rules/internal/x.go", query: "rules")
+        XCTAssertNotNil(base)
+        XCTAssertNotNil(deep)
+        XCTAssertGreaterThan(base!, deep!, "basename hits must outrank directory hits")
+        // Subsequence, not substring: "rgo" matches "rules.go".
+        XCTAssertNotNil(QuickOpenSheet.score(path: "internal/rules.go", query: "rgo"))
+    }
+}
