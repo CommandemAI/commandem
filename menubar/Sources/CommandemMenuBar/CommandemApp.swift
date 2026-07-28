@@ -1246,6 +1246,16 @@ struct CommandemCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        // Cmd-W closed the WHOLE app (no window-close command existed, so
+        // the default fell through to terminate) -- reported 2026-07-28.
+        // Close the second pane if one is open, else the window; the app
+        // keeps running in the tray, which is the menubar-app contract.
+        CommandGroup(replacing: .saveItem) {
+            Button("Close Pane or Window") {
+                NotificationCenter.default.post(name: .commandemCloseTab, object: nil)
+            }
+            .keyboardShortcut("w", modifiers: .command)
+        }
         CommandGroup(replacing: .newItem) {
             // Cmd+N is the NEW WINDOW gesture (it lands as a native project
             // tab under .preferred tabbing). Replacing .newItem had silently

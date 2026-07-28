@@ -50,6 +50,8 @@ final class GlobalHotKey {
 
 extension Notification.Name {
     static let commandemSummon = Notification.Name("CommandemSummon")
+    /// Cmd-W: close the second pane if open, else the window (never quit).
+    static let commandemCloseTab = Notification.Name("CommandemCloseTab")
 }
 
 // GlobalHotKeyPrefs persists the opt-out. Default ON: a three-modifier global
