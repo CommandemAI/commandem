@@ -1,8 +1,10 @@
 package triggers
 
 import (
+	"github.com/Scarcrux/commandem/internal/project"
 	"os"
 	"testing"
+	"time"
 )
 
 func TestMatch(t *testing.T) {
@@ -89,5 +91,37 @@ func TestLoadAndScaffold(t *testing.T) {
 	}
 	if len(cfg.Rules) != 1 || cfg.Rules[0].Do != "notify" {
 		t.Errorf("scaffolded rules = %+v, want one notify rule", cfg.Rules)
+	}
+}
+
+func TestMatchProjectConditions(t *testing.T) {
+	cfg := Config{Rules: []Rule{
+		{Name: "stall-day", Event: "stalled", For: "24h", Do: "notify"},
+		{Name: "att", Project: "beacon", Do: "notify"},
+	}}
+	now := time.Now()
+	stalledP := project.Project{Name: "beacon",
+		Claude: &project.ClaudeStatus{LastActivity: now.Add(-30 * time.Hour)}}
+	// Not actually stalled per rules.Stalled (needs the stall inputs), so
+	// the stalled rule must NOT fire on activity age alone.
+	if fs := cfg.MatchProject(stalledP, false, "", time.Time{}, now); len(fs) != 0 {
+		t.Errorf("non-stalled project fired: %+v", fs)
+	}
+	// Attention rule: fires when in attention, regardless of For (unset).
+	if fs := cfg.MatchProject(stalledP, true, "agent plan awaits", time.Time{}, now); len(fs) != 1 || fs[0].Rule.Name != "att" {
+		t.Errorf("attention rule wrong: %+v", fs)
+	}
+	// Attention + For: entry too recent -> no fire; old enough -> fire.
+	cfg2 := Config{Rules: []Rule{{Name: "att24", Event: "attention", For: "24h", Do: "notify"}}}
+	if fs := cfg2.MatchProject(stalledP, true, "x", now.Add(-1*time.Hour), now); len(fs) != 0 {
+		t.Errorf("recent attention fired early: %+v", fs)
+	}
+	if fs := cfg2.MatchProject(stalledP, true, "x", now.Add(-25*time.Hour), now); len(fs) != 1 {
+		t.Errorf("aged attention did not fire: %+v", fs)
+	}
+	// Unknown event never fires.
+	cfg3 := Config{Rules: []Rule{{Name: "x", Event: "frobnicate", Do: "notify"}}}
+	if fs := cfg3.MatchProject(stalledP, true, "x", time.Time{}, now); len(fs) != 0 {
+		t.Errorf("unknown event fired: %+v", fs)
 	}
 }

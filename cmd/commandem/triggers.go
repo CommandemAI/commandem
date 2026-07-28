@@ -73,8 +73,15 @@ func cmdTriggers(cmd *cobra.Command, _ []string) int {
 	pm := projectMap(snap.Projects)
 
 	var firings []triggers.Firing
-	for name := range att {
-		firings = append(firings, cfg.Match(name, notifyReason(pm, name))...)
+	now := time.Now()
+	for _, p := range snap.Projects {
+		_, inAtt := att[p.Name]
+		reason := ""
+		if inAtt {
+			reason = notifyReason(pm, p.Name)
+		}
+		since := state.AttentionTimestamps[p.Name].EnteredAt
+		firings = append(firings, cfg.MatchProject(p, inAtt, reason, since, now)...)
 	}
 
 	if jsonOut {
@@ -115,7 +122,29 @@ func runTriggerWatcher(cfg triggers.Config, interval time.Duration) int {
 		fmt.Fprintf(os.Stderr, "commandem: initial snapshot failed: %v\n", err)
 		return 1
 	}
-	last := currentAttention(seed.Projects)
+	// Pre-arm dedup: conditions ALREADY true at arm time don't fire (the
+	// same don't-alert-on-arm contract the old attention-edge seed had).
+	fired := map[string]bool{}
+	{
+		sstate, _ := loadState()
+		if sstate == nil {
+			sstate = &State{}
+		}
+		att0 := currentAttention(seed.Projects)
+		pm0 := projectMap(seed.Projects)
+		n0 := time.Now()
+		for _, p := range seed.Projects {
+			_, inAtt := att0[p.Name]
+			reason := ""
+			if inAtt {
+				reason = notifyReason(pm0, p.Name)
+			}
+			for _, f := range cfg.MatchProject(p, inAtt, reason,
+				sstate.AttentionTimestamps[p.Name].EnteredAt, n0) {
+				fired[f.Rule.Name+"\x00"+f.Project] = true
+			}
+		}
+	}
 
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -135,16 +164,40 @@ func runTriggerWatcher(cfg triggers.Config, interval time.Duration) int {
 			}
 			cur := currentAttention(snap.Projects)
 			pm := projectMap(snap.Projects)
-			for name := range cur {
-				if _, was := last[name]; was {
-					continue // already in attention; fire once per entry
+			// LEVEL-triggered with per-episode dedup (needed for the
+			// duration-conditioned rules: "stalled > 24h" becomes true
+			// mid-state, not at an entry edge). A (rule, project) fires
+			// once when its condition first holds and re-arms when the
+			// condition clears -- attention rules keep their old
+			// fire-once-per-entry behavior as a special case.
+			wstate, _ := loadState()
+			if wstate == nil {
+				wstate = &State{}
+			}
+			nowT := time.Now()
+			matched := map[string]bool{}
+			for _, p := range snap.Projects {
+				_, inAtt := cur[p.Name]
+				reason := ""
+				if inAtt {
+					reason = notifyReason(pm, p.Name)
 				}
-				reason := notifyReason(pm, name)
-				for _, f := range cfg.Match(name, reason) {
-					fireTrigger(f)
+				since := wstate.AttentionTimestamps[p.Name].EnteredAt
+				for _, f := range cfg.MatchProject(p, inAtt, reason, since, nowT) {
+					k := f.Rule.Name + "\x00" + f.Project
+					matched[k] = true
+					if !fired[k] {
+						fired[k] = true
+						fireTrigger(f)
+					}
 				}
 			}
-			last = cur
+			for k := range fired {
+				if !matched[k] {
+					delete(fired, k) // condition cleared -> re-arm
+				}
+			}
+			_ = cur
 		}
 	}
 }
