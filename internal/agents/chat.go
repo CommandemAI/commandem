@@ -1338,6 +1338,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 				Text: "interactive approval unavailable (" + err.Error() + "); using static permissions"})
 		} else {
 			gate = g
+			g.autoApproveDefault = opts.Mode == "acceptEdits"
 			g.policy = eff
 			allowElevated = opts.AllowElevated // gate is live in this branch
 			allowOverride = opts.AllowOverride // same fail-safe: gate required
@@ -1375,6 +1376,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			g.tier = opts.Autonomy
 			g.policy = eff
 			gate = g
+			g.autoApproveDefault = opts.Mode == "acceptEdits"
 			settingsJSON = g.settingsJSON(exe, false)
 			go gate.serve(ctx)
 			defer gate.close()
