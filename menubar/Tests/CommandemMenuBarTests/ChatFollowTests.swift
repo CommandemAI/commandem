@@ -124,3 +124,26 @@ extension ChatFollowTests {
         XCTAssertNotNil(QuickOpenSheet.score(path: "internal/rules.go", query: "rgo"))
     }
 }
+
+// OpenBuffers MRU contract: newest first, no duplicates, bounded, and
+// dirty state follows a buffer out of the list when it's evicted/closed.
+@MainActor
+extension ChatFollowTests {
+    func testOpenBuffersMRU() {
+        let s = OpenBuffers.shared
+        for b in s.buffers { s.close(b) }
+        s.touch(project: "a", path: "one.go")
+        s.touch(project: "a", path: "two.go")
+        s.touch(project: "a", path: "one.go")   // re-touch moves to front
+        XCTAssertEqual(s.buffers.first?.path, "one.go")
+        XCTAssertEqual(s.buffers.count, 2, "re-touch must not duplicate")
+        s.setDirty(project: "a", path: "one.go", true)
+        XCTAssertTrue(s.isDirty(OpenBuffers.Buffer(project: "a", path: "one.go")))
+        // Bounded eviction.
+        for i in 0..<OpenBuffers.maxBuffers + 3 { s.touch(project: "a", path: "f\(i).go") }
+        XCTAssertEqual(s.buffers.count, OpenBuffers.maxBuffers)
+        XCTAssertFalse(s.isDirty(OpenBuffers.Buffer(project: "a", path: "one.go")),
+                       "evicted buffer's dirty flag must not linger")
+        for b in s.buffers { s.close(b) }
+    }
+}

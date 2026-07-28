@@ -923,7 +923,9 @@ struct CommandemWindowView: View {
         case .file(let proj, let path):
             if let fp = model.projects.first(where: { $0.name == proj }) {
                 FilePaneView(project: proj, workingDir: fp.workingDir,
-                             relativePath: path, commandemPath: model.commandemPath) {
+                             relativePath: path,
+                             onOpenBuffer: { b in secondaryContent = .file(b.project, b.path) },
+                             commandemPath: model.commandemPath) {
                     secondaryContent = nil
                 }
                 .id("\(proj)/\(path)")
