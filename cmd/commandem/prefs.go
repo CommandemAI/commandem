@@ -60,6 +60,10 @@ var knownPrefs = []struct {
 		Desc: "how recent Claude activity counts as \"working on it\" (Go duration, default 30m; the app's marker follows it too)",
 	},
 	{
+		Key:  "statusline_format",
+		Desc: "statusline template ({model} {5h} {7d} {cost}); empty = the standard segments",
+	},
+	{
 		Key:  "ntfy_topic",
 		Desc: "ntfy.sh topic for `commandem digest --send ntfy` (overridden by COMMANDEM_NTFY_TOPIC env)",
 	},
@@ -197,6 +201,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return ""
 	case "focus_window":
 		return prefs.FocusWindow
+	case "statusline_format":
+		return prefs.StatuslineFormat
 	case "ntfy_topic":
 		return prefs.NtfyTopic
 	case "lang":
@@ -246,6 +252,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.PowerMode = value == "true"
 	case "focus_window":
 		prefs.FocusWindow = value // SavePreferences validates the duration
+	case "statusline_format":
+		prefs.StatuslineFormat = value
 	case "ntfy_topic":
 		prefs.NtfyTopic = value
 	case "lang":
@@ -268,6 +276,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.PowerMode = false
 	case "focus_window":
 		prefs.FocusWindow = ""
+	case "statusline_format":
+		prefs.StatuslineFormat = ""
 	case "ntfy_topic":
 		prefs.NtfyTopic = ""
 	case "lang":

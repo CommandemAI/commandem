@@ -53,6 +53,10 @@ type Preferences struct {
 	// apply` (or `commandem prefs autonomy <tier>`). See ApplyEnv.
 	Autonomy string `json:"autonomy,omitempty" toml:"autonomy,omitempty"`
 
+	// StatuslineFormat, when set, replaces the statusline verb's fixed
+	// segment layout with a token template ({model} {5h} {7d} {cost}).
+	StatuslineFormat string `json:"statusline_format,omitempty" toml:"statusline_format,omitempty"`
+
 	// PowerMode: the gate becomes a POLICY ENFORCEMENT POINT everywhere --
 	// every chat call the policy permits auto-approves with no card, in
 	// every mode; prompts surface ONLY for policy-ask entries and the
