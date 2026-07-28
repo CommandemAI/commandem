@@ -109,9 +109,16 @@ enum MascotFace {
         // tray form ONLY, zoom the drawing to fill the height around the content
         // center (512, 556); nothing clips (antenna tip 820 -> ~1004 < 1024).
         if form == .tray {
-            let cx = 512 * s, cy = 556 * s
+            // 1.72 CROPPED THE ANTENNA (reported 2026-07-28): the comment's
+            // arithmetic assumed the tip at y=820, but the authored tip sits
+            // higher, so 1.72x around (512,556) pushed it past the 1024
+            // canvas and the menu-bar glyph lost its antenna. 1.45 keeps the
+            // face large while leaving real headroom above the tip; the
+            // zoom-anchor also drops to 600 so growth favors the face, not
+            // the antenna's side of the canvas.
+            let cx = 512 * s, cy = 600 * s
             ctx.translateBy(x: cx, y: cy)
-            ctx.scaleBy(x: 1.72, y: 1.72)
+            ctx.scaleBy(x: 1.45, y: 1.45)
             ctx.translateBy(x: -cx, y: -cy)
         }
         // In tray/template form everything is opaque black; macOS recolors it.
