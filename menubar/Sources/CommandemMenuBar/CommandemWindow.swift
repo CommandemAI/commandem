@@ -143,6 +143,11 @@ struct CommandemWindowView: View {
     // Persisted encoding of secondaryContent so the exact 2nd-pane composition
     // survives a relaunch (restored once projects load; see restoreSecondaryContent).
     @AppStorage("commandem.lastSecondary") private var lastSecondaryRaw = ""
+    // Named workspaces (customizable-surfaces phase): saved window
+    // compositions -- project, tab, second pane, split direction -- applied
+    // from the palette. Stored as a [name: encoded] dict in defaults.
+    @State private var workspaceNamePrompt = false
+    @State private var workspaceName = ""
     // Guards the one-time session restore so it doesn't fight the user afterward.
     @State private var didRestoreSession = false
     // When the second pane is otherwise free, it defaults to the selected
@@ -637,6 +642,10 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Tool approvals") { showApprovals = true },
             PaletteCommand(title: "Run receipts") { showReceipts = true },
             PaletteCommand(title: "Add project…") { showingAdd = true },
+            PaletteCommand(title: "Save workspace…") {
+                workspaceName = ""
+                workspaceNamePrompt = true
+            },
             PaletteCommand(title: "New project (guided)") { showGuidedNew = true },
             PaletteCommand(title: "Guide (help / concepts)") { showHelp = true },
             PaletteCommand(title: "Keyboard shortcuts") { showShortcuts = true },
@@ -646,7 +655,7 @@ struct CommandemWindowView: View {
                 }
             },
             PaletteCommand(title: "Toggle second pane") { toggleSecondPane() },
-        ]
+        ] + workspaceCommands
     }
 
     // toggleSecondPane mirrors the title-bar split button: close the second
@@ -1379,6 +1388,13 @@ struct CommandemWindowView: View {
             .sheet(isPresented: $showInsights) {
                 InsightsView(model: model)
             }
+            .alert("Save workspace", isPresented: $workspaceNamePrompt) {
+                TextField("Name", text: $workspaceName)
+                Button("Save") { saveWorkspace(named: workspaceName) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Saves the current project, tab, second pane, and split as a palette-switchable preset.")
+            }
             .alert("Tags for \(tagEditProject ?? "")", isPresented: Binding(
                 get: { tagEditProject != nil }, set: { if !$0 { tagEditProject = nil } })) {
                 TextField("comma, separated, tags", text: $tagEditText)
@@ -2098,6 +2114,47 @@ struct CommandemWindowView: View {
             for g in p.smartGroups ?? [] { seen.insert(g) }
         }
         return seen.sorted()
+    }
+
+    // -- Named workspaces --------------------------------------------------
+    private static let workspacesKey = "commandem.workspaces"
+
+    private var workspaceCommands: [PaletteCommand] {
+        let dict = (UserDefaults.standard.dictionary(forKey: Self.workspacesKey) as? [String: String]) ?? [:]
+        return dict.keys.sorted().map { name in
+            PaletteCommand(title: "Workspace: \(name)") { applyWorkspace(named: name) }
+        }
+    }
+
+    private func saveWorkspace(named name: String) {
+        guard !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        var parts = [selection ?? ""]
+        if let sel = selection {
+            parts.append(chatRegistry.viewState(for: sel).tab.rawValue)
+        } else {
+            parts.append("")
+        }
+        parts.append(secondaryContent?.encoded ?? "")
+        parts.append(paneSplitVertical ? "v" : "h")
+        var dict = (UserDefaults.standard.dictionary(forKey: Self.workspacesKey) as? [String: String]) ?? [:]
+        dict[name] = parts.joined(separator: "\u{1}")
+        UserDefaults.standard.set(dict, forKey: Self.workspacesKey)
+        model.flash("Workspace \(name) saved")
+    }
+
+    private func applyWorkspace(named name: String) {
+        let dict = (UserDefaults.standard.dictionary(forKey: Self.workspacesKey) as? [String: String]) ?? [:]
+        guard let enc = dict[name] else { return }
+        let parts = enc.components(separatedBy: "\u{1}")
+        guard parts.count >= 4 else { return }
+        if !parts[0].isEmpty { selection = parts[0] }
+        if !parts[0].isEmpty, !parts[1].isEmpty,
+           let t = ProjectDetailView.Tab(rawValue: parts[1]) {
+            chatRegistry.viewState(for: parts[0]).tab = t
+        }
+        secondaryContent = parts[2].isEmpty ? nil : PaneContent(encoded: parts[2])
+        paneSplitVertical = parts[3] == "v"
+        model.flash("Workspace \(name)")
     }
 
     /// navigateToProject selects a project by exact name, else unique

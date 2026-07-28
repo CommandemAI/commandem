@@ -361,6 +361,16 @@ struct HomeFleetFeed: View {
     // `commandem approvals --json` here every 5s was pure redundancy -- measured
     // at ~9,000 spawns, nearly half the home's total subprocess churn, for data
     // already in hand. ApprovalItem is a superset of ApprovalEntryJSON.
+    private func moveHomeSection(_ id: String, by delta: Int) {
+        var order = TabLayoutPrefs.list(homeOrderRaw)
+        if order.isEmpty { order = Self.sectionIDs }
+        guard let idx = order.firstIndex(of: id) else { return }
+        let to = idx + delta
+        guard to >= 0, to < order.count else { return }
+        order.swapAt(idx, to)
+        homeOrderRaw = order.joined(separator: "\n")
+    }
+
     private var approvals: [ApprovalEntryJSON] {
         if let fixtureApprovals { return fixtureApprovals }
         return model.pendingApprovals
@@ -382,19 +392,65 @@ struct HomeFleetFeed: View {
         return out
     }
 
+    // The customizable section registry (owner phase 2026-07-27): each Home
+    // section has a stable id; HomeLayoutPrefs (the TabLayoutPrefs pattern)
+    // stores hidden ids + order. atAGlance is deliberately NOT hideable --
+    // an empty command center reads as broken.
+    static let sectionIDs = ["fleet", "approvals", "chats", "flow", "branches", "git"]
+    @AppStorage("commandem.homeHidden") private var homeHiddenRaw = ""
+    @AppStorage("commandem.homeOrder") private var homeOrderRaw = ""
+
+    @ViewBuilder
+    private func homeSection(_ id: String) -> some View {
+        switch id {
+        case "fleet": fleetSection
+        case "approvals": if !approvals.isEmpty { approvalsSection }
+        case "chats": liveChatsSection
+        case "flow": LiveChatFlow(onOpen: { proj in
+            model.pendingNavigation = proj
+            ChatRegistry.shared.viewState(for: proj).tab = .chat
+        })
+        case "branches": if !reviewRows.isEmpty { branchesSection }
+        case "git": if let g = git { gitSection(g) }
+        default: EmptyView()
+        }
+    }
+
+    private var orderedVisibleSections: [String] {
+        let hidden = Set(TabLayoutPrefs.list(homeHiddenRaw))
+        let ordered = TabLayoutPrefs.ordered(Self.sectionIDs, titles: { $0 },
+                                             orderRaw: homeOrderRaw)
+        let vis = ordered.filter { !hidden.contains($0) }
+        return vis.isEmpty ? Self.sectionIDs : vis
+    }
+
     var body: some View {
         let _ = RenderWatch.tick("HomeFleetFeed")
         VStack(alignment: .leading, spacing: Space.md) {
             atAGlance          // always visible -> reads as a command center even when idle
-            fleetSection
-            if !approvals.isEmpty { approvalsSection }
-            liveChatsSection
-            LiveChatFlow(onOpen: { proj in
-                model.pendingNavigation = proj
-                ChatRegistry.shared.viewState(for: proj).tab = .chat
-            })
-            if !reviewRows.isEmpty { branchesSection }
-            if let g = git { gitSection(g) }
+            ForEach(orderedVisibleSections, id: \.self) { id in
+                homeSection(id)
+            }
+        }
+        // Right-click anywhere on Home to customize it, like the tab strip.
+        .contextMenu {
+            ForEach(Self.sectionIDs, id: \.self) { id in
+                Menu(id.capitalized) {
+                    Button {
+                        var hidden = Set(TabLayoutPrefs.list(homeHiddenRaw))
+                        if hidden.contains(id) { hidden.remove(id) } else { hidden.insert(id) }
+                        homeHiddenRaw = hidden.sorted().joined(separator: "\n")
+                    } label: {
+                        if !Set(TabLayoutPrefs.list(homeHiddenRaw)).contains(id) {
+                            Label("Shown", systemImage: "checkmark")
+                        } else { Text("Shown") }
+                    }
+                    Button("Move up") { moveHomeSection(id, by: -1) }
+                    Button("Move down") { moveHomeSection(id, by: 1) }
+                }
+            }
+            Divider()
+            Button("Reset Home layout") { homeHiddenRaw = ""; homeOrderRaw = "" }
         }
         .task {
             if let f = fixture {
