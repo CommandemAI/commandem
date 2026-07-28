@@ -190,3 +190,23 @@ func TestFocusWindowValidation(t *testing.T) {
 		t.Errorf("round-trip: got (%q, %v), want (45m, nil)", p.FocusWindow, err)
 	}
 }
+
+// Bool prefs had no writer: `prefs power_mode true` reported success and
+// persisted NOTHING (2026-07-28 -- "power mode on but still denied").
+func TestBoolPrefsPersist(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := SavePreferences(Preferences{PowerMode: true, ChatAllowOverride: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadPreferences()
+	if err != nil || !got.PowerMode || !got.ChatAllowOverride {
+		t.Fatalf("bools did not round-trip: %+v (err %v)", got, err)
+	}
+	if err := SavePreferences(Preferences{}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = LoadPreferences()
+	if got.PowerMode || got.ChatAllowOverride {
+		t.Errorf("clearing bools failed: %+v", got)
+	}
+}
