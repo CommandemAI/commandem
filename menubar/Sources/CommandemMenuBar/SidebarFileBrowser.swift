@@ -247,6 +247,10 @@ struct FilePaneView: View {
     @State private var findText = ""
     @State private var replaceText = ""
     @State private var replaceNote = ""
+    // Check-failure annotations (minor-edit parity 5/5): after `commandem
+    // check`, failures that name THIS file are surfaced in the pane so the
+    // did-my-edit-break-it loop closes without leaving the window.
+    @State private var checkFindings: [CheckFinding] = []
     @State private var gitDiff = ""
     @State private var showChanges = false
 
@@ -263,6 +267,22 @@ struct FilePaneView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+            if !checkFindings.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(checkFindings) { f in
+                        HStack(spacing: 5) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.caption2).foregroundStyle(StatusPalette.warn)
+                            Text("line \(f.line)").font(.caption2.monospaced())
+                                .foregroundStyle(.secondary)
+                            Text(f.message).font(.caption2).lineLimit(1)
+                            Spacer()
+                        }
+                    }
+                }
+                .padding(.horizontal, Space.sm).padding(.vertical, 3)
+                .background(StatusPalette.warn.opacity(0.08))
+            }
             if showReplace, editable {
                 HStack(spacing: 6) {
                     TextField("Find", text: $findText)
@@ -304,6 +324,13 @@ struct FilePaneView: View {
                     .help("Unsaved changes")
             }
             Spacer()
+            Button {
+                Task { await runCheckAnnotations() }
+            } label: {
+                Image(systemName: "checkmark.seal").font(.caption)
+            }
+            .buttonStyle(.borderless)
+            .help("Run this project's checks and show failures for this file")
             if editable {
                 Button {
                     showReplace.toggle()
@@ -476,6 +503,15 @@ struct FilePaneView: View {
     // replaceAll edits the BUFFER only -- the existing Save/Revert controls
     // stay the commit point, so a bad replace is one Revert away and never
     // touches disk on its own.
+    /// runCheckAnnotations runs the project's check and keeps the failures
+    /// that name THIS file. Parsed with the near-universal `path:line:col:
+    /// message` shape (go vet/test, eslint, ruff, tsc, swiftc all emit it);
+    /// anything else is ignored rather than guessed at.
+    private func runCheckAnnotations() async {
+        let r = await CommandemExec.capture(commandemPath: commandemPath, ["check", project])
+        checkFindings = CheckFinding.parse(r.combined, forFile: relativePath)
+    }
+
     private func replaceAll() {
         guard !findText.isEmpty else { return }
         let before = editBuffer
@@ -533,5 +569,49 @@ func fileLanguage(_ name: String) -> String? {
     case "yaml", "yml": return "yaml"
     case "sql": return "sql"
     default: return nil
+    }
+}
+
+
+// CheckFinding: one `path:line[:col]: message` failure from a check run,
+// filtered to a single file. Pure parser so the shape is unit-testable
+// (the formats agree across go/eslint/ruff/tsc/swiftc, which is why this
+// needs no per-tool plugin).
+struct CheckFinding: Identifiable, Equatable {
+    let line: Int
+    let message: String
+    var id: String { "\(line):\(message)" }
+
+    static func parse(_ output: String, forFile rel: String) -> [CheckFinding] {
+        let base = (rel as NSString).lastPathComponent
+        var out: [CheckFinding] = []
+        for raw in output.split(separator: "\n") {
+            let l = String(raw)
+            guard l.contains(rel) || l.contains(base) else { continue }
+            // Split on ':' and find the first numeric field after the path.
+            let parts = l.split(separator: ":", maxSplits: 4, omittingEmptySubsequences: false)
+            guard parts.count >= 3 else { continue }
+            var lineNo: Int?
+            var msgIdx = 0
+            for (i, p) in parts.enumerated() where i > 0 {
+                if let n = Int(p.trimmingCharacters(in: .whitespaces)) {
+                    lineNo = n
+                    msgIdx = i + 1
+                    break
+                }
+            }
+            guard let ln = lineNo, msgIdx < parts.count else { continue }
+            var msg = parts[msgIdx...].joined(separator: ":").trimmingCharacters(in: .whitespaces)
+            if let n = Int(msg.prefix(while: { $0.isNumber })), n > 0,
+               msg.first?.isNumber == true {
+                // The numeric field was the column; the message follows.
+                msg = msg.drop(while: { $0.isNumber || $0 == ":" })
+                    .trimmingCharacters(in: .whitespaces)
+            }
+            if !msg.isEmpty {
+                out.append(CheckFinding(line: ln, message: msg))
+            }
+        }
+        return out
     }
 }
