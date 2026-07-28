@@ -2232,10 +2232,15 @@ struct CommandemWindowView: View {
             CommandemDispatch.ack(commandemPath: model.commandemPath, project: p.name)
             model.flash("Dismissed \(p.name)")
         }
-        Button("Snooze 24h") {
-            CommandemDispatch.snooze(commandemPath: model.commandemPath,
-                                   project: p.name, duration: "24h")
-            model.flash("Snoozed \(p.name) 24h")
+        Menu("Snooze") {
+            ForEach(["1h", "4h", "24h", "3d"], id: \.self) { d in
+                Button(d) {
+                    let dur = d == "3d" ? "72h" : d
+                    CommandemDispatch.snooze(commandemPath: model.commandemPath,
+                                           project: p.name, duration: dur)
+                    model.flash("Snoozed \(p.name) \(d)")
+                }
+            }
         }
         Divider()
         // Per-project landing view: "beacon always opens on Roadmap" as a

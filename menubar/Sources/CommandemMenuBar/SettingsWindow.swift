@@ -100,6 +100,11 @@ struct SettingsWindowView: View {
             Divider()
             Form {
             if showsTab("chat-defaults") { Section("Chat defaults") {
+                Picker("Default agent", selection: Binding(
+                    get: { UserDefaults.standard.string(forKey: ChatAgentPrefs.defaultKey) ?? "claude" },
+                    set: { UserDefaults.standard.set($0, forKey: ChatAgentPrefs.defaultKey) })) {
+                    ForEach(ChatAgentPrefs.all, id: \.self) { Text(ChatAgentPrefs.label($0)).tag($0) }
+                }
                 Picker("Default model", selection: $defaultModel) {
                     ForEach(ChatModelPrefs.all, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
                 }
@@ -437,6 +442,14 @@ struct SettingsWindowView: View {
         "commandem.roadmapCompanionHidden", "commandem.sidebarFiles",
         "commandem.files.showIgnored",
         "commandem.sidebarGroup", "commandem.sortMode",
+        // Audit quick-win #4: the omitted-from-reset stragglers.
+        "commandem.chatSuggestions", "commandem.chatSmartReplies",
+        "commandem.chatAutonomy", "commandem.fullAutoRestartMode",
+        "commandem.sidebarSingleClick", "commandem.sidebarDoubleClick",
+        "openFilesIn", "commandem.trayIconSize", "commandem.shellMode",
+        "commandem.newProjectParentDir", ChatAgentPrefs.defaultKey,
+        "commandem.rowTemplate", "commandem.homeHidden", "commandem.homeOrder",
+        TabLayoutPrefs.hiddenKey, TabLayoutPrefs.orderKey,
     ]
 
     private func resetPrefs() {
