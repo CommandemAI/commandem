@@ -231,6 +231,14 @@ struct SettingsWindowView: View {
             }
             }
             if showsTab("layout") { Section("Layout") {
+                // Custom sidebar-row template (Row status -> Custom template
+                // in the sidebar options menu). Tokens substitute per row;
+                // unknown tokens pass through literally so typos are visible.
+                TextField("Row template ({name} {branch} {ahead} {behind} {dirty} {action} {ago} {tags})",
+                          text: Binding(
+                            get: { UserDefaults.standard.string(forKey: "commandem.rowTemplate") ?? "{action}" },
+                            set: { UserDefaults.standard.set($0, forKey: "commandem.rowTemplate") }))
+                    .textFieldStyle(.roundedBorder)
                 Picker("Sidebar single-click", selection: $sidebarSingleClick) {
                     Text("Open project (keep last tab)").tag("open")
                     Text("Chat").tag("chat")
@@ -308,6 +316,9 @@ struct SettingsWindowView: View {
                 }
             }
             }
+            if showsTab("keyboard") { Section("Custom palette commands") {
+                CustomCommandsEditor()
+            } }
             if showsTab("keyboard") { Section("Keyboard") {
                 Button("Configure shortcuts…") { showKeys = true }
                 Text("Rebind open / ack / snooze and see the full shortcut list.")
@@ -595,5 +606,55 @@ struct SettingsFileEditor: View {
                 statusIsError = true
             }
         }
+    }
+}
+
+
+// CustomCommandsEditor: the cmd-K extension point -- name + commandem argv
+// rows ({project} substitutes the selection). Argv only, never a shell line.
+struct CustomCommandsEditor: View {
+    @State private var entries: [String] =
+        UserDefaults.standard.stringArray(forKey: "commandem.customCommands") ?? []
+    @State private var newName = ""
+    @State private var newArgs = ""
+
+    private func persist() {
+        UserDefaults.standard.set(entries, forKey: "commandem.customCommands")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(entries.enumerated()), id: \.offset) { i, e in
+                let parts = e.components(separatedBy: "\u{1}")
+                HStack {
+                    Text(parts.first ?? "").font(.callout.weight(.medium))
+                    Text("commandem " + (parts.count > 1 ? parts[1] : ""))
+                        .font(.caption.monospaced()).foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer()
+                    Button(role: .destructive) {
+                        entries.remove(at: i); persist()
+                    } label: { Image(systemName: "trash") }
+                    .buttonStyle(.borderless)
+                }
+            }
+            HStack {
+                TextField("Name", text: $newName).frame(width: 140)
+                TextField("commandem args, e.g. check {project}", text: $newArgs)
+                Button("Add") {
+                    let n = newName.trimmingCharacters(in: .whitespaces)
+                    let a = newArgs.trimmingCharacters(in: .whitespaces)
+                    guard !n.isEmpty, !a.isEmpty else { return }
+                    entries.append(n + "\u{1}" + a)
+                    newName = ""; newArgs = ""
+                    persist()
+                }
+                .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty ||
+                          newArgs.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            Text("Appear in the command palette as ⌁ entries. Argv for the commandem CLI only; {project} becomes the selected project.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .textFieldStyle(.roundedBorder)
     }
 }

@@ -655,7 +655,35 @@ struct CommandemWindowView: View {
                 }
             },
             PaletteCommand(title: "Toggle second pane") { toggleSecondPane() },
-        ] + workspaceCommands
+        ] + workspaceCommands + customPaletteCommands
+    }
+
+    // -- Custom palette commands (customizable-surfaces phase 2) -----------
+    // User-defined cmd-K entries: name + commandem ARGV (never a shell line;
+    // the app runs `commandem <args>` only -- the exec verb's you-own-it
+    // rationale doesn't extend to a GUI surface). {project} substitutes the
+    // current selection. Stored "name\u{1}args" per entry.
+    private static let customCommandsKey = "commandem.customCommands"
+
+    private var customPaletteCommands: [PaletteCommand] {
+        let raw = (UserDefaults.standard.stringArray(forKey: Self.customCommandsKey)) ?? []
+        return raw.compactMap { entry in
+            let parts = entry.components(separatedBy: "\u{1}")
+            guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
+            let (name, argline) = (parts[0], parts[1])
+            return PaletteCommand(title: "⌁ \(name)") {
+                var args = argline.split(separator: " ").map(String.init)
+                if let sel = selection {
+                    args = args.map { $0 == "{project}" ? sel : $0 }
+                }
+                let path = model.commandemPath
+                Task {
+                    let r = await CommandemExec.capture(commandemPath: path, args)
+                    let first = r.combined.split(separator: "\n").first.map(String.init) ?? (r.ok ? "done" : "failed")
+                    model.flash("\(name): \(first.prefix(90))")
+                }
+            }
+        }
     }
 
     // toggleSecondPane mirrors the title-bar split button: close the second
@@ -974,6 +1002,7 @@ struct CommandemWindowView: View {
                     Text("Recency").tag("recency")
                     Text("Git state").tag("git")
                     Text("Branch").tag("branch")
+                    Text("Custom template").tag("custom")
                 }
                 if !availableGroups.isEmpty {
                     Picker("Focus group", selection: $focusGroup) {
