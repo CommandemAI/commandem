@@ -256,9 +256,14 @@ func effective(global, project Policy) Effective {
 	seen := map[string]bool{}
 	for _, e := range DefaultFloor() {
 		if src, ok := lifted[e]; ok {
-			// The hard floor is NEVER liftable, by any source. Record the
-			// refused attempt for disclosure, but keep the entry denied.
-			if hard[e] && !disclosedMode {
+			// Hard-floor lifts are refused unless BOTH hold: disclosed mode
+			// AND a GLOBAL lift source. Committee audit C2 (2026-07-28):
+			// the mode check alone was source-blind, so global
+			// floor_mode=disclosed + a repo manifest's unsafe_allow=["ssh"]
+			// reopened the 2026-07-24 self-escalation exactly -- an
+			// agent-writable file granting itself catastrophic authority.
+			// The mode is the USER's posture choice; the repo is not.
+			if hard[e] && !(disclosedMode && src == "global") {
 				eff.RefusedLifts = append(eff.RefusedLifts, Rule{Entry: e, Tier: "deny", Source: src})
 				eff.Deny = append(eff.Deny, Rule{Entry: e, Tier: "deny", Source: "floor"})
 				seen[e] = true

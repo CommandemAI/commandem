@@ -67,6 +67,43 @@ func pluginContractEnv() []string {
 var pluginExecutionVerbs = map[string]bool{
 	"autopilot": true, "nudge": true, "runner": true,
 	"web": true, "control": true, "node": true, "deploy": true,
+	// exec runs `sh -c` with NO policy consult (committee audit C1,
+	// 2026-07-28): it is the most direct execution surface in the binary
+	// and was the one verb missing from this list.
+	"exec": true,
+}
+
+// agentSelfVerbs are refused for a commandem invoked from INSIDE an
+// unattended agent run (COMMANDEM_AGENT_RUN=1) -- the committee audit's
+// C1/C2 class: the run's own guardrails are enforced on claude's tool
+// argv, so an agent that shells `commandem <verb>` bypasses them entirely.
+// Two families qualify:
+//   - EXECUTION: exec (`sh -c`, no policy), plus the unattended-runtime and
+//     outward verbs already refused for plugins.
+//   - SELF-ESCALATION: the verbs that REWRITE the guardrails an agent runs
+//     under (policy/prefs/persona/env). A run must never widen its own
+//     permissions mid-flight -- claudeArgs re-reads policy EVERY turn, so a
+//     write on turn N is live on turn N+1.
+//
+// Best-effort, in the COMMANDEM_AGENT_RUN honesty class (env is strippable);
+// it raises the floor, it is not a sandbox.
+var agentSelfVerbs = map[string]bool{
+	"exec": true, "autopilot": true, "nudge": true, "runner": true,
+	"web": true, "control": true, "node": true, "deploy": true,
+	"policy": true, "prefs": true, "persona": true, "env": true,
+}
+
+// agentSelfGate refuses those verbs inside an unattended run.
+func agentSelfGate(args []string) (bool, int) {
+	if os.Getenv("COMMANDEM_AGENT_RUN") != "1" {
+		return false, 0
+	}
+	verb := firstPositional(args)
+	if verb == "" || !agentSelfVerbs[verb] {
+		return false, 0
+	}
+	fmt.Fprintf(os.Stderr, "commandem: `%s` is refused inside an unattended agent run -- an agent may not shell past its own guardrails or rewrite the policy it runs under (committee audit C1/C2). Run it yourself.\n", verb)
+	return true, 1
 }
 
 // pluginExecuteGatedVerbs are the fan-out verbs a plugin may PREVIEW (dry-run,

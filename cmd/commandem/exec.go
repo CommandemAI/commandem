@@ -83,10 +83,17 @@ func cmdExec(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 
-	// Blast-radius guard: a multi-project run confirms once unless --yes. A
-	// single-project run acts immediately (like `run`/`pull`).
-	if len(projects) > 1 && !yes && !jsonOut {
-		fmt.Printf("Run %q in %d projects? [y/N] ", command, len(projects))
+	// Blast-radius guard: ANY run confirms once unless --yes (committee
+	// audit C1, 2026-07-28). The old single-project fast path meant the
+	// binary's most direct execution surface -- `sh -c <command>`, no
+	// policy consult -- ran with no human beat at all, which is exactly
+	// what makes it attractive to an agent that shells commandem.
+	if len(projects) >= 1 && !yes && !jsonOut {
+		if len(projects) == 1 {
+			fmt.Printf("Run %q in %s? [y/N] ", command, projects[0].Name)
+		} else {
+			fmt.Printf("Run %q in %d projects? [y/N] ", command, len(projects))
+		}
 		if !confirmYes() {
 			fmt.Println("commandem: aborted.")
 			return 1
