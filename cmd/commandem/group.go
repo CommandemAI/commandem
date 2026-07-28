@@ -122,6 +122,7 @@ func groupCreate(args []string) int {
 	fs.SetOutput(os.Stderr)
 	emoji := fs.String("emoji", "", "group emoji")
 	desc := fs.String("desc", "", "group description")
+	filter := fs.String("filter", "", "SMART group: computed membership from a predicate conjunction (dirty stalled attention active idle running prs error tag:<t>, ! negates)")
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
@@ -132,7 +133,7 @@ func groupCreate(args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: group %q already exists.\n", name)
 		return 1
 	}
-	path, err := registry.SaveGroup(registry.Group{Name: name, Emoji: *emoji, Description: *desc})
+	path, err := registry.SaveGroup(registry.Group{Name: name, Emoji: *emoji, Description: *desc, Filter: *filter})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1

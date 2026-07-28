@@ -303,6 +303,9 @@ struct CommandemProject: Codable, Identifiable, Hashable {
     var lastAction: String? = nil
     var lastActionTime: String? = nil
     var lastActionSummary: String? = nil
+    // Filter-defined smart-group names this project matches (Go-computed
+    // per tick -- rules.SmartMatch -- so every shell agrees). Additive.
+    var smartGroups: [String]? = nil
 
     var id: String { name }
 
@@ -316,6 +319,7 @@ struct CommandemProject: Codable, Identifiable, Hashable {
         case checkResults = "check_results"
         case runningPID = "running_pid"
         case runningElapsed = "running_elapsed"
+        case smartGroups = "smart_groups"
         case progressDone = "progress_done"
         case progressTotal = "progress_total"
         case lastCompletion = "last_completion"

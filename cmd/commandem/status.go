@@ -983,6 +983,10 @@ type projectWithBucket struct {
 	// so the menubar can rank attention rows most-urgent-first without
 	// re-implementing the heuristic. Additive/omitempty; 0 for non-attention.
 	Urgency int `json:"urgency,omitempty"`
+	// SmartGroups: filter-defined group names this project matches
+	// (additive; rules.SmartMatch, computed per tick so every shell
+	// inherits the same sections). omitempty keeps old consumers clean.
+	SmartGroups []string `json:"smart_groups,omitempty"`
 }
 
 // marshalProjectsWithBucket marshals the snapshot project list with each
@@ -990,10 +994,25 @@ type projectWithBucket struct {
 // snapshot and every change tick so the wire bytes (and the dedup
 // signature derived from them) carry the bucket consistently.
 func marshalProjectsWithBucket(projects []project.Project) []byte {
+	// Smart-group filters load once per marshal (a small dir read); a
+	// failure just means no smart sections this tick, never an error.
+	filters := map[string]string{}
+	if groups, err := registry.LoadGroups(); err == nil {
+		for _, g := range groups {
+			if strings.TrimSpace(g.Filter) != "" {
+				filters[g.Name] = g.Filter
+			}
+		}
+	}
 	wrapped := make([]projectWithBucket, len(projects))
 	for i, p := range projects {
 		b := rules.Bucket(p)
 		wb := projectWithBucket{Project: p, Bucket: b}
+		if len(filters) > 0 {
+			sg := rules.SmartGroupsFor(p, filters)
+			sort.Strings(sg)
+			wb.SmartGroups = sg
+		}
 		if b == rules.BucketAttention {
 			wb.Suggest = rules.Suggest(p)
 			wb.Urgency = rules.Urgency(p)

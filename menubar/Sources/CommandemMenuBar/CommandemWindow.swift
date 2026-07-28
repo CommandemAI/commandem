@@ -1201,6 +1201,16 @@ struct CommandemWindowView: View {
                     if !pins.isEmpty {
                         section("Pinned", pins)
                     }
+                    // SMART groups: filter-defined sections (Go-computed
+                    // membership, smart_groups on each project). They ride
+                    // above the status buckets like Pinned -- the sidebar
+                    // as a query surface. Empty groups don't render.
+                    ForEach(smartGroupNames, id: \.self) { g in
+                        section("◈ " + g, arrange(
+                            visible(model.projects).filter {
+                                $0.smartGroups?.contains(g) ?? false
+                            }, dropPinned: false))
+                    }
                     if filter == .all || filter == .attention {
                         section("Needs attention",
                                 arrange(visible(model.attentionProjects), dropPinned: true))
@@ -2078,6 +2088,16 @@ struct CommandemWindowView: View {
         let inst = await ThemeStore.installed(commandemPath: model.commandemPath)
         themeNames = inst.names
         themeActive = inst.active
+    }
+
+    // Distinct smart-group names present this tick, alphabetical. Cheap:
+    // one pass over the (already-fetched) projects per body eval.
+    private var smartGroupNames: [String] {
+        var seen = Set<String>()
+        for p in model.projects {
+            for g in p.smartGroups ?? [] { seen.insert(g) }
+        }
+        return seen.sorted()
     }
 
     /// navigateToProject selects a project by exact name, else unique
