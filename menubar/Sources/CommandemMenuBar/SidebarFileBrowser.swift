@@ -221,6 +221,9 @@ struct FilePaneView: View {
     let project: String
     let workingDir: String
     let relativePath: String
+    // Set by the window so a strip tap can re-target the pane (minor-edit
+    // parity 2/5). nil in previews/fixtures -- the strip just won't switch.
+    var onOpenBuffer: ((OpenBuffers.Buffer) -> Void)? = nil
     var commandemPath: String?
     var onClose: () -> Void
 
@@ -253,6 +256,9 @@ struct FilePaneView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+            OpenBuffersStrip(
+                current: OpenBuffers.Buffer(project: project, path: relativePath),
+                onOpen: { b in onOpenBuffer?(b) })
             Divider()
             if showChanges, !gitDiff.isEmpty {
                 ScrollView { DiffText(raw: gitDiff).padding(Space.sm) }
@@ -322,6 +328,9 @@ struct FilePaneView: View {
             ProgressView().controlSize(.small)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .task(id: relativePath) { await load() }
+                .onChange(of: editBuffer) { _ in
+                    OpenBuffers.shared.setDirty(project: project, path: relativePath, dirty)
+                }
         } else if fileIsImage(fileName) {
             imagePreview
         } else if isBinary {
@@ -392,6 +401,7 @@ struct FilePaneView: View {
     }
 
     private func load() async {
+        OpenBuffers.shared.touch(project: project, path: relativePath)
         // Fetch the file's uncommitted diff in parallel with content (the
         // sanctioned read-only git side-channel). Empty when clean/untracked
         // -- the Changes toggle only appears when there is something to show.
