@@ -847,4 +847,11 @@ check_interval_minutes = 15
   note = "Committee audit 2026-07-28 cut the milestone from 15 phases to the real blockers. DONE: C1-C4 (exec/agentSelfGate, source-aware lift, session-allow ordering, honest floor claims), H1 (gate nonce + approve-tool gating), H4 (auto-approve tests), H5 (conflict-sheet exit-2 + abort surfacing), H6 (changelog). REMAINING BLOCKERS: H2 (support-dir .env + prefs escalation channels -- gate or document as trusted-by-design), H3 (manifest command fields = scheduled host execution; show+confirm at add), H7 (cross-boundary enum drift: floor catalog, chat modes, autonomy tiers into contract/vocab.json with paired assertions), M1 (README measurement table cannot regenerate -- re-trial at n>=6 or restate). NOT BLOCKERS (defer past v1.0): minor-edit parity, cross-file replace, keyboard rebind, CapBroker, release-ops UI, notification center. NO history purge needed (no remote, clean history)."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "Committee audit WORKED: all blockers cleared"
+  status = "done"
+  note = "2026-07-28: every CRITICAL and every release-blocking HIGH/MEDIUM from docs/committee-audit-2026-07-28.md is fixed and shipped. C1 exec+agentSelfGate (c10b2b4), C2 source-aware hard-floor lift, C3 session-allow ordering + token prefix + floor-card suppression, C4 honest floor claims (4253047), H1 gate nonce + approve-tool gating (1f62006), H4 auto-approve tests + H5 conflict-sheet exit-2/abort (072d00e), H6 changelog + H8 milestone cut (ebf5d2f), H7 vocab lockstep for modes/tiers/floor (da25907), H2 .env posture filter + H3 exec-grant disclosure at add (5f91d41), M1 showcase honesty (8d174f9). Remaining before tag: run the release gates (full suites, e2e, a live smoke), rotate GOOGLE_AI_STUDIO_API_KEY, then release-public.sh --stage. NO history purge needed (no remote, clean history)."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<
