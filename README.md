@@ -96,6 +96,17 @@ this table is regenerated from it, unflattering rows included:
 <sub>*floor-noise at n=4 (0–2 passes either arm); early n=1 HURTS readings
 washed out as trials accumulated — which is why the log accumulates.</sub>
 
+> **Reading these verdicts honestly (2026-07-28).** These rows predate the
+> paired-statistics layer: verdicts here are raw pass-rate deltas at n=1–4.
+> The harness now decides HELPS/HURTS by exact McNemar on the discordant
+> pairs and reports **UNDERPOWERED below 6 complete pairs**, so
+> regenerating this table today marks every row above UNDERPOWERED —
+> including the memory-seed row. The *direction* (only non-derivable
+> knowledge helped) is what the data supports; the labels need a
+> `--trials 6` re-run to become claims. That gap is the harness working as
+> designed: it refuses to let a small n masquerade as a finding, including
+> our own marquee row.</sub>
+
 What the data says so far (small n, single-turn proxies — [methodology +
 honest limits](docs/measurement.md)): directives and recipes are **inert at
 both ends** — a frontier model already commits conventionally, redacts
