@@ -531,7 +531,15 @@ section above or in `commandem <verb> -h`.
   lift is greppable in policy.toml, shown by `policy ls/test`, and named on
   stderr at every run spawn. The HARD FLOOR (`policy.HardFloor()` == agents.
   denylistHardFloor: git history rewrite, ssh/scp/sftp/rsync/nc/ncat/telnet,
-  package publishers, cloud CLIs) is NEVER liftable, by any source -- an
+  package publishers, cloud CLIs) is liftable ONLY by the owner's explicit,
+  disclosed posture -- `floor_mode = "disclosed"` in the GLOBAL policy.toml
+  (a PROJECT manifest naming a hard-floor entry is still refused + recorded,
+  the 2026-07-24 hole, test-pinned), or a live human gate under
+  `chat --allow-override`. Inside an unattended run the policy-writing verbs
+  (policy/prefs/persona/env) and `exec` are refused outright (agentSelfGate),
+  so a run can never widen its own permissions mid-flight. What was once
+  stated as "NEVER liftable, by any source" is now precise: never on the
+  AGENT's say-so. An
   `unsafe_allow` naming one is IGNORED and recorded as a refused lift.
   Enforced in BOTH layers now (the per-run `--allow` hatch AND policy's
   `unsafe_allow`), kept in lockstep by a test. This closed a committee-audit

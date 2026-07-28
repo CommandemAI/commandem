@@ -268,7 +268,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// Autonomy tier: in a bypass tier, AUTO-APPROVE a call that shouldn't prompt
 	// (reversible/local work, or -- under GuardedWeb -- a web read) without ever
 	// surfacing a card. Only a liftable OUTWARD call falls through to the human
-	// prompt below. The hard floor never reaches this hook (it stays walled via
+	// prompt below. The hard floor reaches this hook ONLY under an armed override (policyChatWall drops it from argv then); otherwise it stays walled via
 	// --disallowedTools), so the classifier never has to defend against it here.
 	if !isPolicyAsk && g.tier.isBypassTier() &&
 		!g.tier.ShouldPrompt(p.ToolName, bashCommand(p.ToolName, p.ToolInput)) {

@@ -346,7 +346,21 @@ Full command set: `commandem --help` or any `commandem <verb> --help`.
 The agent runtime (`commandem runner`) executes queued tasks unattended. Safety is structural, not advisory:
 
 - **Plan-only by default.** `commandem runner` generates plans; `--auto-execute` is an explicit opt-in.
-- **Non-overridable denylist floor (claude runs).** Every *claude* run, every mode denies the egress + history category: `git push`/`reset`/`rebase`/`filter-branch`/`remote`/`tag`, the network clients (gh/curl/wget/rsync/scp/ssh/nc), package publishers, cloud CLIs, and WebFetch. The agent can edit, add, remove, and commit; you review the diff and push. Honest scope: it's a best-effort deny-by-name floor, not a sandbox. It is enforced via claude's `--disallowedTools`, so it is **claude-specific** — see the non-claude carve-out below. One named exception exists: `autopilot --allow-web` lifts only the web-fetch subset for that run — opt-in, confirmed, and logged.
+Agent safety model (accurate as of 2026-07-28): unattended agent runs
+carry a DEFAULT DENY floor over the egress + history-rewrite categories
+(git push/reset/rebase/remote/tag, ssh/scp/sftp/rsync/nc, package
+publishers, cloud CLIs, WebFetch/curl/wget). The floor is a POLICY
+DEFAULT, not an absolute: five named, disclosed paths change it, and
+every one is greppable in policy.toml and printed at each run spawn --
+`unsafe_allow` (lifts the liftable set), `floor_mode = "disclosed"`
+(global-sourced lifts reach the hard set too), `power_mode` (policy is
+the only gate), `chat --allow-elevated` and `chat --allow-override`
+(route calls to a live human gate instead of the argv wall). What no
+setting does is grant authority to an UNATTENDED run on the agent's own
+say-so: policy/prefs/persona/env writes are refused inside a run, and a
+hard-floor lift requires a global source. Enforcement is best-effort
+deny-by-name (claude's --disallowedTools prefix matching), not a
+sandbox: a determined agent can wrap a command. Review the diff.
 - **Non-claude chat agents get an equivalent floor via their own sandbox.** `commandem chat --agent codex|gemini` proxies a codex/gemini session (interactive, human-watched only — the unattended runner/autopilot stays claude-only). claude's `--disallowedTools` floor does not port to those CLIs, so commandem maps the permission mode to each agent's **native sandbox** instead — the guardrail floor is on by default across all three agents:
   - **codex** — the default runs `-s workspace-write`, a real macOS **seatbelt sandbox** that confines writes to the workspace and **blocks network** (verified). This is arguably *stronger* than claude's deny-by-name floor (a kernel sandbox, not name-matching). `--mode plan` → `-s read-only`.
   - **gemini** — the default runs `-s` (gemini's sandbox) with auto-approve *inside* it, so egress is confined but the agent stays useful. Best-effort: it depends on gemini's sandbox being available. `--mode plan` → `--approval-mode plan`.
