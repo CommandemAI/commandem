@@ -264,6 +264,23 @@ func SavePreferences(p Preferences) error {
 	setStr("ntfy_topic", p.NtfyTopic, cur.NtfyTopic)
 	setStr("lang", p.Lang, cur.Lang)
 	setStr("autonomy", p.Autonomy, cur.Autonomy)
+	setStr("statusline_format", p.StatuslineFormat, cur.StatuslineFormat)
+	// BOOL keys had NO writer at all: `prefs power_mode true` reported
+	// success, wrote nothing, and read back "(not set)" -- the silent
+	// non-persistence behind "power mode enabled but still denied"
+	// (2026-07-28). Bools are removed when false to keep the file minimal.
+	setBool := func(key string, want, have bool) {
+		if want == have {
+			return
+		}
+		if !want {
+			lines = tomledit.RemoveKey(lines, key)
+			return
+		}
+		lines = tomledit.SetKey(lines, key, "true")
+	}
+	setBool("power_mode", p.PowerMode, cur.PowerMode)
+	setBool("chat_allow_override", p.ChatAllowOverride, cur.ChatAllowOverride)
 	setStr("local_llm_url", p.LocalLLMURL, cur.LocalLLMURL)
 	setStr("local_llm_model", p.LocalLLMModel, cur.LocalLLMModel)
 	setStr("local_llm_tier", p.LocalLLMTier, cur.LocalLLMTier)
