@@ -220,6 +220,7 @@ struct CommandemWindowView: View {
     @State private var showActivity = false
     @State private var showHealth = false
     @State private var showMonitor = false
+    @State private var showNotifications = false
     @State private var showApprovals = false
     @State private var showReviews = false
     @State private var showRoadmapBoard = false
@@ -633,6 +634,7 @@ struct CommandemWindowView: View {
     private var paletteCommands: [PaletteCommand] {
         [
             PaletteCommand(title: "Overview") { selection = nil },
+            PaletteCommand(title: "Notifications (everything that needs you)") { showNotifications = true },
             PaletteCommand(title: "Peer review inbox") { showReviews = true },
             PaletteCommand(title: "Roadmap board") { showRoadmapBoard = true },
             PaletteCommand(title: "Agent runs") { showAgents = true },
@@ -1129,6 +1131,9 @@ struct CommandemWindowView: View {
             }
             .help("Settings: default model, appearance, launch at login")
             Menu {
+                Button { showNotifications = true } label: {
+                    Label("Notifications (needs you, approvals, blocked)", systemImage: "bell.badge")
+                }
                 Button { showReviews = true } label: { Label("Peer review", systemImage: "checkmark.seal") }
                 Button { showRoadmapBoard = true } label: { Label("Roadmap board", systemImage: "square.grid.3x1.below.line.grid.1x2") }
                 Divider()
@@ -1345,6 +1350,11 @@ struct CommandemWindowView: View {
                     .padding(EdgeInsets(top: 5, leading: Space.md, bottom: 5, trailing: Space.md))
                     .background(.thinMaterial)
                     .overlay(alignment: .bottom) { Divider() }
+                }
+            }
+            .sheet(isPresented: $showNotifications) {
+                NotificationCenterView(model: model) { proj in
+                    model.pendingNavigation = proj
                 }
             }
             .sheet(isPresented: $showQuickOpen) {
