@@ -422,9 +422,23 @@ extension ChatPaneView {
     // the SOLE stop control while busy (the duplicate header Stop was
     // removed in c543132; the upper bar only shows "End" when connected and
     // idle). The filled square with a knocked-out glyph mirrors claude.
+    // Send is ALWAYS present, to the RIGHT of Stop (owner request
+    // 2026-07-29). They used to swap, so mid-turn the composer offered no
+    // send affordance at all -- even though claude queues a mid-turn
+    // message as the next turn, which is exactly the "type your follow-up
+    // while it works" flow. Stop now appears only while busy, and Send
+    // sits beside it permanently.
     @ViewBuilder
     private func composerActionButton(canSend: Bool) -> some View {
-        if chat.busy {
+        HStack(spacing: 6) {
+            if chat.busy { stopButton }
+            sendButton(canSend: canSend)
+        }
+    }
+
+    @ViewBuilder
+    private var stopButton: some View {
+        Group {
             Button {
                 stopGenerating()
             } label: {
@@ -438,7 +452,12 @@ extension ChatPaneView {
             .buttonStyle(.plain)
             .accessibilityLabel("Stop generating")
             .help("Stop generating (keeps the session; the current reply is abandoned).")
-        } else {
+        }
+    }
+
+    @ViewBuilder
+    private func sendButton(canSend: Bool) -> some View {
+        Group {
             // A clearly-labeled "Send" button (not a bare icon): always
             // visible, dimmed until there's something to send so the affordance
             // is obvious even on an empty composer.
