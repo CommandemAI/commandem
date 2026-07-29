@@ -62,11 +62,16 @@ struct MissionStageRow: View, Equatable {
 struct MissionApprovalRow: View, Equatable {
     let approval: ApprovalEntryJSON
     let onDecide: (Bool) -> Void
+    // Always-allow from the HOME console too (owner ask 2026-07-29): the
+    // chat card had it, the console didn't -- so answering from home meant
+    // re-answering the same command forever. nil hides the menu.
+    var onAlways: ((String) -> Void)? = nil
+    @State private var expanded = false
 
     static var bodyEvalProbe: ((ApprovalEntryJSON) -> Void)?
 
     static func == (l: MissionApprovalRow, r: MissionApprovalRow) -> Bool {
-        l.approval == r.approval
+        l.approval == r.approval && l.expanded == r.expanded
     }
 
     var body: some View {
@@ -79,11 +84,25 @@ struct MissionApprovalRow: View, Equatable {
                     Text(a.project).font(.caption.weight(.semibold))
                     Text(a.tool).font(.caption).foregroundStyle(.secondary)
                 }
+                // The actual request, readable (owner report: one truncated
+                // line made it impossible to tell WHAT was being approved).
                 Text(a.preview).font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.middle)
+                    .foregroundStyle(.primary)
+                    .lineLimit(expanded ? 12 : 3)
+                    .textSelection(.enabled)
+                    .onTapGesture { expanded.toggle() }
+                    .help("Click to expand the full request")
             }
             Spacer()
+            if let onAlways {
+                Menu("Always") {
+                    Button("This session") { onAlways("session") }
+                    Button("This project") { onAlways("project") }
+                    Button("All projects") { onAlways("global") }
+                } 
+                .menuStyle(.borderlessButton).fixedSize()
+                .help("Stop asking for this command")
+            }
             Button("Allow") { onDecide(true) }
                 .controlSize(.small)
             Button("Deny", role: .destructive) { onDecide(false) }

@@ -406,7 +406,7 @@ struct HomeFleetFeed: View {
         case "fleet": fleetSection
         case "approvals": if !approvals.isEmpty { approvalsSection }
         case "chats": liveChatsSection
-        case "flow": LiveChatFlow(onOpen: { proj in
+        case "flow": LiveChatFlow(model: model, onOpen: { proj in
             model.pendingNavigation = proj
             ChatRegistry.shared.viewState(for: proj).tab = .chat
         })
@@ -562,6 +562,17 @@ struct HomeFleetFeed: View {
                     // pollFast prunes the id.
                     answeredApprovals.insert(a.id)
                     model.flash("\(allow ? "Allowed" : "Denied") \(a.tool) in \(a.project)")
+                }, onAlways: { scope in
+                    let pattern = a.preview.split(separator: " ").first.map(String.init) ?? a.tool
+                    var args = ["policy", "add", "allow", pattern]
+                    if scope == "project" { args.append(a.project) }
+                    if scope != "session" {
+                        model.runCaptured(args, path: model.commandemPath,
+                                          success: "Always allowing \(pattern)",
+                                          failure: "Policy write failed")
+                    }
+                    CommandemDispatch.approveTool(commandemPath: model.commandemPath,
+                                                  id: a.id, allow: true)
                 }).equatable()
             }
         }
@@ -723,6 +734,7 @@ struct HomeChatRow: View {
 //     rendered, one clipped line per row (no MarkdownText, no layout of
 //     arbitrary content -- a plain single-line Text cannot wedge).
 struct LiveChatFlow: View {
+    let model: CommandemModel
     let onOpen: (String) -> Void
 
     struct FlowEntry: Identifiable, Equatable {
@@ -731,13 +743,36 @@ struct LiveChatFlow: View {
         let role: String
         let line: String
         let ts: Date
+        // Identity, resolved Go-side (internal/identity) and carried in the
+        // snapshot -- so the flow shows each project's avatar + its stable
+        // color, exactly like the sidebar. Captured at poll time, never
+        // looked up during layout.
+        var emoji: String? = nil
+        var imagePath: String? = nil
+        var colorHex: String? = nil
+        var monogram: String? = nil
     }
 
     private static let perChat = 8
     private static let maxRows = 24
     private static let lineClip = 160
 
-    private var entries: [FlowEntry] {
+    // POLLED, not observed (fix 2026-07-29): reading chat.messages in the
+    // body subscribed this view to EVERY live chat's message array, so each
+    // coalesced flush from any project re-ran the merge AND re-laid out the
+    // rows -- on home, the historically wedge-prone pane, with several
+    // chats streaming at once. That is the storm the render doctrine's
+    // poll-loop rule exists to prevent ("poll loops live in .task, assign
+    // @State only on change"). The flow now refreshes on a 2s tick into
+    // @State; the body reads only that.
+    @State private var rows: [FlowEntry] = []
+
+    private func rebuild() {
+        let next = computeEntries()
+        if next != rows { rows = next }   // assign only on change
+    }
+
+    private func computeEntries() -> [FlowEntry] {
         var out: [FlowEntry] = []
         for (project, chat) in ChatRegistry.shared.allChats()
         where chat.connected || chat.busy {
@@ -748,8 +783,11 @@ struct LiveChatFlow: View {
                     line = String(line.prefix(Self.lineClip)) + "…"
                 }
                 if line.trimmingCharacters(in: .whitespaces).isEmpty { continue }
+                let ident = model.projects.first(where: { $0.name == project })
                 out.append(FlowEntry(id: m.id, project: project, role: m.role,
-                                     line: line, ts: m.timestamp))
+                                     line: line, ts: m.timestamp,
+                                     emoji: ident?.iconEmoji, imagePath: ident?.iconImage,
+                                     colorHex: ident?.iconColor, monogram: ident?.monogram))
             }
         }
         out.sort { $0.ts < $1.ts }
@@ -762,15 +800,13 @@ struct LiveChatFlow: View {
     @State private var target: String?
     @State private var draft = ""
 
-    private var participants: [String] {
-        ChatRegistry.shared.allChats()
-            .filter { $0.chat.connected || $0.chat.busy }
-            .map(\.project)
-    }
+    // Derived from the polled snapshot, so the chip row does not subscribe
+    // to live chat state either.
+    @State private var participants: [String] = []
 
     private var effectiveTarget: String? {
         if let t = target, participants.contains(t) { return t }
-        return entries.last?.project ?? participants.first
+        return rows.last?.project ?? participants.first
     }
 
     private func send() {
@@ -793,7 +829,7 @@ struct LiveChatFlow: View {
 
     var body: some View {
         let _ = RenderWatch.tick("LiveChatFlow")
-        let rows = entries
+        pollTask
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Label("Live flow", systemImage: "waveform")
@@ -824,6 +860,20 @@ struct LiveChatFlow: View {
                                      draft: $draft,
                                      onSend: send)
                 }
+            }
+        }
+    }
+
+    // The 2s refresh. Cheap: a bounded merge over at most 8 messages per
+    // live chat, assigned only when the result actually changed.
+    private var pollTask: some View {
+        Color.clear.frame(width: 0, height: 0).task {
+            while !Task.isCancelled {
+                rebuild()
+                participants = ChatRegistry.shared.allChats()
+                    .filter { $0.chat.connected || $0.chat.busy }
+                    .map(\.project)
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
         }
     }
@@ -865,15 +915,30 @@ private struct LiveChatFlowRow: View, Equatable {
 
     static func == (a: Self, b: Self) -> Bool { a.entry == b.entry && a.selected == b.selected }
 
+    // Per-project tint: the Go-resolved identity color when the project has
+    // one, else a deterministic hue from the name -- so every project reads
+    // distinctly in a merged feed (owner ask 2026-07-29) and matches the
+    // color the sidebar avatar already uses.
+    private func projectTint(_ e: LiveChatFlow.FlowEntry) -> Color {
+        if let hex = e.colorHex, !hex.isEmpty { return Color(hex: hex) }
+        var h: UInt64 = 5381
+        for b in e.project.utf8 { h = h &* 33 &+ UInt64(b) }
+        return Color(hue: Double(h % 360) / 360.0, saturation: 0.55, brightness: 0.85)
+    }
+
     var body: some View {
         let _ = RenderWatch.tick("LiveChatFlowRow")
         Button {
             onSelect(entry.project)
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
+                ProjectAvatar(emoji: entry.emoji, imagePath: entry.imagePath,
+                              colorHex: entry.colorHex, monogram: entry.monogram,
+                              size: 14)
+                    .equatable()
                 Text(entry.project)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(projectTint(entry))
                     .lineLimit(1)
                     .layoutPriority(1)
                 Image(systemName: entry.role == "user"
