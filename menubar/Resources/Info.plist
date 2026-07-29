@@ -53,6 +53,10 @@
          (Was LSUIElement=true, a menubar accessory.) The MenuBarExtra tray
          icon still works, and "Minimize to Tray" can drop back to accessory
          on demand. -->
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Commandem uses the microphone only while you hold dictation open in the chat composer. Audio is transcribed ON-DEVICE and never sent anywhere.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Dictation in the chat composer uses on-device speech recognition; Commandem does not use cloud recognition.</string>
     <key>LSUIElement</key>
     <false/>
     <key>NSHumanReadableCopyright</key>
