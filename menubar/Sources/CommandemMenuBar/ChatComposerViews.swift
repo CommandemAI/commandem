@@ -205,6 +205,7 @@ extension ChatPaneView {
 
             HStack(spacing: 6) {
                 attachButton
+                VoiceInputButton(draft: $draft)
                 ComposerCommandMenu(project: project, chat: chat, model: model,
                                     chatAgent: $chatAgent, chatModel: $chatModel,
                                     chatEffort: $chatEffort, switchOnFlag: $switchOnFlag,
