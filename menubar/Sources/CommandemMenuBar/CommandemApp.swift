@@ -262,8 +262,20 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
             // NavigationSplitView's NSSplitView posts didResizeSubviews).
             observers.append(NotificationCenter.default.addObserver(
                 forName: NSWindow.didResizeNotification, object: win, queue: .main) { [weak self] _ in self?.layout() })
+            // SCOPED + COALESCED (sweep #2): observed with object:nil, ANY
+            // NSSplitView in the process fired this -- the Files pane's
+            // HSplitView, the Diff split, and every OTHER window's divider,
+            // so dragging in window A relayouted B's titlebar too (N windows
+            // -> N x the work, at 60-120Hz during a drag). Now: only splits
+            // inside THIS window count, and a burst collapses to one layout
+            // per runloop turn.
             observers.append(NotificationCenter.default.addObserver(
-                forName: NSSplitView.didResizeSubviewsNotification, object: nil, queue: .main) { [weak self] _ in self?.layout() })
+                forName: NSSplitView.didResizeSubviewsNotification, object: nil, queue: .main) { [weak self] note in
+                    guard let self else { return }
+                    guard let sv = note.object as? NSView,
+                          sv.window === self.window else { return }
+                    self.scheduleLayout()
+                })
         }
 
         func update(leading: L, center: C, trailing: T) {
@@ -279,6 +291,18 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
         //   left group  -> RIGHT-aligned to the sidebar's right edge
         //   palette     -> centered on the WINDOW
         //   right group -> pinned to the far RIGHT edge
+        // scheduleLayout collapses a burst (a live drag posts continuously)
+        // into ONE layout on the next runloop turn.
+        private var layoutScheduled = false
+        private func scheduleLayout() {
+            guard !layoutScheduled else { return }
+            layoutScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                self?.layoutScheduled = false
+                self?.layout()
+            }
+        }
+
         private func layout() {
             guard let w = window?.frame.width,
                   let c = container, let lh = leadingHost, let ch = centerHost, let th = trailingHost else { return }
@@ -309,12 +333,29 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
         // outermost NSSplitView (NavigationSplitView is backed by one). Read from
         // AppKit because SwiftUI preferences don't cross the column boundary
         // reliably. nil if not found (collapsed sidebar / unexpected hierarchy).
+        // The window's OUTERMOST NSSplitView, cached (sweep #2). Two costs
+        // fixed: Array.removeFirst() made the BFS O(n^2) over the whole view
+        // tree (every realized transcript row's backing views), and the
+        // early-return was gated on `first.frame.width > 1` -- which FAILS
+        // with the sidebar collapsed, so the walk never returned early and
+        // traversed everything on every notification. Now: find the split
+        // once (index-based BFS, no removeFirst), cache it weakly, and read
+        // its geometry each layout -- collapsed or not.
+        private weak var cachedSplit: NSSplitView?
+
         private func sidebarRightEdge() -> CGFloat? {
+            if let sv = cachedSplit, sv.window === window,
+               let first = sv.arrangedSubviews.first {
+                return first.convert(NSPoint(x: first.bounds.maxX, y: 0), to: nil).x
+            }
             guard let content = window?.contentView else { return nil }
             var queue: [NSView] = [content]
-            while !queue.isEmpty {
-                let v = queue.removeFirst()
-                if let split = v as? NSSplitView, let first = split.arrangedSubviews.first, first.frame.width > 1 {
+            var i = 0
+            while i < queue.count {
+                let v = queue[i]; i += 1
+                if let split = v as? NSSplitView, split.arrangedSubviews.first != nil {
+                    cachedSplit = split
+                    guard let first = split.arrangedSubviews.first else { return nil }
                     return first.convert(NSPoint(x: first.bounds.maxX, y: 0), to: nil).x
                 }
                 queue.append(contentsOf: v.subviews)
