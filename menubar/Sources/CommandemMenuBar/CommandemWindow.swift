@@ -1646,9 +1646,8 @@ struct CommandemWindowView: View {
             // under the snapshot harness (no Dock presence to label,
             // and touching NSApp.dockTile mid-snapshot aborts).
             if !isSnapshotting {
-                NSApp.dockTile.badgeLabel =
-                    model.attentionProjects.count > 0
-                    ? "\(model.attentionProjects.count)" : nil
+                DockTile.apply(badge: model.attentionProjects.count > 0
+                    ? "\(model.attentionProjects.count)" : nil)
             }
         }
         // WINDOW-WIDE folder drop: register + open. The sidebar List has its
@@ -1836,7 +1835,7 @@ struct CommandemWindowView: View {
             // while the window is open (dock icon is present);
             // onDisappear clears it.
             if !isSnapshotting {
-                NSApp.dockTile.badgeLabel = n > 0 ? "\(n)" : nil
+                DockTile.apply(badge: n > 0 ? "\(n)" : nil)
             }
         }
         .onDisappear {
@@ -1845,7 +1844,7 @@ struct CommandemWindowView: View {
             // drops to accessory -- and it HIDES the window rather than closing
             // it, so this onDisappear never fires for that path (chats survive).
             if !isSnapshotting {
-                NSApp.dockTile.badgeLabel = nil
+                DockTile.apply(badge: nil)
             }
             // LAST window closed: stop every live chat + terminal so no orphan
             // `commandem chat` / claude / shell processes outlive the app's UI.

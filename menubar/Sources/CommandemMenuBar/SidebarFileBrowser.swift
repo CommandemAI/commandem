@@ -302,6 +302,15 @@ struct FilePaneView: View {
                         .padding(.horizontal, Space.sm)
                 }
             }
+            Color.clear.frame(height: 0)
+                .onChange(of: editBuffer) { _ in
+                    // Sweep found the original attached INSIDE the `if
+                    // loading` branch, so the strip's dirty dot could only
+                    // update while the file was still loading -- never for
+                    // a real edit. Zero-size, always in the hierarchy.
+                    OpenBuffers.shared.setDirty(project: project,
+                                                path: relativePath, dirty)
+                }
             OpenBuffersStrip(
                 current: OpenBuffers.Buffer(project: project, path: relativePath),
                 onOpen: { b in onOpenBuffer?(b) })
@@ -392,9 +401,6 @@ struct FilePaneView: View {
             ProgressView().controlSize(.small)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .task(id: relativePath) { await load() }
-                .onChange(of: editBuffer) { _ in
-                    OpenBuffers.shared.setDirty(project: project, path: relativePath, dirty)
-                }
         } else if fileIsImage(fileName) {
             imagePreview
         } else if isBinary {
