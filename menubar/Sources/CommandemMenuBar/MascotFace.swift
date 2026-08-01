@@ -62,11 +62,42 @@ enum MascotPalette {
 // which is why that face ships as the static icon.
 enum MascotDock {
     private static var current: MascotExpr?
-    /// Update the Dock icon to reflect `mood`, no-op if unchanged.
+    private static var lastApplied = Date.distantPast
+    private static var pending: MascotExpr?
+    /// Minimum gap between Dock-icon assignments. Setting
+    /// NSApp.applicationIconImage is NOT free -- it is a main-thread hop
+    /// into the Dock (scale + IPC), and it measured 481 of 1,373
+    /// main-thread samples (35%) in the 2026-07-31 stall capture, because
+    /// a flapping mood (attention count ticking, a turn starting and
+    /// ending) reassigned it repeatedly. The image itself was already
+    /// cached; the ASSIGNMENT was the cost. Coalesce instead.
+    private static let minGap: TimeInterval = 3
+
+    /// Update the Dock icon to reflect `mood`. No-op if unchanged;
+    /// coalesced to at most one assignment per minGap, with the newest
+    /// expression winning when a burst settles.
     static func apply(_ mood: BearMood) {
         let expr = MascotExpr.from(mood)
         guard expr != current else { return }
+        let now = Date()
+        guard now.timeIntervalSince(lastApplied) >= minGap else {
+            // Too soon: remember the target and let the trailing hop apply
+            // it, so a burst costs ONE assignment instead of N.
+            let hadPending = pending != nil
+            pending = expr
+            guard !hadPending else { return }
+            let delay = minGap - now.timeIntervalSince(lastApplied)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                guard let want = pending else { return }
+                pending = nil
+                current = want
+                lastApplied = Date()
+                NSApp.applicationIconImage = MascotFace.image(want, form: .icon, px: 512)
+            }
+            return
+        }
         current = expr
+        lastApplied = now
         NSApp.applicationIconImage = MascotFace.image(expr, form: .icon, px: 512)
     }
 }
