@@ -52,7 +52,20 @@ enum FoundationModelSupport {
     /// Detects on-device model support without throwing. Cheap and safe to call
     /// repeatedly -- the framework caches its own availability, and the
     /// non-26 paths are pure branches.
+    // CACHED: this queries a system framework and is called from render
+    // paths (22 samples in the 2026-07-31 stall capture) -- the same
+    // no-blocking-calls-in-a-render-path rule that caught SMAppService.
+    // Availability cannot change mid-session in any way that matters.
+    private static var cached: FoundationModelStatus?
+
     static func status() -> FoundationModelStatus {
+        if let c = cached { return c }
+        let s = computeStatus()
+        cached = s
+        return s
+    }
+
+    private static func computeStatus() -> FoundationModelStatus {
         #if canImport(FoundationModels)
         if #available(macOS 26, *) {
             switch SystemLanguageModel.default.availability {
