@@ -60,6 +60,38 @@ enum MascotPalette {
 // (NSApp.applicationIconImage), so App Store review is fine. When the app isn't
 // running the Dock falls back to the bundled AppIcon.icns (the resting face),
 // which is why that face ships as the static icon.
+// DockTile: the badge half of the same lesson (sweep finding #1). The
+// badge assignment is the identical main-thread hop into the Dock that
+// applicationIconImage was, driven by the SAME flapping attention count.
+enum DockTile {
+    private static var current: String?
+    private static var lastApplied = Date.distantPast
+    private static var pending: String??
+    private static let minGap: TimeInterval = 3
+
+    static func apply(badge: String?) {
+        guard badge != current else { return }
+        let now = Date()
+        guard now.timeIntervalSince(lastApplied) >= minGap else {
+            let had = pending != nil
+            pending = .some(badge)
+            guard !had else { return }
+            let delay = minGap - now.timeIntervalSince(lastApplied)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                guard let want = pending else { return }
+                pending = nil
+                current = want
+                lastApplied = Date()
+                NSApp.dockTile.badgeLabel = want
+            }
+            return
+        }
+        current = badge
+        lastApplied = now
+        NSApp.dockTile.badgeLabel = badge
+    }
+}
+
 enum MascotDock {
     private static var current: MascotExpr?
     private static var lastApplied = Date.distantPast

@@ -157,3 +157,40 @@ All candidates verified against the actual code. Every one held up; none refuted
 **REFUTED: none.** The finder's "clean" list also spot-checked consistent (DiffPreview's LazyVStack+400 cap is real; receipts are Go-capped at 20).
 
 Cross-cutting note: findings 3, 4, 6, 10 (and arguably 1) would all be closed at the source by ONE shared primitive — a `CappedMonoText(text:, cap: 6000)` that slices on a line boundary and shows a "truncated (copy full)" affordance — mirroring how `previewDisplayCap`/`contentFoldThreshold` closed the earlier instances of this disease.
+
+---
+
+# Main-thread cost sweep (2026-08-01)
+
+A second sweep, same method (delegated scan + evidence), for the sibling
+class the Roadmap-labeled stalls exposed: EXPENSIVE WORK AT HIGH
+FREQUENCY ON MAIN (vs unbounded layout). 13 findings; the cheap/highest-
+value ones shipped immediately.
+
+SHIPPED: MascotDock icon coalescing + FoundationModelSupport cache
+(2875446); Dock BADGE coalescing (#1), Motion.reduced cache (#7, ~27
+call sites incl. per-hover), LiveChatFlow participants change-guard
+(#8), and the dirty-mirror mount bug the sweep spotted in passing.
+
+WORKLIST (file:line + fix in the sweep report):
+- #2 TitlebarBarAccessory: NSSplitView notification observed with
+  object:nil (any window's divider relayouts every window's titlebar) +
+  an O(n^2) view-tree walk whose early-return fails when the sidebar is
+  collapsed. Scope the observer, cache the edge, throttle layout().
+- #3 CommandemFiles: FSEvents reload has no minimum-interval floor (the
+  Diff pane has 4s for exactly this reason) + unconditional @Published
+  churn; also a missing watcher?.stop() before re-assign.
+- #4 ChatTranscriptViews findMatches: lowercases the WHOLE transcript
+  per body eval while find is open (~2MB/keystroke at 500 messages).
+- #5/#6 MarkdownImageView + the two imagePreview computed props:
+  NSImage(contentsOfFile:) per body eval (ProjectAvatar already has the
+  NSCache fix with a comment naming this failure mode).
+- #9 window-level attentionProjects/activeProjects computed filters +
+  ICU sort re-run ~5x per body eval (attentionNames sets exist).
+- #10 SyntaxHighlight: NSApp.effectiveAppearance query in front of the
+  cache, on every call including hits.
+- #11 chat.filesTouched published per tool event, read by the pane body
+  (bypasses liveBuf/flushRender).
+- #12 VoiceInput partials bypass the composer 450ms debounce.
+- #13 MenuContent: Picker-heavy tray menu subscribed to fast-changing
+  model state (plausible; the SMAppService incident is precedent).

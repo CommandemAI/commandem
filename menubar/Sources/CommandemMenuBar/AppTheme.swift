@@ -219,7 +219,25 @@ enum StatusPalette {
 // idiom across the app -- `withAnimation(Motion.animation(.easeOut)) { ... }`
 // and `.animation(Motion.animation(x), value:)`.
 enum Motion {
-    static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    // CACHED (sweep #7): this is a live accessibility-preferences read
+    // (CFPreferences under the hood) evaluated at ~27 call sites, several
+    // per body eval and hundreds/s during a hover animation. Refreshed
+    // from the system notification, so a mid-session toggle still lands.
+    nonisolated(unsafe) private static var reducedCache =
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    nonisolated(unsafe) private static var reducedObserver: NSObjectProtocol? = {
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil, queue: .main
+        ) { _ in
+            reducedCache = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        }
+    }()
+
+    static var reduced: Bool {
+        _ = reducedObserver   // install once, lazily
+        return reducedCache
+    }
     static func animation(_ a: Animation?) -> Animation? { reduced ? nil : a }
 }
 
