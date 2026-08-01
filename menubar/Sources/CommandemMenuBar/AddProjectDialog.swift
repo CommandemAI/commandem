@@ -93,14 +93,8 @@ struct AddProjectView: View {
     }
 
     private func chooseDir() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Choose"
-        panel.message = "Choose the project's code directory"
-        if panel.runModal() == .OK, let url = panel.url {
-            dir = url.path
+        chooseDirectory(message: "Choose the project's code directory") { path in
+            dir = path
         }
     }
 
