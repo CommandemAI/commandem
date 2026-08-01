@@ -1138,10 +1138,31 @@ extension ChatPaneView {
     // Searches the FULL transcript (chat.messages), not just the painted
     // window -- a match in clamped-away history is still findable (findStep
     // expands the history so it can scroll into view).
+    // MEMOIZED (sweep #4): this ran from the pane BODY while find was open,
+    // lowercasing EVERY message in the whole transcript -- ~2MB of string
+    // allocation per keystroke at 500 messages, twice per keystroke (the
+    // onChange forces a second eval), plus once per tool event during a
+    // live turn. Keyed by (query, message count) in a reference box so the
+    // memo itself never publishes.
+    private static let findMemo = FindMemo()
+
+    final class FindMemo {
+        var query = "\u{0}"
+        var count = -1
+        var result: [UUID] = []
+    }
+
     private var findMatches: [UUID] {
         let q = findQuery.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return [] }
-        return chat.messages.filter { $0.text.lowercased().contains(q) }.map { $0.id }
+        let memo = Self.findMemo
+        let n = chat.messages.count
+        if memo.query == q && memo.count == n { return memo.result }
+        let hits = chat.messages.filter { $0.text.lowercased().contains(q) }.map { $0.id }
+        memo.query = q
+        memo.count = n
+        memo.result = hits
+        return hits
     }
 
     private func findStep(_ delta: Int) {
