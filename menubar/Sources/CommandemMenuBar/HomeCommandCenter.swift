@@ -870,9 +870,13 @@ struct LiveChatFlow: View {
         Color.clear.frame(width: 0, height: 0).task {
             while !Task.isCancelled {
                 rebuild()
-                participants = ChatRegistry.shared.allChats()
+                // Change-guarded like rebuild() above (sweep #8): a bare
+                // @State assign publishes even when identical, so this
+                // re-rendered the flow every 2s forever.
+                let nextP = ChatRegistry.shared.allChats()
                     .filter { $0.chat.connected || $0.chat.busy }
                     .map(\.project)
+                if nextP != participants { participants = nextP }
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
         }
