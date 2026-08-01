@@ -399,16 +399,8 @@ struct GuidedNewView: View {
     // chooseParentDir runs the directory picker and persists the choice
     // (AppStorage), so the wizard remembers it across runs.
     private func chooseParentDir() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = true
-        panel.directoryURL = URL(fileURLWithPath: effectiveParentDir)
-        panel.prompt = "Choose"
-        panel.message = "New projects will be created inside this folder."
-        if panel.runModal() == .OK, let url = panel.url {
-            parentDir = url.path
+        chooseDirectory(message: "New projects will be created inside this folder.") { path in
+            parentDir = path
         }
     }
     private var dirExists: Bool {
