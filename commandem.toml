@@ -861,4 +861,11 @@ check_interval_minutes = 15
   note = "SHIPPED: quick-open (38ce460, Cmd-Shift-O primary per Xcode Open Quickly; Cmd-P alias), open-buffers strip (8fc86fe, cross-project MRU + dirty dots), in-file find/replace (buffer-only, Save/Revert stays the commit point). REMAINING: editor commands audit (comment-toggle/go-to-line/duplicate-line -- verify what CodeEditSourceEditor ships free, wire the gaps) and check-failure gutter annotations (map check output file:line into the editor)."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "Siri+ / App Intents (voice + Shortcuts surface)"
+  status = "next"
+  note = "Owner decision 2026-08-01 (enrolling in Apple Developer to unblock). Siri via APP INTENTS -- Apple owns wake word, speech-in and speech-out; we declare intents, never touch audio. Fits the thesis: 'what needs my attention' across 40 repos, spoken, is the proactive+plural moat. Architecture: intents live in the APP, which already shells the Go core, so Siri is another SHELL with no new authority (same posture as the menubar/iOS/MCP). SCOPE LINE (hard): READ + DISPATCH only -- status, attention list, approvals COUNT, open/ack/snooze/kill. NEVER approve-a-tool, lift-a-policy, or run exec by voice: Siri cannot authenticate that it is you, and the gate's whole premise is a human at the gate. BUILD ORDER: (1) AppIntents scaffold + one read intent (attention summary) to prove discovery; (2) status/approvals/queue read intents with spoken-friendly phrasing; (3) dispatch intents (open/ack/snooze/kill) each confirming via Siri's own confirmation prompt; (4) Shortcuts donation + App Shortcuts phrases so they work without setup. BLOCKED ON: real Team ID signing + notarization (ad-hoc signing does not get reliable Siri/Shortcuts discovery -- same class as the notification-registration incident). Test path once enrolled: sign with the Team ID, run 'Hey Siri, what needs my attention'."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
 # <<< commandem roadmap <<<
