@@ -282,7 +282,13 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
             leadingHost?.rootView = leading
             centerHost?.rootView = center
             trailingHost?.rootView = trailing
-            layout()
+            // COALESCED (2026-08-02): this ran the full layout() -- three
+            // NSHostingView.fittingSize forcing synchronous SwiftUI layout,
+            // one of them a Menu -- on EVERY CommandemWindow body eval. The
+            // sweep named it; I fixed only the notification half, and the
+            // 21:48 chat freeze capture still shows
+            // TitlebarBarAccessory.updateNSView on the wedged main thread.
+            scheduleLayout()
         }
 
         // The container starts ~inset px in (just past the traffic lights) and
