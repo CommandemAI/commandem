@@ -3,7 +3,20 @@
     "allow": [
       "Bash(rm -f .git/index.lock)",
       "Bash(git add *)",
-      "Bash(git commit -q -m ' *)"
+      "Bash(git commit -q -m ' *)",
+      "Bash(cd /Users/scarcrux/Code/scarcrux-commandem *)",
+      "Bash(gofmt -w cmd/commandem/policy.go)",
+      "Bash(~/go/bin/commandem policy *)",
+      "Bash(~/go/bin/commandem roadmap *)",
+      "Bash(~/go/bin/commandem queue *)",
+      "Bash(~/go/bin/commandem enqueue *)",
+      "Bash(gofmt -w internal/triggers)",
+      "Bash(~/go/bin/commandem prefs *)",
+      "Bash(python3 -c ' *)",
+      "Bash(COMMANDEM_UPDATE_GOLDEN=1 go test ./cmd/commandem/ -run TestGolden)"
+    ],
+    "additionalDirectories": [
+      "/Users/scarcrux/Code/scarcrux-commandem/.git"
     ]
   }
 }

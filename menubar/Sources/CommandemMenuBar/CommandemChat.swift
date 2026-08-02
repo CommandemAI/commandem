@@ -277,6 +277,18 @@ final class CommandemChat {
     struct FlaggedTurn: Equatable {
         let text: String    // the flagged user prompt, to resend
         let reason: String  // raw stop_reason, for the banner/diagnosis
+        // Refusal diagnostics (proxy `refusal` event). Claude's own message
+        // names no cause by design, so these describe what WE sent -- the
+        // only half we can actually inspect. They drive which recovery
+        // actions the banner offers, so an action is never a dead end.
+        var diagnosticPath: String? = nil  // the on-disk record
+        var seedInjected: Bool = false     // a carried summary rode along
+        var resumedSession: String? = nil  // we reattached to this transcript
+        var detail: String? = nil          // claude's own wording, if any
+
+        /// A refusal that reproduces on every retry usually has one of these
+        /// two causes; with neither, the user's own text is the suspect.
+        var hasCarriedContext: Bool { seedInjected || (resumedSession?.isEmpty == false) }
     }
     // A queued resend (the flagged prompt) drained once the chat next
     // reaches `ready` -- used by the model-switch flow, which restarts the
@@ -519,9 +531,14 @@ final class CommandemChat {
     // start launches the proxy for `project`. `resume` continues a
     // prior claude session id (the History -> Chat bridge). Safe to
     // call again after stop(); a no-op if already running.
+    // noSeed suppresses the invisible carried-context seeds (compaction
+    // re-seed + oversize continuation) for this session, so claude receives
+    // exactly what the user typed. Used by the refusal-recovery action:
+    // a carried summary is prepended without appearing in the transcript, so
+    // it cannot otherwise be ruled out as the trigger.
     func start(commandemPath: String?, project: String, mode: String,
                resume: String?, fork: Bool = false, model: String = "", effort: String = "",
-               agent: String = "claude") {
+               agent: String = "claude", noSeed: Bool = false) {
         guard process == nil else { return }
         generation &+= 1
         everStarted = true
@@ -649,6 +666,11 @@ final class CommandemChat {
         // breaking chat. The Go proxy still only activates prompts in
         // "default" mode regardless.
         var env = ProcessInfo.processInfo.environment
+        // Bisect a refusal: send only what the user typed. Passed as an ENV
+        // var, not a --flag, for the same skew-safety as the approval flags --
+        // an older commandem binary errors on an unknown flag but ignores an
+        // unknown env var, so new-app/old-binary degrades to prior behavior.
+        if noSeed { env["COMMANDEM_CHAT_NO_SEED"] = "1" }
         // Interactive approval is claude-proxy-only; codex/gemini auto-approve
         // via their own flags (their proxy ignores these env vars anyway).
         if isClaude { env["POLARIS_CHAT_APPROVE"] = "1" }
@@ -1542,7 +1564,36 @@ final class CommandemChat {
                 turnToolUses = 0 // boundary: reset for the next turn
                 if !maybeAutoContinue(turnDidWork: didWork) { scheduleSmartReplies() }
             }
+        case "refusal":
+            // Claude declined the turn. Their message is deliberately
+            // generic, so the proxy recorded what commandem actually sent;
+            // enrich (or create) the flag banner with it so the user gets
+            // named next steps instead of a wall. Arrives alongside the
+            // result/error, which handles the turn-terminal bookkeeping.
+            let lastUser = messages.last(where: { $0.role == "user" })?.text ?? ""
+            flaggedTurn = FlaggedTurn(
+                text: flaggedTurn?.text.isEmpty == false ? flaggedTurn!.text : lastUser,
+                reason: ev.stopReason ?? "refusal",
+                diagnosticPath: ev.refusalPath,
+                seedInjected: ev.seedInjected ?? false,
+                resumedSession: ev.resumed,
+                detail: ev.message)
+            // A refusal is not an ordinary error: the banner IS the surface.
+            // Leaving lastError set too would show the raw API text under it.
+            lastError = nil
         case "error":
+            // A refusal already routed to the banner above; don't also show
+            // the generic notice as a red error row.
+            if flaggedTurn?.diagnosticPath != nil,
+               ChatRefusalDetector.isUsagePolicyRefusal(ev.message ?? "") {
+                loading = false
+                streamingBuf = ""; thinkingBuf = ""; flushRender()
+                busy = false
+                pendingConfirm = nil
+                clearSteering()
+                advanceQueue()
+                break
+            }
             lastError = ev.message ?? "chat error"
             loading = false
             streamingBuf = ""; thinkingBuf = ""; flushRender()
@@ -1763,6 +1814,12 @@ struct ChatEvent: Decodable {
     let overage: Bool?       // ratelimit: drawing on overage
     let flagged: Bool?       // result: turn flagged/declined by safety (refusal)
     let stopReason: String?  // result: raw claude stop_reason
+    // refusal: the proxy recorded what it actually SENT on a declined turn.
+    // refusalPath is the on-disk diagnostic; seedInjected / resumed say which
+    // recovery actions are real (offering "retry without the carried summary"
+    // when nothing was carried would be a lie).
+    let refusalPath: String?
+    let seedInjected: Bool?
     let slashCommands: [String]?  // session: claude's advertised slash commands
     let pending: Int?        // queued/accepted_mid_turn: turns still ahead
     let sidecarID: String?   // sidecar_start/result/error: correlation id
@@ -1788,6 +1845,8 @@ struct ChatEvent: Decodable {
         case rateType = "rate_type"
         case resetsAt = "resets_at"
         case stopReason = "stop_reason"
+        case refusalPath = "refusal_path"
+        case seedInjected = "seed_injected"
         case slashCommands = "slash_commands"
         // sidecar correlation id. The event's own "id" key (distinct from
         // session_id / tool_id / confirm_id), so it gets its own case.

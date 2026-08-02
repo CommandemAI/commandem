@@ -19,6 +19,42 @@ extension ChatPaneView {
         chatModel = flagFallbackModel
     }
 
+    // Refusal recovery: resend the SAME prompt on a session carrying nothing.
+    // A refusal that repeats on every retry is usually reacting to context the
+    // user cannot see -- the resumed transcript (retries reattach to it by
+    // default) or an invisible carried summary. This drops both and re-asks,
+    // which either clears the refusal (the carried context was the trigger) or
+    // proves it wasn't. Either outcome ends the guessing.
+    func retryFlaggedClean() {
+        guard let flagged = chat.flaggedTurn else { return }
+        chat.flaggedTurn = nil
+        chat.pendingResend = flagged.text
+        chat.stop()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            chat.start(commandemPath: model.commandemPath, project: project,
+                       mode: mode, resume: nil,
+                       model: chatModel, effort: chatEffort, agent: chatAgent,
+                       noSeed: true)
+        }
+    }
+
+    // Start a genuinely new conversation. The session picker defaults to the
+    // most recent session, so "try again" normally reattaches to the very
+    // transcript that was refused; this is the explicit escape from it.
+    func startFreshAfterRefusal() {
+        chat.flaggedTurn = nil
+        chat.lastError = nil
+        chat.stop()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            chat.start(commandemPath: model.commandemPath, project: project,
+                       mode: mode, resume: nil,
+                       model: chatModel, effort: chatEffort, agent: chatAgent,
+                       noSeed: true)
+        }
+    }
+
     // queueModelSwitch handles a mid-session model/effort change. Restarting
     // the proxy on the spot replays the WHOLE session history (claude --resume
     // re-emits every message) -- on a long transcript that read as "the chat

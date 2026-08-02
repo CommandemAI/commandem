@@ -30,6 +30,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	approve, _ := cmd.Flags().GetBool("approve")
 	allowElevated, _ := cmd.Flags().GetBool("allow-elevated")
 	allowOverride, _ := cmd.Flags().GetBool("allow-override")
+	noSeed, _ := cmd.Flags().GetBool("no-seed")
 	// Bypass-mode autonomy contract (guarded / guarded-web / full). Skew-safe
 	// dual source like approve/allow-elevated: the desktop client sets the ENV
 	// var (an old binary ignores an unknown env var but errors on an unknown
@@ -132,6 +133,10 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		AllowOverride: allowOverride,
 		Autonomy:      agents.ParseAutonomyTier(autonomy),
 		MemLimitMB:    resolveMemLimit(cfg),
+		// Skew-safe dual source like the approval flags above: the desktop
+		// client sets the env var (its "retry without the carried summary"
+		// recovery action), a human bisecting at the CLI uses the flag.
+		NoSeed: noSeed || os.Getenv("COMMANDEM_CHAT_NO_SEED") == "1",
 	}, os.Stdin, os.Stdout)
 	if err != nil && ctx.Err() == nil {
 		// The error was already emitted as an `error` ChatEvent on

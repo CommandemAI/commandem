@@ -1,0 +1,18 @@
+{
+  "_comment": "Phrases that identify claude DECLINING a request (a safety refusal) rather than failing it. Both internal/agents/refusal.go (IsUsagePolicyRefusal) and menubar ChatRefusalDetector match this list, each asserted by its own test, so a change on one side fails the other -- the same cross-boundary discipline as contract/vocab.json. The wording is an EXTERNAL contract we do not control: if Anthropic rewords the notice, update here and both sides follow. A miss only costs the recovery banner, never correctness.",
+  "markers": [
+    "usage policy",
+    "unable to respond to this request"
+  ],
+  "samples": {
+    "refusal": [
+      "API Error: Claude Code is unable to respond to this request, which appears to violate our Usage Policy. Request ID: req_011CddAk4wCMGYR4Vt2iJhJP",
+      "this request appears to violate our usage policy"
+    ],
+    "ordinary": [
+      "No conversation found with session ID: abc123",
+      "claude reported an error result",
+      "exit status 1"
+    ]
+  }
+}
