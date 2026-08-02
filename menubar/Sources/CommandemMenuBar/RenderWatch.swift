@@ -382,9 +382,26 @@ enum RenderWatch {
     /// would all fire (and thrash) the instant it frees. Recovery is reported
     /// from the block itself, which by definition runs the moment main is free
     /// again -- giving the true wedge duration.
+    // LIVENESS BEACON (2026-08-02): a silent log is ambiguous -- it means
+    // either "healthy" or "the watchdog is dead", and a user reporting a
+    // freeze against an empty log could not tell which. The sampler now
+    // stamps a heartbeat every 15 minutes, so silence WITHOUT beacons is
+    // instrument failure and silence WITH beacons is genuine health. It
+    // also records that the tiers are armed with their thresholds.
+    private static var lastBeacon = Date.distantPast
+    private static let beaconInterval: TimeInterval = 900
+
+    private static func beacon(_ now: Date) {
+        guard now.timeIntervalSince(lastBeacon) >= beaconInterval else { return }
+        lastBeacon = now
+        persist(String(format: "WATCH alive (stall %.0fs, hang %.0fs, restart %.0fs)",
+                       stallThreshold, hangThreshold, recoverThreshold))
+    }
+
     private static func checkMainThread() {
-        guard hangThreshold > 0 else { return }
         let now = Date()
+        beacon(now)
+        guard hangThreshold > 0 else { return }
 
         lock.lock()
         // A stall exists only while a beat is still outstanding. No pending
