@@ -22,6 +22,8 @@ struct RoadmapView: View {
     // instead of shelling the CLI, so the UI-audit harness is deterministic.
     var preview: RoadmapPreview? = nil
 
+    @State private var showAllPhases = false
+
     @State private var phases: [RoadmapPhase] = []
     @State private var milestones: [RoadmapMilestone] = []
     @State private var nextAction = ""
@@ -343,6 +345,14 @@ struct RoadmapView: View {
 
     // MARK: phases
 
+    // Open phases (now/next) always render; the long tail of done ones is
+    // what the cap trims -- so the pane stays useful, not merely small.
+    static let phaseRowCap = 30
+    private var cappedOrder: [Int] {
+        showAllPhases || displayOrder.count <= Self.phaseRowCap
+            ? displayOrder : Array(displayOrder.prefix(Self.phaseRowCap))
+    }
+
     private var phaseList: some View {
         // LAZY, not a plain VStack. This pane FROZE the app (main pegged at 100%,
         // caught by the HANG watchdog as pane=detail:Roadmap): a plain VStack
@@ -359,7 +369,26 @@ struct RoadmapView: View {
                 Text("No phases yet — add the first one below.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            ForEach(displayOrder, id: \.self) { idx in
+            // ROW CAP on top of the LazyVStack (2026-08-02). The lazy
+            // container alone stopped working: phaseList sits inside a plain
+            // VStack inside the ScrollView, which demands full intrinsic
+            // height and DEFEATS laziness (the documented pattern), so all
+            // 103 phases -- each with a paragraph-length note and a Menu --
+            // materialized again and the pane resumed freezing (five
+            // pane=detail:Roadmap events, one a 31s auto-restart). A cap is
+            // laziness-independent: it bounds what one pass can lay out,
+            // exactly like every other DisplaySlice budget.
+            if displayOrder.count > Self.phaseRowCap && !showAllPhases {
+                Button {
+                    showAllPhases = true
+                } label: {
+                    Label("Showing \(Self.phaseRowCap) of \(displayOrder.count) phases — show all",
+                          systemImage: "chevron.down")
+                        .font(.caption)
+                }
+                .buttonStyle(.borderless)
+            }
+            ForEach(cappedOrder, id: \.self) { idx in
                 phaseRow(idx)
             }
             HStack(spacing: 6) {
@@ -440,7 +469,13 @@ struct RoadmapView: View {
                     // text on hover. The note DATA is preserved untouched --
                     // this is display-only. (User feedback: title + checklist
                     // good, the lengthy description was the noise.)
-                    Text(note).font(.caption2).foregroundStyle(.secondary)
+                    // Notes are paragraph-length (this repo's roadmap notes
+                    // run hundreds of words); an unclamped Text per row is
+                    // the per-row half of the same freeze. Row budget.
+                    Text(String(DisplaySlice.head(note, cap: 400).shown)
+                         + (note.count > 400 ? "…" : ""))
+                        .font(.caption2).foregroundStyle(.secondary)
+                        .lineLimit(4)
                         .lineLimit(expandedNotes.contains(idx) ? nil : 1)
                         .truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: expandedNotes.contains(idx))
