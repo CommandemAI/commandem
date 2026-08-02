@@ -237,11 +237,11 @@ struct ChatPaneView: View {
                 // Claude read or edited, opening each in the editor. This is
                 // the "view files mentioned in chat" surface -- what VS Code's
                 // Claude chat does poorly. Hidden until a file is touched.
-                if !chat.filesTouched.isEmpty {
+                if chat.filesTouchedCount > 0 {
                     Button {
                         showFiles.toggle()
                     } label: {
-                        Label("\(chat.filesTouched.count)", systemImage: "doc.text.magnifyingglass")
+                        Label("\(chat.filesTouchedCount)", systemImage: "doc.text.magnifyingglass")
                             .font(.caption)
                     }
                     .help("Files touched this session — click to open")
