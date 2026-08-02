@@ -81,6 +81,18 @@ final class CommandemChat {
 
     // recordTouchedFile folds one tool's file path into filesTouched: moves an
     // existing path to the front (OR-ing in `edited`), else prepends it.
+    /// Coalesced count for the PANE to read. ChatPaneView.body read
+    /// filesTouched.isEmpty/.count directly, and under @Observable a read
+    /// IS a subscription -- so every tool event in a burst (an agent turn
+    /// does 10-30 Read/Edit calls) re-evaluated the ENTIRE chat pane,
+    /// rebuilding the composer's Picker-bearing Menus. The 2026-08-02
+    /// freeze capture (pane=detail:Chat, 5.5s while typing) shows exactly
+    /// that: 2,153 sizeThatFits + 394 samples in
+    /// PlatformItemList.Item.accessibilityEffectiveText, the menu AX-label
+    /// resolution the render doctrine names as the storm class. This
+    /// scalar changes far less often than the array does.
+    private(set) var filesTouchedCount = 0
+
     func recordTouchedFile(_ path: String, tool: String) {
         guard !path.isEmpty else { return }
         let edited = Self.editingTools.contains(tool)
@@ -91,6 +103,7 @@ final class CommandemChat {
         } else {
             filesTouched.insert(TouchedFile(path: path, edited: edited), at: 0)
         }
+            filesTouchedCount = filesTouched.count
     }
 
     // rebuildFilesTouched recomputes the list from a message array (used when a
