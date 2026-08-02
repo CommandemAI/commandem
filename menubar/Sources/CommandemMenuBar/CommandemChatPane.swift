@@ -758,24 +758,60 @@ struct ChatPaneView: View {
         .frame(width: 300)
     }
 
+    // A refusal used to be a one-line wall: "flagged by Claude's safety
+    // system", plus a model-switch that doesn't help when the trigger is
+    // carried context rather than the model. Claude names no cause by design,
+    // so the proxy records what WE sent (resume id, the invisible seed, the
+    // turn) and this banner turns that into named next steps -- the
+    // no-dead-ends rule applied to a failure we don't control.
     private func flaggedBanner(_ flagged: CommandemChat.FlaggedTurn) -> some View {
-        HStack(spacing: Space.sm) {
-            Image(systemName: "exclamationmark.shield.fill").foregroundStyle(.orange)
-            Text("This message was flagged by Claude's safety system.")
-                .font(.caption)
-            Spacer()
-            if flagFallbackModel != chatModel {
-                Button("Retry on \(ChatModelPrefs.label(flagFallbackModel))") {
-                    retryFlaggedOnFallback()
+        VStack(alignment: .leading, spacing: Space.xs) {
+            HStack(spacing: Space.sm) {
+                Image(systemName: "exclamationmark.shield.fill").foregroundStyle(.orange)
+                Text(flagged.hasCarriedContext
+                     ? "Claude declined this turn. It may be reacting to context carried in, not what you typed."
+                     : "Claude declined this turn.")
+                    .font(.caption)
+                Spacer(minLength: Space.sm)
+                Button { chat.flaggedTurn = nil } label: {
+                    Image(systemName: "xmark")
                 }
-                .font(.caption)
+                .buttonStyle(HoverFillButtonStyle())
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Dismiss")
             }
-            Button { chat.flaggedTurn = nil } label: {
-                Image(systemName: "xmark")
+            // Recovery actions, ordered by what most often fixes it. Each is
+            // only offered when it would actually change what gets sent.
+            HStack(spacing: Space.sm) {
+                if flagged.hasCarriedContext {
+                    Button("Retry without carried context") { retryFlaggedClean() }
+                        .font(.caption)
+                        .help("Resend on a fresh session with no resumed transcript and no carried summary -- only what you typed.")
+                }
+                Button("Start a fresh session") { startFreshAfterRefusal() }
+                    .font(.caption)
+                    .help("A retry normally reattaches to the same transcript, so it refuses identically.")
+                if flagFallbackModel != chatModel {
+                    Button("Retry on \(ChatModelPrefs.label(flagFallbackModel))") {
+                        retryFlaggedOnFallback()
+                    }
+                    .font(.caption)
+                }
+                if let path = flagged.diagnosticPath {
+                    Button("Show what was sent") {
+                        NSWorkspace.shared.selectFile(path, inFileViewerRootedAtPath: "")
+                    }
+                    .font(.caption)
+                    .help(path)
+                }
             }
-            .buttonStyle(HoverFillButtonStyle())
-            .foregroundStyle(.secondary)
-            .accessibilityLabel("Dismiss flag")
+            if let detail = flagged.detail, !detail.isEmpty {
+                Text(detail)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+            }
         }
         .padding(Space.sm)
         .frame(maxWidth: .infinity, alignment: .leading)

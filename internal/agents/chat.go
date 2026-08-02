@@ -299,11 +299,19 @@ type ChatEvent struct {
 	// normal turn is byte-identical and old consumers ignore them.
 	Flagged    bool   `json:"flagged,omitempty"`
 	StopReason string `json:"stop_reason,omitempty"`
-	Session    string `json:"session_id,omitempty"` // hello/result
-	Schema     int    `json:"schema_version,omitempty"`
-	Mode       string `json:"mode,omitempty"`    // hello
-	Project    string `json:"project,omitempty"` // hello
-	Resumed    string `json:"resumed,omitempty"` // hello (resumed session id)
+	// refusal: emitted alongside the error/result when claude DECLINED the
+	// turn (safety refusal, not an ordinary failure). RefusalPath is the
+	// on-disk diagnostic record (refusal.go) naming what commandem actually
+	// sent; SeedInjected and Resumed tell the client which recovery actions
+	// are worth offering ("retry without the carried summary" only makes
+	// sense if a summary was carried). Additive + omitempty.
+	RefusalPath  string `json:"refusal_path,omitempty"`
+	SeedInjected bool   `json:"seed_injected,omitempty"`
+	Session      string `json:"session_id,omitempty"` // hello/result
+	Schema       int    `json:"schema_version,omitempty"`
+	Mode         string `json:"mode,omitempty"`    // hello
+	Project      string `json:"project,omitempty"` // hello
+	Resumed      string `json:"resumed,omitempty"` // hello (resumed session id)
 	// Historical marks a `message` replayed from a resumed session's
 	// transcript (rendered distinctly) vs. a live turn. claude
 	// --resume restores context server-side but never replays prior
@@ -367,6 +375,14 @@ type ChatOpts struct {
 	// MemLimitMB > 0 activates the RSS watchdog (see WatchMemory) for
 	// the spawned claude subprocess; 0 means no limit.
 	MemLimitMB int
+	// NoSeed suppresses BOTH invisible context carries: the compaction
+	// re-seed primed from a resumed session's ledger, and the
+	// oversize-continue continuation seed. The turn claude receives is then
+	// exactly what the user typed. This exists to BISECT a refusal (see
+	// refusal.go): a seed is prepended invisibly, so it is otherwise
+	// impossible to tell whether the user's own text or the carried summary
+	// tripped the safety system. Off -> exact prior behavior.
+	NoSeed bool
 }
 
 // chatArgs builds the claude argv for the streaming proxy. Pure +
@@ -1629,22 +1645,27 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// it to the next turn. Shared across the two goroutines. P4: if we're
 	// RESUMING a session that compacted before, prime rs from its persisted
 	// ledger so the first turn restores those facts too.
+	// rec remembers each outgoing turn so a refusal can name what we sent.
+	rec := newRefusalRecorder(opts)
+
 	rs := &reseedHolder{}
-	rs.primeFromResume(opts.ResumeID, emit)
+	if !opts.NoSeed {
+		rs.primeFromResume(opts.ResumeID, emit)
+	}
 	// Oversize-continue (armed at the @latest skip above): the previous
 	// session's carried context rides the SAME holder/first-turn injection as
 	// the compaction re-seed. Prepended to any resume-primed ledger (an older
 	// session may have been resumed in the marathon's place) rather than
 	// clobbering it. Still pre-goroutine, so no lock ordering to worry about.
-	if continuationSeed != "" {
+	if continuationSeed != "" && !opts.NoSeed {
 		rs.set(continuationSeed + rs.take())
 	}
 
-	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts.Project, senderDone, stdin, &stdinMu, tail, sidecar, rs)
+	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts.Project, senderDone, stdin, &stdinMu, tail, sidecar, rs, rec)
 
 	go sendTurns(ctx, stdin, turns, emit, &sentUserTurn, &pending, &stdinMu, senderDone)
 
-	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, emit, &pending, agentStore, tail, rs)
+	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, emit, &pending, agentStore, tail, rs, rec)
 
 	// Drain any in-flight sidecar so a late sidecar_result/error isn't
 	// written to a torn-down stdout after the main loop returns.
@@ -1705,7 +1726,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 // stdin; sidecar requests to the sidecar manager; and user turns onto the
 // turns channel. Closing turns on EOF lets the sender drain then close
 // claude's stdin for a clean exit.
-func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, project string, senderDone <-chan struct{}, claudeIn io.Writer, stdinMu *sync.Mutex, tail *convTail, sidecar *sidecarManager, rs *reseedHolder) {
+func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, project string, senderDone <-chan struct{}, claudeIn io.Writer, stdinMu *sync.Mutex, tail *convTail, sidecar *sidecarManager, rs *reseedHolder, rec *refusalRecorder) {
 	defer close(turns)
 	sc := bufio.NewScanner(in)
 	// One user turn (text + base64 image attachments) rides a single JSON
@@ -1772,11 +1793,17 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		// is client-rendered); this only enriches what claude receives. Consumed
 		// once -- take() clears it.
 		turnText := t.Text
+		var injectedSeed string
 		if rs != nil {
 			if seed := rs.take(); seed != "" {
+				injectedSeed = seed
 				turnText = seed + turnText
 			}
 		}
+		// Remember what this turn actually carried, so a refusal arriving
+		// from the pump can name it (seed kept separate from the user's
+		// own text -- that separation IS the bisect).
+		rec.recordTurn(t.Text, injectedSeed)
 		msg, err := claudeUserMessage(turnText, paths)
 		if err != nil {
 			continue
@@ -1884,7 +1911,7 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, e
 // mid-turn `pending` depth on each turn-terminal event, and records
 // claude's completed messages into the sidecar context tail. Returns the
 // live session id and any scanner error.
-func pumpOutput(stdout io.Reader, workingDir, project string, emit func(ChatEvent), pending *atomic.Int32, agentStore *Store, tail *convTail, rs *reseedHolder) (string, error) {
+func pumpOutput(stdout io.Reader, workingDir, project string, emit func(ChatEvent), pending *atomic.Int32, agentStore *Store, tail *convTail, rs *reseedHolder, rec *refusalRecorder) (string, error) {
 	var liveSessionID string
 	unknownReported := false // emit the drift warning at most once per session
 	sc := bufio.NewScanner(stdout)
@@ -1917,6 +1944,32 @@ func pumpOutput(stdout io.Reader, workingDir, project string, emit func(ChatEven
 		for _, e := range mapClaudeEvent(raw, time.Now()) {
 			if e.Event == "session" && e.Session != "" {
 				liveSessionID = e.Session
+				rec.noteSession(e.Session)
+			}
+			// Refusal diagnostics: claude DECLINED this turn, either as a
+			// flagged result (stop_reason "refusal") or as an error whose
+			// text is the generic Usage-Policy notice. Their message names
+			// no cause by design, so record OUR half -- resume id, the
+			// invisible seed, the user's turn -- and hand the client an
+			// actionable event instead of a bare wall. Best-effort: a
+			// failed write costs the record, never the error itself.
+			if isRefusalEvent(e) {
+				reason := e.Message
+				if reason == "" {
+					reason = "claude declined this turn (stop_reason: refusal)"
+				}
+				path := rec.note(reason, e.StopReason, time.Now())
+				emit(ChatEvent{
+					Event:        "refusal",
+					Ts:           time.Now().UTC().Format(time.RFC3339),
+					Message:      reason,
+					StopReason:   e.StopReason,
+					Flagged:      true,
+					RefusalPath:  path,
+					SeedInjected: rec.seedWasInjected(),
+					Resumed:      rec.resumeTarget(),
+					Session:      liveSessionID,
+				})
 			}
 			// Record claude's completed messages into the sidecar context
 			// tail (assistant answers + inline system notes), so a side
