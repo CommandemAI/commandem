@@ -136,7 +136,20 @@ struct RoadmapView: View {
     }
 
     private var body_: some View {
-        VStack(alignment: .leading, spacing: Space.md) {
+        // LAZY, and this level is the one that matters. phaseList below is
+        // already a LazyVStack with a row cap -- and the app still froze here
+        // (99% CPU, pane=detail:Roadmap, live sample naming this ScrollView
+        // chain). The reason: laziness is defeated by ANY non-lazy ancestor,
+        // and a plain VStack sat right here, between the ScrollView and that
+        // LazyVStack. A plain VStack reports intrinsic height, so it demanded
+        // the full size of every child -- forcing the "lazy" list underneath
+        // to materialize all of its rows anyway. The cap bounded the row
+        // COUNT while this ancestor kept re-laying out everything each pass.
+        //
+        // The rule, now learned twice (see phaseList's own note): a lazy
+        // container is not a bound unless the whole chain above it is lazy
+        // too. Check the ancestors, not just the list.
+        LazyVStack(alignment: .leading, spacing: Space.md) {
             nextActionBanner
             if let health { healthStrip(health) }
             suggestionPanel
