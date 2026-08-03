@@ -889,4 +889,9 @@ check_interval_minutes = 15
   note = "The 'communicating with other agents' question, scoped honestly. TODAY: commandem DISPATCHES agents (claude/codex/gemini proxies), READS their sessions (cross-agent graph), and EXPOSES itself over MCP -- so other agents can query commandem, and commandem can drive them. What does NOT exist is agent-to-agent MESSAGING. DIRECTION (route-never-rebuild): do NOT invent a protocol or a message bus. Instead: (a) MCP SERVER is the inbound door -- an agent in any repo/client reaches the fleet through it (phase 2 above); (b) MCP CLIENT is the missing outbound door -- commandem consuming OTHER MCP servers so a dispatched agent inherits the fleet's tools without per-repo .mcp.json wiring (we already wire Figma per-project; generalize it); (c) the SHARED SUBSTRATE is what actually makes agents cooperate here -- cross-project memory (recall), the queue, and receipts: agent A leaves a lesson or a staged task, agent B picks it up. That is asynchronous, auditable, and needs no protocol. (d) HANDOFF as a first-class verb: 'this belongs to beacon' -> enqueue on that project with the originating session's context attached. NON-GOALS: a chat channel between agents, autonomous agent negotiation, or anything that lets one agent authorize another (the gate premise). Revisit if a real multi-agent workflow demands more than queue+memory+receipts."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "Refusal diagnostics + recovery (shipped): record what the proxy sent on a Usage-Policy refusal (resume id, invisible seed, turn) to <support>/refusals/, route both refusal shapes to an actionable banner (retry without carried context / fresh session / fallback model / show what was sent), and add chat --no-seed to bisect. contract/refusal_markers.json pins the Go+Swift detectors."
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<
