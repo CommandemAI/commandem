@@ -13,15 +13,66 @@ import SwiftUI
 //
 // == compares VALUE data only -- binding wrapped values, the pick, the value
 // lists -- while the chat/model REFERENCES and action closures are excluded by
-// design (the ChatMessageRow convention). chat.* flags (connected/busy/...)
-// are deliberately READ INSIDE the bodies, not passed as inputs: @Observable
-// tracking subscribes each cluster to exactly what it reads, so a turn
-// boundary re-renders the cluster DIRECTLY without the pane re-render -- and a
-// keystroke (which changes none of them) re-renders nothing.
+// design (the ChatMessageRow convention).
+//
+// CORRECTED 2026-08-03, by measurement. This header used to argue that chat.*
+// flags were deliberately READ INSIDE the bodies, on the theory that
+// @Observable would subscribe each cluster to "exactly what it reads" and a
+// keystroke would re-render nothing. The reasoning was backwards for a Menu:
+// reading a property SUBSCRIBES to it, so excluding `chat` from == did not
+// protect anything -- it only hid the subscription from the == that was
+// supposed to be the boundary. A live capture during a freeze settled it:
+// main pinned in PlatformItemList.Item.accessibilityEffectiveText ->
+// AXSwiftUIDescriptionForSymbolName -> uncached _CFBundleCopyLocalizedString,
+// with render_storms.log showing ComposerCommandMenu at a SUSTAINED 190/s
+// (locked to ChatPaneView's rate -- one invalidation source driving both).
+// A Menu builds content eagerly, so every one of those evals re-resolved the
+// AX label of every item.
+//
+// So the chat flags are now passed IN as a ComposerChatState value: the
+// cluster subscribes to nothing, and == genuinely bounds it. The general rule
+// this cost us three weeks to learn: on @Observable, an Equatable view that
+// reads a tracked property in its body is NOT bounded by its ==.
+
+/// The chat state this menu needs, captured as a VALUE by the owner.
+///
+/// This exists because the menu's `==` excluded `chat` while its body READ
+/// `chat.connected/busy/sessionID/hasMessages/slashCommands` -- and on
+/// `@Observable`, a body read IS a subscription, so `==` never protected it.
+/// The menu re-evaluated on every one of those property changes, and a
+/// SwiftUI `Menu` builds its content EAGERLY, which re-resolves the AX label
+/// of every item: uncached CFBundle localized-string lookups, the cost every
+/// freeze sample bottoms out in (a live capture on 2026-08-03 caught
+/// `PlatformItemList.Item.accessibilityEffectiveText` ->
+/// `AXSwiftUIDescriptionForSymbolName` -> `_CFBundleCopyLocalizedString`
+/// pinning main, while the storm log showed this menu at a sustained 190/s).
+///
+/// Taking the state as a plain value means the menu subscribes to NOTHING:
+/// the owner reads the properties (it already re-renders on them) and this
+/// view rebuilds only when one of these fields actually changes.
+struct ComposerChatState: Equatable {
+    var connected = false
+    var busy = false
+    var hasSession = false
+    var hasMessages = false
+    var slashCommands: [String] = []
+
+    init() {}
+    @MainActor init(_ chat: CommandemChat) {
+        connected = chat.connected
+        busy = chat.busy
+        hasSession = !(chat.sessionID ?? "").isEmpty
+        hasMessages = chat.hasMessages
+        // Sorted HERE, not in the menu body: the body ran at storm rate, so
+        // the sort ran with it.
+        slashCommands = chat.slashCommands.sorted()
+    }
+}
 
 struct ComposerCommandMenu: View, Equatable {
     let project: String
     let chat: CommandemChat
+    let state: ComposerChatState
     let model: CommandemModel
     @Binding var chatAgent: String
     @Binding var chatModel: String
@@ -37,6 +88,7 @@ struct ComposerCommandMenu: View, Equatable {
 
     static func == (a: Self, b: Self) -> Bool {
         a.project == b.project
+            && a.state == b.state
             && a.chatAgent == b.chatAgent
             && a.chatModel == b.chatModel
             && a.chatEffort == b.chatEffort
@@ -59,20 +111,20 @@ struct ComposerCommandMenu: View, Equatable {
                 Button { chat.send("/compact") } label: {
                     Label("Compact conversation", systemImage: "arrow.down.right.and.arrow.up.left")
                 }
-                .disabled(!chat.connected || chat.busy)
+                .disabled(!state.connected || state.busy)
                 // Branch the current conversation into a new session, leaving
                 // the original intact (claude --fork-session). Explore a
                 // different direction without losing where you were.
                 Button { forkConversation() } label: {
                     Label("Fork conversation", systemImage: "arrow.triangle.branch")
                 }
-                .disabled((chat.sessionID ?? "").isEmpty || chat.busy)
+                .disabled(!state.hasSession || state.busy)
                 // Save the whole transcript to Markdown (client-side -- the
                 // messages are already in memory).
                 Button { exportConversation() } label: {
                     Label("Export conversation…", systemImage: "square.and.arrow.up")
                 }
-                .disabled(!chat.hasMessages)
+                .disabled(!state.hasMessages)
                 // Disconnect the claude proxy for this project. Niche -- the
                 // session also tears down on window/app close -- so it lives
                 // here rather than crowding the header. NOT the same as Stop
@@ -81,16 +133,16 @@ struct ComposerCommandMenu: View, Equatable {
                 Button(role: .destructive) { chat.stop() } label: {
                     Label("End session", systemImage: "xmark.circle")
                 }
-                .disabled(!chat.connected)
+                .disabled(!state.connected)
             }
             // The live slash commands claude advertises (built-in + this
             // project's custom .claude/commands), in a submenu so the list
             // doesn't crowd the menu. Sends the command as a turn.
-            if !chat.slashCommands.isEmpty {
+            if !state.slashCommands.isEmpty {
                 Menu("Slash commands") {
-                    ForEach(chat.slashCommands.sorted(), id: \.self) { cmd in
+                    ForEach(state.slashCommands, id: \.self) { cmd in
                         Button("/\(cmd)") { chat.send("/\(cmd)") }
-                            .disabled(!chat.connected || chat.busy)
+                            .disabled(!state.connected || state.busy)
                     }
                 }
             }
