@@ -218,11 +218,18 @@ func LiveContextBytes(path string, maxScan int64) int64 {
 		}
 	}
 	if lastBoundaryEnd < 0 {
-		// No boundary in the scanned window. Everything we looked at is live,
-		// and we cannot see past it -- report the window, not the file.
-		if size > maxScan {
-			return maxScan
-		}
+		// No boundary in the scanned window, so we CANNOT bound the live
+		// context -- it may extend all the way back to byte 0. Report the
+		// whole file.
+		//
+		// Reporting the scan window instead (the first cut of this) was a
+		// silent regression: the window is 32MB and the resume ceiling is
+		// 150MB, so an uncompacted 500MB transcript would have measured
+		// "32MB", sailed through the gate, and produced exactly the
+		// multi-minute reload the gate exists to prevent -- with the old
+		// file-size check no longer there to catch it. Unverifiable must
+		// mean "assume the worst", which for a never-compacted session is
+		// also simply the truth.
 		return size
 	}
 	return size - lastBoundaryEnd

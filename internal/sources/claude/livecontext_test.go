@@ -104,10 +104,37 @@ func TestLiveContextBeyondScanWindowIsConservative(t *testing.T) {
 	// pushes it out of reach -- that is the case where the measure cannot
 	// verify anything and must round UP.
 	path := writeLiveCtxTranscript(t, 10, true, 4000)
+	st, _ := os.Stat(path)
 	const tinyScan = 64 << 10
 	live := LiveContextBytes(path, tinyScan)
-	if live != tinyScan {
-		t.Errorf("live=%d, want the scan window %d when no boundary is visible", live, tinyScan)
+	// Must report the WHOLE FILE, not the window. Reporting the window
+	// understates by definition, and since the window (32MB in production)
+	// is smaller than the resume ceiling (150MB), an understated answer
+	// would wave through the pathological sessions the ceiling exists to
+	// stop. Unverifiable has to mean "assume the worst".
+	if live != st.Size() {
+		t.Errorf("live=%d, want the whole file %d when no boundary is visible", live, st.Size())
+	}
+	if live <= tinyScan {
+		t.Errorf("live=%d collapsed to the scan window -- the gate would pass a huge session", live)
+	}
+}
+
+// The gate's actual contract, stated end to end: a huge file with a small
+// live context RESUMES, and a huge file we cannot verify does NOT.
+func TestLiveContextDrivesTheGateCorrectly(t *testing.T) {
+	const ceiling = int64(150 << 20)
+
+	compacted := writeLiveCtxTranscript(t, 2000, true, 5)
+	if live := LiveContextBytes(compacted, 32<<20); live > ceiling {
+		t.Errorf("compacted session measured %d, would be refused", live)
+	}
+	// Same shape, but the boundary is out of scan range: must NOT be
+	// silently admitted on an unverified small number.
+	unverifiable := writeLiveCtxTranscript(t, 10, true, 4000)
+	st, _ := os.Stat(unverifiable)
+	if live := LiveContextBytes(unverifiable, 4<<10); live != st.Size() {
+		t.Errorf("unverifiable session measured %d, want the full %d", live, st.Size())
 	}
 }
 
