@@ -1250,7 +1250,13 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		}
 		if opts.ResumeID == "" {
 			if sessions, serr := claude.Sessions(opts.WorkingDir); serr == nil {
-				opts.ResumeID = pickResumable(sessions, statSize)
+				// LIVE CONTEXT, not file bytes -- same correction as the
+				// step-1 gate above, and this path needed it MORE: its cap is
+				// 25MB, so on-disk sessions were refused six times sooner. A
+				// live resume test caught it (the step-1 fix alone still
+				// produced "replayed 0 historical events" whenever a project
+				// had no recorded last chat and fell through to here).
+				opts.ResumeID = pickResumable(sessions, liveSizeOf)
 			}
 		}
 	} else if opts.ResumeID != "" {
@@ -2166,3 +2172,12 @@ func liveContextSize(path string, exists bool) int64 {
 // cheap; past it the measure conservatively reports the window itself, so a
 // pathological uncompacted session still trips the ceiling.
 const liveContextScanBytes = 32 << 20
+
+// liveSizeOf is the sizeOf injection for pickResumable: it reports a
+// session's LIVE CONTEXT rather than its file size, so the on-disk pick gates
+// on the same quantity as the @latest pick. Kept as an injection (rather than
+// changed inside pickResumable) so that function stays pure and its existing
+// size-based tests keep testing the policy, not the measurement.
+func liveSizeOf(path string) int64 {
+	return claude.LiveContextBytes(path, liveContextScanBytes)
+}
