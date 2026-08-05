@@ -1217,7 +1217,16 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		if agentStore != nil {
 			if id, ok := agentStore.LastChatSession(opts.Project); ok {
 				p, exists := claude.SessionPath(opts.WorkingDir, id)
-				size := statSize(p)
+				// Gate on LIVE CONTEXT, not file bytes. A transcript is
+				// append-only and keeps every tool output forever, while
+				// claude's compaction bounds the actual conversation -- so the
+				// two diverge by orders of magnitude in exactly the long
+				// sessions this gate governs. Measured on real sessions
+				// (2026-08-04): 254MB file / 1MB live, 177MB / 0MB, 223MB /
+				// 6MB. Gating on file size refused to resume a ONE MEGABYTE
+				// conversation because of the 253MB of settled history behind
+				// it -- which is what "none of my chats resume" was.
+				size := liveContextSize(p, exists)
 				opts.ResumeID = resumableLastChat(id, exists, size, resumeCeiling)
 				if opts.ResumeID == "" && exists && size > resumeCeiling {
 					skippedOversizeNote = fmt.Sprintf(
@@ -2138,3 +2147,22 @@ func tailLines(f *os.File, n int) ([][]byte, error) {
 	}
 	return lines, nil
 }
+
+// liveContextSize is the resume gate's measure: how much of a transcript is
+// LIVE context (the region after the newest compaction boundary) rather than
+// how many bytes it occupies. See claude.LiveContextBytes for why the two are
+// not interchangeable. Bounded scan, so it costs the same on a 1GB file as on
+// a 10MB one. Returns 0 for a missing file (the caller's `exists` check owns
+// that case).
+func liveContextSize(path string, exists bool) int64 {
+	if !exists {
+		return 0
+	}
+	return claude.LiveContextBytes(path, liveContextScanBytes)
+}
+
+// liveContextScanBytes bounds the tail scan. Comfortably larger than any
+// observed live window (the largest measured was 10MB) while keeping the read
+// cheap; past it the measure conservatively reports the window itself, so a
+// pathological uncompacted session still trips the ceiling.
+const liveContextScanBytes = 32 << 20

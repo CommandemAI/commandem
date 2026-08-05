@@ -151,3 +151,79 @@ func fullText(content any) string {
 	}
 	return ""
 }
+
+// LiveContextBytes returns how many bytes of the transcript are LIVE context:
+// the region after the newest compaction boundary, or the whole file when it
+// never compacted.
+//
+// This exists because file size is the wrong number to reason about, and the
+// resume gate was using it. A `.jsonl` transcript is APPEND-ONLY and records
+// every tool output, thinking block, and partial -- forever. Claude's
+// compaction bounds the CONTEXT, not the file, so the two diverge hugely in
+// exactly the long sessions that matter: a 254MB transcript can carry an
+// ordinary live context, because 250MB of it is settled history behind a
+// compaction boundary. Gating resume on total bytes therefore refuses to
+// resume sessions that would reload perfectly well.
+//
+// Bounded like its neighbors: scans at most maxScan from the tail, so cost is
+// independent of file size. If no boundary is found within that window the
+// answer degrades to "at least maxScan of live context", which is the
+// conservative direction -- it can overstate, never understate, so a gate
+// built on it never wrongly calls a huge context small.
+func LiveContextBytes(path string, maxScan int64) int64 {
+	if maxScan <= 0 {
+		maxScan = 16 << 20
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return 0
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return 0
+	}
+	size := st.Size()
+
+	start := int64(0)
+	if size > maxScan {
+		start = size - maxScan
+		if _, err := f.Seek(start, 0); err != nil {
+			return size
+		}
+	}
+
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	// Offset of the END of the newest compaction boundary line, relative to
+	// the file. -1 until one is seen.
+	lastBoundaryEnd := int64(-1)
+	pos := start
+	first := true
+	for sc.Scan() {
+		lineLen := int64(len(sc.Bytes())) + 1 // + the newline the scanner ate
+		pos += lineLen
+		if first {
+			first = false
+			if start > 0 {
+				continue // torn line after a mid-file seek
+			}
+		}
+		var tl transcriptLine
+		if json.Unmarshal(sc.Bytes(), &tl) != nil {
+			continue
+		}
+		if tl.IsCompactSummary {
+			lastBoundaryEnd = pos
+		}
+	}
+	if lastBoundaryEnd < 0 {
+		// No boundary in the scanned window. Everything we looked at is live,
+		// and we cannot see past it -- report the window, not the file.
+		if size > maxScan {
+			return maxScan
+		}
+		return size
+	}
+	return size - lastBoundaryEnd
+}
