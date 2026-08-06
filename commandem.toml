@@ -894,4 +894,9 @@ check_interval_minutes = 15
   title = "Refusal diagnostics + recovery (shipped): record what the proxy sent on a Usage-Policy refusal (resume id, invisible seed, turn) to <support>/refusals/, route both refusal shapes to an actionable banner (retry without carried context / fresh session / fallback model / show what was sent), and add chat --no-seed to bisect. contract/refusal_markers.json pins the Go+Swift detectors."
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "Usage visibility: show the session + weekly limit state the app CAN actually see. MEASURED 2026-08-05 (681 harvested rate_limit_events): used_percentage is NEVER present headlessly -- 0/681 records -- so it is genuinely statusLine-only and unreachable for app/VS Code use. What IS available headlessly, already harvested into ratelimit.jsonl and simply not displayed: a three-state status per window (allowed / allowed_warning / rejected) for BOTH five_hour AND seven_day, plus resets_at and overage. Build THAT: a traffic light + reset time ('Session: OK - Weekly: approaching limit, resets Thu 7pm') in the composer usageRing and home, replacing the transcript-derived approximations. Say plainly that exact percentages need interactive terminal claude rather than rendering a stale number as if live. Drop the statusLine --install work to optional: it cannot help the way this user works."
+  status = "next"
+  issue = 0
 # <<< commandem roadmap <<<

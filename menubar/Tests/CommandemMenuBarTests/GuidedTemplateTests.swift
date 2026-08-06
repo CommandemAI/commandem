@@ -1,0 +1,40 @@
+import XCTest
+@testable import CommandemMenuBar
+
+// The guided wizard's blueprint -> scaffold mapping. This exists because the
+// mapping silently degraded the flow: every web blueprint resolved to "node"
+// or "bare", so "Landing page" scaffolded an EMPTY folder while real starters
+// (astro, next) shipped unused in `commandem new`. Nothing failed loudly --
+// the wizard just felt thin.
+final class GuidedTemplateTests: XCTestCase {
+    func testNoBlueprintScaffoldsAnEmptyFolder() {
+        let blueprints = ["site-landing", "site-portfolio", "site-blog",
+                          "site-docs", "site-dashboard", "site-store",
+                          "app-api", "app-cli"]
+        for b in blueprints {
+            let t = GuidedBlueprint.template(for: b)
+            XCTAssertNotEqual(t, "bare", "\(b) scaffolds an empty folder")
+            XCTAssertFalse(t.isEmpty, "\(b) has no template")
+        }
+    }
+
+    // Static-web blueprints get Astro (static-first + a11y + Lighthouse);
+    // dashboard/store are honestly framework apps.
+    func testWebBlueprintsMatchTheirQualityBar() {
+        XCTAssertTrue(GuidedBlueprint.template(for: "site-landing").hasPrefix("astro"))
+        XCTAssertTrue(GuidedBlueprint.template(for: "site-blog").hasPrefix("astro"))
+        XCTAssertTrue(GuidedBlueprint.template(for: "site-portfolio").hasPrefix("astro"))
+        XCTAssertEqual(GuidedBlueprint.template(for: "site-dashboard"), "next")
+        XCTAssertEqual(GuidedBlueprint.template(for: "site-store"), "next")
+    }
+
+    func testServiceBlueprintsStayGo() {
+        XCTAssertEqual(GuidedBlueprint.template(for: "app-api"), "go")
+        XCTAssertEqual(GuidedBlueprint.template(for: "app-cli"), "go")
+    }
+
+    func testUnknownBlueprintFallsBackToARealScaffold() {
+        XCTAssertNotEqual(GuidedBlueprint.template(for: "site-future"), "bare")
+        XCTAssertEqual(GuidedBlueprint.template(for: "app-future"), "go")
+    }
+}

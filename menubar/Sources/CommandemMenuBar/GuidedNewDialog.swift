@@ -598,16 +598,33 @@ struct GuidedBlueprint: Decodable, Identifiable, Equatable {
     // Next.js / SSG+Stripe), bare for the static-first plain-HTML ones
     // (landing, portfolio -- the blueprint tells the agent to stay
     // frameworkless), go for the backend/CLI starters.
+    /// Maps a starter blueprint to the scaffold `commandem new` should lay down.
+    ///
+    /// This used to collapse all eight blueprints onto three crude templates:
+    /// the web blueprints became "node" (a bare package.json) or, worse,
+    /// "bare" (an empty folder). So picking "Landing page" produced nothing to
+    /// build on, which is what made the guided flow feel thin -- the wizard
+    /// was ignoring the real starters `commandem new --list` already ships
+    /// (astro, astro-blog, astro-portfolio, next, next-blog).
+    ///
+    /// Pairing is by what each blueprint's quality bar demands, per the
+    /// starter-recipe doctrine: the STATIC web types get Astro (static-first,
+    /// a11y AA, Lighthouse budgets -- Astro ships zero JS by default), while
+    /// dashboard/store are honestly framework apps and get Next. api/cli stay
+    /// Go for the stdlib-first performance bar.
     static func template(for name: String) -> String {
         switch name {
-        case "site-blog", "site-docs", "site-dashboard", "site-store":
-            return "node"
-        case "site-landing", "site-portfolio":
-            return "bare"
+        case "site-landing":   return "astro"
+        case "site-portfolio": return "astro-portfolio"
+        case "site-blog":      return "astro-blog"
+        case "site-docs":      return "astro"
+        case "site-dashboard": return "next"
+        case "site-store":     return "next"
         case "app-api", "app-cli":
             return "go"
         default:
-            return name.hasPrefix("app-") ? "go" : "bare"
+            // Unknown blueprint: prefer a real scaffold over an empty folder.
+            return name.hasPrefix("app-") ? "go" : "astro"
         }
     }
 }
