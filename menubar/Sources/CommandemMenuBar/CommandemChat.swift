@@ -1690,10 +1690,36 @@ final class CommandemChat {
     // authoritative: if it MATCHES the preload we keep the cached messages (same
     // ids -> no re-diff, no flicker), else we replace with the fresh replay.
     // Either way the result is cached for the next open.
+#if DEBUG
+    func setPreloadedSIDForTesting(_ s: String?) { preloadedSID = s }
+    func setHistoryBufferForTesting(_ b: [ChatMessage]) { historyBuffer = b }
+    func setSessionIDForTesting(_ id: String?) { sessionID = id }
+    func reconcileHistoryForTesting() { reconcileHistory() }
+#endif
+
     private func reconcileHistory() {
         commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
         if let sid = preloadedSID {
             preloadedSID = nil
+            // An EMPTY replay is not evidence the conversation is empty -- it
+            // means we received no history this time (the proxy replayed
+            // nothing, or the events had not landed when `ready` arrived).
+            // Treating it as authoritative was self-perpetuating and total:
+            // it wiped a good preloaded transcript, then CACHED the empty
+            // result below, so every later open preloaded empty and wiped
+            // again. The chat looked like it never resumed even though claude
+            // held the full context -- and it never healed on its own.
+            //
+            // So the replay only wins when it actually carries something.
+            if historyBuffer.isEmpty {
+                if !messages.isEmpty {
+                    NSLog("commandem-chat: empty replay for %@ -- keeping %d preloaded messages",
+                          startedProject ?? "?", messages.count)
+                }
+                // Do NOT re-cache: nothing was learned this pass, and writing
+                // here is what poisoned the cache before.
+                return
+            }
             if messagesMatch(messages, historyBuffer) {
                 historyBuffer.removeAll() // identical -> keep the instant preload
             } else {
@@ -1706,7 +1732,12 @@ final class CommandemChat {
             return
         }
         flushHistory()
-        if let sid = sessionID { ChatTranscriptCache.set(sid, messages) }
+        // Never cache an empty transcript: a resumed session that replayed
+        // nothing would otherwise persist "this conversation is blank" and
+        // hand it back as the preload on every future open.
+        if let sid = sessionID, !messages.isEmpty {
+            ChatTranscriptCache.set(sid, messages)
+        }
     }
 
     private func messagesMatch(_ a: [ChatMessage], _ b: [ChatMessage]) -> Bool {
@@ -2018,3 +2049,19 @@ final class ChatRegistry: ObservableObject {
         chats.removeAll()
     }
 }
+
+#if DEBUG
+// Test seams for ReconcileHistoryTests. The reconcile path decides whether a
+// resumed conversation is DISPLAYED at all, and it failed silently and
+// permanently once (an empty replay wiped a good transcript, then cached the
+// emptiness). That is worth a few lines of exposure to pin.
+extension CommandemChat {
+    func testSeedPreload(sid: String, messages msgs: [ChatMessage]) {
+        messages = msgs
+        setPreloadedSIDForTesting(sid)
+    }
+    func testSetHistoryBuffer(_ b: [ChatMessage]) { setHistoryBufferForTesting(b) }
+    func testSetSessionID(_ id: String) { setSessionIDForTesting(id) }
+    func testReconcileHistory() { reconcileHistoryForTesting() }
+}
+#endif
