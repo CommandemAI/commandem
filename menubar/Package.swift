@@ -23,6 +23,10 @@ let package = Package(
     name: "CommandemMenuBar",
     platforms: [.macOS(.v14)],
     dependencies: [
+        // Extracted from this app (packages/AppRelaunch): stale-build
+        // detection + user-chosen relaunch. Local path so the two stay in
+        // lockstep during development; publish it if a third app adopts it.
+        .package(path: "../packages/AppRelaunch"),
         .package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.13.0"),
         .package(url: "https://github.com/CodeEditApp/CodeEditSourceEditor", from: "0.1.0"),
         .package(url: "https://github.com/CodeEditApp/CodeEditLanguages", from: "0.1.0"),
@@ -35,6 +39,7 @@ let package = Package(
         .executableTarget(
             name: "CommandemMenuBar",
             dependencies: [
+                .product(name: "AppRelaunch", package: "AppRelaunch"),
                 .product(name: "SwiftTerm", package: "SwiftTerm"),
                 .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor"),
                 .product(name: "CodeEditLanguages", package: "CodeEditLanguages"),
