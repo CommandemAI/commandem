@@ -25,13 +25,14 @@ import (
 )
 
 // templateNames is the ordered list of available templates.
-var templateNames = []string{"bare", "go", "python", "node", "swift"}
+var templateNames = []string{"bare", "go", "python", "node", "swift", "rust"}
 
 // templates maps template name to its scaffold function.
 var templates = map[string]func(dir, name string) error{
 	"bare":   scaffoldBare,
 	"go":     scaffoldGo,
 	"python": scaffoldPython,
+	"rust":   scaffoldRust,
 	"node":   scaffoldNode,
 	"swift":  scaffoldSwift,
 }
@@ -275,6 +276,8 @@ func templateDesc(name string) string {
 		return "Node.js project (package.json, npm test checks)."
 	case "swift":
 		return "Swift project (Package.swift, swift test checks)."
+	case "rust":
+		return "Rust project (Cargo.toml, clippy + cargo test checks)."
 	default:
 		return ""
 	}
@@ -320,6 +323,34 @@ func scaffoldGo(dir, name string) error {
 	}
 	mod := fmt.Sprintf("module %s\n\ngo 1.25\n", name)
 	return writeIfMissing(filepath.Join(dir, "go.mod"), []byte(mod))
+}
+
+func scaffoldRust(dir, name string) error {
+	if err := scaffoldCommon(dir, name, gitignoreBase+gitignoreRust); err != nil {
+		return err
+	}
+	if err := writeIfMissing(filepath.Join(dir, ".pre-commit-config.yaml"),
+		[]byte(precommitRust)); err != nil {
+		return err
+	}
+	cargo := fmt.Sprintf(`[package]
+name = "%s"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+`, name)
+	if err := writeIfMissing(filepath.Join(dir, "Cargo.toml"), []byte(cargo)); err != nil {
+		return err
+	}
+	// Cargo refuses to build without an entry point, so a scaffold that
+	// omits src/main.rs is not actually buildable -- the empty-folder
+	// failure in a different costume.
+	if err := os.MkdirAll(filepath.Join(dir, "src"), 0o755); err != nil {
+		return err
+	}
+	return writeIfMissing(filepath.Join(dir, "src", "main.rs"),
+		[]byte(fmt.Sprintf("fn main() {\n    println!(\"hello from %s\");\n}\n", name)))
 }
 
 func scaffoldPython(dir, name string) error {
@@ -439,6 +470,28 @@ const gitignoreGo = `
 *.test
 *.out
 vendor/
+`
+
+const gitignoreRust = `
+# Rust
+/target/
+**/*.rs.bk
+`
+
+const precommitRust = `repos:
+  - repo: local
+    hooks:
+      - id: fmt
+        name: cargo fmt
+        entry: cargo fmt --
+        language: system
+        types: [rust]
+      - id: clippy
+        name: cargo clippy
+        entry: cargo clippy -- -D warnings
+        language: system
+        pass_filenames: false
+        types: [rust]
 `
 
 const gitignorePython = `

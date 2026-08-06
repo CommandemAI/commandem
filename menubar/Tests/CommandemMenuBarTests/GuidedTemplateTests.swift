@@ -11,7 +11,8 @@ final class GuidedTemplateTests: XCTestCase {
         let blueprints = ["site-landing", "site-portfolio", "site-blog",
                           "site-docs", "site-dashboard", "site-store",
                           "app-api", "app-cli",
-                          "app-macos", "app-mobile"]
+                          "app-macos", "app-mobile", "app-python",
+                          "app-rust", "app-desktop", "app-data"]
         for b in blueprints {
             let t = GuidedBlueprint.template(for: b)
             XCTAssertNotEqual(t, "bare", "\(b) scaffolds an empty folder")
@@ -33,6 +34,14 @@ final class GuidedTemplateTests: XCTestCase {
     func testNativeAppBlueprintsScaffoldSwift() {
         XCTAssertEqual(GuidedBlueprint.template(for: "app-macos"), "swift")
         XCTAssertEqual(GuidedBlueprint.template(for: "app-mobile"), "swift")
+    }
+
+    // Breadth: each new family scaffolds its own real toolchain.
+    func testBreadthBlueprintsMapToTheirToolchain() {
+        XCTAssertEqual(GuidedBlueprint.template(for: "app-python"), "python")
+        XCTAssertEqual(GuidedBlueprint.template(for: "app-data"), "python")
+        XCTAssertEqual(GuidedBlueprint.template(for: "app-rust"), "rust")
+        XCTAssertEqual(GuidedBlueprint.template(for: "app-desktop"), "node")
     }
 
     func testServiceBlueprintsStayGo() {

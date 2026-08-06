@@ -45,6 +45,10 @@ func TestCategory(t *testing.T) {
 		"site-landing":   CategoryStarter,
 		"app-macos":      CategoryStarter,
 		"app-mobile":     CategoryStarter,
+		"app-python":     CategoryStarter,
+		"app-rust":       CategoryStarter,
+		"app-desktop":    CategoryStarter,
+		"app-data":       CategoryStarter,
 		"site-store":     CategoryStarter,
 		"app-api":        CategoryStarter,
 		"app-cli":        CategoryStarter,
@@ -191,7 +195,8 @@ func writeFile(t *testing.T, dir, name, content string) {
 func TestStarterBlueprints(t *testing.T) {
 	starters := []string{
 		"site-landing", "site-blog", "site-portfolio", "site-docs",
-		"app-macos", "app-mobile",
+		"app-macos", "app-mobile", "app-python", "app-rust",
+		"app-desktop", "app-data",
 		"site-store", "site-dashboard", "app-api", "app-cli",
 	}
 	for _, name := range starters {
