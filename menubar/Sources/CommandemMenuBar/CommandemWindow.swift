@@ -2789,7 +2789,8 @@ struct ProjectDetailView: View {
                              chatModel: $state.chatModel,
                              chatEffort: $state.chatEffort,
                              chatAgent: $state.chatAgent,
-                             pick: $state.chatPick)
+                             pick: $state.chatPick,
+                             reloadNonce: $state.chatReloadNonce)
             case .files:
                 FilesPaneView(project: project.name,
                               workingDir: project.workingDir, model: model)
@@ -2813,14 +2814,12 @@ struct ProjectDetailView: View {
                     .id(project.name)
             case .history:
                 HistoryPaneView(project: project.name, model: model) { sessionID in
-                    state.chatPick = .resume(sessionID)
-                    state.tab = .chat
+                    state.selectSession(sessionID)
                 }
                 .id(project.name)
             case .graph:
                 SessionGraphView(project: project.name, commandemPath: model.commandemPath) { sessionID in
-                    state.chatPick = .resume(sessionID)
-                    state.tab = .chat
+                    state.selectSession(sessionID)
                 }
                 .id(project.name)
             case .diff:
