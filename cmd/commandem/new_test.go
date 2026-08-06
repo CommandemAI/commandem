@@ -77,7 +77,18 @@ func TestNewListIncludesAllTemplates(t *testing.T) {
 	// Just verify the list is complete and matches templateNames.
 	expected := map[string]bool{
 		"bare": true, "go": true, "python": true,
-		"node": true, "swift": true,
+		"node": true, "swift": true, "rust": true,
+	}
+	// Every template must actually SCAFFOLD something -- a name in the list
+	// with no builder produces an empty directory, which is the failure the
+	// guided wizard was just fixed for.
+	for _, n := range templateNames {
+		if n == "bare" {
+			continue // bare is deliberately minimal
+		}
+		if templates[n] == nil {
+			t.Errorf("template %q has no scaffold function", n)
+		}
 	}
 	for _, n := range templateNames {
 		if !expected[n] {
