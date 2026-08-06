@@ -1214,7 +1214,21 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	resumeCeiling := resumeCeilingBytes()
 	if opts.ResumeID == ResumeLatest {
 		opts.ResumeID = ""
-		if agentStore != nil {
+		// Which conversation does @latest mean? Two honest answers, and the
+		// right one depends on how you work (pref chat_resume_pick):
+		//
+		//   "commandem" (default) -- the session commandem itself last ran.
+		//       Predictable, and it never reattaches to a chat you were
+		//       holding elsewhere.
+		//   "recent" -- the newest session on disk whoever wrote it, so the
+		//       app continues where you actually left off. For a project used
+		//       mostly in an IDE or terminal, commandem's own record is stale
+		//       and step 1 resumes a conversation from days ago.
+		//
+		// "recent" simply skips step 1; step 2 already walks sessions
+		// newest-first and still refuses ones being written right now.
+		preferRecentSession := resumePickPrefersRecent()
+		if agentStore != nil && !preferRecentSession {
 			if id, ok := agentStore.LastChatSession(opts.Project); ok {
 				p, exists := claude.SessionPath(opts.WorkingDir, id)
 				// Gate on LIVE CONTEXT, not file bytes. A transcript is
@@ -2188,4 +2202,15 @@ const liveContextDeepScanBytes = 192 << 20
 // size-based tests keep testing the policy, not the measurement.
 func liveSizeOf(path string) int64 {
 	return claude.LiveContextBytes(path, liveContextScanBytes)
+}
+
+// resumePickPrefersRecent reports whether @latest should mean "the newest
+// session on disk" rather than "the session commandem last ran".
+//
+// Read from the env (seeded from settings.toml by support.ApplyEnv, so the
+// menubar -- a GUI process that never sees your shell -- agrees with the CLI).
+// Anything unrecognized keeps the long-standing default rather than guessing.
+func resumePickPrefersRecent() bool {
+	return strings.EqualFold(strings.TrimSpace(
+		os.Getenv("COMMANDEM_CHAT_RESUME_PICK")), "recent")
 }

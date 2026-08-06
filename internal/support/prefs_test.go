@@ -210,3 +210,19 @@ func TestBoolPrefsPersist(t *testing.T) {
 		t.Errorf("clearing bools failed: %+v", got)
 	}
 }
+
+// chat_resume_pick is validated because a typo would silently change WHICH
+// conversation the app reopens -- a confusing failure with no error message.
+func TestChatResumePickValidation(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, ok := range []string{"", "commandem", "recent"} {
+		if err := SavePreferences(Preferences{ChatResumePick: ok}); err != nil {
+			t.Errorf("chat_resume_pick=%q rejected: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"newest", "latest", "x"} {
+		if err := SavePreferences(Preferences{ChatResumePick: bad}); err == nil {
+			t.Errorf("chat_resume_pick=%q accepted, want a validation error", bad)
+		}
+	}
+}
