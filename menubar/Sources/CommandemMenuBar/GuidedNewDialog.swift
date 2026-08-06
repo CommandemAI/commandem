@@ -572,6 +572,8 @@ struct GuidedBlueprint: Decodable, Identifiable, Equatable {
         case "site-store": return "Online store"
         case "app-api": return "API service"
         case "app-cli": return "CLI tool"
+        case "app-macos": return "Mac app"
+        case "app-mobile": return "iPhone app"
         default:
             let base = name.dropFirst(name.hasPrefix("site-") ? 5
                                     : name.hasPrefix("app-") ? 4 : 0)
@@ -589,6 +591,8 @@ struct GuidedBlueprint: Decodable, Identifiable, Equatable {
         case "site-store": return "cart"
         case "app-api": return "server.rack"
         case "app-cli": return "terminal"
+        case "app-macos": return "macwindow"
+        case "app-mobile": return "iphone"
         default: return "shippingbox"
         }
     }
@@ -622,6 +626,11 @@ struct GuidedBlueprint: Decodable, Identifiable, Equatable {
         case "site-store":     return "next"
         case "app-api", "app-cli":
             return "go"
+        case "app-macos", "app-mobile":
+            // Both are SwiftUI. The macOS starter wraps a SwiftPM binary into
+            // a .app; the iOS one generates its project from project.yml --
+            // the "swift" scaffold is the shared floor either way.
+            return "swift"
         default:
             // Unknown blueprint: prefer a real scaffold over an empty folder.
             return name.hasPrefix("app-") ? "go" : "astro"
