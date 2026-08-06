@@ -40,7 +40,21 @@ type Preferences struct {
 	// so the menubar's "working ... ago" marker agrees with the CLI -- the
 	// two used to diverge because the env var never reaches a GUI process.
 	FocusWindow string `json:"focus_window,omitempty" toml:"focus_window,omitempty"`
-	NtfyTopic   string `json:"ntfy_topic,omitempty" toml:"ntfy_topic,omitempty"`
+	// ChatResumePick decides WHICH conversation `@latest` reopens.
+	//
+	//   "commandem" (default) -- the session commandem itself last ran for
+	//       this project. Predictable and never reattaches to a conversation
+	//       you were holding elsewhere, but for a project you mostly use in
+	//       an IDE or a terminal it is not the chat you last had.
+	//   "recent" -- the newest session on disk regardless of who created it,
+	//       so the app continues wherever you actually left off. Sessions
+	//       being written RIGHT NOW are still skipped either way (claude
+	//       refuses to resume a held session).
+	//
+	// Empty means "commandem". Seeds COMMANDEM_CHAT_RESUME_PICK via ApplyEnv;
+	// an explicit env var still wins.
+	ChatResumePick string `json:"chat_resume_pick,omitempty" toml:"chat_resume_pick,omitempty"`
+	NtfyTopic      string `json:"ntfy_topic,omitempty" toml:"ntfy_topic,omitempty"`
 	// Lang is the preferred UI locale (language subtag, e.g. "es"). Empty
 	// means "detect from the environment". The COMMANDEM_LANG env var overrides
 	// this for a single invocation. See internal/i18n.
@@ -200,6 +214,10 @@ func SavePreferences(p Preferences) error {
 	if p.DefaultMode != "" && !ValidModeNames[p.DefaultMode] {
 		return fmt.Errorf("invalid default_mode %q", p.DefaultMode)
 	}
+	if p.ChatResumePick != "" &&
+		p.ChatResumePick != "commandem" && p.ChatResumePick != "recent" {
+		return fmt.Errorf("invalid chat_resume_pick %q (want \"commandem\" or \"recent\")", p.ChatResumePick)
+	}
 	if p.FocusWindow != "" {
 		if d, err := time.ParseDuration(p.FocusWindow); err != nil || d <= 0 {
 			return fmt.Errorf("invalid focus_window %q (want a positive Go duration like 45m or 2h)", p.FocusWindow)
@@ -261,6 +279,7 @@ func SavePreferences(p Preferences) error {
 	setInt("worker_mem_limit_mb", p.WorkerMemLimitMB, cur.WorkerMemLimitMB)
 	setInt("attention_decay_hours", p.AttentionDecayHours, cur.AttentionDecayHours)
 	setStr("focus_window", p.FocusWindow, cur.FocusWindow)
+	setStr("chat_resume_pick", p.ChatResumePick, cur.ChatResumePick)
 	setStr("ntfy_topic", p.NtfyTopic, cur.NtfyTopic)
 	setStr("lang", p.Lang, cur.Lang)
 	setStr("autonomy", p.Autonomy, cur.Autonomy)
@@ -345,6 +364,7 @@ func (p Preferences) ApplyEnv() {
 	setIfUnset("COMMANDEM_LOCAL_LLM_TIER", p.LocalLLMTier)
 	setIfUnset("COMMANDEM_CHAT_AUTONOMY", p.Autonomy)
 	setIfUnset("COMMANDEM_FOCUS_WINDOW", p.FocusWindow)
+	setIfUnset("COMMANDEM_CHAT_RESUME_PICK", p.ChatResumePick)
 	if p.PowerMode {
 		setIfUnset("COMMANDEM_POWER_MODE", "1")
 	}

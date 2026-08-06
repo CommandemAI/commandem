@@ -56,6 +56,12 @@ var knownPrefs = []struct {
 		Valid: []string{"true", "false"},
 	},
 	{
+		Key: "chat_resume_pick",
+		Desc: "which conversation `@latest` reopens: commandem (the session commandem last ran; default) " +
+			"or recent (the newest session on disk, whoever wrote it)",
+		Valid: []string{"commandem", "recent"},
+	},
+	{
 		Key:  "focus_window",
 		Desc: "how recent Claude activity counts as \"working on it\" (Go duration, default 30m; the app's marker follows it too)",
 	},
@@ -216,6 +222,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 			return "true"
 		}
 		return ""
+	case "chat_resume_pick":
+		return prefs.ChatResumePick
 	case "focus_window":
 		return prefs.FocusWindow
 	case "chat_allow_override":
@@ -278,6 +286,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.AttentionDecayHours = n
 	case "power_mode":
 		prefs.PowerMode = value == "true"
+	case "chat_resume_pick":
+		prefs.ChatResumePick = value // SavePreferences validates the value
 	case "focus_window":
 		prefs.FocusWindow = value // SavePreferences validates the duration
 	case "chat_allow_override":
@@ -310,6 +320,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.AttentionDecayHours = 0
 	case "power_mode":
 		prefs.PowerMode = false
+	case "chat_resume_pick":
+		prefs.ChatResumePick = ""
 	case "focus_window":
 		prefs.FocusWindow = ""
 	case "chat_allow_override":
