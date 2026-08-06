@@ -4,8 +4,9 @@ import Foundation
 
 /// Commandem's binding to the shared `AppRelaunch` package.
 ///
-/// The detection + relaunch mechanics now live in packages/AppRelaunch so
-/// sibling apps (pathem) get the same behavior instead of re-deriving it --
+/// The detection + relaunch mechanics now live in the standalone AppRelaunch
+/// package (Scarcrux/AppRelaunch) so sibling apps (pathem) get the same
+/// behavior by depending on the same repo instead of re-deriving it --
 /// including the non-obvious parts that took an incident to learn: read the
 /// bundle by PATH so an atomic install swap is visible, never let an install
 /// force-restart a running app, and surface the result PERSISTENTLY because a

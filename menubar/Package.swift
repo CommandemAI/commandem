@@ -23,10 +23,12 @@ let package = Package(
     name: "CommandemMenuBar",
     platforms: [.macOS(.v14)],
     dependencies: [
-        // Extracted from this app (packages/AppRelaunch): stale-build
-        // detection + user-chosen relaunch. Local path so the two stay in
-        // lockstep during development; publish it if a third app adopts it.
-        .package(path: "../packages/AppRelaunch"),
+        // The shared stale-build watcher (detection + user-chosen relaunch), now its own repo so
+        // a second consumer (pathem) can adopt it by URL -- SwiftPM can't consume a package that
+        // lives in a subdirectory of a git URL, so an in-tree path could never be shared. One
+        // canonical source: both apps track `main` here. Private for now; goes public when either
+        // app does. Local builds clone it via the git credential helper.
+        .package(url: "https://github.com/Scarcrux/AppRelaunch.git", branch: "main"),
         .package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.13.0"),
         .package(url: "https://github.com/CodeEditApp/CodeEditSourceEditor", from: "0.1.0"),
         .package(url: "https://github.com/CodeEditApp/CodeEditLanguages", from: "0.1.0"),

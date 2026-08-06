@@ -1,6 +1,15 @@
 {
   "pins" : [
     {
+      "identity" : "apprelaunch",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Scarcrux/AppRelaunch.git",
+      "state" : {
+        "branch" : "main",
+        "revision" : "e007472fd755659dcdcaeddf1167d8423e4e6fce"
+      }
+    },
+    {
       "identity" : "codeeditlanguages",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/CodeEditApp/CodeEditLanguages.git",
