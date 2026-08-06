@@ -1370,7 +1370,11 @@ struct CommandemWindowView: View {
                 ChangelogView()
             }
             .sheet(isPresented: $showingAdd) {
-                AddProjectView(model: model)
+                AddProjectView(model: model, onCreateNew: {
+                    // Defer past this sheet's dismissal; presenting a second
+                    // sheet in the same runloop turn is dropped by SwiftUI.
+                    DispatchQueue.main.async { showGuidedNew = true }
+                })
             }
             .sheet(isPresented: $showGuidedNew) {
                 GuidedNewView(model: model)
