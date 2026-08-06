@@ -10,7 +10,8 @@ final class GuidedTemplateTests: XCTestCase {
     func testNoBlueprintScaffoldsAnEmptyFolder() {
         let blueprints = ["site-landing", "site-portfolio", "site-blog",
                           "site-docs", "site-dashboard", "site-store",
-                          "app-api", "app-cli"]
+                          "app-api", "app-cli",
+                          "app-macos", "app-mobile"]
         for b in blueprints {
             let t = GuidedBlueprint.template(for: b)
             XCTAssertNotEqual(t, "bare", "\(b) scaffolds an empty folder")
@@ -26,6 +27,12 @@ final class GuidedTemplateTests: XCTestCase {
         XCTAssertTrue(GuidedBlueprint.template(for: "site-portfolio").hasPrefix("astro"))
         XCTAssertEqual(GuidedBlueprint.template(for: "site-dashboard"), "next")
         XCTAssertEqual(GuidedBlueprint.template(for: "site-store"), "next")
+    }
+
+    // Native app blueprints scaffold Swift, not an empty folder.
+    func testNativeAppBlueprintsScaffoldSwift() {
+        XCTAssertEqual(GuidedBlueprint.template(for: "app-macos"), "swift")
+        XCTAssertEqual(GuidedBlueprint.template(for: "app-mobile"), "swift")
     }
 
     func testServiceBlueprintsStayGo() {
