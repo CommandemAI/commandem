@@ -21,6 +21,10 @@ struct ChatPaneView: View {
     @Binding var chatEffort: String
     @Binding var chatAgent: String
     @Binding var pick: SessionPick
+    // Bumped when the user explicitly asks for a session (History, the session
+    // graph). Part of chatKey so re-selecting the session a project is ALREADY
+    // pinned to still counts as a change and actually reloads.
+    @Binding var reloadNonce: Int
 
     // Global chat-appearance prefs (Settings). @AppStorage so the
     // bubbles re-render the instant a pref changes.
@@ -158,8 +162,11 @@ struct ChatPaneView: View {
         // pointless restart).
         // Shared format with the launch resume pass (CommandemChat.controlKey),
         // so a session pre-started at launch reattaches here instead of restarting.
-        return CommandemChat.controlKey(project: project, resume: effectiveResume,
-                                        mode: mode, agent: chatAgent, autonomy: chatAutonomy)
+        // The nonce makes an explicit re-selection of the SAME session a real
+        // identity change, so .task(id:) fires and the conversation loads.
+        let base = CommandemChat.controlKey(project: project, resume: effectiveResume,
+                                            mode: mode, agent: chatAgent, autonomy: chatAutonomy)
+        return reloadNonce == 0 ? base : base + "|r\(reloadNonce)"
     }
 
     // Quick appearance controls, offered inline (right-click the transcript)

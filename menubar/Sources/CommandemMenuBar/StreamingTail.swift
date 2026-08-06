@@ -188,13 +188,21 @@ struct TranscriptEmptyOverlay: View {
             VStack(spacing: Space.sm) {
                 Image(systemName: "bubble.left.and.bubble.right")
                     .font(.largeTitle).foregroundStyle(.tertiary)
-                Text("Start a conversation with \(project)")
+                // Wording depends on WHY it is empty. Saying "start a
+                // conversation" while resuming an existing session is simply
+                // false -- the conversation exists, we just have nothing to
+                // show -- and it sent the user looking for a bug in the wrong
+                // place.
+                Text(isResume ? "No messages to show yet"
+                              : "Ask \(project) anything")
                     .font(.callout).foregroundStyle(.secondary)
-                Text("Type below. Use / for commands, or drag an image to attach.")
+                Text(isResume
+                     ? "This session had no replayable messages. Send a message to continue it."
+                     : "Type below. Use / for commands, or drag an image to attach.")
                     .font(.caption).foregroundStyle(.tertiary)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Start a conversation with \(project)")
+            .accessibilityLabel(isResume ? "No messages to show yet" : "Ask \(project) anything")
         }
     }
 }

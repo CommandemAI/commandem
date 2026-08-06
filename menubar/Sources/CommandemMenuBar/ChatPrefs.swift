@@ -552,6 +552,24 @@ final class ProjectViewState: ObservableObject {
     @Published var chatPick: SessionPick {
         didSet { ChatPickPrefs.setPick(chatPick, for: project) }
     }
+    // Bumped whenever the user EXPLICITLY asks for a session (History, the
+    // session graph, the composer's session menu). It rides chatKey, so the
+    // pane reloads even when the chosen session is the one already pinned.
+    //
+    // Without it those clicks were DEAD: chatKey is derived from the pick, so
+    // selecting the session a project was already pinned to produced no
+    // change, .task(id: chatKey) never fired, and the pane sat on whatever it
+    // had -- usually the empty "Start a conversation" state. Every pinned
+    // project behaved this way, which read as "I select a session and nothing
+    // happens".
+    @Published var chatReloadNonce: Int = 0
+
+    /// Open a session because the user asked for it. Always (re)loads.
+    func selectSession(_ id: String) {
+        chatPick = .resume(id)
+        chatReloadNonce &+= 1
+        tab = .chat
+    }
 
     init(project: String, prefKey: String? = nil) {
         self.project = project
