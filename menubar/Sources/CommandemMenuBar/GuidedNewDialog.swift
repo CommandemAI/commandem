@@ -574,6 +574,10 @@ struct GuidedBlueprint: Decodable, Identifiable, Equatable {
         case "app-cli": return "CLI tool"
         case "app-macos": return "Mac app"
         case "app-mobile": return "iPhone app"
+        case "app-python": return "Python service"
+        case "app-rust": return "Rust tool"
+        case "app-desktop": return "Desktop app"
+        case "app-data": return "Data / ML pipeline"
         default:
             let base = name.dropFirst(name.hasPrefix("site-") ? 5
                                     : name.hasPrefix("app-") ? 4 : 0)
@@ -593,6 +597,10 @@ struct GuidedBlueprint: Decodable, Identifiable, Equatable {
         case "app-cli": return "terminal"
         case "app-macos": return "macwindow"
         case "app-mobile": return "iphone"
+        case "app-python": return "cube.transparent"
+        case "app-rust": return "gearshape.2"
+        case "app-desktop": return "desktopcomputer"
+        case "app-data": return "chart.xyaxis.line"
         default: return "shippingbox"
         }
     }
@@ -626,6 +634,14 @@ struct GuidedBlueprint: Decodable, Identifiable, Equatable {
         case "site-store":     return "next"
         case "app-api", "app-cli":
             return "go"
+        case "app-python", "app-data":
+            return "python"
+        case "app-rust":
+            return "rust"
+        case "app-desktop":
+            // Web UI in a native shell: the node scaffold is the frontend
+            // floor; the blueprint drives the Tauri/Electron choice.
+            return "node"
         case "app-macos", "app-mobile":
             // Both are SwiftUI. The macOS starter wraps a SwiftPM binary into
             // a .app; the iOS one generates its project from project.yml --
