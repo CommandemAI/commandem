@@ -3,6 +3,14 @@ import SwiftUI
 
 struct AddProjectView: View {
     let model: CommandemModel
+    /// Hands off to the guided "New project" wizard. This dialog only
+    /// REGISTERS an existing directory, so without an escape hatch a user who
+    /// hasn't created the project yet hits a dead end: they must cancel, find
+    /// a differently-named command in another menu, and start over. Adding and
+    /// creating are the same intent ("get this project into commandem") arriving
+    /// from two different starting points, so the two dialogs link rather than
+    /// making the user know which one they needed up front.
+    var onCreateNew: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     @State private var dir = ""
@@ -67,6 +75,18 @@ struct AddProjectView: View {
             }
 
             HStack {
+                if let onCreateNew {
+                    Button {
+                        dismiss()
+                        onCreateNew()
+                    } label: {
+                        Label("Create a new project instead…", systemImage: "wand.and.stars")
+                            .font(.callout)
+                    }
+                    .buttonStyle(.link)
+                    .disabled(working)
+                    .help("Scaffold a new project from a template, then register it.")
+                }
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .disabled(working)
