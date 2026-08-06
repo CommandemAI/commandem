@@ -2173,6 +2173,14 @@ func liveContextSize(path string, exists bool) int64 {
 // pathological uncompacted session still trips the ceiling.
 const liveContextScanBytes = 32 << 20
 
+// liveContextDeepScanBytes is the second-pass window, used only when the cheap
+// scan cannot prove the live context is small. It exceeds the resume ceiling
+// (150MB) so that any boundary relevant to EITHER gate -- the 25MB on-disk cap
+// or the ceiling itself -- is found; past this, a session genuinely has no
+// compaction in its last 192MB and the conservative whole-file answer is the
+// correct one. Sequential read, paid once at session open.
+const liveContextDeepScanBytes = 192 << 20
+
 // liveSizeOf is the sizeOf injection for pickResumable: it reports a
 // session's LIVE CONTEXT rather than its file size, so the on-disk pick gates
 // on the same quantity as the @latest pick. Kept as an injection (rather than

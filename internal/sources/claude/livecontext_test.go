@@ -143,3 +143,27 @@ func TestLiveContextMissingFile(t *testing.T) {
 		t.Errorf("missing file -> %d, want 0", got)
 	}
 }
+
+// A bounded scan that finds no boundary must report the whole file -- correct,
+// but it means a caller with a SMALL threshold rejects a session whose live
+// context is actually tiny, just because the boundary sits beyond the window.
+// This pins the property the two-pass caller (agents.liveSizeOf) relies on:
+// widening the window resolves it rather than staying pessimistic forever.
+func TestWiderScanResolvesADistantBoundary(t *testing.T) {
+	// Boundary early, then a long live tail: invisible to a small window.
+	path := writeLiveCtxTranscript(t, 5, true, 3000)
+	st, _ := os.Stat(path)
+
+	narrow := LiveContextBytes(path, 16<<10)
+	if narrow != st.Size() {
+		t.Fatalf("narrow scan = %d, want the conservative whole file %d", narrow, st.Size())
+	}
+	wide := LiveContextBytes(path, 64<<20)
+	if wide >= st.Size() {
+		t.Errorf("wide scan = %d, want it to find the boundary and report less than %d",
+			wide, st.Size())
+	}
+	if wide <= 0 {
+		t.Errorf("wide scan = %d, want the real live tail", wide)
+	}
+}
