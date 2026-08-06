@@ -43,6 +43,8 @@ func TestBuiltinsLoad(t *testing.T) {
 func TestCategory(t *testing.T) {
 	cases := map[string]string{
 		"site-landing":   CategoryStarter,
+		"app-macos":      CategoryStarter,
+		"app-mobile":     CategoryStarter,
 		"site-store":     CategoryStarter,
 		"app-api":        CategoryStarter,
 		"app-cli":        CategoryStarter,
@@ -189,6 +191,7 @@ func writeFile(t *testing.T, dir, name, content string) {
 func TestStarterBlueprints(t *testing.T) {
 	starters := []string{
 		"site-landing", "site-blog", "site-portfolio", "site-docs",
+		"app-macos", "app-mobile",
 		"site-store", "site-dashboard", "app-api", "app-cli",
 	}
 	for _, name := range starters {
