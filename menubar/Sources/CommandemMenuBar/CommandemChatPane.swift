@@ -420,15 +420,11 @@ struct ChatPaneView: View {
                 .contextMenu { chatAppearanceMenu }
 
             Divider()
-            if let pc = chat.pendingConfirm {
-                ConfirmCard(pc: pc,
-                            onAllow: { chat.decide(pc.id, allow: true) },
-                            onDeny: { chat.decide(pc.id, allow: false) },
-                            onAlways: { scope in
-                                chat.decide(pc.id, allow: true,
-                                            scope: scope, pattern: pc.pattern)
-                            })
-            }
+            // Leafed (ChatGateLeaf): reading chat.pendingConfirm HERE
+            // subscribed the whole pane to the fastest-changing property it
+            // shows, so every gated tool call re-rendered the transcript and
+            // composer too.
+            ChatGateLeaf(chat: chat)
             if let plan = chat.pendingPlan {
                 // A plan-mode turn finished (ExitPlanMode). "Approve &
                 // proceed" switches the chat to acceptEdits and prefills

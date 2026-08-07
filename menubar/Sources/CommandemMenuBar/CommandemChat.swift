@@ -57,7 +57,36 @@ final class CommandemChat {
             break
         }
         if lastVisibleRole != role { lastVisibleRole = role }
+
+        // Cache the transcript's O(n) derivations HERE, on mutation, instead
+        // of recomputing them in the body.
+        //
+        // The transcript body was doing FOUR full passes over up to 500
+        // messages on EVERY render -- displayedMessages, hiddenHistoryCount,
+        // a contains(where:) scan, and userIndexByID, which also ALLOCATES a
+        // dictionary and hashes every user message. During a turn the body
+        // re-renders constantly, so that work ran over and over to produce an
+        // answer that only changes when `messages` does. Computing it on
+        // mutation makes it once-per-change instead of once-per-frame.
+        var idx: [UUID: Int] = [:]
+        var n = 0
+        var sawUser = false
+        for m in messages where m.role == "user" {
+            n += 1
+            idx[m.id] = n
+            sawUser = true
+        }
+        userIndexByID = idx
+        if hasUserMessage != sawUser { hasUserMessage = sawUser }
     }
+
+    /// 1-based ordinal of each user message, by id (for "edit & rewind to
+    /// here"). Maintained on mutation; see syncMessageDerived.
+    private(set) var userIndexByID: [UUID: Int] = [:]
+
+    /// Whether any user message exists (gates "regenerate"). Separately
+    /// tracked so a body can ask without subscribing to the whole array.
+    private(set) var hasUserMessage = false
 
     // TouchedFile: one file a tool touched this session, for the "files
     // mentioned in chat" surface (the gap VS Code's Claude chat handles
