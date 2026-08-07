@@ -783,6 +783,35 @@ struct ChatTranscriptView: View, Equatable {
     // away); the floating "Latest" button re-pins. Fresh per project via the
     // transcript's .id(project) identity.
     @State private var atBottom = true
+    // Guards the atBottom feedback loop (see setAtBottom). Wall-clock of the
+    // last accepted flip; a reversal inside the window is ignored.
+    @State private var atBottomChangedAt = Date.distantPast
+
+    /// Applies an atBottom transition, refusing reversals that arrive too fast.
+    ///
+    /// This breaks a real, measured feedback loop. The bottom sentinel reports
+    /// its visibility via onAppear/onDisappear, and the floating "Latest"
+    /// button is shown whenever !atBottom -- with an animation. Showing the
+    /// button changes layout, which can push the sentinel back across the
+    /// visibility boundary, which flips atBottom, which toggles the button...
+    /// forever. Captured mid-freeze on 2026-08-07: ChatPaneView and
+    /// ComposerCommandMenu both pinned at 208/s with the transcript at exactly
+    /// 416/s (locked ratios = ONE driver), and main wedged inside
+    /// +[NSAnimationContext runAnimationGroup:] -> NSHostingView.layout().
+    /// It fired on a plain project switch, when the first layout happens to
+    /// land on the boundary.
+    ///
+    /// A settled scroll changes this at human speed, so a reversal within the
+    /// window is never a real user action -- only the oscillation.
+    private func setAtBottom(_ v: Bool) {
+        guard v != atBottom else { return }
+        let now = Date()
+        if now.timeIntervalSince(atBottomChangedAt) < Self.atBottomDebounce { return }
+        atBottomChangedAt = now
+        atBottom = v
+    }
+
+    static let atBottomDebounce: TimeInterval = 0.25
     // The Slack-style "New" divider anchor: the stored last-read timestamp,
     // captured ONCE per project visit (before markRead starts advancing the
     // store), then frozen so the divider doesn't chase the bottom while you
@@ -936,8 +965,8 @@ struct ChatTranscriptView: View, Equatable {
                     // 2026-07-28). A row-height sentinel realizes reliably.
                     Color.clear.frame(height: 12)
                         .id("chatBottom")
-                        .onAppear { atBottom = true; markRead() }
-                        .onDisappear { atBottom = false }
+                        .onAppear { setAtBottom(true); markRead() }
+                        .onDisappear { setAtBottom(false) }
                     // The in-list "thinking" indicator was moved
                     // out to the composer area (anchored below the
                     // ScrollView in ChatPaneView), where it's always
