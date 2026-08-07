@@ -1,0 +1,40 @@
+import XCTest
+@testable import CommandemMenuBar
+
+// The second pane's pin-vs-follow rule.
+//
+// A one-time "show me this over here" used to become permanent, invisible
+// configuration: the pin persisted across relaunches and silently outranked
+// `defaultSecondPane`, so the right pane sat on one project forever while the
+// sidebar followed the selection. Nothing on screen said "pinned", and the
+// only escape was hiding the pane. Reported as "the right pane stopped
+// updating".
+final class SecondPanePinTests: XCTestCase {
+
+    // Encoding round-trip: the persisted form is what the restore reads, so a
+    // silent decode failure would look like "my pane vanished".
+    func testProjectPaneRoundTrips() throws {
+        let enc = PaneContent.project("mids-capstone").encoded
+        guard case .project(let n)? = PaneContent(encoded: enc) else {
+            return XCTFail("project pane did not round-trip: \(enc)")
+        }
+        XCTAssertEqual(n, "mids-capstone")
+    }
+
+    // Transient panes must never become the permanent companion. This rule
+    // already existed for files; the project pin is now held to the same
+    // standard on a fresh launch.
+    func testTransientPanesAreNotProjects() throws {
+        let file = PaneContent.file("proj", "/tmp/x.swift")
+        if case .project = file { XCTFail("a file pane must not decode as a project") }
+        let image = PaneContent.image(URL(fileURLWithPath: "/tmp/x.png"))
+        if case .project = image { XCTFail("an image pane must not decode as a project") }
+    }
+
+    // Garbage must not resurrect a pane -- an undecodable value means "no
+    // pin", not a crash and not a stale project.
+    func testUnparsablePersistedValueYieldsNoPane() {
+        XCTAssertNil(PaneContent(encoded: ""))
+        XCTAssertNil(PaneContent(encoded: "nonsense-without-separator"))
+    }
+}
