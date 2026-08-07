@@ -54,3 +54,26 @@ final class GuidedTemplateTests: XCTestCase {
         XCTAssertEqual(GuidedBlueprint.template(for: "app-future"), "go")
     }
 }
+
+// PDFs are binary, but they are the one binary format the app can display.
+// The Files pane has rendered them since dd32eed while the sidebar browser
+// dead-ended at "Binary file (not editable)" -- the same file, two viewers,
+// one feature. This pins the classifier both viewers now share.
+final class PDFDetectionTests: XCTestCase {
+    func testPDFsAreDetectedCaseInsensitively() {
+        XCTAssertTrue(fileIsPDF("report.pdf"))
+        XCTAssertTrue(fileIsPDF("REPORT.PDF"))
+        XCTAssertTrue(fileIsPDF("a/b/paper.Pdf"))
+    }
+
+    func testNonPDFsAreNot() {
+        for n in ["notes.md", "main.swift", "archive.pdf.zip", "pdf", "x.pdfx"] {
+            XCTAssertFalse(fileIsPDF(n), "\(n) misdetected as a PDF")
+        }
+    }
+
+    // A PDF must not be classed as an image; they take different viewers.
+    func testPDFIsNotAnImage() {
+        XCTAssertFalse(fileIsImage("report.pdf"))
+    }
+}
