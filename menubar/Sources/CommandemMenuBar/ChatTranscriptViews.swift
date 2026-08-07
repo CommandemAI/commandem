@@ -99,9 +99,51 @@ struct ChatMessageRow: View, Equatable {
     // per-message expand flag (toolExpanded) -- a bubble and a tool row are never
     // the same message, so there's no collision.
     static let contentFoldThreshold = 6000
+
+    /// Fold also on LINE COUNT, not just characters.
+    ///
+    /// Character count is a poor proxy for LAYOUT cost, which is what the
+    /// hang budget actually is. A visualization -- a markdown table, an ASCII
+    /// chart, a many-line code block -- can sit well under 6000 chars while
+    /// being enormously expensive to measure, because MarkdownText lays out
+    /// every row and SwiftUI cannot virtualize within a single view. Caught
+    /// on 2026-08-07 right after the user asked an agent for visualizations:
+    /// main wedged 5.6s inside LazyStack.measureEstimates ->
+    /// LazyLayout.sizeThatFits, with NO render storm (the oscillation fix had
+    /// already removed that class) -- so this was blocking layout work, not
+    /// spinning.
+    ///
+    /// 120 lines is roughly a screenful at chat sizes: past that a row is
+    /// scrolled through rather than read at a glance, so folding costs the
+    /// reader nothing and the full text stays one click away.
+    static let contentFoldLines = 120
+
+    static func shouldFold(_ s: String) -> Bool {
+        if s.count > contentFoldThreshold { return true }
+        // Bounded scan: stop at the threshold instead of counting every
+        // newline in a huge string.
+        var lines = 0
+        for ch in s where ch == "\n" {
+            lines += 1
+            if lines > contentFoldLines { return true }
+        }
+        return false
+    }
+
     static func foldedPreview(_ s: String) -> String {
-        guard s.count > contentFoldThreshold else { return s }
-        let idx = s.index(s.startIndex, offsetBy: contentFoldThreshold)
+        guard shouldFold(s) else { return s }
+        // Cut at whichever limit hits first, on a line boundary.
+        var idx = s.endIndex
+        if s.count > contentFoldThreshold {
+            idx = s.index(s.startIndex, offsetBy: contentFoldThreshold)
+        }
+        var lines = 0
+        var lineIdx: String.Index?
+        for i in s.indices where s[i] == "\n" {
+            lines += 1
+            if lines >= contentFoldLines { lineIdx = i; break }
+        }
+        if let lineIdx, lineIdx < idx { idx = lineIdx }
         let head = String(s[..<idx])
         if let nl = head.lastIndex(of: "\n") { return String(head[...nl]) }
         return head
@@ -335,7 +377,7 @@ struct ChatMessageRow: View, Equatable {
         // Fold huge content by default (bounds the per-row layout cost that
         // makes big sessions lag). `shown` is the painted text; `text` stays
         // full for copy/select.
-        let isLong = text.count > Self.contentFoldThreshold
+        let isLong = Self.shouldFold(text)
         let shown = (isLong && !toolExpanded) ? Self.foldedPreview(text) : text
         return HStack {
             if isUser { Spacer(minLength: 48) }
