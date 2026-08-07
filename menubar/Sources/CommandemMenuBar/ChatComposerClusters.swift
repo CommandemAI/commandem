@@ -99,6 +99,12 @@ struct ComposerCommandMenu: View, Equatable {
             && a.efforts == b.efforts
     }
 
+    /// A menu row that shows selection with a checkmark instead of a Picker.
+    @ViewBuilder
+    private func menuItemLabel(_ title: String, selected: Bool) -> some View {
+        if selected { Label(title, systemImage: "checkmark") } else { Text(title) }
+    }
+
     var body: some View {
         let _ = RenderWatch.tick("ComposerCommandMenu")
         Menu {
@@ -146,9 +152,22 @@ struct ComposerCommandMenu: View, Equatable {
                     }
                 }
             }
+            // Buttons + a checkmark, NOT a Picker. A Picker inside a Menu is
+            // an AppKitPopUpAdaptor, and a Menu builds its content EAGERLY --
+            // so every eval of this view drove
+            // AppKitPopUpAdaptor.updateNSView, whose uncached CFBundle
+            // localized/AX-label lookups are the cost the freeze samples keep
+            // bottoming out in (121 samples deep in a wedged layout pass,
+            // 2026-08-07). The .equatable() boundary cannot prevent it: fresh
+            // capturing closures defeat SwiftUI's skip, so `==` is not
+            // reliably consulted. Buttons render as plain menu items with no
+            // AppKit pop-up behind them. Same idiom ChatModePrefs already
+            // uses for the tool-permission menu.
             Section("Agent") {
-                Picker("Agent", selection: $chatAgent) {
-                    ForEach(ChatAgentPrefs.all, id: \.self) { Text(ChatAgentPrefs.label($0)).tag($0) }
+                ForEach(ChatAgentPrefs.all, id: \.self) { a in
+                    Button { chatAgent = a } label: {
+                        menuItemLabel(ChatAgentPrefs.label(a), selected: a == chatAgent)
+                    }
                 }
             }
             // Model / effort are claude-only (a claude model id is invalid for
@@ -156,21 +175,27 @@ struct ComposerCommandMenu: View, Equatable {
             // non-claude agent is selected.
             if chatAgent == "claude" {
                 Section("Model") {
-                    Picker("Model", selection: $chatModel) {
-                        ForEach(models, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
+                    ForEach(models, id: \.self) { m in
+                        Button { chatModel = m } label: {
+                            menuItemLabel(ChatModelPrefs.label(m), selected: m == chatModel)
+                        }
                     }
-                    Picker("Effort", selection: $chatEffort) {
-                        ForEach(efforts, id: \.self) { Text($0).tag($0) }
+                    Divider()
+                    ForEach(efforts, id: \.self) { e in
+                        Button { chatEffort = e } label: {
+                            menuItemLabel("Effort: \(e)", selected: e == chatEffort)
+                        }
                     }
                 }
             }
             Section("When flagged") {
                 Toggle("Switch model when flagged", isOn: $switchOnFlag)
-                Picker("Fallback model", selection: $flagFallbackModel) {
-                    // "default" excluded: a flagged turn already ran on the
-                    // session's model, so falling back to "default" is a no-op.
-                    ForEach(models.filter { $0 != "default" }, id: \.self) {
-                        Text(ChatModelPrefs.label($0)).tag($0)
+                // "default" excluded: a flagged turn already ran on the
+                // session's model, so falling back to "default" is a no-op.
+                ForEach(models.filter { $0 != "default" }, id: \.self) { m in
+                    Button { flagFallbackModel = m } label: {
+                        menuItemLabel("Fallback: \(ChatModelPrefs.label(m))",
+                                      selected: m == flagFallbackModel)
                     }
                 }
             }
