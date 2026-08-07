@@ -351,6 +351,26 @@ struct CommandemWindowView: View {
     // When there's nothing to restore, it still honors an explicitly dismissed
     // roadmap companion (single-pane) by blocking the auto-default.
     private func restoreSecondaryContent() {
+        // A pin must not silently outrank the user's pref across relaunches.
+        //
+        // An explicit second pane is deliberately sticky WITHIN a session (that
+        // is what pinning is for). But restoring it on every launch made a
+        // one-time "show me this over here" permanent and invisible: the pane
+        // stayed on one project forever while the sidebar followed the
+        // selection, and `defaultSecondPane = roadmap` never applied because
+        // applyDefaultPanesIfNeeded bails when secondaryContent != nil. The
+        // user reported it as "the right pane stopped updating" and had no way
+        // to see why -- nothing on screen said "pinned".
+        //
+        // So a fresh launch honors the PREF; a pin survives only in "none"
+        // mode, where the user manages the pane by hand and restoring it is
+        // the whole point. Same rule .file/.image already follow below.
+        if defaultSecondPane != "none", !lastSecondaryRaw.isEmpty,
+           case .project = PaneContent(encoded: lastSecondaryRaw) {
+            lastSecondaryRaw = ""
+            if roadmapCompanionHidden { didDefaultPanes = true }
+            return
+        }
         guard let pane = PaneContent(encoded: lastSecondaryRaw) else {
             if roadmapCompanionHidden { didDefaultPanes = true }
             return
@@ -947,13 +967,21 @@ struct CommandemWindowView: View {
                     Button(proj.name) { secondaryContent = .project(proj.name) }
                 }
                 Divider()
+                // The way OUT of a pin. Without this the only escape was
+                // hiding the pane entirely, so "I want it to follow again"
+                // had no discoverable answer.
+                Button("Follow selection") {
+                    secondaryContent = nil
+                    lastSecondaryRaw = ""
+                    didDefaultPanes = false
+                }
                 Button("Hide this pane") { secondaryContent = nil }
             } label: {
                 Image(systemName: "rectangle.righthalf.inset.filled")
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .help("Second pane: \(sName). Right-click to hide it.")
+            .help("Second pane pinned to \(sName). Choose \"Follow selection\" to track the sidebar again; right-click to hide.")
             .contextMenu {
                 Button("Hide this pane") { secondaryContent = nil }
             }
