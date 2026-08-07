@@ -140,6 +140,31 @@ final class RenderStormGuardTests: XCTestCase {
             """)
     }
 
+    // Storm class 8: a Picker inside an eagerly-built Menu. Every Picker is an
+    // AppKitPopUpAdaptor whose updateNSView does uncached CFBundle
+    // localized/AX-label lookups, and a Menu builds its content EAGERLY -- so
+    // the pop-ups are re-synced on every evaluation, wedged layout passes
+    // included (121 samples deep in a freeze capture, 2026-08-07). The
+    // .equatable() boundary does NOT save it: fresh capturing closures defeat
+    // SwiftUI's skip, so == is not reliably consulted. Buttons with a
+    // checkmark render as plain menu items with no AppKit pop-up behind them.
+    func testComposerMenuUsesButtonsNotPickers() throws {
+        var offenders: [String] = []
+        for (name, lines) in try sourceFiles()
+        where name == "ChatComposerClusters.swift" {
+            for (i, line) in lines.enumerated()
+            where isCode(line) && line.contains("Picker(") {
+                offenders.append("\(name):\(i + 1)")
+            }
+        }
+        XCTAssertTrue(offenders.isEmpty, """
+            A Picker is back inside an eagerly-built Menu. Each one is an \
+            AppKit pop-up re-synced on every menu evaluation. Use a Button \
+            row with a checkmark (see menuItemLabel). Offenders: \
+            \(offenders.joined(separator: ", "))
+            """)
+    }
+
     func testNoHotPropertyReadsInPaneOrTranscript() throws {
         let banned = ["chat.streaming", "chat.thinking"]
         let files: Set<String> = ["CommandemChatPane.swift", "ChatTranscriptViews.swift"]
