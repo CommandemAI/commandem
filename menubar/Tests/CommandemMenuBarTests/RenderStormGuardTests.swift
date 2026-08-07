@@ -94,6 +94,52 @@ final class RenderStormGuardTests: XCTestCase {
     // per-token freeze. Hot reads belong ONLY in the leaves (StreamingTail.swift:
     // StreamingTail / StreamScrollDriver / ReplyingIndicatorBar /
     // TranscriptEmptyOverlay).
+    // Storm class 6: the pane body reading `chat.pendingConfirm`. That is the
+    // fastest-changing thing the pane displays -- every gated tool call sets
+    // and clears it -- so the pane re-rendered the transcript, the composer,
+    // and ~10 AppKit-backed Pickers/Menus on each one. It lives in
+    // ChatGateLeaf now; keep it there.
+    func testApprovalGateStaysInItsLeaf() throws {
+        var offenders: [String] = []
+        for (name, lines) in try sourceFiles()
+        where name == "CommandemChatPane.swift" {
+            for (i, line) in lines.enumerated()
+            where isCode(line) && line.contains("chat.pendingConfirm") {
+                offenders.append("\(name):\(i + 1)")
+            }
+        }
+        XCTAssertTrue(offenders.isEmpty, """
+            The approval gate was read back into the pane body. Under \
+            @Observable that subscribes the WHOLE pane to the most volatile \
+            property it shows, so every tool approval re-renders the \
+            transcript + composer. Use ChatGateLeaf. Offenders: \
+            \(offenders.joined(separator: ", "))
+            """)
+    }
+
+    // Storm class 7: O(n) derivations recomputed in the transcript BODY. Four
+    // full passes over up to 500 messages (one allocating a dictionary) ran on
+    // every render to produce values that only change when `messages` does.
+    // They are maintained on mutation in syncMessageDerived instead.
+    func testTranscriptDoesNotRecomputeDerivationsPerRender() throws {
+        let banned = ["Self.userIndexByID(chat.messages)",
+                      "chat.messages.contains(where:"]
+        var offenders: [String] = []
+        for (name, lines) in try sourceFiles()
+        where name == "ChatTranscriptViews.swift" {
+            for (i, line) in lines.enumerated()
+            where isCode(line) && banned.contains(where: { line.contains($0) }) {
+                offenders.append("\(name):\(i + 1)")
+            }
+        }
+        XCTAssertTrue(offenders.isEmpty, """
+            An O(n) pass over `messages` is back in the transcript body; it \
+            runs per FRAME to produce a per-CHANGE answer. Use the cached \
+            chat.userIndexByID / chat.hasUserMessage. Offenders: \
+            \(offenders.joined(separator: ", "))
+            """)
+    }
+
     func testNoHotPropertyReadsInPaneOrTranscript() throws {
         let banned = ["chat.streaming", "chat.thinking"]
         let files: Set<String> = ["CommandemChatPane.swift", "ChatTranscriptViews.swift"]

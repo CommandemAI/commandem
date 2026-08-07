@@ -833,8 +833,11 @@ struct ChatTranscriptView: View, Equatable {
         let hiddenCount = Self.hiddenHistoryCount(messages: chat.messages,
                                                   showAll: showAllHistory)
         let busy = chat.busy
-        let canRegenerate = !busy && chat.messages.contains(where: { $0.role == "user" })
-        let userIdx = Self.userIndexByID(chat.messages)
+        // Both were O(n) per render (userIndexByID also allocated a dict and
+        // hashed every user message). They are now maintained on mutation --
+        // same values, computed once per change instead of once per frame.
+        let canRegenerate = !busy && chat.hasUserMessage
+        let userIdx = chat.userIndexByID
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
