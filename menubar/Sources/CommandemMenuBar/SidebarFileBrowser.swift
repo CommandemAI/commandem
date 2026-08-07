@@ -237,6 +237,7 @@ struct FilePaneView: View {
     @State private var isBinary = false
     @State private var showMarkdownSource = false
     @State private var editError = ""
+    @Environment(\.colorScheme) private var sidebarColorScheme
     // Change-highlighting (owner report 2026-07-28): the file's uncommitted
     // git diff, loaded alongside content; a Changes toggle in the header
     // swaps the view to a colored DiffText when the file has changes.
@@ -403,6 +404,18 @@ struct FilePaneView: View {
                 .task(id: relativePath) { await load() }
         } else if fileIsImage(fileName) {
             imagePreview
+        } else if fileIsPDF(fileName) {
+            // BEFORE the isBinary check: a PDF is binary, but it is also the
+            // one binary format the app can genuinely display.
+            //
+            // The Files pane has rendered PDFs since dd32eed; this sidebar
+            // browser did not, so the same file opened here dead-ended at
+            // "Binary file (not editable)" -- including PDFs Commandem's own
+            // agents produce. Two file viewers, one feature: the fix is to
+            // reuse PDFPreview, not to add a second implementation.
+            PDFPreview(url: URL(fileURLWithPath: fullPath),
+                       isDark: sidebarColorScheme == .dark)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if isBinary {
             unreadable("Binary file (not editable)")
         } else if showingEditor {
@@ -544,6 +557,10 @@ struct FilePaneView: View {
 
 // File-kind helpers shared by FilePaneView (the Files tab keeps its own private
 // copies). Distinct names so they don't collide with those.
+func fileIsPDF(_ name: String) -> Bool {
+    (name as NSString).pathExtension.lowercased() == "pdf"
+}
+
 func fileIsImage(_ name: String) -> Bool {
     let ext = (name as NSString).pathExtension.lowercased()
     return ["png", "jpg", "jpeg", "gif", "svg", "webp", "tiff", "bmp", "ico", "heic"].contains(ext)
