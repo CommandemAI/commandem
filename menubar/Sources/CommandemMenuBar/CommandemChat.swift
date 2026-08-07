@@ -1411,7 +1411,15 @@ final class CommandemChat {
             loading = false  // initial load done (deterministic boundary)
             timingLogger?("received ready (\(historyBuffer.count) historical messages buffered)")
             reconcileHistory()  // one batch, one scroll (honors a cache preload)
-            timingLogger?("flushed history into messages")
+            // Report the OUTCOME, not the fact that we called it. The old
+            // line printed unconditionally, so a reconcile that dropped
+            // everything still logged "flushed history into messages" -- it
+            // read as proof the transcript was populated when it was not.
+            timingLogger?("after reconcile: messages=\(messages.count) buffer=\(historyBuffer.count)")
+            if messages.isEmpty {
+                NSLog("commandem-chat: EMPTY transcript after reconcile for %@ (replayed into an empty pane)",
+                      startedProject ?? "?")
+            }
             // Drain a queued resend (the flagged-retry flow, a deferred
             // model switch, or an edit-rewind): the proxy just restarted
             // (resuming the session), so deliver the message now that it's
@@ -2007,7 +2015,30 @@ final class ChatRegistry: ObservableObject {
         // predicate — it's set on the universal start path, so the old
         // reap never fired.) Keys are snapshotted first: mutating
         // `chats` while iterating it is undefined.
-        let dead = chats.keys.filter { $0 != project && !(chats[$0]?.isRunning ?? false) }
+        // Keep any chat that still HOLDS something: a loaded transcript is
+        // not disposable just because its process has exited.
+        //
+        // The old predicate reaped on `isRunning` alone, and that was fatal in
+        // a SPLIT window showing two projects: each pane's lookup evicted the
+        // OTHER pane's chat, so the two reaped each other on every render.
+        // The registry handed out a brand-new empty instance each time and
+        // orphaned the one that had just replayed 81 messages -- the pane
+        // showed "No messages to show yet" while a fully loaded chat sat
+        // unreferenced. Confirmed by logging ObjectIdentifier from the empty
+        // overlay: a different object every frame, all with msgs=0.
+        let dead = chats.keys.filter {
+            guard $0 != project, let c = chats[$0] else { return false }
+            // A chat must have HAD its chance before it can be called dead.
+            // A freshly-created one has not started yet (start() is async and
+            // claude takes ~3s), so without `everStarted` a sibling pane's
+            // lookup destroys it in the SAME render pass -- which is exactly
+            // what happened in a split window: the two panes reaped each
+            // other's chats on every render, so the registry handed out a new
+            // empty instance every frame and orphaned the one that had just
+            // replayed 81 messages. The pane showed "No messages to show yet"
+            // while a fully loaded chat sat unreferenced.
+            return c.everStarted && !c.isRunning && !c.hasMessages
+        }
         for k in dead {
             chats[k]?.stop()
             chats.removeValue(forKey: k)
