@@ -45,6 +45,25 @@ final class ReconcileHistoryTests: XCTestCase {
                        "the authoritative replay must win when it has content")
     }
 
+    // The replacement must never pass through an EMPTY transcript. removeAll()
+    // followed by a refill publishes that intermediate state under
+    // @Observable, so the pane can paint blank for a frame -- the "chat
+    // disappeared temporarily" report. chat_events.log caught the path:
+    //   REPLACED preload=1 replay=2   (twice in three minutes)
+    func testReplacementNeverPublishesAnEmptyTranscript() {
+        let chat = CommandemChat()
+        chat.testSeedPreload(sid: "swap", messages: [msg("stale")])
+        chat.testSetHistoryBuffer([msg("fresh a"), msg("fresh b")])
+
+        var sawEmpty = false
+        chat.testObserveMessages { if $0.isEmpty { sawEmpty = true } }
+        chat.testReconcileHistory()
+
+        XCTAssertFalse(sawEmpty, "transcript went empty mid-replacement (visible blank frame)")
+        XCTAssertEqual(chat.messages.count, 2)
+        XCTAssertEqual(chat.messages.first?.text, "fresh a")
+    }
+
     // Identical replay keeps the preload (no flicker, no re-diff).
     func testMatchingReplayKeepsThePreload() {
         let chat = CommandemChat()
