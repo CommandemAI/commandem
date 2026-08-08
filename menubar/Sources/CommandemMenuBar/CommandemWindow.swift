@@ -1412,31 +1412,6 @@ struct CommandemWindowView: View {
             // wonder whether a fresh build is waiting. Appears when
             // AppUpdateWatch detects the installed bundle is newer than this
             // process; relaunch is always the USER's click (no-kill doctrine).
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if model.updateAvailable {
-                    // Terse by request: a notice names the fact and the two
-                    // choices, nothing else (the explanatory sentence read as
-                    // clutter). "What's new" carries any detail someone wants.
-                    HStack(spacing: Space.sm) {
-                        Image(systemName: "arrow.down.circle.fill")
-                            .foregroundStyle(Color.accentColor)
-                        Spacer()
-                        // Icon-only: the sidebar column is too narrow for a
-                        // text label ("What's new" truncated there).
-                        Button { showChangelog = true } label: {
-                            Image(systemName: "sparkles")
-                        }
-                        .controlSize(.small).fixedSize()
-                        .help("What's new")
-                        Button("Relaunch to Update") { AppUpdateWatch.relaunch() }
-                            .buttonStyle(.borderedProminent).controlSize(.small)
-                            .fixedSize()
-                    }
-                    .padding(EdgeInsets(top: 5, leading: Space.md, bottom: 5, trailing: Space.md))
-                    .background(.thinMaterial)
-                    .overlay(alignment: .bottom) { Divider() }
-                }
-            }
             .sheet(isPresented: $showNotifications) {
                 NotificationCenterView(model: model) { proj in
                     model.pendingNavigation = proj
@@ -2004,6 +1979,14 @@ struct CommandemWindowView: View {
         // title bar's leading group, and a stray auto toggle would shift the
         // accessory's leading origin and throw off the palette centering.
         .modifier(HideSidebarToggle())
+        // WINDOW-level, not sidebar-level. This banner previously hung off the
+        // sidebar, where a narrow column hid it -- so the user ran hours-old
+        // code while the notice sat somewhere they never looked. Extracted to
+        // UpdateBanner (its own view) because the body above is already at the
+        // type-checker's limit; an inline HStack here fails to compile.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            UpdateBanner(model: model) { showChangelog = true }
+        }
     }
 
     @ViewBuilder
