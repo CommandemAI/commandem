@@ -1,3 +1,4 @@
+import AppRelaunch
 import SwiftUI
 
 // The in-app changelog: OPT-IN reading. A "What's new" button rides the update
@@ -12,6 +13,24 @@ struct ChangelogView: View {
     // flagged). Loaded once in .task; size bounded by MarkdownText's cap.
     @State private var text = ""
 
+    /// "v1.1.0 (build 8 Aug, 06:13)" -- version from the bundle, timestamp
+    /// from the installed executable's mtime (the same value the staleness
+    /// watch compares, so the two can never disagree).
+    private static var buildLine: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String
+        let build = info?["CFBundleVersion"] as? String
+        var parts: [String] = []
+        if let short, !short.isEmpty { parts.append("v" + short) }
+        else if let build, !build.isEmpty { parts.append("build " + build) }
+        if let d = AppRelaunch.installedBuildDate() {
+            let f = DateFormatter()
+            f.dateFormat = "d MMM, HH:mm"
+            parts.append("(installed " + f.string(from: d) + ")")
+        }
+        return parts.joined(separator: " ")
+    }
+
     private static func loadText() -> String {
         guard let url = Bundle.main.url(forResource: "CHANGELOG", withExtension: "md"),
               let s = try? String(contentsOf: url, encoding: .utf8) else {
@@ -22,8 +41,18 @@ struct ChangelogView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(alignment: .firstTextBaseline) {
                 Label("What's new", systemImage: "sparkles").font(.title3.bold())
+                // WHICH build, and from when. The notes alone never answered
+                // the question actually being asked at this moment -- "what am
+                // I running, and what am I about to move to?" -- and the
+                // bundled CHANGELOG.md carries only an [Unreleased] heading
+                // with no version or date. These are DERIVED from the running
+                // process and the bundle on disk, so they cannot go stale the
+                // way a hand-maintained heading does.
+                Text(Self.buildLine)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .textSelection(.enabled)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }

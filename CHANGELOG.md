@@ -4,6 +4,11 @@ All notable changes to Commandem are documented here. Versions follow semver tag
 
 ## [Unreleased]
 
+_Everything below has shipped to the running build but is not yet tagged.
+Latest tag: **v1.1.0** (2026-05-31). The in-app "What's new" shows the version and
+install timestamp of the build you are actually running, derived from the
+bundle -- so it stays correct even when this heading lags._
+
 ### Added
 - Power mode (`commandem prefs power_mode true`, or Settings > Agents): policy becomes the only gate -- everything your rules allow auto-approves in every chat mode; prompts surface only for Ask-tier entries and the gated sets.
 - Floor postures: `commandem policy floor-mode hard|disclosed` (and a Floor picker in Settings > Agents). Disclosed makes every floor entry liftable by your GLOBAL policy -- your machine, your rules -- while a repo manifest can never lift the hard set.
