@@ -30,8 +30,16 @@ import SwiftUI
 final class CommandemChat {
     // Finalized turns, oldest first.
     var messages: [ChatMessage] = [] {
-        didSet { syncMessageDerived() }
+        didSet {
+            syncMessageDerived()
+            #if DEBUG
+            messagesObserverForTesting?(messages)
+            #endif
+        }
     }
+    #if DEBUG
+    @ObservationIgnored var messagesObserverForTesting: (([ChatMessage]) -> Void)?
+    #endif
 
     // Cheap, SEPARATELY-tracked derivations of `messages`, for views that need a
     // fact ABOUT the transcript but must not subscribe to the whole array.
@@ -1766,8 +1774,21 @@ final class CommandemChat {
                 NSLog("commandem-chat: transcript replaced for %@ (replay mismatch: preload %d msgs vs replay %d)",
                       startedProject ?? "?", messages.count, historyBuffer.count)
                 ChatTrace.note("REPLACED \(startedProject ?? "?") preload=\(messages.count) replay=\(historyBuffer.count)")
-                messages.removeAll()
-                flushHistory()            // changed -> authoritative replay wins
+                // ATOMIC swap. removeAll() followed by a refill leaves
+                // `messages` EMPTY in between, and under @Observable that
+                // intermediate state is publishable -- so the transcript can
+                // paint blank for a frame before the new rows land. That is
+                // the "chat disappeared temporarily" report, and the trace
+                // above caught it happening twice in three minutes.
+                // Build the replacement first, assign once.
+                var replacement = historyBuffer
+                historyBuffer.removeAll()
+                if replacement.count > Self.maxRetainedHistory {
+                    replacement.removeFirst(replacement.count - Self.maxRetainedHistory)
+                    historyTruncated = true
+                }
+                messages = replacement
+                rebuildFilesTouched(from: messages)
             }
             ChatTranscriptCache.set(sid, messages)
             return
@@ -2179,5 +2200,10 @@ extension CommandemChat {
     func testSetHistoryBuffer(_ b: [ChatMessage]) { setHistoryBufferForTesting(b) }
     func testSetSessionID(_ id: String) { setSessionIDForTesting(id) }
     func testReconcileHistory() { reconcileHistoryForTesting() }
+    /// Observes every `messages` assignment, so a test can prove the array
+    /// never transits through empty during a replacement.
+    func testObserveMessages(_ cb: @escaping ([ChatMessage]) -> Void) {
+        messagesObserverForTesting = cb
+    }
 }
 #endif
