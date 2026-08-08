@@ -215,22 +215,84 @@ final class RenderStormGuardTests: XCTestCase {
     // labels. This froze a pane that owns none of these controls (detail:Diff)
     // because the window chrome holding them is always present.
     // .pickerStyle(.inline) renders plain menu items instead.
-    func testMenuPickersAreInline() throws {
+    // Storm class 8 (the tray-menu freeze; hang capture 2026-08-08): a Picker
+    // ANYWHERE inside menu content. A Menu (and the MenuBarExtra tray, and
+    // .contextMenu) builds its items EAGERLY, and a Picker in that content is
+    // an AppKitPopUpAdaptor (NSPopUpButton) re-synced on every build, with an
+    // uncached AX label resolution per item: the capture put 204 samples in
+    // AppKitPopUpAdaptor.PlatformView.updateNSView and 136 in
+    // PlatformItemList.Item.accessibilityEffectiveText -- under EVERY pane
+    // label, because the tray menu is always present. The guard this replaces
+    // accepted .pickerStyle(.inline) as a fix, which was WRONG: .inline
+    // changes the rendering, not the adaptor (measured, recorded in c05a8c6).
+    // The accepted fix is Button rows + menuCheck (MenuCheck.swift), the
+    // pattern the composer and mode menus already use.
+    //
+    // Detection is a line-based brace scan: a `{` opens "menu content" when
+    // the text since the previous brace on that line mentions Menu /
+    // MenuBarExtra / .contextMenu (a `} label: {` segment resets, so a Menu's
+    // LABEL block is not treated as menu content). Honest limits: it does not
+    // see braces inside string literals, and it cannot follow a Picker hidden
+    // in a helper @ViewBuilder that a Menu then embeds -- it guards the
+    // direct spelling every shipped incident actually had. Escape hatch:
+    // `// picker-exempt: <reason>` on the Picker line or the line above.
+    func testNoPickersInsideMenuContent() throws {
+        let menuOpen = try NSRegularExpression(
+            pattern: #"\bMenu\b|\bMenuBarExtra\b|\.contextMenu\b"#)
+        func opensMenu(_ segment: String) -> Bool {
+            menuOpen.firstMatch(
+                in: segment, range: NSRange(segment.startIndex..., in: segment)) != nil
+        }
         var offenders: [String] = []
-        for (name, lines) in try sourceFiles()
-        where ["CommandemWindow.swift", "CommandemApp.swift"].contains(name) {
-            for (i, line) in lines.enumerated() where isCode(line) && line.contains("Picker(") {
-                // The style modifier must follow within a few lines.
-                let tail = lines[i..<min(i + 12, lines.count)].joined()
-                if !tail.contains(".pickerStyle(") {
-                    offenders.append("\(name):\(i + 1)")
+        for (name, lines) in try sourceFiles() {
+            var stack: [Bool] = []  // one entry per open brace: menu content?
+            for (i, raw) in lines.enumerated() {
+                // Strip a trailing line comment, but not the "//" of a URL
+                // ("https://...").
+                var line = raw
+                var search = line.startIndex
+                while let r = line.range(of: "//", range: search..<line.endIndex) {
+                    if r.lowerBound == line.startIndex
+                        || line[line.index(before: r.lowerBound)] != ":" {
+                        line = String(line[..<r.lowerBound])
+                        break
+                    }
+                    search = r.upperBound
+                }
+                let exempt = raw.contains("picker-exempt:")
+                    || (i > 0 && lines[i - 1].contains("picker-exempt:"))
+                let chars = Array(line)
+                var segStart = 0
+                var flagged = false
+                for idx in chars.indices {
+                    switch chars[idx] {
+                    case "{":
+                        stack.append(opensMenu(String(chars[segStart..<idx])))
+                        segStart = idx + 1
+                    case "}":
+                        if !stack.isEmpty { stack.removeLast() }
+                        segStart = idx + 1
+                    case "P" where !flagged && stack.contains(true):
+                        // Word-boundary "Picker(" so helper names like
+                        // groupPicker( / ProjectTypeaheadPicker( don't match.
+                        let bounded = idx == 0 || !chars[idx - 1].isLetter
+                        if bounded, chars[idx...].starts(with: "Picker("), !exempt {
+                            offenders.append("\(name):\(i + 1)")
+                            flagged = true
+                        }
+                    default:
+                        break
+                    }
                 }
             }
         }
         XCTAssertTrue(offenders.isEmpty, """
-            A Picker in menu-bearing chrome has no .pickerStyle. Default style \
-            inside a Menu is an AppKit pop-up re-synced on every eager build. \
-            Add .pickerStyle(.inline). Offenders: \
+            A Picker inside menu content is an AppKit pop-up re-synced (with \
+            per-item AX label resolution) on every eager menu build -- the \
+            2026-08-08 tray freeze (204 adaptor samples). .pickerStyle(.inline) \
+            does NOT remove the adaptor; use Button rows + menuCheck \
+            (MenuCheck.swift), or mark a true non-menu false positive with \
+            `// picker-exempt: <reason>`. Offenders: \
             \(offenders.joined(separator: ", "))
             """)
     }
