@@ -1020,11 +1020,24 @@ struct CommandemWindowView: View {
                 }
                 Divider()
                 Toggle("Open in two panes by default", isOn: $dualPaneDefault)
+                // Every Picker in this menu is .inline. A DEFAULT-styled
+                // Picker inside a Menu is an NSPopUpButton
+                // (AppKitPopUpAdaptor), and a Menu builds its content
+                // EAGERLY -- so each one re-syncs an AppKit pop-up and
+                // re-resolves its items' accessibility labels on every
+                // evaluation of this window chrome. Measured 2026-08-08:
+                // main wedged with 143 samples in
+                // AppKitPopUpAdaptor.updateNSView and 86 in
+                // accessibilityEffectiveText, pane=detail:Diff -- a freeze in
+                // a pane that owns none of these controls, because the chrome
+                // holding them is always present. .inline renders the options
+                // as plain menu items with no pop-up behind them.
                 Picker("Second pane", selection: $defaultSecondPane) {
                     Text("Roadmap").tag("roadmap")
                     Text("Diff (review)").tag("diff")
                     Text("None").tag("none")
                 }
+                .pickerStyle(.inline)
                 .disabled(!dualPaneDefault)
                 Button { showAllGraph = true } label: {
                     Label("All-projects session graph…", systemImage: "point.3.connected.trianglepath.dotted")
@@ -1035,10 +1048,12 @@ struct CommandemWindowView: View {
                     Text("Tags").tag("tags")
                     Text("Groups").tag("groups")
                 }
+                .pickerStyle(.inline)
                 Picker("Sort", selection: $sortRaw) {
                     Text("Name").tag("name")
                     Text("Activity").tag("recent")
                 }
+                .pickerStyle(.inline)
                 Picker("Row status", selection: $sidebarStatusRaw) {
                     Text("Last action").tag("action")
                     Text("Recency").tag("recency")
@@ -1046,11 +1061,13 @@ struct CommandemWindowView: View {
                     Text("Branch").tag("branch")
                     Text("Custom template").tag("custom")
                 }
+                .pickerStyle(.inline)
                 if !availableGroups.isEmpty {
                     Picker("Focus group", selection: $focusGroup) {
                         Text("All groups").tag("")
                         ForEach(availableGroups, id: \.self) { g in Text(g).tag(g) }
                     }
+                    .pickerStyle(.inline)
                 }
                 if !hidden.isEmpty {
                     Toggle(isOn: $showHidden) {
@@ -1199,6 +1216,7 @@ struct CommandemWindowView: View {
                         Text("Light").tag("light")
                         Text("Dark").tag("dark")
                     }
+                    .pickerStyle(.inline)
                     Divider()
                     Button {
                         Task { await ThemeStore.deactivate(commandemPath: model.commandemPath)
