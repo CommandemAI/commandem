@@ -1354,6 +1354,21 @@ struct CommandemCommands: Commands {
             Button("Command Palette…") { run("palette") }
                 .keyboardShortcut("k", modifiers: .command)
             Divider()
+            // Sidebar navigation. Commandem is keyboard-first with 40+
+            // projects and had NO keyboard path BETWEEN them: Cmd-1..9
+            // switches tabs WITHIN a project, and the palette needs you to
+            // type a name. Stepping through the list is the one motion a
+            // sidebar should always support.
+            //
+            // Ctrl-Opt arrows rather than plain Cmd-arrows: Cmd-Up/Down are
+            // taken by text navigation inside the composer, and a shortcut
+            // that hijacks "jump to top of my draft" would be worse than no
+            // shortcut.
+            Button("Next Project") { run("project:next") }
+                .keyboardShortcut(.downArrow, modifiers: [.control, .option])
+            Button("Previous Project") { run("project:prev") }
+                .keyboardShortcut(.upArrow, modifiers: [.control, .option])
+            Divider()
             Group {
                 Button("Chat") { run("tab:Chat") }
                 Button("Files") { run("tab:Files") }

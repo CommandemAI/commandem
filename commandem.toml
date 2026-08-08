@@ -924,4 +924,9 @@ check_interval_minutes = 15
   title = "B7 Attention precision: rules.Bucket decides what needs you and has never been evaluated. Label a window of real history (which attention items were acted on vs ignored), compute precision/recall PER REASON (approvals, stalled, monitor-down, failing checks, review). Directly actionable -- a reason with low precision is noise to demote out of attention."
   status = "later"
   issue = 0
+
+[[phase]]
+  title = "Project switcher (MRU): a Cmd-Tab-style overlay for recently-used projects, held-modifier cycling, most-recent-first -- the RECENCY counterpart to Ctrl-Opt-Up/Down's POSITIONAL stepping (shipped). Two different motions: arrows walk the sidebar as painted, the switcher jumps between the 2-3 projects you are actually alternating between without looking. Needs an MRU list (selection history, capped), a transient overlay showing icon+name+last-action, and hold-to-cycle / release-to-commit. Model on VS Code Ctrl-Tab: first press goes to the PREVIOUS project so a double-tap toggles between two."
+  status = "next"
+  issue = 0
 # <<< commandem roadmap <<<
