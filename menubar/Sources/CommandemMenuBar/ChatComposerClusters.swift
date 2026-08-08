@@ -99,10 +99,23 @@ struct ComposerCommandMenu: View, Equatable {
             && a.efforts == b.efforts
     }
 
-    /// A menu row that shows selection with a checkmark instead of a Picker.
-    @ViewBuilder
-    private func menuItemLabel(_ title: String, selected: Bool) -> some View {
-        if selected { Label(title, systemImage: "checkmark") } else { Text(title) }
+    /// A menu row that shows selection WITHOUT an SF Symbol.
+    ///
+    /// The obvious spelling -- Label(title, systemImage: "checkmark") -- costs
+    /// more than it looks. Every symbol label makes SwiftUI resolve an
+    /// ACCESSIBILITY DESCRIPTION for the symbol
+    /// (AccessibilityImageLabel.SystemSymbolTextStorage ->
+    /// AXSwiftUIDescriptionForSymbolName -> uncached
+    /// _CFBundleCopyLocalizedString), and a Menu builds its content EAGERLY,
+    /// so that lookup runs for every item on every evaluation. Measured at
+    /// 99% CPU with 301 samples in accessibilityEffectiveText (2026-08-07) --
+    /// the same class as the Pickers this replaced, just reached by a
+    /// different route.
+    ///
+    /// A text checkmark carries the same meaning to both sighted users and
+    /// VoiceOver (it is part of the item's text) with no symbol resolution.
+    private func menuItemLabel(_ title: String, selected: Bool) -> Text {
+        Text(selected ? "✓ \(title)" : "   \(title)")
     }
 
     var body: some View {
