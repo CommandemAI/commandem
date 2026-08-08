@@ -929,4 +929,9 @@ check_interval_minutes = 15
   title = "Project switcher (MRU): a Cmd-Tab-style overlay for recently-used projects, held-modifier cycling, most-recent-first -- the RECENCY counterpart to Ctrl-Opt-Up/Down's POSITIONAL stepping (shipped). Two different motions: arrows walk the sidebar as painted, the switcher jumps between the 2-3 projects you are actually alternating between without looking. Needs an MRU list (selection history, capped), a transient overlay showing icon+name+last-action, and hold-to-cycle / release-to-commit. Model on VS Code Ctrl-Tab: first press goes to the PREVIOUS project so a double-tap toggles between two."
   status = "next"
   issue = 0
+
+[[phase]]
+  title = "Composer history ring (Up/Down cycling): Up currently recalls only the LAST user message. Shell/Cursor behaviour is a RING -- repeated Up walks back through prior messages, Down walks forward, Escape restores the in-progress draft. Needs a per-project ring (bounded, persisted like ChatDraftPrefs), an index reset on send/edit, and it must not fight the rewind-anchor flow that Up currently arms. The ComposerField.onRecall hook already exists; only the cycling model is missing."
+  status = "next"
+  issue = 0
 # <<< commandem roadmap <<<

@@ -493,11 +493,22 @@ extension ChatPaneView {
     // or if there's a non-empty draft to protect.
     private func recallLastUserMessage() {
         guard !chat.busy, draft.isEmpty else { return }
-        guard let last = chat.messages.last(where: { $0.role == "user" && !$0.historical }),
-              let n = userIndex(of: last) else { return }
+        // HISTORICAL messages count. The filter used to exclude them, which
+        // meant Up did nothing on any RESUMED session -- and after a resume
+        // every message is historical until you send one, so that is most
+        // chats most of the time. "There is no chat history when I press up"
+        // was exactly this: the feature was wired, and silently inert.
+        guard let last = chat.messages.last(where: { $0.role == "user" }) else { return }
         draft = last.text
-        rewindBeforeIndex = n
-        model.flash("Editing your last message (↑); edit and send to rewind, or Cancel above")
+        // Rewind only when we can resolve a real index. A recalled historical
+        // message still edits fine; it just may not be a rewind anchor, and
+        // arming a rewind we cannot honour would be worse than not arming one.
+        if let n = userIndex(of: last) {
+            rewindBeforeIndex = n
+            model.flash("Editing your last message (↑); edit and send to rewind, or Cancel above")
+        } else {
+            model.flash("Recalled your last message (↑)")
+        }
     }
 
     private func submit() {
