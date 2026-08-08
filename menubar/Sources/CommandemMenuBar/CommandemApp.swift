@@ -599,6 +599,21 @@ struct CommandemApp: App {
                         model.updateAvailable = true
                         model.flash("\u{2191} New build installed. Relaunch to update.")
                     }
+                    // The poll above fires at most ONCE per process by design
+                    // (staleness cannot un-happen), which makes it a single
+                    // point of failure: miss that one firing and the app never
+                    // mentions it again, so the user keeps running old code --
+                    // the exact nine-hour incident this was built to prevent,
+                    // and what happened repeatedly today across several
+                    // installs. So ALSO re-check whenever the app is
+                    // reactivated. One stat, idempotent, and it means the
+                    // answer is refreshed every time the user comes back to
+                    // the app rather than never.
+                    NotificationCenter.default.addObserver(
+                        forName: NSApplication.didBecomeActiveNotification,
+                        object: nil, queue: .main) { _ in
+                            MainActor.assumeIsolated { AppUpdateWatch.recheck(model) }
+                    }
                     // Honor the initial opt-in; re-point the login item if the
                     // bundle moved (e.g. into /Applications). Never re-enables a
                     // user who turned it off.
