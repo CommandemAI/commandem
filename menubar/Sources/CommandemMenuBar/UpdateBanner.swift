@@ -33,10 +33,14 @@ struct UpdateBanner: View {
                 Image(systemName: "arrow.down.circle.fill")
                     .foregroundStyle(Color.accentColor)
                     .accessibilityHidden(true)
+                // Icon-only: this rides the SIDEBAR column, which is too
+                // narrow for a second text label without truncating the one
+                // that matters.
                 Button(action: onShowChangelog) {
-                    Label("What's new", systemImage: "sparkles")
+                    Image(systemName: "sparkles")
                 }
                 .controlSize(.small).fixedSize()
+                .help("What's new")
                 Button { AppUpdateWatch.relaunch() } label: {
                     Text("Relaunch to Update")
                         .frame(maxWidth: .infinity)
