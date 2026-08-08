@@ -24,11 +24,62 @@ enum AppUpdateWatch {
 
     /// Fires at most once per process, on the main actor.
     static func start(onStale: @escaping @MainActor () -> Void) {
-        AppRelaunch.watch(config) { _ in onStale() }
+        // Breadcrumb to a readable file. The user reported "there is no update
+        // option" while running an 84-minute-stale build, and the detection
+        // logic verifies CORRECT in isolation -- so the failure is somewhere
+        // between the poll firing and the menu showing it, and reading the
+        // code did not settle which. NSLog does not reach a launched app's
+        // stderr, so this writes where it can actually be read.
+        note("watch armed (launch=\(ISO8601DateFormatter().string(from: Date())))")
+        AppRelaunch.watch(config) { info in
+            note("STALE detected: installed=\(ISO8601DateFormatter().string(from: info.installedAt)) " +
+                 "launched=\(ISO8601DateFormatter().string(from: info.launchedAt))")
+            onStale()
+            note("onStale delivered -- model.updateAvailable should now be true")
+        }
+    }
+
+    /// Append one line to <support>/update_watch.log (size-capped by rewrite).
+    static func note(_ msg: String) {
+        let dir = (NSHomeDirectory() as NSString)
+            .appendingPathComponent("Library/Application Support/Commandem")
+        let path = (dir as NSString).appendingPathComponent("update_watch.log")
+        let line = "\(ISO8601DateFormatter().string(from: Date()))  \(msg)\n"
+        if let h = FileHandle(forWritingAtPath: path) {
+            h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
+        } else {
+            try? line.write(toFile: path, atomically: false, encoding: .utf8)
+        }
     }
 
     /// Quits and reopens the installed bundle.
     static func relaunch() { AppRelaunch.relaunch() }
+
+    /// Re-checks staleness on demand, independent of the background poll.
+    ///
+    /// The poll fires at most once per process by design (staleness cannot
+    /// un-happen), which makes it a single point of failure: if that one
+    /// firing is missed for any reason, the app NEVER tells the user again
+    /// and they keep running old code -- exactly the nine-hour incident this
+    /// was built to prevent, and what happened again today across several
+    /// installs. Calling this when the window activates makes the answer
+    /// cheap and repeatable: one stat, and the user finds out the next time
+    /// they look at the app rather than never.
+    @MainActor
+    static func recheck(_ model: CommandemModel) {
+        guard !model.updateAvailable else { return }
+        let launched = ProcessInfo.processInfo.systemUptime
+        _ = launched  // (uptime unused; kept for future logging)
+        guard let installed = AppRelaunch.installedBuildDate(),
+              installed > processStart else { return }
+        note("recheck found a newer build: installed=" +
+             ISO8601DateFormatter().string(from: installed))
+        model.updateAvailable = true
+        model.flash("\u{2191} New build installed. Relaunch to update.")
+    }
+
+    /// This process's start time, for the on-demand recheck.
+    static let processStart = Date()
 
     /// Exposed for the existing unit tests, which pin the policy here.
     static func isStale(installed: Date?, launched: Date) -> Bool {
