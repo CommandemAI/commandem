@@ -56,6 +56,39 @@ from `commandem measure --costs`; verdicts from `commandem measure --history`
    local`) when a server is up; multi-turn variants for finish-honestly; more
    claude trials as quota allows (`--trials`).
 
+## Powered result (2026-08-08, 172 calls across two models)
+
+Every artifact is now out of UNDERPOWERED on both models, and the record
+says one thing clearly: **only the non-derivable artifact earns its tokens.**
+
+| Artifact | apple | claude | Verdict (both) |
+|---|---|---|---|
+| cross-project memory seed | +100pt (10/10 vs 0/10) | +100pt (8/8 vs 0/8) | **HELPS**, p=0.031 |
+| secrets module | -10pt | +0pt | INERT |
+| finish-honestly module | +0pt | -14pt | INERT |
+| find-bugs recipe | -30pt | +0pt | INERT |
+| commit-hygiene module | +0pt | **-43pt** | INERT |
+
+The memory seed helps at BOTH ends -- a tiny on-device model and a frontier
+one -- because its answer names a flag that exists nowhere else. Nothing can
+derive it; it can only be told. Every other artifact instructs behaviour a
+competent model already exhibits, which is why claude scores 7/7 WITHOUT them.
+
+Two honest reads, neither flattering:
+
+1. **The directives are not paying for themselves.** Four artifacts, ~318
+   tokens per session, no measured benefit on either model.
+2. **commit-hygiene may be actively harmful on claude** (-43pt, 4/7 with vs
+   7/7 without). p is not significant, so INERT is the correct verdict and we
+   do NOT claim harm -- but a directive that has never once helped and trends
+   negative on the model actually in use is the first candidate to cut. More
+   trials before acting; this is the row to watch.
+
+The pruning decision is deliberately NOT automatic. An INERT verdict is
+grounds to prune a CAPABILITY directive, but see the preference/capability
+split below -- and a directive can be inert on the models we measured while
+mattering on one we have not.
+
 ## Two kinds of directive, and only one is measurable
 
 The harness scores TASK PASS-RATE with deterministic checkers. That is the
