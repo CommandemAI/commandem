@@ -123,8 +123,10 @@ struct MarkdownText: View {
         let table: ParsedTable
         let inlineMarkdown: (String) -> AttributedString
 
-        // Uniform min row height so the frozen column and the scrolling columns
-        // (two separate Grids) line up row-for-row.
+        // A comfortable minimum row height. This used to be LOAD-BEARING --
+        // it was the only thing keeping two independent Grids in step -- and
+        // that arrangement broke as soon as cells wrapped. With a single Grid
+        // the alignment is structural, and this is just typography.
         private let rowMinHeight: CGFloat = 22
 
         // Column caps. WHY these exist, from a real report: a findings table
@@ -137,55 +139,42 @@ struct MarkdownText: View {
         private let proseColumnMaxWidth: CGFloat = 520
 
         var body: some View {
-            Group {
-                if table.headers.count <= 1 {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        grid(cols: Array(table.headers.indices))
-                    }
-                } else {
-                    // WRAP, don't scroll. Our markdown tables are prose --
-                    // audit findings, roadmaps, comparisons -- with paragraphs
-                    // per cell. Scrolling horizontally to READ A SENTENCE is
-                    // the worse failure, and freezing a 2-character id column
-                    // buys nothing (you already know which row you are on).
-                    // Wrapping also bounds layout cost, which matters: a table
-                    // is one view SwiftUI cannot virtualize within.
-                    HStack(alignment: .top, spacing: 0) {
-                        grid(cols: [0])
-                            .frame(maxWidth: labelColumnMaxWidth, alignment: .leading)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .background(Color.primary.opacity(0.04))
-                        Divider()
-                        grid(cols: Array(1..<table.headers.count))
-                    }
-                }
-            }
-            .background(Color.primary.opacity(0.04),
-                        in: RoundedRectangle(cornerRadius: Radius.sm))
-        }
-
-        // grid renders the given column indices (a sub-table). Both the frozen
-        // column and the scrolling remainder go through this, so header styling,
-        // padding, and row dividers match exactly.
-        private func grid(cols: [Int]) -> some View {
-            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+            // ONE Grid for the whole table.
+            //
+            // This used to render the frozen first column and the remaining
+            // columns as two INDEPENDENT Grids side by side, aligned only
+            // because every row hit a uniform rowMinHeight. Once cells wrap,
+            // row heights VARY -- and two Grids compute their own heights
+            // independently, so the rows desynced and cells drew on top of
+            // one another (reported with a screenshot: column 3 overlapping
+            // itself, illegible; Status rows not lining up with Milestone).
+            //
+            // A single Grid keeps every row one row by construction. The
+            // frozen-label behaviour is not worth a class of alignment bugs
+            // that only appears with variable-height content -- which is what
+            // our tables are, since they hold prose.
+            Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
                 GridRow {
-                    ForEach(cols, id: \.self) { col in
+                    ForEach(Array(table.headers.indices), id: \.self) { col in
                         cell(table.headers[safe: col] ?? "", col: col, header: true)
                     }
                 }
-                Divider()
+                Divider().gridCellUnsizedAxes(.horizontal)
                 ForEach(Array(table.rows.enumerated()), id: \.offset) { rowIdx, row in
                     GridRow {
-                        ForEach(cols, id: \.self) { col in
+                        ForEach(Array(table.headers.indices), id: \.self) { col in
                             cell(row[safe: col] ?? "", col: col, header: false)
                         }
                     }
                     if rowIdx < table.rows.count - 1 {
-                        Divider().opacity(0.4)
+                        Divider().opacity(0.35).gridCellUnsizedAxes(.horizontal)
                     }
                 }
             }
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.04),
+                        in: RoundedRectangle(cornerRadius: Radius.sm))
         }
 
         private func cell(_ text: String, col: Int, header: Bool) -> some View {
