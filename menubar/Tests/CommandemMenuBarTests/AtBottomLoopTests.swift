@@ -64,3 +64,63 @@ final class AtBottomLoopTests: XCTestCase {
         XCTAssertEqual(writes, 0)
     }
 }
+
+// Follow mode must survive the oscillation guard. Debouncing BOTH directions
+// broke it: a new message shifts layout, the sentinel briefly leaves the
+// realized window (false, accepted), returns ~100ms later, and that recovery
+// was refused inside the window -- so atBottom latched false and the
+// transcript stopped auto-scrolling. Reported as "chats not automatically
+// showing the newest messages".
+final class AtBottomAsymmetryTests: XCTestCase {
+
+    /// Mirrors ChatTranscriptView.setAtBottom: TRUE always accepted, FALSE
+    /// debounced.
+    private struct Gate {
+        var value = true
+        var changedAt = Date(timeIntervalSince1970: 0)
+        let window: TimeInterval
+        mutating func set(_ v: Bool, at t: Date) {
+            guard v != value else { return }
+            if v { changedAt = t; value = true; return }
+            guard t.timeIntervalSince(changedAt) >= window else { return }
+            changedAt = t; value = false
+        }
+    }
+
+    func testRegainingThePinIsNeverDelayed() {
+        var g = Gate(window: ChatTranscriptView.atBottomDebounce)
+        let t0 = Date(timeIntervalSince1970: 1000)
+        g.set(false, at: t0)                        // layout shift loses it
+        XCTAssertFalse(g.value)
+        g.set(true, at: t0.addingTimeInterval(0.1)) // returns fast
+        XCTAssertTrue(g.value, "follow mode died: a fast recovery was refused")
+    }
+
+    func testLosingThePinIsStillDebounced() {
+        var g = Gate(window: ChatTranscriptView.atBottomDebounce)
+        let t0 = Date(timeIntervalSince1970: 1000)
+        // Establish a RECENT change first -- set(true) on an already-true gate
+        // is a no-op, so without this the debounce window has trivially
+        // elapsed and the test proves nothing.
+        g.set(false, at: t0)
+        g.set(true, at: t0.addingTimeInterval(0.01))   // accepted (asymmetry)
+        g.set(false, at: t0.addingTimeInterval(0.05))  // must be refused
+        XCTAssertTrue(g.value, "a same-frame loss was accepted; the loop can resume")
+    }
+
+    // The oscillation needs a fast flip in BOTH directions to sustain, so
+    // refusing only the fast FALSE still breaks it.
+    func testOscillationStillCannotSustain() {
+        var g = Gate(window: ChatTranscriptView.atBottomDebounce)
+        var t = Date(timeIntervalSince1970: 1000)
+        var falseFlips = 0
+        for _ in 0..<40 {
+            let before = g.value
+            g.set(!g.value, at: t)
+            if before && !g.value { falseFlips += 1 }
+            t = t.addingTimeInterval(0.02)   // layout-speed
+        }
+        XCTAssertLessThanOrEqual(falseFlips, 4,
+            "atBottom still oscillates at layout speed; the freeze can recur")
+    }
+}

@@ -621,6 +621,7 @@ final class CommandemChat {
         if !messages.isEmpty {
             NSLog("commandem-chat: transcript cleared for %@ (start/restart, resume=%@, %d msgs)",
                   project, resume ?? "<fresh>", messages.count)
+            ChatTrace.note("CLEARED \(project) resume=\(resume ?? "<fresh>") msgs=\(messages.count)")
         }
         messages.removeAll()
         filesTouched = []  // rebuilt below if a cached transcript is restored
@@ -1419,6 +1420,7 @@ final class CommandemChat {
             if messages.isEmpty {
                 NSLog("commandem-chat: EMPTY transcript after reconcile for %@ (replayed into an empty pane)",
                       startedProject ?? "?")
+                ChatTrace.note("EMPTY-AFTER-RECONCILE \(startedProject ?? "?")")
             }
             // Drain a queued resend (the flagged-retry flow, a deferred
             // model switch, or an edit-rewind): the proxy just restarted
@@ -1752,6 +1754,7 @@ final class CommandemChat {
                 if !messages.isEmpty {
                     NSLog("commandem-chat: empty replay for %@ -- keeping %d preloaded messages",
                           startedProject ?? "?", messages.count)
+                    ChatTrace.note("EMPTY-REPLAY \(startedProject ?? "?") kept=\(messages.count)")
                 }
                 // Do NOT re-cache: nothing was learned this pass, and writing
                 // here is what poisoned the cache before.
@@ -1762,6 +1765,7 @@ final class CommandemChat {
             } else {
                 NSLog("commandem-chat: transcript replaced for %@ (replay mismatch: preload %d msgs vs replay %d)",
                       startedProject ?? "?", messages.count, historyBuffer.count)
+                ChatTrace.note("REPLACED \(startedProject ?? "?") preload=\(messages.count) replay=\(historyBuffer.count)")
                 messages.removeAll()
                 flushHistory()            // changed -> authoritative replay wins
             }
@@ -1959,6 +1963,26 @@ enum ChatTranscriptCache {
         if store.count > limit {
             let drop = order.removeFirst()
             store.removeValue(forKey: drop)
+        }
+    }
+}
+
+/// Chat breadcrumbs that are actually readable.
+///
+/// These paths were all NSLog, which does NOT reach a launched app's stderr --
+/// so every "the chat disappeared" clue written for exactly this moment was
+/// invisible, and the 2026-07-26 field report went undiagnosed twice. Writes
+/// to <support>/chat_events.log.
+enum ChatTrace {
+    static func note(_ msg: String) {
+        let dir = (NSHomeDirectory() as NSString)
+            .appendingPathComponent("Library/Application Support/Commandem")
+        let path = (dir as NSString).appendingPathComponent("chat_events.log")
+        let line = "\(ISO8601DateFormatter().string(from: Date()))  \(msg)\n"
+        if let h = FileHandle(forWritingAtPath: path) {
+            h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
+        } else {
+            try? line.write(toFile: path, atomically: false, encoding: .utf8)
         }
     }
 }
