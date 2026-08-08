@@ -953,29 +953,52 @@ struct MenuContent: View {
                 Spacer()
                 ModeMenu(mode: $defaultMode)
             }
-            Picker("Default model", selection: $defaultModel) {
-                ForEach(ChatModelPrefs.all, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
+            // Button rows, never Picker, anywhere inside this tray menu. A
+            // Picker in menu content is an AppKitPopUpAdaptor (NSPopUpButton)
+            // that a Menu's EAGER content build re-syncs on every evaluation,
+            // resolving an uncached AX label per item -- and the tray menu is
+            // always present, under every pane. The 2026-08-08 hang capture
+            // put 204 samples in AppKitPopUpAdaptor.PlatformView.updateNSView
+            // + 136 in PlatformItemList.Item.accessibilityEffectiveText.
+            // .pickerStyle(.inline) does NOT remove the adaptor (proven,
+            // c05a8c6); the fix is the same Button + menuCheck rows the
+            // composer and mode menus already use. Guarded by
+            // RenderStormGuardTests.testNoPickersInsideMenuContent.
+            Section("Default model") {
+                ForEach(ChatModelPrefs.all, id: \.self) { m in
+                    Button { defaultModel = m } label: {
+                        menuCheck(ChatModelPrefs.label(m), selected: defaultModel == m)
+                    }
+                }
             }
-            .pickerStyle(.inline)
-            Picker("Default effort", selection: $defaultEffort) {
-                ForEach(ChatEffortPrefs.all, id: \.self) { Text($0).tag($0) }
+            Section("Default effort") {
+                ForEach(ChatEffortPrefs.all, id: \.self) { e in
+                    Button { defaultEffort = e } label: {
+                        menuCheck(e, selected: defaultEffort == e)
+                    }
+                }
             }
-            .pickerStyle(.inline)
             Divider()
             // Appearance: the aesthetic theme controls. Mode + accent apply
             // app-wide; presets set mode/accent/bubble in one click.
             Menu {
-                Picker("Mode", selection: $appearanceMode) {
-                    ForEach(AppearanceMode.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
-                }
-                .pickerStyle(.inline)
-                Picker("Accent", selection: $accentName) {
-                    // Aesthetic accents here; the CB-safe ones live in Accessibility.
-                    ForEach(AccentChoice.allCases.filter { !$0.rawValue.hasPrefix("cb") }, id: \.self) {
-                        Text($0.label).tag($0.rawValue)
+                // Button + menuCheck rows, not Picker: see the adaptor note
+                // at the top of this Settings menu.
+                Section("Mode") {
+                    ForEach(AppearanceMode.allCases, id: \.self) { m in
+                        Button { appearanceMode = m.rawValue } label: {
+                            menuCheck(m.label, selected: appearanceMode == m.rawValue)
+                        }
                     }
                 }
-                .pickerStyle(.inline)
+                Section("Accent") {
+                    // Aesthetic accents here; the CB-safe ones live in Accessibility.
+                    ForEach(AccentChoice.allCases.filter { !$0.rawValue.hasPrefix("cb") }, id: \.self) { a in
+                        Button { accentName = a.rawValue } label: {
+                            menuCheck(a.label, selected: accentName == a.rawValue)
+                        }
+                    }
+                }
                 Divider()
                 Menu("Theme presets") {
                     ForEach(ThemeCatalog.aesthetic) { p in
@@ -983,26 +1006,41 @@ struct MenuContent: View {
                     }
                 }
                 Divider()
-                Picker("Chat bubble color", selection: $bubbleColor) {
-                    ForEach(ChatAppearancePrefs.bubbleColors, id: \.self) { Text($0).tag($0) }
+                Section("Chat bubble color") {
+                    ForEach(ChatAppearancePrefs.bubbleColors, id: \.self) { c in
+                        Button { bubbleColor = c } label: {
+                            menuCheck(c, selected: bubbleColor == c)
+                        }
+                    }
                 }
-                .pickerStyle(.inline)
-                Picker("Chat background", selection: $chatBackground) {
-                    ForEach(ChatBackgroundCatalog.all) { Text($0.name).tag($0.id) }
+                Section("Chat background") {
+                    ForEach(ChatBackgroundCatalog.all) { bg in
+                        Button { chatBackground = bg.id } label: {
+                            menuCheck(bg.name, selected: chatBackground == bg.id)
+                        }
+                    }
                 }
-                .pickerStyle(.inline)
-                Picker("Chat font", selection: $chatFontDesign) {
-                    ForEach(ChatAppearancePrefs.fontDesigns, id: \.self) { Text($0).tag($0) }
+                Section("Chat font") {
+                    ForEach(ChatAppearancePrefs.fontDesigns, id: \.self) { f in
+                        Button { chatFontDesign = f } label: {
+                            menuCheck(f, selected: chatFontDesign == f)
+                        }
+                    }
                 }
-                .pickerStyle(.inline)
-                Picker("Chat text size", selection: $chatFontSize) {
-                    ForEach(ChatAppearancePrefs.fontSizes, id: \.self) { Text($0 + "%").tag($0) }
+                Section("Chat text size") {
+                    ForEach(ChatAppearancePrefs.fontSizes, id: \.self) { s in
+                        Button { chatFontSize = s } label: {
+                            menuCheck(s + "%", selected: chatFontSize == s)
+                        }
+                    }
                 }
-                .pickerStyle(.inline)
-                Picker("Text animation", selection: $animationSpeed) {
-                    ForEach(ChatAppearancePrefs.animationSpeeds, id: \.self) { Text($0).tag($0) }
+                Section("Text animation") {
+                    ForEach(ChatAppearancePrefs.animationSpeeds, id: \.self) { s in
+                        Button { animationSpeed = s } label: {
+                            menuCheck(s, selected: animationSpeed == s)
+                        }
+                    }
                 }
-                .pickerStyle(.inline)
             } label: {
                 Label("Appearance", systemImage: "paintbrush")
             }
@@ -1014,12 +1052,13 @@ struct MenuContent: View {
                 // (traffic-light green/yellow/red -- some read it faster), or
                 // Color-blind safe (Okabe-Ito). Drives the sidebar dots + every
                 // pass/fail/up/down color across the app.
-                Picker("Status colors", selection: $statusStyle) {
+                Section("Status colors") {
                     ForEach(StatusPaletteStyle.allCases) { s in
-                        Text(s.label).tag(s.rawValue)
+                        Button { statusStyle = s.rawValue } label: {
+                            menuCheck(s.label, selected: statusStyle == s.rawValue)
+                        }
                     }
                 }
-                .pickerStyle(.inline)
                 Divider()
                 Text("Higher contrast and color-blind-safe (Okabe-Ito) presets.")
                     .font(.subheadline).foregroundStyle(.secondary)
