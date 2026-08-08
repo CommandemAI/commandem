@@ -181,12 +181,22 @@ struct MarkdownText: View {
             Text(inlineMarkdown(text))
                 .font(header ? .callout.bold() : .callout)
                 .textSelection(.enabled)
-                // Wrap rather than run off: a prose cell becomes several lines
-                // instead of forcing the table wider than the pane.
-                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, Space.sm)
+                // ORDER IS LOAD-BEARING: constrain the WIDTH first, THEN let
+                // the text take the height it needs at that width.
+                //
+                // With .fixedSize applied BEFORE the frame, the Text measures
+                // itself at its unconstrained ideal width and reports a SHORT
+                // height. The frame then clamps the width, the text wraps into
+                // more lines than the row reserved, and it overflows into the
+                // row below -- cells drawn on top of each other, illegible.
+                // That is the reported table corruption, and moving to a
+                // single Grid did not fix it because the wrong height was
+                // computed per cell before the Grid ever saw it.
                 .frame(maxWidth: col == 0 ? labelColumnMaxWidth : proseColumnMaxWidth,
-                       minHeight: rowMinHeight,
+                       alignment: swiftAlignment(table.alignments[safe: col] ?? .leading))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: rowMinHeight,
                        alignment: swiftAlignment(table.alignments[safe: col] ?? .leading))
         }
 

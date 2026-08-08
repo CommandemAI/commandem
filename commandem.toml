@@ -62,6 +62,21 @@ check_interval_minutes = 15
   why = "Route, never rebuild: fold Cowork/Design/nodes into one queue + attention view"
   status = "next"
 
+[[milestone]]
+  title = "Make unattended execution provably safe"
+  why = "Safe unattended execution IS the pitch and it's the biggest real gap: the non-overridable denylist is claude-only (codex/gemini can opt into full-access) and self-documented as evadable by name. Done = one runtime-agnostic guardrail floor across claude/codex/gemini + real sandbox/network isolation for no-human runs + prompt-injection scanning on issue/PR ingestion, so the floor holds by construction, not by name."
+  status = "next"
+
+[[milestone]]
+  title = "Unlock the open-source contributor base"
+  why = "Distribution is the goose lesson: technically superior + invisible = invisible. Ship-public is necessary but not sufficient. Done = a Linux port (contributors run Linux; small greenfield: actions/notify/launchd -> systemd), --agent goose, and server-side CI (test/vet/govulncheck/lint) so an outside dev can clone, build, and land a PR."
+  status = "next"
+
+[[milestone]]
+  title = "Reach native parity across every surface"
+  why = "The CLI is the product; the GUIs are views -- keep them coherent so parity stays cheap to hold. Done = a shared CommandemCore Swift module (no dual hand-maintained wire decoders), iOS brought to Mac parity (theme system + mascot + tests), and the god-view/god-package (CommandemWindowView, internal/agents) decomposed."
+  status = "later"
+
 [[phase]]
   title = "Core CLI: status, dispatch, registry"
   status = "done"
