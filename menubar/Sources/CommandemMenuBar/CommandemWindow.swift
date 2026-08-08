@@ -114,6 +114,46 @@ struct CommandemWindowView: View {
     // were viewing (the tab is restored separately via ProjectViewState's
     // commandem.lastTab). Replaces a plain @State, which reset to nil every launch.
     @SceneStorage("commandem.selectedProject") private var selection: String?
+
+    /// Every project in the order the sidebar PAINTS them, flattened across
+    /// whatever grouping is active. Arrow navigation has to follow what the
+    /// eye sees, not the unsorted model order -- otherwise "next" jumps
+    /// somewhere arbitrary.
+    private var sidebarOrder: [String] {
+        switch sidebarGroup {
+        case "tags":
+            return tagGroupedProjects.flatMap { $0.projects }.map { $0.name }
+        case "groups":
+            return groupGroupedProjects.flatMap { $0.projects }.map { $0.name }
+        default:
+            // Status grouping renders pinned + smart groups + buckets inline
+            // rather than through a single property, so mirror the visible +
+            // arranged order the rows themselves use.
+            return arrange(visible(model.projects), dropPinned: false).map { $0.name }
+        }
+    }
+
+    /// Move the selection by `delta` within the painted order.
+    ///
+    /// Commandem is keyboard-first with 40+ projects and had NO way to move
+    /// between them from the keyboard: Cmd-1..9 switches TABS within a
+    /// project, and the palette (Cmd-K) requires typing a name. Stepping
+    /// through the list is the one motion a sidebar should always support.
+    ///
+    /// Deliberately does NOT wrap. Wrapping from the last project back to the
+    /// first is disorienting in a grouped list -- you lose your place in the
+    /// section you were reading.
+    private func stepSelection(_ delta: Int) {
+        let order = sidebarOrder
+        guard !order.isEmpty else { return }
+        guard let cur = selection, let i = order.firstIndex(of: cur) else {
+            selection = order.first
+            return
+        }
+        let next = i + delta
+        guard next >= 0, next < order.count else { return }
+        selection = order[next]
+    }
     // SceneStorage only restores when macOS scene-restoration fires, and it
     // reliably DOESN'T for a menubar app relaunched programmatically (the
     // update/relaunch flow) -- selection came back nil and launch landed on
@@ -1852,6 +1892,8 @@ struct CommandemWindowView: View {
             // Dialogs / overlays.
             case "palette": showPalette = true
             case "add": showingAdd = true
+            case "project:next": stepSelection(1)
+            case "project:prev": stepSelection(-1)
             case "guidedNew": showGuidedNew = true
             case "allGraph": showAllGraph = true
             case "usage": showUsage = true
