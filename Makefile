@@ -151,3 +151,16 @@ hooks:
 	@HOOKDIR="$$(git rev-parse --git-path hooks)"; \
 	install -m 0755 scripts/git-hooks/post-commit "$$HOOKDIR/post-commit"; \
 	echo "commandem: installed post-commit hook -> $$HOOKDIR/post-commit"
+
+# Release notes from git history. The repo commits under Conventional
+# Commits, so the history IS structured changelog data -- generating beats
+# re-typing it by hand, which is how everything since v1.1.0 ended up under
+# one [Unreleased] heading. Prints to stdout for review; never rewrites
+# CHANGELOG.md, because a generated draft still needs a human to say what
+# actually changed for a user.
+.PHONY: changelog changelog-all
+changelog:
+	@./scripts/gen-changelog.sh
+
+changelog-all:
+	@./scripts/gen-changelog.sh --all
