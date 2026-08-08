@@ -182,12 +182,21 @@ final class RenderStormGuardTests: XCTestCase {
     func testComposerMenuSelectionAvoidsSymbolLabels() throws {
         var offenders: [String] = []
         for (name, lines) in try sourceFiles()
-        where name != "MenuCheck.swift" {
+        // Scoped to the eagerly-built MENU clusters. A symbol on a toolbar
+        // button or an inline row is fine -- the cost is specific to Menu
+        // content, which SwiftUI rebuilds on every evaluation.
+        where name == "ChatComposerClusters.swift" || name == "ChatPrefs.swift" {
             for (i, line) in lines.enumerated()
             // A checkmark symbol on a BUTTON is fine -- the cost is specific
             // to eagerly-built Menu content. An exempt marker keeps that
             // distinction explicit instead of quietly narrowing the guard.
-            where isCode(line) && line.contains("systemImage: \"checkmark\"")
+            // ANY symbol, not just "checkmark". The earlier guard matched the
+            // checkmark literal only, so the identical cost sat untouched in
+            // every other menu item (paperclip, terminal, play, ...) and the
+            // user hit it again -- 167 samples in accessibilityEffectiveText,
+            // 90 in SystemSymbolTextStorage. Matching ONE SPELLING of a bug
+            // class is how the class recurs.
+            where isCode(line) && line.contains("systemImage:")
                 && !line.contains("menucheck-exempt") {
                 offenders.append("\(name):\(i + 1)")
             }
