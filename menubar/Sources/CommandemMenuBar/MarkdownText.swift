@@ -127,6 +127,15 @@ struct MarkdownText: View {
         // (two separate Grids) line up row-for-row.
         private let rowMinHeight: CGFloat = 22
 
+        // Column caps. WHY these exist, from a real report: a findings table
+        // whose column 0 held 2-character ids ("C1") still rendered with an
+        // enormous first column. The frozen-column layout gave grid(cols: [0])
+        // no width cap, so SwiftUI sized it from proposals distorted by a
+        // 400-character neighbour in the scrolling region. The file was fine;
+        // the layout was not.
+        private let labelColumnMaxWidth: CGFloat = 200
+        private let proseColumnMaxWidth: CGFloat = 520
+
         var body: some View {
             Group {
                 if table.headers.count <= 1 {
@@ -134,13 +143,20 @@ struct MarkdownText: View {
                         grid(cols: Array(table.headers.indices))
                     }
                 } else {
+                    // WRAP, don't scroll. Our markdown tables are prose --
+                    // audit findings, roadmaps, comparisons -- with paragraphs
+                    // per cell. Scrolling horizontally to READ A SENTENCE is
+                    // the worse failure, and freezing a 2-character id column
+                    // buys nothing (you already know which row you are on).
+                    // Wrapping also bounds layout cost, which matters: a table
+                    // is one view SwiftUI cannot virtualize within.
                     HStack(alignment: .top, spacing: 0) {
                         grid(cols: [0])
+                            .frame(maxWidth: labelColumnMaxWidth, alignment: .leading)
+                            .fixedSize(horizontal: true, vertical: false)
                             .background(Color.primary.opacity(0.04))
                         Divider()
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            grid(cols: Array(1..<table.headers.count))
-                        }
+                        grid(cols: Array(1..<table.headers.count))
                     }
                 }
             }
@@ -176,8 +192,12 @@ struct MarkdownText: View {
             Text(inlineMarkdown(text))
                 .font(header ? .callout.bold() : .callout)
                 .textSelection(.enabled)
+                // Wrap rather than run off: a prose cell becomes several lines
+                // instead of forcing the table wider than the pane.
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, Space.sm)
-                .frame(minHeight: rowMinHeight,
+                .frame(maxWidth: col == 0 ? labelColumnMaxWidth : proseColumnMaxWidth,
+                       minHeight: rowMinHeight,
                        alignment: swiftAlignment(table.alignments[safe: col] ?? .leading))
         }
 
