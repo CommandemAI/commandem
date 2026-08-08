@@ -227,7 +227,7 @@ struct RoadmapView: View {
                 Menu {
                     ForEach(statuses, id: \.self) { s in
                         Button { Task { await setMilestoneStatus(mi, s) } } label: {
-                            if (m.status ?? "") == s { Label(s.capitalized, systemImage: "checkmark") }
+                            if (m.status ?? "") == s { menuCheck(s.capitalized, selected: true) }
                             else { Text(s.capitalized) }
                         }
                     }
@@ -454,7 +454,7 @@ struct RoadmapView: View {
                     Button {
                         Task { await setStatus(idx, s) }
                     } label: {
-                        if phases[idx].status == s { Label(s.capitalized, systemImage: "checkmark") }
+                        if phases[idx].status == s { menuCheck(s.capitalized, selected: true) }
                         else { Text(s.capitalized) }
                     }
                 }
@@ -526,12 +526,12 @@ struct RoadmapView: View {
             let current = phases[idx].milestone ?? ""
             Menu {
                 Button { Task { await setSupports(idx, "") } } label: {
-                    if current.isEmpty { Label("Unaligned", systemImage: "checkmark") } else { Text("Unaligned") }
+                    menuCheck("Unaligned", selected: current.isEmpty)
                 }
                 Divider()
                 ForEach(milestones, id: \.title) { m in
                     Button { Task { await setSupports(idx, m.title) } } label: {
-                        if current == m.title { Label(m.title, systemImage: "checkmark") } else { Text(m.title) }
+                        menuCheck(m.title, selected: current == m.title)
                     }
                 }
             } label: {

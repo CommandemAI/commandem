@@ -173,12 +173,22 @@ final class RenderStormGuardTests: XCTestCase {
     // samples in accessibilityEffectiveText (2026-08-07) -- the same cost the
     // Pickers had, reached by a different route, and introduced BY the fix
     // that removed the Pickers. Selection state uses a text checkmark.
+    // Scoped to EVERY source file, not one. The first version of this guard
+    // checked only ChatComposerClusters.swift, so when the identical pattern
+    // sat in ChatPrefs.swift one file over, the suite passed and the user hit
+    // the same freeze again -- by changing a project's tool-permission mode
+    // (154 samples in SystemSymbolTextStorage). A guard narrower than the bug
+    // class is a guard that will be evaded by accident.
     func testComposerMenuSelectionAvoidsSymbolLabels() throws {
         var offenders: [String] = []
         for (name, lines) in try sourceFiles()
-        where name == "ChatComposerClusters.swift" {
+        where name != "MenuCheck.swift" {
             for (i, line) in lines.enumerated()
-            where isCode(line) && line.contains("systemImage: \"checkmark\"") {
+            // A checkmark symbol on a BUTTON is fine -- the cost is specific
+            // to eagerly-built Menu content. An exempt marker keeps that
+            // distinction explicit instead of quietly narrowing the guard.
+            where isCode(line) && line.contains("systemImage: \"checkmark\"")
+                && !line.contains("menucheck-exempt") {
                 offenders.append("\(name):\(i + 1)")
             }
         }
