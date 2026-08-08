@@ -60,6 +60,26 @@ for b in .build/"${CONFIG}"/*.bundle; do
   cp -R "$b" "${APP}/Contents/Resources/"
 done
 cp Resources/Info.plist "${APP}/Contents/Info.plist"
+
+# Stamp the bundle version from git, the way `make install` already stamps the
+# Go binary via -ldflags. Without this the plist shipped a hard-coded 0.1.0
+# forever: the app reported a version that had been wrong for every release,
+# and "which build am I running?" -- the question behind a whole day of
+# diagnosing freezes against already-fixed code -- had no answer in the UI.
+#
+# Short version = the nearest tag (1.1.0). Build = commits since it, so two
+# builds from the same tag are still distinguishable, which is what actually
+# matters during a working session.
+VERSION_DESC="$(git describe --tags --long --dirty 2>/dev/null || echo "v0.0.0-0-gunknown")"
+SHORT_VERSION="$(printf '%s' "$VERSION_DESC" | sed -E 's/^v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
+BUILD_NUMBER="$(printf '%s' "$VERSION_DESC" | sed -E 's/^v?[0-9]+\.[0-9]+\.[0-9]+-([0-9]+)-.*/\1/')"
+case "$SHORT_VERSION" in ''|*[!0-9.]*) SHORT_VERSION="0.0.0" ;; esac
+case "$BUILD_NUMBER" in ''|*[!0-9]*) BUILD_NUMBER="0" ;; esac
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${SHORT_VERSION}" \
+  "${APP}/Contents/Info.plist" >/dev/null 2>&1 || true
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUMBER}" \
+  "${APP}/Contents/Info.plist" >/dev/null 2>&1 || true
+echo "  version ${SHORT_VERSION} (${BUILD_NUMBER})  [${VERSION_DESC}]"
 # Bundle the changelog for the in-app "What's new" sheet (opt-in reading).
 [ -f ../CHANGELOG.md ] && cp ../CHANGELOG.md "${APP}/Contents/Resources/CHANGELOG.md"
 # App/Dock icon (generate with: swift Tools/iconGen.swift). The menu
