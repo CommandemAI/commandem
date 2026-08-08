@@ -435,13 +435,22 @@ struct RoadmapView: View {
         // colored bands (now/next/later/done) instead of one undifferentiated
         // gray stack.
         let sc = statusColor(phases[idx].status)
-        return HStack(alignment: .top, spacing: 0) {
+        // FLATTENED. The status bar was an HStack sibling, which added a stack
+        // level to every row; as an overlay it costs no layout depth and looks
+        // identical. Depth is what hurts here: a freeze capture on the Roadmap
+        // pane showed 627 StackLayout frames, main recursing
+        // placeChildren -> explicitAlignment across the child tree. The cost
+        // is depth x rows, not row count, so removing one level removes it
+        // from all 30 rendered rows at once.
+        return VStack(alignment: .leading, spacing: 6) {
+            phaseHeader(idx)
+            taskList(idx)
+        }
+        .padding(Space.sm)
+        .padding(.leading, 3)
+        .overlay(alignment: .leading) {
             RoundedRectangle(cornerRadius: 1.5).fill(sc).frame(width: 3)
-            VStack(alignment: .leading, spacing: 6) {
-                phaseHeader(idx)
-                taskList(idx)
-            }
-            .padding(Space.sm)
+                .padding(.vertical, 1)
         }
         .background(sc.opacity(0.07), in: RoundedRectangle(cornerRadius: Radius.sm))
         .overlay(RoundedRectangle(cornerRadius: Radius.sm).strokeBorder(sc.opacity(0.20), lineWidth: 1))
@@ -556,6 +565,21 @@ struct RoadmapView: View {
     // reloads, so the polaris.toml stays the source of truth.
     @ViewBuilder private func taskList(_ idx: Int) -> some View {
         let tasks = phases[idx].tasks ?? []
+        // Only ACTIVE or explicitly-expanded phases lay out their tasks. Each
+        // task is a nested HStack inside a VStack inside a ForEach -- three
+        // more levels per row, on rows nobody reads at a glance. A roadmap of
+        // 110 phases spends that depth on `later`/`done` work by default.
+        // Collapsed rows show the count, so nothing becomes invisible.
+        let status = phases[idx].status ?? ""
+        let active = status == "now" || status == "next"
+        let expanded = expandedNotes.contains(idx)
+        if !tasks.isEmpty, !active, !expanded {
+            Button { expandedNotes.insert(idx) } label: {
+                Text("\(tasks.count) task\(tasks.count == 1 ? "" : "s")")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+        } else {
         VStack(alignment: .leading, spacing: 3) {
             ForEach(tasks.indices, id: \.self) { t in
                 let st = tasks[t].effectiveState
@@ -592,6 +616,7 @@ struct RoadmapView: View {
             }
         }
         .padding(.leading, Space.xl)
+        }
     }
 
     private func taskDraftBinding(_ idx: Int) -> Binding<String> {
