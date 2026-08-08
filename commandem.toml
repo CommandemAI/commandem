@@ -949,4 +949,10 @@ check_interval_minutes = 15
   title = "Composer history ring (Up/Down cycling): Up currently recalls only the LAST user message. Shell/Cursor behaviour is a RING -- repeated Up walks back through prior messages, Down walks forward, Escape restores the in-progress draft. Needs a per-project ring (bounded, persisted like ChatDraftPrefs), an index reset on send/edit, and it must not fight the rewind-anchor flow that Up currently arms. The ComposerField.onRecall hook already exists; only the cycling model is missing."
   status = "next"
   issue = 0
+
+[[phase]]
+  title = "Perf round 5: structural freeze isolation (per-pane NSHostingView)"
+  status = "done"
+  note = "The structural cut the leaf fixes could not make: every freeze capture ended in ONE NSHostingView.layout() pass spanning sidebar + detail + composer + chrome (remaining hot class: plain StackLayout/measureEstimates, 1.66s stalls). Each DraggableSplit pane now renders behind IsolatedHost (own NSHostingView + AttributeGraph subgraph, sizingOptions=[] so outer estimate probes never measure the inner tree): a pane cannot wedge the sidebar, chrome, or the sibling pane (the 2026-07-26 composer-indicator class). Detail-only on purpose -- sidebar isolation would put List(selection:)+SceneStorage behind the boundary. Tint re-derived per pane (environment does not cross); colorScheme inherits via NSAppearance. Verified: 550/550 tests, live round-trip (SwitchProbe 135/412ms, chat pid survived = reattach not restart). Honest limit: work INSIDE a pane still wedges that pane; this bounds the blast radius. f355ef2."
+  issue = 0
 # <<< commandem roadmap <<<
