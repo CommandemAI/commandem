@@ -1974,6 +1974,12 @@ final class ChatRegistry: ObservableObject {
     private init() {}
 
     private var chats: [String: CommandemChat] = [:]
+    /// Least-recently-requested first; drives the count bound in chat(for:).
+    private var idleOrder: [String] = []
+    /// How many chats stay resident. Generous enough that switching among a
+    /// working set never re-replays, small enough to bound memory: a
+    /// transcript can hold maxRetainedHistory rows at up to 16KB each.
+    static let maxRetainedChats = 8
 
     /// Every project with a chat instance this session, for the command
     /// center's chats overview (view + override in one place -- the owner's
@@ -2043,6 +2049,28 @@ final class ChatRegistry: ObservableObject {
             chats[k]?.stop()
             chats.removeValue(forKey: k)
         }
+        // Bound the registry by COUNT, not just liveness.
+        //
+        // Sparing chats that hold messages (the split-pane fix) removed the
+        // only thing that reclaimed them: browse 30 projects and 30
+        // transcripts stay resident, each up to maxRetainedHistory rows with
+        // 16KB of historical text apiece. That is a slow, unbounded climb
+        // measured at ~398MB after an evening's use -- a leak this fix
+        // introduced, traded for correctness without noticing.
+        //
+        // Keep the most recent idle chats, drop the oldest. A dropped
+        // transcript is NOT lost: revisiting the project re-creates the chat
+        // and resume-replays it, which is the design's own fallback.
+        idleOrder.removeAll { $0 == project }
+        idleOrder.append(project)
+        if chats.count > Self.maxRetainedChats {
+            for k in idleOrder where chats.count > Self.maxRetainedChats {
+                guard k != project, let c = chats[k], !c.isRunning else { continue }
+                c.stop()
+                chats.removeValue(forKey: k)
+                idleOrder.removeAll { $0 == k }
+            }
+        }
         let c = CommandemChat()
         chats[project] = c
         return c
@@ -2051,6 +2079,10 @@ final class ChatRegistry: ObservableObject {
     // Non-creating lookup: returns the chat if it exists and is running,
     // nil otherwise. Used by the overview to show live streams without
     // lazily creating chats for projects the user hasn't visited.
+#if DEBUG
+    var liveChatCountForTesting: Int { chats.count }
+#endif
+
     func activeChat(for project: String) -> CommandemChat? {
         guard let c = chats[project], c.isRunning else { return nil }
         return c
