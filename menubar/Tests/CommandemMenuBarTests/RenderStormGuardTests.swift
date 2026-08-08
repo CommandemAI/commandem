@@ -190,6 +190,32 @@ final class RenderStormGuardTests: XCTestCase {
             """)
     }
 
+    // Storm class 10: a DEFAULT-styled Picker inside a Menu. It becomes an
+    // NSPopUpButton, and Menus build content eagerly, so every evaluation
+    // re-syncs the AppKit pop-up and re-resolves its items' accessibility
+    // labels. This froze a pane that owns none of these controls (detail:Diff)
+    // because the window chrome holding them is always present.
+    // .pickerStyle(.inline) renders plain menu items instead.
+    func testMenuPickersAreInline() throws {
+        var offenders: [String] = []
+        for (name, lines) in try sourceFiles()
+        where ["CommandemWindow.swift", "CommandemApp.swift"].contains(name) {
+            for (i, line) in lines.enumerated() where isCode(line) && line.contains("Picker(") {
+                // The style modifier must follow within a few lines.
+                let tail = lines[i..<min(i + 12, lines.count)].joined()
+                if !tail.contains(".pickerStyle(") {
+                    offenders.append("\(name):\(i + 1)")
+                }
+            }
+        }
+        XCTAssertTrue(offenders.isEmpty, """
+            A Picker in menu-bearing chrome has no .pickerStyle. Default style \
+            inside a Menu is an AppKit pop-up re-synced on every eager build. \
+            Add .pickerStyle(.inline). Offenders: \
+            \(offenders.joined(separator: ", "))
+            """)
+    }
+
     func testNoHotPropertyReadsInPaneOrTranscript() throws {
         let banned = ["chat.streaming", "chat.thinking"]
         let files: Set<String> = ["CommandemChatPane.swift", "ChatTranscriptViews.swift"]

@@ -941,9 +941,11 @@ struct MenuContent: View {
             Picker("Default model", selection: $defaultModel) {
                 ForEach(ChatModelPrefs.all, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
             }
+            .pickerStyle(.inline)
             Picker("Default effort", selection: $defaultEffort) {
                 ForEach(ChatEffortPrefs.all, id: \.self) { Text($0).tag($0) }
             }
+            .pickerStyle(.inline)
             Divider()
             // Appearance: the aesthetic theme controls. Mode + accent apply
             // app-wide; presets set mode/accent/bubble in one click.
@@ -951,12 +953,14 @@ struct MenuContent: View {
                 Picker("Mode", selection: $appearanceMode) {
                     ForEach(AppearanceMode.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
                 }
+                .pickerStyle(.inline)
                 Picker("Accent", selection: $accentName) {
                     // Aesthetic accents here; the CB-safe ones live in Accessibility.
                     ForEach(AccentChoice.allCases.filter { !$0.rawValue.hasPrefix("cb") }, id: \.self) {
                         Text($0.label).tag($0.rawValue)
                     }
                 }
+                .pickerStyle(.inline)
                 Divider()
                 Menu("Theme presets") {
                     ForEach(ThemeCatalog.aesthetic) { p in
@@ -967,18 +971,23 @@ struct MenuContent: View {
                 Picker("Chat bubble color", selection: $bubbleColor) {
                     ForEach(ChatAppearancePrefs.bubbleColors, id: \.self) { Text($0).tag($0) }
                 }
+                .pickerStyle(.inline)
                 Picker("Chat background", selection: $chatBackground) {
                     ForEach(ChatBackgroundCatalog.all) { Text($0.name).tag($0.id) }
                 }
+                .pickerStyle(.inline)
                 Picker("Chat font", selection: $chatFontDesign) {
                     ForEach(ChatAppearancePrefs.fontDesigns, id: \.self) { Text($0).tag($0) }
                 }
+                .pickerStyle(.inline)
                 Picker("Chat text size", selection: $chatFontSize) {
                     ForEach(ChatAppearancePrefs.fontSizes, id: \.self) { Text($0 + "%").tag($0) }
                 }
+                .pickerStyle(.inline)
                 Picker("Text animation", selection: $animationSpeed) {
                     ForEach(ChatAppearancePrefs.animationSpeeds, id: \.self) { Text($0).tag($0) }
                 }
+                .pickerStyle(.inline)
             } label: {
                 Label("Appearance", systemImage: "paintbrush")
             }
@@ -995,6 +1004,7 @@ struct MenuContent: View {
                         Text(s.label).tag(s.rawValue)
                     }
                 }
+                .pickerStyle(.inline)
                 Divider()
                 Text("Higher contrast and color-blind-safe (Okabe-Ito) presets.")
                     .font(.subheadline).foregroundStyle(.secondary)
