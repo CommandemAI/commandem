@@ -2591,6 +2591,23 @@ the standing directives below to every tracked project.
 
 ### Standing directives
 
+## Identity & privacy
+
+Never put personal identifying information -- a real full name, a personal email address, home address, or phone number -- into code identifiers, commit authorship, filenames, or any committed or published artifact. This holds in every repo, public or private. Commit with a GitHub noreply email, never a personal address (enable GitHub's "Keep my email private" and set git user.email to your <id>@users.noreply.github.com).
+
+## Secrets hygiene
+
+Never commit API keys, tokens, or credentials. Keep them in gitignored env files (0600 for local state files) and never echo a secret value into logs or chat. If a secret is exposed in history, treat it as compromised and rotate it.
+
+## Finish the work honestly
+
+Don't report a task done without verifying it. Run the project's tests / build LOCALLY before claiming done. If tests fail, say so with the output; if a step was skipped, say that. For a UI change, verify with a scripted check or screenshot -- don't ask the user to click through it.
+
+<!-- Propagated VERBATIM by `polaris brief` into the "Standing
+directives" block of every registered project's CLAUDE.md. Edit this
+file, then re-run `polaris brief` (dry-run) / `polaris brief --apply`.
+Keep directives precise and safe - agents in every project read them. -->
+
 ## iCloud hygiene
 
 Exclude only regenerable/churny dirs from iCloud via the `.nosync`
@@ -2650,4 +2667,22 @@ Silicon. Migration checklist:
   or the Docker Desktop VM directly.
 - If the project uses Dockerfiles or compose files, no changes
   needed -- OrbStack runs them as-is.
+
+## Ask with options, never prose questions
+
+When you need something from the user -- verifying a change worked, choosing
+between approaches, resolving ambiguity -- present SELECTABLE OPTIONS, not
+numbered prose they have to type answers to. They are often mid-task, on a
+phone, or looking at a frozen app; typing "yes it loaded but the menu didn't
+appear" is friction for information that could have been two taps.
+
+- Cover the outcomes that actually happen, including partial and failed ones.
+  A yes/no pair when reality has three states just forces a free-text answer.
+- Put the recommended option first and say why, when there is one.
+- Say plainly what happens next for each branch, above the options.
+- Exception: a genuine blocker needing free-form detail (a pasted error, a
+  URL) -- ask for that directly.
+
+This is not license to ask more often. Decide what you can decide; when a
+question is genuinely the user's call, make it tappable.
 <!-- commandem:managed:end -->

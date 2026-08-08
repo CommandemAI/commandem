@@ -56,5 +56,37 @@ from `commandem measure --costs`; verdicts from `commandem measure --history`
    local`) when a server is up; multi-turn variants for finish-honestly; more
    claude trials as quota allows (`--trials`).
 
+## Two kinds of directive, and only one is measurable
+
+The harness scores TASK PASS-RATE with deterministic checkers. That is the
+right instrument for a directive making a CAPABILITY claim -- "commit
+hygiene", "finish honestly", "find bugs" all assert the output gets better,
+so they must earn their tokens and the data says they are INERT.
+
+It is the WRONG instrument for a directive encoding a USER PREFERENCE.
+"Ask with options, never prose questions" (added 2026-08-08, ~200 tokens,
+propagated to 43 repos) makes no claim about task correctness. It exists
+because the owner asked for that interaction style. Running it through the
+battery would return INERT and that would mean nothing -- the owner is the
+ground truth, not a checker.
+
+So classify before auditing:
+
+- **Capability directive** -- claims better output. Must survive `measure`.
+  An INERT verdict on the models actually in use is grounds to prune or
+  demote.
+- **Preference directive** -- encodes how the owner wants to be worked with.
+  Justified by them asking. Cost still counts (it rides every session in
+  every repo), so keep it lean, but pass-rate is not the test.
+
+Without this split the next audit does one of two wrong things: deletes a
+preference directive for "failing" a test it was never making a claim
+against, or reports a measurement it cannot support. Both would damage the
+credibility the harness exists to create.
+
+The budget discipline is unchanged and applies to BOTH kinds: the always-on
+managed block is now ~1424 tokens (up from ~1.2k), and every addition means
+re-running `measure --costs` and defending the line it adds.
+
 *Re-derive this table anytime: `commandem measure --costs` + `commandem
 measure --history`. Methodology and limits: docs/measurement.md.*
