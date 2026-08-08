@@ -1032,42 +1032,74 @@ struct CommandemWindowView: View {
                 // a pane that owns none of these controls, because the chrome
                 // holding them is always present. .inline renders the options
                 // as plain menu items with no pop-up behind them.
-                Picker("Second pane", selection: $defaultSecondPane) {
-                    Text("Roadmap").tag("roadmap")
-                    Text("Diff (review)").tag("diff")
-                    Text("None").tag("none")
+                // Buttons, not a Picker: a Picker in a Menu is an
+                // AppKitPopUpAdaptor re-synced on every eager menu build.
+                Section("Second pane") {
+                    Button { defaultSecondPane = "roadmap" } label: {
+                        Text(defaultSecondPane == "roadmap" ? "✓ Roadmap" : "   Roadmap")
+                    }
+                    Button { defaultSecondPane = "diff" } label: {
+                        Text(defaultSecondPane == "diff" ? "✓ Diff (review)" : "   Diff (review)")
+                    }
+                    Button { defaultSecondPane = "none" } label: {
+                        Text(defaultSecondPane == "none" ? "✓ None" : "   None")
+                    }
                 }
-                .pickerStyle(.inline)
                 .disabled(!dualPaneDefault)
                 Button { showAllGraph = true } label: {
                     Label("All-projects session graph…", systemImage: "point.3.connected.trianglepath.dotted")
                 }
                 Divider()
-                Picker("Group by", selection: $sidebarGroup) {
-                    Text("Status").tag("status")
-                    Text("Tags").tag("tags")
-                    Text("Groups").tag("groups")
-                }
-                .pickerStyle(.inline)
-                Picker("Sort", selection: $sortRaw) {
-                    Text("Name").tag("name")
-                    Text("Activity").tag("recent")
-                }
-                .pickerStyle(.inline)
-                Picker("Row status", selection: $sidebarStatusRaw) {
-                    Text("Last action").tag("action")
-                    Text("Recency").tag("recency")
-                    Text("Git state").tag("git")
-                    Text("Branch").tag("branch")
-                    Text("Custom template").tag("custom")
-                }
-                .pickerStyle(.inline)
-                if !availableGroups.isEmpty {
-                    Picker("Focus group", selection: $focusGroup) {
-                        Text("All groups").tag("")
-                        ForEach(availableGroups, id: \.self) { g in Text(g).tag(g) }
+                // Buttons, not a Picker: a Picker in a Menu is an
+                // AppKitPopUpAdaptor re-synced on every eager menu build.
+                Section("Group by") {
+                    Button { sidebarGroup = "status" } label: {
+                        Text(sidebarGroup == "status" ? "✓ Status" : "   Status")
                     }
-                    .pickerStyle(.inline)
+                    Button { sidebarGroup = "tags" } label: {
+                        Text(sidebarGroup == "tags" ? "✓ Tags" : "   Tags")
+                    }
+                    Button { sidebarGroup = "groups" } label: {
+                        Text(sidebarGroup == "groups" ? "✓ Groups" : "   Groups")
+                    }
+                }
+                // Buttons, not a Picker: a Picker in a Menu is an
+                // AppKitPopUpAdaptor re-synced on every eager menu build.
+                Section("Sort") {
+                    Button { sortRaw = "name" } label: {
+                        Text(sortRaw == "name" ? "✓ Name" : "   Name")
+                    }
+                    Button { sortRaw = "recent" } label: {
+                        Text(sortRaw == "recent" ? "✓ Activity" : "   Activity")
+                    }
+                }
+                // Buttons, not a Picker: a Picker in a Menu is an
+                // AppKitPopUpAdaptor re-synced on every eager menu build.
+                Section("Row status") {
+                    Button { sidebarStatusRaw = "action" } label: {
+                        Text(sidebarStatusRaw == "action" ? "✓ Last action" : "   Last action")
+                    }
+                    Button { sidebarStatusRaw = "recency" } label: {
+                        Text(sidebarStatusRaw == "recency" ? "✓ Recency" : "   Recency")
+                    }
+                    Button { sidebarStatusRaw = "git" } label: {
+                        Text(sidebarStatusRaw == "git" ? "✓ Git state" : "   Git state")
+                    }
+                    Button { sidebarStatusRaw = "branch" } label: {
+                        Text(sidebarStatusRaw == "branch" ? "✓ Branch" : "   Branch")
+                    }
+                    Button { sidebarStatusRaw = "custom" } label: {
+                        Text(sidebarStatusRaw == "custom" ? "✓ Custom template" : "   Custom template")
+                    }
+                }
+                if !availableGroups.isEmpty {
+                    // Buttons, not a Picker: a Picker in a Menu is an
+                    // AppKitPopUpAdaptor re-synced on every eager menu build.
+                    Section("Focus group") {
+                        Button { focusGroup = "" } label: {
+                            Text(focusGroup == "" ? "✓ All groups" : "   All groups")
+                        }
+                    }
                 }
                 if !hidden.isEmpty {
                     Toggle(isOn: $showHidden) {
@@ -1211,12 +1243,19 @@ struct CommandemWindowView: View {
                 Button { showChangelog = true } label: { Label("What's new", systemImage: "sparkles") }
                 Divider()
                 Menu {
-                    Picker("Appearance", selection: $quickAppearanceMode) {
-                        Text("System").tag("system")
-                        Text("Light").tag("light")
-                        Text("Dark").tag("dark")
+                    // Buttons, not a Picker: a Picker in a Menu is an
+                    // AppKitPopUpAdaptor re-synced on every eager menu build.
+                    Section("Appearance") {
+                        Button { quickAppearanceMode = "system" } label: {
+                            Text(quickAppearanceMode == "system" ? "✓ System" : "   System")
+                        }
+                        Button { quickAppearanceMode = "light" } label: {
+                            Text(quickAppearanceMode == "light" ? "✓ Light" : "   Light")
+                        }
+                        Button { quickAppearanceMode = "dark" } label: {
+                            Text(quickAppearanceMode == "dark" ? "✓ Dark" : "   Dark")
+                        }
                     }
-                    .pickerStyle(.inline)
                     Divider()
                     Button {
                         Task { await ThemeStore.deactivate(commandemPath: model.commandemPath)
