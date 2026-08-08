@@ -1452,6 +1452,16 @@ struct CommandemWindowView: View {
             // wonder whether a fresh build is waiting. Appears when
             // AppUpdateWatch detects the installed bundle is newer than this
             // process; relaunch is always the USER's click (no-kill doctrine).
+            // SIDEBAR-level, by preference. It briefly moved to the whole
+            // window on the theory that a narrow column was why the user never
+            // saw it -- but the real cause was that detection never fired at
+            // all (AppRelaunch was stat'ing a bundle the installer had renamed
+            // aside, so isStale could never be true). With detection fixed the
+            // sidebar placement is visible, and it keeps the notice out of the
+            // content area.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                UpdateBanner(model: model) { showChangelog = true }
+            }
             .sheet(isPresented: $showNotifications) {
                 NotificationCenterView(model: model) { proj in
                     model.pendingNavigation = proj
@@ -2021,14 +2031,6 @@ struct CommandemWindowView: View {
         // title bar's leading group, and a stray auto toggle would shift the
         // accessory's leading origin and throw off the palette centering.
         .modifier(HideSidebarToggle())
-        // WINDOW-level, not sidebar-level. This banner previously hung off the
-        // sidebar, where a narrow column hid it -- so the user ran hours-old
-        // code while the notice sat somewhere they never looked. Extracted to
-        // UpdateBanner (its own view) because the body above is already at the
-        // type-checker's limit; an inline HStack here fails to compile.
-        .safeAreaInset(edge: .top, spacing: 0) {
-            UpdateBanner(model: model) { showChangelog = true }
-        }
     }
 
     @ViewBuilder
