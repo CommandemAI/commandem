@@ -24,23 +24,25 @@ struct UpdateBanner: View {
     var body: some View {
         let _ = RenderWatch.tick("UpdateBanner")
         if model.updateAvailable {
+            // Layout: the two ACTIONS own the bar. "What's new" sits before
+            // Relaunch (read the change, then take it), and Relaunch fills the
+            // remaining width -- it is the only thing the banner is asking you
+            // to do, so it should be the easiest target in the window rather
+            // than a small control tucked at one edge.
             HStack(spacing: Space.sm) {
                 Image(systemName: "arrow.down.circle.fill")
                     .foregroundStyle(Color.accentColor)
                     .accessibilityHidden(true)
-                // Full width now, so the notice can actually say what it is
-                // instead of being an unlabelled icon.
-                Text("A new build is installed")
-                    .font(.callout)
-                Spacer(minLength: Space.sm)
                 Button(action: onShowChangelog) {
                     Label("What's new", systemImage: "sparkles")
                 }
                 .controlSize(.small).fixedSize()
-                Button("Relaunch to Update") { AppUpdateWatch.relaunch() }
-                    .buttonStyle(.borderedProminent).controlSize(.small)
-                    .fixedSize()
-                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                Button { AppUpdateWatch.relaunch() } label: {
+                    Text("Relaunch to Update")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).controlSize(.small)
+                .keyboardShortcut("r", modifiers: [.command, .shift])
             }
             .padding(EdgeInsets(top: 5, leading: Space.md, bottom: 5, trailing: Space.md))
             .frame(maxWidth: .infinity)
