@@ -792,19 +792,60 @@ struct CommandemWindowView: View {
         DraggableSplit(axis: paneSplitVertical ? .vertical : .horizontal,
                        fraction: $paneSplit,
                        collapsed: secondaryContent == nil && companion == nil) {
-            primaryPane
+            // Each pane renders behind its OWN IsolatedHost: the structural
+            // freeze fix. Every freeze capture ended in one NSHostingView
+            // layout pass spanning sidebar + detail + composer + chrome, so a
+            // deep pane hierarchy (detail:Chat, detail:Roadmap, detail:Diff in
+            // the pane labels) wedged the whole window; leaf fixes made passes
+            // cheaper but never changed that shape. With a host per pane, a
+            // pane's layout runs in its own subgraph: it cannot stall the
+            // sidebar, the chrome, or the SIBLING pane (the 2026-07-26
+            // composer-indicator incident was exactly pane-to-pane
+            // re-measurement). DraggableSplit stays in the window graph -- it
+            // assigns explicit frames, so the hosts just fill (IsolatedHost
+            // reports no intrinsic size) and no measurement crosses the
+            // boundary. The hosts sit INSIDE the split's stable three-child
+            // tree, so the persistent ChatPaneView keeps its position and its
+            // NSHostingView lives for the window's lifetime -- chats reattach,
+            // never restart. Environment does not cross the boundary; the
+            // themed accent is re-applied per pane (hostAccent), and the
+            // window appearance (colorScheme) inherits through AppKit.
+            IsolatedHost { primaryPane.tint(hostAccent) }
         } second: {
-            if let content = secondaryContent {
-                secondaryPane(content)
-            } else if let name = companion {
-                // No .id(name): the companion PERSISTS across project switches
-                // and reloads via its own .task(id: project) instead of a full
-                // teardown/rebuild -- a profiled switch-lag cost. (RoadmapView
-                // resets its transient drafts on the project change.)
-                RoadmapView(project: name, model: model,
-                            onClose: { roadmapCompanionHidden = true })
-            }
+            IsolatedHost { secondPaneContent(companion).tint(hostAccent) }
         }
+    }
+
+    // The second pane's content, extracted from the DraggableSplit closure so
+    // the IsolatedHost wrap stays a single small expression (the window body's
+    // type-checker budget is already spent).
+    @ViewBuilder private func secondPaneContent(_ companion: String?) -> some View {
+        if let content = secondaryContent {
+            secondaryPane(content)
+        } else if let name = companion {
+            // No .id(name): the companion PERSISTS across project switches
+            // and reloads via its own .task(id: project) instead of a full
+            // teardown/rebuild -- a profiled switch-lag cost. (RoadmapView
+            // resets its transient drafts on the project change.)
+            RoadmapView(project: name, model: model,
+                        onClose: { roadmapCompanionHidden = true })
+        }
+    }
+
+    // The themed accent, re-derived for the isolated pane hosts. The window
+    // root applies it via .tint (CommandemApp.themeAccent), but that travels
+    // in the SwiftUI ENVIRONMENT, which does not cross an IsolatedHost
+    // boundary -- without this the detail panes would silently fall back to
+    // the system accent while the sidebar kept the theme. Same derivation as
+    // CommandemApp.themeAccent; @AppStorage keeps it live on a theme change.
+    // colorScheme needs no such bridge: .preferredColorScheme sets the
+    // window's NSAppearance, which a nested NSHostingView inherits via AppKit.
+    @AppStorage(ThemePrefs.accentKey) private var hostAccentName = "system"
+    @AppStorage(ThemeStore.generationKey) private var hostThemeGen = 0
+    private var hostAccent: Color? {
+        _ = hostThemeGen  // re-derive when a theme is imported/activated
+        if let t = ThemeStore.active { return Color(hex: t.accent) }
+        return AccentChoice(rawValue: hostAccentName)?.color
     }
 
     // The project whose roadmap should fill the free second pane, or nil when the
