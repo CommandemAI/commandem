@@ -122,26 +122,26 @@ struct ComposerCommandMenu: View, Equatable {
         let _ = RenderWatch.tick("ComposerCommandMenu")
         Menu {
             Section("Chat") {
-                Button { attachImage() } label: { Label("Attach image…", systemImage: "paperclip") }
-                Button { pick = .fresh } label: { Label("New conversation", systemImage: "square.and.pencil") }
+                Button { attachImage() } label: { Text("Attach image…") }
+                Button { pick = .fresh } label: { Text("New conversation") }
                 // claude's /compact: condense the running conversation to free
                 // context. Sends the slash command on the live session (same as
                 // typing /compact); only when connected + idle.
                 Button { chat.send("/compact") } label: {
-                    Label("Compact conversation", systemImage: "arrow.down.right.and.arrow.up.left")
+                    Text("Compact conversation")
                 }
                 .disabled(!state.connected || state.busy)
                 // Branch the current conversation into a new session, leaving
                 // the original intact (claude --fork-session). Explore a
                 // different direction without losing where you were.
                 Button { forkConversation() } label: {
-                    Label("Fork conversation", systemImage: "arrow.triangle.branch")
+                    Text("Fork conversation")
                 }
                 .disabled(!state.hasSession || state.busy)
                 // Save the whole transcript to Markdown (client-side -- the
                 // messages are already in memory).
                 Button { exportConversation() } label: {
-                    Label("Export conversation…", systemImage: "square.and.arrow.up")
+                    Text("Export conversation…")
                 }
                 .disabled(!state.hasMessages)
                 // Disconnect the claude proxy for this project. Niche -- the
@@ -150,7 +150,7 @@ struct ComposerCommandMenu: View, Equatable {
                 // (which interrupts the current reply but keeps chatting); this
                 // ends the session entirely.
                 Button(role: .destructive) { chat.stop() } label: {
-                    Label("End session", systemImage: "xmark.circle")
+                    Text("End session")
                 }
                 .disabled(!state.connected)
             }
@@ -214,22 +214,22 @@ struct ComposerCommandMenu: View, Equatable {
             }
             Section("Project commands") {
                 Button { CommandemDispatch.openCode(commandemPath: model.commandemPath, project: project) } label: {
-                    Label("Open in VS Code", systemImage: "chevron.left.forwardslash.chevron.right")
+                    Text("Open in VS Code")
                 }
                 Button { CommandemDispatch.openTerminal(commandemPath: model.commandemPath, project: project) } label: {
-                    Label("Open in Terminal", systemImage: "terminal")
+                    Text("Open in Terminal")
                 }
                 Button { CommandemDispatch.runJob(commandemPath: model.commandemPath, project: project) } label: {
-                    Label("Run", systemImage: "play")
+                    Text("Run")
                 }
                 Button { CommandemDispatch.stopJob(commandemPath: model.commandemPath, project: project) } label: {
-                    Label("Stop", systemImage: "stop")
+                    Text("Stop")
                 }
                 Button { CommandemDispatch.ack(commandemPath: model.commandemPath, project: project) } label: {
-                    Label("Ack (mute attention)", systemImage: "bell.slash")
+                    Text("Ack (mute attention)")
                 }
                 Button { CommandemDispatch.snooze(commandemPath: model.commandemPath, project: project, duration: "24h") } label: {
-                    Label("Snooze 24h", systemImage: "moon.zzz")
+                    Text("Snooze 24h")
                 }
             }
         } label: {
@@ -337,7 +337,10 @@ struct ComposerControlsCluster: View, Equatable {
             // Icon-only to declutter the composer bar: the resolved session id
             // already shows in the header, so the text label here was
             // redundant. The current pick stays available on hover.
-            Label(sessionLabel, systemImage: "bubble.left.and.bubble.right")
+            // menucheck-exempt: this is the Menu's TRIGGER, not its content.
+            // One symbol resolved once, not one per item on every eager
+            // rebuild -- a different cost from the class this guard tracks.
+            Label(sessionLabel, systemImage: "bubble.left.and.bubble.right")  // menucheck-exempt: Menu trigger, not content
                 .labelStyle(.iconOnly)
         }
         .menuStyle(.borderlessButton)
