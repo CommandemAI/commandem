@@ -1376,7 +1376,7 @@ struct CommandemCommands: Commands {
                     Button {
                         Task { _ = await ThemeStore.activate(name, commandemPath: model.commandemPath); model.refreshThemes() }
                     } label: {
-                        if name == model.activeThemeName { Label(name, systemImage: "checkmark") }
+                        if name == model.activeThemeName { menuCheck(name, selected: true) }
                         else { Text(name) }
                     }
                 }

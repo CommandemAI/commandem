@@ -442,7 +442,7 @@ struct HomeFleetFeed: View {
                         homeHiddenRaw = hidden.sorted().joined(separator: "\n")
                     } label: {
                         if !Set(TabLayoutPrefs.list(homeHiddenRaw)).contains(id) {
-                            Label("Shown", systemImage: "checkmark")
+                            menuCheck("Shown", selected: true)
                         } else { Text("Shown") }
                     }
                     Button("Move up") { moveHomeSection(id, by: -1) }

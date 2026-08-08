@@ -460,7 +460,7 @@ struct FilesPaneView: View {
                                 .help("Unsaved changes")
                         }
                         Button { saveEdit(node) } label: {
-                            Label("Save", systemImage: "checkmark")
+                            Label("Save", systemImage: "checkmark")  // menucheck-exempt: a button, not a menu selection marker
                         }
                         .buttonStyle(.borderless)
                         .keyboardShortcut("s", modifiers: .command)

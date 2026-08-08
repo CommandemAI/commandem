@@ -116,7 +116,7 @@ struct ProjectTabBar: View {
                             toggleHidden(t)
                         } label: {
                             if !Set(TabLayoutPrefs.list(hiddenRaw)).contains(t.rawValue) {
-                                Label(t.rawValue, systemImage: "checkmark")
+                                menuCheck(t.rawValue, selected: true)
                             } else {
                                 Text(t.rawValue)
                             }
@@ -179,7 +179,7 @@ struct ProjectTabBar: View {
                     Button { tab = t } label: {
                         // A checkmark marks the active member inside the menu.
                         if tab == t {
-                            Label(t.rawValue, systemImage: "checkmark")
+                            menuCheck(t.rawValue, selected: true)
                         } else {
                             Text(t.rawValue)
                         }

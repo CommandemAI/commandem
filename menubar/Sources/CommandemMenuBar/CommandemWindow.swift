@@ -1261,7 +1261,7 @@ struct CommandemWindowView: View {
                         Task { await ThemeStore.deactivate(commandemPath: model.commandemPath)
                                await refreshThemeList() }
                     } label: {
-                        if themeActive.isEmpty { Label("Presets (built-in)", systemImage: "checkmark") }
+                        if themeActive.isEmpty { menuCheck("Presets (built-in)", selected: true) }
                         else { Text("Presets (built-in)") }
                     }
                     ForEach(themeNames, id: \.self) { name in
@@ -1269,7 +1269,7 @@ struct CommandemWindowView: View {
                             Task { await ThemeStore.activate(name, commandemPath: model.commandemPath)
                                    await refreshThemeList() }
                         } label: {
-                            if themeActive == name { Label(name, systemImage: "checkmark") }
+                            if themeActive == name { menuCheck(name, selected: true) }
                             else { Text(name) }
                         }
                     }
@@ -2363,7 +2363,7 @@ struct CommandemWindowView: View {
                 ProjectDefaultViewPrefs.set(nil, for: p.name)
                 model.flash("\(p.name) reopens on its last-used view")
             } label: {
-                if current == nil { Label("Last used", systemImage: "checkmark") }
+                if current == nil { menuCheck("Last used", selected: true) }
                 else { Text("Last used") }
             }
             Divider()
@@ -2375,7 +2375,7 @@ struct CommandemWindowView: View {
                     chatRegistry.viewState(for: p.name).tab = t
                     model.flash("\(p.name) opens on \(t.rawValue)")
                 } label: {
-                    if current == t { Label(t.rawValue, systemImage: "checkmark") }
+                    if current == t { menuCheck(t.rawValue, selected: true) }
                     else { Text(t.rawValue) }
                 }
             }
@@ -2397,7 +2397,7 @@ struct CommandemWindowView: View {
                     // A checkmark marks the project's current group
                     // (single-parent, so at most one).
                     if model.effectiveGroup(p) == g {
-                        Label(g, systemImage: "checkmark")
+                        menuCheck(g, selected: true)
                     } else {
                         Text(g)
                     }

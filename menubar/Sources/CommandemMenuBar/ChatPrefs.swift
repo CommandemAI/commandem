@@ -88,11 +88,7 @@ struct ModeMenu: View {
                     mode = m
                 } label: {
                     let title = "\(ChatModePrefs.label(m)) — \(ChatModePrefs.description(m))"
-                    if m == mode {
-                        Label(title, systemImage: "checkmark")
-                    } else {
-                        Text(title)
-                    }
+                    menuCheck(title, selected: m == mode)
                 }
             }
         } label: {

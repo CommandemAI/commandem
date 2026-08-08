@@ -177,28 +177,28 @@ struct ChatPaneView: View {
         Menu("Background") {
             ForEach(ChatBackgroundCatalog.all) { bg in
                 Button { chatBackground = bg.id } label: {
-                    if chatBackground == bg.id { Label(bg.name, systemImage: "checkmark") } else { Text(bg.name) }
+                    menuCheck(bg.name, selected: chatBackground == bg.id)
                 }
             }
         }
         Menu("Bubble color") {
             ForEach(ChatAppearancePrefs.bubbleColors, id: \.self) { c in
                 Button { bubbleColorName = c } label: {
-                    if bubbleColorName == c { Label(c, systemImage: "checkmark") } else { Text(c) }
+                    menuCheck(c, selected: bubbleColorName == c)
                 }
             }
         }
         Menu("Font") {
             ForEach(ChatAppearancePrefs.fontDesigns, id: \.self) { f in
                 Button { fontDesignName = f } label: {
-                    if fontDesignName == f { Label(f, systemImage: "checkmark") } else { Text(f) }
+                    menuCheck(f, selected: fontDesignName == f)
                 }
             }
         }
         Menu("Text size") {
             ForEach(ChatAppearancePrefs.fontSizes, id: \.self) { s in
                 Button { fontSizeName = s } label: {
-                    if fontSizeName == s { Label(s + "%", systemImage: "checkmark") } else { Text(s + "%") }
+                    menuCheck(s + "%", selected: fontSizeName == s)
                 }
             }
         }
