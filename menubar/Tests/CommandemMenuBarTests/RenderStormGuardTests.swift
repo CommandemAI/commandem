@@ -165,6 +165,31 @@ final class RenderStormGuardTests: XCTestCase {
             """)
     }
 
+    // Storm class 9: SF Symbols inside an eagerly-built Menu. Every
+    // systemImage label makes SwiftUI resolve an ACCESSIBILITY DESCRIPTION for
+    // the symbol (SystemSymbolTextStorage -> AXSwiftUIDescriptionForSymbolName
+    // -> uncached _CFBundleCopyLocalizedString), and a Menu builds content
+    // eagerly, so it runs per item per evaluation. Measured at 99% CPU, 301
+    // samples in accessibilityEffectiveText (2026-08-07) -- the same cost the
+    // Pickers had, reached by a different route, and introduced BY the fix
+    // that removed the Pickers. Selection state uses a text checkmark.
+    func testComposerMenuSelectionAvoidsSymbolLabels() throws {
+        var offenders: [String] = []
+        for (name, lines) in try sourceFiles()
+        where name == "ChatComposerClusters.swift" {
+            for (i, line) in lines.enumerated()
+            where isCode(line) && line.contains("systemImage: \"checkmark\"") {
+                offenders.append("\(name):\(i + 1)")
+            }
+        }
+        XCTAssertTrue(offenders.isEmpty, """
+            A checkmark SF Symbol is back in the composer menu. Symbol labels \
+            force per-item accessibility-description resolution on every \
+            eager menu build. Use the text checkmark (menuItemLabel). \
+            Offenders: \(offenders.joined(separator: ", "))
+            """)
+    }
+
     func testNoHotPropertyReadsInPaneOrTranscript() throws {
         let banned = ["chat.streaming", "chat.thinking"]
         let files: Set<String> = ["CommandemChatPane.swift", "ChatTranscriptViews.swift"]
