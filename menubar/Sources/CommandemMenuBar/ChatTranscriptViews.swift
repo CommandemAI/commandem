@@ -847,10 +847,28 @@ struct ChatTranscriptView: View, Equatable {
     /// window is never a real user action -- only the oscillation.
     private func setAtBottom(_ v: Bool) {
         guard v != atBottom else { return }
+        // ASYMMETRIC on purpose. Debouncing BOTH directions broke follow mode:
+        // a new message shifts layout, the sentinel briefly leaves the
+        // realized window (atBottom = false, accepted), it returns ~100ms
+        // later, and that recovery was REFUSED inside the window -- so
+        // atBottom latched false and the transcript stopped auto-scrolling.
+        // Reported as "chats not automatically showing the newest messages",
+        // and it was this fix that caused it.
+        //
+        // Losing the pin is the direction worth debouncing: an oscillation
+        // needs a fast flip in BOTH directions to sustain, so refusing only
+        // the fast FALSE still breaks the loop. Regaining the pin is always
+        // accepted immediately -- being at the bottom is never something to
+        // second-guess, and a false negative there silently kills follow.
+        if v {
+            atBottomChangedAt = Date()
+            atBottom = true
+            return
+        }
         let now = Date()
         if now.timeIntervalSince(atBottomChangedAt) < Self.atBottomDebounce { return }
         atBottomChangedAt = now
-        atBottom = v
+        atBottom = false
     }
 
     static let atBottomDebounce: TimeInterval = 0.25
