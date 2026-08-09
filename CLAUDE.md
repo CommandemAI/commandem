@@ -1384,7 +1384,7 @@ Commandem and beacon both follow [Conventional Commits 1.0](https://www.conventi
 
 **Format:** `<type>(<scope>): <subject>`. Subject in imperative mood, ≤ 72 chars.
 
-**Types:** `feat`, `fix`, `refactor`, `chore`, `docs`, `test`, `style`. Append `!` for breaking changes (`refactor!: rename foo to bar`) and include a `BREAKING CHANGE:` footer paragraph.
+**Types:** `feat`, `fix`, `perf`, `refactor`, `chore`, `docs`, `test`, `style`. Append `!` for breaking changes (`refactor!: rename foo to bar`) and include a `BREAKING CHANGE:` footer paragraph.
 
 **Scopes** (shared vocabulary across commandem and beacon):
 
@@ -1413,7 +1413,7 @@ Omit the scope for cross-cutting commits (`docs: add ROADMAP.md`, `chore: bump v
 
 **Pre-commit enforcement:** run `pre-commit install` once after cloning. Hooks per repo (defined in `.pre-commit-config.yaml`):
 
-- polaris: `gofmt` + `go vet`
+- polaris: `gofmt` + `go vet` + the secret-scan gate (`commandem redact --check`) at commit; `go test ./...` at the pre-push stage
 - beacon: `ruff --fix` + `ruff-format`
 
 **Parallel sessions (a known, benign commit failure):** the pre-commit
@@ -2393,7 +2393,9 @@ they're not silently overshot):
 The unit tests cover the internal LOGIC; they do NOT prove the shipped
 binary actually parses a flag, resolves a project, formats output, and
 exits correctly. That gap is closed by **`test/e2e`** (`make e2e`, also
-part of `go test ./...` so pre-commit runs it): a blackbox harness that
+part of `go test ./...` so the pre-PUSH hook stage runs it -- the full test
+suite gates pushes, not commits, since the 2026-08 hooks audit moved it to
+shrink the parallel-session stash race): a blackbox harness that
 **builds the real `commandem` binary once** (TestMain) and drives actual
 `commandem <verb>` invocations, asserting on stdout/stderr/exit code.
 
