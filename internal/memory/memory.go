@@ -168,6 +168,33 @@ func Search(query, project string, limit int) ([]Scored, error) {
 	return scored, nil
 }
 
+// TopForProject returns up to limit of a project's OWN lessons, newest
+// first -- the retrieval behind the managed CLAUDE.md block's per-project
+// "Lessons from your own history" section (brief C1). It is the no-query
+// analog of Search's ranking: at `brief` time there is no goal to score
+// term overlap against, so the recency signal score() uses as its
+// tiebreaker is the whole ranking. Deterministic given the store state,
+// so brief's re-derived render stays idempotent between memory changes.
+func TopForProject(project string, limit int) ([]Entry, error) {
+	all, err := All()
+	if err != nil {
+		return nil, err
+	}
+	var pool []Entry
+	for _, e := range all {
+		if strings.EqualFold(e.Project, project) {
+			pool = append(pool, e)
+		}
+	}
+	sort.SliceStable(pool, func(i, j int) bool {
+		return pool[i].CreatedAt.After(pool[j].CreatedAt)
+	})
+	if limit > 0 && len(pool) > limit {
+		pool = pool[:limit]
+	}
+	return pool, nil
+}
+
 // Reindex computes + persists embeddings for every entry that lacks one (e.g.
 // entries recorded before embeddings were configured), upgrading them from the
 // keyword fallback to true semantic ranking. Returns how many were embedded; a

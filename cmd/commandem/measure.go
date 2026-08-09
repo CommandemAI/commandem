@@ -312,17 +312,33 @@ func measureCosts(jsonOut bool) int {
 
 	// The full managed block as `brief --apply` writes it (modules + prose +
 	// the fixed awareness preamble + markers): the real per-session overhead.
-	composed := mc.Render()
-	if p := strings.TrimSpace(prose); p != "" {
-		if composed != "" {
-			composed += "\n\n"
-		}
-		composed += p
-	}
-	block := brief.RenderBlock(composed)
+	// Since conditional rendering (survey C5), the block VARIES per repo:
+	// the maximal variant is a repo where every conditional section applies;
+	// the plain variant is a repo with none (no iCloud, no containers) --
+	// the fleet-common case, and the number the ~430-token saving claim is
+	// verified against. Per-project lessons (C1) add at most ~150 tokens on
+	// top, only in repos with recorded lessons.
+	factsAll := brief.Facts{ICloud: true, Containers: true}
+	block := brief.RenderBlock(brief.Compose(brief.ComposeInput{
+		Modules: mc, Directives: prose, Facts: factsAll}))
 	blockTokens := ctxeval.EstTokens(block)
-	rows = append(rows, costRow{Artifact: "FULL managed CLAUDE.md block", Kind: "directive",
+	rows = append(rows, costRow{Artifact: "FULL managed block (all sections)", Kind: "directive",
 		Tokens: blockTokens, Enabled: true, When: "every-session"})
+	blockPlain := brief.RenderBlock(brief.Compose(brief.ComposeInput{
+		Modules: mc, Directives: prose}))
+	blockPlainTokens := ctxeval.EstTokens(blockPlain)
+	rows = append(rows, costRow{Artifact: "managed block (plain repo)", Kind: "directive",
+		Tokens: blockPlainTokens, Enabled: true, When: "every-session"})
+	condTexts := brief.ConditionalSectionTexts(prose)
+	condNames := make([]string, 0, len(condTexts))
+	for name := range condTexts {
+		condNames = append(condNames, name)
+	}
+	sort.Strings(condNames)
+	for _, name := range condNames {
+		rows = append(rows, costRow{Artifact: "cond section: " + name + " (only where it applies)",
+			Kind: "directive", Tokens: ctxeval.EstTokens(condTexts[name]), Enabled: true, When: "every-session"})
+	}
 
 	// Recipes: invoke-time only (a recipe idle in the library costs nothing).
 	if recipes, err := recipe.Load(); err == nil {
@@ -335,7 +351,8 @@ func measureCosts(jsonOut bool) int {
 	if jsonOut {
 		return emitJSON(map[string]any{
 			"costs": rows, "managed_block_tokens": blockTokens,
-			"note": "every-session artifacts are paid in EVERY agent session of EVERY briefed repo; on-invoke only when run",
+			"managed_block_tokens_plain": blockPlainTokens,
+			"note":                       "every-session artifacts are paid in EVERY agent session of EVERY briefed repo; on-invoke only when run; conditional sections + per-project lessons make the block per-repo since C5/C1",
 		})
 	}
 	fmt.Println("Context cost inventory (chars/4 token estimates; free, no provider calls):")
@@ -357,7 +374,9 @@ func measureCosts(jsonOut bool) int {
 		}
 		fmt.Printf("  %-32s %-10s ~%d\n", r.Artifact, r.Kind, r.Tokens)
 	}
-	fmt.Printf("\nAlways-on overhead: ~%d tokens per session (the managed block). Cross-check\n", blockTokens)
+	fmt.Printf("\nAlways-on overhead: ~%d tokens per session where every conditional section\n", blockTokens)
+	fmt.Printf("applies; ~%d in a plain repo (no iCloud, no containers). Project lessons\n", blockPlainTokens)
+	fmt.Printf("add at most ~150 more, only in repos with recorded lessons. Cross-check\n")
 	fmt.Println("value-per-token against `commandem measure --history`; audit: docs/context-audit.md.")
 	return 0
 }

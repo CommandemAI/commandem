@@ -1303,7 +1303,9 @@ func TestMeasure(t *testing.T) {
 	// --costs: the free context-cost inventory (no provider calls). The managed
 	// block + builtin recipes must be present with positive token estimates.
 	out, _, code = c.run("measure", "--costs")
-	if code != 0 || !strings.Contains(out, "FULL managed CLAUDE.md block") || !strings.Contains(out, "recipe: find-bugs") {
+	if code != 0 || !strings.Contains(out, "FULL managed block (all sections)") ||
+		!strings.Contains(out, "managed block (plain repo)") ||
+		!strings.Contains(out, "recipe: find-bugs") {
 		t.Fatalf("measure --costs exit %d:\n%s", code, out)
 	}
 	out, _, code = c.run("measure", "--costs", "--json")
@@ -1754,5 +1756,78 @@ func TestSkillsInstallAndDrift(t *testing.T) {
 	out, _, code = c.run("skills")
 	if code != 0 || !strings.Contains(out, "DRIFT") {
 		t.Errorf("drift not marked (code %d):\n%s", code, out)
+	}
+}
+
+// TestBriefConditionalAndLessons drives the survey C5+C1 surface end to end:
+// conditional directive sections render only where the repo's facts say they
+// apply, a project's own memory lessons render as a per-project section, the
+// managed-block idempotence contract holds (re-apply = in-sync), and an
+// applicability CHANGE (a repo gains a Dockerfile) is picked up on the next
+// apply.
+func TestBriefConditionalAndLessons(t *testing.T) {
+	c := newCLI(t)
+	alpha := c.gitRepo("alpha") // plain repo: no iCloud, no containers
+	beta := c.gitRepo("beta")   // container repo
+	writeF(t, filepath.Join(beta, "Dockerfile"), "FROM scratch\n")
+
+	// Seed the global directives with two conditional sections + one
+	// unconditional one (the support dir under the isolated HOME).
+	sup := filepath.Join(c.home, "Library", "Application Support", "commandem")
+	if err := os.MkdirAll(sup, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeF(t, filepath.Join(sup, "directives.md"),
+		"<!-- guidance: not propagated -->\n\n"+
+			"## iCloud hygiene\n\nUse the .nosync trick.\n\n"+
+			"## Container runtime: OrbStack\n\nUse OrbStack over Docker Desktop.\n\n"+
+			"## Always applies\n\nKeep commits small.\n")
+
+	// One lesson recorded for alpha only.
+	if out, _, code := c.run("remember", "alpha", "the flag --frobnicate exists only in this repo"); code != 0 {
+		t.Fatalf("remember exit %d: %s", code, out)
+	}
+
+	if out, _, code := c.run("brief", "--apply"); code != 0 {
+		t.Fatalf("brief --apply exit %d:\n%s", code, out)
+	}
+
+	alphaMD := mustRead(t, filepath.Join(alpha, "CLAUDE.md"))
+	for _, want := range []string{"## Always applies", "Keep commits small.",
+		"## Lessons from your own history", "--frobnicate"} {
+		if !strings.Contains(alphaMD, want) {
+			t.Errorf("alpha CLAUDE.md missing %q:\n%s", want, alphaMD)
+		}
+	}
+	for _, gone := range []string{"OrbStack", "iCloud hygiene", "not propagated"} {
+		if strings.Contains(alphaMD, gone) {
+			t.Errorf("alpha CLAUDE.md should not contain %q", gone)
+		}
+	}
+
+	betaMD := mustRead(t, filepath.Join(beta, "CLAUDE.md"))
+	if !strings.Contains(betaMD, "Use OrbStack over Docker Desktop.") {
+		t.Errorf("beta (has Dockerfile) missing the container section:\n%s", betaMD)
+	}
+	for _, gone := range []string{"iCloud hygiene", "Lessons from your own history"} {
+		if strings.Contains(betaMD, gone) {
+			t.Errorf("beta CLAUDE.md should not contain %q", gone)
+		}
+	}
+
+	// Idempotence: an immediate re-apply changes nothing.
+	out, _, code := c.run("brief", "--apply")
+	if code != 0 || !strings.Contains(out, "in-sync") || !strings.Contains(out, "applied to 0 project(s)") {
+		t.Errorf("re-apply should be in-sync/0 changes:\n%s", out)
+	}
+
+	// Applicability change: alpha gains a compose file -> next apply
+	// renders the container section there.
+	writeF(t, filepath.Join(alpha, "compose.yaml"), "services: {}\n")
+	if out, _, code := c.run("brief", "--apply"); code != 0 || !strings.Contains(out, "update") {
+		t.Fatalf("post-change apply should update alpha (exit %d):\n%s", code, out)
+	}
+	if got := mustRead(t, filepath.Join(alpha, "CLAUDE.md")); !strings.Contains(got, "OrbStack") {
+		t.Errorf("alpha did not pick up the container section after gaining compose.yaml:\n%s", got)
 	}
 }
