@@ -457,12 +457,23 @@ struct RoadmapView: View {
         }
         .padding(Space.sm)
         .padding(.leading, 3)
-        .overlay(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 1.5).fill(sc).frame(width: 3)
-                .padding(.vertical, 1)
+        // ONE decoration container, not three. This row used to stack
+        // .overlay + .background + .overlay: each is a layout container that
+        // re-measures the PRIMARY subtree to size its secondary, so the full
+        // row was measured ~4x per pass -- x30 rows, the depth the 2026-08-09
+        // detail:Roadmap capture's 379-sample StackLayout branch recursed
+        // through. A single ZStack background draws the band + fill + border
+        // in one secondary measure. (The earlier comment claiming an overlay
+        // "costs no layout depth" was wrong; three of them certainly do.)
+        .background {
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: Radius.sm).fill(sc.opacity(0.07))
+                RoundedRectangle(cornerRadius: Radius.sm)
+                    .strokeBorder(sc.opacity(0.20), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 1.5).fill(sc).frame(width: 3)
+                    .padding(.vertical, 1)
+            }
         }
-        .background(sc.opacity(0.07), in: RoundedRectangle(cornerRadius: Radius.sm))
-        .overlay(RoundedRectangle(cornerRadius: Radius.sm).strokeBorder(sc.opacity(0.20), lineWidth: 1))
     }
 
     private func phaseHeader(_ idx: Int) -> some View {
@@ -499,10 +510,9 @@ struct RoadmapView: View {
                 .foregroundStyle(.tertiary)
                 .help("Phase \(idx + 1): edit via `commandem roadmap --set \(idx + 1)`")
             VStack(alignment: .leading, spacing: 1) {
-                TextField("Phase title", text: titleBinding(idx))
-                    .textFieldStyle(.plain)
-                    .font(.callout)
-                    .onSubmit { Task { await commitTitle(idx) } }
+                PhaseTitleField(title: idx < phases.count ? phases[idx].title : "") { t in
+                    Task { await commitTitle(idx, t) }
+                }
                 if let note = phases[idx].note, !note.isEmpty {
                     // Clamp the description: a phase note is often a paragraph
                     // of decision history (some run 1000+ chars), which turned
@@ -719,14 +729,11 @@ struct RoadmapView: View {
             .foregroundStyle(color)
     }
 
-    // A binding that edits the local row title; the CLI write happens on submit
-    // (commitTitle) so we don't shell out on every keystroke.
-    private func titleBinding(_ idx: Int) -> Binding<String> {
-        Binding(
-            get: { idx < phases.count ? phases[idx].title : "" },
-            set: { if idx < phases.count { phases[idx].title = $0 } }
-        )
-    }
+    // (titleBinding is gone: it wrote phases[idx].title on EVERY keystroke,
+    // and `phases` is read by displayOrder + all ~30 rows -- so typing one
+    // character in a title re-measured the whole pane per keystroke, a
+    // driver of the 2026-08-09 detail:Roadmap wedge. PhaseTitleField below
+    // keeps the draft in its own @State and commits on submit.)
 
     // MARK: CLI
 
@@ -816,10 +823,10 @@ struct RoadmapView: View {
         await reload()
     }
 
-    private func commitTitle(_ idx: Int) async {
+    private func commitTitle(_ idx: Int, _ newTitle: String) async {
         guard idx < phases.count else { return }
-        let t = phases[idx].title.trimmingCharacters(in: .whitespaces)
-        guard !t.isEmpty else { await reload(); return }
+        let t = newTitle.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty, t != phases[idx].title else { return }
         busy = true
         _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--title", t])
         busy = false
@@ -1081,5 +1088,25 @@ struct HealthSummary {
         if r >= 0.9 { return .green }
         if r >= 0.65 { return .orange }
         return .red
+    }
+}
+
+// Local-draft phase title field: typing edits @State HERE, so a keystroke
+// invalidates one field instead of `phases` (which displayOrder + every row
+// reads -- a full 30-row re-measure per keystroke, a driver of the
+// 2026-08-09 detail:Roadmap wedge). Commits on submit; an external reload
+// (title changed by the CLI underneath) reseeds the draft.
+private struct PhaseTitleField: View {
+    let title: String
+    let onCommit: (String) -> Void
+    @State private var draft = ""
+    @State private var seeded = false
+    var body: some View {
+        TextField("Phase title", text: $draft)
+            .textFieldStyle(.plain)
+            .font(.callout)
+            .onSubmit { onCommit(draft) }
+            .onAppear { if !seeded { draft = title; seeded = true } }
+            .onChange(of: title) { draft = $0 }
     }
 }

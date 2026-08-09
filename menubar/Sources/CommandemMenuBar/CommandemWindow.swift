@@ -837,6 +837,20 @@ struct CommandemWindowView: View {
         }
     }
 
+    // Every BY-VALUE input the titlebar sections DISPLAY (button states, the
+    // approvals badge, the theme submenu, the appearance checkmarks). Drives
+    // TitlebarBarAccessory's keyed update -- see its doc for why a missed
+    // input goes stale rather than storming.
+    private var titlebarKey: [AnyHashable] {
+        [AnyHashable(selection ?? ""), AnyHashable(secondaryContent != nil),
+         AnyHashable(paneSplitVertical), AnyHashable(columnVisibility == .detailOnly),
+         AnyHashable(homeActive), AnyHashable(selectMode),
+         AnyHashable(sidebarFiles), AnyHashable(roadmapCompanionProject != nil),
+         AnyHashable(model.pendingApprovals.count),
+         AnyHashable(quickAppearanceMode), AnyHashable(themeActive),
+         AnyHashable(themeNames), AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
+    }
+
     // The primary pane's identity/value key: reassign the isolated rootView
     // when (and only when) one of these changes. selection + the project
     // VALUE snapshot + the accent inputs; chat/viewState objects are
@@ -852,8 +866,27 @@ struct CommandemWindowView: View {
     private var primaryPaneKey: [AnyHashable] {
         let p = selection.flatMap { name in model.projects.first { $0.name == name } }
         let chatID = p.map { ObjectIdentifier(chatRegistry.chat(for: $0.name)) }
-        return [AnyHashable(selection ?? ""), AnyHashable(p), AnyHashable(chatID),
+        return [AnyHashable(selection ?? ""), AnyHashable(paneKeyFields(p)), AnyHashable(chatID),
                 AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
+    }
+
+    // The pane-identity SUBSET of a project's fields: what the hosted
+    // ProjectDetailView renders from the VALUE (header, check seal, agent
+    // banners, missing-dir banner) and NOTHING that merely ticks. The first
+    // key hashed the WHOLE CommandemProject, and runningElapsed -- a live
+    // elapsed-time STRING -- flipped it on every poll: a full rootView
+    // reassign (pane teardown, RoadmapView reload) every few seconds for any
+    // project with a running process. Found by the 2026-08-09 detail:Roadmap
+    // wedge investigation. Excluded on purpose: runningElapsed, progress*,
+    // git/gh/claude (observed internally or shown by panes that fetch live),
+    // vscodeOpen (read from model inside the pane), urgency/suggest/tags.
+    private func paneKeyFields(_ p: CommandemProject?) -> [AnyHashable] {
+        guard let p else { return [AnyHashable("none")] }
+        return [AnyHashable(p.name), AnyHashable(p.workingDir),
+                AnyHashable(p.dirMissing), AnyHashable(p.error),
+                AnyHashable(p.checkOK), AnyHashable(p.checkResults),
+                AnyHashable(p.agent), AnyHashable(p.lastCompletion),
+                AnyHashable(p.runningPID != nil), AnyHashable(p.bucket)]
     }
 
     // The second pane's key: the pane composition (PaneContent is Hashable;
@@ -876,7 +909,7 @@ struct CommandemWindowView: View {
             resolved = nil
         }
         return [AnyHashable(secondaryContent), AnyHashable(companion ?? ""),
-                AnyHashable(resolved), AnyHashable(chatID),
+                AnyHashable(paneKeyFields(resolved)), AnyHashable(chatID),
                 AnyHashable(model.projects.map(\.name)),
                 AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
     }
@@ -934,7 +967,12 @@ struct CommandemWindowView: View {
         guard !roadmapCompanionHidden, let name = selection,
               let p = model.projects.first(where: { $0.name == name }),
               !p.workingDir.isEmpty,
-              hasCommandemToml(name, p.workingDir)
+              hasCommandemToml(name, p.workingDir),
+              // Never DOUBLE the roadmap: with the primary pane already on the
+              // Roadmap tab, the companion rendered a SECOND full RoadmapView
+              // of the same project -- twice the ~30-row layout depth in one
+              // window (the 2026-08-09 detail:Roadmap wedge investigation).
+              chatRegistry.viewState(for: name).tab != .roadmap
         else { return nil }
         return name
     }
@@ -2133,6 +2171,7 @@ struct CommandemWindowView: View {
         // accessory (frame-laid-out so they paint; it reads the sidebar's right
         // edge straight from the NSSplitView).
         .background(TitlebarBarAccessory(
+            key: titlebarKey,
             leading: { titlebarLeadingButtons },
             center: {
                 HStack(spacing: 10) {
