@@ -524,7 +524,7 @@ func checkGitClean(workingDir string) Result {
 	return r
 }
 
-func checkCLAUDEMDBrief(workingDir string) Result {
+func checkCLAUDEMDBrief(name, workingDir string) Result {
 	r := Result{Name: "claudemd_brief"}
 
 	claudemd := filepath.Join(workingDir, "CLAUDE.md")
@@ -547,7 +547,11 @@ func checkCLAUDEMDBrief(workingDir string) Result {
 		r.Message = "could not load directives"
 		return r
 	}
-	block := brief.RenderBlock(directives)
+	// Compose through the SAME per-project path `brief --apply` writes
+	// (modules + conditionally filtered prose + group + lessons) --
+	// comparing against a partial composition flagged every briefed repo
+	// permanently "out of date".
+	block := brief.RenderBlock(expectedBriefContent(name, workingDir, directives))
 	_, action := brief.Merge(string(existing), block)
 
 	switch action {
@@ -966,7 +970,7 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		checkLinterConfigured(c.WorkingDir),
 		checkTrunkBased(c.WorkingDir, ackedBranches),
 		checkGitClean(c.WorkingDir),
-		checkCLAUDEMDBrief(c.WorkingDir),
+		checkCLAUDEMDBrief(c.Name, c.WorkingDir),
 		checkGitignore(c.WorkingDir),
 		checkLargeFiles(c.WorkingDir),
 		checkBackupStatus(c.WorkingDir),
@@ -1087,9 +1091,10 @@ func detectProjectLang(workingDir string) string {
 	return ""
 }
 
-// applyFix attempts to auto-fix a failing check. Returns true if the
-// fix was applied successfully.
-func ApplyFix(workingDir string, c *Result) bool {
+// ApplyFix attempts to auto-fix a failing check. Returns true if the
+// fix was applied successfully. name is the registered project name (the
+// brief fix composes per-project group + lessons content from it).
+func ApplyFix(name, workingDir string, c *Result) bool {
 	switch c.Name {
 	case "pre_commit_hooks":
 		return applyFixPreCommit(workingDir, c)
@@ -1100,7 +1105,7 @@ func ApplyFix(workingDir string, c *Result) bool {
 	case "gitignore":
 		return applyFixGitignore(workingDir, c)
 	case "claudemd_brief":
-		return applyFixBrief(workingDir, c)
+		return applyFixBrief(name, workingDir, c)
 	case "linter_configured":
 		return applyFixLinter(workingDir, c)
 	case "large_files":
@@ -1343,7 +1348,16 @@ func applyFixLargeFiles(workingDir string, c *Result) bool {
 	return true
 }
 
-func applyFixBrief(workingDir string, c *Result) bool {
+// expectedBriefContent composes the standing-directives content the managed
+// block SHOULD hold for one project, through the shared internal/brief path
+// (group membership resolved here; best-effort -- a groups read error just
+// composes group-less, matching what brief would then write too).
+func expectedBriefContent(name, workingDir, directives string) string {
+	gmap, _ := registry.GroupMap()
+	return brief.ComposeForProject(name, workingDir, gmap[name], directives)
+}
+
+func applyFixBrief(name, workingDir string, c *Result) bool {
 	directives, _, loadErr := brief.LoadOrScaffoldDirectives()
 	if loadErr != nil {
 		fmt.Fprintf(os.Stderr,
@@ -1361,7 +1375,7 @@ func applyFixBrief(workingDir string, c *Result) bool {
 		return false
 	}
 
-	block := brief.RenderBlock(directives)
+	block := brief.RenderBlock(expectedBriefContent(name, workingDir, directives))
 	next, action := brief.Merge(existing, block)
 
 	if action == brief.ActionInSync || action == brief.ActionSkip {

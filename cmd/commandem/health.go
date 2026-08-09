@@ -165,7 +165,7 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 					continue // --check scoped this out
 				}
 				if c.Fixable && c.Status == health.StatusFail {
-					if health.ApplyFix(projectResults[i].WorkingDir, c) {
+					if health.ApplyFix(projectResults[i].ProjectName, projectResults[i].WorkingDir, c) {
 						fixCount++
 					}
 				}

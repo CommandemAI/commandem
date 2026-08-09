@@ -161,8 +161,15 @@ commandem fleet rm <name>       # unregister a node.
 commandem brief                 # dry-run: sync polaris-awareness + standing
                               #   directives into every project's CLAUDE.md
 commandem brief --apply         # write the managed block (idempotent; your
-                              #   prose untouched). Source: ~/Library/
-                              #   Application Support/polaris/directives.md
+                              #   prose untouched). Source: the support dir's
+                              #   directives.md. The block is PER-PROJECT:
+                              #   conditional sections (iCloud hygiene only
+                              #   where iCloud is in play; the OrbStack/
+                              #   container section only where container
+                              #   files exist -- survey C5) + a "Lessons
+                              #   from your own history" section from the
+                              #   project's own commandem memory (C1, cap 3,
+                              #   only where lessons exist)
 commandem brief --mirrors       # also write AGENTS.md + GEMINI.md mirrors so
                               #   codex/gemini load the same directives
                               #   natively (managed block, prose preserved)
@@ -697,7 +704,11 @@ section above or in `commandem <verb> -h`.
   `status` per entry is ok|warn|skip|missing (`--json`; the `ok` bool
   stays for back-compat));
   `health` engineering-hygiene audit; `brief` write standing directives
-  into CLAUDE.md (+ `--mirrors` for AGENTS.md/GEMINI.md); `onboard`
+  into CLAUDE.md (+ `--mirrors` for AGENTS.md/GEMINI.md) -- per-project
+  since the directive survey: conditional sections gated on deterministic
+  repo facts (iCloud/container predicates, C5) + a per-project memory
+  lessons section (C1); composition is `brief.ComposeForProject`, shared
+  with health's `claudemd_brief` check so the two never drift; `onboard`
   configure the standard directive MODULES (privacy/secrets/finish/commit
   -- opt-in, parameterized fleet rules brief renders above your
   directives.md prose; `--enable/--disable/--set/--preview`); `persona`

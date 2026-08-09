@@ -57,12 +57,7 @@ const (
 // it is properly closed (an unterminated `<!--` is left as-is rather
 // than silently swallowing the whole file).
 func RenderBlock(directives string) string {
-	d := strings.TrimSpace(directives)
-	if strings.HasPrefix(d, "<!--") {
-		if i := strings.Index(d, "-->"); i >= 0 {
-			d = strings.TrimSpace(d[i+len("-->"):])
-		}
-	}
+	d := StripLeadingComment(directives)
 	if d == "" {
 		d = "_(none yet - edit the directives file and re-run `commandem brief`.)_"
 	}

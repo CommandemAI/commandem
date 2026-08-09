@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/brief"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
@@ -1019,7 +1020,7 @@ func TestCheckGitignore_PythonProject(t *testing.T) {
 func TestCheckCLAUDEMDBrief_NoCLAUDEMD(t *testing.T) {
 	dir := t.TempDir()
 
-	r := checkCLAUDEMDBrief(dir)
+	r := checkCLAUDEMDBrief("proj", dir)
 	if r.Status != "skip" {
 		t.Errorf("status = %q, want %q; message: %s", r.Status, "skip", r.Message)
 	}
@@ -1036,7 +1037,7 @@ func TestCheckCLAUDEMDBrief_HasCLAUDEMDNoMarkers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r := checkCLAUDEMDBrief(dir)
+	r := checkCLAUDEMDBrief("proj", dir)
 	// Without markers, brief.Merge should produce an insert/update action,
 	// which the check reports as fail (out of date). The exact action
 	// depends on whether directives can be loaded (if not, it's skip).
@@ -1118,5 +1119,53 @@ func TestCheckRoadmapAcceptsROADMAPMd(t *testing.T) {
 	// A ROADMAP.md alone satisfies the roadmap check (no [[phase]] needed).
 	if r := checkRoadmap(dir); r.Status != StatusPass {
 		t.Errorf("ROADMAP.md should satisfy the roadmap check: %+v", r)
+	}
+}
+
+// Parity regression: the check must compose the SAME block `brief --apply`
+// writes (modules + conditionally filtered prose + lessons). It used to
+// compose only the raw directives prose, so every briefed repo -- whose
+// block correctly held the enabled modules -- was flagged permanently
+// "out of date".
+func TestCheckCLAUDEMDBrief_ParityWithBriefWriter(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	dir := t.TempDir()
+
+	directives, _, err := brief.LoadOrScaffoldDirectives()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Write CLAUDE.md exactly the way the brief verb does.
+	block := brief.RenderBlock(brief.ComposeForProject("proj", dir, "", directives))
+	next, action := brief.Merge("", block)
+	if action != brief.ActionCreate {
+		t.Fatalf("setup merge action = %v", action)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte(next), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if r := checkCLAUDEMDBrief("proj", dir); r.Status != StatusPass {
+		t.Errorf("freshly briefed CLAUDE.md should pass, got %s (%s)", r.Status, r.Message)
+	}
+
+	// A repo whose applicability CHANGES (gains a Dockerfile while the
+	// directives carry a container section) goes out of date until re-applied.
+	if err := os.WriteFile(brief.DirectivesPath(), []byte("## Container runtime: OrbStack\n\nUse OrbStack.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	block2 := brief.RenderBlock(brief.ComposeForProject("proj", dir, "", "## Container runtime: OrbStack\n\nUse OrbStack.\n"))
+	merged, _ := brief.Merge(next, block2)
+	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte(merged), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := checkCLAUDEMDBrief("proj", dir); r.Status != StatusPass {
+		t.Errorf("re-briefed (container section filtered out) should pass, got %s (%s)", r.Status, r.Message)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte("FROM scratch\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := checkCLAUDEMDBrief("proj", dir); r.Status != StatusFail {
+		t.Errorf("Dockerfile added: check should flag out-of-date, got %s (%s)", r.Status, r.Message)
 	}
 }

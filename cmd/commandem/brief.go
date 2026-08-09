@@ -5,13 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/brief"
 	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // cmdBrief propagates commandem-awareness + the standing directives into
@@ -70,17 +68,6 @@ func cmdBrief(cmd *cobra.Command, _ []string) int {
 		fmt.Println("commandem: edit it, then re-run `commandem brief` to preview.")
 	}
 
-	// Prepend the config-driven standard modules (privacy/secrets/finish/
-	// commit), configured via `commandem onboard`. Enabled modules render
-	// ABOVE the user's hand-written directives.md prose.
-	if std := brief.LoadModuleConfig().Render(); std != "" {
-		if strings.TrimSpace(directives) == "" {
-			directives = std + "\n"
-		} else {
-			directives = std + "\n\n" + strings.TrimSpace(directives) + "\n"
-		}
-	}
-
 	configs, err := registry.Load()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: load registry: %v\n", err)
@@ -110,7 +97,7 @@ func cmdBrief(cmd *cobra.Command, _ []string) int {
 			return 1
 		} else if created {
 			fmt.Printf("commandem: created %s (empty group-directives template).\n",
-				groupDirectivesPath(gname))
+				brief.GroupDirectivesPath(gname))
 			fmt.Println("commandem: edit it to add directives just for this group's projects.")
 		}
 	}
@@ -118,7 +105,6 @@ func cmdBrief(cmd *cobra.Command, _ []string) int {
 	// Per-project group membership, so each member's block can append
 	// its group's directives after the global ones.
 	gmap, _ := registry.GroupMap()
-	groupDirs := map[string]string{}
 
 	var changed, errs int
 	for _, c := range configs {
@@ -126,22 +112,14 @@ func cmdBrief(cmd *cobra.Command, _ []string) int {
 			fmt.Printf("  skip      %s  (working dir missing)\n", c.Name)
 			continue
 		}
-		// Compose this project's directives: the global set, plus its
-		// group's directives (if it's a member of a group that has any).
-		// Done per project so a member's block differs from a
-		// non-member's by exactly the group section.
-		composed := directives
-		if gname := gmap[c.Name]; gname != "" {
-			gd, ok := groupDirs[gname]
-			if !ok {
-				gd = loadGroupDirectives(gname) // load-only; never scaffolds here
-				groupDirs[gname] = gd
-			}
-			if gd != "" {
-				composed = strings.TrimSpace(directives) +
-					"\n\n## Group: " + gname + "\n\n" + gd
-			}
-		}
+		// Compose this project's block content through the SHARED path
+		// (internal/brief.ComposeForProject): enabled modules + the
+		// conditionally filtered global prose (C5: iCloud/container
+		// sections render only where the repo's Facts say they apply) +
+		// the group section + the project's own memory lessons (C1).
+		// health's claudemd_brief check composes through the same
+		// function, so the two can never drift.
+		composed := brief.ComposeForProject(c.Name, c.WorkingDir, gmap[c.Name], directives)
 		// CLAUDE.md always; the AGENTS.md/GEMINI.md mirrors only with
 		// --mirrors so non-claude models (codex/gemini) load the same
 		// directives natively from their own context files.
@@ -181,56 +159,19 @@ func cmdBrief(cmd *cobra.Command, _ []string) int {
 	return 0
 }
 
-// groupDirectivesPath is a group's own standing-directives file, stored
-// beside the global one under groups/<slug>.directives.md. Propagated
-// (when non-empty) into the CLAUDE.md of every project in that group,
-// appended after the global directives.
-func groupDirectivesPath(groupName string) string {
-	return support.Path("groups", registry.Slug(groupName)+".directives.md")
-}
-
-// stripLeadingComment drops a single leading HTML comment (the editing
-// guidance the scaffold writes) so it is never propagated into project
-// CLAUDE.md files. Mirrors brief.RenderBlock's handling for the global
-// directives; needed here because group directives are appended
-// mid-string, where RenderBlock's own strip won't reach them.
-func stripLeadingComment(s string) string {
-	s = strings.TrimSpace(s)
-	if strings.HasPrefix(s, "<!--") {
-		if i := strings.Index(s, "-->"); i >= 0 {
-			s = strings.TrimSpace(s[i+len("-->"):])
-		}
-	}
-	return s
-}
-
-// loadGroupDirectives reads a group's directives content (leading
-// guidance comment stripped), or "" if the file is missing/empty. Never
-// creates anything - the per-project propagation loop must have no side
-// effects on a plain `commandem brief`.
-func loadGroupDirectives(groupName string) string {
-	p := groupDirectivesPath(groupName)
-	if p == "" {
-		return ""
-	}
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return ""
-	}
-	return stripLeadingComment(string(b))
-}
-
 // loadOrScaffoldGroupDirectives loads a group's directives, scaffolding
 // an editable template on first use. Called only on the explicit
 // `brief --group X` path, so a place to write group directives appears
 // exactly when the user asks to use them. Returns (content, created, err).
+// The load-only path (brief.LoadGroupDirectives / GroupDirectivesPath)
+// lives in internal/brief so health's currency check shares it.
 func loadOrScaffoldGroupDirectives(groupName string) (string, bool, error) {
-	p := groupDirectivesPath(groupName)
+	p := brief.GroupDirectivesPath(groupName)
 	if p == "" {
 		return "", false, errors.New("could not resolve the commandem groups dir")
 	}
 	if b, err := os.ReadFile(p); err == nil {
-		return stripLeadingComment(string(b)), false, nil
+		return brief.StripLeadingComment(string(b)), false, nil
 	} else if !os.IsNotExist(err) {
 		return "", false, fmt.Errorf("read %s: %w", p, err)
 	}

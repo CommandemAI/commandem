@@ -975,4 +975,9 @@ check_interval_minutes = 15
   title = "Hooks enforcement family (hooks-audit build-out, owner approved): secret-scan pre-commit gate (redact --check, vendor-anchored Scan subset -- the assignment heuristic measured 32 FPs and stays display-only), go test moved to the pre-push stage (stash-race window ~7x smaller; tests gate pushes), and health --apply distribution of the roadmap-binding pre-push + capture-only memory post-commit across the fleet (closes the measured 1-of-43 coverage gap). Rejected per the audit: commit-msg validator (1/200 violations), per-push soak gate, post-checkout rebuild (0 merges in 1301)."
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "Directive-survey candidates C5+C1 (docs/directive-survey.md, owner approved): C5 conditional section rendering -- brief.GatherFacts derives deterministic per-repo facts (iCloud: Mobile Documents path / .nosync / gitdir-pointer artifacts; containers: Dockerfile/Containerfile/compose/.devcontainer) and FilterDirectives gates the matching directive sections per repo at apply time, so most repos stop paying ~430 tokens of inapplicable prose. C1 project-lessons promotion -- the measured winner (memory, +100pt both models) renders as a per-project 'Lessons from your own history' section (memory.TopForProject newest-first, cap 3 / ~150 tok, only where lessons exist, re-derived each apply). Composition extracted to brief.Compose/ComposeForProject, SHARED with health's claudemd_brief check -- fixing the live drift where health composed without modules/group and flagged every briefed repo out of date forever, and the directives.md guidance-comment leak (~60 tok/repo). measure --costs prices the block per-variant (all-sections vs plain repo + per-conditional-section rows). Unit + e2e coverage (idempotence, applicability change picked up on next apply)."
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<

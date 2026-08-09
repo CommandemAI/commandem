@@ -175,6 +175,14 @@ against that.
 
 ### C1. ADAPT -- project-lessons promotion (memory -> managed block)
 
+> **SHIPPED (2026-08-09).** `brief.Compose` renders a per-project
+> "Lessons from your own history" section: the project's own memory
+> entries, newest first (`memory.TopForProject` -- the no-query analog of
+> the `--seed` ranking), cap 3 lessons / ~150 tokens, single-line
+> word-boundary-truncated bullets, only where lessons exist, re-derived
+> each `brief --apply`. Capability validation (the seed-battery pattern)
+> stays open -- what shipped is the delivery, priced within budget.
+
 The environment-quirks category is the seed class, and commandem already
 *captures* it (post-commit lessons, `remember`) but never renders it where
 every session reads: the per-project managed block. Promote the top-N
@@ -255,6 +263,19 @@ justified content, not a new capability claim. The mirror content inherits
 whatever the block earns above.
 
 ### C5. CREATE -- conditional module rendering (the budget lever)
+
+> **SHIPPED (2026-08-09).** `brief.GatherFacts` + `FilterDirectives`:
+> deterministic per-repo predicates (iCloud = path under Mobile Documents,
+> or .nosync / gitdir-pointer artifacts; containers = Dockerfile /
+> Containerfile / compose file / .devcontainer) gate the matching
+> directive sections at `brief --apply` time, matched by section heading.
+> A repo whose applicability changes picks the section up on the next
+> apply. The extraction also fixed two latent bugs: health's
+> `claudemd_brief` check composed a DIFFERENT block than brief wrote
+> (modules + group omitted -- every briefed repo read "out of date"
+> forever), and the directives.md leading guidance comment leaked ~60
+> tokens into every block (the strip only fired ahead of the modules).
+> Measured savings: see `measure --costs` (per-variant block rows).
 
 The one structural idea the ecosystems converged on that brief lacks:
 conditional loading (`paths:` frontmatter, `.mdc` globs, Roo mode dirs).

@@ -19,8 +19,8 @@ func TestStripLeadingComment(t *testing.T) {
 		{"<!-- unterminated comment\nbody", "<!-- unterminated comment\nbody"}, // left as-is
 	}
 	for _, c := range cases {
-		if got := stripLeadingComment(c.in); got != c.want {
-			t.Errorf("stripLeadingComment(%q) = %q, want %q", c.in, got, c.want)
+		if got := brief.StripLeadingComment(c.in); got != c.want {
+			t.Errorf("brief.StripLeadingComment(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }
@@ -37,7 +37,7 @@ func TestLoadOrScaffoldGroupDirectives(t *testing.T) {
 	if content != "" {
 		t.Errorf("fresh scaffold should propagate empty content, got %q", content)
 	}
-	if _, err := os.Stat(groupDirectivesPath("Personal")); err != nil {
+	if _, err := os.Stat(brief.GroupDirectivesPath("Personal")); err != nil {
 		t.Errorf("group directives file not created: %v", err)
 	}
 
@@ -47,11 +47,11 @@ func TestLoadOrScaffoldGroupDirectives(t *testing.T) {
 	}
 
 	// Real content is loaded with its guidance comment stripped.
-	p := groupDirectivesPath("Personal")
+	p := brief.GroupDirectivesPath("Personal")
 	if err := os.WriteFile(p, []byte("<!-- edit me -->\nUse OrbStack."), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := loadGroupDirectives("Personal"); got != "Use OrbStack." {
+	if got := brief.LoadGroupDirectives("Personal"); got != "Use OrbStack." {
 		t.Errorf("loadGroupDirectives = %q, want %q", got, "Use OrbStack.")
 	}
 }
@@ -89,7 +89,7 @@ func TestBriefGroupComposition(t *testing.T) {
 	if _, err := registry.SaveGroup(registry.Group{Name: "Personal", Members: []string{"proj"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(groupDirectivesPath("Personal"), []byte("GROUP_DIRECTIVE_ABC"), 0o644); err != nil {
+	if err := os.WriteFile(brief.GroupDirectivesPath("Personal"), []byte("GROUP_DIRECTIVE_ABC"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
