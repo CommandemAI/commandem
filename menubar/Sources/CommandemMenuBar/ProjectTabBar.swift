@@ -167,8 +167,11 @@ struct ProjectTabBar: View {
         if g.tabs.count == 1 {
             let t = g.tabs[0]
             Button { tab = t } label: {
-                Label(buttonTitle(t), systemImage: g.icon)
-                    .fontWeight(active ? .semibold : .regular)
+                HStack(spacing: 0) {
+                    Label(t.rawValue, systemImage: g.icon)
+                    if t == .chat { ChatTabLiveDot(chat: chat) }
+                }
+                .fontWeight(active ? .semibold : .regular)
             }
             .buttonStyle(.bordered)
             .tint(active ? .accentColor : nil)
@@ -209,14 +212,13 @@ struct ProjectTabBar: View {
         }
     }
 
-    // Chat shows a trailing dot while a turn is live; otherwise just its name.
-    private func buttonTitle(_ t: Tab) -> String {
-        if t == .chat,
-           chat.busy || !chat.streaming.isEmpty || !chat.thinking.isEmpty {
-            return t.rawValue + " •"
-        }
-        return t.rawValue
-    }
+    // (buttonTitle is gone: it read chat.busy/streaming/thinking in THIS
+    // view's body, and under @Observable a body read subscribes -- so every
+    // streaming FLUSH re-evaluated the whole tab strip and re-synced its
+    // popup adaptors with per-item AX resolution (the 2026-08-09
+    // detail:Roadmap capture's 308-sample AppKitPopUpAdaptor branch; the
+    // strip renders once per open pane, multiplying it). The live dot now
+    // lives in the ChatTabLiveDot leaf below, the StreamingTail discipline.)
 
     // Preserve Cmd-1..9 (first nine tabs in declaration order) as hidden
     // accelerators, unchanged from the old picker so muscle memory survives.
@@ -226,6 +228,20 @@ struct ProjectTabBar: View {
                 .keyboardShortcut(
                     KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
                 .hidden()
+        }
+    }
+}
+
+// The ONLY view allowed to read the hot chat properties for the tab strip
+// (StreamingTail discipline): a token flush invalidates this two-character
+// leaf, never the strip that hosts three popup-adaptor menus. busy flips at
+// turn boundaries; streaming/thinking are per-flush -- reading them anywhere
+// coarser re-creates the 2026-08-09 popup re-sync cost.
+struct ChatTabLiveDot: View {
+    var chat: CommandemChat
+    var body: some View {
+        if chat.busy || !chat.streaming.isEmpty || !chat.thinking.isEmpty {
+            Text(" •")
         }
     }
 }

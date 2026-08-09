@@ -213,6 +213,16 @@ struct WindowDragArea: NSViewRepresentable {
 private let commandemTitlebarBarID = NSUserInterfaceItemIdentifier("commandem-titlebar-bar")
 
 struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
+    // The IsolatedHost keyed-update contract, applied here (the 2026-08-09
+    // detail:Roadmap capture put 308 samples in AppKitPopUpAdaptor.updateNSView
+    // under this accessory): update() used to reassign all three hosts'
+    // rootViews on EVERY CommandemWindow body eval, re-syncing the trailing
+    // 28-symbol menu's popup adaptor with per-item accessibility resolution
+    // each time. `key` names every BY-VALUE input the sections display;
+    // rootViews reassign only when it changes. A missed input means a stale
+    // control until the next key change -- extend the key at the call site,
+    // never revert to unconditional reassignment.
+    let key: AnyHashable
     @ViewBuilder var leading: () -> L
     @ViewBuilder var center: () -> C
     @ViewBuilder var trailing: () -> T
@@ -220,6 +230,7 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> NSView {
         let probe = NSView()
+        context.coordinator.lastKey = key
         DispatchQueue.main.async { [weak probe] in
             guard let win = probe?.window, win.styleMask.contains(.titled) else { return }
             context.coordinator.install(in: win, leading: leading(), center: center(), trailing: trailing())
@@ -227,10 +238,13 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
         return probe
     }
     func updateNSView(_ nsView: NSView, context: Context) {
+        guard context.coordinator.lastKey != key else { return }
+        context.coordinator.lastKey = key
         context.coordinator.update(leading: leading(), center: center(), trailing: trailing())
     }
 
     final class Coordinator {
+        var lastKey: AnyHashable?
         private weak var window: NSWindow?
         private var container: TitlebarPassthroughView?
         private var leadingHost: NSHostingView<L>?
