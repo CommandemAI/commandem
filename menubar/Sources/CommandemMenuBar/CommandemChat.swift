@@ -470,10 +470,18 @@ final class CommandemChat {
     // so a folded preview still renders normally.
     static let historicalTextCap = 16000
     static func boundHistorical(_ m: ChatMessage) -> ChatMessage {
-        guard m.text.count > historicalTextCap else { return m }
         var out = m
-        out.text = String(m.text.prefix(historicalTextCap)) +
-            "\n\n… (truncated; full text via `commandem sessions --view`)"
+        if m.text.count > historicalTextCap {
+            out.text = String(m.text.prefix(historicalTextCap)) +
+                "\n\n… (truncated; full text via `commandem sessions --view`)"
+        }
+        // toolResult was only ever bounded by the Go proxy's 8KB wire cap --
+        // attached AFTER this bounding on the live path, and never enforced
+        // Swift-side (memory audit, 2026-08-09). Enforce the same contract
+        // here so a cached/historical row can't smuggle an unbounded dump.
+        if let r = m.toolResult, r.count > 8_000 {
+            out.toolResult = String(r.prefix(8_000)) + "…"
+        }
         return out
     }
     // Set in start() when we optimistically pre-populated `messages` from the
@@ -1985,7 +1993,16 @@ enum ChatTranscriptCache {
     private static var store: [String: [CommandemChat.ChatMessage]] = [:]
     private static var order: [String] = []
     private static let lock = NSLock()
-    private static let limit = 24
+    // 12 sessions x 120 rows (memory audit, 2026-08-09): this cache is the
+    // single largest retained pool -- at 24 x 500 full-cap rows its worst
+    // case was ~290MB, it is never purged, AND registry eviction FEEDS it
+    // (stop() writes the transcript here), so the 8-chat registry cap
+    // relocated memory instead of freeing it. The cache exists only for the
+    // instant PRELOAD paint (display clamps at 60 visible rows; the resume
+    // replay reconciles the full transcript moments later), so 120 rows per
+    // session is generous and the ceiling drops ~10x.
+    private static let limit = 12
+    static let preloadRowCap = 120
 
     static func get(_ sid: String) -> [CommandemChat.ChatMessage]? {
         lock.lock(); defer { lock.unlock() }
@@ -1994,11 +2011,12 @@ enum ChatTranscriptCache {
 
     static func set(_ sid: String, _ msgs: [CommandemChat.ChatMessage]) {
         guard !sid.isEmpty, !msgs.isEmpty else { return }
-        // Bound what we cache: the last maxRetainedHistory rows, each
-        // text-capped, so holding 24 transcripts can't accumulate GBs when one
-        // session is huge (the same materialization class as the resume freeze).
-        let trimmed = msgs.count > CommandemChat.maxRetainedHistory
-            ? Array(msgs.suffix(CommandemChat.maxRetainedHistory)) : msgs
+        // Bound what we cache: the last preloadRowCap rows, each text- AND
+        // toolResult-capped, so holding the cached transcripts can't
+        // accumulate hundreds of MB when sessions are huge (the same
+        // materialization class as the resume freeze; see `limit`).
+        let trimmed = msgs.count > Self.preloadRowCap
+            ? Array(msgs.suffix(Self.preloadRowCap)) : msgs
         let bounded = trimmed.map(CommandemChat.boundHistorical)
         lock.lock(); defer { lock.unlock() }
         if store[sid] == nil { order.append(sid) }
