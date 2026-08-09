@@ -1845,6 +1845,7 @@ struct CommandemWindowView: View {
         .onAppear {
             model.refreshThemes() // populate the menu-bar Theme switcher
             LiveSnapshot.run(model: model) // COMMANDEM_LIVE_SNAPSHOT: drive + capture the real window, then quit
+            LiveSoak.run(model: model) // COMMANDEM_SOAK: typing+churn soak, verdict from RenderWatch, then quit
             // Full Dock app: ensure the Dock icon + menu bar are present
             // (idempotent; also restores them if a "Minimize to Tray" had
             // dropped to .accessory). Inert under the snapshot harness.
@@ -2026,6 +2027,7 @@ struct CommandemWindowView: View {
             case "palette": showPalette = true
             case "add": showingAdd = true
             case "project:next": stepSelection(1)
+            case "toggleSecondPane": toggleSecondPane()
             case "project:prev": stepSelection(-1)
             case "guidedNew": showGuidedNew = true
             case "allGraph": showAllGraph = true

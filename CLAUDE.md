@@ -2506,6 +2506,43 @@ shipping -- "the off-screen snapshot looks right" is NOT evidence the assembled
 window does. Add a scripted state to `LiveSnapshot.run` the same way a new pane
 gets an off-screen case. Dev-only, macOS-only, never in `go test`.
 
+## How the app is tested under interaction (`make soak`)
+
+The third harness, and for UI-PERF changes the REQUIRED bar. Born 2026-08-09,
+when three typing-driven freezes shipped in one day past unit suites, both
+visual harnesses, AND a 60-second idle RenderWatch tail -- because **idle-clean
+is structurally not evidence for classes that only fire while the user TYPES
+across live chats**. The owner had been the stress harness; this replaces them.
+
+`LiveSoak.swift` (COMMANDEM_SOAK=1, wrapped by `make soak`): launches the real
+app beside any running one (singleton bypassed), pointed at a THROWAWAY support
+dir via COMMANDEM_SUPPORT_DIR -- so the live app's own render_storms.log lines
+can never fail or mask a soak, and soak writes touch no real state. It then
+selects three real projects, pins a second pane, and for COMMANDEM_SOAK_SECONDS
+(default 90) TYPES into the composer through real AppKit key events
+(`window.sendEvent` -> the composer NSTextView -- no Accessibility permission
+needed, unlike CGEvent posting) at ~8-12 chars/s with bursts, while the
+non-visible projects' chats receive synthesized message appends (the
+multi-live-chat churn) and the selection rotates every ~15s.
+
+PASS/FAIL is deterministic and reuses the shipped instrumentation: ANY new
+STALL/HANG/STORM line in the (isolated) render_storms.log, or any new
+hang_samples/ file, fails the run and prints the offenders. A pass REQUIRES
+the explicit PASS line -- an early exit 0 is not evidence (the first-ever run
+was exactly that: a missed singleton carve-out exited 0 before soaking, which
+the Makefile now refuses to count).
+
+Honesty about coverage: sessions are NEVER spawned (CommandemChat.start is a
+no-op under soak -- zero cloud spend), so the claude proxy pipe, refusal, and
+stream-error paths stay uncovered here; churn approximates streaming by
+appending whole messages at flush-ish cadence. Transcript preloads are real.
+It earned its keep on its FIRST honest run: 75s of typing reproduced the field
+freeze as two 5.5s HANGs in pane=detail:Diff with auto-captured samples naming
+the exact recursion (CoreText typesetting under nested flex frames), on a build
+where 60s of idle had been clean. Doctrine: **a UI-perf change ships only
+after `make soak` passes; the soak-caught sample, not intuition, names the
+next fix.** Dev-only, macOS-only, never in `go test`.
+
 ## Beacon-source retirement (EXECUTED 2026-05)
 
 **DONE.** `internal/sources/beacon` is deleted. Step 1 (registry-
