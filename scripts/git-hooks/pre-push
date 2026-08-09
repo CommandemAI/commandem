@@ -135,4 +135,20 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     } >&2
 done
 
-exit $fail
+[ "$fail" != 0 ] && exit "$fail"
+
+# Delegate to pre-push-staged pre-commit hooks (e.g. go-test-all, moved off
+# the commit stage to shrink the parallel-session stash race -- see
+# .pre-commit-config.yaml). WE own .git/hooks/pre-push (make hooks), the
+# framework owns only pre-commit -- that documented invariant holds by this
+# script calling the framework as a runner, not the framework claiming the
+# hook. Guarded three ways so the fleet-distributed copy stays a no-op in
+# repos without pre-push-staged hooks: config present, pre-commit on PATH,
+# and the config actually names the pre-push stage.
+if [ -f .pre-commit-config.yaml ] \
+    && command -v pre-commit >/dev/null 2>&1 \
+    && grep -q 'pre-push' .pre-commit-config.yaml; then
+    pre-commit run --hook-stage pre-push --all-files || exit 1
+fi
+
+exit 0
