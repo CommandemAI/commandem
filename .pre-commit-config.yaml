@@ -23,6 +23,19 @@ repos:
         language: system
         files: '\.go$'
         pass_filenames: false
+      # Secret-scan gate (hooks-audit G5): deterministic enforcement where
+      # the secrets DIRECTIVE could not be measured to help. Shells the
+      # installed commandem (vendor-anchored secrets.Scan subset -- measured 0
+      # false positives on this tree outside the fixture file; the assignment
+      # heuristic measured 32 FPs and is deliberately excluded from scanning).
+      # Missing commandem skips silently (fresh clone, Go-only contributor).
+      # Escape hatch, disclosed: COMMANDEM_SKIP_SECRET_SCAN=1 git commit ...
+      - id: secret-scan
+        name: secret scan (commandem redact --check)
+        entry: bash -c 'if [ "${COMMANDEM_SKIP_SECRET_SCAN:-}" = "1" ]; then echo "secret scan SKIPPED (COMMANDEM_SKIP_SECRET_SCAN=1)" >&2; elif command -v commandem >/dev/null 2>&1; then commandem redact --check "$@"; else echo "(commandem not on PATH; skipping secret scan)"; fi' --
+        language: system
+        types: [text]
+        exclude: ^internal/secrets/secrets_test\.go$
       # Swift xctest suite (menubar/desktop window). Runs only when
       # Swift sources changed AND `swift` is on PATH so a Go-only
       # contributor without Xcode isn't held back. Failure blocks

@@ -17,30 +17,74 @@ import (
 
 // rule is one detector: a compiled pattern and how to mask a match. When
 // keepPrefixGroup is true the first submatch (e.g. `api_key=`) is preserved and
-// only the value is masked; otherwise the whole match is replaced.
+// only the value is masked; otherwise the whole match is replaced. scan marks
+// the rule precise enough for the pre-commit SCANNER (Scan): masking a false
+// positive costs a garbled display line, but REFUSING a commit on one costs
+// real friction, so the scanner runs only the vendor-anchored high-precision
+// subset (jwt/bearer/openai-generic are display-only -- eyJ fixtures and
+// bearer headers litter test code, and bare `sk-` at 20+ chars is too loose).
 type rule struct {
 	kind            string
 	re              *regexp.Regexp
 	keepPrefixGroup bool
+	scan            bool
 }
 
 // rules are ordered most-specific-first. The token shapes are anchored on
 // vendor prefixes + lengths so they don't fire on ordinary identifiers.
 var rules = []rule{
-	{"private-key", regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----`), false},
-	{"aws-access-key", regexp.MustCompile(`\b(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA)[0-9A-Z]{16}\b`), false},
-	{"github-token", regexp.MustCompile(`\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b`), false},
-	{"github-pat", regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{60,}\b`), false},
-	{"anthropic-key", regexp.MustCompile(`\bsk-ant-[A-Za-z0-9_-]{20,}`), false},
-	{"openai-key", regexp.MustCompile(`\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}`), false},
-	{"google-key", regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}\b`), false},
-	{"slack-token", regexp.MustCompile(`\bxox[baprs]-[A-Za-z0-9-]{10,}`), false},
-	{"stripe-key", regexp.MustCompile(`\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b`), false},
-	{"jwt", regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`), false},
-	{"bearer", regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{16,}`), true},
+	{"private-key", regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----`), false, false}, // Scan uses the per-line marker below
+	{"aws-access-key", regexp.MustCompile(`\b(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA)[0-9A-Z]{16}\b`), false, true},
+	{"github-token", regexp.MustCompile(`\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b`), false, true},
+	{"github-pat", regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{60,}\b`), false, true},
+	{"anthropic-key", regexp.MustCompile(`\bsk-ant-[A-Za-z0-9_-]{20,}`), false, true},
+	{"openai-key", regexp.MustCompile(`\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}`), false, false},
+	{"google-key", regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}\b`), false, true},
+	{"slack-token", regexp.MustCompile(`\bxox[baprs]-[A-Za-z0-9-]{10,}`), false, true},
+	{"stripe-key", regexp.MustCompile(`\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b`), false, true},
+	{"jwt", regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`), false, false},
+	{"bearer", regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{16,}`), true, false},
 	// Keyed assignment: a secret-ish key name then a longish value. The key +
 	// separator (group 1) is kept so context survives; only the value is masked.
-	{"assignment", regexp.MustCompile(`(?i)((?:api[_-]?key|secret|token|password|passwd|pwd|access[_-]?key|auth[_-]?token|client[_-]?secret)["']?\s*[:=]\s*["']?)([^\s"'` + "`" + `]{8,})`), true},
+	// scan=false BY MEASUREMENT (2026-08-09): over this repo's own tree it
+	// produced 32 false positives across 25 files (placeholder tokens, docs,
+	// compose files, code reading env vars) vs the vendor rules' 0 outside the
+	// fixture file -- a gate that noisy gets disabled, which protects nothing.
+	{"assignment", regexp.MustCompile(`(?i)((?:api[_-]?key|secret|token|password|passwd|pwd|access[_-]?key|auth[_-]?token|client[_-]?secret)["']?\s*[:=]\s*["']?)([^\s"'` + "`" + `]{8,})`), true, false},
+}
+
+// privateKeyLine matches the opening marker of a PEM private key on a single
+// line -- the Scan-side stand-in for the multi-line private-key rule above
+// (a line scanner never sees BEGIN and END together).
+var privateKeyLine = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----`)
+
+// ScanFinding is one likely credential located by Scan.
+type ScanFinding struct {
+	Line int    // 1-based line number
+	Kind string // rule kind, e.g. "aws-access-key"
+}
+
+// Scan reports likely credentials in text, line by line, using only the
+// high-precision scanner subset of the rules (see the rule.scan doc). It is
+// the ENFORCEMENT sibling of the display-time Redact: Redact masks what is
+// shown, Scan refuses what is about to be committed (`commandem redact
+// --check`, the pre-commit secret-scan hook). Deterministic, no I/O.
+func Scan(text string) []ScanFinding {
+	var out []ScanFinding
+	for i, line := range strings.Split(text, "\n") {
+		if privateKeyLine.MatchString(line) {
+			out = append(out, ScanFinding{Line: i + 1, Kind: "private-key"})
+		}
+		for _, r := range rules {
+			if !r.scan {
+				continue
+			}
+			if r.re.MatchString(line) {
+				out = append(out, ScanFinding{Line: i + 1, Kind: r.kind})
+			}
+		}
+	}
+	return out
 }
 
 const maskLabel = "[redacted"

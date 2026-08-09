@@ -980,10 +980,11 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit the convention fields as JSON.")
 				fs.Bool("write", false, "Apply a JSON field patch read from stdin (comment-preserving).")
 			}, cmdManifest)),
-		leafCobra("redact [flags]",
+		leafCobra("redact [flags] [<file>...]",
 			"Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("count", false, "Report the number of redactions to stderr.")
+				fs.Bool("check", false, "Scan the given files (or stdin) for likely secrets; exit 1 naming file:line if any. The pre-commit secret-scan gate.")
 			}, cmdRedact),
 		leafCobra("backup [flags]",
 			"Export all commandem state to a portable tar.gz archive (or restore from one).",
