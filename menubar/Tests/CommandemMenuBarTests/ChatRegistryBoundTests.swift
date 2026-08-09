@@ -44,4 +44,40 @@ final class ChatRegistryBoundTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(ChatRegistry.maxRetainedChats, 5,
             "too small: switching among a few projects would re-replay each time")
     }
+
+    // A chat a visible pane is HOSTING must survive lookups for OTHER
+    // projects (field report 2026-08-09, minutes after the keyed-IsolatedHost
+    // ship): the count cap spared only the REQUESTED project, so the launch
+    // armed-resume burst (a chat(for:) per armed project) evicted the
+    // on-screen pane's stopped chat -- and a keyed host then observed the
+    // DEAD instance forever: a blank transcript under a 6-message session
+    // badge. The window now reports displayed projects via setDisplayed and
+    // both eviction paths spare them.
+    func testDisplayedChatSurvivesLookupChurn() {
+        let r = ChatRegistry.shared
+        defer { r.setDisplayed([]) }  // never leak the pin into other tests
+
+        r.setDisplayed(["pin-displayed"])
+        let hosted = r.chat(for: "pin-displayed")
+        // The armed-resume shape: a burst of lookups for OTHER projects,
+        // enough to trip the count cap several times over.
+        for i in 0..<(ChatRegistry.maxRetainedChats + 8) {
+            _ = r.chat(for: "pin-churn-\(i)")
+        }
+        XCTAssertTrue(r.chat(for: "pin-displayed") === hosted, """
+            the displayed pane's chat was evicted by other projects' lookups \
+            -- the hosted (keyed) pane would observe a dead instance and \
+            render a blank transcript
+            """)
+
+        // Control: WITHOUT the pin the same churn does evict -- proves this
+        // test can actually detect eviction (not vacuously green).
+        r.setDisplayed([])
+        let unpinned = r.chat(for: "pin-unpinned")
+        for i in 0..<(ChatRegistry.maxRetainedChats + 8) {
+            _ = r.chat(for: "pin-churn2-\(i)")
+        }
+        XCTAssertFalse(r.chat(for: "pin-unpinned") === unpinned,
+                       "control failed: churn no longer evicts, the pin assertion above is vacuous")
+    }
 }

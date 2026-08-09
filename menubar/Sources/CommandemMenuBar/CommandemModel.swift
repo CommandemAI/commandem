@@ -52,6 +52,21 @@ final class CommandemModel {
     /// threading a closure down to it.
     var openFileRequest: FileOpenRequest? = nil
     var pendingNavigation: String? = nil
+    /// Why pendingNavigation was set, for the paths that are NOT a direct
+    /// user click on the target (a commandem:// link, a deferred just-added
+    /// open). CommandemWindow flashes it on consumption so the app never
+    /// changes project silently (2026-08-09: a selection move with no named
+    /// cause read as "my project's window just disappeared"). Click paths
+    /// (sidebar, dock menu, feed) leave it nil.
+    var pendingNavigationReason: String? = nil
+
+    /// Route ALL programmatic navigation through here: setting a new target
+    /// always REPLACES the reason, so a stale reason from an earlier
+    /// (unsatisfied) request can never label a later unrelated move.
+    func navigate(to project: String, reason: String? = nil) {
+        pendingNavigation = project
+        pendingNavigationReason = reason
+    }
     // Set by the macOS app menu bar (the Commands menu): the window opens and
     // runs the named action (palette/add/allGraph/usage/health/activity/
     // approvals). Auto-cleared once the window dispatches it.
@@ -184,7 +199,7 @@ final class CommandemModel {
             URL(fileURLWithPath: ($0.workingDir as NSString).expandingTildeInPath)
                 .standardizedFileURL.path == std
         }) {
-            pendingNavigation = existing.name
+            navigate(to: existing.name)
             flash("Opening \(existing.name)")
             return
         }
@@ -205,7 +220,10 @@ final class CommandemModel {
                 // snapshot carries the project). The sidebar drop used to
                 // register WITHOUT navigating, which read as "nothing
                 // happened" until the row eventually appeared.
-                pendingNavigation = name
+                // Lands seconds later (next snapshot tick), long after the
+                // "Added" flash faded -- the reason names the move when it
+                // actually happens.
+                navigate(to: name, reason: "just added")
             } else {
                 flash("Couldn't add \(name): \(add.combined.prefix(90))")
             }

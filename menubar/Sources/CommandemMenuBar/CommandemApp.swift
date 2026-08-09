@@ -696,7 +696,10 @@ struct CommandemApp: App {
         guard url.scheme == "commandem", url.host == "open" else { return }
         let project = url.pathComponents.dropFirst().joined(separator: "/")
         guard !project.isEmpty else { return }
-        model.pendingNavigation = project
+        // An external link can move the selection with no click inside the
+        // app -- name the cause when the window consumes it (the 2026-08-09
+        // silent-navigation report).
+        model.navigate(to: project, reason: "opened via commandem:// link")
     }
 
 }

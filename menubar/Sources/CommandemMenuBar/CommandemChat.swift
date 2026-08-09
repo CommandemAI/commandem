@@ -565,6 +565,19 @@ final class CommandemChat {
     private var requestedResume: String?
     private var startedProject = ""
 
+    // The registry key this chat was created under (set at creation by
+    // ChatRegistry.chat(for:)). startedProject is set only by start(), so any
+    // trace that fired before a start printed an EMPTY project name -- the
+    // untraceable chat_events.log lines in the 2026-08-09 blank-pane field
+    // report. Trace attribution only; never drives behavior.
+    @ObservationIgnored var registryProject = ""
+    /// The name diagnostics print: the started project once known, else the
+    /// registry attribution marked unstarted, else "?".
+    var traceProject: String {
+        if !startedProject.isEmpty { return startedProject }
+        return registryProject.isEmpty ? "?" : "unstarted:\(registryProject)"
+    }
+
     // start launches the proxy for `project`. `resume` continues a
     // prior claude session id (the History -> Chat bridge). Safe to
     // call again after stop(); a no-op if already running.
@@ -1427,8 +1440,8 @@ final class CommandemChat {
             timingLogger?("after reconcile: messages=\(messages.count) buffer=\(historyBuffer.count)")
             if messages.isEmpty {
                 NSLog("commandem-chat: EMPTY transcript after reconcile for %@ (replayed into an empty pane)",
-                      startedProject ?? "?")
-                ChatTrace.note("EMPTY-AFTER-RECONCILE \(startedProject ?? "?")")
+                      traceProject)
+                ChatTrace.note("EMPTY-AFTER-RECONCILE \(traceProject)")
             }
             // Drain a queued resend (the flagged-retry flow, a deferred
             // model switch, or an edit-rewind): the proxy just restarted
@@ -1761,8 +1774,8 @@ final class CommandemChat {
             if historyBuffer.isEmpty {
                 if !messages.isEmpty {
                     NSLog("commandem-chat: empty replay for %@ -- keeping %d preloaded messages",
-                          startedProject ?? "?", messages.count)
-                    ChatTrace.note("EMPTY-REPLAY \(startedProject ?? "?") kept=\(messages.count)")
+                          traceProject, messages.count)
+                    ChatTrace.note("EMPTY-REPLAY \(traceProject) kept=\(messages.count)")
                 }
                 // Do NOT re-cache: nothing was learned this pass, and writing
                 // here is what poisoned the cache before.
@@ -1772,8 +1785,8 @@ final class CommandemChat {
                 historyBuffer.removeAll() // identical -> keep the instant preload
             } else {
                 NSLog("commandem-chat: transcript replaced for %@ (replay mismatch: preload %d msgs vs replay %d)",
-                      startedProject ?? "?", messages.count, historyBuffer.count)
-                ChatTrace.note("REPLACED \(startedProject ?? "?") preload=\(messages.count) replay=\(historyBuffer.count)")
+                      traceProject, messages.count, historyBuffer.count)
+                ChatTrace.note("REPLACED \(traceProject) preload=\(messages.count) replay=\(historyBuffer.count)")
                 // ATOMIC swap. removeAll() followed by a refill leaves
                 // `messages` EMPTY in between, and under @Observable that
                 // intermediate state is publishable -- so the transcript can
@@ -2026,6 +2039,25 @@ final class ChatRegistry: ObservableObject {
     /// transcript can hold maxRetainedHistory rows at up to 16KB each.
     static let maxRetainedChats = 8
 
+    /// The projects whose chats are CURRENTLY HOSTED in a visible pane
+    /// (primary selection + a pinned .project second pane), kept by the window
+    /// via setDisplayed. Both eviction paths in chat(for:) spare this set.
+    ///
+    /// Why (field report 2026-08-09, minutes after the keyed-IsolatedHost
+    /// ship): the count cap spared only the REQUESTED project, so a lookup
+    /// burst for OTHER projects -- resumeArmedFullAutoOnLaunch staggers a
+    /// chat(for:) per armed project at launch -- could evict the on-screen
+    /// pane's stopped chat. Before hosts were keyed, the next outer body eval
+    /// silently handed the pane a fresh instance (visible as the familiar
+    /// EMPTY-REPLAY/REPLACED churn in chat_events.log); after keying, the
+    /// pane kept observing the DEAD instance and rendered a blank transcript
+    /// under a 6-message session badge. The displayed pane's chat must simply
+    /// never be evicted; the ObjectIdentifier key input (CommandemWindow's
+    /// pane keys) is the belt-and-braces backstop for any replacement path
+    /// this set does not cover.
+    private var displayed: Set<String> = []
+    func setDisplayed(_ projects: Set<String>) { displayed = projects }
+
     /// Every project with a chat instance this session, for the command
     /// center's chats overview (view + override in one place -- the owner's
     /// "one queue of everything agents are doing" decision, 2026-07-27).
@@ -2078,7 +2110,7 @@ final class ChatRegistry: ObservableObject {
         // unreferenced. Confirmed by logging ObjectIdentifier from the empty
         // overlay: a different object every frame, all with msgs=0.
         let dead = chats.keys.filter {
-            guard $0 != project, let c = chats[$0] else { return false }
+            guard $0 != project, !displayed.contains($0), let c = chats[$0] else { return false }
             // A chat must have HAD its chance before it can be called dead.
             // A freshly-created one has not started yet (start() is async and
             // claude takes ~3s), so without `everStarted` a sibling pane's
@@ -2110,13 +2142,22 @@ final class ChatRegistry: ObservableObject {
         idleOrder.append(project)
         if chats.count > Self.maxRetainedChats {
             for k in idleOrder where chats.count > Self.maxRetainedChats {
-                guard k != project, let c = chats[k], !c.isRunning else { continue }
+                // Spare running chats, the requested project, and the chats a
+                // visible pane is hosting (see `displayed` -- evicting an
+                // on-screen chat blanks the pane; the 2026-08-09 field report).
+                guard k != project, !displayed.contains(k),
+                      let c = chats[k], !c.isRunning else { continue }
                 c.stop()
                 chats.removeValue(forKey: k)
                 idleOrder.removeAll { $0 == k }
             }
         }
         let c = CommandemChat()
+        // Attribution from birth: chat_events.log lines used to print an
+        // EMPTY project for any instance that traced before start() set
+        // startedProject (exactly the churn instances in eviction/launch
+        // bursts), which made the 2026-08-09 blank-pane trail untraceable.
+        c.registryProject = project
         chats[project] = c
         return c
     }
