@@ -62,6 +62,20 @@ type Phase struct {
 	// tracker, the phase is the local authoring surface (see the roadmap-PM
 	// scope note in CLAUDE.md).
 	Issue int `toml:"issue,omitempty" json:"issue,omitempty"`
+	// SyncHash is the per-phase GitHub-sync stamp next to the canonical Issue
+	// link: roadmap.Fingerprint over the phase's SYNCABLE content (title,
+	// status, due, task titles+states) at the last successful issue sync. The
+	// conflict policy reads it -- THE APP WINS: a local fingerprint differing
+	// from this stamp means the phase was edited here since the last sync, so
+	// sync PUSHES local state to the issue; GitHub-side checkbox edits apply
+	// back only while the fingerprint still matches (untouched since last
+	// sync). Empty = never synced (the first sync seeds by pushing). An older
+	// binary rewriting the roadmap drops the stamp, which merely re-pushes on
+	// the next sync -- benign by construction.
+	SyncHash string `toml:"sync_hash,omitempty" json:"sync_hash,omitempty"`
+	// SyncedAt is the RFC3339 time of the last successful issue sync
+	// (display/debug only; SyncHash is the load-bearing half of the stamp).
+	SyncedAt string `toml:"synced_at,omitempty" json:"synced_at,omitempty"`
 	// Tasks is the phase's checklist of concrete sub-items ([[phase.task]]).
 	Tasks []PhaseTask `toml:"task,omitempty" json:"tasks,omitempty"`
 	// Due is an optional target date (YYYY-MM-DD) for the phase.
