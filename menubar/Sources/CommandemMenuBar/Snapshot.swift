@@ -840,6 +840,47 @@ enum Snapshot {
             ], fixtureActive: "balanced")
         }
 
+        // Markdown tables at three container widths -- the three-strikes
+        // regression surface (two-Grid desync -> modifier order -> width
+        // squeeze; each was a field screenshot of overlapping cells). This
+        // fixture IS the third report's table (3 cols, prose in cols 2+3)
+        // rendered at the reported ~600pt, plus narrow (400) and wide (900)
+        // and a 2-col variant. The verification is EYEBALLING the PNGs: every
+        // cell readable, no text drawn over text, rows aligned.
+        let reportTable = """
+        ## The decision frame
+
+        |  | TS core (current) | Rust→WASM core |
+        |---|---|---|
+        | Aug 23 gate risk | Lowest | Real — new toolchain mid-sprint against a deadline you already hit once |
+        | Determinism story | Good (pinned source, Node replay) | Best (one binary, browser/Node/Python) |
+        | Interpretability for judges | Readable TS | Readable Rust — a narrower, honest AI-era claim — your point stands |
+        | Contributor base | Widest | Narrower |
+        | Debug loop during tuning (Sep) | Fast | Slower |
+        """
+        for (name, w) in [("38-md-table-600", 600.0), ("38-md-table-400", 400.0),
+                          ("38-md-table-900", 900.0)] {
+            trace(name)
+            shot(name, into: dir, size: CGSize(width: w, height: 460)) {
+                ScrollView {
+                    MarkdownText(text: reportTable)
+                        .padding(12)
+                }
+            }
+        }
+        trace("38-md-table-2col")
+        shot("38-md-table-2col", into: dir, size: CGSize(width: 600, height: 380)) {
+            ScrollView {
+                MarkdownText(text: """
+                | Setting | Effect |
+                |---|---|
+                | `--fanout` | Bounded parallel sub-tasks; each an isolated autopilot run in its own throwaway worktree so agents never touch each other's files. |
+                | `--verify` | The completion gate: the check must pass before AUTOPILOT_DONE is accepted, otherwise the failure is fed back and the run continues. |
+                """)
+                .padding(12)
+            }
+        }
+
         // PDF viewing (new): a .pdf in the Files tab used to dead-end at
         // "Unable to read file"; PDFPreview (PDFKit) renders it. Fixture PDF is
         // generated in-harness so no binary lives in the repo.
