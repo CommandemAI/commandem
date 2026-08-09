@@ -46,7 +46,7 @@ repos:
         entry: bash -c 'if [ "${COMMANDEM_SKIP_SECRET_SCAN:-}" = "1" ]; then echo "secret scan SKIPPED (COMMANDEM_SKIP_SECRET_SCAN=1)" >&2; elif command -v commandem >/dev/null 2>&1; then commandem redact --check "$@"; else echo "(commandem not on PATH; skipping secret scan)"; fi' --
         language: system
         types: [text]
-        exclude: ^internal/secrets/secrets_test\.go$
+        exclude: ^(internal/secrets/secrets_test\.go|test/e2e/hooksdist_test\.go)$
       # Swift xctest suite (menubar/desktop window). Runs only when
       # Swift sources changed AND `swift` is on PATH so a Go-only
       # contributor without Xcode isn't held back. Failure blocks

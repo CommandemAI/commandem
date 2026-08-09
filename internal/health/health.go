@@ -960,6 +960,8 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		checkRoadmap(c.WorkingDir),
 		checkRoadmapCurrency(c.WorkingDir),
 		checkPreCommitHooks(c.WorkingDir),
+		checkRoadmapPushBinding(c.WorkingDir),
+		checkMemoryCaptureHook(c.WorkingDir),
 		checkTestDirectory(c.WorkingDir),
 		checkLinterConfigured(c.WorkingDir),
 		checkTrunkBased(c.WorkingDir, ackedBranches),
@@ -1091,6 +1093,10 @@ func ApplyFix(workingDir string, c *Result) bool {
 	switch c.Name {
 	case "pre_commit_hooks":
 		return applyFixPreCommit(workingDir, c)
+	case "roadmap_push_binding":
+		return applyFixRoadmapPushBinding(workingDir, c)
+	case "memory_capture_hook":
+		return applyFixMemoryCapture(workingDir, c)
 	case "gitignore":
 		return applyFixGitignore(workingDir, c)
 	case "claudemd_brief":
