@@ -96,16 +96,17 @@ func TestHealthDistributesEnforcementHooks(t *testing.T) {
 	if out == "" {
 		t.Fatalf("health --json empty; stderr: %s", stderr)
 	}
-	for _, check := range []string{"roadmap_push_binding", "memory_capture_hook"} {
+	for _, check := range []string{"roadmap_push_binding", "memory_capture_hook", "ticket_stamp_hook"} {
 		status, fixable := healthCheckStatus(t, out, "fleetproj", check)
 		if status != "fail" || !fixable {
 			t.Fatalf("%s on fresh repo: status=%s fixable=%v, want fail/fixable", check, status, fixable)
 		}
 	}
 
-	// --apply scoped to the two checks installs both hooks.
+	// --apply scoped to the three checks installs all hooks.
 	if _, stderr, code := c.run("health", "fleetproj", "--apply",
-		"--check", "roadmap_push_binding", "--check", "memory_capture_hook"); code != 0 {
+		"--check", "roadmap_push_binding", "--check", "memory_capture_hook",
+		"--check", "ticket_stamp_hook"); code != 0 {
 		// Other (unscoped) checks may still fail the audit exit code; the
 		// hooks must exist regardless. Only fail hard on a missing install.
 		_ = stderr
@@ -124,9 +125,13 @@ func TestHealthDistributesEnforcementHooks(t *testing.T) {
 		t.Fatalf("distributed post-commit is not capture-only: %q", got)
 	}
 
-	// Re-audit: both pass.
+	if _, err := os.Stat(filepath.Join(dir, ".git", "hooks", "prepare-commit-msg")); err != nil {
+		t.Fatalf("prepare-commit-msg hook not installed by --apply: %v", err)
+	}
+
+	// Re-audit: all pass.
 	out, _, _ = c.run("health", "fleetproj", "--json")
-	for _, check := range []string{"roadmap_push_binding", "memory_capture_hook"} {
+	for _, check := range []string{"roadmap_push_binding", "memory_capture_hook", "ticket_stamp_hook"} {
 		if status, _ := healthCheckStatus(t, out, "fleetproj", check); status != "pass" {
 			t.Fatalf("%s after apply: status=%s, want pass", check, status)
 		}

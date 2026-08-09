@@ -72,6 +72,7 @@ const prePushManifest = `name = "hookproj"
 [[phase]]
   title = "Second phase"
   status = "next"
+  issue = 7
 # <<< commandem roadmap <<<
 `
 
@@ -145,6 +146,7 @@ func TestPrePushRoadmapBinding(t *testing.T) {
 		"commandem roadmap hookproj --set",
 		"--add",
 		"Phase: <N>",
+		"Ticket: <repo>#<issue>",
 		"COMMANDEM_SKIP_ROADMAP_CHECK=1",
 	} {
 		if !strings.Contains(errb, want) {
@@ -168,6 +170,17 @@ func TestPrePushRoadmapBinding(t *testing.T) {
 		t.Fatalf("feat push with valid Phase trailer refused (exit %d)\nstdout: %s\nstderr: %s", code, out, errb)
 	}
 
+	// (3b) `Ticket: <anything>#<n>` trailer naming a PROMOTED phase's issue
+	// number (manifest: phase 2 carries issue = 7) -> passes. This is the
+	// mids-capstone case: a prepare-commit-msg auto-stamp emits Ticket:
+	// trailers, and the gate must accept the issue-number form.
+	writeF(t, filepath.Join(work, "sprocket.go"), "package main\n")
+	mustHookGit(t, home, work, "add", "-A")
+	mustHookGit(t, home, work, "commit", "-q", "-m", "feat: add sprocket\n\nTicket: Scarcrux/hookproj#7")
+	if out, errb, code := hookGit(t, home, work, nil, "push", "-q", "origin", "main"); code != 0 {
+		t.Fatalf("feat push with valid Ticket trailer refused (exit %d)\nstdout: %s\nstderr: %s", code, out, errb)
+	}
+
 	// (4) trailer naming a NONEXISTENT phase -> refused, and the refusal
 	// says which trailer was bad (no dead ends: name the actual problem).
 	writeF(t, filepath.Join(work, "doohickey.go"), "package main\n")
@@ -179,6 +192,19 @@ func TestPrePushRoadmapBinding(t *testing.T) {
 	}
 	if !strings.Contains(errb, "'Phase: 99' names no existing phase") {
 		t.Errorf("refusal stderr does not name the bad trailer\nstderr: %s", errb)
+	}
+
+	// (4b) Ticket trailer naming an UNPROMOTED issue number -> still
+	// refused, named specifically.
+	writeF(t, filepath.Join(work, "gizmo.go"), "package main\n")
+	mustHookGit(t, home, work, "add", "-A")
+	mustHookGit(t, home, work, "commit", "-q", "-m", "fix: gizmo\n\nTicket: Scarcrux/hookproj#42")
+	_, errb, code = hookGit(t, home, work, nil, "push", "-q", "origin", "main")
+	if code == 0 {
+		t.Fatalf("push with unpromoted Ticket number was ACCEPTED; want refused")
+	}
+	if !strings.Contains(errb, "'Ticket: ...#42' matches no promoted phase's issue number") {
+		t.Errorf("refusal stderr does not name the bad ticket\nstderr: %s", errb)
 	}
 
 	// (7) escape hatch: COMMANDEM_SKIP_ROADMAP_CHECK=1 pushes the same bad

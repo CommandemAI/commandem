@@ -89,15 +89,27 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         continue
     fi
 
-    # (b) Does some outgoing commit carry a `Phase: <n>` trailer naming a
-    # phase that exists? Phases are addressed by stored 1-based [[phase]]
-    # index (the `commandem roadmap --set N` contract), so existence is
-    # 1 <= n <= count of [[phase]] entries at the pushed tip.
+    # (b) Does some outgoing commit carry a trailer binding it to the
+    # roadmap? Two accepted forms:
+    #   `Phase: <n>`  -- stored 1-based [[phase]] index (the `commandem
+    #                    roadmap --set N` contract): 1 <= n <= phase count.
+    #   `Ticket: <anything>#<n>` -- a GitHub issue number that some
+    #                    promoted phase carries (`issue = <n>`, written by
+    #                    `roadmap --promote`); this is what a
+    #                    prepare-commit-msg ticket stamp emits, so an
+    #                    auto-stamped commit satisfies the gate.
     count="$(git show "$local_sha:$manifest" 2>/dev/null \
         | grep -cE '^[[:space:]]*\[\[phase\]\]' || true)"
-    trailers="$(git log --format='%B' "${range[@]}" 2>/dev/null \
+    issues="$(git show "$local_sha:$manifest" 2>/dev/null \
+        | grep -E '^[[:space:]]*issue[[:space:]]*=[[:space:]]*[1-9][0-9]*[[:space:]]*$' \
+        | grep -oE '[0-9]+' || true)"
+    body="$(git log --format='%B' "${range[@]}" 2>/dev/null || true)"
+    trailers="$(printf '%s\n' "$body" \
         | grep -E '^Phase:[[:space:]]*[0-9]+[[:space:]]*$' \
         | grep -oE '[0-9]+' || true)"
+    tickets="$(printf '%s\n' "$body" \
+        | grep -E '^Ticket:.*#[0-9]+[[:space:]]*$' \
+        | grep -oE '#[0-9]+[[:space:]]*$' | grep -oE '[0-9]+' || true)"
     valid=0
     invalid=""
     for n in $trailers; do
@@ -105,6 +117,18 @@ while read -r local_ref local_sha remote_ref remote_sha; do
             valid=1
         else
             invalid="$invalid $n"
+        fi
+    done
+    badtickets=""
+    for n in $tickets; do
+        hit=0
+        for iss in $issues; do
+            [ "$n" = "$iss" ] && hit=1 && break
+        done
+        if [ "$hit" = 1 ]; then
+            valid=1
+        else
+            badtickets="$badtickets $n"
         fi
     done
     [ "$valid" = 1 ] && continue
@@ -118,10 +142,14 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     {
         echo "pre-push REFUSED ($local_ref): roadmap-commit binding."
         echo "feat/fix/perf commits are outgoing, but this push neither updates the"
-        echo "managed [[phase]] block in $manifest nor carries a 'Phase: <n>' trailer"
-        echo "naming a real phase."
+        echo "managed [[phase]] block in $manifest nor carries a trailer binding it"
+        echo "to the roadmap ('Phase: <n>' naming a real phase, or 'Ticket: <repo>#<n>'"
+        echo "naming a promoted phase's issue number)."
         for bad in $invalid; do
             echo "  trailer 'Phase: $bad' names no existing phase (valid: 1..$count)."
+        done
+        for bad in $badtickets; do
+            echo "  trailer 'Ticket: ...#$bad' matches no promoted phase's issue number."
         done
         echo ""
         echo "Offending commits:"
@@ -130,7 +158,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         echo "Fix, any ONE of:"
         echo "  commandem roadmap $proj --set <N> --status now   # mark the phase this work advances (N: 1..$count)"
         echo "  commandem roadmap $proj --add \"<title>\"          # or record the work as a new phase"
-        echo "  git commit --amend                              # add a trailer line: Phase: <N>"
+        echo "  git commit --amend                              # add a trailer: Phase: <N>, or Ticket: <repo>#<issue>"
         echo "  COMMANDEM_SKIP_ROADMAP_CHECK=1 git push ...     # escape hatch (disclosed on stderr)"
     } >&2
 done
