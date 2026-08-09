@@ -115,89 +115,118 @@ struct MarkdownText: View {
         }
     }
 
-    /// Renders a GFM table as a Grid (macOS 13+) with header styling,
-    /// column alignment, and subtle row separators. A wide table FREEZES its
-    /// first column (the label column) while the rest scroll horizontally, so
-    /// you never lose context of what a row is when scanning far-right columns.
+    /// Renders a GFM table as a HAND-ROLLED grid: real column widths computed
+    /// once at TABLE level from the actual available width, then each row is a
+    /// plain HStack(alignment: .top) of FIXED-width wrapping Texts.
+    ///
+    /// THREE STRIKES against letting SwiftUI negotiate table widths, each a
+    /// field screenshot of overlapping cells:
+    ///  1. Two independent Grids (frozen label + scrolling rest) desynced row
+    ///     heights the moment cells wrapped.
+    ///  2. One Grid still corrupted when .fixedSize preceded the width frame
+    ///     (ideal-width height probe; the modifier-order fix).
+    ///  3. One Grid + correct modifier order STILL overlapped the LAST column
+    ///     in a ~600pt pane: per-cell caps (200+520+520) exceed the real
+    ///     width, and when the Grid compresses the last column below its cap,
+    ///     the earlier fixed-width height probes are stale -- cells report
+    ///     heights for a width the Grid did not grant (2026-08-09 screenshot:
+    ///     column 3 drawn over itself).
+    ///
+    /// Grid + wrapping prose + width squeeze is genuinely fragile: the
+    /// height of a wrapping cell is only correct if it was measured at the
+    /// width the layout finally assigns, and Grid gives no hook to know that
+    /// width. So we stop negotiating: a custom Layout (TableGridLayout)
+    /// receives the REAL proposal width on every pass, derives every
+    /// column's concrete width (proportional, label-column bias, caps as
+    /// maxima), measures each cell AT that width, and places it at that
+    /// width -- measure-width == place-width by construction, which is the
+    /// invariant all three strikes violated. Cross-row alignment is
+    /// structural (same widths every row).
+    ///
+    /// Why a Layout and not a GeometryReader: the first rewrite read the
+    /// container via a background GeometryReader, and the off-screen
+    /// verification caught it being CIRCULAR -- once the pre-measure frame
+    /// renders rigid-wider than the container, the reader measures the
+    /// CONTENT's width, not the container's, and the table never reflows
+    /// (and a later pane SHRINK has the same blind spot). A Layout's
+    /// sizeThatFits/placeSubviews get the true proposal every pass, both
+    /// directions, no state.
     struct TableBlockView: View {
         let table: ParsedTable
         let inlineMarkdown: (String) -> AttributedString
 
-        // A comfortable minimum row height. This used to be LOAD-BEARING --
-        // it was the only thing keeping two independent Grids in step -- and
-        // that arrangement broke as soon as cells wrapped. With a single Grid
-        // the alignment is structural, and this is just typography.
         private let rowMinHeight: CGFloat = 22
 
-        // Column caps. WHY these exist, from a real report: a findings table
-        // whose column 0 held 2-character ids ("C1") still rendered with an
-        // enormous first column. The frozen-column layout gave grid(cols: [0])
-        // no width cap, so SwiftUI sized it from proposals distorted by a
-        // 400-character neighbour in the scrolling region. The file was fine;
-        // the layout was not.
-        private let labelColumnMaxWidth: CGFloat = 200
-        private let proseColumnMaxWidth: CGFloat = 520
+        // Column caps (maxima, not grants). From a real report: a findings
+        // table whose column 0 held 2-character ids still rendered with an
+        // enormous first column when the label column had no cap.
+        static let labelColumnMaxWidth: CGFloat = 200
+        static let proseColumnMaxWidth: CGFloat = 520
 
-        var body: some View {
-            // ONE Grid for the whole table.
-            //
-            // This used to render the frozen first column and the remaining
-            // columns as two INDEPENDENT Grids side by side, aligned only
-            // because every row hit a uniform rowMinHeight. Once cells wrap,
-            // row heights VARY -- and two Grids compute their own heights
-            // independently, so the rows desynced and cells drew on top of
-            // one another (reported with a screenshot: column 3 overlapping
-            // itself, illegible; Status rows not lining up with Milestone).
-            //
-            // A single Grid keeps every row one row by construction. The
-            // frozen-label behaviour is not worth a class of alignment bugs
-            // that only appears with variable-height content -- which is what
-            // our tables are, since they hold prose.
-            Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
-                GridRow {
-                    ForEach(Array(table.headers.indices), id: \.self) { col in
-                        cell(table.headers[safe: col] ?? "", col: col, header: true)
-                    }
-                }
-                Divider().gridCellUnsizedAxes(.horizontal)
-                ForEach(Array(table.rows.enumerated()), id: \.offset) { rowIdx, row in
-                    GridRow {
-                        ForEach(Array(table.headers.indices), id: \.self) { col in
-                            cell(row[safe: col] ?? "", col: col, header: false)
-                        }
-                    }
-                    if rowIdx < table.rows.count - 1 {
-                        Divider().opacity(0.35).gridCellUnsizedAxes(.horizontal)
-                    }
-                }
+        /// The width algorithm, pure and unit-pinned (TableLayoutTests):
+        /// label column gets a compact bias (22% of available, 60...labelCap),
+        /// the rest split the remainder evenly up to proseCap. Sums to at
+        /// most `available` whenever available >= the floors, so the last
+        /// column can never be squeezed below the width its height was
+        /// measured at -- the exact failure mode of strike 3.
+        static func columnWidths(available: CGFloat, columns: Int) -> [CGFloat] {
+            guard columns > 0 else { return [] }
+            guard available > 0 else {
+                // Pre-measure frame: render at the caps; geometry replaces
+                // this within a frame and the table reflows once.
+                return (0..<columns).map { $0 == 0 ? labelColumnMaxWidth : proseColumnMaxWidth }
             }
-            .padding(.vertical, 4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.primary.opacity(0.04),
-                        in: RoundedRectangle(cornerRadius: Radius.sm))
+            if columns == 1 { return [min(available, proseColumnMaxWidth)] }
+            let label = min(labelColumnMaxWidth, max(60, available * 0.22))
+            let rest = max(0, available - label)
+            let per = min(proseColumnMaxWidth, max(40, rest / CGFloat(columns - 1)))
+            return [label] + Array(repeating: per, count: columns - 1)
         }
 
-        private func cell(_ text: String, col: Int, header: Bool) -> some View {
-            Text(inlineMarkdown(text))
-                .font(header ? .callout.bold() : .callout)
-                .textSelection(.enabled)
-                .padding(.horizontal, Space.sm)
-                // ORDER IS LOAD-BEARING: constrain the WIDTH first, THEN let
-                // the text take the height it needs at that width.
-                //
-                // With .fixedSize applied BEFORE the frame, the Text measures
-                // itself at its unconstrained ideal width and reports a SHORT
-                // height. The frame then clamps the width, the text wraps into
-                // more lines than the row reserved, and it overflows into the
-                // row below -- cells drawn on top of each other, illegible.
-                // That is the reported table corruption, and moving to a
-                // single Grid did not fix it because the wrong height was
-                // computed per cell before the Grid ever saw it.
-                .frame(maxWidth: col == 0 ? labelColumnMaxWidth : proseColumnMaxWidth,
-                       alignment: swiftAlignment(table.alignments[safe: col] ?? .leading))
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(minHeight: rowMinHeight,
-                       alignment: swiftAlignment(table.alignments[safe: col] ?? .leading))
+        var body: some View {
+            if table.headers.isEmpty {
+                EmptyView()
+            } else {
+                TableGridLayout(columns: table.headers.count, rowMinHeight: rowMinHeight) {
+                    cellsRow(table.headers, header: true)
+                    dividerRule(opacity: 1)
+                    ForEach(Array(table.rows.enumerated()), id: \.offset) { rowIdx, row in
+                        cellsRow(row, header: false)
+                        if rowIdx < table.rows.count - 1 {
+                            dividerRule(opacity: 0.35)
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.primary.opacity(0.04),
+                            in: RoundedRectangle(cornerRadius: Radius.sm))
+            }
+        }
+
+        // Always emits EXACTLY columns cells (ragged rows padded with ""), so
+        // TableGridLayout's row grouping never desyncs.
+        @ViewBuilder private func cellsRow(_ cells: [String], header: Bool) -> some View {
+            ForEach(Array(table.headers.indices), id: \.self) { col in
+                Text(inlineMarkdown(cells[safe: col] ?? ""))
+                    .font(header ? .callout.bold() : .callout)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, Space.sm)
+                    // The flex frame fills the CONCRETE column width the
+                    // layout proposes and aligns the text inside it; since
+                    // measure and placement use the same width, the wrap
+                    // height is exact both times.
+                    .frame(maxWidth: .infinity,
+                           alignment: swiftAlignment(table.alignments[safe: col] ?? .leading))
+                    .layoutValue(key: TableColumnMarker.self, value: col)
+            }
+        }
+
+        private func dividerRule(opacity: Double) -> some View {
+            Rectangle()
+                .fill(Color(nsColor: .separatorColor))
+                .opacity(opacity)
+                .layoutValue(key: TableColumnMarker.self, value: TableGridLayout.dividerMarker)
         }
 
         private func swiftAlignment(_ a: TableAlignment) -> Alignment {
@@ -206,6 +235,92 @@ struct MarkdownText: View {
             case .center:   return .center
             case .trailing: return .trailing
             }
+        }
+    }
+
+    /// Marks each TableGridLayout child: its column index, or dividerMarker
+    /// for a full-width row rule. Layout grouping keys off this, never off
+    /// positional guesswork.
+    struct TableColumnMarker: LayoutValueKey {
+        static let defaultValue: Int = TableGridLayout.dividerMarker
+    }
+
+    /// The hand-rolled table layout. Fixed column widths derived from the
+    /// live proposal (TableBlockView.columnWidths); each row's height is the
+    /// max of its cells measured AT their column width; dividers span the
+    /// table. No negotiation, no per-cell ideal-width probing, nothing for a
+    /// width squeeze to desync.
+    struct TableGridLayout: Layout {
+        static let dividerMarker = -1
+        let columns: Int
+        let rowMinHeight: CGFloat
+
+        private func widths(for proposal: ProposedViewSize) -> [CGFloat] {
+            TableBlockView.columnWidths(available: proposal.width ?? 0,
+                                        columns: columns)
+        }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews,
+                          cache: inout ()) -> CGSize {
+            let w = widths(for: proposal)
+            let totalW = w.reduce(0, +)
+            var height: CGFloat = 0
+            var rowH: CGFloat = 0
+            var col = 0
+            for s in subviews {
+                if s[TableColumnMarker.self] == Self.dividerMarker {
+                    if col > 0 { height += rowH; rowH = 0; col = 0 }
+                    height += 1
+                    continue
+                }
+                let cw = w[safe: col] ?? 100
+                let h = s.sizeThatFits(ProposedViewSize(width: cw, height: nil)).height
+                rowH = max(rowH, max(h, rowMinHeight))
+                col += 1
+                if col == columns { height += rowH; rowH = 0; col = 0 }
+            }
+            if col > 0 { height += rowH }
+            return CGSize(width: totalW, height: height)
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize,
+                           subviews: Subviews, cache: inout ()) {
+            let w = widths(for: proposal)
+            let totalW = w.reduce(0, +)
+            var y = bounds.minY
+            var row: [LayoutSubviews.Element] = []
+
+            func flushRow() {
+                guard !row.isEmpty else { return }
+                var rowH = rowMinHeight
+                for (i, s) in row.enumerated() {
+                    let h = s.sizeThatFits(ProposedViewSize(width: w[safe: i] ?? 100,
+                                                            height: nil)).height
+                    rowH = max(rowH, h)
+                }
+                var x = bounds.minX
+                for (i, s) in row.enumerated() {
+                    let cw = w[safe: i] ?? 100
+                    s.place(at: CGPoint(x: x, y: y), anchor: .topLeading,
+                            proposal: ProposedViewSize(width: cw, height: rowH))
+                    x += cw
+                }
+                y += rowH
+                row = []
+            }
+
+            for s in subviews {
+                if s[TableColumnMarker.self] == Self.dividerMarker {
+                    flushRow()
+                    s.place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading,
+                            proposal: ProposedViewSize(width: totalW, height: 1))
+                    y += 1
+                } else {
+                    row.append(s)
+                    if row.count == columns { flushRow() }
+                }
+            }
+            flushRow()
         }
     }
 
@@ -363,13 +478,24 @@ struct MarkdownText: View {
     private static let blockCacheLock = NSLock()
     private static let blockCacheLimit = 1000
 
+    // Key by a compact FINGERPRINT, not the raw text (memory audit,
+    // 2026-08-09): the dictionary key retained the whole UNTRUNCATED message
+    // -- a 500KB live tool dump cost 500KB in the key forever even though
+    // parseBlocks truncates the VALUE at displayCharCap. length+hashValue is
+    // per-launch seeded; a collision (astronomically unlikely within one
+    // process) would mis-render one message, never corrupt state.
+    private static func fingerprint(_ text: String) -> String {
+        "\(text.count):\(text.hashValue)"
+    }
+
     static func cachedBlocks(_ text: String) -> [Block] {
+        let key = fingerprint(text)
         blockCacheLock.lock()
         defer { blockCacheLock.unlock() }
-        if let cached = blockCache[text] { return cached }
+        if let cached = blockCache[key] { return cached }
         let result = parseBlocks(from: text)
-        blockCache[text] = result
-        blockCacheOrder.append(text)
+        blockCache[key] = result
+        blockCacheOrder.append(key)
         if blockCache.count > blockCacheLimit {
             let drop = blockCacheOrder.removeFirst()
             blockCache.removeValue(forKey: drop)
@@ -572,13 +698,23 @@ struct MarkdownText: View {
     private static let inlineCacheLock = NSLock()
     private static let inlineCacheLimit = 2000
 
+    // Entries over this many chars are rendered UNCACHED: a monster inline
+    // string would pin its own size in the value (and, before fingerprint
+    // keys, in the key too); such lines are rare enough that re-parsing
+    // beats retaining them (memory audit, 2026-08-09).
+    private static let inlineCacheEntryCap = 8_192
+
     private func inlineMarkdown(_ s: String) -> AttributedString {
-        Self.inlineCacheLock.lock()
-        if let cached = Self.inlineCache[s] {
+        let key = Self.fingerprint(s)
+        let cacheable = s.count <= Self.inlineCacheEntryCap
+        if cacheable {
+            Self.inlineCacheLock.lock()
+            if let cached = Self.inlineCache[key] {
+                Self.inlineCacheLock.unlock()
+                return cached
+            }
             Self.inlineCacheLock.unlock()
-            return cached
         }
-        Self.inlineCacheLock.unlock()
 
         let opts = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .inlineOnlyPreservingWhitespace,
@@ -586,14 +722,16 @@ struct MarkdownText: View {
         let result = (try? AttributedString(markdown: s, options: opts))
             ?? AttributedString(s)
 
-        Self.inlineCacheLock.lock()
-        Self.inlineCache[s] = result
-        Self.inlineCacheOrder.append(s)
-        if Self.inlineCache.count > Self.inlineCacheLimit {
-            let drop = Self.inlineCacheOrder.removeFirst()
-            Self.inlineCache.removeValue(forKey: drop)
+        if cacheable {
+            Self.inlineCacheLock.lock()
+            Self.inlineCache[key] = result
+            Self.inlineCacheOrder.append(key)
+            if Self.inlineCache.count > Self.inlineCacheLimit {
+                let drop = Self.inlineCacheOrder.removeFirst()
+                Self.inlineCache.removeValue(forKey: drop)
+            }
+            Self.inlineCacheLock.unlock()
         }
-        Self.inlineCacheLock.unlock()
         return result
     }
 
