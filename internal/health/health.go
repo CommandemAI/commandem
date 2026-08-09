@@ -966,6 +966,7 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		checkPreCommitHooks(c.WorkingDir),
 		checkRoadmapPushBinding(c.WorkingDir),
 		checkMemoryCaptureHook(c.WorkingDir),
+		checkTicketStampHook(c.WorkingDir),
 		checkTestDirectory(c.WorkingDir),
 		checkLinterConfigured(c.WorkingDir),
 		checkTrunkBased(c.WorkingDir, ackedBranches),
@@ -1102,6 +1103,8 @@ func ApplyFix(name, workingDir string, c *Result) bool {
 		return applyFixRoadmapPushBinding(workingDir, c)
 	case "memory_capture_hook":
 		return applyFixMemoryCapture(workingDir, c)
+	case "ticket_stamp_hook":
+		return applyFixTicketStampHook(workingDir, c)
 	case "gitignore":
 		return applyFixGitignore(workingDir, c)
 	case "claudemd_brief":
