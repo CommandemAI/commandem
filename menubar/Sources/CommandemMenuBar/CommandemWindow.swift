@@ -810,10 +810,51 @@ struct CommandemWindowView: View {
             // never restart. Environment does not cross the boundary; the
             // themed accent is re-applied per pane (hostAccent), and the
             // window appearance (colorScheme) inherits through AppKit.
-            IsolatedHost { primaryPane.tint(hostAccent) }
+            //
+            // The KEYS carry every by-value capture the pane content reads
+            // from this window (see IsolatedHost's doc): the selection + the
+            // resolved CommandemProject SNAPSHOT (so a stream tick that
+            // changes check results / agent phase / dirMissing still reaches
+            // the banners — those arrive as a value, not via @Observable) +
+            // the accent inputs. A composer keystroke changes none of them,
+            // so typing no longer re-renders the hosted panes; a data tick
+            // reassigns at most once per changed project, a few times a
+            // minute instead of per keystroke.
+            IsolatedHost(key: primaryPaneKey) { primaryPane.tint(hostAccent) }
         } second: {
-            IsolatedHost { secondPaneContent(companion).tint(hostAccent) }
+            // Also keyed on the projects' NAME LIST: the pinned pane's
+            // accessory picker menus over all project names by value.
+            IsolatedHost(key: secondPaneKey(companion)) {
+                secondPaneContent(companion).tint(hostAccent)
+            }
         }
+    }
+
+    // The primary pane's identity/value key: reassign the isolated rootView
+    // when (and only when) one of these changes. selection + the project
+    // VALUE snapshot + the accent inputs; chat/viewState objects are
+    // registry-held per name (covered by selection) and observed inside.
+    private var primaryPaneKey: [AnyHashable] {
+        let p = selection.flatMap { name in model.projects.first { $0.name == name } }
+        return [AnyHashable(selection ?? ""), AnyHashable(p),
+                AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
+    }
+
+    // The second pane's key: the pane composition (PaneContent is Hashable;
+    // .image URLs and .file paths are identity), the roadmap companion, the
+    // resolved project snapshot for a pinned .project/.file pane, the project
+    // name list (the accessory picker + the Files pane read it by value), and
+    // the accent inputs.
+    private func secondPaneKey(_ companion: String?) -> [AnyHashable] {
+        var resolved: CommandemProject?
+        switch secondaryContent {
+        case .project(let s): resolved = model.projects.first { $0.name == s }
+        case .file(let proj, _): resolved = model.projects.first { $0.name == proj }
+        default: resolved = nil
+        }
+        return [AnyHashable(secondaryContent), AnyHashable(companion ?? ""),
+                AnyHashable(resolved), AnyHashable(model.projects.map(\.name)),
+                AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
     }
 
     // The second pane's content, extracted from the DraggableSplit closure so

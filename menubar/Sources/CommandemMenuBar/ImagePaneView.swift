@@ -7,7 +7,10 @@ import SwiftUI
 // image preview, for reviewing screenshots, mockups, and diagrams alongside the
 // code/chat. The enum is the extension point: `.file`, `.web`, etc. slot in here
 // without re-plumbing the split.
-enum PaneContent: Equatable {
+// Hashable so the pane can serve as (part of) an IsolatedHost identity key —
+// the encoded string can't do that job because a transient .image encodes ""
+// (two different image previews would collide and the pane would not retarget).
+enum PaneContent: Equatable, Hashable {
     case project(String)        // project name -> ProjectDetailView (with its tabs)
     case image(URL)             // a standalone image preview
     case file(String, String)   // (project, relativePath) -> FilePaneView, from the
