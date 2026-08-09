@@ -21,21 +21,32 @@ enum SyntaxHighlight {
     // (the xctest runner has no NSApplication; accessing
     // effectiveAppearance would crash).
     static func highlight(code: String, language: String?, isDark: Bool) -> AttributedString {
-        let key = CacheKey(code: code, lang: language ?? "", dark: isDark)
-        os_unfair_lock_lock(&cacheLock)
-        if let hit = cache[key] { os_unfair_lock_unlock(&cacheLock); return hit }
-        os_unfair_lock_unlock(&cacheLock)
+        // Fingerprint key + entry byte cap (memory audit, 2026-08-09): the
+        // key retained the full code string, and a highlighted
+        // AttributedString runs 5-15x the raw bytes -- 500 chat-sized
+        // entries plausibly reached tens of MB. Oversized blocks render
+        // uncached (rare; re-highlighting beats retaining them).
+        let key = CacheKey(len: code.count, hash: code.hashValue,
+                           lang: language ?? "", dark: isDark)
+        let cacheable = code.count <= 32_768
+        if cacheable {
+            os_unfair_lock_lock(&cacheLock)
+            if let hit = cache[key] { os_unfair_lock_unlock(&cacheLock); return hit }
+            os_unfair_lock_unlock(&cacheLock)
+        }
 
         let result = run(code: code, language: language, isDark: isDark)
 
-        os_unfair_lock_lock(&cacheLock)
-        cache[key] = result
-        cacheOrder.append(key)
-        if cache.count > cacheLimit {
-            let drop = cacheOrder.removeFirst()
-            cache.removeValue(forKey: drop)
+        if cacheable {
+            os_unfair_lock_lock(&cacheLock)
+            cache[key] = result
+            cacheOrder.append(key)
+            if cache.count > cacheLimit {
+                let drop = cacheOrder.removeFirst()
+                cache.removeValue(forKey: drop)
+            }
+            os_unfair_lock_unlock(&cacheLock)
         }
-        os_unfair_lock_unlock(&cacheLock)
         return result
     }
 
@@ -223,8 +234,13 @@ enum SyntaxHighlight {
 
     // MARK: - Cache
 
+    // Fingerprint, not the code itself: retaining the code string in the key
+    // doubled every entry's footprint (memory audit, 2026-08-09). len+hash
+    // collisions are astronomically unlikely in-process; the worst case is
+    // one mis-colored block.
     private struct CacheKey: Hashable {
-        let code: String
+        let len: Int
+        let hash: Int
         let lang: String
         let dark: Bool
     }
