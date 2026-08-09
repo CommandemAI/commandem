@@ -121,18 +121,22 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	model, _ := cmd.Flags().GetString("model")
 	promoteIdx, _ := cmd.Flags().GetInt("promote")
 	pull, _ := cmd.Flags().GetBool("pull")
+	syncNow, _ := cmd.Flags().GetBool("sync")
 	yes, _ := cmd.Flags().GetBool("yes")
 	why, _ := cmd.Flags().GetString("why")
 	supports, _ := cmd.Flags().GetString("supports")
 
-	// GitHub issue interop: promote a phase to an issue, or pull linked issue
-	// state back onto the phases. Both are terminal (they write via WritePhases,
-	// which preserves the thesis + milestones).
+	// GitHub issue interop: promote a phase to an issue, sync app-side edits
+	// through to the linked issues (app wins), or pull GitHub-side state back.
+	// All terminal (they write via WritePhases, which preserves milestones).
 	if promoteIdx > 0 {
 		return promotePhaseToIssue(wd, cfg.Name, phases, promoteIdx, yes)
 	}
 	if pull {
-		return pullPhaseIssues(wd, cfg.Name, phases)
+		return runRoadmapSync(wd, cfg.Name, roadmapSyncPullOnly)
+	}
+	if syncNow {
+		return runRoadmapSync(wd, cfg.Name, roadmapSyncFull)
 	}
 
 	mutated := false
@@ -288,6 +292,14 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: write roadmap: %v\n", err)
 			return 1
 		}
+	}
+
+	// Opportunistic GitHub sync (fire-and-forget, offline-tolerant, no
+	// daemon): a mutation pushes app-side edits through to linked issues; a
+	// plain read (the app's roadmap tab open shells `roadmap <p> --json`)
+	// re-syncs occasionally, debounced. Never blocks or errors this command.
+	if !suggest {
+		maybeAutoSyncRoadmap(wd, cfg.Name, phases, mutated)
 	}
 
 	if suggest {
@@ -845,11 +857,15 @@ func promotePhaseToIssue(workingDir, project string, phases []registry.Phase, id
 			return 0
 		}
 	}
+	// Compose note -> managed task checklist -> status footer via the same
+	// upserts sync uses, so the issue body's shape is identical either way and
+	// GitHub renders the [[phase.task]] items as a native task list.
 	body := strings.TrimSpace(ph.Note)
 	if body == "" {
 		body = "(no description)"
 	}
-	body += fmt.Sprintf("\n\n---\nPolaris roadmap phase (status: %s).", ph.Status)
+	body = roadmap.UpsertTaskBlock(body, ph.Tasks)
+	body = roadmap.UpsertStatusFooter(body, ph.Status, ph.Due)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -867,44 +883,16 @@ func promotePhaseToIssue(workingDir, project string, phases []registry.Phase, id
 		return 1
 	}
 	phases[i].Issue = num
+	// Stamp the sync fingerprint next to the link: the issue now mirrors this
+	// exact state, so GitHub-side checkbox edits can pull back until the phase
+	// is next touched locally (the app-wins conflict policy).
+	phases[i].SyncHash = roadmap.PhaseFingerprint(phases[i])
+	phases[i].SyncedAt = time.Now().Format(time.RFC3339)
 	if err := registry.WritePhases(workingDir, phases); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: link write: %v\n", err)
 		return 1
 	}
 	fmt.Printf("Linked phase %d to issue #%d: %s\n", idx, num, url)
-	return 0
-}
-
-// pullPhaseIssues reflects each linked issue's state back onto the phases: a
-// CLOSED issue moves its phase to done (the round-trip that keeps the local
-// board honest with the shared tracker).
-func pullPhaseIssues(workingDir, project string, phases []registry.Phase) int {
-	if _, err := exec.LookPath("gh"); err != nil {
-		fmt.Fprintln(os.Stderr, "commandem: `gh` (GitHub CLI) is required. Install it: https://cli.github.com/")
-		return 1
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
-	changed := 0
-	for i := range phases {
-		if phases[i].Issue <= 0 {
-			continue
-		}
-		if ghIssueState(ctx, workingDir, phases[i].Issue) == "CLOSED" && phases[i].Status != "done" {
-			fmt.Printf("  phase %d %q -> done (issue #%d closed)\n", i+1, phases[i].Title, phases[i].Issue)
-			phases[i].Status = "done"
-			changed++
-		}
-	}
-	if changed == 0 {
-		fmt.Println("No linked issues closed since the last pull.")
-		return 0
-	}
-	if err := registry.WritePhases(workingDir, phases); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 1
-	}
-	fmt.Printf("Updated %d phase(s) from GitHub.\n", changed)
 	return 0
 }
 
@@ -939,18 +927,6 @@ func parseIssueNumber(url string) int {
 	}
 	n, _ := strconv.Atoi(parts[len(parts)-1])
 	return n
-}
-
-// ghIssueState returns the uppercased state (OPEN|CLOSED) of an issue, or "" on
-// error.
-func ghIssueState(ctx context.Context, workingDir string, number int) string {
-	c := exec.CommandContext(ctx, "gh", "issue", "view", strconv.Itoa(number), "--json", "state", "-q", ".state")
-	c.Dir = workingDir
-	out, err := c.Output()
-	if err != nil {
-		return ""
-	}
-	return strings.ToUpper(strings.TrimSpace(string(out)))
 }
 
 // progressBar renders a [####......] bar of the given width from done/total.
