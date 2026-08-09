@@ -92,7 +92,7 @@ extension SnapshotDelegate {
         if let p = model.projects.first(where: {
             URL(fileURLWithPath: $0.workingDir).standardizedFileURL.path == std
         }) {
-            model.pendingNavigation = p.name
+            model.navigate(to: p.name)
             model.flash("Opening \(p.name)")
             return
         }
@@ -101,7 +101,7 @@ extension SnapshotDelegate {
         let r = await CommandemExec.capture(commandemPath: model.commandemPath, ["add", std])
         if r.ok {
             // Navigation lands once the next snapshot carries the new project.
-            model.pendingNavigation = name
+            model.navigate(to: name, reason: "just registered")
             model.flash("Registered \(name) — opening")
         } else {
             let first = r.combined.split(separator: "\n").first.map(String.init) ?? "unknown error"

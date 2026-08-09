@@ -407,7 +407,7 @@ struct HomeFleetFeed: View {
         case "approvals": if !approvals.isEmpty { approvalsSection }
         case "chats": liveChatsSection
         case "flow": LiveChatFlow(model: model, onOpen: { proj in
-            model.pendingNavigation = proj
+            model.navigate(to: proj)
             ChatRegistry.shared.viewState(for: proj).tab = .chat
         })
         case "branches": if !reviewRows.isEmpty { branchesSection }
@@ -539,7 +539,7 @@ struct HomeFleetFeed: View {
                     .font(.headline)
                 ForEach(entries, id: \.project) { e in
                     HomeChatRow(project: e.project, chat: e.chat, onOpen: {
-                        model.pendingNavigation = e.project
+                        model.navigate(to: e.project)
                         ChatRegistry.shared.viewState(for: e.project).tab = .chat
                     })
                 }

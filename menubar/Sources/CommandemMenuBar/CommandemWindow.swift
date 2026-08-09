@@ -380,10 +380,17 @@ struct CommandemWindowView: View {
             if selection == nil, !lastSelectionRaw.isEmpty,
                model.projects.contains(where: { $0.name == lastSelectionRaw }) {
                 selection = lastSelectionRaw
+                // NAME the navigation (2026-08-09 field report: "the claimer
+                // project window just disappeared" -- a post-install relaunch
+                // restored a different project and the move read as the app
+                // teleporting on its own). Every non-click selection move
+                // must say why it happened.
+                model.flash("Restored \(lastSelectionRaw) (last open project)")
             }
             restoreSecondaryContent()
         }
         applyDefaultPanesIfNeeded() // no-ops if restore established a layout
+        updateDisplayedChats()
     }
 
     // restoreSecondaryContent brings back the exact 2nd pane from the last
@@ -834,9 +841,18 @@ struct CommandemWindowView: View {
     // when (and only when) one of these changes. selection + the project
     // VALUE snapshot + the accent inputs; chat/viewState objects are
     // registry-held per name (covered by selection) and observed inside.
+    //
+    // The chat OBJECT IDENTITY is in the key too (2026-08-09 field report):
+    // if the registry ever replaces the instance (an eviction path this key
+    // predates, or a future one), a key without it leaves the hosted pane
+    // observing the DEAD object forever -- a blank transcript under a
+    // populated session badge. The registry now also pins displayed chats
+    // against eviction (ChatRegistry.setDisplayed); this is the backstop
+    // that turns any replacement that still slips through into a reassign.
     private var primaryPaneKey: [AnyHashable] {
         let p = selection.flatMap { name in model.projects.first { $0.name == name } }
-        return [AnyHashable(selection ?? ""), AnyHashable(p),
+        let chatID = p.map { ObjectIdentifier(chatRegistry.chat(for: $0.name)) }
+        return [AnyHashable(selection ?? ""), AnyHashable(p), AnyHashable(chatID),
                 AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
     }
 
@@ -847,14 +863,37 @@ struct CommandemWindowView: View {
     // the accent inputs.
     private func secondPaneKey(_ companion: String?) -> [AnyHashable] {
         var resolved: CommandemProject?
+        var chatID: ObjectIdentifier?
         switch secondaryContent {
-        case .project(let s): resolved = model.projects.first { $0.name == s }
-        case .file(let proj, _): resolved = model.projects.first { $0.name == proj }
-        default: resolved = nil
+        case .project(let s):
+            resolved = model.projects.first { $0.name == s }
+            // The pinned pane hosts this project's chat: its object identity
+            // is pane identity, same as the primary key (dead-instance guard).
+            if resolved != nil { chatID = ObjectIdentifier(chatRegistry.chat(for: s)) }
+        case .file(let proj, _):
+            resolved = model.projects.first { $0.name == proj }
+        default:
+            resolved = nil
         }
         return [AnyHashable(secondaryContent), AnyHashable(companion ?? ""),
-                AnyHashable(resolved), AnyHashable(model.projects.map(\.name)),
+                AnyHashable(resolved), AnyHashable(chatID),
+                AnyHashable(model.projects.map(\.name)),
                 AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
+    }
+
+    // Tell the registry which projects' chats are ON SCREEN (primary selection
+    // + a pinned .project second pane) so neither eviction path in chat(for:)
+    // can reap a hosted instance out from under its pane (the 2026-08-09
+    // blank-transcript field report: launch's staggered armed-resume lookups
+    // evicted the displayed pane's stopped chat, and the keyed host then
+    // observed the dead object). Called from the selection/secondaryContent
+    // onChanges and the launch restore; both fire AFTER the state changed, so
+    // reading current state here is correct.
+    private func updateDisplayedChats() {
+        var d = Set<String>()
+        if let sel = selection { d.insert(sel) }
+        if case .project(let s)? = secondaryContent { d.insert(s) }
+        chatRegistry.setDisplayed(d)
     }
 
     // The second pane's content, extracted from the DraggableSplit closure so
@@ -1546,7 +1585,7 @@ struct CommandemWindowView: View {
             }
             .sheet(isPresented: $showNotifications) {
                 NotificationCenterView(model: model) { proj in
-                    model.pendingNavigation = proj
+                    model.navigate(to: proj)
                 }
             }
             .sheet(isPresented: $showQuickOpen) {
@@ -1866,6 +1905,7 @@ struct CommandemWindowView: View {
                 // lands; the transcript's first committed frame closes it.
                 SwitchProbe.begin(sel)
             }
+            updateDisplayedChats()
             // Companion-follow: a second pane showing the project you were JUST
             // on (the common "detail + its roadmap/diff" split) follows the new
             // selection -- carrying its tab over, so a roadmap on the right
@@ -1919,6 +1959,7 @@ struct CommandemWindowView: View {
         // regression 2026-07-25). Images are transient the same way. Only an
         // explicit close (nil) clears.
         .onChange(of: secondaryContent) { content in
+            updateDisplayedChats()
             if let content {
                 if case .project = content {
                     let enc = content.encoded
@@ -1959,13 +2000,13 @@ struct CommandemWindowView: View {
             // tick, and the old clear-then-match dropped the request on the
             // floor -- the drop registered but the window stayed on the old
             // project. Left pending, the projects onChange below retries.
-            if navigateToProject(nav) { model.pendingNavigation = nil }
+            if navigateToProject(nav) { consumePendingNavigation(nav) }
         }
         .onChange(of: model.projects.count) { _ in
             // Retry a pending navigation once the snapshot carries the
             // project (the second half of the dock-drop fix above).
             if let nav = model.pendingNavigation, navigateToProject(nav) {
-                model.pendingNavigation = nil
+                consumePendingNavigation(nav)
             }
         }
         .onChange(of: model.pendingMonitor) { want in
@@ -2426,6 +2467,18 @@ struct CommandemWindowView: View {
     /// navigateToProject selects a project by exact name, else unique
     /// case-insensitive substring. Returns false when no match exists yet
     /// (the caller keeps the request pending -- see the dock-drop race).
+    // Clear a satisfied pendingNavigation and, when the request came from a
+    // NON-click path (a reason was attached), flash why the app just changed
+    // project -- a selection move with no named cause reads as the window
+    // teleporting on its own (2026-08-09 field report).
+    private func consumePendingNavigation(_ nav: String) {
+        model.pendingNavigation = nil
+        if let reason = model.pendingNavigationReason {
+            model.pendingNavigationReason = nil
+            model.flash("Opened \(nav) (\(reason))")
+        }
+    }
+
     private func navigateToProject(_ nav: String) -> Bool {
         if model.projects.contains(where: { $0.name == nav }) {
             selection = nav
