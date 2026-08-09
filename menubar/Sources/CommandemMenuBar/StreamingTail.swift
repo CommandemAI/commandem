@@ -193,8 +193,13 @@ struct TranscriptEmptyOverlay: View {
                 // false -- the conversation exists, we just have nothing to
                 // show -- and it sent the user looking for a bug in the wrong
                 // place.
+                // Project as SUBJECT, not interlocutor: "Ask <project> anything"
+                // made the project sound like an agent you talk TO. You talk
+                // to Claude ABOUT the project -- the composer placeholder one
+                // inch below ("What's next for <project>?") already frames it
+                // correctly; this now agrees with it.
                 Text(isResume ? "No messages to show yet"
-                              : "Ask \(project) anything")
+                              : "Chat with Claude about \(project)")
                     .font(.callout).foregroundStyle(.secondary)
                 Text(isResume
                      ? "This session had no replayable messages. Send a message to continue it."
@@ -202,7 +207,7 @@ struct TranscriptEmptyOverlay: View {
                     .font(.caption).foregroundStyle(.tertiary)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(isResume ? "No messages to show yet" : "Ask \(project) anything")
+            .accessibilityLabel(isResume ? "No messages to show yet" : "Chat with Claude about \(project)")
         }
     }
 }
