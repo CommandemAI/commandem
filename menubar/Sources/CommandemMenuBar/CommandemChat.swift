@@ -589,6 +589,15 @@ final class CommandemChat {
     func start(commandemPath: String?, project: String, mode: String,
                resume: String?, fork: Bool = false, model: String = "", effort: String = "",
                agent: String = "claude", noSeed: Bool = false) {
+        // The soak harness NEVER spawns sessions: it stresses layout with
+        // typing + synthesized churn, and a real claude/codex spawn would
+        // spend cloud quota nondeterministically (auto-resume fires on the
+        // very project switches the soak performs). One central gate here
+        // covers every auto-start path.
+        if LiveSoak.enabled {
+            NSLog("commandem-soak: suppressed chat start for %@", project)
+            return
+        }
         guard process == nil else { return }
         generation &+= 1
         everStarted = true

@@ -42,8 +42,12 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
         // LIVE_SNAPSHOT drives the REAL on-screen window (LiveSnapshot.swift) and
         // must run ALONGSIDE a live Commandem.app, so it skips the ui.lock
         // singleton -- but unlike SNAPSHOT it does NOT go .accessory: the window
-        // has to actually render for cacheDisplay to capture it.
-        if ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT") != nil {
+        // has to actually render for cacheDisplay to capture it. The SOAK
+        // harness (LiveSoak.swift) needs the identical carve-out for the
+        // identical reason (its exit code IS the verdict, so being told to
+        // quit here silently passed as exit 0 on its first run).
+        if ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT") != nil
+            || ProcessInfo.processInfo.commandemEnv("SOAK") != nil {
             return
         }
         let support = (
