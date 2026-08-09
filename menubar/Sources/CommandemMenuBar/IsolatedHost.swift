@@ -35,14 +35,47 @@ import SwiftUI
 ///
 /// So it belongs at a small number of deliberate seams — the places where two
 /// large, independent subtrees meet — and nowhere else.
+///
+/// ## The `key` (why updateNSView does NOT push a fresh rootView every tick)
+///
+/// The first version reassigned `host.rootView = content` on EVERY outer
+/// update. That quietly rebuilt the isolation this type exists to provide:
+/// the window body re-evaluates on each composer keystroke (chat state), so
+/// every keystroke synchronously re-rendered EVERY hosted pane — including a
+/// Roadmap pane holding ~30 rows of eagerly-built AppKit menus. The
+/// 2026-08-09 hang capture (stall-detail:Roadmap) is that exact shape: 244
+/// PlatformItemList.Item.update / 227 accessibilityEffectiveText / 100
+/// SystemSymbolTextStorage samples, driven from typing.
+///
+/// So the boundary is now keyed: `key` names the pane's IDENTITY inputs
+/// (which project, which pane composition, the theme accent — everything the
+/// content closure captures BY VALUE). updateNSView reassigns rootView ONLY
+/// when the key changed. Inner reactivity does not need the reassignment:
+/// the hosted views observe @Observable models (CommandemModel, CommandemChat)
+/// and their own @State directly, inside the host's own graph. What a stale
+/// rootView WOULD freeze is exactly the by-value captures — so every value
+/// the content reads from the outer view (a CommandemProject snapshot, the
+/// PaneContent enum, the accent inputs) must be IN the key. Closures that
+/// only WRITE outer @State stay correct stale (State storage is
+/// reference-backed and bound to the window's identity, not the closure's
+/// capture time).
 struct IsolatedHost<Content: View>: NSViewRepresentable {
+    let key: AnyHashable
     let content: Content
 
-    init(@ViewBuilder content: () -> Content) {
+    init(key: some Hashable, @ViewBuilder content: () -> Content) {
+        self.key = AnyHashable(key)
         self.content = content()
     }
 
+    final class Coordinator {
+        var lastKey: AnyHashable?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeNSView(context: Context) -> NSHostingView<Content> {
+        context.coordinator.lastKey = key
         let host = NSHostingView(rootView: content)
         host.translatesAutoresizingMaskIntoConstraints = false
         // Report NO sizing to the outer layout. Without this the hosting view
@@ -65,8 +98,34 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
     }
 
     func updateNSView(_ host: NSHostingView<Content>, context: Context) {
-        // Assign every update: the root view is a value, and swapping it is
-        // how state changes reach the isolated subtree at all.
+        // Reassign ONLY when the identity key changed. An unconditional
+        // assignment here re-rendered every hosted pane on every outer body
+        // eval — i.e. per composer KEYSTROKE — which is the 2026-08-09
+        // Roadmap-pane freeze (see the type doc). Skipping is safe because
+        // inner reactivity flows through @Observable/@State inside the
+        // host's own graph; only by-value captures need the reassignment,
+        // and those are what the key covers.
+        guard context.coordinator.lastKey != key else {
+            #if DEBUG
+            IsolatedHostStats.skips += 1
+            #endif
+            return
+        }
+        context.coordinator.lastKey = key
         host.rootView = content
+        #if DEBUG
+        IsolatedHostStats.reassigns += 1
+        #endif
     }
 }
+
+#if DEBUG
+/// Debug-only counters proving the keyed-update contract (a static on the
+/// generic struct would be per-specialization, so they live here). Read by
+/// IsolatedHostKeyTests; never compiled into release.
+enum IsolatedHostStats {
+    static var reassigns = 0
+    static var skips = 0
+    static func reset() { reassigns = 0; skips = 0 }
+}
+#endif
