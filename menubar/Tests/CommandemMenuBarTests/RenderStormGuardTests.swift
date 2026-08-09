@@ -209,6 +209,107 @@ final class RenderStormGuardTests: XCTestCase {
             """)
     }
 
+    // Storm class 9, WIDENED to menu content in every file (2026-08-09). The
+    // whole-file scan above stays scoped to the two composer cluster files
+    // because those files are all menu content; this sibling covers the rest
+    // of the codebase with the same brace-scan testNoPickersInsideMenuContent
+    // uses, so a symbol on a toolbar Button or an inline row stays legal while
+    // one inside Menu/.contextMenu/MenuBarExtra content is flagged. Widened
+    // after the ROADMAP freeze (hang_2026-08-09T12-02-35Z_stall-detail:Roadmap:
+    // 100 SystemSymbolTextStorage samples under the per-phase-row menus) --
+    // the third file to host this class after ChatComposerClusters and
+    // ChatPrefs, proving again that a guard narrower than the bug class gets
+    // evaded by accident. Same honest limits as the Picker scan (string
+    // literals, helper indirection); escape hatch: `// menucheck-exempt:
+    // <reason>` on the line or the line above.
+    //
+    // RATCHET, not amnesty: the first run of this scan found 39 PRE-EXISTING
+    // sites in three window-chrome files (real class members -- submenu
+    // labels and items of always-present eager menus). Stripping their icons
+    // is a visible UI change outside the Roadmap fix's blast radius, so they
+    // get an explicit per-file debt budget instead of a skip: any NEW file
+    // fails at one offender, and a budgeted file fails the moment its count
+    // GROWS. When you fix some, lower the budget -- never raise it.
+    private static let symbolInMenuDebtBudget: [String: Int] = [
+        "CommandemWindow.swift": 35,
+        "CommandemApp.swift": 2,
+        "RoadmapBoardView.swift": 2,
+    ]
+
+    func testMenuContentAvoidsSymbolLabelsEverywhere() throws {
+        let menuOpen = try NSRegularExpression(
+            pattern: #"\bMenu\b|\bMenuBarExtra\b|\.contextMenu\b"#)
+        func opensMenu(_ segment: String) -> Bool {
+            menuOpen.firstMatch(
+                in: segment, range: NSRange(segment.startIndex..., in: segment)) != nil
+        }
+        var offenders: [String] = []
+        var perFile: [String: Int] = [:]
+        for (name, lines) in try sourceFiles() {
+            var stack: [Bool] = []  // one entry per open brace: menu content?
+            for (i, raw) in lines.enumerated() {
+                // Strip a trailing line comment, but not the "//" of a URL.
+                var line = raw
+                var search = line.startIndex
+                while let r = line.range(of: "//", range: search..<line.endIndex) {
+                    if r.lowerBound == line.startIndex
+                        || line[line.index(before: r.lowerBound)] != ":" {
+                        line = String(line[..<r.lowerBound])
+                        break
+                    }
+                    search = r.upperBound
+                }
+                let exempt = raw.contains("menucheck-exempt:")
+                    || (i > 0 && lines[i - 1].contains("menucheck-exempt:"))
+                let chars = Array(line)
+                var segStart = 0
+                var flagged = false
+                for idx in chars.indices {
+                    switch chars[idx] {
+                    case "{":
+                        stack.append(opensMenu(String(chars[segStart..<idx])))
+                        segStart = idx + 1
+                    case "}":
+                        if !stack.isEmpty { stack.removeLast() }
+                        segStart = idx + 1
+                    case "s" where !flagged && stack.contains(true):
+                        // Positional, like the Picker scan: the brace state AT
+                        // the token decides, so a line that also closes menu
+                        // braces can't mis-classify.
+                        if chars[idx...].starts(with: "systemImage:"), !exempt {
+                            perFile[name, default: 0] += 1
+                            if perFile[name]! > Self.symbolInMenuDebtBudget[name] ?? 0 {
+                                offenders.append("\(name):\(i + 1)")
+                            }
+                            flagged = true
+                        }
+                    default:
+                        break
+                    }
+                }
+            }
+        }
+        XCTAssertTrue(offenders.isEmpty, """
+            An SF Symbol inside eagerly-built menu content (beyond the file's \
+            recorded debt budget). Menu (and .contextMenu -- measured eager \
+            too, see MenuLazinessProbeTests) builds items per evaluation, and \
+            each symbol label resolves an uncached accessibility description \
+            (SystemSymbolTextStorage). Use text rows (menuCheck), or mark a \
+            true false positive with `// menucheck-exempt: <reason>`. \
+            Offenders past budget: \(offenders.joined(separator: ", "))
+            """)
+        // The downward half of the ratchet: if a budgeted file was cleaned
+        // up, the budget must come down with it so the debt can't regrow.
+        for (file, budget) in Self.symbolInMenuDebtBudget {
+            let actual = perFile[file] ?? 0
+            XCTAssertEqual(actual, budget, """
+                \(file) now has \(actual) symbol-in-menu sites but a budget of \
+                \(budget). Lower symbolInMenuDebtBudget to \(actual) so the \
+                fixed debt can't silently regrow.
+                """)
+        }
+    }
+
     // Storm class 10: a DEFAULT-styled Picker inside a Menu. It becomes an
     // NSPopUpButton, and Menus build content eagerly, so every evaluation
     // re-syncs the AppKit pop-up and re-resolves its items' accessibility
