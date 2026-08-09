@@ -965,4 +965,14 @@ check_interval_minutes = 15
   title = "Roadmap-commit binding (owner request, HOOK not directive -- the measurement data says instruction-shaped directives are inert; enforce deterministically): a pre-push git hook (installed via make hooks, generalizable fleet-wide via commandem health --apply) that refuses a push whose outgoing commits include feat/fix/perf unless (a) the push also touches the managed [[phase]] block or (b) a commit carries a 'Phase: N' trailer naming a real phase. Per-PUSH not per-commit, so small atomic commits stay cheap and nobody is pushed toward mega-commits. Failure message prints the exact 'commandem roadmap --set' to fix it (no dead ends). chore/docs/test/style exempt. The existing 'roadmap current' health check stays as the backstop."
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "App-first roadmap-GitHub sync (owner: 'I primarily work from within the app, not GitHub'). Phase=ticket, tasks=checklist (decided). Build: (1) --promote renders [[phase.task]] items as a GitHub task list (- [ ]) in the issue body so progress shows natively; (2) task toggles + phase edits (title/status/due) in the APP push through to the linked issue (gh issue edit, body checklist rewritten from manifest state) -- fire-and-forget, offline-tolerant, never blocks the UI; (3) --pull widens from closed-issue-only to also reflect GitHub-side checkbox edits back into [[phase.task]] states; (4) conflict policy: the APP WINS (single-user, app is the authoring surface) -- GitHub-side edits apply only when the local task is untouched since last sync (track a per-phase sync stamp next to the canonical link); (5) opportunistic auto-sync on roadmap tab open + after mutations, bounded + quiet, no daemon. Stays inside the tracker-interop doctrine: local authoring, GitHub canonical for SHARING, never the system of record."
+  status = "next"
+  issue = 0
+
+[[phase]]
+  title = "Hooks enforcement family (hooks-audit build-out, owner approved): secret-scan pre-commit gate (redact --check, vendor-anchored Scan subset -- the assignment heuristic measured 32 FPs and stays display-only), go test moved to the pre-push stage (stash-race window ~7x smaller; tests gate pushes), and health --apply distribution of the roadmap-binding pre-push + capture-only memory post-commit across the fleet (closes the measured 1-of-43 coverage gap). Rejected per the audit: commit-msg validator (1/200 violations), per-push soak gate, post-checkout rebuild (0 merges in 1301)."
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<
