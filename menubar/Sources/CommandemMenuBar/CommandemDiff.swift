@@ -31,6 +31,20 @@ final class CommandemDiff: ObservableObject {
     @Published var untracked: [String] = []
     @Published var loading: Bool = false
     @Published var lastError: String?
+
+    // Error strings render as ONE caption Text in the pane. The third `make
+    // soak` run (2026-08-09) caught "git diff failed: <combined>" embedding
+    // an entire PARTIAL DIFF -- a repo with an unreadable file (iCloud-evicted
+    // Scene.tsx, read timeout) emits 3k+ diff lines on stdout before dying,
+    // and the error branch then TYPESET all of it: 1574 samples in CTLine
+    // creation, glyph storage in large-huge mallocs, a 5.5s HANG. An error
+    // detail is for reading, not archiving: cap what reaches the Text.
+    static let errorDetailCap = 600
+    static func errorSummary(_ raw: String) -> String {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t.count > errorDetailCap else { return t }
+        return String(t.prefix(errorDetailCap)) + "\u{2026} (+\(t.count - errorDetailCap) more chars)"
+    }
     @Published var displayMode: DisplayMode = .unified
     @Published var mode: Mode = .worktree {
         didSet {
@@ -182,7 +196,7 @@ final class CommandemDiff: ObservableObject {
         await refresh(workingDir: workingDir)
         await loadFileList(workingDir: workingDir)
         if !r.ok {
-            let detail = r.combined.isEmpty ? "exit \(r.exitCode)" : r.combined
+            let detail = r.combined.isEmpty ? "exit \(r.exitCode)" : Self.errorSummary(r.combined)
             lastError = "git \(action) failed: \(detail)"
         }
     }
@@ -264,7 +278,7 @@ final class CommandemDiff: ObservableObject {
         await loadFileList(workingDir: workingDir)
         if !r.ok {
             lastError = "git apply (\(reverse ? "unstage" : "stage") hunk) failed: "
-                + (r.combined.isEmpty ? "exit \(r.exitCode)" : r.combined)
+                + (r.combined.isEmpty ? "exit \(r.exitCode)" : Self.errorSummary(r.combined))
         }
     }
 
@@ -297,7 +311,7 @@ final class CommandemDiff: ObservableObject {
         await refresh(workingDir: workingDir, commandemPath: commandemPath)
         await loadFileList(workingDir: workingDir)
         if !r.ok {
-            lastError = "discard hunk failed: " + (r.combined.isEmpty ? "exit \(r.exitCode)" : r.combined)
+            lastError = "discard hunk failed: " + (r.combined.isEmpty ? "exit \(r.exitCode)" : Self.errorSummary(r.combined))
         }
     }
 
@@ -324,7 +338,7 @@ final class CommandemDiff: ObservableObject {
             // sibling). stderr is separated from stdout now, so the error
             // text could never render AS diff content anyway; combined
             // carries the git diagnostic for the message.
-            lastError = "git diff failed: \(r.combined.isEmpty ? "exit \(r.exitCode)" : r.combined)"
+            lastError = "git diff failed: \(r.combined.isEmpty ? "exit \(r.exitCode)" : Self.errorSummary(r.combined))"
             return ""
         }
         return r.output
@@ -398,8 +412,11 @@ struct DiffPaneView: View {
             // hunk-stage) -- you want to see both. A load failure (no diff at
             // all) becomes a centered state below instead of red text + a void.
             if let err = diff.lastError, !(diff.output.isEmpty && diff.untracked.isEmpty) {
+                // Defense in depth alongside errorSummary: lineLimit bounds
+                // what a future uncapped error path could make this typeset.
                 Text(err)
                     .font(.caption).foregroundStyle(StatusPalette.bad)
+                    .lineLimit(8)
                     .padding(.horizontal)
             }
 
@@ -507,7 +524,9 @@ private struct UntrackedFilesView: View {
 // Stage/Unstage button per hunk (the Cursor accept-hunk affordance). It shows
 // the REDACTED hunk (from diff.output) but stages the index-aligned RAW hunk
 // (from rawOutput), so secrets stay hidden while the patch still applies.
-private struct HunkStagingView: View {
+// internal (was private) so DiffRenderCapTests can pin the global line
+// budget -- the render-cap contract is test-guarded like DiffText's.
+struct HunkStagingView: View {
     @ObservedObject var diff: CommandemDiff
     let workingDir: String
     let commandemPath: String?
@@ -517,7 +536,36 @@ private struct HunkStagingView: View {
     // re-parsing BOTH hunk lists each time was needless work on a large diff.
     @State private var display: [CommandemDiff.Hunk] = []
     static let hunkDisplayCap = 60
+    // GLOBAL line budget across ALL rendered hunk cards (caught by the
+    // second `make soak` run, 2026-08-09): each card holds its own DiffText,
+    // so the per-DiffText row cap TIMES the hunk cap still allowed ~24k
+    // monospaced Texts in one pass -- independent caps COMPOSE
+    // MULTIPLICATIVELY unless one axis is bounded globally. A big diff
+    // (soak trigger: a 5k-deletion working tree) saturated it and wedged
+    // main for 8.5s at pane mount. 600 total lines matches the unified
+    // view's single-pass budget; the banner + `git add -p` stay the
+    // full-diff path.
+    static let lineBudget = 600
+    @State private var shownHunks = 0
     @State private var raw: [CommandemDiff.Hunk] = []
+
+    // Pure, unit-pinned (DiffRenderCapTests): how many leading hunks fit the
+    // global line budget. Always at least one (a pane that renders NOTHING
+    // of a huge diff would read as broken); each hunk's cost is clamped to
+    // what DiffText can actually render for it.
+    static func budgetedHunkCount(lineCounts: [Int],
+                                  budget: Int = lineBudget,
+                                  cap: Int = hunkDisplayCap) -> Int {
+        var used = 0
+        var n = 0
+        for c in lineCounts.prefix(cap) {
+            let cost = min(max(c, 1), DiffText.maxLines)
+            if n > 0, used + cost > budget { break }
+            used += cost
+            n += 1
+        }
+        return n
+    }
 
     var body: some View {
         let staged = diff.mode == .staged
@@ -529,11 +577,11 @@ private struct HunkStagingView: View {
                 // fully under the lazy row's unbounded height proposal, so a
                 // huge diff in staging mode wedged main for 31s. Same
                 // doctrine as every cap: bound what ONE pass lays out.
-                if display.count > Self.hunkDisplayCap {
-                    Text("Showing first \(Self.hunkDisplayCap) of \(display.count) hunks. Stage from the CLI (`git add -p`) or narrow the diff for the rest.")
+                if display.count > shownHunks {
+                    Text("Showing first \(shownHunks) of \(display.count) hunks (\(Self.lineBudget)-line display budget). Stage from the CLI (`git add -p`) or narrow the diff for the rest.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                ForEach(Array(display.prefix(Self.hunkDisplayCap).enumerated()), id: \.element.id) { i, h in
+                ForEach(Array(display.prefix(shownHunks).enumerated()), id: \.element.id) { i, h in
                     VStack(alignment: .leading, spacing: Space.xs) {
                         HStack(spacing: Space.sm) {
                             Text(h.filePath)
@@ -577,6 +625,11 @@ private struct HunkStagingView: View {
         .task(id: [diff.output, diff.rawOutput]) {
             display = diff.parseHunks(from: diff.output)
             raw = diff.parseHunks(from: diff.rawOutput)
+            // Line counting is O(diff) -- done ONCE here, never in body.
+            let counts = display.map {
+                $0.body.split(separator: "\n", omittingEmptySubsequences: false).count + 1
+            }
+            shownHunks = Self.budgetedHunkCount(lineCounts: counts)
         }
         .confirmationDialog("Discard this hunk?",
                             isPresented: Binding(get: { confirmDiscard != nil },
@@ -780,34 +833,58 @@ struct DiffText: View {
     // only the visible lines and can't build tens of thousands of Texts eagerly.
     @State private var lines: [String] = []
     @State private var total = 0
-    // 600, down from 4000 (the 2026-07-27T08:32 freeze: a Diff-pane wedge
-    // hit the 30s auto-restart bar. The LazyVStack sits inside a PLAIN
-    // VStack inside the ScrollView, which demands full intrinsic height and
-    // defeats the laziness -- all rows materialize under the detail split's
-    // proposal fan-out. 4000 was a read cap doing render-cap duty; the
-    // banner + open-in-editor remain the full-diff path).
-    private static let maxLines = 600
+    // 400, down from 600, itself down from 4000 (the 2026-07-27T08:32 freeze:
+    // a Diff-pane wedge hit the 30s auto-restart bar. The LazyVStack sits
+    // inside a PLAIN VStack inside the ScrollView, which demands full
+    // intrinsic height and defeats the laziness -- all rows materialize under
+    // the detail split's proposal fan-out. 4000 was a read cap doing
+    // render-cap duty; the banner + open-in-editor remain the full-diff path).
+    static let maxLines = 400
+    // A render cap must bound BYTES laid out, not only ROWS -- the
+    // FilesPaneView lesson, re-learned here from the first `make soak` run
+    // (2026-08-09: two 5.5s HANGs in pane=detail:Diff, sample bottoming in
+    // 1377 frames of CoreText typesetting under ~20 nested stack/flex-frame
+    // levels). One minified/generated 20k-char line typesets for longer than
+    // hundreds of short rows, and the pane's proposal fan-out re-measures it
+    // repeatedly per pass. Data is untouched; this is display-only.
+    static let maxLineChars = 500
+
+    // The pure render-cap contract, unit-pinned by DiffRenderCapTests:
+    // at most maxLines rows, each at most maxLineChars+1 chars (the ellipsis).
+    static func displayLines(_ raw: String) -> (lines: [String], total: Int) {
+        let all = raw.split(separator: "\n", omittingEmptySubsequences: false)
+        let capped = all.prefix(maxLines).map { line -> String in
+            line.count > maxLineChars ? String(line.prefix(maxLineChars)) + "…" : String(line)
+        }
+        return (capped, all.count)
+    }
 
     var body: some View {
+        // ONE flex frame on the container, NOT one per row. The per-row
+        // `.frame(maxWidth: .infinity)` put a _FlexFrameLayout node around
+        // every Text: 600 extra layout levels whose sizeThatFits each
+        // consults its child, which is exactly the recursion the soak's hang
+        // sample showed re-typesetting rows. The stack's own .leading
+        // alignment keeps rows left-aligned; only the click/selection hit
+        // area narrows to the text, which a diff line can afford.
         LazyVStack(alignment: .leading, spacing: 0) {
             if total > lines.count {
                 Text("Showing first \(lines.count) of \(total) lines. Open the file for the full diff.")
                     .font(.caption).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, Space.xs)
             }
             ForEach(Array(lines.enumerated()), id: \.offset) { _, s in
                 Text(s.isEmpty ? " " : s)
                     .font(.system(.body, design: .monospaced))
                     .foregroundStyle(diffLineColor(for: s))
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: raw) {
-            let all = raw.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-            total = all.count
-            lines = all.count > Self.maxLines ? Array(all.prefix(Self.maxLines)) : all
+            let d = Self.displayLines(raw)
+            total = d.total
+            lines = d.lines
         }
     }
 }
@@ -827,6 +904,18 @@ struct SplitDiffCell {
     let lineNumber: Int?   // nil for blanks / headers
     let text: String
     let kind: Kind
+
+    init(lineNumber: Int?, text: String, kind: Kind) {
+        self.lineNumber = lineNumber
+        // The SAME per-line render cap as DiffText.displayLines, applied once
+        // at parse: the split view is the same class (up to 1500 rows x 2
+        // cell Texts under the pane's proposal fan-out), so an uncapped
+        // minified line wedges it identically. Display-only; the underlying
+        // diff is untouched.
+        self.text = text.count > DiffText.maxLineChars
+            ? String(text.prefix(DiffText.maxLineChars)) + "…" : text
+        self.kind = kind
+    }
 }
 
 /// Parse raw unified diff output into paired left/right rows suitable
@@ -961,7 +1050,13 @@ private struct SplitDiffView: View {
     // A giant diff (thousands of rows) is clamped: even a LazyVStack walks the
     // full ForEach on the first layout pass, so cap the rendered rows and
     // surface the truncation honestly.
-    private static let maxRows = 1500
+    // 400 (was 1500), aligned with DiffText.maxLines after the first `make
+    // soak` runs: the split view is TWO cell Texts + two line-number Texts +
+    // flex frames per row under a dual-axis ScrollView (nil-width proposals
+    // measure every cell at ideal width), so its per-row layout cost is a
+    // multiple of the unified view's -- 1500 rows was ~8x the budget that
+    // already wedged. Same doctrine as testTotalLayoutBudgetIsBounded.
+    private static let maxRows = 400
 
     var body: some View {
         Group {

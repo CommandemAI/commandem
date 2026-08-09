@@ -418,6 +418,17 @@ struct ChatPaneView: View {
                 // no trip to Settings. Same @AppStorage keys, so the change is
                 // global + persists (and mirrors Settings live).
                 .contextMenu { chatAppearanceMenu }
+                // GREEDY frame: storm-class-2 discipline applied to the pane
+                // stack. Without it, every composer height invalidation (each
+                // keystroke re-measures ComposerField) made the pane VStack's
+                // prioritize consult the transcript ScrollView's IDEAL length,
+                // which re-measures LazyVStack rows through their full padding
+                // depth -- the 2026-08-09 stall-detail:Chat capture's
+                // ScrollViewLayoutComputer chain (110 samples under
+                // RootGeometry). A greedy flex frame answers the stack's
+                // definite proposal directly and never consults the content;
+                // the transcript re-lays-out only when its bounds truly change.
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             Divider()
             // Leafed (ChatGateLeaf): reading chat.pendingConfirm HERE
