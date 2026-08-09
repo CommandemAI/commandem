@@ -98,3 +98,43 @@ func TestRedactMultilinePrivateKey(t *testing.T) {
 		t.Errorf("private key block not masked: %q (n=%d)", out, n)
 	}
 }
+
+// Scan is the ENFORCEMENT sibling of Redact (the pre-commit secret-scan
+// gate): vendor-anchored rules only, per-line findings. The assignment /
+// jwt / bearer / openai-generic rules are display-only by measurement
+// (32 false positives across this repo's tree) -- Scan must NOT fire on
+// them, or the gate gets disabled and protects nothing.
+func TestScanFindsVendorAnchoredSecrets(t *testing.T) {
+	text := "clean line\n" +
+		"key AKIAIOSFODNN7EXAMPLE here\n" +
+		"also clean\n" +
+		"-----BEGIN RSA PRIVATE KEY-----\n"
+	got := Scan(text)
+	if len(got) != 2 {
+		t.Fatalf("want 2 findings, got %d: %+v", len(got), got)
+	}
+	if got[0].Line != 2 || got[0].Kind != "aws-access-key" {
+		t.Errorf("finding 0: %+v, want line 2 aws-access-key", got[0])
+	}
+	if got[1].Line != 4 || got[1].Kind != "private-key" {
+		t.Errorf("finding 1: %+v, want line 4 private-key", got[1])
+	}
+}
+
+func TestScanSkipsDisplayOnlyRules(t *testing.T) {
+	for _, in := range []string{
+		`api_key = "s3cr3t-value-here-long"`,                                           // assignment: 32 measured FPs
+		"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36", // jwt
+		"Authorization: Bearer abcdefghijklmnopqrstuvwx",                               // bearer
+	} {
+		if got := Scan(in); len(got) != 0 {
+			t.Errorf("Scan fired on display-only pattern %q: %+v", in, got)
+		}
+	}
+}
+
+func TestScanCleanTextIsNil(t *testing.T) {
+	if got := Scan("package main\n// the agent single-flight lock serializes concurrent runs\nfunc main() {}\n"); got != nil {
+		t.Errorf("clean text produced findings: %+v", got)
+	}
+}
