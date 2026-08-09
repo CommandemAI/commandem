@@ -30,9 +30,11 @@ struct UpdateBanner: View {
             // to do, so it should be the easiest target in the window rather
             // than a small control tucked at one edge.
             HStack(spacing: Space.sm) {
-                Image(systemName: "arrow.down.circle.fill")
-                    .foregroundStyle(Color.accentColor)
-                    .accessibilityHidden(true)
+                // No status icon: in a sidebar-width bar the prominent
+                // Relaunch button IS the signal, and an arrow beside it only
+                // spends width the button needs (owner: "isn't that
+                // redundant"). The sparkles button carries the secondary
+                // action; nothing else earns the pixels.
                 // Icon-only: this rides the SIDEBAR column, which is too
                 // narrow for a second text label without truncating the one
                 // that matters.
