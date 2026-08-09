@@ -2668,37 +2668,6 @@ Never commit API keys, tokens, or credentials. Keep them in gitignored env files
 
 Don't report a task done without verifying it. Run the project's tests / build LOCALLY before claiming done. If tests fail, say so with the output; if a step was skipped, say that. For a UI change, verify with a scripted check or screenshot -- don't ask the user to click through it.
 
-<!-- Propagated VERBATIM by `polaris brief` into the "Standing
-directives" block of every registered project's CLAUDE.md. Edit this
-file, then re-run `polaris brief` (dry-run) / `polaris brief --apply`.
-Keep directives precise and safe - agents in every project read them. -->
-
-## iCloud hygiene
-
-Exclude only regenerable/churny dirs from iCloud via the `.nosync`
-trick. Source files then dual-back-up to iCloud + GitHub harmlessly.
-
-Empirical refinements (post-reboot conflict experience):
-
-- **For non-regenerable load-bearing dirs (notably `.git`): use git's
-  native gitdir pointer file, NOT a symlink.** iCloud reconciliation
-  can evict symlinks across reboots; a plain text file syncs cleanly.
-  Mechanism: `mv .git .git.nosync && printf 'gitdir: .git.nosync\n' >
-  .git`. Git natively follows the pointer (same machinery as
-  worktrees/submodules). Add `.git.nosync/` (and any other in-tree
-  `.nosync` dirs) to `.gitignore` so git doesn't track its own
-  metadata.
-- **For regenerable dirs (e.g. Swift `.build`): the symlink trick is
-  fine, but the build script must self-heal** — before invoking the
-  tool, verify `.build` is a symlink to `.build.nosync` and re-create
-  it if missing/broken. Otherwise the next build materializes the
-  churny dir back into iCloud and the conflict storm returns.
-- **A `* [0-9].*` filename anywhere in the source tree (e.g.
-  `chat 2.go`) is an iCloud conflicted-copy.** The real file is in
-  git; the duplicate is stale. Sweep + remove. Heavy write churn
-  (rapid builds + commits) is what spawns them; the two redirects
-  above are the main prevention.
-
 ## Keep the roadmap current
 
 The roadmap is a requirement, not a courtesy. When you complete or
@@ -2714,24 +2683,6 @@ or `next`. `commandem health` flags a roadmap with none (the
 attention view. Record the roadmap edit as part of finishing the work,
 the same way tests and a rebuild are part of it — not an optional
 afterthought.
-
-## Container runtime: OrbStack
-
-All projects that use Docker or containers should migrate to
-[OrbStack](https://orbstack.dev/) if they haven't already. OrbStack
-replaces Docker Desktop on macOS with dramatically lower resource
-usage, faster startup, and native Rosetta x86 emulation on Apple
-Silicon. Migration checklist:
-
-- Install OrbStack (`brew install orbstack` or download from site).
-- Uninstall Docker Desktop (OrbStack is a drop-in replacement;
-  existing images/volumes migrate automatically on first launch).
-- Verify `docker` and `docker compose` commands work unchanged
-  (OrbStack provides compatible CLI shims).
-- Update any CI/local scripts that reference Docker Desktop paths
-  or the Docker Desktop VM directly.
-- If the project uses Dockerfiles or compose files, no changes
-  needed -- OrbStack runs them as-is.
 
 ## Ask with options, never prose questions
 
@@ -2750,4 +2701,10 @@ appear" is friction for information that could have been two taps.
 
 This is not license to ask more often. Decide what you can decide; when a
 question is genuinely the user's call, make it tappable.
+
+## Lessons from your own history
+
+- feat(cli): app-first two-way roadmap-GitHub issue sync Roadmap phase 116 (owner decision: 'I primarily work from within the app, not GitHub'): the app is the authoring surface, GitHub the sharing ...
+- feat(claude): per-project brief composition (survey C5 + C1) Directive-survey candidates C5+C1 (docs/directive-survey.md, owner approved). C5, conditional section rendering: brief.GatherFacts derives ...
+- docs(claude): hook-surface accuracy after the audit build-out Three drifts the hooks audit surfaced or created: perf was used 14x in the last 200 commits but missing from the declared types table ...
 <!-- commandem:managed:end -->
