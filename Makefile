@@ -168,14 +168,24 @@ vulncheck:
 	[ -x "$$GOVC" ] || go install golang.org/x/vuln/cmd/govulncheck@latest; \
 	"$$GOVC" ./...
 
-# Install the tracked git hooks into this clone's .git/hooks. Currently
-# the post-commit auto-installer: a committed Go/Swift change rebuilds +
+# Install the tracked git hooks into this clone's .git/hooks: the
+# post-commit auto-installer (a committed Go/Swift change rebuilds +
 # installs the artifact the app runs, so a `git commit` is never silently
-# stale. Re-run after a fresh clone. (pre-commit stays framework-managed.)
+# stale) and the pre-push roadmap-commit binding (feat/fix/perf pushes
+# must update the managed [[phase]] block or carry a Phase: N trailer).
+# Re-run after a fresh clone. (pre-commit stays framework-managed; an
+# existing pre-push we did not write is left alone -- same courtesy.)
 hooks:
 	@HOOKDIR="$$(git rev-parse --git-path hooks)"; \
 	install -m 0755 scripts/git-hooks/post-commit "$$HOOKDIR/post-commit"; \
-	echo "commandem: installed post-commit hook -> $$HOOKDIR/post-commit"
+	echo "commandem: installed post-commit hook -> $$HOOKDIR/post-commit"; \
+	if [ -f "$$HOOKDIR/pre-push" ] && ! grep -q "commandem pre-push" "$$HOOKDIR/pre-push"; then \
+		echo "commandem: existing unrelated pre-push hook found -- NOT overwriting."; \
+		echo "commandem: chain scripts/git-hooks/pre-push from $$HOOKDIR/pre-push yourself."; \
+	else \
+		install -m 0755 scripts/git-hooks/pre-push "$$HOOKDIR/pre-push"; \
+		echo "commandem: installed pre-push hook -> $$HOOKDIR/pre-push"; \
+	fi
 
 # Release notes from git history. The repo commits under Conventional
 # Commits, so the history IS structured changelog data -- generating beats

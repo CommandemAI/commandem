@@ -960,4 +960,9 @@ check_interval_minutes = 15
   title = "Interaction soak harness (make soak): typing/churn stress is the UI-perf ship bar"
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "Roadmap-commit binding (owner request, HOOK not directive -- the measurement data says instruction-shaped directives are inert; enforce deterministically): a pre-push git hook (installed via make hooks, generalizable fleet-wide via commandem health --apply) that refuses a push whose outgoing commits include feat/fix/perf unless (a) the push also touches the managed [[phase]] block or (b) a commit carries a 'Phase: N' trailer naming a real phase. Per-PUSH not per-commit, so small atomic commits stay cheap and nobody is pushed toward mega-commits. Failure message prints the exact 'commandem roadmap --set' to fix it (no dead ends). chore/docs/test/style exempt. The existing 'roadmap current' health check stays as the backstop."
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<
