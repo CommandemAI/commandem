@@ -821,8 +821,23 @@ section above or in `commandem <verb> -h`.
   `commandem roadmap` with NO project = a cross-project rollup of every
   roadmap, also summarized in the weekly digest; `--board` emits every phase
   as kanban cards (the app's Roadmap board); `--promote N` creates a GitHub
-  issue from phase N and links it, `--pull` reflects a closed issue back to
-  done; a phase carries a `[[phase.task]]` checklist edited via `--set N
+  issue from phase N and links it, the `[[phase.task]]` checklist rendered as
+  a native task list (`- [ ]`; ask/skip ride hidden marker comments that
+  round-trip); `--sync` is the APP-FIRST two-way sync with the linked issues
+  (phase=ticket, tasks=checklist): app-side edits (title/status/due/tasks)
+  push through via `gh issue edit` (a done phase closes its issue; sync never
+  reopens one and NEVER creates issues), GitHub-side checkbox edits + closes
+  pull back -- conflict policy THE APP WINS, GitHub edits applying only while
+  a phase is untouched since its per-phase sync stamp (`sync_hash`/`synced_at`
+  next to the `issue` link; internal/roadmap Reconcile). It also runs
+  OPPORTUNISTICALLY with no daemon: a roadmap mutation (the app shells the
+  CLI, so every app edit too) and a roadmap read (the app's tab open,
+  60s-debounced) spawn a detached fire-and-forget sync -- offline-tolerant,
+  never blocks or errors the local edit, silently skipped when gh is absent
+  (COMMANDEM_NO_ROADMAP_AUTOSYNC=1 disables; log under ~/Library/Logs/
+  commandem-roadmap-sync.log); `--pull` is the pull-only half (closed ->
+  done, checkbox edits -> task states, same untouched-since-stamp gate);
+  a phase carries a `[[phase.task]]` checklist edited via `--set N
   --add-task/--toggle-task/--rm-task` (the app roadmap tab renders the
   checkboxes) + an optional `--due YYYY-MM-DD` target date (overdue/due-soon
   flagged in the text roadmap + board card) -- the tracker-interop +
