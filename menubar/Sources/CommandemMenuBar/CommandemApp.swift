@@ -35,7 +35,8 @@ enum InstanceGuard {
         // on-screen window (LiveSnapshot.swift). Neither acquires the lock, so the
         // primary's lock is undisturbed.
         guard ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil,
-              ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT") == nil else { return }
+              ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT") == nil,
+              ProcessInfo.processInfo.commandemEnv("SOAK") == nil else { return }
         // Bulletproof singleton via an exclusive advisory file lock. Every prior
         // approach was fragile at init(): NSWorkspace.runningApplications didn't
         // list the primary; `pgrep -f` matched shells mentioning the path; even

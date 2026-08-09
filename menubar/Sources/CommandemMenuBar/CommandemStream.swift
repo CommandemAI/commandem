@@ -150,7 +150,11 @@ final class CommandemStream {
         // Now that the binary is resolved, run the one-shot "resume ALL armed
         // full-auto sessions" pass (aggressive restart mode). No-op unless the
         // user chose that mode; guarded to fire once per process launch.
-        await MainActor.run { ChatRegistry.shared.resumeArmedFullAutoOnLaunch(model: model) }
+        // Never under the soak harness: a soak run must spawn no sessions
+        // (zero cloud spend, deterministic) -- start() also self-gates.
+        if !LiveSoak.enabled {
+            await MainActor.run { ChatRegistry.shared.resumeArmedFullAutoOnLaunch(model: model) }
+        }
 
         let process = Process()
         process.executableURL = commandem

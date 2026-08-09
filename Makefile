@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal test test-race e2e menubar-test ios-test ios-test-sim vet fmt lint coverage vulncheck hooks man recipes-index gallery snapshots live-snapshots
+.PHONY: build install universal test test-race e2e menubar-test ios-test ios-test-sim vet fmt lint coverage vulncheck hooks man recipes-index gallery snapshots live-snapshots soak
 
 # Fast native single-arch build for local iteration.
 build:
@@ -120,6 +120,31 @@ live-snapshots:
 	@COMMANDEM_LIVE_SNAPSHOT=$(abspath $(LIVEDIR)) menubar/.build/debug/CommandemMenuBar >/dev/null 2>&1 & \
 	pid=$$!; for i in $$(seq 1 45); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; kill $$pid 2>/dev/null || true
 	@echo "commandem: captured $$(ls -1 $(LIVEDIR)/*.png 2>/dev/null | wc -l | tr -d ' ') live window state(s) to $(LIVEDIR)"
+# `make soak` -- the INTERACTION soak, the third harness and the REQUIRED bar
+# for UI-perf changes. Doctrine: idle-clean is not evidence for typing-driven
+# classes; a UI-perf change ships only after soak passes. It launches the real
+# app beside any running one (singleton bypassed), points it at a THROWAWAY
+# support dir (so the live app's render_storms.log can't fail or mask the
+# verdict, and soak writes touch no real state), then TYPES into the composer
+# via real AppKit key events at human cadence for $(SOAKSECS)s while
+# background chats churn and the selection rotates across 3 projects. Spawns
+# NO claude sessions (zero cloud spend). FAILS on any STALL/HANG/STORM line
+# or new hang sample, printing the offenders. See LiveSoak.swift + "How the
+# app is tested under interaction" in CLAUDE.md.
+SOAKSECS ?= 90
+SOAKDIR ?= /tmp/commandem-soak-support
+soak:
+	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all swift build -c debug
+	rm -rf $(SOAKDIR) && mkdir -p $(SOAKDIR)
+	@COMMANDEM_SOAK=1 COMMANDEM_SOAK_SECONDS=$(SOAKSECS) \
+	COMMANDEM_SUPPORT_DIR=$(SOAKDIR) COMMANDEM_RENDER_NO_NOTIFY=1 \
+	menubar/.build/debug/CommandemMenuBar >$(SOAKDIR)/soak.log 2>&1; st=$$?; \
+	grep -E "commandem-soak:" $(SOAKDIR)/soak.log || true; \
+	if [ $$st -eq 0 ] && grep -q "commandem-soak: PASS" $(SOAKDIR)/soak.log; then \
+		echo "commandem: soak PASS"; exit 0; \
+	else \
+		echo "commandem: soak FAIL (exit $$st; a pass REQUIRES the explicit PASS line -- an early exit 0 is not evidence)"; exit 1; \
+	fi
 vet:
 	go vet ./...
 fmt:

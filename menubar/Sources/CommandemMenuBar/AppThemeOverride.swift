@@ -86,7 +86,15 @@ enum ThemeStore {
     static let generationKey = "commandem.themeGeneration"
 
     static var supportDir: URL {
-        (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        // COMMANDEM_SUPPORT_DIR redirects ALL app-side support state. Exists
+        // for the soak harness (LiveSoak): a soak instance runs BESIDE the
+        // live app, and its verdict reads render_storms.log -- shared state
+        // would let the live app's lines fail (or mask) a soak, and soak
+        // writes would pollute real app state. Not a user-facing knob.
+        if let o = ProcessInfo.processInfo.commandemEnv("SUPPORT_DIR"), !o.isEmpty {
+            return URL(fileURLWithPath: (o as NSString).expandingTildeInPath, isDirectory: true)
+        }
+        return (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support"))
             .appendingPathComponent("commandem")
     }
