@@ -110,3 +110,37 @@ func TestSearchNoMatches(t *testing.T) {
 		t.Errorf("no-overlap query should return nothing, got %d", len(res))
 	}
 }
+
+// TopForProject backs the managed CLAUDE.md block's per-project lessons
+// section (brief C1): project-scoped, newest first, capped.
+func TestTopForProject(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	base := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
+	mustAdd(t, Entry{Project: "alpha", Text: "l1 oldest", CreatedAt: base})
+	mustAdd(t, Entry{Project: "alpha", Text: "l2", CreatedAt: base.Add(1 * time.Hour)})
+	mustAdd(t, Entry{Project: "beta", Text: "foreign", CreatedAt: base.Add(2 * time.Hour)})
+	mustAdd(t, Entry{Project: "Alpha", Text: "l3 case-folded", CreatedAt: base.Add(3 * time.Hour)})
+	mustAdd(t, Entry{Project: "alpha", Text: "l4 newest", CreatedAt: base.Add(4 * time.Hour)})
+
+	got, err := TopForProject("alpha", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("len = %d, want 3 (cap)", len(got))
+	}
+	// Newest first, project-scoped (EqualFold), the oldest crowded out.
+	if got[0].Text != "l4 newest" || got[1].Text != "l3 case-folded" || got[2].Text != "l2" {
+		t.Errorf("order = %q / %q / %q", got[0].Text, got[1].Text, got[2].Text)
+	}
+	for _, e := range got {
+		if e.Text == "foreign" {
+			t.Error("foreign project's entry leaked in")
+		}
+	}
+
+	// Empty store / unknown project -> empty, no error.
+	if none, err := TopForProject("nobody", 3); err != nil || len(none) != 0 {
+		t.Errorf("unknown project: len=%d err=%v", len(none), err)
+	}
+}

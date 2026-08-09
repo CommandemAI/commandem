@@ -34,7 +34,7 @@ func TestRoadmapPushBindingCheckAndFix(t *testing.T) {
 	if r.Status != StatusFail || !r.Fixable {
 		t.Fatalf("missing hook: got status=%s fixable=%v, want fail/fixable", r.Status, r.Fixable)
 	}
-	if !ApplyFix(dir, &r) {
+	if !ApplyFix("proj", dir, &r) {
 		t.Fatal("ApplyFix failed on a plain repo")
 	}
 	if r2 := checkRoadmapPushBinding(dir); r2.Status != StatusPass {
@@ -80,7 +80,7 @@ func TestMemoryCaptureCheckAndFix(t *testing.T) {
 	if r.Status != StatusFail || !r.Fixable {
 		t.Fatalf("missing hook: got status=%s fixable=%v, want fail/fixable", r.Status, r.Fixable)
 	}
-	if !ApplyFix(dir, &r) {
+	if !ApplyFix("proj", dir, &r) {
 		t.Fatal("ApplyFix failed on a plain repo")
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ".git", "hooks", "post-commit"))
@@ -108,7 +108,7 @@ func TestMemoryCaptureCheckAndFix(t *testing.T) {
 	if rf.Status != StatusFail || !rf.Fixable {
 		t.Fatalf("foreign hook: got status=%s fixable=%v, want fail/fixable (append semantics)", rf.Status, rf.Fixable)
 	}
-	if !ApplyFix(foreign, &rf) {
+	if !ApplyFix("proj", foreign, &rf) {
 		t.Fatal("ApplyFix failed on a foreign post-commit")
 	}
 	after, _ := os.ReadFile(hook)
@@ -129,7 +129,7 @@ func TestMemoryCaptureCheckAndFix(t *testing.T) {
 	if rp.Status != StatusFail || !rp.Fixable {
 		t.Fatalf("pointer repo: got status=%s fixable=%v", rp.Status, rp.Fixable)
 	}
-	if !ApplyFix(ptr, &rp) {
+	if !ApplyFix("proj", ptr, &rp) {
 		t.Fatal("ApplyFix failed on a gitdir-pointer repo")
 	}
 	if _, err := os.Stat(filepath.Join(real, "hooks", "post-commit")); err != nil {
