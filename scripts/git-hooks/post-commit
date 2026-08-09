@@ -67,6 +67,10 @@ if [ "$go_changed" = 1 ]; then
         echo "post-commit: installed $(commandem version 2>/dev/null | head -1)"
     else
         echo "post-commit: WARNING 'make install' failed — run it manually before testing." >&2
+        # A stderr warning scrolls away, and AppUpdateWatch stays silent on a
+        # FAILED install (the binary mtime never moved) -- exactly the
+        # nine-hours-stale class. Notify like the swift path already does.
+        osascript -e 'display notification "make install FAILED — the running binary is stale. Run make install." with title "commandem post-commit"' >/dev/null 2>&1
     fi
 fi
 
