@@ -35,6 +35,9 @@ struct RoadmapView: View {
     @State private var busy = false
     @State private var taskDrafts: [Int: String] = [:]   // per-phase "add task" drafts
     @State private var expandedNotes: Set<Int> = []      // phases whose full note is shown
+    // The one phase whose milestone-link popover is open (design (b): a single
+    // shared presentation instead of a per-row eager Menu adaptor).
+    @State private var supportsPickerFor: Int?
 
     @State private var health: HealthSummary?
     @State private var suggestion: String?
@@ -224,15 +227,21 @@ struct RoadmapView: View {
         let total = m.phases_total ?? 0
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: Space.sm) {
-                Menu {
-                    ForEach(statuses, id: \.self) { s in
-                        Button { Task { await setMilestoneStatus(mi, s) } } label: {
-                            if (m.status ?? "") == s { menuCheck(s.capitalized, selected: true) }
-                            else { Text(s.capitalized) }
+                // Cycle Button + lazy-adaptor contextMenu, NOT a Menu — same
+                // per-row eager-adaptor cost as the phase rows (see
+                // phaseHeader's note; this section's menus were in the same
+                // 2026-08-09 freeze capture).
+                Button { Task { await setMilestoneStatus(mi, nextStatus(after: m.status ?? "next")) } }
+                    label: { statusBadge(m.status ?? "next") }
+                    .buttonStyle(.plain)
+                    .help("Click to cycle now → next → later → done; right-click to pick directly")
+                    .contextMenu {
+                        ForEach(statuses, id: \.self) { s in
+                            Button { Task { await setMilestoneStatus(mi, s) } } label: {
+                                menuCheck(s.capitalized, selected: (m.status ?? "") == s)
+                            }
                         }
                     }
-                } label: { statusBadge(m.status ?? "next") }
-                .menuStyle(.borderlessButton).fixedSize()
 
                 // Stable milestone NUMBER (stored index) so phases reference it
                 // compactly as "M2" instead of repeating the full title.
@@ -458,19 +467,30 @@ struct RoadmapView: View {
 
     private func phaseHeader(_ idx: Int) -> some View {
         HStack(spacing: Space.sm) {
-            Menu {
-                ForEach(statuses, id: \.self) { s in
-                    Button {
-                        Task { await setStatus(idx, s) }
-                    } label: {
-                        if phases[idx].status == s { menuCheck(s.capitalized, selected: true) }
-                        else { Text(s.capitalized) }
+            // NOT a Menu. The per-row status Menu was ~30 eagerly-built AppKit
+            // pop-up adaptors (one per rendered phase), each re-syncing its
+            // item list WITH per-item accessibility-text resolution on every
+            // pane evaluation — the 2026-08-09 freeze capture
+            // (stall-detail:Roadmap) put 244 samples in
+            // PlatformItemList.Item.update and 227 in
+            // accessibilityEffectiveText under exactly this row. A Button
+            // hosts no item list; click CYCLES the status
+            // (now→next→later→done→now, the same idiom as the task-checkbox
+            // cycle below), and the .contextMenu offers direct selection.
+            // Right-click builds its VIEW VALUES eagerly too (measured — see
+            // MenuLazinessProbeTests), but materializes NO AppKit adaptor
+            // while closed, so the per-item AX cost class cannot run.
+            Button { Task { await setStatus(idx, nextStatus(after: phases[idx].status)) } }
+                label: { statusBadge(phases[idx].status) }
+                .buttonStyle(.plain)
+                .help("Click to cycle now → next → later → done; right-click to pick directly")
+                .contextMenu {
+                    ForEach(statuses, id: \.self) { s in
+                        Button { Task { await setStatus(idx, s) } } label: {
+                            menuCheck(s.capitalized, selected: phases[idx].status == s)
+                        }
                     }
                 }
-            } label: {
-                statusBadge(phases[idx].status)
-            }
-            .menuStyle(.borderlessButton).fixedSize()
 
             // The stored 1-based phase number -- the stable address the CLI
             // (`roadmap --set N`) and conversation ("phase 38") use. Reads
@@ -528,21 +548,20 @@ struct RoadmapView: View {
     }
 
     // supportsChip shows (and edits) which milestone a phase serves -- the link
-    // that makes the roadmap read like an essay. Tapping picks a milestone or
-    // clears the link. Hidden when there are no milestones to link to.
+    // that makes the roadmap read like an essay. Tapping opens a one-at-a-time
+    // popover picker; hidden when there are no milestones to link to.
+    //
+    // NOT a Menu (the third per-row eager pop-up adaptor in the 2026-08-09
+    // freeze capture), and NOT a cycle Button either: milestones are a
+    // data-driven list, so cycling would shell one manifest WRITE per click
+    // just to walk past entries. A Button + .popover keeps direct selection
+    // with zero closed-state AppKit machinery; the shared `supportsPickerFor`
+    // @State means at most ONE picker exists at a time (the task's design (b)).
     @ViewBuilder private func supportsChip(_ idx: Int) -> some View {
         if !milestones.isEmpty {
             let current = phases[idx].milestone ?? ""
-            Menu {
-                Button { Task { await setSupports(idx, "") } } label: {
-                    menuCheck("Unaligned", selected: current.isEmpty)
-                }
-                Divider()
-                ForEach(milestones, id: \.title) { m in
-                    Button { Task { await setSupports(idx, m.title) } } label: {
-                        menuCheck(m.title, selected: current == m.title)
-                    }
-                }
+            Button {
+                supportsPickerFor = (supportsPickerFor == idx) ? nil : idx
             } label: {
                 // COMPACT: show the milestone NUMBER ("M2"), not the full title
                 // -- the full title in a per-phase capsule was what broke the row
@@ -555,8 +574,30 @@ struct RoadmapView: View {
                                 in: Capsule())
                     .foregroundStyle(current.isEmpty ? .orange : Color.accentColor)
             }
-            .menuStyle(.borderlessButton).fixedSize()
-            .help(current.isEmpty ? "Not aligned to a milestone" : "Supports milestone: \(current)")
+            .buttonStyle(.plain)
+            .help(current.isEmpty ? "Not aligned to a milestone (click to link one)"
+                                  : "Supports milestone: \(current) (click to change)")
+            .popover(isPresented: Binding(
+                get: { supportsPickerFor == idx },
+                set: { if !$0 { supportsPickerFor = nil } })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Button { supportsPickerFor = nil; Task { await setSupports(idx, "") } } label: {
+                        menuCheck("Unaligned", selected: current.isEmpty)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.borderless)
+                    Divider()
+                    ForEach(milestones, id: \.title) { m in
+                        Button { supportsPickerFor = nil; Task { await setSupports(idx, m.title) } } label: {
+                            menuCheck(m.title, selected: current == m.title)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+                .padding(8)
+                .frame(minWidth: 180, alignment: .leading)
+            }
         }
     }
 
@@ -645,6 +686,14 @@ struct RoadmapView: View {
         _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--rm-task", "\(t + 1)"])
         busy = false
         await reload()
+    }
+
+    // nextStatus drives the badge's click-to-cycle (now → next → later → done →
+    // now), mirroring the task checkbox's cycle idiom. An unknown status
+    // normalizes to "now".
+    private func nextStatus(after status: String) -> String {
+        guard let i = statuses.firstIndex(of: status) else { return statuses[0] }
+        return statuses[(i + 1) % statuses.count]
     }
 
     // statusColor is the single source of truth for a phase/milestone status
