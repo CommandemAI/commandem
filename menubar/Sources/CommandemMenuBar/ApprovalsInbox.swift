@@ -94,8 +94,9 @@ private struct ApprovalCard: View {
             }
             HStack {
                 Spacer()
-                Button("Deny") { decide(allow: false) }
+                Button("Deny", role: .destructive) { decide(allow: false) }
                     .keyboardShortcut(.cancelAction)
+                    .tint(StatusPalette.bad)
                 Button("Allow") { decide(allow: true) }
                     .buttonStyle(.borderedProminent)
             }
