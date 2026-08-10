@@ -21,6 +21,7 @@ struct SettingsWindowView: View {
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @AppStorage(StatusPalette.styleKey) private var statusStyle = StatusPalette.style.rawValue
+    @AppStorage(ControlDensityPrefs.key) private var controlDensity = ControlDensityPrefs.defaultName
     @AppStorage("commandem.chatAllowElevated") private var allowElevated = false
     // The Full-auto (bypassPermissions) autonomy contract. Redefines what
     // "Full auto" mode does when the agent reaches an outward/irreversible tool.
@@ -178,6 +179,14 @@ struct SettingsWindowView: View {
                 Picker("Status colors", selection: $statusStyle) {
                     ForEach(StatusPaletteStyle.allCases) { Text($0.label).tag($0.rawValue) }
                 }
+                Picker("Control density", selection: $controlDensity) {
+                    ForEach(ControlDensityPrefs.all, id: \.self) {
+                        Text(ControlDensityPrefs.label($0)).tag($0)
+                    }
+                }
+                Text("Size of buttons and click targets (chat message actions, composer, roadmap, sidebar). Compact is the pre-density sizing; independent of the chat text size.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Picker("Menu bar icon", selection: $trayIconSize) {
                     Text("Small").tag(16)
                     Text("Medium").tag(18)
@@ -436,6 +445,7 @@ struct SettingsWindowView: View {
         "commandem.chatModelNudge", "commandem.switchModelOnFlag", "commandem.flagFallbackModel",
         "commandem.chatAllowElevated",
         ThemePrefs.modeKey, ThemePrefs.accentKey, StatusPalette.styleKey,
+        ControlDensityPrefs.key,
         ChatAppearancePrefs.colorKey, ChatBackgroundCatalog.key, ChatAppearancePrefs.designKey,
         ChatAppearancePrefs.sizeKey, ChatAppearancePrefs.speedKey,
         "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",

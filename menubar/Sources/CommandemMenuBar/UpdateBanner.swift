@@ -20,6 +20,10 @@ import SwiftUI
 struct UpdateBanner: View {
     let model: CommandemModel
     let onShowChangelog: () -> Void
+    // Control density: the banner's two bordered buttons ride the standard
+    // control-size ladder (Compact = the old .small, Regular/Large step up)
+    // so the one thing this bar asks you to click is an easy target.
+    @AppStorage(ControlDensityPrefs.key) private var densityRaw = ControlDensityPrefs.defaultName
 
     var body: some View {
         let _ = RenderWatch.tick("UpdateBanner")
@@ -41,13 +45,13 @@ struct UpdateBanner: View {
                 Button(action: onShowChangelog) {
                     Image(systemName: "sparkles")
                 }
-                .controlSize(.small).fixedSize()
+                .controlSize(bannerControlSize).fixedSize()
                 .help("What's new")
                 Button { AppUpdateWatch.relaunch() } label: {
                     Text("Relaunch to Update")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent).controlSize(.small)
+                .buttonStyle(.borderedProminent).controlSize(bannerControlSize)
                 .keyboardShortcut("r", modifiers: [.command, .shift])
             }
             .padding(EdgeInsets(top: 5, leading: Space.md, bottom: 5, trailing: Space.md))
@@ -57,5 +61,9 @@ struct UpdateBanner: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("A new build is installed. Relaunch to update.")
         }
+    }
+
+    private var bannerControlSize: ControlSize {
+        ControlDensityPrefs.controlSize(ControlDensityPrefs.effective(densityRaw))
     }
 }

@@ -31,6 +31,7 @@ final class ChatMessageRowTests: XCTestCase {
                      bubbleColorName: String = "Blue",
                      fontDesignName: String = "System",
                      fontSizeName: String = "100",
+                     densityName: String = "regular",
                      busy: Bool = false,
                      toolExpanded: Bool = false,
                      userIndex: Int? = nil,
@@ -40,6 +41,7 @@ final class ChatMessageRowTests: XCTestCase {
                        bubbleColorName: bubbleColorName,
                        fontDesignName: fontDesignName,
                        fontSizeName: fontSizeName,
+                       densityName: densityName,
                        busy: busy,
                        toolExpanded: toolExpanded,
                        userIndex: userIndex,
@@ -176,6 +178,7 @@ final class ChatMessageRowTests: XCTestCase {
                             bubbleColorName: String = "Blue",
                             fontDesignName: String = "System",
                             fontSizeName: String = "100",
+                            densityName: String = "regular",
                             showAllHistory: Bool = false,
                             expandedTools: Set<UUID> = [],
                             findScrollTarget: UUID? = nil,
@@ -186,6 +189,7 @@ final class ChatMessageRowTests: XCTestCase {
                            bubbleColorName: bubbleColorName,
                            fontDesignName: fontDesignName,
                            fontSizeName: fontSizeName,
+                           densityName: densityName,
                            showAllHistory: showAllHistory,
                            expandedTools: expandedTools,
                            findScrollTarget: findScrollTarget,
@@ -216,6 +220,17 @@ final class ChatMessageRowTests: XCTestCase {
         XCTAssertNotEqual(base, transcript(chat: chat, bubbleColorName: "Teal"))
         XCTAssertNotEqual(base, transcript(chat: chat, fontDesignName: "Rounded"))
         XCTAssertNotEqual(base, transcript(chat: chat, fontSizeName: "80"))
+        XCTAssertNotEqual(base, transcript(chat: chat, densityName: "large"),
+                          "a control-density change must flow through the transcript as a data change (the rows size their action bars from it)")
+    }
+
+    func testNotEqualWhenDensityDiffers() {
+        // The pref flows in as a VALUE (the Equatable-clean pattern): a
+        // density change must re-render settled rows, or the action bars
+        // would keep their old hit targets until an unrelated data change.
+        let m = CommandemChat.ChatMessage(role: "assistant", text: "hi")
+        XCTAssertNotEqual(row(message: m, densityName: "compact"),
+                          row(message: m, densityName: "large"))
     }
 
     // MARK: - Shared history-clamp + user-index helpers

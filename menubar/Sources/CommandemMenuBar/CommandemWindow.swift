@@ -2828,12 +2828,25 @@ struct ProjectRow: View, Equatable {
     }
 
     private func actionButton(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.subheadline)
+        // Density-scaled glyph + a padded hit frame (the bare .subheadline
+        // Images had glyph-bounds targets). Read directly, not via
+        // @AppStorage: these accessories exist only inside the `hovering`
+        // branch, and every hover re-evaluates the body, so the value is
+        // fresh by construction -- and the row's Equatable == stays
+        // untouched (no new compared field, no hot read while idle).
+        // Width scales; height is capped at 20 so a Large accessory can't
+        // grow a single-line row on hover (a hover must never jiggle layout).
+        let d = ControlDensityPrefs.current
+        return Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: ControlDensityPrefs.scaled(13, for: d)))
+                .frame(width: ControlDensityPrefs.scaled(24, for: d), height: 20)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
         .foregroundStyle(.secondary)
         .help(help)
+        .accessibilityLabel(help)
     }
 }
 

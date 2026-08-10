@@ -261,6 +261,71 @@ enum Radius {
     static let pill: CGFloat = 999
 }
 
+// ControlDensityPrefs is the global CONTROL DENSITY: one scale for buttons,
+// chips, and click targets (glyph size + padded hit area), ORTHOGONAL to the
+// chat text-size zoom (ChatAppearancePrefs) -- density sizes what you CLICK,
+// zoom sizes what you READ; chat surfaces compose the two multiplicatively.
+// It follows the chromeScale pattern (a bare factor read from UserDefaults,
+// kept fresh because the surfaces that use it observe the key via
+// @AppStorage), but lives here with Space/Radius because it scales geometry
+// on non-chat surfaces too (roadmap chips, sidebar accessories, banners).
+//
+// "compact" reproduces the pre-pref sizes (within a point); "regular" is the
+// comfortable NEW default (owner feedback 2026-08: "buttons are too small");
+// "large" is comfort-first. Base dimensions in code are the REGULAR values;
+// scaled() maps them to the active density.
+enum ControlDensityPrefs {
+    static let key = "commandem.controlDensity"
+    static let all = ["compact", "regular", "large"]
+    static let defaultName = "regular"
+
+    static func label(_ n: String) -> String {
+        n.prefix(1).uppercased() + n.dropFirst()
+    }
+
+    // Snapshot/test seam: an explicit override outranks the stored pref, so
+    // the harness renders all three densities without writing the app's real
+    // UserDefaults (which would leak a fixture value into the user's prefs).
+    nonisolated(unsafe) static var override: String?
+
+    /// effective validates a stored name (an @AppStorage read) and applies
+    /// the harness override. Views that observe the key pass their stored
+    /// value through this so the subscription and the override compose.
+    static func effective(_ stored: String) -> String {
+        if let override { return override }
+        return all.contains(stored) ? stored : defaultName
+    }
+
+    static var current: String {
+        effective(UserDefaults.standard.string(forKey: key) ?? defaultName)
+    }
+
+    static func factor(_ n: String) -> CGFloat {
+        switch n {
+        case "compact": return 0.85
+        case "large": return 1.2
+        default: return 1.0
+        }
+    }
+
+    /// scaled maps a REGULAR-density base dimension to a density, rounded to
+    /// whole points so hairline layouts stay crisp.
+    static func scaled(_ base: CGFloat, for name: String) -> CGFloat {
+        (base * factor(name)).rounded()
+    }
+    static func scaled(_ base: CGFloat) -> CGFloat { scaled(base, for: current) }
+
+    /// controlSize maps density onto AppKit's bordered-control ladder, for
+    /// surfaces built from standard bordered buttons (the update banner).
+    static func controlSize(_ n: String) -> ControlSize {
+        switch n {
+        case "compact": return .small
+        case "large": return .large
+        default: return .regular
+        }
+    }
+}
+
 enum ThemePrefs {
     static let modeKey = "commandem.appearanceMode"
     static let accentKey = "commandem.accent"

@@ -42,6 +42,11 @@ struct RoadmapView: View {
     @State private var health: HealthSummary?
     @State private var suggestion: String?
     @State private var suggesting = false
+    // Control density (Settings > Appearance): sizes the status badges, the
+    // milestone chip, and the per-row action buttons. Observed so a change
+    // re-renders live; dim() routes through effective() so the snapshot
+    // harness's override wins over the stored pref.
+    @AppStorage(ControlDensityPrefs.key) private var densityRaw = ControlDensityPrefs.defaultName
     // The project's ROADMAP.md, surfaced read-only below the phases (the "bridge
     // both": a markdown roadmap edit shows here without touching the phases).
     @State private var doc: RoadmapDoc?
@@ -55,6 +60,33 @@ struct RoadmapView: View {
     private static let healthCache = CommandemCache<HealthSummary>(freshWindow: 120)
 
     private let statuses = ["now", "next", "later", "done"]
+
+    // dim maps a REGULAR-density base dimension through the density pref.
+    // Bases are chosen so Compact reproduces the pre-pref sizes within a
+    // point (glyphs were ~13pt at the default body size, badge text ~10pt).
+    private func dim(_ base: CGFloat) -> CGFloat {
+        ControlDensityPrefs.scaled(base, for: ControlDensityPrefs.effective(densityRaw))
+    }
+
+    // rowActionButton is one per-row icon action (work-in-chat, move, remove)
+    // with a real padded hit frame -- the bare borderless Images it replaces
+    // had glyph-bounds targets ("buttons are too small", 2026-08).
+    private func rowActionButton(_ label: String, _ icon: String,
+                                 tint: Color = .secondary,
+                                 disabled: Bool = false,
+                                 _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: dim(15)))
+                .foregroundStyle(tint)
+                .frame(width: dim(24), height: dim(24))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .disabled(disabled)
+        .help(label)
+        .accessibilityLabel(label)
+    }
 
     var body: some View {
         let _ = RenderWatch.tick("RoadmapView")
@@ -98,14 +130,12 @@ struct RoadmapView: View {
             .buttonStyle(.borderless)
             .help("AI: prioritized next steps from the phases + engineering health")
             .disabled(suggesting || loading || noManifest)
-            Button {
+            rowActionButton("Reload", "arrow.clockwise") {
                 Self.roadmapCache.invalidate(project); Self.healthCache.invalidate(project)
                 Task { await reload() }
-            } label: { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(.borderless).help("Reload")
+            }
             if let onClose {
-                Button { onClose() } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.borderless).help("Hide the roadmap pane")
+                rowActionButton("Hide the roadmap pane", "xmark.circle.fill") { onClose() }
             }
         }
         .padding(.horizontal, Space.md).padding(.vertical, 9)
@@ -252,15 +282,14 @@ struct RoadmapView: View {
                 if total > 0 {
                     Text("\(done)/\(total)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                 }
-                Button { sendToChat(milestonePrompt(m)) } label: {
-                    Image(systemName: "bubble.left.and.text.bubble.right")
+                rowActionButton("Work on this milestone in \(project)'s chat",
+                                "bubble.left.and.text.bubble.right") {
+                    sendToChat(milestonePrompt(m))
                 }
-                .buttonStyle(.borderless).help("Work on this milestone in \(project)'s chat")
-                Button { Task { await removeMilestone(mi) } } label: {
-                    Image(systemName: "trash").foregroundStyle(.red)
+                rowActionButton("Remove this milestone (its phases become unaligned, not deleted)",
+                                "trash", tint: .red, disabled: busy) {
+                    Task { await removeMilestone(mi) }
                 }
-                .buttonStyle(.borderless).disabled(busy)
-                .help("Remove this milestone (its phases become unaligned, not deleted)")
             }
             if total > 0 {
                 ProgressView(value: Double(done), total: Double(max(total, 1))).tint(StatusPalette.good)
@@ -542,18 +571,20 @@ struct RoadmapView: View {
             Spacer(minLength: 4)
 
             supportsChip(idx)
-            Button { sendToChat(phasePrompt(idx)) } label: {
-                Image(systemName: "bubble.left.and.text.bubble.right")
+            rowActionButton("Work on this phase in \(project)'s chat",
+                            "bubble.left.and.text.bubble.right") {
+                sendToChat(phasePrompt(idx))
             }
-            .buttonStyle(.borderless).help("Work on this phase in \(project)'s chat")
-            Button { Task { await move(idx, idx - 1) } } label: { Image(systemName: "chevron.up") }
-                .buttonStyle(.borderless).disabled(busy || idx == 0)
-            Button { Task { await move(idx, idx + 1) } } label: { Image(systemName: "chevron.down") }
-                .buttonStyle(.borderless).disabled(busy || idx == phases.count - 1)
-            Button { Task { await remove(idx) } } label: {
-                Image(systemName: "trash").foregroundStyle(.red)
+            rowActionButton("Move up", "chevron.up", disabled: busy || idx == 0) {
+                Task { await move(idx, idx - 1) }
             }
-            .buttonStyle(.borderless).disabled(busy).help("Remove this phase")
+            rowActionButton("Move down", "chevron.down",
+                            disabled: busy || idx == phases.count - 1) {
+                Task { await move(idx, idx + 1) }
+            }
+            rowActionButton("Remove this phase", "trash", tint: .red, disabled: busy) {
+                Task { await remove(idx) }
+            }
         }
     }
 
@@ -578,11 +609,12 @@ struct RoadmapView: View {
                 // formatting. The name is in the tooltip + the milestones section.
                 let num = milestones.firstIndex { $0.title == current }.map { $0 + 1 }
                 Text(current.isEmpty ? "—" : (num.map { "M\($0)" } ?? "M?"))
-                    .font(.caption2.monospacedDigit().weight(.semibold)).lineLimit(1)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .font(.system(size: dim(12), weight: .semibold).monospacedDigit()).lineLimit(1)
+                    .padding(.horizontal, dim(7)).padding(.vertical, dim(3))
                     .background(current.isEmpty ? Color.orange.opacity(0.14) : Color.accentColor.opacity(0.14),
                                 in: Capsule())
                     .foregroundStyle(current.isEmpty ? .orange : Color.accentColor)
+                    .contentShape(Capsule())
             }
             .buttonStyle(.plain)
             .help(current.isEmpty ? "Not aligned to a milestone (click to link one)"
@@ -722,11 +754,14 @@ struct RoadmapView: View {
     private func statusBadge(_ status: String) -> some View {
         let color = statusColor(status)
         let text = (status == "later" ? "LATER" : status.uppercased())
+        // Density-scaled: the badge is a BUTTON (click cycles the status), so
+        // it follows the control-density pref like the row actions.
         return Text(text)
-            .font(.caption2.bold())
-            .padding(.horizontal, 7).padding(.vertical, 3)
+            .font(.system(size: dim(12), weight: .bold))
+            .padding(.horizontal, dim(8)).padding(.vertical, dim(4))
             .background(color.opacity(0.16), in: Capsule())
             .foregroundStyle(color)
+            .contentShape(Capsule())
     }
 
     // (titleBinding is gone: it wrote phases[idx].title on EVERY keystroke,

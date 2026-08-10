@@ -71,6 +71,12 @@ struct ChatMessageRow: View, Equatable {
     let bubbleColorName: String
     let fontDesignName: String
     let fontSizeName: String
+    // Control density (ControlDensityPrefs), same value-threading as the
+    // font prefs: the pane observes the key via @AppStorage and passes the
+    // name down, so a density change re-renders rows as a DATA change --
+    // the row body itself does no UserDefaults read (Equatable-clean).
+    // Defaulted so existing call sites (snapshots, tests) stay valid.
+    var densityName: String = ControlDensityPrefs.defaultName
     // A turn is in flight (gates Edit & rewind / Regenerate, exactly like
     // the old inline `!chat.busy` checks).
     let busy: Bool
@@ -160,6 +166,7 @@ struct ChatMessageRow: View, Equatable {
             && l.bubbleColorName == r.bubbleColorName
             && l.fontDesignName == r.fontDesignName
             && l.fontSizeName == r.fontSizeName
+            && l.densityName == r.densityName
             && l.busy == r.busy
             && l.toolExpanded == r.toolExpanded
             && l.userIndex == r.userIndex
@@ -254,7 +261,7 @@ struct ChatMessageRow: View, Equatable {
     private var sidecarFooter: some View {
         HStack(spacing: 6) {
             if let answer = message.sidecarAnswer, !message.sidecarError {
-                HStack(spacing: Space.sm) {
+                HStack(spacing: 2) {
                     actionBarButton("Copy answer", "doc.on.doc") { actions.copy(answer) }
                     actionBarButton("Reply", "arrowshape.turn.up.left") { actions.reply(answer) }
                 }
@@ -492,7 +499,11 @@ struct ChatMessageRow: View, Equatable {
         let isUser = message.role == "user"
         HStack(spacing: 6) {
             if !isSystem {
-                HStack(spacing: Space.sm) {
+                // Spacing 2, not Space.sm: each control now carries its own
+                // padded hit frame (see actionBarButton), so the visual gap
+                // between glyphs comes mostly from the padding -- a 2pt seam
+                // keeps adjacent hit areas from merging without doubling up.
+                HStack(spacing: 2) {
                     actionBarButton("Copy", "doc.on.doc") { actions.copy(text) }
                     actionBarButton("Reply", "arrowshape.turn.up.left") { actions.reply(text) }
                     if isUser {
@@ -507,7 +518,11 @@ struct ChatMessageRow: View, Equatable {
                     Menu {
                         menuItems
                     } label: {
-                        Image(systemName: "ellipsis").font(.caption).foregroundStyle(.secondary)
+                        Image(systemName: "ellipsis")
+                            .font(ChatAppearancePrefs.chromeFont(actionGlyphSize))
+                            .foregroundStyle(.secondary)
+                            .frame(width: actionHitSize, height: actionHitSize)
+                            .contentShape(Rectangle())
                     }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     .help("More actions")
@@ -535,15 +550,33 @@ struct ChatMessageRow: View, Equatable {
         .padding(.horizontal, Space.xs)
     }
 
+    // Message-action control geometry: a ~13pt glyph (at Regular density)
+    // inside a ~24pt padded hit frame, both density- AND zoom-scaled (the
+    // glyph rides chromeFont so the whole pane zooms together). The old bar
+    // was bare .caption glyphs (~10pt) whose hit area was the glyph bounds --
+    // the owner's "buttons over chat messages are too small". contentShape
+    // makes the padding clickable. Computed from the threaded densityName
+    // value, never a body-time pref read (the Equatable contract).
+    private var actionGlyphSize: CGFloat {
+        ControlDensityPrefs.scaled(13, for: densityName)
+    }
+    private var actionHitSize: CGFloat {
+        ControlDensityPrefs.scaled(24, for: densityName)
+    }
+
     // actionBarButton is one visible icon action in the message action bar.
     private func actionBarButton(_ label: String, _ icon: String,
                                  _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.caption)
+            Image(systemName: icon)
+                .font(ChatAppearancePrefs.chromeFont(actionGlyphSize))
+                .frame(width: actionHitSize, height: actionHitSize)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
         .help(label)
+        .accessibilityLabel(label)
     }
 
     // Short time for same-day messages, abbreviated date+time for
@@ -746,6 +779,9 @@ struct ChatTranscriptView: View, Equatable {
     let bubbleColorName: String
     let fontDesignName: String
     let fontSizeName: String
+    // Control density, threaded through to each row (see ChatMessageRow's
+    // densityName). Defaulted so non-pane call sites stay valid.
+    var densityName: String = ControlDensityPrefs.defaultName
     let showAllHistory: Bool
     let expandedTools: Set<UUID>
     let findScrollTarget: UUID?
@@ -761,6 +797,7 @@ struct ChatTranscriptView: View, Equatable {
             && l.bubbleColorName == r.bubbleColorName
             && l.fontDesignName == r.fontDesignName
             && l.fontSizeName == r.fontSizeName
+            && l.densityName == r.densityName
             && l.showAllHistory == r.showAllHistory
             && l.expandedTools == r.expandedTools
             && l.findScrollTarget == r.findScrollTarget
@@ -987,6 +1024,7 @@ struct ChatTranscriptView: View, Equatable {
                                        bubbleColorName: bubbleColorName,
                                        fontDesignName: fontDesignName,
                                        fontSizeName: fontSizeName,
+                                       densityName: densityName,
                                        busy: busy,
                                        toolExpanded: expandedTools.contains(m.id),
                                        userIndex: userIdx[m.id],

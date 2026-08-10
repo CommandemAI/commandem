@@ -990,4 +990,19 @@ check_interval_minutes = 15
   title = "Ticket-trailer binding + ticket-stamp distribution (mids-capstone field feedback): the pre-push gate additionally accepts 'Ticket: <anything>#<n>' when <n> matches a promoted phase's issue number (canonical + embedded copies, lockstep-pinned); managed-hook checks gain content-compare so a fleet re-apply UPDATES stale copies in place; new ticket_stamp_hook check + --apply distributes a prepare-commit-msg hook stamping 'Ticket: <slug>#<issue>' from the active promoted now-phase (git config commandem.ticket fallback; feat/fix/perf only; never merge/squash/amend; never duplicates) -- so gate-compliant commits happen by default."
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "Commandem identifier type + in-app opening (owner: 'do ticket numbers open in the app directly? like our own identifier type?'). (1) CANONICAL ID: <project>#<n> = registry project name + 1-based phase index (names are unique fleet-wide, so the id resolves from anywhere; GitHub's owner/repo#N stays the ISSUE id -- ours is the PHASE id, bridged by the manifest's issue field). (2) DEEP LINK: commandem://roadmap/<project>/<n> -> pendingNavigation to that project, Roadmap tab, scrolled+highlighted to the phase (the navigate(to:reason:) path exists). (3) LINKIFY everywhere the id appears: MarkdownText (chat transcripts, roadmap notes), activity feed rows, commit views showing Phase:/Ticket: trailers, the roadmap chips themselves -- primary click = in-app phase, secondary/right-click = 'Open issue on GitHub' when promoted (gh issue view --web URL, no gh dependency for the link itself). (4) CLI: commandem open '<project>#<n>' navigates the running app (the control/deep-link surface already listens). (5) Trailer forms stay as shipped (Phase: N local, Ticket: #issue) -- the new id is the DISPLAY+navigation form, not a third gate form; the gate is unchanged. Keeps GitHub canonical for sharing, the app canonical for working -- the app-first doctrine applied to identifiers."
+  status = "next"
+  issue = 0
+
+[[phase]]
+  title = "Hook + forge preferences (owner: 'support for customization if people don't want GitHub? preferences for the other hooks?'). (1) FORGE KNOB: forge = 'github'|'none' (per-project manifest, global settings.toml default) -- 'none' turns every forge-coupled surface into a quiet skip: promote/sync/ticket_stamp_hook health checks report 'skipped (no forge)' not failing, the roadmap chips drop the GitHub affordances, and the project#N identifier + deep links keep working forge-free (they never needed GitHub -- that is the point of owning the id). Future gitlab slots in here. (2) PER-HOOK PREFS: [hooks] section (manifest overrides global): roadmap_push_binding / memory_capture_hook / ticket_stamp_hook = true|false. Disabled -> health reports 'skipped (disabled by pref)', --apply never installs, and if previously installed the fix hint offers removal of OUR marked copy only (never-clobber inverted: never-delete-foreign either). (3) The per-push env hatches stay as the in-the-moment override; prefs are the STANDING posture -- disclosure doctrine: health always shows the skip reason, so a disabled guard is visible, never silent. Follows doctor --deps: a deliberate opt-out is a quiet skip, a half-configured optional is a nudge."
+  status = "next"
+  issue = 0
+
+[[phase]]
+  title = "Control density pref (Compact/Regular/Large) + comfortable chat action targets"
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<

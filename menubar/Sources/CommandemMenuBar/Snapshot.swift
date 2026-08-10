@@ -766,6 +766,47 @@ enum Snapshot {
             .padding(Space.md)
         }
 
+        // Control density (Settings > Appearance): the chat action bar and the
+        // roadmap chips/actions at all three densities. Compact must eyeball
+        // as the pre-pref sizes; Regular/Large as progressively larger click
+        // targets. The override seam keeps the harness off the real
+        // UserDefaults (a fixture density must never leak into the app).
+        for density in ControlDensityPrefs.all {
+            ControlDensityPrefs.override = density
+            trace("39-density-chat-\(density)")
+            shot("39-density-chat-\(density)", into: dir,
+                 size: CGSize(width: 560, height: 300)) {
+                let noop = ChatRowActions(
+                    copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+                    copyToComposer: { _ in }, resend: { _ in }, retry: {},
+                    regenerate: {}, toggleTool: { _ in }, openFile: { _ in })
+                let user = CommandemChat.ChatMessage(
+                    role: "user", text: "make the buttons bigger")
+                let asst = CommandemChat.ChatMessage(
+                    role: "assistant",
+                    text: "Done — the per-message actions now have ~24pt padded hit targets at Regular density.")
+                return VStack(alignment: .leading, spacing: 10) {
+                    Text("density: \(density)").font(.caption.bold())
+                    ForEach([user, asst]) { m in
+                        ChatMessageRow(message: m, bubbleColorName: "Blue",
+                                       fontDesignName: "System", fontSizeName: "100",
+                                       densityName: density,
+                                       busy: false, toolExpanded: false,
+                                       userIndex: m.role == "user" ? 1 : nil,
+                                       canRegenerate: true, actions: noop)
+                            .equatable()
+                    }
+                }
+                .padding(Space.md)
+            }
+            trace("40-density-roadmap-\(density)")
+            shot("40-density-roadmap-\(density)", into: dir,
+                 size: CGSize(width: 560, height: 620)) {
+                RoadmapView(project: "Commandem", model: m, preview: rmPreview)
+            }
+        }
+        ControlDensityPrefs.override = nil
+
         // Confirm cards: the ELEVATED (normally-blocked tool, lifted to a human
         // decision) variant beside an ordinary one, so a review can eyeball that
         // an elevated approval reads as heightened (red shield + banner + tint)
