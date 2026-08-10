@@ -35,7 +35,10 @@ struct OverviewView: View {
                         .help(bearMood(model).label)
                     VStack(alignment: .leading, spacing: 0) {
                         Text("Commandem").font(.title).bold()
-                        Text(bearMood(model).label)
+                        // The span claim as copy (review S7): the cross-view IS
+                        // the product, so the screen that embodies it says so.
+                        // Every number here is live and checkable.
+                        Text(spanLine)
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -87,7 +90,16 @@ struct OverviewView: View {
                         stat("Projects", model.projects.count, .primary) {}
                     }
 
-                    // The one place to act from home.
+                    // THE HERO (review S1): the urgency-ranked attention list
+                    // -- the one irreplaceable output -- sits directly under
+                    // the glance layer, each row carrying its suggested action
+                    // and a one-tap dispatch. When nothing needs you, the
+                    // section claims the victory instead of vanishing: for a
+                    // proactive product, "all clear" is the deliverable.
+                    attentionHero
+
+                    // The one place to act from home -- BELOW what needs you
+                    // (attention outranks dispatch on a command center).
                     HomeCommandBar(model: model, onSelect: onSelect)
 
                     // Upcoming commandem reminders (snoozes, focus) -- cancellable;
@@ -98,44 +110,11 @@ struct OverviewView: View {
                     // ones; hidden when nothing is stuck.
                     HomeStuckSessionsPanel(model: model, onSelect: onSelect)
 
-                    // What needs you, with the actionable reason. Only rendered
-                    // when there's actually something -- no "nothing needs you"
-                    // filler taking up space on a calm day.
-                    if !model.attentionProjects.isEmpty {
-                        SectionHeader("Needs attention")
-                        ForEach(model.attentionProjects) { p in
-                            Button { onSelect(p.name) } label: {
-                                HStack(alignment: .firstTextBaseline) {
-                                    Circle().fill(StatusPalette.warn).frame(width: 7, height: 7)
-                                        .accessibilityHidden(true)
-                                    Text(p.name)
-                                    Spacer()
-                                    Text(summary(of: p)).font(.caption)
-                                        .foregroundStyle(.secondary).lineLimit(1)
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("\(p.name), needs attention")
-                            .accessibilityHint(summary(of: p))
-                        }
-                    }
-
-                    let live = chatRegistry.activeChats
-                    if !live.isEmpty {
-                        SectionHeader("Live sessions")
-                        // Responsive: the cards reflow into as many columns as the
-                        // detail width allows, so a wide window shows several live
-                        // streams side by side instead of one tall column.
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 10)],
-                                  spacing: 10) {
-                            ForEach(live, id: \.project) { entry in
-                                LiveChatCard(project: entry.project,
-                                             chat: entry.chat,
-                                             onSelect: { onSelect(entry.project) })
-                            }
-                        }
-                    }
+                    // NOTE (review C3): the Live-sessions card grid is gone.
+                    // Home carried three chat frames (this grid, the Chats
+                    // rows, the Live flow with its own composer); the fleet
+                    // feed's Chats + Live flow are the read-mostly "agents
+                    // live" surface, with the flow's single composer.
 
                     // Live cross-project runtime: fleet in flight, approvals,
                     // branches to review, git across projects.
@@ -245,6 +224,61 @@ struct OverviewView: View {
         }
     }
 
+    // The live, checkable span line under the brand header (S7).
+    private var spanLine: String {
+        var parts = ["\(model.projects.count) repos"]
+        let live = chatRegistry.activeChats.count
+        if live > 0 { parts.append("\(live) live session\(live == 1 ? "" : "s")") }
+        parts.append("all on your machine")
+        return parts.joined(separator: " · ")
+    }
+
+    // The attention hero: project + suggested action + one-tap dispatch, or
+    // the all-clear claim. Rows are Equatable child structs (render doctrine:
+    // home holds live state, so a row must skip when ITS project didn't
+    // change).
+    @ViewBuilder private var attentionHero: some View {
+        if model.attentionProjects.isEmpty {
+            HStack(spacing: Space.sm) {
+                Image(systemName: "checkmark.circle")
+                    .foregroundStyle(StatusPalette.good)
+                Text("All clear across \(model.projects.count) repos")
+                    .font(.callout.weight(.semibold))
+                Text("nothing needs you")
+                    .font(.callout).foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(Space.md)
+            .background(Color.secondary.opacity(0.06),
+                        in: RoundedRectangle(cornerRadius: Radius.md))
+        } else {
+            VStack(alignment: .leading, spacing: Space.sm) {
+                SectionHeader("Needs attention")
+                ForEach(model.attentionProjects.prefix(5)) { p in
+                    AttentionHeroRow(
+                        name: p.name, reason: summary(of: p),
+                        emoji: p.iconEmoji, imagePath: p.iconImage,
+                        colorHex: p.iconColor, monogram: p.monogram,
+                        onOpen: { onSelect(p.name) },
+                        onDismiss: {
+                            CommandemDispatch.ack(commandemPath: model.commandemPath, project: p.name)
+                            model.flash("Dismissed \(p.name)")
+                        },
+                        onSnooze: {
+                            CommandemDispatch.snooze(commandemPath: model.commandemPath,
+                                                     project: p.name, duration: "24h")
+                            model.flash("Snoozed \(p.name) 24h")
+                        })
+                        .equatable()
+                }
+                if model.attentionProjects.count > 5 {
+                    Text("+\(model.attentionProjects.count - 5) more in the sidebar")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
     // runSetup shells a one-shot registry command (scan/import) for the
     // first-run welcome; the stream picks up the new projects on its next tick.
     // Surface a failure instead of leaving the new user staring at an empty
@@ -283,82 +317,52 @@ struct OverviewView: View {
     }
 }
 
-// Live chat card shown in the overview for a project with an active
-// commandem chat session. Shows the last few lines of streaming output
-// (or thinking, or the most recent assistant message) — a terminal-
-// style preview so you can monitor agents without switching projects.
-//
-// Was `private` when OverviewView and LiveChatCard shared a file.
-// Now in OverviewDialog.swift and only used here, so it stays private.
-private struct LiveChatCard: View {
-    let project: String
-    var chat: CommandemChat
-    let onSelect: () -> Void
+// One attention row in the hero: avatar + name + the Go-computed suggested
+// action, with Open as the primary one-tap dispatch and Dismiss/Snooze as
+// the quiet outs. Equatable on value data; closures excluded (the
+// ChatMessageRow pattern).
+struct AttentionHeroRow: View, Equatable {
+    let name: String
+    let reason: String
+    var emoji: String? = nil
+    var imagePath: String? = nil
+    var colorHex: String? = nil
+    var monogram: String? = nil
+    let onOpen: () -> Void
+    let onDismiss: () -> Void
+    let onSnooze: () -> Void
+
+    static func == (l: Self, r: Self) -> Bool {
+        l.name == r.name && l.reason == r.reason && l.emoji == r.emoji
+            && l.imagePath == r.imagePath && l.colorHex == r.colorHex
+            && l.monogram == r.monogram
+    }
 
     var body: some View {
-        Button(action: onSelect) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(chat.busy ? StatusPalette.good : StatusPalette.info)
-                        .frame(width: 7, height: 7)
-                        .accessibilityLabel(chat.busy ? "Actively processing" : "Connected")
-                    Text(project).font(.callout).bold()
-                    if chat.busy {
-                        ProgressView().controlSize(.small)
-                            .accessibilityLabel("Processing")
-                    }
-                    Spacer()
-                    if chat.costUSD > 0 {
-                        Text(String(format: "$%.2f", chat.costUSD))
-                            .font(.caption2).foregroundStyle(.secondary)
-                    }
-                }
-                // Token-rate reads (chat.streaming/thinking) live ONLY in this
-                // leaf, so a streamed flush re-renders the preview, not the whole
-                // card (the StreamingTail pattern; a card body reading them
-                // re-subscribed the card to every ~120Hz flush).
-                LiveCardPreview(chat: chat)
+        let _ = RenderWatch.tick("AttentionHeroRow")
+        HStack(spacing: Space.sm) {
+            ProjectAvatar(emoji: emoji, imagePath: imagePath,
+                          colorHex: colorHex, monogram: monogram, size: 22)
+                .equatable()
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.callout.weight(.semibold))
+                Text(reason).font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(2)
             }
-            .padding(10)
-            .background(Color.secondary.opacity(0.06),
-                        in: RoundedRectangle(cornerRadius: Radius.md))
-            .overlay(
-                RoundedRectangle(cornerRadius: Radius.md)
-                    .strokeBorder(chat.busy ? StatusPalette.good.opacity(0.3)
-                                  : Color.secondary.opacity(0.15),
-                                  lineWidth: 1))
-            .contentShape(Rectangle())
+            Spacer()
+            Button("Snooze 24h") { onSnooze() }.controlSize(.small)
+            Button("Dismiss") { onDismiss() }.controlSize(.small)
+            Button("Open") { onOpen() }
+                .buttonStyle(.borderedProminent).controlSize(.small)
         }
-        .buttonStyle(.plain)
-    }
-
-}
-
-// LiveCardPreview is the ONLY view that reads chat.streaming/thinking (the
-// token-rate props). Isolating it means a streamed flush re-renders this leaf,
-// not the whole LiveChatCard -- the StreamingTail pattern the render doctrine
-// mandates for hot reads.
-private struct LiveCardPreview: View {
-    var chat: CommandemChat
-    var body: some View {
-        let isThinking = chat.streaming.isEmpty && !chat.thinking.isEmpty
-        let preview: String = {
-            if !chat.streaming.isEmpty { return chat.streaming }
-            if !chat.thinking.isEmpty { return chat.thinking }
-            if let last = chat.messages.last(where: { $0.role == "assistant" }) { return last.text }
-            return chat.busy ? "Working…" : "Connected"
-        }()
-        return Text(Self.tailLines(preview, count: 4))
-            .font(.system(.caption, design: .monospaced))
-            .foregroundStyle(isThinking ? .secondary : .primary)
-            .lineLimit(4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    static func tailLines(_ text: String, count: Int) -> String {
-        let lines = text.components(separatedBy: .newlines).filter { !$0.isEmpty }
-        return lines.suffix(count).joined(separator: "\n")
+        .padding(Space.sm)
+        .background(StatusPalette.warn.opacity(0.07),
+                    in: RoundedRectangle(cornerRadius: Radius.md))
+        .overlay(RoundedRectangle(cornerRadius: Radius.md)
+            .strokeBorder(StatusPalette.warn.opacity(0.25), lineWidth: 1))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(name), needs attention")
+        .accessibilityHint(reason)
     }
 }
 
