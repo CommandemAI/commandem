@@ -22,6 +22,9 @@ struct CommandPaletteView: View {
     @State private var query = ""
     @State private var highlight = 0
     @State private var files: [String] = []   // selected project's git-tracked files
+    @State private var convItems: [Item] = []  // conversation-search hits (? scope)
+    @State private var convSearching = false
+    @State private var convTask: Task<Void, Never>? = nil
     @FocusState private var focused: Bool
 
     private struct Item: Identifiable {
@@ -103,7 +106,26 @@ struct CommandPaletteView: View {
         return model.projects.first(where: { $0.name == sel })?.workingDir
     }
 
+    // The `?` sigil switches the palette into Conversations scope: the rest
+    // of the query full-text-searches every project's chat transcripts
+    // (cross-engine, via `chatsearch`), async + debounced.
+    private var conversationScope: Bool { query.hasPrefix("?") }
+    private var conversationQuery: String {
+        String(query.dropFirst()).trimmingCharacters(in: .whitespaces)
+    }
+
     private var filtered: [Item] {
+        if conversationScope {
+            if conversationQuery.isEmpty {
+                return [Item(title: "Type to search your conversations across every repo + agent",
+                             hint: "chat", run: {})]
+            }
+            if convItems.isEmpty {
+                return [Item(title: convSearching ? "Searching conversations…" : "No conversation matches",
+                             hint: "chat", run: {})]
+            }
+            return convItems
+        }
         let q = query.trimmingCharacters(in: .whitespaces)
         if q.isEmpty { return Array(baseItems.prefix(50)) }
         let all = baseItems + fileItems
@@ -111,10 +133,44 @@ struct CommandPaletteView: View {
         return Fuzzy.rank(q, all.map { $0.title }, limit: 60).compactMap { byTitle[$0] }
     }
 
+    // scheduleConversationSearch debounces the chatsearch call so it fires
+    // once the user pauses typing, not on every keystroke.
+    private func scheduleConversationSearch() {
+        convTask?.cancel()
+        guard conversationScope, !conversationQuery.isEmpty else {
+            convItems = []
+            convSearching = false
+            return
+        }
+        let q = conversationQuery
+        convSearching = true
+        convTask = Task {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            if Task.isCancelled { return }
+            let report = await CommandemChatsearch.fetch(commandemPath: model.commandemPath, query: q)
+            if Task.isCancelled { return }
+            var items: [Item] = []
+            for pr in report?.results ?? [] {
+                for s in pr.sessions.prefix(3) {
+                    let src = s.source ?? "claude"
+                    let snippet = s.matches?.first?.text ?? (s.title ?? "")
+                    let proj = pr.project
+                    let sid = s.session_id
+                    items.append(Item(title: "[\(src)] \(proj): \(snippet)", hint: "chat") {
+                        selection = proj
+                        model.flash("In \(src) session \(sid.prefix(8)) — open History to view")
+                    })
+                }
+            }
+            convItems = items
+            convSearching = false
+        }
+    }
+
     var body: some View {
         let list = filtered
         VStack(spacing: 0) {
-            TextField("Run a command, jump to a project or file…", text: $query)
+            TextField("Run a command, jump to a project/file, or ? to search conversations…", text: $query)
                 .textFieldStyle(.plain)
                 .font(.title3)
                 .padding(14)
@@ -123,7 +179,10 @@ struct CommandPaletteView: View {
                     let idx = min(highlight, list.count - 1)
                     if list.indices.contains(idx) { runItem(list[idx]) }
                 }
-                .onChange(of: query) { _ in highlight = 0 }
+                .onChange(of: query) { _ in
+                    highlight = 0
+                    scheduleConversationSearch()
+                }
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
@@ -162,7 +221,7 @@ struct CommandPaletteView: View {
             }
             Divider()
             HStack {
-                Text("↑↓ navigate · ↩ run · esc close")
+                Text("↑↓ navigate · ↩ run · ? conversations · esc close")
                     .font(.caption2).foregroundStyle(.secondary)
                 Spacer()
                 Button("Close") { dismiss() }
