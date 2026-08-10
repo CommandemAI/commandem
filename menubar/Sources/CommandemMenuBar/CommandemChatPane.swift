@@ -31,6 +31,10 @@ struct ChatPaneView: View {
     @AppStorage(ChatAppearancePrefs.colorKey) var bubbleColorName = "Blue"
     @AppStorage(ChatAppearancePrefs.designKey) var fontDesignName = "System"
     @AppStorage(ChatAppearancePrefs.sizeKey) var fontSizeName = "100"
+    // Control density (Settings > Appearance): sizes the composer controls +
+    // the per-message action bars. Observed here so a change re-renders the
+    // pane; the transcript/rows receive it as a threaded VALUE.
+    @AppStorage(ControlDensityPrefs.key) var controlDensityName = ControlDensityPrefs.defaultName
     @AppStorage(ChatAppearancePrefs.speedKey) private var animationSpeed = "Normal"
     @AppStorage(ChatBackgroundCatalog.key) private var chatBackground = "none"
     // Flagged-message handling (global, like claude's "switch models when a
@@ -392,6 +396,7 @@ struct ChatPaneView: View {
                                bubbleColorName: bubbleColorName,
                                fontDesignName: fontDesignName,
                                fontSizeName: fontSizeName,
+                               densityName: ControlDensityPrefs.effective(controlDensityName),
                                showAllHistory: showAllHistory,
                                expandedTools: expandedTools,
                                findScrollTarget: findScrollTarget,
