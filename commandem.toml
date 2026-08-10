@@ -1023,14 +1023,23 @@ check_interval_minutes = 15
 
   [[phase.task]]
     title = "Extend chatsearch to codex + gemini transcripts (cross-engine)"
+    done = true
 
   [[phase.task]]
     title = "App command-palette Conversations search scope (chip on the palette)"
 
 [[phase]]
   title = "Unified review inbox (the cross-view completed): ONE keyboard-driven flow over everything fleet-wide awaiting judgment -- worktree branches from orchestrate/conduct runs, dirty diffs, finished runs, open PRs, pending approvals. j/k navigation, per-item actions (open diff, approve/merge worktree branch, discard, dispatch chat), backed by a new aggregation over existing sources (repos rollup + queue receipts + gh PRs + approvals registry -- no new sensors). CLI commandem inbox --json first, app surface second (home gains an Inbox section). This IS the thesis: across 44 repos and 3 agents, here are the N things needing you."
-  status = "next"
+  status = "now"
+  note = "CLI core SHIPPED as `commandem inbox` (7445e29): ONE urgency-ranked fleet-wide list normalizing the four review surfaces (approvals/plans/killed+failed+worktree-done runs/PRs) via the rules.Urgency reason chain, --json/--no-prs/--kind/--since, e2e-tested. Remaining: the app's keyboard-driven unified InboxView that consumes `inbox --json` + dispatches per item."
   issue = 0
+
+  [[phase.task]]
+    title = "CLI: commandem inbox verb (aggregate + urgency-rank + --json contract)"
+    done = true
+
+  [[phase.task]]
+    title = "App: unified keyboard-driven InboxView consuming inbox --json + per-item dispatch"
 
 [[phase]]
   title = "Scheduled agent work (time-based triggers): triggers.toml gains schedule = \"cron-or-@daily\" entries alongside event entries -- same closed action set (notify/slack/enqueue PLAN-ONLY), same dry-run-first + user-started --watch arming doctrine, so guardrails-before-autonomy holds: a schedule can STAGE work and get attention, never execute. Morning-briefing recipe: @daily pull --all + checks + brief-me staged output waiting. Launchd wrapper via the existing launchd package; quota-gated via RunnerShouldPause."
