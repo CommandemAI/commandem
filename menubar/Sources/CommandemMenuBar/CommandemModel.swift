@@ -359,6 +359,12 @@ struct ApprovalItem: Codable, Identifiable, Hashable {
     let tool: String
     let preview: String
     var diff: String? = nil   // bounded -/+ preview for Edit/Write
+    // Disclosure fields from the Go gate (additive; nil from an older core):
+    // the exact always-allow pattern an Always action writes, and the gate's
+    // classification (gate|ask|elevated|override). Review C1: a surface must
+    // show the pattern the gate would write, never derive its own.
+    var pattern: String? = nil
+    var kind: String? = nil
 }
 
 struct CheckResult: Codable, Hashable {

@@ -340,6 +340,54 @@ struct HomeFleetFixture {
     // Live-flow rows for the off-screen harness (the home review found the
     // flow section appeared in no snapshot because no fixture could seed it).
     var flow: [LiveChatFlow.FlowEntry] = []
+    var posture: PostureInfo? = nil
+}
+
+// The standing guardrail posture shown in the Fleet header: active persona,
+// floor mode, lift count. Red the moment anything is lifted -- a lift is
+// legal (the editable-floor doctrine) but must never be invisible.
+struct PostureInfo: Equatable {
+    let persona: String
+    let floorMode: String
+    let lifts: Int
+}
+
+struct PostureChip: View {
+    let posture: PostureInfo
+
+    private var lifted: Bool { posture.lifts > 0 || posture.floorMode == "disclosed" }
+    private var text: String {
+        var parts: [String] = []
+        parts.append(posture.persona.isEmpty ? "custom" : posture.persona)
+        parts.append(posture.floorMode == "disclosed" ? "floor disclosed" : "floor intact")
+        parts.append(posture.lifts == 0 ? "no lifts"
+                     : "\(posture.lifts) lift\(posture.lifts == 1 ? "" : "s")")
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.caption2)
+            .foregroundStyle(lifted ? StatusPalette.bad : .secondary)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background((lifted ? StatusPalette.bad : Color.secondary).opacity(0.10),
+                        in: Capsule())
+            .help("The standing agent guardrails: security persona, hard-floor mode, and unsafe_allow lifts. Edit with commandem persona / commandem policy.")
+    }
+}
+
+// Minimal decodes for the posture fetch (`policy --json` / `persona --json`).
+struct PolicyEnvelopeJSON: Decodable {
+    struct Effective: Decodable {
+        struct Rule: Decodable { let entry: String }
+        var lifts: [Rule]? = nil
+        var floor_mode: String? = nil
+    }
+    let effective: Effective
+}
+struct PersonaEnvelopeJSON: Decodable {
+    let active: String?
+    var activeOrEmpty: String { active ?? "" }
 }
 
 struct HomeFleetFeed: View {
@@ -348,6 +396,11 @@ struct HomeFleetFeed: View {
     @State private var runs: [AgentRunJSON] = []
     @State private var receipts: [AgentReceipt] = []
     @State private var git: ReposSummary? = nil
+    // The standing guardrail posture (persona + floor + lifts), fetched once
+    // on open. Review C1 (thesis #5): the home acts on guardrails, so it must
+    // STATE the rules in force -- "under which rules" is a third of the
+    // positioning sentence.
+    @State private var posture: PostureInfo? = nil
     @State private var loaded = false
     // Optimistically hidden after the user answers, until the stream drops it.
     @State private var answeredApprovals: Set<String> = []
@@ -379,7 +432,8 @@ struct HomeFleetFeed: View {
         return model.pendingApprovals
             .filter { !answeredApprovals.contains($0.id) }
             .map { ApprovalEntryJSON(id: $0.id, project: $0.project,
-                                     tool: $0.tool, preview: $0.preview) }
+                                     tool: $0.tool, preview: $0.preview,
+                                     pattern: $0.pattern, kind: $0.kind) }
     }
 
     // Latest receipt per (project, branch) -- the branches an agent run left to
@@ -458,10 +512,12 @@ struct HomeFleetFeed: View {
         .task {
             if let f = fixture {
                 runs = f.runs; fixtureApprovals = f.approvals; receipts = f.receipts; git = f.git
+                posture = f.posture
                 loaded = true; return
             }
             await refreshGit() // expensive (git across every repo): once on open
             await refreshReceipts() // once on open; then only on the slow tick
+            await refreshPosture() // static per session: once on open
             var tick = 0
             while !Task.isCancelled {
                 await pollFast()
@@ -502,16 +558,18 @@ struct HomeFleetFeed: View {
     private var fleetSection: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: Space.sm) {
-                Image(systemName: "gauge.with.dots.needle.67percent").foregroundStyle(StatusPalette.info)
+                Image(systemName: "gauge.with.dots.needle.67percent").foregroundStyle(.secondary)
                 Text("Fleet").font(.headline)
                 if !running.isEmpty || !queued.isEmpty {
                     Text("\(running.count) running · \(queued.count) queued")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                if let po = posture { PostureChip(posture: po) }
                 Spacer()
                 if !running.isEmpty || !queued.isEmpty {
                     Button("Stop all", role: .destructive) { Task { await killAll() } }
                         .controlSize(.small)
+                        .tint(StatusPalette.bad)
                 }
             }
             if running.isEmpty && queued.isEmpty {
@@ -565,17 +623,18 @@ struct HomeFleetFeed: View {
                     // pollFast prunes the id.
                     answeredApprovals.insert(a.id)
                     model.flash("\(allow ? "Allowed" : "Denied") \(a.tool) in \(a.project)")
-                }, onAlways: { scope in
-                    let pattern = a.preview.split(separator: " ").first.map(String.init) ?? a.tool
+                }, onAlways: { scope, pattern in
+                    // The pattern arrives FROM the row: what the menu showed
+                    // is byte-for-byte what gets written (review C1). The
+                    // row derives it from the gate's registry entry.
                     var args = ["policy", "add", "allow", pattern]
                     if scope == "project" { args.append(a.project) }
-                    if scope != "session" {
-                        model.runCaptured(args, path: model.commandemPath,
-                                          success: "Always allowing \(pattern)",
-                                          failure: "Policy write failed")
-                    }
+                    model.runCaptured(args, path: model.commandemPath,
+                                      success: "Always allowing \"\(pattern)\"",
+                                      failure: "Policy write failed")
                     CommandemDispatch.approveTool(commandemPath: model.commandemPath,
                                                   id: a.id, allow: true)
+                    answeredApprovals.insert(a.id)
                 }).equatable()
             }
         }
@@ -652,6 +711,18 @@ struct HomeFleetFeed: View {
     private func refreshGit() async {
         if let g = await fetchGit(), g != git { git = g }
     }
+    // The standing posture: floor mode + lifts from `policy --json`, the
+    // active persona from `persona --json`. One-shot (policy edits are rare;
+    // reopening home refreshes).
+    private func refreshPosture() async {
+        let pol = await fetch(["policy", "--json"], as: PolicyEnvelopeJSON.self)
+        let per = await fetch(["persona", "--json"], as: PersonaEnvelopeJSON.self)
+        guard pol != nil || per != nil else { return }
+        let next = PostureInfo(persona: per?.active ?? "",
+                               floorMode: pol?.effective.floor_mode ?? "",
+                               lifts: pol?.effective.lifts?.count ?? 0)
+        if next != posture { posture = next }
+    }
     private func fetch<T: Decodable>(_ args: [String], as: T.Type) async -> T? {
         let r = await CommandemExec.capture(commandemPath: model.commandemPath, args)
         guard let d = r.output.data(using: .utf8) else { return nil }
@@ -700,8 +771,9 @@ struct HomeChatRow: View {
                 Spacer(minLength: 8)
                 Button("Allow") { chat.decide(pc.id, allow: true) }
                     .controlSize(.small)
-                Button("Deny") { chat.decide(pc.id, allow: false) }
+                Button("Deny", role: .destructive) { chat.decide(pc.id, allow: false) }
                     .controlSize(.small)
+                    .tint(StatusPalette.bad)
             } else if chat.busy {
                 Label("replying", systemImage: "ellipsis.bubble")
                     .font(.caption).foregroundStyle(.secondary)
