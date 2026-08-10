@@ -74,6 +74,13 @@ final class CommandemModel {
     /// HomeCommandBar -- the review-C3 consolidation: the inlet is the ONE
     /// broadcast surface, so "Broadcast" anywhere means "focus the inlet".
     var pendingInletMode: String? = nil
+
+    /// A pending request to open the Review & Merge cockpit EXPANDED on one
+    /// agent branch ("project\tbranch", BranchReviewView.BranchRow.id). Set
+    /// by a home branch-row tap (review C4: a row saying an agent spent
+    /// \$0.42 producing a branch offered no way to review it -- the product's
+    /// payoff moment as passive pixels), consumed + cleared by the cockpit.
+    var pendingReviewBranch: String? = nil
     // Set by the macOS app menu bar (the Commands menu): the window opens and
     // runs the named action (palette/add/allGraph/usage/health/activity/
     // approvals). Auto-cleared once the window dispatches it.
