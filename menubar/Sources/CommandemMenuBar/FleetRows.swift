@@ -41,8 +41,12 @@ struct MissionStageRow: View, Equatable {
                 if let t = r.out_tokens, t > 0 {
                     Text("\(t) tok").font(.caption2).foregroundStyle(.secondary)
                 }
+                // role: .destructive alone does not tint macOS bordered
+                // buttons (review C1: the role was decorative) -- red is the
+                // destructive accent, and only destructive actions get it.
                 Button("Kill", role: .destructive) { onKill() }
                     .controlSize(.small)
+                    .tint(StatusPalette.bad)
             }
             Text(r.task).font(.caption).foregroundStyle(.secondary)
                 .lineLimit(1).truncationMode(.tail)
@@ -64,14 +68,48 @@ struct MissionApprovalRow: View, Equatable {
     let onDecide: (Bool) -> Void
     // Always-allow from the HOME console too (owner ask 2026-07-29): the
     // chat card had it, the console didn't -- so answering from home meant
-    // re-answering the same command forever. nil hides the menu.
-    var onAlways: ((String) -> Void)? = nil
+    // re-answering the same command forever. nil hides the menu. The
+    // closure receives (scope, pattern): the pattern SHOWN in the menu is
+    // by construction the pattern WRITTEN (review C1's disclosure fix --
+    // the caller must never re-derive its own).
+    var onAlways: ((String, String) -> Void)? = nil
     @State private var expanded = false
 
     static var bodyEvalProbe: ((ApprovalEntryJSON) -> Void)?
 
     static func == (l: MissionApprovalRow, r: MissionApprovalRow) -> Bool {
         l.approval == r.approval && l.expanded == r.expanded
+    }
+
+    // The pattern an Always action writes: the Go gate's own derivation when
+    // the entry carries it (the SAME string the gate would write), else the
+    // FULL normalized command -- NEVER token one. Token-one fallback was the
+    // review-C1 hole: `rm -rf build/ && npm run docs` standing-allowlisted
+    // bare `rm`. Pure + unit-tested (FleetRowsTests).
+    static func allowPattern(for a: ApprovalEntryJSON) -> String {
+        if let p = a.pattern, !p.isEmpty { return p }
+        guard a.tool == "Bash" else { return a.tool }
+        let full = a.preview.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        return full.isEmpty ? a.tool : full
+    }
+
+    // A floor/elevated call is per-call by construction (audit C3): no
+    // standing grant may be offered on those cards, matching the chat card.
+    static func standingGrantAllowed(_ a: ApprovalEntryJSON) -> Bool {
+        let k = a.kind ?? ""
+        return k != "elevated" && k != "override"
+    }
+
+    // Heightened (per-call-only) requests render with the risk color the
+    // gate assigned, not plain monospace -- the "rm -rf in plain text with
+    // zero risk affordance" finding.
+    private var heightened: Bool {
+        let k = approval.kind ?? ""
+        return k == "elevated" || k == "override"
+    }
+
+    private var expandable: Bool {
+        approval.preview.count > 140 || approval.preview.contains("\n")
     }
 
     var body: some View {
@@ -83,30 +121,54 @@ struct MissionApprovalRow: View, Equatable {
                 HStack(spacing: Space.xs) {
                     Text(a.project).font(.caption.weight(.semibold))
                     Text(a.tool).font(.caption).foregroundStyle(.secondary)
+                    if heightened {
+                        Text((a.kind ?? "") == "override" ? "hard floor" : "elevated")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(StatusPalette.bad)
+                    }
                 }
                 // The actual request, readable (owner report: one truncated
                 // line made it impossible to tell WHAT was being approved).
-                Text(a.preview).font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(.primary)
-                    .lineLimit(expanded ? 12 : 3)
-                    .textSelection(.enabled)
-                    .onTapGesture { expanded.toggle() }
-                    .help("Click to expand the full request")
+                // The chevron is the visible expand affordance -- the
+                // tap-to-expand existed but only a hover tooltip revealed it.
+                HStack(alignment: .top, spacing: 4) {
+                    Text(a.preview).font(.system(.caption2, design: .monospaced))
+                        .foregroundStyle(heightened ? StatusPalette.bad : .primary)
+                        .lineLimit(expanded ? 12 : 3)
+                        .textSelection(.enabled)
+                        .onTapGesture { expanded.toggle() }
+                        .help("Click to expand the full request")
+                    if expandable {
+                        Button { expanded.toggle() } label: {
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help(expanded ? "Collapse" : "Show the full request")
+                    }
+                }
             }
             Spacer()
-            if let onAlways {
+            if let onAlways, Self.standingGrantAllowed(a) {
+                let pat = Self.allowPattern(for: a)
+                // The menu NAMES the exact pattern it will write before
+                // writing it (the disclosure invariant). No session scope
+                // here: from home there is no gate-memory channel, so a
+                // "session" item would silently be a one-time allow.
                 Menu("Always") {
-                    Button("This session") { onAlways("session") }
-                    Button("This project") { onAlways("project") }
-                    Button("All projects") { onAlways("global") }
-                } 
+                    Section("Will always allow \"\(pat)\"") {
+                        Button("In \(a.project)") { onAlways("project", pat) }
+                        Button("In all projects") { onAlways("global", pat) }
+                    }
+                }
                 .menuStyle(.borderlessButton).fixedSize()
-                .help("Stop asking for this command")
+                .help("Stop asking for exactly this pattern (writes policy, revisit with commandem policy)")
             }
             Button("Allow") { onDecide(true) }
                 .controlSize(.small)
             Button("Deny", role: .destructive) { onDecide(false) }
                 .controlSize(.small)
+                .tint(StatusPalette.bad)
         }
         .padding(Space.sm)
         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
@@ -132,4 +194,9 @@ struct ApprovalEntryJSON: Decodable, Identifiable, Equatable {
     let project: String
     let tool: String
     let preview: String
+    // Disclosure fields from the Go gate (additive; nil from an older
+    // core): the exact always-allow pattern an Always action writes, and
+    // the gate's classification (gate|ask|elevated|override).
+    var pattern: String? = nil
+    var kind: String? = nil
 }

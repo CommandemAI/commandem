@@ -603,7 +603,8 @@ enum Snapshot {
                 ],
                 approvals: [
                     ApprovalEntryJSON(id: "a1", project: "Design System",
-                                      tool: "Bash", preview: "rm -rf build/ && npm run docs"),
+                                      tool: "Bash", preview: "rm -rf build/ && npm run docs",
+                                      pattern: "rm -rf build/ && npm run docs", kind: "gate"),
                 ],
                 receipts: [
                     AgentReceipt(project: "Data Pipeline", task: "fix the flaky etl test",
@@ -611,7 +612,8 @@ enum Snapshot {
                                  duration_s: 310, branch: "commandem/agent-etl",
                                  diff_stat: "3 files changed, 41 insertions(+)", finished_at: nil),
                 ],
-                git: ReposSummary(total: 6, git: 6, dirty: 2, ahead: 1, behind: 0, extra_branches: 1)))
+                git: ReposSummary(total: 6, git: 6, dirty: 2, ahead: 1, behind: 0, extra_branches: 1),
+                posture: PostureInfo(persona: "balanced", floorMode: "", lifts: 0)))
             .padding()
             .frame(width: 600)
         }
