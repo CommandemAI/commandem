@@ -1063,4 +1063,10 @@ check_interval_minutes = 15
   title = "Home-view panel remainder (deliberately deferred from the fix series): S4 fleet_attention -> stream fold-in + node chips + memory home section (2-3d Go work, the documented fast-follow); C5's max-width/two-column home layout above ~1000pt + appearance-aware flow tint + visible Customize affordance; S2 ControlDensityPrefs threading through HomeCommandCenter/FleetRows; S6 one project-name typography token; C6 full palette urgency-seeding (approvals rows shipped; the verb-matrix demotion + attention-ranked empty query remain)."
   status = "next"
   issue = 0
+
+[[phase]]
+  title = "Field wedge 6: nested-scroll diff cards (Review & Merge 5.6s stall)"
+  status = "done"
+  note = "hang_2026-08-10T15-53-26Z read end-to-end: 1ce0480's auto-expanded branch diff rendered ScrollView{DiffText}.frame(maxHeight:220) inside the sheet's outer scroller; the nested ScrollView's ideal-content-size probe defeated DiffText's LazyVStack and re-ran measureEstimates over all 400 rows per proposal pass (922 StackLayout frames, near-zero typesetting -- content caps held, structure did not). Fix: embedded diff surfaces render FLAT + budgeted (DiffText lineCap / embeddedLineCap=160, no nested scroller) in BranchReviewDialog + ReviewsDialog; ConflictResolveSheet keeps its fixed-sheet viewport but gains the budget; BranchRowCard is an Equatable child row (.equatable) so summarize() landings stop re-laying-out the expanded card; displayLines gains a 256KB raw split bound (a render cap is not a split cap). Pinned by DiffRenderCapTests + BranchRowCardTests + snapshot 26-branch-review."
+  issue = 0
 # <<< commandem roadmap <<<

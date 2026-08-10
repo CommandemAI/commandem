@@ -192,11 +192,16 @@ private struct PRRow: View {
             if diffLoading {
                 HStack { ProgressView().controlSize(.small); Text("Loading diff…").font(.caption) }
             } else if !diff.isEmpty {
-                ScrollView {
-                    DiffText(raw: diff)
-                }
-                .frame(maxHeight: 260)
-                .background(Color.black.opacity(0.15), in: RoundedRectangle(cornerRadius: Radius.sm))
+                // FLAT + budgeted, deliberately NOT a nested ScrollView: this
+                // row sits in the dialog's outer LazyVStack scroller, and a
+                // nested `ScrollView {...}.frame(maxHeight:)` gets probed for
+                // its IDEAL content size by the proposal fan-out, defeating
+                // DiffText's laziness (the captured branch-review 5.6s wedge,
+                // hang_2026-08-10T15-53-26Z -- same class, one commit early).
+                DiffText(raw: diff, lineCap: DiffText.embeddedLineCap)
+                    .padding(6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.black.opacity(0.15), in: RoundedRectangle(cornerRadius: Radius.sm))
             }
         }
     }

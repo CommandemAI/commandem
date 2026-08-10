@@ -828,6 +828,14 @@ private struct DiffStagingBar: View {
 // Diff tab and the peer-review inbox.
 struct DiffText: View {
     let raw: String
+    // Per-surface display budget for EMBEDDED contexts (a review card, a
+    // conflict preview): clamped to maxLines, never above it. The 2026-08-10
+    // 5.6s field wedge (hang_2026-08-10T15-53-26Z, pane=detail:Diff) was the
+    // branch-review card asking a NESTED ScrollView for its ideal content
+    // size: the probe defeated this LazyVStack and re-ran measureEstimates
+    // over all 400 rows per proposal pass. Embedded surfaces now render FLAT
+    // (no nested scroller) under this tighter budget instead.
+    var lineCap: Int = DiffText.maxLines
     // Split ONCE into state (keyed on raw), not per body eval. Lazy + clamped so
     // a large full diff (the unified Diff tab, the peer-review inbox) materializes
     // only the visible lines and can't build tens of thousands of Texts eagerly.
@@ -848,15 +856,43 @@ struct DiffText: View {
     // hundreds of short rows, and the pane's proposal fan-out re-measures it
     // repeatedly per pass. Data is untouched; this is display-only.
     static let maxLineChars = 500
+    // The shared budget for EMBEDDED DiffText surfaces (branch-review card,
+    // PR-review card, conflict preview): flat rows inside someone else's
+    // scroller, so what ONE pass lays out must be a fraction of the pane
+    // budget. Pinned by DiffRenderCapTests.
+    static let embeddedLineCap = 160
+    // Bound the SPLIT itself, not only the rows: displayLines runs on main
+    // (.task), and splitting a pathological patch (a vendored-lockfile
+    // `git show` measured in MB) builds hundreds of thousands of Substrings
+    // before prefix() drops them. 256KB comfortably covers the worst display
+    // (maxLines x maxLineChars); the banner still reports the TRUE total via
+    // a no-alloc newline scan.
+    static let rawSplitCap = 256 * 1024
 
     // The pure render-cap contract, unit-pinned by DiffRenderCapTests:
-    // at most maxLines rows, each at most maxLineChars+1 chars (the ellipsis).
-    static func displayLines(_ raw: String) -> (lines: [String], total: Int) {
-        let all = raw.split(separator: "\n", omittingEmptySubsequences: false)
-        let capped = all.prefix(maxLines).map { line -> String in
+    // at most min(cap, maxLines) rows, each at most maxLineChars+1 chars
+    // (the ellipsis). `total` is always the true line count of `raw`.
+    static func displayLines(_ raw: String, cap: Int = maxLines) -> (lines: [String], total: Int) {
+        let cap = min(max(cap, 1), maxLines)
+        var head = raw
+        var trueTotal: Int? = nil
+        if raw.utf8.count > rawSplitCap {
+            // Count lines cheaply (byte scan, no allocation), then split only
+            // a prefix. On a monster-line patch (minified/vendored rows far
+            // over maxLineChars) the byte cap can yield FEWER than `cap` rows
+            // -- that is the FilesPane byte-cap doctrine on purpose (display
+            // only, the banner stays honest via the true total).
+            var n = 1
+            for b in raw.utf8 where b == 0x0A { n += 1 }
+            trueTotal = n
+            let bytes = Array(raw.utf8.prefix(rawSplitCap))
+            head = String(decoding: bytes, as: UTF8.self)
+        }
+        let all = head.split(separator: "\n", omittingEmptySubsequences: false)
+        let capped = all.prefix(cap).map { line -> String in
             line.count > maxLineChars ? String(line.prefix(maxLineChars)) + "…" : String(line)
         }
-        return (capped, all.count)
+        return (capped, trueTotal ?? all.count)
     }
 
     var body: some View {
@@ -882,7 +918,7 @@ struct DiffText: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: raw) {
-            let d = Self.displayLines(raw)
+            let d = Self.displayLines(raw, cap: lineCap)
             total = d.total
             lines = d.lines
         }

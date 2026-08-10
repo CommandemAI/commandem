@@ -554,6 +554,28 @@ enum Snapshot {
             ReviewsDialog(model: m, previewPRs: prs)
         }
 
+        // Review & Merge cockpit with one branch auto-expanded -- the shape
+        // the 2026-08-10 field wedge shipped in (pendingReviewBranch opens a
+        // branch's diff directly). Pins the FLAT budgeted diff card: no
+        // nested ScrollView, DiffText.embeddedLineCap rows, honest banner.
+        trace("26-branch-review")
+        let branchRows: [BranchReviewView.BranchRow] = [
+            .init(project: "api", dir: "", branch: "polaris/fix-retry-race",
+                  diffStat: "4 files changed, 61 insertions(+), 12 deletions(-)", reason: "done"),
+            .init(project: "web", dir: "", branch: "polaris/i18n-scaffold",
+                  diffStat: "9 files changed, 210 insertions(+)", reason: "done"),
+        ]
+        let branchDiff = (1...40).map { i in
+            i % 3 == 0 ? "+    added line \(i) of the agent's patch"
+                : i % 7 == 0 ? "-    removed line \(i)" : "     context line \(i)"
+        }.joined(separator: "\n")
+        shot("26-branch-review", into: dir, size: CGSize(width: 760, height: 620)) {
+            BranchReviewView(model: m,
+                             previewRows: branchRows,
+                             previewDiffs: ["api\tpolaris/fix-retry-race":
+                                            "diff --git a/worker.go b/worker.go\n@@ -10,4 +10,6 @@\n" + branchDiff])
+        }
+
         // The real tree-sitter source editor (CodeEditSourceEditor) editing a
         // sample commandem.toml. Confirms it lays out + highlights off-screen.
         trace("22-source-editor")

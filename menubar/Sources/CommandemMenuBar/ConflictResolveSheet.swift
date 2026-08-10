@@ -66,7 +66,11 @@ struct ConflictResolveSheet: View {
             .frame(minHeight: 160, maxHeight: 260)
             if let f = previewFile, !previewText.isEmpty {
                 Text("Preview: \(f)").font(.caption.weight(.semibold))
-                ScrollView { DiffText(raw: previewText).padding(4) }
+                // The nested viewport is legitimate here (a fixed sheet, not a
+                // row in another scroller), but the sheet VStack still probes
+                // it for ideal height -- the embedded budget bounds what that
+                // probe lays out (the branch-review wedge class).
+                ScrollView { DiffText(raw: previewText, lineCap: DiffText.embeddedLineCap).padding(4) }
                     .frame(maxHeight: 200)
             }
             if !checkOutput.isEmpty {

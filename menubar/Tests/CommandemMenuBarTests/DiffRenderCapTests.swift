@@ -50,6 +50,44 @@ final class DiffRenderCapTests: XCTestCase {
         XCTAssertEqual(d.total, 3)
     }
 
+    // The 2026-08-10 field wedge (hang_2026-08-10T15-53-26Z, 5.6s, 922
+    // StackLayout frames): the branch-review card auto-expanded a full
+    // `git show` patch inside a nested ScrollView, whose ideal-size probe
+    // re-ran the full 400-row estimate per proposal pass. Embedded surfaces
+    // now render FLAT under this tighter budget.
+    func testEmbeddedLineCapIsAFractionOfThePaneBudget() {
+        XCTAssertLessThanOrEqual(DiffText.embeddedLineCap, DiffText.maxLines / 2,
+                                 "an embedded card must lay out well under the top-level pane budget")
+        XCTAssertGreaterThanOrEqual(DiffText.embeddedLineCap, 60,
+                                    "but still show enough diff to review a branch")
+    }
+
+    func testLineCapClampsToContract() {
+        let raw = Array(repeating: "+x", count: 500).joined(separator: "\n")
+        XCTAssertEqual(DiffText.displayLines(raw, cap: 100).lines.count, 100)
+        XCTAssertEqual(DiffText.displayLines(raw, cap: 100).total, 500,
+                       "the banner must still report the TRUE total under a per-surface cap")
+        // A cap can never RAISE the budget past maxLines, and never zero out.
+        XCTAssertEqual(DiffText.displayLines(raw, cap: 100_000).lines.count, DiffText.maxLines)
+        XCTAssertEqual(DiffText.displayLines(raw, cap: 0).lines.count, 1)
+    }
+
+    // A render cap is not a SPLIT cap: displayLines runs on main, and a
+    // MB-scale vendored-lockfile patch used to build hundreds of thousands
+    // of Substrings before prefix() dropped them. The byte bound keeps the
+    // split O(rawSplitCap) while the banner total stays exact.
+    func testRawSplitCapBoundsTheSplitButKeepsTrueTotal() {
+        let line = "+" + String(repeating: "y", count: 63)
+        let count = 40_000   // ~2.5MB, well past rawSplitCap
+        let raw = Array(repeating: line, count: count).joined(separator: "\n")
+        XCTAssertGreaterThan(raw.utf8.count, DiffText.rawSplitCap)
+        let d = DiffText.displayLines(raw)
+        XCTAssertEqual(d.total, count, "the true line count survives the byte bound")
+        XCTAssertEqual(d.lines.count, DiffText.maxLines,
+                       "short-line patches still fill the row budget from the bounded head")
+        XCTAssertEqual(d.lines[0], line, "content passes through untouched")
+    }
+
     // The second soak run's lesson: independent caps COMPOSE MULTIPLICATIVELY.
     // The per-DiffText row cap times the hunk-count cap still allowed ~24k
     // Texts in one pass (60 hunks x 400 rows); the GLOBAL hunk line budget is
