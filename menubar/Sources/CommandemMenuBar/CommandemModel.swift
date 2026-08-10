@@ -67,6 +67,13 @@ final class CommandemModel {
         pendingNavigation = project
         pendingNavigationReason = reason
     }
+
+    /// A pending request to focus the home command inlet in a given mode
+    /// ("goal" | "command" | "queue" | "message"). Set by the Broadcast
+    /// entry points (palette, toolbar, app menu), consumed + cleared by
+    /// HomeCommandBar -- the review-C3 consolidation: the inlet is the ONE
+    /// broadcast surface, so "Broadcast" anywhere means "focus the inlet".
+    var pendingInletMode: String? = nil
     // Set by the macOS app menu bar (the Commands menu): the window opens and
     // runs the named action (palette/add/allGraph/usage/health/activity/
     // approvals). Auto-cleared once the window dispatches it.

@@ -688,12 +688,8 @@ enum Snapshot {
             }
         }
 
-        // Command Center: the cross-project broadcast console (run a command
-        // across projects + queue a plan-only task to a group).
-        trace("26-command-center")
-        shot("26-command-center", into: dir, size: CGSize(width: 720, height: 640)) {
-            CommandCenterView(model: m)
-        }
+        // (26-command-center retired with the Broadcast dialog -- review C3:
+        // the home inlet is the one broadcast surface; see 32-home-fleet.)
 
         // Guided new-project wizard, step 1: the starter-blueprint gallery.
         // Fixture recipes injected (like MissionControlFixture) so the harness

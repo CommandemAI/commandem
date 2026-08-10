@@ -16,21 +16,29 @@ struct HomeCommandBar: View {
     let model: CommandemModel
     let onSelect: (String) -> Void
 
+    // MOAT-FIRST order (review C3): the fleet rungs lead -- broadcast a goal
+    // (conduct, the tailored decompose), run a command, queue a plan-only
+    // task -- and the chat proxy is last. The default is the broadcast, not
+    // the proxy CLAUDE.md says never to lead with.
     enum Mode: String, CaseIterable, Identifiable {
-        case message = "Message a project"
         case goal = "Broadcast goal"
         case command = "Run command"
+        case queue = "Queue task"
+        case message = "Message a project"
         var id: String { rawValue }
     }
+    // ONE scope vocabulary, one order, everywhere (review C3: All|Group vs
+    // Group|All projects vs a Tag that existed in one surface only).
     enum Scope: String, CaseIterable, Identifiable {
-        case all = "All", group = "Group"
+        case all = "All", group = "Group", tag = "Tag"
         var id: String { rawValue }
     }
 
-    @State private var mode: Mode = .message
+    @State private var mode: Mode = .goal
     @State private var target = ""           // message mode: the project
     @State private var scope: Scope = .all    // broadcast modes
     @State private var scopeGroup = ""
+    @State private var scopeTag = ""
     @State private var text = ""
     @State private var busy = false
     @State private var error = ""
@@ -39,17 +47,25 @@ struct HomeCommandBar: View {
     @State private var dispatching = false
     @State private var execResults: [ExecResult] = []
     @State private var execSummary = ""
+    @FocusState private var inletFocused: Bool
 
     private var groups: [String] {
         Array(Set(model.projects.compactMap { model.effectiveGroup($0) })).sorted()
+    }
+    // enqueue has no --all rung (plan-only staging is per group/tag), so the
+    // queue mode requires a named scope.
+    private var scopeReady: Bool {
+        switch scope {
+        case .all: return mode != .queue
+        case .group: return !scopeGroup.trimmingCharacters(in: .whitespaces).isEmpty
+        case .tag: return !scopeTag.trimmingCharacters(in: .whitespaces).isEmpty
+        }
     }
     private var ready: Bool {
         let hasText = !text.trimmingCharacters(in: .whitespaces).isEmpty
         switch mode {
         case .message: return hasText && !target.isEmpty
-        case .goal, .command:
-            return hasText && (scope == .all
-                || !scopeGroup.trimmingCharacters(in: .whitespaces).isEmpty)
+        case .goal, .command, .queue: return hasText && scopeReady
         }
     }
 
@@ -77,8 +93,11 @@ struct HomeCommandBar: View {
                     .textFieldStyle(.roundedBorder)
                     .lineLimit(1...4)
                     .font(mode == .command ? .system(.body, design: .monospaced) : .body)
+                    .focused($inletFocused)
                     .onSubmit(submit)
+                // The ONE visually primary commit action on the inlet.
                 Button(sendLabel, action: submit)
+                    .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(busy || !ready)
                 if busy { ProgressView().controlSize(.small) }
@@ -91,6 +110,11 @@ struct HomeCommandBar: View {
             if mode == .goal, !plan.isEmpty { planSection }
             if mode == .command, !execResults.isEmpty { execSection }
         }
+        // A Broadcast entry point anywhere (palette, toolbar, app menu)
+        // focuses THIS inlet in the requested mode -- the review-C3
+        // consolidation replacing the separate Broadcast dialog.
+        .onAppear { consumePendingInletMode() }
+        .onChange(of: model.pendingInletMode) { _ in consumePendingInletMode() }
         .padding(Space.md)
         .background(StatusPalette.info.opacity(0.06),
                     in: RoundedRectangle(cornerRadius: Radius.md))
@@ -116,11 +140,11 @@ struct HomeCommandBar: View {
             ProjectTypeaheadPicker(projects: model.projects.map(\.name),
                                    selection: $target)
                 .frame(maxWidth: 220)
-        case .goal, .command:
+        case .goal, .command, .queue:
             Picker("", selection: $scope) {
-                ForEach(Scope.allCases) { Text($0.rawValue).tag($0) }
+                ForEach(availableScopes) { Text($0.rawValue).tag($0) }
             }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 150)
+            .pickerStyle(.segmented).labelsHidden().frame(width: mode == .queue ? 120 : 170)
             if scope == .group {
                 if groups.isEmpty {
                     TextField("group", text: $scopeGroup)
@@ -132,8 +156,30 @@ struct HomeCommandBar: View {
                     }
                     .labelsHidden().frame(maxWidth: 150)
                 }
+            } else if scope == .tag {
+                TextField("tag", text: $scopeTag)
+                    .textFieldStyle(.roundedBorder).frame(maxWidth: 150)
             }
         }
+    }
+
+    // queue (enqueue) stages per group/tag only -- no --all rung.
+    private var availableScopes: [Scope] {
+        mode == .queue ? [.group, .tag] : Scope.allCases
+    }
+
+    private func consumePendingInletMode() {
+        guard let m = model.pendingInletMode else { return }
+        model.pendingInletMode = nil
+        switch m {
+        case "goal": mode = .goal
+        case "command": mode = .command
+        case "queue": mode = .queue
+        case "message": mode = .message
+        default: break
+        }
+        if mode == .queue, scope == .all { scope = .group }
+        inletFocused = true
     }
 
     private var modeIcon: String {
@@ -141,6 +187,7 @@ struct HomeCommandBar: View {
         case .message: return "bubble.left.and.text.bubble.right"
         case .goal: return "flag.checkered"
         case .command: return "terminal"
+        case .queue: return "tray.and.arrow.down"
         }
     }
     private var placeholder: String {
@@ -148,6 +195,7 @@ struct HomeCommandBar: View {
         case .message: return "message to send to the project's chat"
         case .goal: return "goal for the fleet, e.g. add a CI badge and fix lint"
         case .command: return "shell command, e.g. git status -s"
+        case .queue: return "task to stage, e.g. bump deps and run tests"
         }
     }
     private var sendLabel: String {
@@ -155,6 +203,7 @@ struct HomeCommandBar: View {
         case .message: return "Send"
         case .goal: return "Plan fleet"
         case .command: return "Run"
+        case .queue: return "Queue"
         }
     }
     private var hint: String {
@@ -162,6 +211,7 @@ struct HomeCommandBar: View {
         case .message: return "Delivers straight to that project's chat (starting a session if needed) and opens it."
         case .goal: return "Decomposes the goal into a tailored task per project (dry-run first), then dispatches isolated worktree agents. commandem conduct."
         case .command: return "Runs in each selected project in parallel; output is secret-redacted. commandem exec."
+        case .queue: return "Stages the SAME task (plan-only) for every project in the group/tag. Nothing runs until the runner starts. commandem enqueue."
         }
     }
 
@@ -226,6 +276,7 @@ struct HomeCommandBar: View {
         case .message: sendToProject()
         case .goal: Task { await planFleet() }
         case .command: Task { await runCommand() }
+        case .queue: Task { await queueTask() }
         }
     }
 
@@ -250,12 +301,16 @@ struct HomeCommandBar: View {
         model.flash("Sent to \(proj)")
     }
 
+    private func scopeArgs() -> [String] {
+        switch scope {
+        case .all: return ["--all"]
+        case .group: return ["--group", scopeGroup.trimmingCharacters(in: .whitespaces)]
+        case .tag: return ["--tag", scopeTag.trimmingCharacters(in: .whitespaces)]
+        }
+    }
     private func conductArgs(execute: Bool, assigns: [ConductPlanItem] = []) -> [String] {
         var a = ["conduct", text.trimmingCharacters(in: .whitespaces)]
-        switch scope {
-        case .all: a.append("--all")
-        case .group: a += ["--group", scopeGroup.trimmingCharacters(in: .whitespaces)]
-        }
+        a += scopeArgs()
         // --detach backgrounds the fleet in its own session so it survives this
         // app quitting/relaunching; watched via the fleet feed + `commandem queue`.
         if execute { a += ["--execute", "--yes", "--detach"] }
@@ -265,13 +320,29 @@ struct HomeCommandBar: View {
     }
     private func execArgs() -> [String] {
         var a = ["exec"]
-        switch scope {
-        case .all: a.append("--all")
-        case .group: a += ["--group", scopeGroup.trimmingCharacters(in: .whitespaces)]
-        }
+        a += scopeArgs()
         a.append(text.trimmingCharacters(in: .whitespaces))
         a += ["--yes", "--json"]
         return a
+    }
+
+    // queueTask stages a plan-only task per group/tag project (`commandem
+    // enqueue`; nothing runs until the runner starts) -- absorbed from the
+    // retired Broadcast dialog so the inlet is the one broadcast surface.
+    private func queueTask() async {
+        busy = true; error = ""
+        defer { busy = false }
+        var a = ["enqueue"]
+        a += scopeArgs()
+        a.append(text.trimmingCharacters(in: .whitespaces))
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath, a)
+        if r.ok {
+            let where_ = scope == .group ? "group \(scopeGroup)" : "tag \(scopeTag)"
+            model.flash("Queued plan-only task for \(where_) (review with commandem queue)")
+            text = ""
+        } else {
+            error = r.combined.isEmpty ? "enqueue exited \(r.exitCode)" : firstLine(r.combined)
+        }
     }
 
     private func planFleet() async {
