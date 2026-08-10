@@ -1,0 +1,392 @@
+import SwiftUI
+
+// CommandemInbox reads `commandem inbox --json` -- the unified, urgency-
+// ranked list of everything fleet-wide that needs review (tool approvals,
+// agent plans awaiting approve, killed/failed/worktree-done runs, PRs
+// awaiting review). Pure transport; the Go side owns the aggregation and
+// the rules.Urgency ordering, so the app renders one keyboard-driven list
+// rather than re-deriving the cross-view from separate surfaces.
+enum CommandemInbox {
+    struct Item: Decodable, Identifiable, Equatable {
+        let kind: String     // approval | plan | killed | review | run
+        let urgency: Int
+        let project: String
+        let title: String
+        let detail: String?
+        let ref: String
+        let action: String
+        let url: String?     // review items: the PR URL
+        let age: String?
+        let node: String?    // remote Outpost origin, if any
+
+        // Stable identity for ForEach + focus tracking across refreshes.
+        var id: String { kind + ":" + project + ":" + ref }
+    }
+
+    struct Report: Decodable {
+        let items: [Item]
+        let total: Int
+    }
+
+    static func fetch(commandemPath: String?) async -> Report? {
+        let r = await CommandemExec.capture(commandemPath: commandemPath, ["inbox", "--json"])
+        guard let data = r.output.data(using: .utf8) else { return nil }
+        return decodeJSON(Report.self, from: data, context: "inbox")
+    }
+}
+
+// InboxView is the app half of the "cross-view completed": ONE keyboard-
+// driven queue over everything that needs you. j/k (or arrows) navigate,
+// Return runs the focused item's primary action, Delete denies a focused
+// approval. It consumes `inbox --json` and dispatches per item kind.
+struct InboxView: View {
+    let model: CommandemModel
+    // Navigation seam so a review/run item can jump to its project in the
+    // main window (set by CommandemWindow); nil falls back to `open`.
+    var onOpenProject: ((String) -> Void)? = nil
+    // Fixture seam for the snapshot harness (renders without a live fetch).
+    var preview: [CommandemInbox.Item]? = nil
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var items: [CommandemInbox.Item] = []
+    @State private var loading = true
+    @State private var highlight = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            Divider()
+            content
+        }
+        .frame(width: 580, height: 480)
+        .task { await refresh() }
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Label("Review inbox", systemImage: "tray.full")
+                .font(.headline)
+            if !items.isEmpty {
+                Text("\(items.count)")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(Capsule().fill(Color.secondary.opacity(0.2)))
+            }
+            Spacer()
+            Button {
+                Task { await refresh() }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+            }
+            .keyboardShortcut("r", modifiers: .command)
+            .help("Refresh")
+            Button("Done") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+        }
+        .padding()
+    }
+
+    @ViewBuilder private var content: some View {
+        if loading && items.isEmpty {
+            ProgressView("Gathering what needs you...")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if items.isEmpty {
+            clearState
+        } else {
+            list
+        }
+    }
+
+    private var clearState: some View {
+        VStack(spacing: Space.sm) {
+            Image(systemName: "checkmark.circle")
+                .font(.largeTitle)
+                .foregroundStyle(StatusPalette.good)
+            Text("Review inbox is clear")
+                .foregroundStyle(.secondary)
+            Text("Approvals, agent plans, finished runs, and PRs land here.")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(40)
+    }
+
+    private var list: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: Space.sm) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { idx, it in
+                        VStack(spacing: 6) {
+                            InboxRow(item: it, focused: idx == highlight)
+                                .contentShape(Rectangle())
+                                .onTapGesture { highlight = idx }
+                            // Actions live on the FOCUSED row only -- discoverable
+                            // + keyboard-parity, and no eager per-row menu content
+                            // (the render doctrine: a Menu/contextMenu builds eagerly).
+                            if idx == highlight {
+                                actionBar(it)
+                            }
+                        }
+                        .id(idx)
+                    }
+                }
+                .padding()
+            }
+            .background(inboxKeys(proxy))
+            .onChange(of: highlight) { _, h in
+                withAnimation(Motion.animation(.easeOut(duration: 0.12))) {
+                    proxy.scrollTo(h, anchor: .center)
+                }
+            }
+        }
+    }
+
+    // actionBar shows the focused item's actions inline (plain buttons, not a
+    // menu). Return runs the prominent one; Delete denies an approval.
+    @ViewBuilder private func actionBar(_ it: CommandemInbox.Item) -> some View {
+        HStack {
+            Spacer()
+            switch it.kind {
+            case "approval":
+                Button("Deny", role: .destructive) { deny(it) }
+                    .tint(StatusPalette.bad)
+                Button("Allow") { allow(it) }.buttonStyle(.borderedProminent)
+            case "plan":
+                Button("Approve run") { approvePlan(it) }.buttonStyle(.borderedProminent)
+            case "review":
+                Button("Open project") { openProject(it.project) }
+                Button("Open PR") { openReview(it) }.buttonStyle(.borderedProminent)
+            default:
+                Button("Open project") { openProject(it.project) }.buttonStyle(.borderedProminent)
+            }
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 4)
+    }
+
+    // Hidden shortcut buttons: keyboard-first navigation + actions. The
+    // sheet has no text field, so plain j/k/Return/Delete are unambiguous
+    // (vim-style), and the NSView handler catches the arrow keys too.
+    private func inboxKeys(_ proxy: ScrollViewProxy) -> some View {
+        ZStack {
+            InboxKeyHandler(
+                onUp: { move(-1) },
+                onDown: { move(1) },
+                onPrimary: { if let it = focusedItem { primary(it) } },
+                onDeny: { if let it = focusedItem, it.kind == "approval" { deny(it) } }
+            )
+            // SwiftUI shortcut parity (⌘↩ run / ⌘⌫ deny), for muscle memory
+            // matching the shipped keyboard-approvals convention.
+            Button("") { if let it = focusedItem { primary(it) } }
+                .keyboardShortcut(.return, modifiers: .command).opacity(0)
+            Button("") { if let it = focusedItem, it.kind == "approval" { deny(it) } }
+                .keyboardShortcut(.delete, modifiers: .command).opacity(0)
+        }
+        .frame(width: 0, height: 0)
+    }
+
+    private var focusedItem: CommandemInbox.Item? {
+        items.indices.contains(highlight) ? items[highlight] : nil
+    }
+
+    // primary runs the focused item's default action, by kind.
+    private func primary(_ it: CommandemInbox.Item) {
+        switch it.kind {
+        case "approval": allow(it)
+        case "plan": approvePlan(it)
+        case "review": openReview(it)
+        default: openProject(it.project)
+        }
+    }
+
+    private func move(_ delta: Int) {
+        guard !items.isEmpty else { return }
+        highlight = max(0, min(items.count - 1, highlight + delta))
+    }
+
+    private func allow(_ it: CommandemInbox.Item) {
+        CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: it.ref, allow: true)
+        model.flash("Allowed \(it.title) in \(it.project)")
+        removeAndReindex(it)
+    }
+
+    private func deny(_ it: CommandemInbox.Item) {
+        CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: it.ref, allow: false)
+        model.flash("Denied \(it.title) in \(it.project)")
+        removeAndReindex(it)
+    }
+
+    private func approvePlan(_ it: CommandemInbox.Item) {
+        CommandemDispatch.approveRun(commandemPath: model.commandemPath, runID: it.ref)
+        model.flash("Approving run in \(it.project)")
+        removeAndReindex(it)
+    }
+
+    private func openReview(_ it: CommandemInbox.Item) {
+        if let s = it.url, let u = URL(string: s) {
+            NSWorkspace.shared.open(u)
+        } else {
+            openProject(it.project)
+        }
+    }
+
+    private func openProject(_ project: String) {
+        if let onOpenProject {
+            onOpenProject(project)
+            dismiss()
+        } else {
+            CommandemDispatch.open(commandemPath: model.commandemPath, project: project)
+        }
+    }
+
+    // Optimistic removal so an acted item vanishes immediately; the next
+    // refresh reconciles the authoritative list from the CLI.
+    private func removeAndReindex(_ it: CommandemInbox.Item) {
+        items.removeAll { $0.id == it.id }
+        if highlight >= items.count { highlight = max(0, items.count - 1) }
+    }
+
+    private func refresh() async {
+        if let preview {
+            items = preview
+            loading = false
+            return
+        }
+        loading = true
+        if let report = await CommandemInbox.fetch(commandemPath: model.commandemPath) {
+            items = report.items
+            if highlight >= items.count { highlight = max(0, items.count - 1) }
+        }
+        loading = false
+    }
+}
+
+// InboxRow is an Equatable child struct (== over value data) so a live
+// refresh doesn't re-render every row -- the render doctrine for any pane
+// holding polled state.
+private struct InboxRow: View, Equatable {
+    let item: CommandemInbox.Item
+    let focused: Bool
+
+    static func == (a: InboxRow, b: InboxRow) -> Bool {
+        a.item == b.item && a.focused == b.focused
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: glyph)
+                .foregroundStyle(tint)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(kindLabel)
+                        .font(.system(.caption2, design: .rounded).weight(.semibold))
+                        .foregroundStyle(tint)
+                    Text(item.node.map { "\($0):\(item.project)" } ?? item.project)
+                        .font(.system(.caption, design: .rounded))
+                        .foregroundStyle(.secondary)
+                    if let age = item.age, !age.isEmpty {
+                        Text(age).font(.caption2).foregroundStyle(.tertiary)
+                    }
+                    Spacer()
+                }
+                Text(item.title)
+                    .font(.body.weight(.medium))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let d = item.detail, !d.isEmpty {
+                    Text(d)
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: Radius.md)
+                .fill(focused ? tint.opacity(0.14) : Color.secondary.opacity(0.05))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Radius.md)
+                .stroke(focused ? tint.opacity(0.5) : Color.clear, lineWidth: 1.5)
+        )
+    }
+
+    private var kindLabel: String {
+        switch item.kind {
+        case "approval": return "APPROVAL"
+        case "plan": return "PLAN"
+        case "killed": return "KILLED"
+        case "review": return "REVIEW"
+        default: return "RUN"
+        }
+    }
+
+    private var glyph: String {
+        switch item.kind {
+        case "approval": return "hand.raised.fill"
+        case "plan": return "checklist"
+        case "killed": return "xmark.octagon.fill"
+        case "review": return "arrow.triangle.pull"
+        default: return "bolt.horizontal.circle"
+        }
+    }
+
+    // Tint follows the urgency tier -- red at the top (approvals), amber
+    // in the middle, blue for review/finished, matching the status palette
+    // semantics used elsewhere.
+    private var tint: Color {
+        switch item.kind {
+        case "approval": return StatusPalette.bad
+        case "plan", "killed": return StatusPalette.warn
+        case "review": return StatusPalette.info
+        default: return .secondary
+        }
+    }
+}
+
+// InboxKeyHandler routes ↑/↓/j/k/Return/Delete for the keyboard-first list
+// (macOS 13 has no .onKeyPress). Mirrors CommandPaletteDialog's handler.
+private struct InboxKeyHandler: NSViewRepresentable {
+    let onUp: () -> Void
+    let onDown: () -> Void
+    let onPrimary: () -> Void
+    let onDeny: () -> Void
+
+    func makeNSView(context: Context) -> KeyView {
+        let v = KeyView()
+        v.wire(onUp, onDown, onPrimary, onDeny)
+        return v
+    }
+    func updateNSView(_ v: KeyView, context: Context) {
+        v.wire(onUp, onDown, onPrimary, onDeny)
+    }
+
+    final class KeyView: NSView {
+        private var onUp: (() -> Void)?
+        private var onDown: (() -> Void)?
+        private var onPrimary: (() -> Void)?
+        private var onDeny: (() -> Void)?
+
+        func wire(_ up: @escaping () -> Void, _ down: @escaping () -> Void,
+                  _ primary: @escaping () -> Void, _ deny: @escaping () -> Void) {
+            onUp = up; onDown = down; onPrimary = primary; onDeny = deny
+        }
+
+        override var acceptsFirstResponder: Bool { true }
+        override func keyDown(with event: NSEvent) {
+            switch event.keyCode {
+            case 126: onUp?()          // up arrow
+            case 40: onUp?()           // k
+            case 125: onDown?()        // down arrow
+            case 38: onDown?()         // j
+            case 36, 76: onPrimary?()  // return / keypad enter
+            case 51, 117: onDeny?()    // delete / forward-delete
+            default: super.keyDown(with: event)
+            }
+        }
+    }
+}

@@ -990,6 +990,28 @@ enum Snapshot {
                 languageHint: "go")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+
+        trace("39-inbox")
+        shot("39-inbox", into: dir, size: CGSize(width: 580, height: 480)) {
+            InboxView(model: m, preview: [
+                .init(kind: "approval", urgency: 100, project: "berkeleybot",
+                      title: "Bash: rm -rf build/ && npm run docs", detail: nil,
+                      ref: "a1", action: "approve-tool a1", url: nil, age: nil, node: nil),
+                .init(kind: "plan", urgency: 70, project: "pathem",
+                      title: "Refactor the parser to a table-driven scanner",
+                      detail: "adds a lookup table; splits the 400-line switch", ref: "r2",
+                      action: "approve --run r2", url: nil, age: nil, node: nil),
+                .init(kind: "review", urgency: 60, project: "leakcheck",
+                      title: "#42 Fix the connection-pool leak on retry",
+                      detail: "fix/pool-leak", ref: "42",
+                      action: "pr leakcheck --number 42 --view",
+                      url: "https://github.com/x/leakcheck/pull/42", age: "2d ago", node: nil),
+                .init(kind: "killed", urgency: 65, project: "hearthsim",
+                      title: "Add a deterministic RNG seed to the sim",
+                      detail: "killed via commandem kill", ref: "r3",
+                      action: "queue --receipts", url: nil, age: nil, node: "mini"),
+            ])
+        }
     }
 
     // fixturePDFPageImage generates the fixture PDF and renders its first page
