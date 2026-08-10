@@ -161,7 +161,7 @@ var verbGroupID = map[string]string{
 	"complexity": "status",
 	"history":    "status", "search": "status", "chatsearch": "status", "context": "status", "monitor": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
 	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status",
-	"stash": "status", "reviews": "status", "deps": "status", "time": "status", "pr": "agent",
+	"stash": "status", "reviews": "status", "inbox": "status", "deps": "status", "time": "status", "pr": "agent",
 	"digest": "status", "cost": "status", "tokens": "status", "projects": "status",
 	// Dispatch
 	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
@@ -860,6 +860,14 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdReviews)),
+		leafCobra("inbox [flags]",
+			"Unified review inbox: ONE urgency-ranked list of everything fleet-wide that needs you (tool approvals, agent plans, killed/failed/worktree runs, PRs awaiting review).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("no-prs", false, "Skip the GitHub PR fan-out (no network; approvals + runs only).")
+				fs.String("kind", "", "Show only one kind: approval, plan, killed, review, run.")
+				fs.String("since", "", "Recency window for finished runs (Go duration; default 48h).")
+			}, cmdInbox),
 		withProjectCompletion(leafCobra("deps [flags] [<pattern>]",
 			"Show which registered projects depend on each other.",
 			func(fs *pflag.FlagSet) {

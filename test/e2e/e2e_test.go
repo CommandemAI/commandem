@@ -1517,6 +1517,55 @@ func TestChatsearch(t *testing.T) {
 	}
 }
 
+// TestInbox drives the unified review inbox: the clear-state message, the
+// --json object shape, --kind validation, and the behavior that a merely
+// QUEUED run (not yet needing review) does not pollute the inbox.
+func TestInbox(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+
+	// Fresh HOME: nothing needs review. --no-prs keeps it off the network.
+	if out, _, code := c.run("inbox", "--no-prs"); code != 0 ||
+		!strings.Contains(out, "clear") {
+		t.Errorf("empty inbox: exit %d, out=%q", code, out)
+	}
+
+	// --json is a top-level object with the documented keys.
+	jout, _, code := c.run("inbox", "--no-prs", "--json")
+	if code != 0 {
+		t.Fatalf("inbox --json exit %d:\n%s", code, jout)
+	}
+	var payload struct {
+		Total  int            `json:"total"`
+		ByKind map[string]int `json:"by_kind"`
+		Items  []struct {
+			Kind    string `json:"kind"`
+			Urgency int    `json:"urgency"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(jout), &payload); err != nil {
+		t.Fatalf("inbox --json not valid JSON: %v\n%s", err, jout)
+	}
+	if payload.Total != 0 || len(payload.Items) != 0 {
+		t.Errorf("fresh inbox should be empty, got total=%d", payload.Total)
+	}
+
+	// A queued task is NOT review-needing, so it stays out of the inbox.
+	if _, _, code := c.run("enqueue", "alpha", "do a thing"); code != 0 {
+		t.Fatalf("enqueue exit %d", code)
+	}
+	jout2, _, _ := c.run("inbox", "--no-prs", "--json")
+	_ = json.Unmarshal([]byte(jout2), &payload)
+	if payload.Total != 0 {
+		t.Errorf("a queued run must not appear in the review inbox, got total=%d\n%s", payload.Total, jout2)
+	}
+
+	// --kind validation is a usage error (exit 2).
+	if _, _, code := c.run("inbox", "--kind", "nonsense"); code != 2 {
+		t.Errorf("inbox --kind nonsense exit = %d, want 2", code)
+	}
+}
+
 func TestExitCodeContracts(t *testing.T) {
 	c := newCLI(t)
 	c.gitRepo("alpha")

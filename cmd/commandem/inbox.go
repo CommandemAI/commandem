@@ -1,0 +1,325 @@
+package main
+
+// `commandem inbox` is the unified review inbox: ONE ranked, fleet-wide
+// list of everything that needs YOU, aggregated from the four review
+// surfaces that were previously separate verbs --
+//
+//   - pending tool approvals      (`approvals`  / urgency 100)
+//   - agent plans awaiting approve (`queue`      / urgency 70)
+//   - killed runs to review        (`queue`      / urgency 65)
+//   - PRs awaiting your review      (`reviews`    / urgency 60)
+//   - failed runs                   (`queue`      / urgency 50)
+//   - worktree runs finished OK     (`queue`      / urgency 45; a branch to merge)
+//
+// The tiers mirror rules.Urgency's reason chain, so the inbox is sorted
+// most-urgent-first exactly like the attention view. Each item carries a
+// normalized Kind + Ref + Action so a single keyboard-driven surface (the
+// menubar's unified inbox) can render and dispatch them uniformly -- the
+// "cross-view completed" the positioning thesis is built on: across N
+// repos and every agent, here are the things that need you, in order.
+//
+// It reuses the existing gather paths (approvals.List, the agents run
+// store, reviews' fetchReviewPRs fan-out) -- no new data source, just the
+// aggregation the individual verbs never had.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/spf13/cobra"
+	"golang.org/x/sync/errgroup"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/Scarcrux/commandem/internal/sources"
+)
+
+// Urgency tiers, mirroring the rules.Urgency reason chain. Kept as local
+// consts (rules.Urgency scores a project; the inbox scores a normalized
+// item) but deliberately identical so the two surfaces agree on order.
+const (
+	urgencyApproval = 100
+	urgencyPlan     = 70
+	urgencyKilled   = 65
+	urgencyReview   = 60
+	urgencyFailed   = 50
+	urgencyFinished = 45
+)
+
+// inboxItem is one thing that needs review, normalized across surfaces.
+type inboxItem struct {
+	Kind    string    `json:"kind"` // approval | plan | killed | review | run
+	Urgency int       `json:"urgency"`
+	Project string    `json:"project"`
+	Title   string    `json:"title"`
+	Detail  string    `json:"detail,omitempty"`
+	Ref     string    `json:"ref"`    // approval id / run id / PR number
+	Action  string    `json:"action"` // the commandem command that acts on it
+	Age     string    `json:"age,omitempty"`
+	Created time.Time `json:"created,omitempty"`
+	Node    string    `json:"node,omitempty"` // remote Outpost origin, if any
+}
+
+var inboxKinds = map[string]bool{
+	"approval": true, "plan": true, "killed": true, "review": true, "run": true,
+}
+
+func cmdInbox(cmd *cobra.Command, args []string) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
+	noPRs, _ := cmd.Flags().GetBool("no-prs")
+	kind, _ := cmd.Flags().GetString("kind")
+	sinceStr, _ := cmd.Flags().GetString("since")
+
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	if kind != "" && !inboxKinds[kind] {
+		fmt.Fprintln(os.Stderr,
+			"commandem: --kind must be one of: approval, plan, killed, review, run")
+		return 2
+	}
+
+	cutoff := time.Now().Add(-48 * time.Hour)
+	if sinceStr != "" {
+		d, err := time.ParseDuration(sinceStr)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: --since: %v\n", err)
+			return 2
+		}
+		cutoff = time.Now().Add(-d)
+	}
+
+	var items []inboxItem
+	items = append(items, inboxApprovals()...)
+	items = append(items, inboxRuns(cutoff)...)
+	if !noPRs {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		items = append(items, inboxReviews(ctx)...)
+	}
+
+	if kind != "" {
+		filtered := items[:0:0]
+		for _, it := range items {
+			if it.Kind == kind {
+				filtered = append(filtered, it)
+			}
+		}
+		items = filtered
+	}
+
+	// Most urgent first; within a tier, newest first, then project.
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].Urgency != items[j].Urgency {
+			return items[i].Urgency > items[j].Urgency
+		}
+		if !items[i].Created.Equal(items[j].Created) {
+			return items[i].Created.After(items[j].Created)
+		}
+		return items[i].Project < items[j].Project
+	})
+
+	if asJSON {
+		byKind := map[string]int{}
+		for _, it := range items {
+			byKind[it.Kind]++
+		}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(map[string]any{
+			"items":   items,
+			"total":   len(items),
+			"by_kind": byKind,
+		}); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: encode json: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+
+	if len(items) == 0 {
+		fmt.Println("Review inbox is clear -- nothing needs you right now.")
+		return 0
+	}
+
+	fmt.Printf("Fleet review inbox -- %d item(s) need you:\n\n", len(items))
+	for _, it := range items {
+		proj := it.Project
+		if it.Node != "" {
+			proj = it.Node + ":" + proj
+		}
+		line := fmt.Sprintf("  %-8s %-16s %s", it.Kind, truncRune(proj, 16), clipLine(it.Title, 60))
+		fmt.Println(line)
+		if it.Detail != "" {
+			fmt.Printf("           %s\n", clipLine(it.Detail, 72))
+		}
+		if it.Action != "" {
+			fmt.Printf("           -> commandem %s\n", it.Action)
+		}
+	}
+	byKind := map[string]int{}
+	for _, it := range items {
+		byKind[it.Kind]++
+	}
+	fmt.Printf("\n%s\n", inboxSummary(byKind))
+	return 0
+}
+
+func inboxApprovals() []inboxItem {
+	entries, err := approvals.List()
+	if err != nil {
+		return nil
+	}
+	var items []inboxItem
+	for _, e := range entries {
+		title := e.Tool
+		if strings.TrimSpace(e.Preview) != "" {
+			title = e.Tool + ": " + secrets.Apply(e.Preview)
+		}
+		items = append(items, inboxItem{
+			Kind: "approval", Urgency: urgencyApproval, Project: e.Project,
+			Title:   title,
+			Ref:     e.ID,
+			Action:  "approve-tool " + e.ID,
+			Created: e.CreatedAt,
+		})
+	}
+	return items
+}
+
+func inboxRuns(cutoff time.Time) []inboxItem {
+	store, err := agents.LoadStore()
+	if err != nil {
+		return nil
+	}
+	var items []inboxItem
+	for _, r := range store.ListRuns() {
+		switch r.Phase {
+		case agents.AwaitingApproval:
+			items = append(items, inboxItem{
+				Kind: "plan", Urgency: urgencyPlan, Project: r.Project,
+				Title:   clipLine(r.Task, 80),
+				Detail:  clipLine(secrets.Apply(r.Plan), 200),
+				Ref:     r.RunID,
+				Action:  "approve --run " + r.RunID,
+				Created: r.EnqueuedAt,
+				Node:    r.Node,
+			})
+		case agents.Killed:
+			items = append(items, inboxItem{
+				Kind: "killed", Urgency: urgencyKilled, Project: r.Project,
+				Title:   clipLine(r.Task, 80),
+				Detail:  clipLine(r.Err, 120),
+				Ref:     r.RunID,
+				Action:  "queue --receipts",
+				Created: r.EndedAt,
+				Node:    r.Node,
+			})
+		case agents.Failed:
+			if !r.EndedAt.IsZero() && r.EndedAt.Before(cutoff) {
+				continue
+			}
+			items = append(items, inboxItem{
+				Kind: "run", Urgency: urgencyFailed, Project: r.Project,
+				Title:   clipLine(r.Task, 80),
+				Detail:  "failed: " + clipLine(r.Err, 110),
+				Ref:     r.RunID,
+				Action:  "queue --receipts",
+				Created: r.EndedAt,
+				Node:    r.Node,
+			})
+		case agents.Done:
+			// A finished run only "needs review" when it produced an
+			// isolated branch to merge; a non-worktree run already
+			// touched your tree, so there's nothing separate to review.
+			if r.WorktreeBranch == "" {
+				continue
+			}
+			if !r.EndedAt.IsZero() && r.EndedAt.Before(cutoff) {
+				continue
+			}
+			items = append(items, inboxItem{
+				Kind: "run", Urgency: urgencyFinished, Project: r.Project,
+				Title:   clipLine(r.Task, 80),
+				Detail:  "merge branch " + r.WorktreeBranch,
+				Ref:     r.RunID,
+				Action:  "queue --receipts",
+				Created: r.EndedAt,
+				Node:    r.Node,
+			})
+		}
+	}
+	return items
+}
+
+func inboxReviews(ctx context.Context) []inboxItem {
+	projects, err := registry.Load()
+	if err != nil || len(projects) == 0 {
+		return nil
+	}
+	var (
+		mu    sync.Mutex
+		items []inboxItem
+	)
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(sources.FanoutLimit)
+	for _, pc := range projects {
+		pc := pc
+		g.Go(func() error {
+			if !isGitRepo(pc.WorkingDir) {
+				return nil
+			}
+			prs := fetchReviewPRs(gctx, pc.Name, pc.WorkingDir)
+			if len(prs) == 0 {
+				return nil
+			}
+			local := make([]inboxItem, 0, len(prs))
+			for _, pr := range prs {
+				local = append(local, inboxItem{
+					Kind: "review", Urgency: urgencyReview, Project: pr.Project,
+					Title:  fmt.Sprintf("#%d %s", pr.Number, clipLine(pr.Title, 70)),
+					Detail: pr.HeadRefName,
+					Ref:    strconv.Itoa(pr.Number),
+					Action: fmt.Sprintf("pr %s --number %d --view", pr.Project, pr.Number),
+					Age:    pr.Age,
+				})
+			}
+			mu.Lock()
+			items = append(items, local...)
+			mu.Unlock()
+			return nil
+		})
+	}
+	_ = g.Wait()
+	return items
+}
+
+// oneLine collapses whitespace and bounds a string to n runes (rune-safe),
+// so a multi-line task or a giant plan preview stays on one tidy row.
+func clipLine(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len([]rune(s)) <= n {
+		return s
+	}
+	r := []rune(s)
+	return string(r[:n]) + "..."
+}
+
+func inboxSummary(byKind map[string]int) string {
+	// Stable order for the footer.
+	order := []string{"approval", "plan", "killed", "review", "run"}
+	var parts []string
+	for _, k := range order {
+		if c := byKind[k]; c > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", c, k))
+		}
+	}
+	return "by kind: " + strings.Join(parts, ", ")
+}
