@@ -66,3 +66,44 @@ func TestDiscoverProjects(t *testing.T) {
 		t.Fatalf("DiscoverProjects = %+v, want 1 entry {%s, 2}", got, wd)
 	}
 }
+
+func TestSearchSessionsFullTurns(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	wd := filepath.Join(home, "Code", "proj")
+
+	hist := filepath.Join(home, ".gemini", "history", "myproj")
+	os.MkdirAll(hist, 0o755)
+	os.WriteFile(filepath.Join(hist, ".project_root"), []byte(wd+"\n"), 0o644)
+
+	chats := filepath.Join(home, ".gemini", "tmp", "myproj", "chats")
+	os.MkdirAll(chats, 0o755)
+	// Event-sourced: the LAST $set.messages snapshot is the full turn set.
+	sess := `{"sessionId":"g1","kind":"chat"}
+{"$set":{"messages":[{"timestamp":"2026-06-19T10:00:00Z","type":"user","content":[{"text":"stale"}]}]}}
+{"$set":{"messages":[{"timestamp":"2026-06-19T10:00:00Z","type":"user","content":[{"text":"design the PARSER carefully"}]},{"timestamp":"2026-06-19T10:00:05Z","type":"model","content":[{"text":"here is the grammar"}]}]}}
+`
+	os.WriteFile(filepath.Join(chats, "session-g1.jsonl"), []byte(sess), 0o644)
+
+	got, err := SearchSessions(wd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d sessions, want 1", len(got))
+	}
+	s := got[0]
+	if s.Source != "gemini" || s.ID != "g1" {
+		t.Errorf("session = %+v, want gemini/g1", s)
+	}
+	// The newest snapshot's two turns, not the stale one.
+	if len(s.Turns) != 2 {
+		t.Fatalf("got %d turns, want 2 (newest snapshot): %+v", len(s.Turns), s.Turns)
+	}
+	if s.Turns[0].Role != "user" || s.Turns[0].Text != "design the PARSER carefully" {
+		t.Errorf("turn0 = %+v", s.Turns[0])
+	}
+	if s.Turns[1].Role != "assistant" || s.Turns[1].Text != "here is the grammar" {
+		t.Errorf("turn1 = %+v (model should map to assistant)", s.Turns[1])
+	}
+}

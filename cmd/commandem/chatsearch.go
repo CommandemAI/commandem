@@ -33,8 +33,11 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/sources"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/sources/codex"
+	"github.com/Scarcrux/commandem/internal/sources/gemini"
 )
 
 type chatMatch struct {
@@ -46,6 +49,7 @@ type chatMatch struct {
 
 type chatSessionResult struct {
 	SessionID    string      `json:"session_id"`
+	Source       string      `json:"source,omitempty"` // claude | codex | gemini
 	Title        string      `json:"title,omitempty"`
 	LastActivity time.Time   `json:"last_activity"`
 	Hits         int         `json:"hits"` // total matching turns (may exceed len(Matches) when capped)
@@ -172,8 +176,12 @@ func cmdChatsearch(cmd *cobra.Command, args []string) int {
 			if s.Title != "" {
 				title = " " + s.Title
 			}
+			src := s.Source
+			if src == "" {
+				src = "claude"
+			}
 			// Full id (not shortened) so the "Open one" footer is copy-pasteable.
-			fmt.Printf("  %s (%s, %d hit(s))%s\n", s.SessionID, when, s.Hits, title)
+			fmt.Printf("  [%s] %s (%s, %d hit(s))%s\n", src, s.SessionID, when, s.Hits, title)
 			for _, m := range s.Matches {
 				fmt.Printf("    %s: %s\n", m.Role, m.Text)
 			}
@@ -185,37 +193,35 @@ func cmdChatsearch(cmd *cobra.Command, args []string) int {
 		fmt.Println()
 	}
 	fmt.Printf("%d hit(s) across %d project(s).\n", total, len(results))
-	// Close the loop: how to open a matched conversation.
-	fmt.Println("Open one: commandem sessions <project> --view --session <id>")
+	// Close the loop: how to open a matched conversation. Only claude
+	// sessions are viewable via the CLI; codex/gemini are read in the app's
+	// cross-agent session graph.
+	fmt.Println("Open a [claude] session: commandem sessions <project> --view --session <id>")
 	return 0
 }
 
-// searchProjectChats scans one project's transcripts. Returns the
-// per-project result and whether the project has any session history at
-// all (so a project with zero sessions is reported as skipped, not as a
-// silent zero-hit -- the user knows it wasn't searchable).
+// searchProjectChats scans one project's transcripts across EVERY engine
+// (claude + codex + gemini). Returns the per-project result and whether the
+// project has any session history at all (so a project with zero sessions is
+// reported as skipped, not as a silent zero-hit -- the user knows it wasn't
+// searchable). The cross-engine span is the point: a single-repo, single-agent
+// search structurally cannot answer "which chat, in which repo, on which
+// agent, did I discuss X?".
 func searchProjectChats(name, workingDir, query string, ignoreCase bool,
 	role string, cutoff time.Time, maxPerSession int) (chatProjectResult, bool) {
-	sessions, err := claude.Sessions(workingDir)
-	if err != nil || len(sessions) == 0 {
+	convs := gatherConvSessions(workingDir)
+	if len(convs) == 0 {
 		return chatProjectResult{Project: name}, false
 	}
 
 	pr := chatProjectResult{Project: name}
-	for _, sess := range sessions {
-		if !cutoff.IsZero() && sess.LastActivity.Before(cutoff) {
-			continue
-		}
-		// Transcript(path, 0) returns every user/assistant turn,
-		// oldest-first, with tool calls/attachments flattened -- the
-		// same rendering the sessions/trace surfaces use.
-		turns, terr := claude.Transcript(sess.Path, 0)
-		if terr != nil {
+	for _, cs := range convs {
+		if !cutoff.IsZero() && cs.LastActivity.Before(cutoff) {
 			continue
 		}
 		var matches []chatMatch
 		hits := 0
-		for _, t := range turns {
+		for _, t := range cs.Turns {
 			if role != "" && t.Role != role {
 				continue
 			}
@@ -236,9 +242,10 @@ func searchProjectChats(name, workingDir, query string, ignoreCase bool,
 		if hits > 0 {
 			pr.Hits += hits
 			pr.Sessions = append(pr.Sessions, chatSessionResult{
-				SessionID:    sess.ID,
-				Title:        sess.Title,
-				LastActivity: sess.LastActivity,
+				SessionID:    cs.ID,
+				Source:       cs.Source,
+				Title:        cs.Title,
+				LastActivity: cs.LastActivity,
 				Hits:         hits,
 				Matches:      matches,
 			})
@@ -252,6 +259,41 @@ func searchProjectChats(name, workingDir, query string, ignoreCase bool,
 		return pr.Sessions[i].LastActivity.After(pr.Sessions[j].LastActivity)
 	})
 	return pr, true
+}
+
+// gatherConvSessions collects a project's full-turn sessions from every
+// engine, converging on the neutral sessiongraph.ConvSession. Claude has no
+// high-level full-turn reader, so it converts claude.Transcript here; codex
+// and gemini expose SearchSessions directly. A missing/absent engine simply
+// contributes nothing.
+func gatherConvSessions(workingDir string) []sessiongraph.ConvSession {
+	var out []sessiongraph.ConvSession
+
+	if sessions, err := claude.Sessions(workingDir); err == nil {
+		for _, s := range sessions {
+			// Transcript(path, 0) returns every user/assistant turn,
+			// oldest-first, tool calls/attachments flattened.
+			turns, terr := claude.Transcript(s.Path, 0)
+			if terr != nil {
+				continue
+			}
+			ct := make([]sessiongraph.ConvTurn, 0, len(turns))
+			for _, t := range turns {
+				ct = append(ct, sessiongraph.ConvTurn{Role: t.Role, Text: t.Text, TS: t.TS, Model: t.Model})
+			}
+			out = append(out, sessiongraph.ConvSession{
+				ID: s.ID, Source: "claude", Title: s.Title,
+				LastActivity: s.LastActivity, Turns: ct,
+			})
+		}
+	}
+	if cx, err := codex.SearchSessions(workingDir); err == nil {
+		out = append(out, cx...)
+	}
+	if gm, err := gemini.SearchSessions(workingDir); err == nil {
+		out = append(out, gm...)
+	}
+	return out
 }
 
 // textMatches reports whether needle occurs in haystack (case-insensitively
