@@ -11,7 +11,7 @@ struct BranchReviewView: View {
     let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
 
-    struct BranchRow: Identifiable {
+    struct BranchRow: Identifiable, Equatable {
         let project: String
         let dir: String
         let branch: String
@@ -19,6 +19,11 @@ struct BranchReviewView: View {
         let reason: String
         var id: String { project + "\t" + branch }
     }
+
+    // Snapshot-harness seam (the ReviewsDialog previewPRs pattern): fixture
+    // rows + diffs render without shelling `commandem queue` or git.
+    var previewRows: [BranchRow]? = nil
+    var previewDiffs: [String: String]? = nil
 
     @State private var rows: [BranchRow] = []
     @State private var loading = true
@@ -61,9 +66,30 @@ struct BranchReviewView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                // ONE scroller. The expanded diff used to live inside a
+                // nested `ScrollView {...}.frame(maxHeight: 220)` here, and
+                // that was the captured 5.6s field wedge (hang_2026-08-10
+                // T15-53-26Z, 922 StackLayout frames): the outer pass probes
+                // the nested ScrollView for its IDEAL content size, the probe
+                // defeats DiffText's LazyVStack, and all 400 rows re-run
+                // measureEstimates on every proposal of the fan-out. Rows are
+                // now flat + budgeted (DiffText.embeddedLineCap) inside this
+                // single LazyVStack, so only visible rows materialize and no
+                // scroller is ever content-probed by another scroller.
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(rows) { row in branchRow(row) }
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(rows) { row in
+                            BranchRowCard(
+                                row: row,
+                                busy: busy.contains(row.id),
+                                gloss: summaries[row.id],
+                                diff: expanded == row.id ? diffText[row.id] : nil,
+                                onDiff: { Task { await toggleDiff(row) } },
+                                onMerge: { Task { await merge(row) } },
+                                onDiscard: { discardTarget = row },
+                                onSummarize: { await summarize(row) })
+                                .equatable()
+                        }
                     }
                     .padding()
                 }
@@ -95,50 +121,71 @@ struct BranchReviewView: View {
         }
     }
 
-    private func branchRow(_ row: BranchRow) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: Space.sm) {
-                Image(systemName: "point.3.filled.connected.trianglepath.dotted")
-                    .foregroundStyle(StatusPalette.info)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(row.project).font(.callout.weight(.semibold))
-                    Text("\(row.branch)  \(row.diffStat)")
-                        .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.middle)
+    // The row is an EQUATABLE CHILD STRUCT (the ChatMessageRow doctrine): this
+    // pane holds live state (per-row summarize tasks landing, busy set,
+    // notices), and a method-built row inherits the pane's every
+    // invalidation. == is over value data; closures are excluded by design.
+    struct BranchRowCard: View, Equatable {
+        let row: BranchRow
+        let busy: Bool
+        let gloss: String?
+        let diff: String?          // non-nil = expanded
+        var onDiff: () -> Void = {}
+        var onMerge: () -> Void = {}
+        var onDiscard: () -> Void = {}
+        var onSummarize: () async -> Void = {}
+
+        static func == (a: Self, b: Self) -> Bool {
+            a.row == b.row && a.busy == b.busy && a.gloss == b.gloss && a.diff == b.diff
+        }
+
+        var body: some View {
+            let _ = RenderWatch.tick("BranchRowCard")
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: Space.sm) {
+                    Image(systemName: "point.3.filled.connected.trianglepath.dotted")
+                        .foregroundStyle(StatusPalette.info)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(row.project).font(.callout.weight(.semibold))
+                        Text("\(row.branch)  \(row.diffStat)")
+                            .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                    Spacer()
+                    if busy {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Diff") { onDiff() }
+                        Button("Merge") { onMerge() }
+                        Button("Discard", role: .destructive) { onDiscard() }
+                    }
                 }
-                Spacer()
-                if busy.contains(row.id) {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Button("Diff") { Task { await toggleDiff(row) } }
-                    Button("Merge") { Task { await merge(row) } }
-                    Button("Discard", role: .destructive) { discardTarget = row }
+                if let gloss, !gloss.isEmpty {
+                    HStack(alignment: .top, spacing: Space.xs) {
+                        Image(systemName: "sparkles").font(.caption2).foregroundStyle(StatusPalette.info)
+                        Text(gloss).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-            }
-            if let gloss = summaries[row.id], !gloss.isEmpty {
-                HStack(alignment: .top, spacing: Space.xs) {
-                    Image(systemName: "sparkles").font(.caption2).foregroundStyle(StatusPalette.info)
-                    Text(gloss).font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            if expanded == row.id, let d = diffText[row.id] {
-                ScrollView {
-                    // Audit #6: a full autopilot-branch patch as one Text.
-                    // DiffText brings the 600-line display cap + coloring.
+                if let d = diff {
+                    // FLAT, budgeted diff -- deliberately NOT a nested
+                    // ScrollView (see the wedge note at the list above). The
+                    // outer scroller owns scrolling; DiffText's banner names
+                    // the truncation honestly.
                     if d.isEmpty {
                         Text("(no diff)").font(.system(.caption2, design: .monospaced)).padding(6)
                     } else {
-                        DiffText(raw: d).padding(6)
+                        DiffText(raw: d, lineCap: DiffText.embeddedLineCap)
+                            .padding(6)
+                            .background(Color.secondary.opacity(0.08),
+                                        in: RoundedRectangle(cornerRadius: Radius.sm))
                     }
                 }
-                .frame(maxHeight: 220)
-                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
             }
+            .padding(10)
+            .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.md))
+            .task(id: row.id) { await onSummarize() }
         }
-        .padding(10)
-        .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.md))
-        .task(id: row.id) { await summarize(row) }
     }
 
     // summarize glosses a branch's change in one line via the on-device model
@@ -146,6 +193,7 @@ struct BranchReviewView: View {
     // Intelligence isn't available (the row just shows no gloss). The diff is
     // clipped to fit the small on-device context window.
     private func summarize(_ row: BranchRow) async {
+        guard previewRows == nil else { return }   // snapshot fixtures never shell git
         guard FoundationModelSummarizer.isAvailable, summaries[row.id] == nil else { return }
         let r = await CommandemExec.captureRaw(binary: "/usr/bin/git",
             args: ["show", "--stat", "--patch", row.branch], cwd: row.dir)
@@ -165,6 +213,14 @@ struct BranchReviewView: View {
     private func load() async {
         loading = true
         defer { loading = false }
+        if let previewRows {
+            rows = previewRows
+            if let previewDiffs {
+                diffText = previewDiffs
+                expanded = previewDiffs.keys.sorted().first
+            }
+            return
+        }
         let r = await CommandemExec.capture(commandemPath: model.commandemPath, ["queue", "--receipts", "--json"])
         guard let data = r.output.data(using: .utf8),
               let env = try? JSONDecoder().decode(ReceiptEnvelope.self, from: data) else {
