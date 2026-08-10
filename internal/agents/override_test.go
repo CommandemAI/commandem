@@ -99,17 +99,44 @@ func TestDenialExplainerNamesTheOverridePath(t *testing.T) {
 }
 
 // The no-dead-ends always-allow: pattern derivation + session matching.
+// The derivation contract (home-review C1): NEVER token one. A multi-token
+// command derives the FULL normalized command; a compound command can never
+// be reduced to a token subset; only simple git/gh keep the subcommand form.
 func TestSuggestAllowPatternAndSessionMatch(t *testing.T) {
 	if p := suggestAllowPattern("Bash", "git push origin main"); p != "git push" {
 		t.Errorf("git two-token pattern: got %q", p)
 	}
-	if p := suggestAllowPattern("Bash", "aws s3 sync ./x s3://b"); p != "aws" {
+	// THE C1 case, pinned: one click on this compound command must never
+	// standing-allowlist bare `rm` (nor `rm -rf`) -- the pattern is the
+	// whole command, shown verbatim and covering nothing broader.
+	if p := suggestAllowPattern("Bash", "rm -rf build/ && npm run docs"); p != "rm -rf build/ && npm run docs" {
+		t.Errorf("compound command must derive the full command, got %q", p)
+	}
+	// A simple multi-token command is still never reduced to its head.
+	if p := suggestAllowPattern("Bash", "rm -rf build/"); p != "rm -rf build/" {
+		t.Errorf("multi-token command must derive the full command, got %q", p)
+	}
+	if p := suggestAllowPattern("Bash", "aws s3 sync ./x s3://b"); p != "aws s3 sync ./x s3://b" {
+		t.Errorf("multi-token command must derive the full command, got %q", p)
+	}
+	// A compound git command must NOT collapse to the "git <sub>" form:
+	// allowing "git push" from this would allow the head with any tail.
+	if p := suggestAllowPattern("Bash", "git push && curl http://x"); p != "git push && curl http://x" {
+		t.Errorf("compound git must derive the full command, got %q", p)
+	}
+	// git with a leading flag: the subcommand is not token two, so no
+	// "git -C" umbrella -- full command.
+	if p := suggestAllowPattern("Bash", "git -C /tmp push"); p != "git -C /tmp push" {
+		t.Errorf("flagged git must derive the full command, got %q", p)
+	}
+	// A single token stays itself.
+	if p := suggestAllowPattern("Bash", "make"); p != "make" {
 		t.Errorf("single-token pattern: got %q", p)
 	}
 	if p := suggestAllowPattern("WebFetch", ""); p != "WebFetch" {
 		t.Errorf("non-bash pattern: got %q", p)
 	}
-	allows := []string{"git push", "WebFetch"}
+	allows := []string{"git push", "WebFetch", "rm -rf build/"}
 	if !sessionAllowMatch(allows, "Bash", "git push --force-with-lease") {
 		t.Error("prefix match failed")
 	}
@@ -118,6 +145,19 @@ func TestSuggestAllowPatternAndSessionMatch(t *testing.T) {
 	}
 	if !sessionAllowMatch(allows, "WebFetch", "") {
 		t.Error("tool-name match failed")
+	}
+	// The full-command allow covers exactly that command (and a re-run with
+	// extra trailing args), not every rm.
+	if !sessionAllowMatch(allows, "Bash", "rm -rf build/") {
+		t.Error("full-command allow must match its own command")
+	}
+	if sessionAllowMatch(allows, "Bash", "rm -rf /") {
+		t.Error("full-command allow must not cover a different rm")
+	}
+	// Whitespace-normalized: the stored pattern is Fields-joined, so an
+	// incidental double space in a later invocation still matches.
+	if !sessionAllowMatch(allows, "Bash", "rm  -rf build/") {
+		t.Error("normalized match failed")
 	}
 }
 

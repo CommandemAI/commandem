@@ -337,10 +337,23 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			Reason: "commandem: hard-floor tool (overrides not armed)"})
 		return
 	}
+	auditKind := "gate"
+	if isPolicyAsk {
+		auditKind = "ask"
+	} else if isFloor {
+		auditKind = "override"
+	} else if isElevated {
+		auditKind = "elevated"
+	}
+	allowPattern := suggestAllowPattern(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+
 	// Publish to the cross-project approvals registry so the inbox (and
 	// `commandem approvals`) can see and answer this prompt, not only the
-	// chat pane that spawned it. Best-effort: a registry write failure
-	// must not block the in-pane approval path.
+	// chat pane that spawned it. Pattern + Kind ride along so every
+	// remote surface (home, inbox, stream consumers) discloses the SAME
+	// always-allow pattern this gate would write, instead of deriving
+	// its own. Best-effort: a registry write failure must not block the
+	// in-pane approval path.
 	nonce := randomNonce()
 	g.mu.Lock()
 	if g.nonces == nil {
@@ -351,6 +364,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	_ = approvals.Write(approvals.Entry{
 		ID: id, Project: g.project, Tool: p.ToolName,
 		Preview: preview, Diff: diff, Socket: g.sock, Nonce: nonce,
+		Pattern: allowPattern, Kind: auditKind,
 	})
 
 	g.emit(ChatEvent{
@@ -366,17 +380,8 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		FloorNote:     floorNote,
 		PolicyAsk:     isPolicyAsk,
 		PolicyAskNote: askNote,
-		Pattern:       suggestAllowPattern(p.ToolName, bashCommand(p.ToolName, p.ToolInput)),
+		Pattern:       allowPattern,
 	})
-
-	auditKind := "gate"
-	if isPolicyAsk {
-		auditKind = "ask"
-	} else if isFloor {
-		auditKind = "override"
-	} else if isElevated {
-		auditKind = "elevated"
-	}
 	select {
 	case d := <-ch:
 		appendAudit(auditEntry{Project: g.project, Tool: p.ToolName,
@@ -415,8 +420,16 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 // resolve routes a window decision (arrived on the proxy stdin) to the
 // waiting hook handler. Unknown/duplicate ids are ignored (idempotent).
 // suggestAllowPattern derives the friendly always-allow pattern for a call:
-// Bash commands use the first token (two for git/gh subcommand shapes);
-// non-Bash tools allow by tool name. Pure, tested.
+// non-Bash tools allow by tool name; simple git/gh commands allow at the
+// subcommand ("git push" -- the ergonomic core case); every OTHER Bash
+// command derives the FULL normalized command, NEVER its first token.
+// Token-one derivation was the home-review C1 disclosure hole: one click
+// on `rm -rf build/ && npm run docs` standing-allowlisted bare `rm`
+// (prefix semantics: every future rm, any flags, any path). The pattern
+// written must cover no more than the command approved, and a compound
+// command (&&, |, ;, $(), redirects) can never be reduced to a token
+// subset at all -- allowing its head would allow the head with ANY tail.
+// Pure, tested.
 func suggestAllowPattern(tool, command string) string {
 	if tool != "Bash" {
 		return tool
@@ -425,22 +438,31 @@ func suggestAllowPattern(tool, command string) string {
 	if len(f) == 0 {
 		return tool
 	}
-	if (f[0] == "git" || f[0] == "gh") && len(f) > 1 {
+	compound := strings.ContainsAny(command, "|&;<>`\n") || strings.Contains(command, "$(")
+	if !compound && (f[0] == "git" || f[0] == "gh") &&
+		len(f) > 1 && !strings.HasPrefix(f[1], "-") {
 		return f[0] + " " + f[1]
 	}
-	return f[0]
+	if !compound && len(f) == 1 {
+		return f[0]
+	}
+	return strings.Join(f, " ")
 }
 
 // sessionAllowMatch reports whether a call matches a stored session allow
 // (claude's own prefix semantics: Bash by command prefix, others by name).
+// The command is whitespace-normalized before comparison because stored
+// patterns are (suggestAllowPattern joins Fields), so an incidental double
+// space can't defeat a legitimate allow.
 func sessionAllowMatch(allows []string, tool, command string) bool {
+	cmd := strings.Join(strings.Fields(command), " ")
 	for _, pat := range allows {
 		if tool == "Bash" {
 			// TOKEN-boundary prefix (audit C3): raw HasPrefix meant an
 			// allow of "npm" also matched "npm publish" -- a publisher on
 			// the hard floor. The command must equal the pattern or
 			// continue with a space.
-			if command == pat || strings.HasPrefix(command, pat+" ") {
+			if cmd == pat || strings.HasPrefix(cmd, pat+" ") {
 				return true
 			}
 		} else if tool == pat {

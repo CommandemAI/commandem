@@ -52,6 +52,16 @@ type Entry struct {
 	OwnerPID    int       `json:"owner_pid"`
 	ProcStarted string    `json:"proc_started,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
+	// Pattern is the exact always-allow pattern an "Always" action would
+	// write for this call, derived by the gate (suggestAllowPattern). The
+	// UI must show it VERBATIM before writing it -- the floor doctrine's
+	// disclosure invariant; a surface deriving its own (broader) pattern
+	// was the home-review C1 hole. Additive; empty from an older core.
+	Pattern string `json:"pattern,omitempty"`
+	// Kind is the gate's classification of the call (gate | ask |
+	// elevated | override), so a surface can suppress standing grants on
+	// per-call-only cards (floor/elevated) the way the chat card does.
+	Kind string `json:"kind,omitempty"`
 }
 
 // Dir is the registry directory: ~/Library/Application Support/commandem/approvals/.
