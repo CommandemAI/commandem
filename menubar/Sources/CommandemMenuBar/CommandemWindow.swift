@@ -250,7 +250,6 @@ struct CommandemWindowView: View {
     @State private var showAgents = false
     @State private var showBrief = false
     @State private var showRunner = false
-    @State private var showCommandCenter = false
     @State private var showDiscover = false
     @State private var showChangelog = false
     @State private var showQuickOpen = false
@@ -707,7 +706,11 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Agent runs") { showAgents = true },
             PaletteCommand(title: "Runner control") { showRunner = true },
             PaletteCommand(title: "Home (command center)") { homeActive = true },
-            PaletteCommand(title: "Broadcast (run/queue/goal across projects)") { showCommandCenter = true },
+            // Review C3: "Broadcast" IS the home inlet -- one canonical
+            // broadcast surface, so every entry point focuses it.
+            PaletteCommand(title: "Broadcast (run/queue/goal across projects)") {
+                homeActive = true; model.pendingInletMode = "goal"
+            },
             PaletteCommand(title: "Review & merge agent branches") { showBranchReview = true },
             PaletteCommand(title: "Agent runs (live monitor)") { showRunMonitor = true },
             PaletteCommand(title: "Git across projects") { showGitRollup = true },
@@ -1425,7 +1428,7 @@ struct CommandemWindowView: View {
                 Button { showAgents = true } label: { Label("Agents", systemImage: "brain") }
                 Button { showRunner = true } label: { Label("Runner", systemImage: "play.circle") }
                 Button { homeActive = true } label: { Label("Home (command center)", systemImage: "house") }
-                Button { showCommandCenter = true } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
+                Button { homeActive = true; model.pendingInletMode = "goal" } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
                 Button { showDiscover = true } label: { Label("Discover recipes", systemImage: "square.grid.2x2") }
                 Button { showBranchReview = true } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
                 Button { showRunMonitor = true } label: { Label("Agent runs", systemImage: "gauge.with.dots.needle.67percent") }
@@ -1669,9 +1672,6 @@ struct CommandemWindowView: View {
             }
             .sheet(isPresented: $showRunner) {
                 RunnerPanelView(model: model)
-            }
-            .sheet(isPresented: $showCommandCenter) {
-                CommandCenterView(model: model)
             }
             .sheet(isPresented: $showDiscover) {
                 DiscoverView(commandemPath: model.commandemPath, model: model)
@@ -2081,7 +2081,7 @@ struct CommandemWindowView: View {
             case "runner": showRunner = true
             case "runMonitor": showRunMonitor = true
             case "receipts": showReceipts = true
-            case "commandCenter": showCommandCenter = true
+            case "commandCenter": homeActive = true; model.pendingInletMode = "goal"
             case "brief": showBrief = true
             case "discover": showDiscover = true
             case "changelog": showChangelog = true
