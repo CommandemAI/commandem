@@ -616,6 +616,31 @@ enum Snapshot {
             .frame(width: 600)
         }
 
+        // Home live flow: the merged cross-chat timeline + composer, fixture-
+        // seeded (review C5: this section appeared in NO snapshot because only
+        // live ChatRegistry sessions could feed it).
+        trace("32b-home-flow")
+        shot("32b-home-flow", into: dir, size: CGSize(width: 600, height: 260)) {
+            HomeFleetFeed(model: m, fixture: HomeFleetFixture(
+                git: ReposSummary(total: 6, git: 6, dirty: 2, ahead: 1, behind: 0, extra_branches: 1),
+                flow: [
+                    LiveChatFlow.FlowEntry(id: UUID(), project: "API Server", role: "user",
+                                           line: "add a CI badge to the README",
+                                           ts: Date(timeIntervalSinceNow: -520)),
+                    LiveChatFlow.FlowEntry(id: UUID(), project: "API Server", role: "assistant",
+                                           line: "Added the badge and linked the workflow file; running the linter next.",
+                                           ts: Date(timeIntervalSinceNow: -470)),
+                    LiveChatFlow.FlowEntry(id: UUID(), project: "Mobile App", role: "user",
+                                           line: "why is the e2e harness flaky on the trace case?",
+                                           ts: Date(timeIntervalSinceNow: -160)),
+                    LiveChatFlow.FlowEntry(id: UUID(), project: "Mobile App", role: "assistant",
+                                           line: "The fixture session's mtime is racy; pinning it makes the ordering deterministic.",
+                                           ts: Date(timeIntervalSinceNow: -90)),
+                ]))
+            .padding()
+            .frame(width: 600)
+        }
+
         // Command-center SUPER-PANE: the frosted command center (titled header +
         // a slice of the live feed) riding OVER the dual panes (simulated Chat |
         // Diff beneath), on translucent material so the panes show through -- the
