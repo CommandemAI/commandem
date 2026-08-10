@@ -337,6 +337,9 @@ struct HomeFleetFixture {
     var approvals: [ApprovalEntryJSON] = []
     var receipts: [AgentReceipt] = []
     var git: ReposSummary? = nil
+    // Live-flow rows for the off-screen harness (the home review found the
+    // flow section appeared in no snapshot because no fixture could seed it).
+    var flow: [LiveChatFlow.FlowEntry] = []
 }
 
 struct HomeFleetFeed: View {
@@ -409,7 +412,7 @@ struct HomeFleetFeed: View {
         case "flow": LiveChatFlow(model: model, onOpen: { proj in
             model.navigate(to: proj)
             ChatRegistry.shared.viewState(for: proj).tab = .chat
-        })
+        }, fixture: fixture == nil ? nil : fixture!.flow)
         case "branches": if !reviewRows.isEmpty { branchesSection }
         case "git": if let g = git { gitSection(g) }
         default: EmptyView()
@@ -736,6 +739,10 @@ struct HomeChatRow: View {
 struct LiveChatFlow: View {
     let model: CommandemModel
     let onOpen: (String) -> Void
+    // Snapshot-harness rows: when set, the poll loop is skipped and these
+    // render directly (the section is otherwise invisible to the harness --
+    // it needs live ChatRegistry sessions).
+    var fixture: [FlowEntry]? = nil
 
     struct FlowEntry: Identifiable, Equatable {
         let id: UUID
@@ -868,6 +875,12 @@ struct LiveChatFlow: View {
     // live chat, assigned only when the result actually changed.
     private var pollTask: some View {
         Color.clear.frame(width: 0, height: 0).task {
+            if let fixture {
+                rows = fixture
+                var seen: Set<String> = []
+                participants = fixture.map(\.project).filter { seen.insert($0).inserted }
+                return
+            }
             while !Task.isCancelled {
                 rebuild()
                 // Change-guarded like rebuild() above (sweep #8): a bare

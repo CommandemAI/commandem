@@ -2092,6 +2092,10 @@ struct CommandemWindowView: View {
             case "help": showHelp = true
             case "settings": settingsActive = true
             case "missionControl": homeActive = true
+            // The assembled home (the command-center super-pane over a cleared
+            // selection). Used by the live-snapshot harness to capture the
+            // real OverviewView in its shipped host.
+            case "overview": selection = nil; homeActive = true
             // Navigation.
             case "nextProject": moveSelection(1)
             case "prevProject": moveSelection(-1)
