@@ -1013,8 +1013,19 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Fleet-wide conversation search (power-user gap #1): full-text search across ALL projects' raw claude/codex/gemini transcripts -- 'which chat solved X?' answered without remembering the project. CLI: commandem sessions --search \"<query>\" (no project arg = fleet-wide; reuse the per-project jsonl readers + the search verb's parallel fan-out + bounded tail-reads for speed; rank by recency + hit density; output project/session-id/snippet, each row carrying the session id so sessions --view / chat --resume picks it up). App: the command palette's search scope gains Conversations. Spans engines and repos -- the layer-above capability no vendor can copy. Complements recall (distilled lessons) with the raw layer beneath."
-  status = "next"
+  status = "now"
+  note = "CLI core SHIPPED as `chatsearch` (5f7df17): fleet-wide search over claude transcripts, --role/--since/--group/--tag, hits-then-recency ranking, redacted bounded snippets, --json, e2e-tested. Deviated from the sketched `sessions --search` to a first-class verb for discoverability. Remaining: codex/gemini transcript engines + the app command-palette Conversations scope."
   issue = 0
+
+  [[phase.task]]
+    title = "CLI chatsearch over claude transcripts (fleet-wide, filters, redacted snippets, --json)"
+    done = true
+
+  [[phase.task]]
+    title = "Extend chatsearch to codex + gemini transcripts (cross-engine)"
+
+  [[phase.task]]
+    title = "App command-palette Conversations search scope (chip on the palette)"
 
 [[phase]]
   title = "Unified review inbox (the cross-view completed): ONE keyboard-driven flow over everything fleet-wide awaiting judgment -- worktree branches from orchestrate/conduct runs, dirty diffs, finished runs, open PRs, pending approvals. j/k navigation, per-item actions (open diff, approve/merge worktree branch, discard, dispatch chat), backed by a new aggregation over existing sources (repos rollup + queue receipts + gh PRs + approvals registry -- no new sensors). CLI commandem inbox --json first, app surface second (home gains an Inbox section). This IS the thesis: across 44 repos and 3 agents, here are the N things needing you."
