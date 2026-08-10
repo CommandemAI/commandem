@@ -167,6 +167,23 @@ func (c *cli) seedClaudeSession(workingDir, id string) {
 	writeF(c.t, filepath.Join(dir, id+".jsonl"), strings.Join(lines, "\n")+"\n")
 }
 
+// seedCodexSession writes a synthetic codex rollout for workingDir into the
+// isolated ~/.codex/sessions tree, so chatsearch's cross-engine path has real
+// codex data to find.
+func (c *cli) seedCodexSession(workingDir, id string) {
+	c.t.Helper()
+	dir := filepath.Join(c.home, ".codex", "sessions", "2026", "06", "25")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		c.t.Fatal(err)
+	}
+	lines := []string{
+		`{"timestamp":"2026-06-25T10:00:00Z","type":"session_meta","payload":{"id":"` + id + `","cwd":"` + workingDir + `"}}`,
+		`{"timestamp":"2026-06-25T10:00:01Z","type":"event_msg","payload":{"type":"user_message","message":"investigate the codex retry logic"}}`,
+		`{"timestamp":"2026-06-25T10:00:02Z","type":"event_msg","payload":{"type":"agent_message","message":"the codex path retries thrice"}}`,
+	}
+	writeF(c.t, filepath.Join(dir, "rollout-"+id+".jsonl"), strings.Join(lines, "\n")+"\n")
+}
+
 func writeF(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
@@ -1470,6 +1487,7 @@ func TestChatsearch(t *testing.T) {
 	c := newCLI(t)
 	repo := c.gitRepo("alpha")
 	c.seedClaudeSession(repo, "sess-alpha") // user turn: "please run the tests"
+	c.seedCodexSession(repo, "sess-codex")  // codex turns about "codex retry logic"
 
 	// A phrase from the seeded USER turn is found, naming the project + session.
 	out, _, code := c.run("chatsearch", "run the tests")
@@ -1478,6 +1496,15 @@ func TestChatsearch(t *testing.T) {
 	}
 	if !strings.Contains(out, "alpha") || !strings.Contains(out, "sess-alpha") {
 		t.Errorf("chatsearch missing project/session:\n%s", out)
+	}
+
+	// Cross-engine: a codex-only phrase finds the codex session, tagged.
+	cxOut, _, code := c.run("chatsearch", "codex retry logic")
+	if code != 0 {
+		t.Fatalf("chatsearch codex exit %d:\n%s", code, cxOut)
+	}
+	if !strings.Contains(cxOut, "sess-codex") || !strings.Contains(cxOut, "[codex]") {
+		t.Errorf("chatsearch should find the codex session tagged [codex]:\n%s", cxOut)
 	}
 
 	// No query is a usage error (exit 2), like `search`.
