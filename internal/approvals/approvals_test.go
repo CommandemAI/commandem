@@ -16,7 +16,8 @@ func TestWriteListGetRemove(t *testing.T) {
 
 	// Write a live entry (owned by this very process).
 	e := Entry{ID: "toolu_01abc", Project: "polaris", Tool: "Bash",
-		Preview: "go test ./...", Socket: "/tmp/x.sock", OwnerPID: os.Getpid()}
+		Preview: "go test ./...", Socket: "/tmp/x.sock", OwnerPID: os.Getpid(),
+		Pattern: "go test ./...", Kind: "gate"}
 	if err := Write(e); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
@@ -27,6 +28,11 @@ func TestWriteListGetRemove(t *testing.T) {
 	}
 	if es[0].ID != "toolu_01abc" || es[0].Tool != "Bash" || es[0].Socket != "/tmp/x.sock" {
 		t.Errorf("entry round-trip mismatch: %+v", es[0])
+	}
+	// The disclosure fields the home surfaces render (review C1) survive
+	// the registry round-trip.
+	if es[0].Pattern != "go test ./..." || es[0].Kind != "gate" {
+		t.Errorf("pattern/kind round-trip mismatch: %+v", es[0])
 	}
 	if es[0].ProcStarted == "" {
 		t.Error("Write should have stamped ProcStarted for the live pid")
