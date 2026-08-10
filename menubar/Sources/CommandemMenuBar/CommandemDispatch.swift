@@ -66,6 +66,13 @@ enum CommandemDispatch {
         run(commandemPath, approveToolArgs(id: id, allow: allow))
     }
 
+    // approveRun executes an awaiting-approval agent run (the plan a prior
+    // `ask`/runner produced) from the review inbox. Fire-and-forget; the
+    // run's phase transitions land back through the stream.
+    static func approveRun(commandemPath: String?, runID: String) {
+        run(commandemPath, ["approve", "--run", runID])
+    }
+
     // Group membership edits from the sidebar. The stream re-materializes
     // each project's group on its next tick, so the sidebar regroups
     // shortly after; the flash gives immediate confirmation.
