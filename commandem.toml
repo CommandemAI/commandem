@@ -1069,4 +1069,10 @@ check_interval_minutes = 15
   status = "done"
   note = "hang_2026-08-10T15-53-26Z read end-to-end: 1ce0480's auto-expanded branch diff rendered ScrollView{DiffText}.frame(maxHeight:220) inside the sheet's outer scroller; the nested ScrollView's ideal-content-size probe defeated DiffText's LazyVStack and re-ran measureEstimates over all 400 rows per proposal pass (922 StackLayout frames, near-zero typesetting -- content caps held, structure did not). Fix: embedded diff surfaces render FLAT + budgeted (DiffText lineCap / embeddedLineCap=160, no nested scroller) in BranchReviewDialog + ReviewsDialog; ConflictResolveSheet keeps its fixed-sheet viewport but gains the budget; BranchRowCard is an Equatable child row (.equatable) so summarize() landings stop re-laying-out the expanded card; displayLines gains a 256KB raw split bound (a render cap is not a split cap). Pinned by DiffRenderCapTests + BranchRowCardTests + snapshot 26-branch-review."
   issue = 0
+
+[[phase]]
+  title = "Chat transcript kept across resume restarts (start-side atomic reconcile)"
+  status = "done"
+  note = "Field trace: CLEARED mids-capstone resume=@latest msgs=70 -- a deferred model switch applied on send restarted the proxy and start() blanked a 70-message transcript for the ~3s replay. The reconcile side was made atomic long ago; this closes the start door: prepareTranscriptForStart keeps the on-screen transcript on any resume restart (KEPT-ACROSS-RESTART trace line) and arms preloadedSID so reconcileHistory swaps the replay in atomically (empty-replay/poison protections inherited); fresh/fork still clear; a picked session's cache preview still wins; @latest can never key the transcript cache. Plus post-commit hook hardening: the background app build was silently no-oping (orphaned pending flag, day-old build log) -- lock/pending/log now live under .git (no TMPDIR namespace split), the lock records its builder pid with dead-builder takeover, and an undrained pending names itself out loud on the next commit."
+  issue = 0
 # <<< commandem roadmap <<<

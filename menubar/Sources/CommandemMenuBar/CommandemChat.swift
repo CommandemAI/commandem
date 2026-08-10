@@ -651,26 +651,7 @@ final class CommandemChat {
         if let sid = sessionID, !messages.isEmpty {
             ChatTranscriptCache.set(sid, messages)
         }
-        // Vanish breadcrumb: every path that can blank a visible transcript
-        // names itself (2026-07-26 field report: "the chat disappeared for a
-        // while then came back" with no user action -- the cause was not
-        // reproducible from theory, so each clear logs; read via
-        // `log show --process Commandem` or Console).
-        if !messages.isEmpty {
-            NSLog("commandem-chat: transcript cleared for %@ (start/restart, resume=%@, %d msgs)",
-                  project, resume ?? "<fresh>", messages.count)
-            ChatTrace.note("CLEARED \(project) resume=\(resume ?? "<fresh>") msgs=\(messages.count)")
-        }
-        messages.removeAll()
-        filesTouched = []  // rebuilt below if a cached transcript is restored
-        // Reset the replay buffers + the truncation flag on (re)start. Without
-        // this: (a) historyTruncated stayed sticky across restarts, so a fresh
-        // fully-loaded session falsely showed the "older messages not loaded"
-        // banner; (b) a stop() mid-replay left rows in historyBuffer/liveBuf
-        // that a later flush would materialize into the NEW session.
-        historyTruncated = false
-        historyBuffer.removeAll()
-        liveBuf.removeAll()
+        prepareTranscriptForStart(resume: resume, fork: fork, project: project)
         streaming = ""
         lastError = nil
         notice = nil
@@ -678,25 +659,6 @@ final class CommandemChat {
         promptTokens = 0
         outputTokens = 0
         contextWindow = 0
-        sessionID = nil
-        // Show a CACHED transcript INSTANTLY while the proxy spawns (fills the
-        // blank pane during claude's ~1-2s startup -- the loading spinner is
-        // gated on messages.isEmpty, so a non-empty preload skips it). Only an
-        // explicit resume id can hit; the replay reconciles it on `ready` (kept
-        // if identical -> no flicker, replaced if the session changed).
-        preloadedSID = nil
-        if let resume, !resume.isEmpty, !fork, let cached = ChatTranscriptCache.get(resume) {
-            // Bound the restored transcript the same way replay is bounded: the
-            // last maxRetainedHistory rows, each text-capped, so restoring a big
-            // cached session can't re-trigger the materialization blow-up.
-            let trimmed = cached.count > Self.maxRetainedHistory
-                ? Array(cached.suffix(Self.maxRetainedHistory)) : cached
-            let bounded = trimmed.map(Self.boundHistorical)
-            messages = bounded
-            if bounded.count < cached.count { historyTruncated = true }
-            rebuildFilesTouched(from: bounded)  // keep the files list in sync with a restored transcript
-            preloadedSID = resume
-        }
 
         let p = Process()
         p.executableURL = URL(fileURLWithPath: commandemPath)
@@ -1762,6 +1724,101 @@ final class CommandemChat {
         }
     }
 
+    // prepareTranscriptForStart is the transcript half of start(): decide
+    // whether this (re)start KEEPS the on-screen transcript or clears it, reset
+    // the replay buffers either way, and arm preloadedSID so reconcileHistory
+    // treats the incoming replay as authoritative-when-nonempty.
+    //
+    // KEPT-ACROSS-RESTART (field trace, chat_events.log 2026-08-09:
+    //   17:02:38Z CLEARED mids-capstone resume=@latest msgs=70
+    // -- a deferred model switch applied on send restarted the proxy and the
+    // unconditional removeAll blanked a 70-message transcript for the ~3s
+    // replay window). The RECONCILE side was made atomic long ago (an empty
+    // replay never wipes; a replacement never transits through empty); this
+    // closes the START side, the same symptom through a different door: a
+    // restart that RESUMES keeps the existing transcript as the preview and
+    // hands it to that same machinery, so the replay swaps in atomically
+    // instead of blanking first. Precedence:
+    //  - resuming with the CURRENT transcript on screen -> KEEP it (best
+    //    available preview; covers @latest, an explicit same-session id, and a
+    //    rewind/branch restart whose new id has no cache yet -- there the
+    //    atomic REPLACE truncates it when the replay lands).
+    //  - resuming a DIFFERENT conversation that HAS a cached transcript (the
+    //    session picker) -> that cache is the truthful preview; it still wins.
+    //  - a FRESH start (resume nil/empty, the .fresh pick) or a FORK -> clear,
+    //    as before: those genuinely begin a new conversation.
+    private func prepareTranscriptForStart(resume: String?, fork: Bool, project: String) {
+        let priorSID = sessionID
+        let resuming = !fork && (resume?.isEmpty == false)
+        // The picked-a-different-conversation case: an explicit resume id that
+        // is not the live session and has its own cached rows.
+        let pickedCached = resuming && resume != "@latest" && resume != priorSID
+            && ChatTranscriptCache.get(resume!) != nil
+        let keepAcrossRestart = resuming && !messages.isEmpty && !pickedCached
+        if keepAcrossRestart {
+            NSLog("commandem-chat: transcript kept across restart for %@ (resume=%@, %d msgs)",
+                  project, resume ?? "?", messages.count)
+            ChatTrace.note("KEPT-ACROSS-RESTART \(project) resume=\(resume ?? "?") msgs=\(messages.count)")
+        } else {
+            // Vanish breadcrumb: every path that can blank a visible transcript
+            // names itself (2026-07-26 field report: "the chat disappeared for
+            // a while then came back" with no user action -- the cause was not
+            // reproducible from theory, so each clear logs; read via
+            // `log show --process Commandem` or Console).
+            if !messages.isEmpty {
+                NSLog("commandem-chat: transcript cleared for %@ (start/restart, resume=%@, %d msgs)",
+                      project, resume ?? "<fresh>", messages.count)
+                ChatTrace.note("CLEARED \(project) resume=\(resume ?? "<fresh>") msgs=\(messages.count)")
+            }
+            messages.removeAll()
+            filesTouched = []  // rebuilt below if a cached transcript is restored
+            // The truncation flag resets ONLY on a clear (sticky across restarts
+            // it falsely bannered a fresh fully-loaded session); on a KEPT
+            // transcript it still describes the rows on screen.
+            historyTruncated = false
+        }
+        // Reset the replay buffers on EVERY (re)start, kept or cleared (torn
+        // replay protection): a stop() mid-replay leaves rows in historyBuffer/
+        // liveBuf that a later flush would materialize into the NEW session.
+        historyBuffer.removeAll()
+        liveBuf.removeAll()
+        sessionID = nil
+        preloadedSID = nil
+        if keepAcrossRestart {
+            // Arm the preload with the most truthful id for the INCOMING
+            // replay: the explicit resume target, else the prior session id (an
+            // "@latest" restart resumes this same session). The bare "@latest"
+            // fallback is safe: reconcileHistory prefers the live sessionID for
+            // its cache write and refuses to key the alias, so one project's
+            // transcript can never be handed to another project's @latest.
+            if let r = resume, r != "@latest" {
+                preloadedSID = r
+            } else if let p = priorSID, !p.isEmpty {
+                preloadedSID = p
+            } else {
+                preloadedSID = resume
+            }
+        } else if let resume, !resume.isEmpty, !fork,
+                  let cached = ChatTranscriptCache.get(resume) {
+            // Show a CACHED transcript INSTANTLY while the proxy spawns (fills
+            // the blank pane during claude's ~1-2s startup -- the loading
+            // spinner is gated on messages.isEmpty, so a non-empty preload
+            // skips it). Only an explicit resume id can hit; the replay
+            // reconciles it on `ready` (kept if identical -> no flicker,
+            // replaced if the session changed).
+            // Bound the restored transcript the same way replay is bounded: the
+            // last maxRetainedHistory rows, each text-capped, so restoring a big
+            // cached session can't re-trigger the materialization blow-up.
+            let trimmed = cached.count > Self.maxRetainedHistory
+                ? Array(cached.suffix(Self.maxRetainedHistory)) : cached
+            let bounded = trimmed.map(Self.boundHistorical)
+            messages = bounded
+            if bounded.count < cached.count { historyTruncated = true }
+            rebuildFilesTouched(from: bounded)  // keep the files list in sync with a restored transcript
+            preloadedSID = resume
+        }
+    }
+
     // reconcileHistory replaces flushHistory at the `ready` boundary. When we
     // pre-populated `messages` from the cache, the replay (historyBuffer) is
     // authoritative: if it MATCHES the preload we keep the cached messages (same
@@ -1820,7 +1877,14 @@ final class CommandemChat {
                 messages = replacement
                 rebuildFilesTouched(from: messages)
             }
-            ChatTranscriptCache.set(sid, messages)
+            // Cache under the REAL session id when the new proxy has already
+            // reported one (the `session` event precedes `ready`). A
+            // kept-across-restart preload can be keyed by the "@latest" resume
+            // alias, which must NEVER become a cache key: the cache is global,
+            // so get("@latest") would hand this transcript to ANY project
+            // resuming its latest session.
+            let cacheKey = (sessionID?.isEmpty == false) ? sessionID! : sid
+            if cacheKey != "@latest" { ChatTranscriptCache.set(cacheKey, messages) }
             return
         }
         flushHistory()
@@ -2268,6 +2332,14 @@ extension CommandemChat {
     func testSetHistoryBuffer(_ b: [ChatMessage]) { setHistoryBufferForTesting(b) }
     func testSetSessionID(_ id: String) { setSessionIDForTesting(id) }
     func testReconcileHistory() { reconcileHistoryForTesting() }
+    /// Seeds a live transcript WITHOUT arming a preload -- the state a running
+    /// session is in just before a restart.
+    func testSetMessages(_ msgs: [ChatMessage]) { messages = msgs }
+    /// Drives the start()-side transcript decision (keep vs clear) without
+    /// spawning a process -- the seam for the restart-shaped cases.
+    func testPrepareForStart(resume: String?, fork: Bool, project: String = "proj") {
+        prepareTranscriptForStart(resume: resume, fork: fork, project: project)
+    }
     /// Observes every `messages` assignment, so a test can prove the array
     /// never transits through empty during a replacement.
     func testObserveMessages(_ cb: @escaping ([ChatMessage]) -> Void) {
