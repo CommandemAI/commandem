@@ -84,34 +84,85 @@ fi
 # running build in a loop, so commits that land mid-build get ONE
 # catch-up build (the latest code) instead of a pile-up. Net: a burst of
 # N commits -> a small number of SEQUENTIAL builds, never a CPU storm.
+#
+# SILENT-NO-OP HARDENING (2026-08-10 field incident: a menubar commit's
+# pending flag sat undrained for hours, the last hook build log was a day
+# old, and the running app quietly kept executing pre-fix UI). The
+# background builder is a nohup'd child of the COMMIT's environment, and
+# not every environment a commit runs from lets that child live (an agent
+# harness reaping its process group kills the builder before it drains
+# pending or, worse, after mkdir but before its cleanup trap -- a stale
+# lockdir every later commit then "queues" behind forever). Three fixes:
+#   1. lock/pending/log live under .git, NOT ${TMPDIR:-/tmp}: hooks run
+#      with different TMPDIRs (terminal vs agent session), which split the
+#      debounce across namespaces -- two builders could race, and the
+#      "queued" message could point at a lock in the other namespace.
+#   2. the lock records its builder pid; a later commit that finds the
+#      lock held by a DEAD pid removes it and takes over, so a killed
+#      builder self-heals on the next commit instead of wedging silently.
+#   3. an undrained pending from a PRIOR commit is named out loud (echo +
+#      notification): a builder that died leaves a signal instead of
+#      nothing. AppUpdateWatch can't catch this class -- it alerts when a
+#      NEWER binary lands, and a build that never ran lands nothing.
 if [ "$swift_changed" = 1 ]; then
-    log="${TMPDIR:-/tmp}/commandem-menubar-build.log"
-    lockdir="${TMPDIR:-/tmp}/commandem-menubar-build.lock"
-    pending="${TMPDIR:-/tmp}/commandem-menubar-build.pending"
-    : > "$pending"   # mark a build as wanted (coalesces the burst)
-    if mkdir "$lockdir" 2>/dev/null; then
-        echo "post-commit: menubar change -> building Commandem.app in background (log: $log)..."
-        nohup sh -c '
-            cd "'"$root"'" || exit 0
-            lockdir="'"$lockdir"'"; pending="'"$pending"'"; log="'"$log"'"
-            trap "rmdir \"$lockdir\" 2>/dev/null" EXIT
-            rc=0
-            while [ -e "$pending" ]; do
-                rm -f "$pending"
-                # build.sh never kills a running app now (no-kill is the default;
-                # COMMANDEM_INSTALL_KILL=1 is the only force-replace opt-in), so the
-                # hook just installs -- it can't take the user's app down mid-session.
-                if nice -n 19 ./menubar/build.sh release install >"$log" 2>&1; then rc=0; else rc=1; fi
-            done
-            if [ "$rc" = 0 ]; then
-                osascript -e "display notification \"Commandem.app rebuilt + installed\" with title \"commandem post-commit\"" >/dev/null 2>&1
-            else
-                osascript -e "display notification \"menubar build FAILED — see log\" with title \"commandem post-commit\"" >/dev/null 2>&1
-            fi
-        ' >/dev/null 2>&1 &
-    else
-        echo "post-commit: menubar build already running; queued this commit (one catch-up build will follow)."
+    # Absolute so the embedded paths survive the builder's own cd (worktrees
+    # report an absolute --git-dir already; a root-relative ".git" does not).
+    case "$git_dir" in /*) : ;; *) git_dir="$root/$git_dir" ;; esac
+    hookstate="$git_dir/commandem-hook"
+    mkdir -p "$hookstate" 2>/dev/null
+    log="$hookstate/menubar-build.log"
+    lockdir="$hookstate/menubar-build.lock"
+    pending="$hookstate/menubar-build.pending"
+    if [ -e "$pending" ]; then
+        echo "post-commit: WARNING a previous menubar build never ran (stale pending flag) — the installed app may be stale. Building now." >&2
+        osascript -e 'display notification "A previous background app build silently died — rebuilding now." with title "commandem post-commit"' >/dev/null 2>&1
     fi
+    : > "$pending"   # mark a build as wanted (coalesces the burst)
+    if ! mkdir "$lockdir" 2>/dev/null; then
+        # Lock held: only honor it if the builder that took it is alive.
+        holder="$(cat "$lockdir/pid" 2>/dev/null)"
+        if [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null; then
+            echo "post-commit: menubar build already running (pid $holder); queued this commit (one catch-up build will follow)."
+            exit 0
+        fi
+        if [ -z "$holder" ]; then
+            # No pid recorded yet: either the builder is mid-spawn (it writes
+            # its pid within milliseconds) or it was reaped before writing.
+            # Grace-period a YOUNG lock so we never race a starting builder
+            # into a duplicate; only an old pid-less lock is declared dead.
+            lock_age=$(( $(date +%s) - $(stat -f %m "$lockdir" 2>/dev/null || echo 0) ))
+            if [ "$lock_age" -lt 60 ]; then
+                echo "post-commit: menubar build starting up; queued this commit (one catch-up build will follow)."
+                exit 0
+            fi
+        fi
+        echo "post-commit: removing stale menubar build lock (builder pid ${holder:-unknown} is dead); rebuilding." >&2
+        rm -rf "$lockdir"
+        if ! mkdir "$lockdir" 2>/dev/null; then
+            echo "post-commit: WARNING could not take the menubar build lock — run './menubar/build.sh release install' manually." >&2
+            exit 0
+        fi
+    fi
+    echo "post-commit: menubar change -> building Commandem.app in background (log: $log)..."
+    nohup sh -c '
+        cd "'"$root"'" || exit 0
+        lockdir="'"$lockdir"'"; pending="'"$pending"'"; log="'"$log"'"
+        echo "$$" > "$lockdir/pid"
+        trap "rm -rf \"$lockdir\" 2>/dev/null" EXIT
+        rc=0
+        while [ -e "$pending" ]; do
+            rm -f "$pending"
+            # build.sh never kills a running app now (no-kill is the default;
+            # COMMANDEM_INSTALL_KILL=1 is the only force-replace opt-in), so the
+            # hook just installs -- it can'"'"'t take the user'"'"'s app down mid-session.
+            if nice -n 19 ./menubar/build.sh release install >"$log" 2>&1; then rc=0; else rc=1; fi
+        done
+        if [ "$rc" = 0 ]; then
+            osascript -e "display notification \"Commandem.app rebuilt + installed\" with title \"commandem post-commit\"" >/dev/null 2>&1
+        else
+            osascript -e "display notification \"menubar build FAILED — see log\" with title \"commandem post-commit\"" >/dev/null 2>&1
+        fi
+    ' >/dev/null 2>&1 &
 fi
 
 exit 0
