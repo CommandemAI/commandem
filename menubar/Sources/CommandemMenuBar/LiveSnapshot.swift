@@ -126,6 +126,41 @@ enum LiveSnapshot {
         return false
     }
 
+    // seedFixtureChats registers synthetic live chats so the assembled home's
+    // chat-dependent sections (Chats rows, Live flow, the flow composer)
+    // actually render under the harness. Without this the home review (C5)
+    // found those sections appeared in NO capture, live or off-screen -- the
+    // exact gap every shipped-broken home regression went through. Harness-
+    // only: run() is guarded by `enabled`, and the process self-terminates.
+    @MainActor
+    private static func seedFixtureChats(model: CommandemModel) {
+        let names = model.projects.prefix(2).map(\.name)
+        let now = Date()
+        if let first = names.first {
+            let c = ChatRegistry.shared.chat(for: first)
+            c.connected = true
+            c.messages = [
+                .init(role: "user", text: "add a CI badge to the README",
+                      timestamp: now.addingTimeInterval(-520)),
+                .init(role: "assistant",
+                      text: "Added the badge and linked the workflow file; running the linter next to confirm nothing broke.",
+                      timestamp: now.addingTimeInterval(-470)),
+            ]
+        }
+        if names.count > 1 {
+            let c = ChatRegistry.shared.chat(for: names[1])
+            c.connected = true
+            c.busy = true
+            c.messages = [
+                .init(role: "user", text: "why is the e2e harness flaky on the trace case?",
+                      timestamp: now.addingTimeInterval(-160)),
+                .init(role: "assistant",
+                      text: "The fixture session's mtime is racy; pinning it makes the ordering deterministic.",
+                      timestamp: now.addingTimeInterval(-90)),
+            ]
+        }
+    }
+
     // Drive the window through states, capturing each. Called from the window's
     // onAppear; the hasRun guard makes the re-firing onAppear a no-op.
     @MainActor
@@ -136,6 +171,15 @@ enum LiveSnapshot {
             func settle(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
 
             await settle(2.6) // window up + first stream snapshot loaded
+
+            // HOME first (the review-C5 verification gate: no window-level home
+            // change ships without this capture). Clear the restored selection
+            // so the assembled OverviewView renders inline, and seed fixture
+            // chats so the chat-dependent sections are in frame.
+            seedFixtureChats(model: model)
+            model.pendingWindowCommand = "overview"
+            await settle(2.5) // fleet-feed first poll + the flow's 2s tick
+            capture("live-00-home")
 
             // Select the first project so the detail pane is populated (not the
             // empty overview) -- the composite we most need to eyeball.
