@@ -1463,6 +1463,60 @@ func TestSessionsAndStats(t *testing.T) {
 	}
 }
 
+// TestChatsearch drives the fleet-wide conversation search over a real seeded
+// transcript: a hit, the empty-query usage error, the --role filter, and the
+// --json object shape.
+func TestChatsearch(t *testing.T) {
+	c := newCLI(t)
+	repo := c.gitRepo("alpha")
+	c.seedClaudeSession(repo, "sess-alpha") // user turn: "please run the tests"
+
+	// A phrase from the seeded USER turn is found, naming the project + session.
+	out, _, code := c.run("chatsearch", "run the tests")
+	if code != 0 {
+		t.Fatalf("chatsearch exit %d:\n%s", code, out)
+	}
+	if !strings.Contains(out, "alpha") || !strings.Contains(out, "sess-alpha") {
+		t.Errorf("chatsearch missing project/session:\n%s", out)
+	}
+
+	// No query is a usage error (exit 2), like `search`.
+	if _, _, code := c.run("chatsearch"); code != 2 {
+		t.Errorf("chatsearch w/o query exit = %d, want 2", code)
+	}
+
+	// --role assistant excludes the user-only phrase (0 hits, clean exit).
+	if out, _, code := c.run("chatsearch", "--role", "assistant", "please run"); code != 0 ||
+		!strings.Contains(out, "No conversation matches") {
+		t.Errorf("chatsearch --role assistant should miss the user phrase: exit %d\n%s", code, out)
+	}
+
+	// --json is a top-level object with the documented keys.
+	jout, _, code := c.run("chatsearch", "--json", "run the tests")
+	if code != 0 {
+		t.Fatalf("chatsearch --json exit %d:\n%s", code, jout)
+	}
+	var payload struct {
+		Query     string `json:"query"`
+		TotalHits int    `json:"total_hits"`
+		Results   []struct {
+			Project  string `json:"project"`
+			Sessions []struct {
+				SessionID string `json:"session_id"`
+			} `json:"sessions"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal([]byte(jout), &payload); err != nil {
+		t.Fatalf("chatsearch --json not valid JSON: %v\n%s", err, jout)
+	}
+	if payload.TotalHits < 1 || len(payload.Results) < 1 ||
+		payload.Results[0].Project != "alpha" ||
+		len(payload.Results[0].Sessions) < 1 ||
+		payload.Results[0].Sessions[0].SessionID != "sess-alpha" {
+		t.Errorf("chatsearch --json shape/content wrong: %+v", payload)
+	}
+}
+
 func TestExitCodeContracts(t *testing.T) {
 	c := newCLI(t)
 	c.gitRepo("alpha")

@@ -1,0 +1,320 @@
+package main
+
+// `commandem chatsearch "<query>"` searches every registered project's
+// Claude conversation transcripts in parallel -- the conversation
+// counterpart to `search` (which greps CODE). It answers the power-user
+// question "which chat, in which repo, did I discuss X?" that a
+// single-repo agent structurally cannot.
+//
+// Mechanics: for each project it lists the sessions (claude.Sessions,
+// sidecar-cached) and scans each transcript for turns whose flattened
+// text contains the query, returning a bounded, redacted snippet per
+// match. Fleet-wide by default; --group/--tag scope a subset (the same
+// vocabulary as repos/exec). --since bounds cost to recently-active
+// sessions. Matched-turn text is secret-redacted like log/diff/search.
+//
+// Ranking is deterministic (hit count, then recency) -- no embeddings
+// required. Semantic re-ranking when POLARIS_EMBED_MODEL is configured
+// is a documented future sharpening, matching the memory/coderag pattern.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/spf13/cobra"
+	"golang.org/x/sync/errgroup"
+
+	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/Scarcrux/commandem/internal/sources"
+	"github.com/Scarcrux/commandem/internal/sources/claude"
+)
+
+type chatMatch struct {
+	Role  string    `json:"role"`
+	Text  string    `json:"text"` // bounded, redacted snippet centered on the match
+	TS    time.Time `json:"ts"`
+	Model string    `json:"model,omitempty"`
+}
+
+type chatSessionResult struct {
+	SessionID    string      `json:"session_id"`
+	Title        string      `json:"title,omitempty"`
+	LastActivity time.Time   `json:"last_activity"`
+	Hits         int         `json:"hits"` // total matching turns (may exceed len(Matches) when capped)
+	Matches      []chatMatch `json:"matches"`
+}
+
+type chatProjectResult struct {
+	Project  string              `json:"project"`
+	Hits     int                 `json:"hits"`
+	Sessions []chatSessionResult `json:"sessions"`
+}
+
+func cmdChatsearch(cmd *cobra.Command, args []string) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
+	ignoreCase, _ := cmd.Flags().GetBool("i")
+	maxStr, _ := cmd.Flags().GetString("max")
+	maxPerSession, _ := strconv.Atoi(maxStr)
+	role, _ := cmd.Flags().GetString("role")
+	sinceStr, _ := cmd.Flags().GetString("since")
+	group, _ := cmd.Flags().GetString("group")
+	tag, _ := cmd.Flags().GetString("tag")
+
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr,
+			"commandem: usage: commandem chatsearch [flags] <query>")
+		return 2
+	}
+	query := strings.Join(args, " ")
+
+	role = strings.ToLower(strings.TrimSpace(role))
+	if role != "" && role != "user" && role != "assistant" {
+		fmt.Fprintln(os.Stderr,
+			"commandem: --role must be user or assistant")
+		return 2
+	}
+
+	var cutoff time.Time
+	if sinceStr != "" {
+		d, err := time.ParseDuration(sinceStr)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: --since: %v\n", err)
+			return 2
+		}
+		cutoff = time.Now().Add(-d)
+	}
+
+	selAll := group == "" && tag == ""
+	projects, err := selectExecProjects(selAll, tag, group, "")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: load registry: %v\n", err)
+		return 1
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	var (
+		mu      sync.Mutex
+		results []chatProjectResult
+		skipped []string // projects with no session history
+	)
+	g, _ := errgroup.WithContext(ctx)
+	g.SetLimit(sources.FanoutLimit)
+	for _, p := range projects {
+		p := p
+		g.Go(func() error {
+			pr, hasHistory := searchProjectChats(p.Name, p.WorkingDir,
+				query, ignoreCase, role, cutoff, maxPerSession)
+			mu.Lock()
+			if !hasHistory {
+				skipped = append(skipped, p.Name)
+			} else if pr.Hits > 0 {
+				results = append(results, pr)
+			}
+			mu.Unlock()
+			return nil
+		})
+	}
+	_ = g.Wait() // goroutines never return non-nil
+
+	// Most hits first, then name -- the strongest matches lead.
+	sort.Slice(results, func(i, j int) bool {
+		if results[i].Hits != results[j].Hits {
+			return results[i].Hits > results[j].Hits
+		}
+		return results[i].Project < results[j].Project
+	})
+	sort.Strings(skipped)
+
+	if asJSON {
+		total := 0
+		for _, r := range results {
+			total += r.Hits
+		}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(map[string]any{
+			"query":         query,
+			"results":       results,
+			"skipped":       skipped,
+			"total_hits":    total,
+			"project_count": len(results),
+		}); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: encode json: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+
+	if len(results) == 0 {
+		fmt.Printf("No conversation matches for %q across %d project(s).\n",
+			query, len(projects))
+		return 0
+	}
+
+	total := 0
+	for _, r := range results {
+		total += r.Hits
+		fmt.Printf("=== %s (%d hit(s) in %d session(s)) ===\n",
+			r.Project, r.Hits, len(r.Sessions))
+		for _, s := range r.Sessions {
+			when := s.LastActivity.Format("2006-01-02 15:04")
+			title := ""
+			if s.Title != "" {
+				title = " " + s.Title
+			}
+			// Full id (not shortened) so the "Open one" footer is copy-pasteable.
+			fmt.Printf("  %s (%s, %d hit(s))%s\n", s.SessionID, when, s.Hits, title)
+			for _, m := range s.Matches {
+				fmt.Printf("    %s: %s\n", m.Role, m.Text)
+			}
+			if s.Hits > len(s.Matches) {
+				fmt.Printf("    ... (%d more in this session; --max=0 for all)\n",
+					s.Hits-len(s.Matches))
+			}
+		}
+		fmt.Println()
+	}
+	fmt.Printf("%d hit(s) across %d project(s).\n", total, len(results))
+	// Close the loop: how to open a matched conversation.
+	fmt.Println("Open one: commandem sessions <project> --view --session <id>")
+	return 0
+}
+
+// searchProjectChats scans one project's transcripts. Returns the
+// per-project result and whether the project has any session history at
+// all (so a project with zero sessions is reported as skipped, not as a
+// silent zero-hit -- the user knows it wasn't searchable).
+func searchProjectChats(name, workingDir, query string, ignoreCase bool,
+	role string, cutoff time.Time, maxPerSession int) (chatProjectResult, bool) {
+	sessions, err := claude.Sessions(workingDir)
+	if err != nil || len(sessions) == 0 {
+		return chatProjectResult{Project: name}, false
+	}
+
+	pr := chatProjectResult{Project: name}
+	for _, sess := range sessions {
+		if !cutoff.IsZero() && sess.LastActivity.Before(cutoff) {
+			continue
+		}
+		// Transcript(path, 0) returns every user/assistant turn,
+		// oldest-first, with tool calls/attachments flattened -- the
+		// same rendering the sessions/trace surfaces use.
+		turns, terr := claude.Transcript(sess.Path, 0)
+		if terr != nil {
+			continue
+		}
+		var matches []chatMatch
+		hits := 0
+		for _, t := range turns {
+			if role != "" && t.Role != role {
+				continue
+			}
+			if !textMatches(t.Text, query, ignoreCase) {
+				continue
+			}
+			hits++
+			if maxPerSession > 0 && len(matches) >= maxPerSession {
+				continue // keep counting hits, stop collecting snippets
+			}
+			matches = append(matches, chatMatch{
+				Role:  t.Role,
+				Text:  secrets.Apply(snippet(t.Text, query, ignoreCase)),
+				TS:    t.TS,
+				Model: t.Model,
+			})
+		}
+		if hits > 0 {
+			pr.Hits += hits
+			pr.Sessions = append(pr.Sessions, chatSessionResult{
+				SessionID:    sess.ID,
+				Title:        sess.Title,
+				LastActivity: sess.LastActivity,
+				Hits:         hits,
+				Matches:      matches,
+			})
+		}
+	}
+	// Strongest sessions first within the project.
+	sort.Slice(pr.Sessions, func(i, j int) bool {
+		if pr.Sessions[i].Hits != pr.Sessions[j].Hits {
+			return pr.Sessions[i].Hits > pr.Sessions[j].Hits
+		}
+		return pr.Sessions[i].LastActivity.After(pr.Sessions[j].LastActivity)
+	})
+	return pr, true
+}
+
+// textMatches reports whether needle occurs in haystack (case-insensitively
+// when ignoreCase). Distinct from verbs.go's containsFold, which tests
+// slice membership.
+func textMatches(haystack, needle string, ignoreCase bool) bool {
+	if ignoreCase {
+		return strings.Contains(strings.ToLower(haystack), strings.ToLower(needle))
+	}
+	return strings.Contains(haystack, needle)
+}
+
+// snippet returns a bounded window of text centered on the first match,
+// with surrounding whitespace collapsed to single spaces so a giant
+// tool dump or pasted file can't flood the terminal (a read/IO cap is
+// not a render cap). Rune-boundary safe.
+func snippet(text, query string, ignoreCase bool) string {
+	flat := strings.Join(strings.Fields(text), " ")
+	hay := flat
+	q := query
+	if ignoreCase {
+		hay = strings.ToLower(flat)
+		q = strings.ToLower(query)
+	}
+	const pad = 90
+	idx := strings.Index(hay, q)
+	if idx < 0 { // matched on the raw text but not the collapsed form; show the head
+		if len(flat) > 2*pad {
+			return truncRune(flat, 2*pad) + "..."
+		}
+		return flat
+	}
+	start := idx - pad
+	if start < 0 {
+		start = 0
+	}
+	end := idx + len(q) + pad
+	if end > len(flat) {
+		end = len(flat)
+	}
+	for start > 0 && !utf8.RuneStart(flat[start]) {
+		start--
+	}
+	for end < len(flat) && !utf8.RuneStart(flat[end]) {
+		end++
+	}
+	s := flat[start:end]
+	if start > 0 {
+		s = "..." + s
+	}
+	if end < len(flat) {
+		s = s + "..."
+	}
+	return s
+}
+
+// truncRune cuts s to at most n bytes without splitting a rune.
+func truncRune(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}

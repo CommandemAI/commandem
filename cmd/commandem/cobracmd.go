@@ -159,7 +159,7 @@ var verbGroupID = map[string]string{
 	"status": "status", "log": "status", "stream": "status", "ui": "status",
 	"sessions": "status", "trace": "status", "config": "status", "stats": "status", "usage": "status",
 	"complexity": "status",
-	"history":    "status", "search": "status", "context": "status", "monitor": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
+	"history":    "status", "search": "status", "chatsearch": "status", "context": "status", "monitor": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
 	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status",
 	"stash": "status", "reviews": "status", "deps": "status", "time": "status", "pr": "agent",
 	"digest": "status", "cost": "status", "tokens": "status", "projects": "status",
@@ -734,6 +734,17 @@ func subcommands() []*cobra.Command {
 				fs.StringP("max", "n", "50", "Maximum matches per project (0 = unlimited).")
 				fs.BoolP("i", "i", false, "Case-insensitive match.")
 			}, cmdSearch),
+		leafCobra("chatsearch [flags] <query>",
+			"Full-text search across every project's Claude conversation transcripts (vs `search`'s code grep).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.BoolP("i", "i", false, "Case-insensitive match (mirrors `search`).")
+				fs.StringP("max", "n", "5", "Maximum matching turns shown per session (0 = all).")
+				fs.String("role", "", "Restrict to one side: user or assistant.")
+				fs.String("since", "", "Only sessions active within this window (Go duration, e.g. 168h).")
+				fs.String("group", "", "Restrict to projects in this group.")
+				fs.String("tag", "", "Restrict to projects with this tag.")
+			}, cmdChatsearch),
 		leafCobra("repos",
 			"Cross-project git-state rollup: which repos are dirty, ahead/behind origin, or carry extra branches. Parallel; read-only.",
 			func(fs *pflag.FlagSet) {

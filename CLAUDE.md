@@ -433,7 +433,13 @@ section above or in `commandem <verb> -h`.
   note to a feed event by its stable id (`comments.jsonl`; distinct from the
   outbound `pr --comment` / `review --post comment` GitHub-PR comments) --
   `--list` shows recent, and `activity --json` folds each event's comments
-  in; `search` parallel git grep;
+  in; `search` parallel git grep; `chatsearch` the CONVERSATION
+  counterpart -- full-text search across every project's Claude
+  transcripts (the ~/.claude session .jsonl), ranked hits-then-recency,
+  bounded/redacted snippets, `--role`/`--since`/`--group`/`--tag`,
+  `--json`; answers "which chat, in which repo, did I discuss X?" that a
+  single-repo agent structurally cannot (reuses `claude.Transcript` +
+  the `search` fan-out/redaction pattern; a power-user-gap fill);
   `pressure` machine COMPUTE pressure -- load/core, memory, and the heaviest
   processes each ATTRIBUTED to the registered project its command line lives
   under (a training binary in a repo's build cache, a `commandem chat <proj>`);
@@ -858,7 +864,7 @@ section above or in `commandem <verb> -h`.
   shells to); `redact` a stdin->stdout filter that masks likely secrets
   (API keys, tokens, private keys) via `internal/secrets` -- the shared
   masking primitive the app's Diff tab pipes through, and applied
-  automatically to `log`/`diff`/`search` output (opt out with
+  automatically to `log`/`diff`/`search`/`chatsearch` output (opt out with
   POLARIS_NO_REDACT=1).
 - **Channels & servers:** `control` loopback read-only HTTP; `web` mobile
   dashboard (status-only unless `--allow-dispatch`); `pair` scan-to-pair a
