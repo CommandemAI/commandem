@@ -544,13 +544,17 @@ struct HomeFleetFeed: View {
 
     // MARK: sections
 
+    // One color rule (review C2): zero = .secondary everywhere; a nonzero
+    // actionable count colors by URGENCY -- "to review" is info (work waiting
+    // on you), never the good-green of "nothing to do". The duplicate dirty
+    // tile is gone: the Git section an inch below is its home, and the same
+    // number twice in one screen read as a bug.
     private var atAGlance: some View {
         HStack(spacing: Space.sm) {
             glance("\(running.count)", "running", running.isEmpty ? .secondary : StatusPalette.info)
             glance("\(queued.count)", "queued", queued.isEmpty ? .secondary : StatusPalette.info)
             glance("\(approvals.count)", "approvals", approvals.isEmpty ? .secondary : StatusPalette.warn)
-            glance("\(reviewRows.count)", "to review", reviewRows.isEmpty ? .secondary : StatusPalette.good)
-            glance("\(git?.dirty ?? 0)", "dirty", (git?.dirty ?? 0) > 0 ? StatusPalette.warn : .secondary)
+            glance("\(reviewRows.count)", "to review", reviewRows.isEmpty ? .secondary : StatusPalette.info)
             Spacer()
         }
     }
@@ -610,9 +614,14 @@ struct HomeFleetFeed: View {
 
     private var approvalsSection: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
+            // Section icons are chrome, not status (review C2): spending the
+            // warn/good hues decoratively dilutes the same hues in the stat
+            // digits an inch above. The header carries the honest COUNT --
+            // seven pending used to render identically to six (S5).
             HStack(spacing: 6) {
-                Image(systemName: "hand.raised").foregroundStyle(StatusPalette.warn)
+                Image(systemName: "hand.raised").foregroundStyle(.secondary)
                 Text("Approvals").font(.headline)
+                Text("\(approvals.count)").font(.caption).foregroundStyle(.secondary)
                 Spacer()
             }
             ForEach(approvals.prefix(6)) { a in
@@ -637,13 +646,20 @@ struct HomeFleetFeed: View {
                     answeredApprovals.insert(a.id)
                 }).equatable()
             }
+            if approvals.count > 6 {
+                Button("+\(approvals.count - 6) more in the approval inbox") {
+                    model.pendingWindowCommand = "approvals"
+                }
+                .buttonStyle(.plain)
+                .font(.caption).foregroundStyle(Color.accentColor)
+            }
         }
     }
 
     private var branchesSection: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: 6) {
-                Image(systemName: "arrow.triangle.merge").foregroundStyle(StatusPalette.good)
+                Image(systemName: "arrow.triangle.merge").foregroundStyle(.secondary)
                 Text("Branches to review").font(.headline)
                 Text("\(reviewRows.count)").font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -661,22 +677,32 @@ struct HomeFleetFeed: View {
                     }
                 }
             }
+            if reviewRows.count > 5 {
+                Button("+\(reviewRows.count - 5) more in Review & Merge") {
+                    model.pendingWindowCommand = "reviewMerge"
+                }
+                .buttonStyle(.plain)
+                .font(.caption).foregroundStyle(Color.accentColor)
+            }
         }
     }
 
     private func gitSection(_ s: ReposSummary) -> some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: 6) {
-                Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(StatusPalette.info)
+                Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(.secondary)
                 Text("Git across projects").font(.headline)
                 Spacer()
                 Text("\(s.git)/\(s.total) repos").font(.caption2).foregroundStyle(.secondary)
             }
+            // Zero = .secondary, matching the top glance row (review C2: two
+            // zero idioms from the same glance() helper -- grayed zeros above,
+            // green zeros here -- taught the eye two different languages).
             HStack(spacing: Space.md) {
-                glance("\(s.dirty)", "dirty", s.dirty > 0 ? StatusPalette.warn : StatusPalette.good)
-                glance("\(s.ahead)", "ahead", s.ahead > 0 ? StatusPalette.info : StatusPalette.good)
-                glance("\(s.behind)", "behind", s.behind > 0 ? StatusPalette.bad : StatusPalette.good)
-                glance("\(s.extra_branches)", "extra br", s.extra_branches > 0 ? StatusPalette.info : StatusPalette.good)
+                glance("\(s.dirty)", "dirty", s.dirty > 0 ? StatusPalette.warn : .secondary)
+                glance("\(s.ahead)", "ahead", s.ahead > 0 ? StatusPalette.info : .secondary)
+                glance("\(s.behind)", "behind", s.behind > 0 ? StatusPalette.bad : .secondary)
+                glance("\(s.extra_branches)", "extra br", s.extra_branches > 0 ? StatusPalette.info : .secondary)
                 Spacer()
             }
         }
