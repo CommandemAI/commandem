@@ -10,6 +10,15 @@ extension ChatPaneView {
         model.projects.first(where: { $0.name == project })?.workingDir ?? ""
     }
 
+    // cd maps a REGULAR-density base dimension through the pane's observed
+    // control-density pref (ControlDensityPrefs). The composer's control
+    // heights/glyphs were fixed at Compact's sizes (26pt boxes, 11-15pt
+    // glyphs); bases below are chosen so Compact reproduces them within a
+    // point while Regular/Large grow the click targets.
+    private func cd(_ base: CGFloat) -> CGFloat {
+        ControlDensityPrefs.scaled(base, for: ControlDensityPrefs.effective(controlDensityName))
+    }
+
     // Claude-chat composer: ONE clean rounded box. The text input spans the
     // full width on top; below a hairline divider sits the action bar --
     // LEFT: attach (+), the / command menu, and the color-coded usage ring;
@@ -301,9 +310,9 @@ extension ChatPaneView {
                 askOnSide()
             } label: {
                 Label("Quick answer", systemImage: "bolt.horizontal")
-                    .font(ChatAppearancePrefs.chromeFont(11, weight: .medium))
+                    .font(ChatAppearancePrefs.chromeFont(cd(13), weight: .medium))
                     .labelStyle(.titleAndIcon)
-                    .padding(.horizontal, Space.sm).frame(height: 26)
+                    .padding(.horizontal, Space.sm).frame(height: cd(30))
                     .contentShape(Rectangle())
             }
             .buttonStyle(HoverFillButtonStyle())
@@ -325,8 +334,8 @@ extension ChatPaneView {
             attachImage()
         } label: {
             Image(systemName: "plus")
-                .font(ChatAppearancePrefs.chromeFont(15, weight: .medium))
-                .frame(width: 26, height: 26)
+                .font(ChatAppearancePrefs.chromeFont(cd(18), weight: .medium))
+                .frame(width: cd(30), height: cd(30))
                 .contentShape(Rectangle())
         }
         // Plain (borderless) to MATCH the adjacent "/" command Menu, which must
@@ -445,9 +454,9 @@ extension ChatPaneView {
                 stopGenerating()
             } label: {
                 Image(systemName: "stop.fill")
-                    .font(ChatAppearancePrefs.chromeFont(11))
+                    .font(ChatAppearancePrefs.chromeFont(cd(13)))
                     .foregroundStyle(Color(nsColor: .textBackgroundColor))
-                    .frame(width: 26, height: 26)
+                    .frame(width: cd(30), height: cd(30))
                     .background(RoundedRectangle(cornerRadius: Radius.md).fill(Color.primary))
                     .contentShape(RoundedRectangle(cornerRadius: Radius.md))
             }
@@ -469,12 +478,12 @@ extension ChatPaneView {
                 : AnyShapeStyle(Color.secondary.opacity(0.20))
             Button(action: submit) {
                 HStack(spacing: Space.xs) {
-                    Text("Send").font(ChatAppearancePrefs.chromeFont(12, weight: .semibold))
-                    Image(systemName: "arrow.up").font(ChatAppearancePrefs.chromeFont(11, weight: .bold))
+                    Text("Send").font(ChatAppearancePrefs.chromeFont(cd(14), weight: .semibold))
+                    Image(systemName: "arrow.up").font(ChatAppearancePrefs.chromeFont(cd(13), weight: .bold))
                 }
                 .foregroundStyle(glyph)
-                .frame(height: 26)
-                .padding(.horizontal, 10)
+                .frame(height: cd(30))
+                .padding(.horizontal, cd(12))
                 .background(RoundedRectangle(cornerRadius: Radius.md).fill(fill))
                 .contentShape(RoundedRectangle(cornerRadius: Radius.md))
             }
