@@ -1030,4 +1030,15 @@ check_interval_minutes = 15
   title = "Per-project quota budgets + alerts: settings/manifest budget_tokens_week (or usd) per project; the tokens accounting compares rolling spend vs budget; crossing 80%/100% raises attention (rules.Bucket reason budget-warn) + notification -- catches a runaway auto-continue BEFORE the weekly window does. status shows a per-project budget bar when set; --json additive. Builds entirely on internal/tokens' cache-aware per-model accounting."
   status = "later"
   issue = 0
+
+[[phase]]
+  title = "Home-view judge-panel fixes SHIPPED (docs/home-view-review.md, the C+/C+/B- panel): the C5 verification gate (live-00-home assembled-home capture + fixture chats/flow + 32b-home-flow), C1 both sides (always-allow pattern is NEVER token one -- full normalized command Go+Swift, registry carries pattern+kind, the Always menu names what it writes, floor/elevated suppress standing grants, destructive tint, chevron affordance, posture chip), C2 color semantics (zero=secondary, to-review=info, icons off the status palette, duplicate dirty tile dropped, +N-more honest counts), S1/C3 reorder (attention hero + all-clear claim + span line; inlet canonical goal-first All|Group|Tag with queue mode; Broadcast dialog retired; one composer), C4 no dead ends (branch rows open the cockpit ON the branch via pendingReviewBranch; every glance tile navigates), S3 keyboard approvals (cmd-shift-A focus, cmd-return/cmd-delete, palette approval rows). Verified: before/after live captures read, make snapshots, soak PASS, full swift+go suites, release install."
+  status = "done"
+  note = "Panel remainder tracked in the follow-up phase."
+  issue = 0
+
+[[phase]]
+  title = "Home-view panel remainder (deliberately deferred from the fix series): S4 fleet_attention -> stream fold-in + node chips + memory home section (2-3d Go work, the documented fast-follow); C5's max-width/two-column home layout above ~1000pt + appearance-aware flow tint + visible Customize affordance; S2 ControlDensityPrefs threading through HomeCommandCenter/FleetRows; S6 one project-name typography token; C6 full palette urgency-seeding (approvals rows shipped; the verb-matrix demotion + attention-ranked empty query remain)."
+  status = "next"
+  issue = 0
 # <<< commandem roadmap <<<
