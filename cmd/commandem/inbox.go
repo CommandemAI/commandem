@@ -62,8 +62,9 @@ type inboxItem struct {
 	Project string    `json:"project"`
 	Title   string    `json:"title"`
 	Detail  string    `json:"detail,omitempty"`
-	Ref     string    `json:"ref"`    // approval id / run id / PR number
-	Action  string    `json:"action"` // the commandem command that acts on it
+	Ref     string    `json:"ref"`           // approval id / run id / PR number
+	Action  string    `json:"action"`        // the commandem command that acts on it
+	URL     string    `json:"url,omitempty"` // review items: the PR URL (open in browser)
 	Age     string    `json:"age,omitempty"`
 	Created time.Time `json:"created,omitempty"`
 	Node    string    `json:"node,omitempty"` // remote Outpost origin, if any
@@ -288,6 +289,7 @@ func inboxReviews(ctx context.Context) []inboxItem {
 					Detail: pr.HeadRefName,
 					Ref:    strconv.Itoa(pr.Number),
 					Action: fmt.Sprintf("pr %s --number %d --view", pr.Project, pr.Number),
+					URL:    pr.URL,
 					Age:    pr.Age,
 				})
 			}

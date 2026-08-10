@@ -261,6 +261,7 @@ struct CommandemWindowView: View {
     @State private var showMonitor = false
     @State private var showNotifications = false
     @State private var showApprovals = false
+    @State private var showInbox = false
     @State private var showReviews = false
     @State private var showRoadmapBoard = false
     @State private var showReceipts = false
@@ -722,6 +723,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Activity chart") { showInsights = true },
             PaletteCommand(title: "Activity log") { showActivity = true },
             PaletteCommand(title: "Tool approvals") { showApprovals = true },
+            PaletteCommand(title: "Review inbox") { showInbox = true },
             PaletteCommand(title: "Run receipts") { showReceipts = true },
             PaletteCommand(title: "Add project…") { showingAdd = true },
             PaletteCommand(title: "Save workspace…") {
@@ -1439,6 +1441,7 @@ struct CommandemWindowView: View {
                 Button { showHealth = true } label: { Label("Health", systemImage: "stethoscope") }
                 Button { showMonitor = true } label: { Label("Monitor", systemImage: "antenna.radiowaves.left.and.right") }
                 Button { showApprovals = true } label: { Label("Tool approvals", systemImage: "checkmark.shield") }
+                Button { showInbox = true } label: { Text("Review inbox") }
                 Divider()
                 Button { showingAdd = true } label: { Label("Add project…", systemImage: "plus") }
                 Button { showGuidedNew = true } label: { Label("New project (guided)…", systemImage: "wand.and.stars") }
@@ -1696,6 +1699,9 @@ struct CommandemWindowView: View {
             }
             .sheet(isPresented: $showApprovals) {
                 ApprovalsInboxView(model: model)
+            }
+            .sheet(isPresented: $showInbox) {
+                InboxView(model: model, onOpenProject: { selection = $0 })
             }
             .sheet(isPresented: $showReviews) {
                 ReviewsDialog(model: model)
@@ -2074,6 +2080,7 @@ struct CommandemWindowView: View {
             case "monitor": showMonitor = true
             case "activity": showActivity = true
             case "approvals": showApprovals = true
+            case "inbox": showInbox = true
             case "reviews": showReviews = true
             case "reviewMerge": showBranchReview = true
             case "gitRollup": showGitRollup = true
