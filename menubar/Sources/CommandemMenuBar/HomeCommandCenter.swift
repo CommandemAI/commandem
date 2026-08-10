@@ -619,13 +619,26 @@ struct HomeFleetFeed: View {
     // actionable count colors by URGENCY -- "to review" is info (work waiting
     // on you), never the good-green of "nothing to do". The duplicate dirty
     // tile is gone: the Git section an inch below is its home, and the same
-    // number twice in one screen read as a bug.
+    // number twice in one screen read as a bug. Every tile NAVIGATES to its
+    // full surface (review C4: plain-VStack tiles were dead ends).
     private var atAGlance: some View {
         HStack(spacing: Space.sm) {
-            glance("\(running.count)", "running", running.isEmpty ? .secondary : StatusPalette.info)
-            glance("\(queued.count)", "queued", queued.isEmpty ? .secondary : StatusPalette.info)
-            glance("\(approvals.count)", "approvals", approvals.isEmpty ? .secondary : StatusPalette.warn)
-            glance("\(reviewRows.count)", "to review", reviewRows.isEmpty ? .secondary : StatusPalette.info)
+            glance("\(running.count)", "running",
+                   running.isEmpty ? .secondary : StatusPalette.info) {
+                model.pendingWindowCommand = "runMonitor"
+            }
+            glance("\(queued.count)", "queued",
+                   queued.isEmpty ? .secondary : StatusPalette.info) {
+                model.pendingWindowCommand = "runMonitor"
+            }
+            glance("\(approvals.count)", "approvals",
+                   approvals.isEmpty ? .secondary : StatusPalette.warn) {
+                model.pendingWindowCommand = "approvals"
+            }
+            glance("\(reviewRows.count)", "to review",
+                   reviewRows.isEmpty ? .secondary : StatusPalette.info) {
+                model.pendingWindowCommand = "reviewMerge"
+            }
             Spacer()
         }
     }
@@ -735,18 +748,36 @@ struct HomeFleetFeed: View {
                 Text("\(reviewRows.count)").font(.caption).foregroundStyle(.secondary)
                 Spacer()
             }
+            // Rows are ACTIONS, not pixels (review C4: a row saying an agent
+            // spent $0.42 producing a branch is the payoff moment -- it must
+            // open the Review & Merge cockpit ON that branch). Card fill
+            // matches the fleet/approval rows so the grammar holds: card =
+            // a thing you can act on.
             ForEach(Array(reviewRows.prefix(5).enumerated()), id: \.offset) { _, r in
-                HStack(spacing: Space.sm) {
-                    Text(r.project).font(.caption.weight(.semibold))
-                        .frame(width: 150, alignment: .leading).lineLimit(1).truncationMode(.tail)
-                    Text("\(r.branch ?? "")  \(r.diff_stat ?? "")")
-                        .font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    if let c = r.cost_usd, c > 0 {
-                        Text(String(format: "~$%.2f", c)).font(.caption2).foregroundStyle(.secondary)
+                Button {
+                    model.pendingReviewBranch = r.project + "\t" + (r.branch ?? "")
+                    model.pendingWindowCommand = "reviewMerge"
+                } label: {
+                    HStack(spacing: Space.sm) {
+                        Text(r.project).font(.caption.weight(.semibold))
+                            .frame(width: 150, alignment: .leading).lineLimit(1).truncationMode(.tail)
+                        Text("\(r.branch ?? "")  \(r.diff_stat ?? "")")
+                            .font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        if let c = r.cost_usd, c > 0 {
+                            Text(String(format: "~$%.2f", c)).font(.caption2).foregroundStyle(.secondary)
+                        }
+                        Text("Review")
+                            .font(.caption2).foregroundStyle(Color.accentColor)
                     }
+                    .contentShape(Rectangle())
+                    .padding(Space.sm)
+                    .background(Color.secondary.opacity(0.08),
+                                in: RoundedRectangle(cornerRadius: Radius.sm))
                 }
+                .buttonStyle(.plain)
+                .help("Open Review & Merge on \(r.branch ?? "this branch")")
             }
             if reviewRows.count > 5 {
                 Button("+\(reviewRows.count - 5) more in Review & Merge") {
@@ -769,22 +800,41 @@ struct HomeFleetFeed: View {
             // Zero = .secondary, matching the top glance row (review C2: two
             // zero idioms from the same glance() helper -- grayed zeros above,
             // green zeros here -- taught the eye two different languages).
+            // Tiles open the git rollup (dirty -> repos rollup, review C4).
             HStack(spacing: Space.md) {
-                glance("\(s.dirty)", "dirty", s.dirty > 0 ? StatusPalette.warn : .secondary)
-                glance("\(s.ahead)", "ahead", s.ahead > 0 ? StatusPalette.info : .secondary)
-                glance("\(s.behind)", "behind", s.behind > 0 ? StatusPalette.bad : .secondary)
-                glance("\(s.extra_branches)", "extra br", s.extra_branches > 0 ? StatusPalette.info : .secondary)
+                glance("\(s.dirty)", "dirty", s.dirty > 0 ? StatusPalette.warn : .secondary) {
+                    model.pendingWindowCommand = "gitRollup"
+                }
+                glance("\(s.ahead)", "ahead", s.ahead > 0 ? StatusPalette.info : .secondary) {
+                    model.pendingWindowCommand = "gitRollup"
+                }
+                glance("\(s.behind)", "behind", s.behind > 0 ? StatusPalette.bad : .secondary) {
+                    model.pendingWindowCommand = "gitRollup"
+                }
+                glance("\(s.extra_branches)", "extra br", s.extra_branches > 0 ? StatusPalette.info : .secondary) {
+                    model.pendingWindowCommand = "gitRollup"
+                }
                 Spacer()
             }
         }
     }
 
-    private func glance(_ value: String, _ label: String, _ color: Color) -> some View {
-        VStack(spacing: 0) {
-            Text(value).font(.title3.weight(.semibold)).foregroundStyle(color)
-            Text(label).font(.caption2).foregroundStyle(.secondary)
+    // A glance tile is a NAVIGATION, not a label (review C4): tapping the
+    // number opens the surface that explains it.
+    private func glance(_ value: String, _ label: String, _ color: Color,
+                        _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            VStack(spacing: 0) {
+                Text(value).font(.title3.weight(.semibold)).foregroundStyle(color)
+                Text(label).font(.caption2).foregroundStyle(.secondary)
+            }
+            .frame(minWidth: 54)
+            .contentShape(Rectangle())
         }
-        .frame(minWidth: 54)
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(label): \(value)")
+        .accessibilityHint("Tap to open")
     }
 
     // MARK: data

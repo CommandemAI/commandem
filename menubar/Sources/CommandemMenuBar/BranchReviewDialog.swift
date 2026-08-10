@@ -185,6 +185,14 @@ struct BranchReviewView: View {
                                  diffStat: rec.diff_stat ?? "", reason: rec.reason ?? ""))
         }
         rows = out
+        // A home branch-row tap opens the cockpit ON that branch (no dead
+        // ends): consume the request and expand its diff directly.
+        if let want = model.pendingReviewBranch {
+            model.pendingReviewBranch = nil
+            if let row = rows.first(where: { $0.id == want }) {
+                await toggleDiff(row)
+            }
+        }
     }
 
     private func branchExists(dir: String, branch: String) async -> Bool {
