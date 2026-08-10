@@ -73,12 +73,15 @@ struct MissionApprovalRow: View, Equatable {
     // by construction the pattern WRITTEN (review C1's disclosure fix --
     // the caller must never re-derive its own).
     var onAlways: ((String, String) -> Void)? = nil
+    // Keyboard target (review S3): the row cmd-return/cmd-delete acts on,
+    // shown as an accent ring. Value data, so == picks up the change.
+    var focused: Bool = false
     @State private var expanded = false
 
     static var bodyEvalProbe: ((ApprovalEntryJSON) -> Void)?
 
     static func == (l: MissionApprovalRow, r: MissionApprovalRow) -> Bool {
-        l.approval == r.approval && l.expanded == r.expanded
+        l.approval == r.approval && l.expanded == r.expanded && l.focused == r.focused
     }
 
     // The pattern an Always action writes: the Go gate's own derivation when
@@ -172,6 +175,8 @@ struct MissionApprovalRow: View, Equatable {
         }
         .padding(Space.sm)
         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
+        .overlay(RoundedRectangle(cornerRadius: Radius.sm)
+            .strokeBorder(Color.accentColor.opacity(focused ? 0.6 : 0), lineWidth: 1.5))
     }
 }
 

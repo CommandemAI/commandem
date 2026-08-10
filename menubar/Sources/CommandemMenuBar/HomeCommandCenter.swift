@@ -472,6 +472,11 @@ struct HomeFleetFeed: View {
     // STATE the rules in force -- "under which rules" is a third of the
     // positioning sentence.
     @State private var posture: PostureInfo? = nil
+    // The approval card keyboard shortcuts act on (review S3: a pending
+    // approval blocks an agent's turn and tops rules.Urgency, yet its
+    // dispatch path was grab-mouse-hunt-click). Cleared when its id leaves
+    // the pending set.
+    @State private var focusedApprovalID: String? = nil
     @State private var loaded = false
     // Optimistically hidden after the user answers, until the stream drops it.
     @State private var answeredApprovals: Set<String> = []
@@ -560,6 +565,11 @@ struct HomeFleetFeed: View {
                 homeSection(id)
             }
         }
+        // Keyboard approvals (review S3): cmd-shift-A focuses the newest
+        // pending card; cmd-return allows / cmd-delete denies the focused
+        // (else newest) one. Hidden zero-frame buttons carry the shortcuts;
+        // they exist only while approvals are pending.
+        .background(approvalShortcuts)
         // Right-click anywhere on Home to customize it, like the tab strip.
         .contextMenu {
             ForEach(Self.sectionIDs, id: \.self) { id in
@@ -696,6 +706,32 @@ struct HomeFleetFeed: View {
         }
     }
 
+    @ViewBuilder private var approvalShortcuts: some View {
+        if !approvals.isEmpty {
+            Group {
+                Button("") { focusedApprovalID = approvals.first?.id }
+                    .keyboardShortcut("a", modifiers: [.command, .shift])
+                Button("") { decideFocused(allow: true) }
+                    .keyboardShortcut(.return, modifiers: .command)
+                Button("") { decideFocused(allow: false) }
+                    .keyboardShortcut(.delete, modifiers: .command)
+            }
+            .opacity(0).frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+        }
+    }
+
+    // The keyboard decision path: acts on the focused card, else the newest
+    // pending one (so cmd-return works without the focus step).
+    private func decideFocused(allow: Bool) {
+        let target = approvals.first(where: { $0.id == focusedApprovalID }) ?? approvals.first
+        guard let a = target else { return }
+        CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: a.id, allow: allow)
+        answeredApprovals.insert(a.id)
+        focusedApprovalID = nil
+        model.flash("\(allow ? "Allowed" : "Denied") \(a.tool) in \(a.project)")
+    }
+
     private var approvalsSection: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             // Section icons are chrome, not status (review C2): spending the
@@ -728,7 +764,7 @@ struct HomeFleetFeed: View {
                     CommandemDispatch.approveTool(commandemPath: model.commandemPath,
                                                   id: a.id, allow: true)
                     answeredApprovals.insert(a.id)
-                }).equatable()
+                }, focused: a.id == focusedApprovalID).equatable()
             }
             if approvals.count > 6 {
                 Button("+\(approvals.count - 6) more in the approval inbox") {
@@ -847,6 +883,11 @@ struct HomeFleetFeed: View {
         // set can't grow unbounded.
         if !answeredApprovals.isEmpty {
             answeredApprovals.formIntersection(Set(model.pendingApprovals.map(\.id)))
+        }
+        // A focused card that was answered elsewhere loses focus.
+        if let f = focusedApprovalID,
+           !model.pendingApprovals.contains(where: { $0.id == f }) {
+            focusedApprovalID = nil
         }
         loaded = true
     }

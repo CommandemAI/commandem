@@ -33,10 +33,29 @@ struct CommandPaletteView: View {
         let run: () -> Void
     }
 
-    // baseItems are always searchable + shown by default: app commands first
-    // (the "do anything" half), then each project's go/verbs.
+    // baseItems are always searchable + shown by default: pending approvals
+    // first (review S3/C6: a pending approval blocks an agent's turn and
+    // tops rules.Urgency, yet the palette listed "Snooze 24h" and no
+    // approvals), then app commands, then each project's go/verbs.
     private var baseItems: [Item] {
-        var out: [Item] = appCommands.map { c in Item(title: c.title, hint: "command", run: c.action) }
+        var out: [Item] = []
+        for a in model.pendingApprovals.prefix(4) {
+            let short = a.preview.count > 40
+                ? String(a.preview.prefix(40)) + "…" : a.preview
+            out.append(Item(title: "Allow \(a.tool) in \(a.project): \(short)",
+                            hint: "approval") {
+                CommandemDispatch.approveTool(commandemPath: model.commandemPath,
+                                              id: a.id, allow: true)
+                model.flash("Allowed \(a.tool) in \(a.project)")
+            })
+            out.append(Item(title: "Deny \(a.tool) in \(a.project): \(short)",
+                            hint: "approval") {
+                CommandemDispatch.approveTool(commandemPath: model.commandemPath,
+                                              id: a.id, allow: false)
+                model.flash("Denied \(a.tool) in \(a.project)")
+            })
+        }
+        out += appCommands.map { c in Item(title: c.title, hint: "command", run: c.action) }
         for p in model.projects.sorted(by: { $0.name < $1.name }) {
             let n = p.name
             out.append(Item(title: "Go to \(n)", hint: "project") { selection = n })
