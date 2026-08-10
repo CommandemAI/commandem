@@ -1005,4 +1005,29 @@ check_interval_minutes = 15
   title = "Control density pref (Compact/Regular/Large) + comfortable chat action targets"
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "commandem announce -- broadcast a note into LIVE sessions (owner request; the missing third broadcast: exec--all = repos, orchestrate--all = new runs, announce = OPEN conversations). Design: announce [--all|--group|--tag|<pattern>] \"<msg>\" delivers to each app-owned live chat via the existing write-through (mid-turn stdin queues as next turn -- the documented-safe path); message arrives as a clearly-marked operator note ('[operator] ...') so the agent treats it as instruction from the human, not conversation. Non-live projects: skipped with a count (or --draft to tee into pendingDraft for next open). COST DISCLOSURE built in: each delivery spends a turn in that session -- confirm-once shows the live-session count before sending (quota doctrine); --yes for scripts. App surface: a small 'Announce to active chats' in the command palette. Explicitly NOT for hook/infra changes that self-teach at the gate -- the verb's help text says so, citing the enforcement-over-instruction result."
+  status = "next"
+  issue = 0
+
+[[phase]]
+  title = "Fleet-wide conversation search (power-user gap #1): full-text search across ALL projects' raw claude/codex/gemini transcripts -- 'which chat solved X?' answered without remembering the project. CLI: commandem sessions --search \"<query>\" (no project arg = fleet-wide; reuse the per-project jsonl readers + the search verb's parallel fan-out + bounded tail-reads for speed; rank by recency + hit density; output project/session-id/snippet, each row carrying the session id so sessions --view / chat --resume picks it up). App: the command palette's search scope gains Conversations. Spans engines and repos -- the layer-above capability no vendor can copy. Complements recall (distilled lessons) with the raw layer beneath."
+  status = "next"
+  issue = 0
+
+[[phase]]
+  title = "Unified review inbox (the cross-view completed): ONE keyboard-driven flow over everything fleet-wide awaiting judgment -- worktree branches from orchestrate/conduct runs, dirty diffs, finished runs, open PRs, pending approvals. j/k navigation, per-item actions (open diff, approve/merge worktree branch, discard, dispatch chat), backed by a new aggregation over existing sources (repos rollup + queue receipts + gh PRs + approvals registry -- no new sensors). CLI commandem inbox --json first, app surface second (home gains an Inbox section). This IS the thesis: across 44 repos and 3 agents, here are the N things needing you."
+  status = "next"
+  issue = 0
+
+[[phase]]
+  title = "Scheduled agent work (time-based triggers): triggers.toml gains schedule = \"cron-or-@daily\" entries alongside event entries -- same closed action set (notify/slack/enqueue PLAN-ONLY), same dry-run-first + user-started --watch arming doctrine, so guardrails-before-autonomy holds: a schedule can STAGE work and get attention, never execute. Morning-briefing recipe: @daily pull --all + checks + brief-me staged output waiting. Launchd wrapper via the existing launchd package; quota-gated via RunnerShouldPause."
+  status = "later"
+  issue = 0
+
+[[phase]]
+  title = "Per-project quota budgets + alerts: settings/manifest budget_tokens_week (or usd) per project; the tokens accounting compares rolling spend vs budget; crossing 80%/100% raises attention (rules.Bucket reason budget-warn) + notification -- catches a runaway auto-continue BEFORE the weekly window does. status shows a per-project budget bar when set; --json additive. Builds entirely on internal/tokens' cache-aware per-model accounting."
+  status = "later"
+  issue = 0
 # <<< commandem roadmap <<<
