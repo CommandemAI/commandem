@@ -56,3 +56,48 @@ func TestDiscoverProjects(t *testing.T) {
 		t.Fatalf("DiscoverProjects = %+v, want 1 entry {%s, 2}", got, wd)
 	}
 }
+
+func TestSearchSessionsFullTurns(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	wd := filepath.Join(home, "Code", "proj")
+
+	dir := filepath.Join(home, ".codex", "sessions", "2026", "06", "20")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mine := `{"timestamp":"2026-06-20T10:00:00Z","type":"session_meta","payload":{"id":"abc","cwd":"` + wd + `"}}
+{"timestamp":"2026-06-20T10:00:01Z","type":"event_msg","payload":{"type":"user_message","message":"fix the retry RACE condition"}}
+{"timestamp":"2026-06-20T10:00:02Z","type":"event_msg","payload":{"type":"agent_message","message":"patched the mutex"}}
+`
+	os.WriteFile(filepath.Join(dir, "rollout-a.jsonl"), []byte(mine), 0o644)
+	// Different cwd -> excluded.
+	os.WriteFile(filepath.Join(dir, "rollout-b.jsonl"),
+		[]byte(`{"timestamp":"2026-06-20T11:00:00Z","type":"session_meta","payload":{"id":"xyz","cwd":"/elsewhere"}}
+{"timestamp":"2026-06-20T11:00:01Z","type":"event_msg","payload":{"type":"user_message","message":"unrelated"}}
+`), 0o644)
+
+	got, err := SearchSessions(wd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d sessions, want 1 (cwd-scoped)", len(got))
+	}
+	s := got[0]
+	if s.Source != "codex" || s.ID != "abc" {
+		t.Errorf("session = %+v, want codex/abc", s)
+	}
+	if len(s.Turns) != 2 {
+		t.Fatalf("got %d turns, want 2 (both user+agent): %+v", len(s.Turns), s.Turns)
+	}
+	if s.Turns[0].Role != "user" || s.Turns[0].Text != "fix the retry RACE condition" {
+		t.Errorf("turn0 = %+v", s.Turns[0])
+	}
+	if s.Turns[1].Role != "assistant" || s.Turns[1].Text != "patched the mutex" {
+		t.Errorf("turn1 = %+v", s.Turns[1])
+	}
+	if s.LastActivity.IsZero() {
+		t.Errorf("LastActivity should be the newest turn's timestamp")
+	}
+}

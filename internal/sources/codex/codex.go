@@ -218,3 +218,111 @@ func trunc(s string, n int) string {
 	}
 	return s
 }
+
+// SearchSessions returns the codex sessions whose cwd matches workingDir
+// with their FULL turns, for cross-engine conversation search
+// (`chatsearch`). Sessions() carries only the summary; this collects every
+// user_message/agent_message. Missing codex install -> nil.
+func SearchSessions(workingDir string) ([]sessiongraph.ConvSession, error) {
+	root, ok := sessionsRoot()
+	if !ok {
+		return nil, nil
+	}
+	want := filepath.Clean(workingDir)
+	var out []sessiongraph.ConvSession
+	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
+			return nil
+		}
+		if cs, cwd, ok := parseConvFile(path); ok && filepath.Clean(cwd) == want {
+			out = append(out, cs)
+		}
+		return nil
+	})
+	return out, nil
+}
+
+func parseConvFile(path string) (sessiongraph.ConvSession, string, bool) {
+	f, err := os.Open(path)
+	if err != nil {
+		return sessiongraph.ConvSession{}, "", false
+	}
+	defer f.Close()
+	return parseConvReader(f, strings.TrimSuffix(filepath.Base(path), ".jsonl"))
+}
+
+// parseConvReader folds a codex rollout JSONL into a ConvSession carrying
+// every turn (vs parseReader, which keeps only the first prompt for the
+// graph). Total: malformed lines are skipped, never fatal.
+func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, string, bool) {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+
+	cs := sessiongraph.ConvSession{Source: "codex"}
+	var cwd, firstUser string
+
+	for n := 0; sc.Scan() && n < parseCapLines; n++ {
+		var line struct {
+			Timestamp string          `json:"timestamp"`
+			Type      string          `json:"type"`
+			Payload   json.RawMessage `json:"payload"`
+		}
+		if json.Unmarshal(sc.Bytes(), &line) != nil {
+			continue
+		}
+		ts, _ := time.Parse(time.RFC3339Nano, line.Timestamp)
+
+		switch line.Type {
+		case "session_meta":
+			var p struct {
+				ID  string `json:"id"`
+				Cwd string `json:"cwd"`
+			}
+			if json.Unmarshal(line.Payload, &p) == nil {
+				cwd = p.Cwd
+				if p.ID != "" {
+					cs.ID = p.ID
+				}
+			}
+		case "event_msg":
+			var p struct {
+				Type    string `json:"type"`
+				Message string `json:"message"`
+			}
+			if json.Unmarshal(line.Payload, &p) != nil {
+				continue
+			}
+			role := ""
+			switch p.Type {
+			case "user_message":
+				role = "user"
+			case "agent_message":
+				role = "assistant"
+			default:
+				continue
+			}
+			text := strings.TrimSpace(p.Message)
+			if text == "" {
+				continue
+			}
+			cs.Turns = append(cs.Turns, sessiongraph.ConvTurn{Role: role, Text: text, TS: ts})
+			if !ts.IsZero() && ts.After(cs.LastActivity) {
+				cs.LastActivity = ts
+			}
+			if role == "user" && firstUser == "" {
+				if mp := sessiongraph.MeaningfulPrompt(text); mp != "" {
+					firstUser = mp
+				}
+			}
+		}
+	}
+
+	if cs.ID == "" {
+		cs.ID = idFallback
+	}
+	if len(cs.Turns) == 0 {
+		return sessiongraph.ConvSession{}, "", false
+	}
+	cs.Title = trunc(firstUser, 60)
+	return cs, cwd, true
+}

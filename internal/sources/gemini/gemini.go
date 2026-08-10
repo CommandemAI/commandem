@@ -235,3 +235,105 @@ func trunc(s string, n int) string {
 	}
 	return s
 }
+
+// SearchSessions returns the Gemini sessions for workingDir with their FULL
+// turns, for cross-engine conversation search (`chatsearch`). Sessions()
+// carries only the summary; this collects every user/model turn from the
+// newest snapshot. Missing gemini install / no matching project -> nil.
+func SearchSessions(workingDir string) ([]sessiongraph.ConvSession, error) {
+	root, ok := geminiHome()
+	if !ok {
+		return nil, nil
+	}
+	proj := projectDir(root, workingDir)
+	if proj == "" {
+		return nil, nil
+	}
+	chats := filepath.Join(root, "tmp", proj, "chats")
+	entries, err := os.ReadDir(chats)
+	if err != nil {
+		return nil, nil
+	}
+	var out []sessiongraph.ConvSession
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasPrefix(e.Name(), "session-") || !strings.HasSuffix(e.Name(), ".jsonl") {
+			continue
+		}
+		if cs, ok := parseConvFile(filepath.Join(chats, e.Name())); ok {
+			out = append(out, cs)
+		}
+	}
+	return out, nil
+}
+
+func parseConvFile(path string) (sessiongraph.ConvSession, bool) {
+	f, err := os.Open(path)
+	if err != nil {
+		return sessiongraph.ConvSession{}, false
+	}
+	defer f.Close()
+	return parseConvReader(f, strings.TrimSuffix(filepath.Base(path), ".jsonl"))
+}
+
+// parseConvReader folds gemini's event-sourced JSONL into a ConvSession
+// carrying every turn from the newest snapshot (vs parseReader, which keeps
+// only the first prompt for the graph). Total: malformed lines skipped.
+func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, bool) {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+
+	cs := sessiongraph.ConvSession{Source: "gemini"}
+	var latest []geminiMessage
+
+	for sc.Scan() {
+		var meta struct {
+			SessionID string `json:"sessionId"`
+		}
+		if json.Unmarshal(sc.Bytes(), &meta) == nil && meta.SessionID != "" {
+			cs.ID = meta.SessionID
+		}
+		var upd struct {
+			Set struct {
+				Messages []geminiMessage `json:"messages"`
+			} `json:"$set"`
+		}
+		if json.Unmarshal(sc.Bytes(), &upd) == nil && upd.Set.Messages != nil {
+			latest = upd.Set.Messages
+		}
+	}
+
+	if cs.ID == "" {
+		cs.ID = idFallback
+	}
+	var firstUser string
+	for _, m := range latest {
+		role := ""
+		switch strings.ToLower(m.Type) {
+		case "user":
+			role = "user"
+		case "gemini", "model":
+			role = "assistant"
+		default:
+			continue
+		}
+		text := messageText(m)
+		if text == "" {
+			continue
+		}
+		ts, _ := time.Parse(time.RFC3339Nano, m.Timestamp)
+		cs.Turns = append(cs.Turns, sessiongraph.ConvTurn{Role: role, Text: text, TS: ts})
+		if !ts.IsZero() && ts.After(cs.LastActivity) {
+			cs.LastActivity = ts
+		}
+		if role == "user" && firstUser == "" {
+			if mp := sessiongraph.MeaningfulPrompt(text); mp != "" {
+				firstUser = mp
+			}
+		}
+	}
+	if len(cs.Turns) == 0 {
+		return sessiongraph.ConvSession{}, false
+	}
+	cs.Title = trunc(firstUser, 60)
+	return cs, true
+}

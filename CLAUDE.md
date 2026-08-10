@@ -434,11 +434,14 @@ section above or in `commandem <verb> -h`.
   outbound `pr --comment` / `review --post comment` GitHub-PR comments) --
   `--list` shows recent, and `activity --json` folds each event's comments
   in; `search` parallel git grep; `chatsearch` the CONVERSATION
-  counterpart -- full-text search across every project's Claude
-  transcripts (the ~/.claude session .jsonl), ranked hits-then-recency,
-  bounded/redacted snippets, `--role`/`--since`/`--group`/`--tag`,
-  `--json`; answers "which chat, in which repo, did I discuss X?" that a
-  single-repo agent structurally cannot (reuses `claude.Transcript` +
+  counterpart -- CROSS-ENGINE full-text search across every project's
+  claude + codex + gemini transcripts (each session tagged `[claude]`/
+  `[codex]`/`[gemini]`), ranked hits-then-recency, bounded/redacted
+  snippets, `--role`/`--since`/`--group`/`--tag`, `--json`; answers
+  "which chat, in which repo, on which AGENT, did I discuss X?" that a
+  single-repo single-agent search structurally cannot (a neutral
+  `sessiongraph.ConvSession` unifies the three engines' full-turn
+  readers -- claude.Transcript, codex/gemini SearchSessions -- behind
   the `search` fan-out/redaction pattern; a power-user-gap fill);
   `pressure` machine COMPUTE pressure -- load/core, memory, and the heaviest
   processes each ATTRIBUTED to the registered project its command line lives
