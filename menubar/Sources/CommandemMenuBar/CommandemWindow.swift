@@ -33,6 +33,45 @@ var isSnapshotting: Bool {
         .map { !$0.isEmpty } ?? false
 }
 
+/// ProjectPrefs migrates the app-side, NAME-KEYED UserDefaults when a project
+/// is renamed.
+///
+/// The Go `rename` verb updates the registry entry, its group memberships and
+/// ack/snooze state -- but pins, hides, home order and the last-selection keys
+/// live ONLY in the menubar's UserDefaults, keyed by the project's NAME. So a
+/// rename silently unpinned the project and dropped its hide/order state with
+/// it (owner report 2026-08-11). rename.go had carried this as a known gap in
+/// a source comment ("pins/hide (menubar-only @AppStorage) don't carry over")
+/// -- documenting a bug is not fixing it.
+///
+/// Order is PRESERVED, because homeOrder is a sequence rather than a set and
+/// the HiddenProjects serializer sorts. A rename ONTO a name already in a list
+/// de-duplicates instead of leaving the project listed twice.
+enum ProjectPrefs {
+    /// Newline-delimited lists whose elements are project names.
+    static let listKeys = ["commandem.pinnedProjects", "commandem.hiddenProjects",
+                           "commandem.homeHidden", "commandem.homeOrder"]
+    /// Keys whose entire value is a single project name.
+    static let scalarKeys = ["commandem.lastProject", "commandem.lastSecondary",
+                             "commandem.lastSelection"]
+
+    static func rename(from old: String, to new: String,
+                       in defaults: UserDefaults = .standard) {
+        guard old != new, !old.isEmpty, !new.isEmpty else { return }
+        for key in listKeys {
+            guard let raw = defaults.string(forKey: key), !raw.isEmpty else { continue }
+            var seen = Set<String>()
+            let items = raw.split(separator: "\n").map(String.init)
+                .map { $0 == old ? new : $0 }
+                .filter { seen.insert($0).inserted }
+            defaults.set(items.joined(separator: "\n"), forKey: key)
+        }
+        for key in scalarKeys where defaults.string(forKey: key) == old {
+            defaults.set(new, forKey: key)
+        }
+    }
+}
+
 enum HiddenProjects {
     // Memoized PER RAW STRING: the sidebar List content reads the hidden and
     // pinned sets several times per window body eval, re-splitting the same
@@ -1811,6 +1850,10 @@ struct CommandemWindowView: View {
                         model.runCaptured(["rename", old, newName], path: model.commandemPath,
                                           success: "Renamed to \(newName)",
                                           failure: "Rename failed")
+                        // Carry the app-side, name-keyed prefs across with it --
+                        // pin, hide, home order, last selection. Without this the
+                        // project comes back unpinned.
+                        ProjectPrefs.rename(from: old, to: newName)
                         if wasSelected { selection = newName }
                     }
                     renameTarget = nil
