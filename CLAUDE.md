@@ -1907,7 +1907,19 @@ standard `brief` was held to):
   standard that has gravity" answer to recipe interop rather than
   inventing one (see docs/recipe-format.md's interop table).
   `resolveForPrompt` never errors -- an unregistered project name (e.g.
-  a starter's not-yet-created project) renders literally with no cwd. In
+  a starter's not-yet-created project) renders literally with no cwd. It
+  ALSO exposes commandem's read-only data as MCP **resources** (the
+  `resources` primitive; phase 102): `resources/list` + `resources/read`
+  over stable `commandem://` URIs -- `commandem://status` (the attention
+  snapshot), `commandem://projects` (the registry), `commandem://memory`
+  (cross-project lessons), `commandem://roadmap` (the cross-project
+  rollup), and one `commandem://roadmap/<project>` per registered project
+  (its full milestones + [[phase]] entries). All JSON text, filled
+  SERVER-SIDE from the real registry/roadmap/memory/snapshot (no new data
+  source), so an agent can @-attach commandem state rather than only call a
+  tool. The `resources` capability is advertised in initialize only when
+  the handlers are wired (additive; older clients ignore it). Still
+  read-only -- resources add no unattended-execution surface. In
   scope -- it's the platform-ambition direction (other Claude projects
   driving commandem) and it stays read-only/dispatch, no new authority.
   Hand-rolled on stdlib (no MCP SDK), consistent with the dep discipline.
