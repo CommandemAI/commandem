@@ -908,7 +908,8 @@ struct CommandemWindowView: View {
     // that turns any replacement that still slips through into a reassign.
     private var primaryPaneKey: [AnyHashable] {
         let p = selection.flatMap { name in model.projects.first { $0.name == name } }
-        let chatID = p.map { ObjectIdentifier(chatRegistry.chat(for: $0.name)) }
+        // Identity must not CREATE or reap: see existingChat(for:).
+        let chatID = p.flatMap { chatRegistry.existingChat(for: $0.name).map(ObjectIdentifier.init) }
         return [AnyHashable(selection ?? ""), AnyHashable(paneKeyFields(p)), AnyHashable(chatID),
                 AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
     }
@@ -945,7 +946,7 @@ struct CommandemWindowView: View {
             resolved = model.projects.first { $0.name == s }
             // The pinned pane hosts this project's chat: its object identity
             // is pane identity, same as the primary key (dead-instance guard).
-            if resolved != nil { chatID = ObjectIdentifier(chatRegistry.chat(for: s)) }
+            if resolved != nil { chatID = chatRegistry.existingChat(for: s).map(ObjectIdentifier.init) }
         case .file(let proj, _):
             resolved = model.projects.first { $0.name == proj }
         default:
