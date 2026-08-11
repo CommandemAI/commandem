@@ -525,6 +525,57 @@ enum LiveSoak {
     }
 
     @MainActor
+    /// Seed a chat with a REALISTIC transcript before the soak loop runs.
+    ///
+    /// The synthetic churn appends one-line plain-text bubbles, which lay out
+    /// almost for free. A field transcript is the opposite: agent replies are
+    /// markdown, and MarkdownText expands bullet lists (an HStack per item),
+    /// tables (TableGridLayout) and fenced code into their OWN nested stacks.
+    /// That depth IS the load the 2026-08-11 detail:Chat wedge was made of --
+    /// the auto-captured sample counted 905 StackLayout frames and ~835
+    /// explicitAlignment frames with views=none, i.e. pure layout of an
+    /// already-built tree, roughly the 60-row clamp times ~14 containers a row.
+    ///
+    /// A harness that seeds flat strings structurally cannot gate that, which
+    /// is the same blind spot that let detail:Diff pass 3/3 while the field
+    /// froze: the load a harness OMITS is the class it cannot gate. Rows are
+    /// seeded to the clamp because the transcript scrolls to the last message
+    /// on load, so every row above it is forced to lay out.
+    static func preloadHeavyTranscript(_ chat: CommandemChat, rows: Int) {
+        var seeded: [CommandemChat.ChatMessage] = []
+        seeded.reserveCapacity(rows)
+        for i in 0..<rows {
+            if i % 2 == 0 {
+                seeded.append(CommandemChat.ChatMessage(
+                    role: "user",
+                    text: "soak seed \(i): walk me through what changed and why it matters"))
+                continue
+            }
+            // The three markdown shapes that each expand into nested stacks.
+            let body = """
+            Here is what I found in pass \(i):
+
+            - **Root cause** -- the layout pass re-proposes sizes down the tree
+            - **Blast radius** -- every row in the clamped window participates
+            - **Fix** -- collapse the per-row container chain
+
+            | file | change | risk |
+            | --- | --- | --- |
+            | ChatTranscriptViews.swift | flatten row | medium |
+            | MarkdownText.swift | reuse layout | low |
+
+            ```swift
+            let rows = messages.suffix(maxVisibleCount)
+            for row in rows { layout(row) }
+            ```
+
+            That leaves the remainder documented rather than silently dropped.
+            """
+            seeded.append(CommandemChat.ChatMessage(role: "assistant", text: body))
+        }
+        chat.messages.append(contentsOf: seeded)
+    }
+
     static func run(model: CommandemModel) {
         guard enabled, !hasRun else { return }
         hasRun = true
@@ -555,6 +606,16 @@ enum LiveSoak {
             // are the projects the user actually works -- populated chats).
             let targets = model.projects.prefix(max(3, streamCount)).map(\.name)
             log("targets: \(targets.joined(separator: ", ")) for \(Int(seconds))s")
+            // Give every target a field-shaped transcript BEFORE the loop, so
+            // the pane the harness switches to has real layout depth to chew
+            // on rather than a handful of flat strings.
+            let seedRows = Int(ProcessInfo.processInfo.environment["COMMANDEM_SOAK_SEED_ROWS"] ?? "") ?? 60
+            if seedRows > 0 {
+                for name in targets {
+                    preloadHeavyTranscript(ChatRegistry.shared.chat(for: name), rows: seedRows)
+                }
+                log("seeded \(seedRows) markdown rows per chat (list/table/code) across \(targets.count) projects")
+            }
 
             // The work repo + its project, injected BEFORE the harness takes
             // ownership of the list so the real stream never deletes it.
