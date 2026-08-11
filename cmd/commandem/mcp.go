@@ -15,14 +15,19 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/commandem/internal/actions"
 	"github.com/Scarcrux/commandem/internal/activity"
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/checks"
+	"github.com/Scarcrux/commandem/internal/coderag"
 	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/mcp"
 	"github.com/Scarcrux/commandem/internal/memory"
@@ -31,7 +36,9 @@ import (
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/snapshot"
+	"github.com/Scarcrux/commandem/internal/sources"
 	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/tokens"
 )
 
 // The JSON-RPC + MCP wire types and the stdio Serve loop moved to internal/mcp
@@ -271,6 +278,100 @@ func mcpToolDefinitions() []mcpToolDef {
 				},
 			},
 		},
+		{
+			Name:        "commandem_queue",
+			Description: "The agent-run queue across every project, grouped by phase (queued/planning/awaiting-approval/executing/done/failed/killed). Includes runs on registered remote fleet nodes. Answers \"what agent work is in flight or waiting\". Equivalent to `commandem queue --json`.",
+			InputSchema: map[string]any{
+				"type":       "object",
+				"properties": map[string]any{},
+			},
+		},
+		{
+			Name:        "commandem_approvals",
+			Description: "Pending tool approvals across every live chat/agent proxy: the cross-project inbox of \"Allow bash?\"-style gates blocking a turn. Answers \"what is waiting on my yes/no right now\". Equivalent to `commandem approvals --json`.",
+			InputSchema: map[string]any{
+				"type":       "object",
+				"properties": map[string]any{},
+			},
+		},
+		{
+			Name:        "commandem_repos",
+			Description: "Cross-project git-state rollup: which repos are dirty, ahead of / behind origin, and how many local branches each carries. Answers \"what's uncommitted or unpushed across the fleet\". Equivalent to `commandem repos --json`.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"dirty": map[string]any{
+						"type":        "boolean",
+						"description": "Only report repos that are dirty or ahead of upstream.",
+					},
+				},
+			},
+		},
+		{
+			Name:        "commandem_context",
+			Description: "Semantic code retrieval over ONE project's own code and docs: the most relevant regions (file:line + excerpt) for a query, ranked by embeddings when configured, else term overlap. Distinct from commandem_search (cross-project exact grep). Equivalent to `commandem context <project> \"<query>\" --json`.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"project": map[string]any{
+						"type":        "string",
+						"description": "Project name or pattern (prefix/substring match).",
+					},
+					"query": map[string]any{
+						"type":        "string",
+						"description": "What to retrieve (e.g. \"how does the attention bucket work\").",
+					},
+					"k": map[string]any{
+						"type":        "integer",
+						"description": "Max results (default 8).",
+					},
+				},
+				"required": []string{"project", "query"},
+			},
+		},
+		{
+			Name:        "commandem_tokens",
+			Description: "Cache-aware, per-model Claude token/cost rollup by project, session (task), and model. Answers \"which repo/task/model is burning the most and how cache-efficient it is\". Estimate vs list pricing (relative analysis on a flat-rate plan). Equivalent to `commandem tokens --json`.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"project": map[string]any{
+						"type":        "string",
+						"description": "Optional project name/pattern to scope to one project.",
+					},
+					"period": map[string]any{
+						"type":        "string",
+						"description": "Optional lookback window (e.g. \"7d\", \"24h\", \"1w\").",
+					},
+				},
+			},
+		},
+		{
+			Name:        "commandem_stalled",
+			Description: "Stuck agent sessions across projects: a chat left waiting on you past a window, or a session gone quiet mid-task (claude + codex + gemini). Each is labeled owned (nudge-able) vs external (adopt-only). Answers \"which conversations are stalled\". Equivalent to `commandem stalled --json`.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"project": map[string]any{
+						"type":        "string",
+						"description": "Optional project name/pattern to scope to one project.",
+					},
+				},
+			},
+		},
+		{
+			Name:        "commandem_skills",
+			Description: "The .claude/skills capability packages carried per project plus the user-level set (~/.claude/skills). The cross-fleet skills view a single-repo agent can't have: which repos carry which skills, and where copies have drifted. Equivalent to `commandem skills --json`.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"project": map[string]any{
+						"type":        "string",
+						"description": "Optional project name/pattern to scope to one project.",
+					},
+				},
+			},
+		},
 	}
 }
 
@@ -296,6 +397,20 @@ func mcpDispatchTool(ctx context.Context, name string, rawArgs json.RawMessage) 
 		return mcpToolActivity(rawArgs)
 	case "commandem_roadmap":
 		return mcpToolRoadmap(rawArgs)
+	case "commandem_queue":
+		return mcpToolQueue()
+	case "commandem_approvals":
+		return mcpToolApprovals()
+	case "commandem_repos":
+		return mcpToolRepos(ctx, rawArgs)
+	case "commandem_context":
+		return mcpToolContext(ctx, rawArgs)
+	case "commandem_tokens":
+		return mcpToolTokens(rawArgs)
+	case "commandem_stalled":
+		return mcpToolStalled()
+	case "commandem_skills":
+		return mcpToolSkills(rawArgs)
 	default:
 		return mcpToolResult{
 			Content: []mcpTextContent{{Type: "text", Text: fmt.Sprintf("unknown tool: %s", name)}},
@@ -602,6 +717,254 @@ func mcpToolRoadmap(rawArgs json.RawMessage) mcpToolResult {
 		return mcpErrorResult(fmt.Sprintf("marshal roadmap: %v", err))
 	}
 	return mcpTextResult(string(out))
+}
+
+// mcpToolQueue lists every AgentRun across projects (the aggregated review
+// surface), including runs on registered remote fleet nodes. Read-only; mirrors
+// `commandem queue --json` (self-heals stale in-flight runs first, like the
+// verb). Node fold-in is bounded + offline-tolerant, a no-op with no nodes.
+func mcpToolQueue() mcpToolResult {
+	store, err := agents.LoadStore()
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("load agent store: %v", err))
+	}
+	_ = agents.ReconcileStaleRuns(store) // best-effort self-heal
+	runs := store.ListRuns()
+	fctx, fcancel := context.WithTimeout(context.Background(), fleetQueueTimeout)
+	remoteRuns, _, _ := remoteRunsForQueue(fctx)
+	fcancel()
+	runs = append(runs, remoteRuns...)
+	if runs == nil {
+		runs = []*agents.AgentRun{} // an MCP agent must get [] not null
+	}
+	b, err := json.MarshalIndent(map[string]any{"runs": runs, "count": len(runs)}, "", "  ")
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal queue: %v", err))
+	}
+	return mcpTextResult(string(b))
+}
+
+// mcpToolApprovals lists pending tool approvals across every live chat/agent
+// proxy (the cross-project inbox). Read-only; mirrors `commandem approvals
+// --json`. approvals.List reconciles away dead proxies before returning.
+func mcpToolApprovals() mcpToolResult {
+	list, err := approvals.List()
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("list approvals: %v", err))
+	}
+	if list == nil {
+		list = []approvals.Entry{} // [] not null
+	}
+	b, err := json.MarshalIndent(map[string]any{"approvals": list, "count": len(list)}, "", "  ")
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal approvals: %v", err))
+	}
+	return mcpTextResult(string(b))
+}
+
+// mcpToolRepos is the cross-project git-state rollup: dirty / ahead / behind /
+// branch counts across every registered project, fanned out in parallel. Read-
+// only; mirrors `commandem repos --json` (reusing repoGitState + reposSummary).
+func mcpToolRepos(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
+	var args struct {
+		Dirty bool `json:"dirty"`
+	}
+	_ = json.Unmarshal(rawArgs, &args) // optional
+	configs, err := registry.Load()
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
+	}
+	states := make([]repoState, len(configs))
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(sources.FanoutLimit)
+	for i, p := range configs {
+		i, p := i, p
+		g.Go(func() error {
+			states[i] = repoGitState(gctx, p.Name, p.WorkingDir)
+			return nil
+		})
+	}
+	_ = g.Wait()
+	sort.Slice(states, func(i, j int) bool { return states[i].Project < states[j].Project })
+	if args.Dirty {
+		var f []repoState
+		for _, s := range states {
+			if s.IsGit && (s.Dirty > 0 || s.Ahead > 0) {
+				f = append(f, s)
+			}
+		}
+		states = f
+	}
+	if states == nil {
+		states = []repoState{} // [] not null
+	}
+	b, err := json.MarshalIndent(map[string]any{
+		"repos": states, "summary": reposSummary(states),
+	}, "", "  ")
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal repos: %v", err))
+	}
+	return mcpTextResult(string(b))
+}
+
+// mcpToolContext is single-project semantic code retrieval (RAG): the most
+// relevant regions of one project's code/docs for a query. Read-only; mirrors
+// `commandem context <project> "<query>" --json`. Embeddings sharpen it when
+// configured, else term overlap.
+func mcpToolContext(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
+	var args struct {
+		Project string `json:"project"`
+		Query   string `json:"query"`
+		K       int    `json:"k"`
+	}
+	if err := json.Unmarshal(rawArgs, &args); err != nil {
+		return mcpErrorResult(fmt.Sprintf("invalid arguments: %v", err))
+	}
+	if strings.TrimSpace(args.Project) == "" || strings.TrimSpace(args.Query) == "" {
+		return mcpErrorResult("project and query are required")
+	}
+	configs, err := registry.Load()
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
+	}
+	cfg, err := checks.MatchConfig(args.Project, configs)
+	if err != nil {
+		return mcpErrorResult(err.Error())
+	}
+	var embed coderag.EmbedFn
+	if memory.EmbedAvailable() {
+		embed = memory.Embed
+	}
+	results, st, err := coderag.Search(ctx, cfg.Name, cfg.WorkingDir, args.Query, args.K, embed, false)
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("context: %v", err))
+	}
+	if results == nil {
+		results = []coderag.Result{} // [] not null
+	}
+	b, err := json.MarshalIndent(map[string]any{
+		"project": cfg.Name, "query": args.Query, "semantic": st.Semantic,
+		"files_indexed": st.Files, "chunks": st.Chunks, "truncated": st.Truncated,
+		"results": results,
+	}, "", "  ")
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal context: %v", err))
+	}
+	return mcpTextResult(string(b))
+}
+
+// mcpToolTokens is the cache-aware, per-model token/cost rollup by project,
+// session, and model. Read-only; mirrors `commandem tokens --json` (the whole
+// tokens.Report). Optional project scope + lookback period.
+func mcpToolTokens(rawArgs json.RawMessage) mcpToolResult {
+	var args struct {
+		Project string `json:"project"`
+		Period  string `json:"period"`
+	}
+	_ = json.Unmarshal(rawArgs, &args) // optional
+	var since time.Time
+	if args.Period != "" {
+		s, err := parsePeriod(args.Period)
+		if err != nil {
+			return mcpErrorResult(fmt.Sprintf("invalid period: %v", err))
+		}
+		since = s
+	}
+	configs, err := registry.Load()
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
+	}
+	var projects []tokens.Project
+	if strings.TrimSpace(args.Project) != "" {
+		cfg, err := checks.MatchConfig(args.Project, configs)
+		if err != nil {
+			return mcpErrorResult(err.Error())
+		}
+		projects = []tokens.Project{{Name: cfg.Name, WorkingDir: cfg.WorkingDir}}
+	} else {
+		for _, c := range configs {
+			projects = append(projects, tokens.Project{Name: c.Name, WorkingDir: c.WorkingDir})
+		}
+	}
+	rep := tokens.Build(projects, since)
+	rep.Period = args.Period
+	b, err := json.MarshalIndent(rep, "", "  ")
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal tokens: %v", err))
+	}
+	return mcpTextResult(string(b))
+}
+
+// mcpToolStalled lists stuck agent sessions (claude + codex + gemini) that need
+// a push or have gone quiet mid-task, each labeled owned vs external. Read-only;
+// mirrors `commandem stalled --json` (reusing collectStalled + the cross-agent
+// fold-in). Always cross-project.
+func mcpToolStalled() mcpToolResult {
+	snap, err := snapshot.Fetch(context.Background())
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("fetch status: %v", err))
+	}
+	st, _ := loadState()
+	if st == nil {
+		st = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
+	}
+	now := time.Now()
+	sessions := collectStalled(snap, st, now)
+	sessions = append(sessions, collectStalledAgents(snap, st, now)...)
+	if sessions == nil {
+		sessions = []StalledSession{} // [] not null
+	}
+	b, err := json.MarshalIndent(map[string]any{"stalled": sessions, "count": len(sessions)}, "", "  ")
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal stalled: %v", err))
+	}
+	return mcpTextResult(string(b))
+}
+
+// mcpToolSkills lists .claude/skills capability packages per project plus the
+// user-level set (the cross-fleet view). Read-only; mirrors `commandem skills
+// --json` (reusing loadSkillDirs). An optional project scopes it.
+func mcpToolSkills(rawArgs json.RawMessage) mcpToolResult {
+	var args struct {
+		Project string `json:"project"`
+	}
+	_ = json.Unmarshal(rawArgs, &args) // optional
+	configs, err := registry.Load()
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
+	}
+	if strings.TrimSpace(args.Project) != "" {
+		cfg, err := checks.MatchConfig(args.Project, configs)
+		if err != nil {
+			return mcpErrorResult(err.Error())
+		}
+		configs = []registry.ProjectConfig{*cfg}
+	}
+	var out skillsOutput
+	if home, herr := os.UserHomeDir(); herr == nil {
+		out.User, _ = loadSkillDirs(filepath.Join(home, ".claude", "skills"))
+	}
+	if out.User == nil {
+		out.User = []skillFile{}
+	}
+	out.Projects = []skillsProject{}
+	for _, p := range configs {
+		files, ferr := loadSkillDirs(filepath.Join(p.WorkingDir, ".claude", "skills"))
+		if ferr != nil {
+			continue // a project's read error is not fatal to the listing
+		}
+		if files == nil {
+			files = []skillFile{}
+		}
+		out.Projects = append(out.Projects, skillsProject{
+			Project: p.Name, Dir: p.WorkingDir, Skills: files,
+		})
+	}
+	b, err := json.MarshalIndent(out, "", "  ")
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal skills: %v", err))
+	}
+	return mcpTextResult(string(b))
 }
 
 // ----- resource definitions --------------------------------------------

@@ -1920,9 +1920,13 @@ standard `brief` was held to):
 - **MCP server (`commandem mcp`)** is a **third programmatic contact
   surface** alongside `commandem stream` and `commandem <verb>` subprocess
   calls: commandem exposes read-only tools (status, search, health,
-  projects, open, monitor, and `polaris_recall` -- the v2 P4
-  cross-project memory, so an agent in ANY repo can query how a problem
-  was solved across all of them) to AI agents over stdio JSON-RPC. It
+  projects, open, monitor, activity, roadmap, and `polaris_recall` --
+  the v2 P4 cross-project memory, so an agent in ANY repo can query how
+  a problem was solved across all of them; phase 102 added the rest of
+  the observation surface: queue, approvals, repos, context, tokens,
+  stalled, skills) to AI agents over stdio JSON-RPC. Every tool is a
+  thin adapter over the same verb/internal logic (read-only; no
+  unattended-execution tools). It
   ALSO exposes the recipe library as MCP **prompts** (the `prompts`
   primitive; phase 33): every recipe (builtins + your own) becomes a
   user-selectable prompt / slash command in any MCP client, with two

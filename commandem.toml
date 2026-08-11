@@ -893,8 +893,8 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "MCP server phase 2: resources + the missing read tools"
-  status = "now"
-  note = "resources primitive SHIPPED (agent A, merged): resources/list + resources/read, capability advertised in initialize, URIs commandem://status|projects|memory|roadmap|roadmap/<project>, filled server-side from registry/roadmap/memory/snapshot. Read-only boundary held. REMAINING (why still now): the missing READ TOOLS (queue/approvals/context/repos/tokens/skills/stalled) are not yet added -- resources covered the roadmap-detail gap; the rest is follow-on."
+  status = "done"
+  note = "resources primitive SHIPPED (agent A, merged): resources/list + resources/read, capability advertised in initialize, URIs commandem://status|projects|memory|roadmap|roadmap/<project>, filled server-side from registry/roadmap/memory/snapshot. The missing READ TOOLS now SHIPPED too: commandem_queue/approvals/repos/context/tokens/stalled/skills (16 tools total), each a thin adapter over the existing verb/internal logic (agents.Store.ListRuns, approvals.List, repoGitState, coderag.Search, tokens.Build, collectStalled, loadSkillDirs). Read-only boundary held -- no unattended-execution tools. Unit-tested (tools/list count + a seeded-fixture dispatch returning valid JSON per tool)."
   milestone = "Absorb the vendor surfaces"
   issue = 0
 
