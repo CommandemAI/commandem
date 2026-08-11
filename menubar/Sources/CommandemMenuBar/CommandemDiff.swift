@@ -360,6 +360,7 @@ struct DiffPaneView: View {
     @State private var watcher: FSEventsWatcher?
 
     var body: some View {
+        let _ = RenderWatch.tick("DiffPaneView")
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack {
                 Picker("", selection: $diff.mode) {
@@ -568,6 +569,7 @@ struct HunkStagingView: View {
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("HunkStagingView")
         let staged = diff.mode == .staged
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
@@ -953,6 +955,7 @@ struct DiffText: View {
     static let displayByteBudget = 48 * 1024
 
     var body: some View {
+        let _ = RenderWatch.tick("DiffText")
         // ONE Text, not N row views. See `attributed` for why this shape --
         // the row list was the cost, and no per-row tuning reaches it.
         VStack(alignment: .leading, spacing: 0) {
@@ -1146,6 +1149,7 @@ private struct SplitDiffView: View {
     private static let maxRows = 400
 
     var body: some View {
+        let _ = RenderWatch.tick("SplitDiffView")
         Group {
             if !didParse {
                 ProgressView().controlSize(.small)
