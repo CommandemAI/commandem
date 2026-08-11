@@ -76,6 +76,44 @@ enum LiveSoak {
         ProcessInfo.processInfo.commandemEnv("SOAK_TOKEN_RATE").flatMap(Double.init) ?? 50
     }
 
+    /// Seconds between EDITS to the harness's own work repo. Each edit fires
+    /// FSEvents under the pinned pane's working dir, which is what makes the
+    /// Diff pane RELOAD (`refreshFromWatcher`, coalesced at 4s) -- a fresh
+    /// multi-hundred-KB diff string re-parsed and re-laid out. 0 disables.
+    ///
+    /// This is the load the harness was missing entirely, and the reason it
+    /// could not reproduce the detail:Diff class. The earlier soak pinned a
+    /// Diff pane but nothing ever changed under it, so the pane mounted once
+    /// and then cost NOTHING for the rest of the run -- a profile of a passing
+    /// run contains no diff frames at all. The field composition is the
+    /// opposite: an agent EDITS FILES CONTINUOUSLY while it streams, so that
+    /// pane reloads every few seconds for the whole run.
+    static var editSeconds: Double {
+        ProcessInfo.processInfo.commandemEnv("SOAK_EDIT_SECONDS").flatMap(Double.init) ?? 3
+    }
+
+    /// True once the harness has taken ownership of `model.projects` (see
+    /// CommandemStream's snapshot case).
+    private(set) static var ownsProjects = false
+
+    /// The harness's own git repo -- created under the throwaway support dir,
+    /// never a user repo. It exists so the soak can EDIT files freely (the
+    /// field's agent does) without writing a byte into real project state, and
+    /// so the pinned Diff pane's content is DETERMINISTIC instead of depending
+    /// on whether the user's repos happen to be dirty that day. That ambient
+    /// dependency is the best explanation for the gate's historical flakiness:
+    /// the same command measured a loaded pane one day and an empty one the
+    /// next.
+    private static var workRepo: URL?
+    static let workProjectName = "soak-work"
+    /// Files in the work repo, and functions per file. See prepareWorkRepo for
+    /// the calibration (and why it runs above a typical tree, not at it).
+    /// COMMANDEM_SOAK_DIFF_FUNCS tunes the size for an A/B against real scale.
+    private static let workRepoFiles = 18
+    private static var workRepoFuncs: Int {
+        ProcessInfo.processInfo.commandemEnv("SOAK_DIFF_FUNCS").flatMap(Int.init) ?? 180
+    }
+
     private static var hasRun = false
 
     private static func log(_ s: String) {
@@ -111,6 +149,103 @@ enum LiveSoak {
                                      isARepeat: false, keyCode: 0) {
             win.sendEvent(up)
         }
+    }
+
+    // MARK: - The harness's work repo (the pinned-Diff load class)
+
+    /// Build a git repo with a realistically LARGE uncommitted diff, under the
+    /// throwaway support dir. Runs `git` synchronously ONCE at startup, before
+    /// the measured window opens.
+    private static func prepareWorkRepo() -> URL? {
+        let dir = ThemeStore.supportDir.appendingPathComponent("soak-work", isDirectory: true)
+        let fm = FileManager.default
+        try? fm.removeItem(at: dir)
+        guard (try? fm.createDirectory(at: dir, withIntermediateDirectories: true)) != nil
+        else { return nil }
+
+        func git(_ args: [String]) -> Bool {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            p.arguments = args
+            p.currentDirectoryURL = dir
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            // A committer identity the repo owns, so a machine with no global
+            // git identity still gets a commit (and the user's is untouched).
+            p.environment = ProcessInfo.processInfo.environment.merging([
+                "GIT_AUTHOR_NAME": "soak", "GIT_AUTHOR_EMAIL": "soak@localhost",
+                "GIT_COMMITTER_NAME": "soak", "GIT_COMMITTER_EMAIL": "soak@localhost",
+            ]) { _, new in new }
+            try? p.run()
+            p.waitUntilExit()
+            return p.terminationStatus == 0
+        }
+        // SIZED AS A STRESS MARGIN, and that is a deliberate choice worth
+        // stating plainly. A real mid-run working tree measured on this machine
+        // (a dirty user repo, 22 changed files) is ~142 KB / ~3.3k diff lines,
+        // and 18 files x 45 funcs reproduces that almost exactly -- measured
+        // 137 KB / 3402 lines. At THAT size the soak PASSES. At 18 x 180
+        // (~525 KB / 13k lines) it wedges main for 5.5s and trips the 30s
+        // auto-restart, every time.
+        //
+        // So the gate runs at ~3.7x a typical tree ON PURPOSE. A gate calibrated
+        // to exactly field conditions sits on the edge of its own threshold and
+        // is flaky by construction -- which is precisely the history this
+        // harness has (one PASS, one 3.5s stall, from the same command). The
+        // margin buys a deterministic verdict for a cost class whose severity
+        // scales smoothly with content size, and the size is real work: a
+        // multi-agent day in this repo reaches it.
+        func body(_ file: Int, salt: String) -> String {
+            var out = "package rules\n\n// file \(file)\n"
+            for i in 0..<workRepoFuncs {
+                out += "func check\(file)_\(i)(p Project) bool { // \(salt)\n"
+                out += "    return p.Bucket == BucketAttention && p.Urgency > \(i % 9)\n}\n"
+            }
+            return out
+        }
+        for f in 0..<workRepoFiles {
+            try? body(f, salt: "base").write(
+                to: dir.appendingPathComponent("rules_\(f).go"), atomically: true, encoding: .utf8)
+        }
+        guard git(["init", "-q"]), git(["add", "-A"]),
+              git(["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"])
+        else { return nil }
+        // Now dirty every file, so `git diff` matches a real mid-run tree.
+        for f in 0..<workRepoFiles {
+            try? body(f, salt: "edited by the agent").write(
+                to: dir.appendingPathComponent("rules_\(f).go"), atomically: true, encoding: .utf8)
+        }
+        return dir
+    }
+
+    /// One more agent-shaped edit: rewrite a single file so FSEvents fires and
+    /// the Diff pane reloads. Off the main actor -- the harness must not spend
+    /// main-thread time it is trying to measure.
+    private static func editWorkRepo(_ step: Int) {
+        guard let dir = workRepo else { return }
+        let f = step % workRepoFiles
+        var out = "package rules\n\n// file \(f) rev \(step)\n"
+        for i in 0..<workRepoFuncs {
+            out += "func check\(f)_\(i)(p Project) bool { // edited by the agent rev \(step)\n"
+            out += "    return p.Bucket == BucketAttention && p.Urgency > \(i % 9)\n}\n"
+        }
+        try? out.write(to: dir.appendingPathComponent("rules_\(f).go"),
+                       atomically: true, encoding: .utf8)
+    }
+
+    /// A CommandemProject VALUE for the work repo, decoded through the real
+    /// Codable path so it is indistinguishable from a streamed one.
+    private static func workProject(dir: URL) -> CommandemProject? {
+        let obj: [String: Any] = [
+            "name": workProjectName,
+            "working_dir": dir.path,
+            "bucket": "active",
+            "check_ok": true,
+            "git": ["branch": "master", "dirty": true,
+                    "last_commit_subject": "base"],
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: obj) else { return nil }
+        return try? JSONDecoder().decode(CommandemProject.self, from: data)
     }
 
     // MARK: - Synthetic agent streams (the concurrent-load class)
@@ -309,8 +444,30 @@ enum LiveSoak {
     /// body never re-evaluates per tick, and the invalidation cascade the
     /// field freeze is made of simply never forms. A soak that streams chat
     /// text but leaves the model still is not this load class.
+    /// Seconds between AGENT-PHASE transitions on the streaming projects. 0
+    /// disables that half of the load.
+    ///
+    /// This is the load class the steady-state stream soak could not see, and
+    /// the one the 2026-08-11 field capture was actually made of. Everything
+    /// churnSnapshot changed before this was a field NO pane key reads, so the
+    /// panes were never rebuilt -- the soak measured steady-state invalidation
+    /// only. A real agent run instead moves `agent.phase` (planning ->
+    /// executing -> awaiting-approval -> executing) and flips `check_ok` as
+    /// checks re-run, and BOTH are in `paneKeyFields` -- so each transition
+    /// reassigns the IsolatedHost rootView and REBUILDS the whole pane. When
+    /// the pinned second pane is a Diff over a large working tree, that rebuild
+    /// is the enormous composed-view-value update the capture shows.
+    static var phaseSeconds: Double {
+        ProcessInfo.processInfo.commandemEnv("SOAK_PHASE_SECONDS").flatMap(Double.init) ?? 8
+    }
+
+    /// The phases a run walks, in order. Real transitions, not noise: these are
+    /// the `agents.AgentRun` phases the Go side emits.
+    private static let agentPhases = ["executing", "awaiting-approval", "executing", "planning"]
+
     @MainActor
-    private static func churnSnapshot(_ model: CommandemModel, tick: Int) {
+    private static func churnSnapshot(_ model: CommandemModel, tick: Int,
+                                      phaseFor: Set<String> = [], phaseStep: Int = 0) {
         let enc = JSONEncoder()
         let dec = JSONDecoder()
         let runningCount = model.projects.count
@@ -344,6 +501,18 @@ enum LiveSoak {
                 git["last_commit_subject"] = "perf(ui): bound stream invalidation \(tick / 10)"
             }
             obj["git"] = git
+            // (3) The PANE-KEY half: an agent run's phase transitions plus the
+            //     check flip that follows one. Applied only to the projects
+            //     that are actually streaming, so the load stays the shape a
+            //     real run has (the pinned pane's project is one of them) and
+            //     not a fleet-wide storm no user ever sees.
+            if phaseFor.contains(p.name) {
+                let phase = agentPhases[phaseStep % agentPhases.count]
+                obj["agent"] = ["task": "continue the roadmap", "phase": phase,
+                                "run_id": "soak-run-\(phaseStep)"]
+                obj["check_ok"] = (phaseStep % 2 == 0)
+                obj["bucket"] = phase == "awaiting-approval" ? "attention" : "active"
+            }
             guard let data = try? JSONSerialization.data(withJSONObject: obj),
                   let patched = try? dec.decode(CommandemProject.self, from: data)
             else { out.append(p); continue }
@@ -387,6 +556,22 @@ enum LiveSoak {
             let targets = model.projects.prefix(max(3, streamCount)).map(\.name)
             log("targets: \(targets.joined(separator: ", ")) for \(Int(seconds))s")
 
+            // The work repo + its project, injected BEFORE the harness takes
+            // ownership of the list so the real stream never deletes it.
+            if editSeconds > 0, let dir = prepareWorkRepo(), let wp = workProject(dir: dir) {
+                workRepo = dir
+                model.projects.append(wp)
+                ownsProjects = true
+                // Pin the SECOND pane to it: toggleSecondPane pins whatever is
+                // selected (and sets that pane's tab to Diff), so select the
+                // work project, pin, then go back to the real first target.
+                model.navigate(to: workProjectName)
+                await settle(1.0)
+                model.pendingWindowCommand = "toggleSecondPane"
+                await settle(1.5) // let the Diff pane mount + first git diff land
+                log("pinned Diff pane to \(workProjectName) (\(dir.path)), editing every \(editSeconds)s")
+            }
+
             model.navigate(to: targets[0])
             await settle(1.5) // pane mount + transcript preload
 
@@ -410,8 +595,11 @@ enum LiveSoak {
             }
             // Pin the second pane (Chat | Diff for the same project): two live
             // ProjectDetailView hosts is the composition the field freezes had.
-            model.pendingWindowCommand = "toggleSecondPane"
-            await settle(1.0)
+            // Skipped when the work repo already claimed the pane above.
+            if workRepo == nil {
+                model.pendingWindowCommand = "toggleSecondPane"
+                await settle(1.0)
+            }
 
             if !(win.firstResponder is NSTextView) {
                 // The composer normally takes focus on project switch. If it
@@ -430,6 +618,15 @@ enum LiveSoak {
             var lastSnap = 0.0
             var snapTick = 0
             var current = 0
+            var lastPhase = 0.0
+            var phaseStep = 0
+            var lastEdit = 0.0
+            var editStep = 0
+            // The projects a synthetic run is "executing" in: the streaming
+            // set, which includes targets[0] -- the project the second pane is
+            // pinned to. That pairing is the field composition exactly.
+            let phaseProjects: Set<String> = phaseSeconds > 0
+                ? Set(targets.prefix(max(streamCount, 1))) : []
 
             while elapsed < seconds {
                 // Burst of 4-6 chars at ~40ms, then a human pause: ~8-12/s.
@@ -454,10 +651,24 @@ enum LiveSoak {
 
                 // Snapshot churn at the real stream cadence (default 3s), the
                 // other half of the concurrent-agent load.
+                if !phaseProjects.isEmpty, elapsed - lastPhase >= phaseSeconds {
+                    lastPhase = elapsed
+                    phaseStep += 1
+                }
+                // The agent's file edits: FSEvents -> the pinned Diff pane
+                // reloads a fresh large diff, mid-stream. Written OFF main so
+                // the harness's own I/O never lands in the measurement.
+                if workRepo != nil, elapsed - lastEdit >= editSeconds {
+                    lastEdit = elapsed
+                    editStep += 1
+                    let s = editStep
+                    Task.detached(priority: .utility) { editWorkRepo(s) }
+                }
                 if streamCount > 0, elapsed - lastSnap >= 1.0 {
                     lastSnap = elapsed
                     snapTick += 1
-                    churnSnapshot(model, tick: snapTick)
+                    churnSnapshot(model, tick: snapTick,
+                                  phaseFor: phaseProjects, phaseStep: phaseStep)
                 }
 
                 // With the stream drivers running, chat churn arrives through

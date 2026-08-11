@@ -832,21 +832,22 @@ struct DiffText: View {
     // conflict preview): clamped to maxLines, never above it. The 2026-08-10
     // 5.6s field wedge (hang_2026-08-10T15-53-26Z, pane=detail:Diff) was the
     // branch-review card asking a NESTED ScrollView for its ideal content
-    // size: the probe defeated this LazyVStack and re-ran measureEstimates
-    // over all 400 rows per proposal pass. Embedded surfaces now render FLAT
-    // (no nested scroller) under this tighter budget instead.
+    // size: the probe defeated the row list this renderer used to build and
+    // re-ran measureEstimates over all 400 rows per proposal pass. Embedded
+    // surfaces now render FLAT (no nested scroller) under this tighter budget.
     var lineCap: Int = DiffText.maxLines
-    // Split ONCE into state (keyed on raw), not per body eval. Lazy + clamped so
-    // a large full diff (the unified Diff tab, the peer-review inbox) materializes
-    // only the visible lines and can't build tens of thousands of Texts eagerly.
-    @State private var lines: [String] = []
+    // Colorized ONCE into state (keyed on raw), not per body eval: the split,
+    // the per-line cap and the run coloring are all O(diff) work that must
+    // never sit on a render path.
+    @State private var attributed = AttributedString()
+    @State private var shownLines = 0
     @State private var total = 0
     // 400, down from 600, itself down from 4000 (the 2026-07-27T08:32 freeze:
-    // a Diff-pane wedge hit the 30s auto-restart bar. The LazyVStack sits
-    // inside a PLAIN VStack inside the ScrollView, which demands full
-    // intrinsic height and defeats the laziness -- all rows materialize under
-    // the detail split's proposal fan-out. 4000 was a read cap doing
-    // render-cap duty; the banner + open-in-editor remain the full-diff path).
+    // a Diff-pane wedge hit the 30s auto-restart bar; back then the rows were
+    // a LazyVStack inside a plain VStack inside the ScrollView, which demanded
+    // full intrinsic height and defeated the laziness. The row list is gone
+    // now (see colorize), but the cap still bounds what ONE Text lays out --
+    // the banner + open-in-editor remain the full-diff path).
     static let maxLines = 400
     // A render cap must bound BYTES laid out, not only ROWS -- the
     // FilesPaneView lesson, re-learned here from the first `make soak` run
@@ -895,32 +896,82 @@ struct DiffText: View {
         return (capped, trueTotal ?? all.count)
     }
 
+    // colorize turns the capped lines into ONE attributed string with a
+    // foreground run per line -- the structural fix for the recurring
+    // detail:Diff wedge, and a correction to three earlier attempts of mine.
+    //
+    // WHAT THE CAPS COULD NOT REACH. Every prior fix bounded HOW MANY rows a
+    // pass lays out (4000 -> 600 -> 400, plus a 600-line global hunk budget),
+    // and the pane still wedged: the 2026-08-11 reproduction spends ~1s in ONE
+    // layout pass under StackLayout.placeChildren1 -> prioritize ->
+    // lengthThatFits -> ScrollView -> LazyStack.measureEstimates ->
+    // ForEachList.applyNodes at TWO ForEach levels (hunk cards, then lines
+    // inside each card). The cost is not the text; it is that N ROW VIEWS EACH
+    // PARTICIPATE IN LAYOUT, and the pane's nested stack chain re-proposes
+    // sizes down that whole tree.
+    //
+    // MEASURED, INCLUDING THE ATTEMPT THAT BACKFIRED. Giving each row
+    // `lineLimit(1)` + a fixed height -- the DiffPreview "a fixed answer never
+    // needs the child measured" idiom, applied per row -- made it 3x WORSE
+    // (main-thread busy 16.7% -> 50.8% under the stress soak, StackLayout
+    // samples 21k -> 165k). The reason is worth recording: wrapping had been
+    // acting as an accidental throttle. Tall wrapped rows meant few logical
+    // rows fit the viewport, so the lazy stack materialized few; short fixed
+    // rows fit many more, and per-row layout cost dominates per-row text cost.
+    // Cheaper rows, more of them, net loss.
+    //
+    // So the fix is not a cheaper row -- it is NO ROWS. One Text lays out in a
+    // single CoreText pass with no SwiftUI stack, no lazy layout, no per-row
+    // frames, and nothing for the proposal fan-out to recurse into. Selection
+    // improves as a side effect (you can now drag across lines). This is the
+    // FilesPaneView precedent: bound the BYTES one view lays out (there a 48KB
+    // slice of a file), not the number of subviews.
+    static func colorize(_ lines: [String]) -> (text: AttributedString, shown: Int) {
+        var out = AttributedString()
+        var budget = displayByteBudget
+        var shown = 0
+        for line in lines {
+            if budget <= 0 { break }
+            let text = line.isEmpty ? " " : line
+            budget -= text.utf8.count + 1
+            var run = AttributedString(text + "\n")
+            run.foregroundColor = diffLineColor(for: text)
+            out += run
+            shown += 1
+        }
+        // `shown` (not lines.count) is what the banner reports: when the byte
+        // budget bites before the line cap does, the banner must say what is
+        // actually on screen.
+        return (out, shown)
+    }
+
+    // The BYTE budget for one laid-out Text, the FilesPaneView lesson applied
+    // here: a read/parse cap is not a render cap. The line cap alone allows
+    // 400 x 500 chars = 200KB in one Text, and 256KB is the size that wedged
+    // the file preview. A normal 400-line diff is ~25KB, so this only bites
+    // pathological (minified, generated) content.
+    static let displayByteBudget = 48 * 1024
+
     var body: some View {
-        // ONE flex frame on the container, NOT one per row. The per-row
-        // `.frame(maxWidth: .infinity)` put a _FlexFrameLayout node around
-        // every Text: 600 extra layout levels whose sizeThatFits each
-        // consults its child, which is exactly the recursion the soak's hang
-        // sample showed re-typesetting rows. The stack's own .leading
-        // alignment keeps rows left-aligned; only the click/selection hit
-        // area narrows to the text, which a diff line can afford.
-        LazyVStack(alignment: .leading, spacing: 0) {
-            if total > lines.count {
-                Text("Showing first \(lines.count) of \(total) lines. Open the file for the full diff.")
+        // ONE Text, not N row views. See `attributed` for why this shape --
+        // the row list was the cost, and no per-row tuning reaches it.
+        VStack(alignment: .leading, spacing: 0) {
+            if total > shownLines {
+                Text("Showing first \(shownLines) of \(total) lines. Open the file for the full diff.")
                     .font(.caption).foregroundStyle(.secondary)
                     .padding(.vertical, Space.xs)
             }
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, s in
-                Text(s.isEmpty ? " " : s)
-                    .font(.system(.body, design: .monospaced))
-                    .foregroundStyle(diffLineColor(for: s))
-                    .textSelection(.enabled)
-            }
+            Text(attributed)
+                .font(.system(.body, design: .monospaced))
+                .textSelection(.enabled)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: raw) {
             let d = Self.displayLines(raw, cap: lineCap)
             total = d.total
-            lines = d.lines
+            let c = Self.colorize(d.lines)
+            shownLines = c.shown
+            attributed = c.text
         }
     }
 }
