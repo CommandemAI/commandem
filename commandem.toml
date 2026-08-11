@@ -928,7 +928,8 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "B4 Router accuracy + cost frontier: route claims to pick the right model and save money; untested. Run a task set at every tier, record pass-rate AND true cost, then report REGRET -- how often the router picked a model that failed where a cheaper-or-equal one succeeded, and vice versa. Publish the cost-quality frontier and check the policy sits on it. Extends complexity_eval_test.go from 'scorer agrees with labels' to 'the decision holds up'."
-  status = "later"
+  status = "done"
+  note = "SHIPPED: router-accuracy benchmark (internal/llm/router_accuracy.go, read-only -- drives the REAL EstimateComplexity->Route over a labelled task fixture + a FIXED availability/cost table injected via resolveForRoute; no model call, no network, deterministic). MEASURED on the fixture: router pass-rate 64%, regret 64% (overspend 28% + underspend 36%); cost 21.40 vs oracle 28.00 vs always-strongest 62.50; ON the frontier (Pareto-non-dominated). Honest finding: the router SAVES money but UNDERSPENDS borderline tasks -- the coarse complexity->quality mapping biases cheap, so a 'simple'-scored feature routes to a low-tier model and a 'moderate'-scored diagnosis to a mid one. Regression gates (pass floor 0.55, regret ceiling 0.72, underspend ceiling 0.44) in TestRouterAccuracy; frontier assertion; the underspend-detectable + resolve-restore + regret-consistency proofs guard the metric itself. docs/router-accuracy.md (regenerable via COMMANDEM_UPDATE_ROUTER_DOC=1). Router logic UNCHANGED -- this measures it."
   issue = 0
 
 [[phase]]
