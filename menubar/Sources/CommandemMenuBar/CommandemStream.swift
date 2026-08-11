@@ -204,8 +204,10 @@ final class CommandemStream {
                     tail.removeFirst(tail.count - 4096)
                 }
             }
-            return String(data: tail, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            // Native, like every other subprocess decode -- this tail lands in
+            // model.lastError, which views read. See CommandemExec.nativeText
+            // for why a bridged string in a view value is a freeze.
+            return CommandemExec.nativeText(tail)
         }
 
         // Watchdog: if the child goes silent without EOF, terminate it

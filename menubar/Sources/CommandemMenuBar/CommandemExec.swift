@@ -9,6 +9,46 @@ import Foundation
 // the Process boilerplate. Still pure transport: it shells out
 // and hands back stdout/stderr/exit; no logic in Swift.
 enum CommandemExec {
+    /// Decode subprocess bytes into a string that is NATIVELY Swift-owned, and
+    /// trim it without going through Foundation.
+    ///
+    /// This looks like a style nit and is actually a freeze fix. The previous
+    /// spelling was
+    ///
+    ///     String(data: d, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+    ///
+    /// and `trimmingCharacters` is an NSString bridge: its result is a LAZILY
+    /// BRIDGED `__NSCFString`, not a native Swift string. Every subprocess
+    /// capture in the app -- git diff, git log, every `commandem` call -- came
+    /// back bridged, and those strings are then stored in view values
+    /// (`DiffText.raw` is the whole diff).
+    ///
+    /// SwiftUI compares a view's value on every AttributeGraph update to decide
+    /// whether to re-run its body. For a NATIVE string that comparison hits the
+    /// fast path and short-circuits outright when both sides share storage --
+    /// which is the norm, since the value only changes when the diff reloads.
+    /// For a BRIDGED one there is no fast UTF-8 buffer, so `==` falls into
+    /// `_stringCompareSlow`: full Unicode NFC normalization, character by
+    /// character, through `-[__NSCFString _fastCStringContents:]`, over the
+    /// entire diff, on every update.
+    ///
+    /// The 2026-08-11 soak capture is 1077 of 1610 main-thread samples in
+    /// exactly that one chain (AGGraphSetOutputValue -> LayoutDescriptor
+    /// ::compare -> AGDispatchEquatable -> _stringCompareSlow), which is why
+    /// the pane wedged for 5-21s under load while its own render caps were all
+    /// holding. Keep this native: it is the difference between an O(1)
+    /// short-circuit and re-normalizing a megabyte per frame.
+    static func nativeText(_ data: Data) -> String {
+        // String(decoding:as:) always yields native storage (and repairs
+        // invalid UTF-8 rather than returning nil, so partial output survives).
+        let s = String(decoding: data, as: UTF8.self)
+        guard let first = s.firstIndex(where: { !$0.isWhitespace }),
+              let last = s.lastIndex(where: { !$0.isWhitespace })
+        else { return "" }  // all-whitespace or empty
+        // Slicing a native string keeps it native, unlike trimmingCharacters.
+        return String(s[first...last])
+    }
+
     struct Result {
         let ok: Bool
         let output: String  // stdout ONLY, trimmed
@@ -140,10 +180,8 @@ enum CommandemExec {
                     let runMs = Int(Date().timeIntervalSince(runT0) * 1000)
                     perfWrite("SUBPROC \(runMs)ms -- \(perfLabel)")
                 }
-                let out = String(data: outData, encoding: .utf8)?
-                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let err = String(data: errData, encoding: .utf8)?
-                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let out = CommandemExec.nativeText(outData)
+                let err = CommandemExec.nativeText(errData)
                 cont.resume(returning: Result(
                     ok: p.terminationStatus == 0,
                     output: out,
