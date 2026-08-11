@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 
@@ -28,6 +29,43 @@ type AttentionConfig struct {
 	StaleBranchDays     int    `toml:"stale_branch_days"`
 	MaxUncommittedFiles int    `toml:"max_uncommitted_files"`
 	RequireRecentCommit string `toml:"require_recent_commit"` // Go duration
+}
+
+// HooksConfig is the per-project `[hooks]` table: standing on/off posture for
+// the enforcement hooks commandem distributes (health --apply installs them).
+// Each field is a *bool so ABSENT (nil) means "inherit the global default,
+// else the built-in enabled default" -- a manifest that never mentions [hooks]
+// behaves exactly as before. A present false is a deliberate, DISCLOSED opt-out
+// (see the forge/hook-prefs scope note): the health check reports
+// `skipped (disabled by pref)` and --apply never installs it. Manifest overrides
+// the global settings.toml posture (support.Preferences.Hooks).
+type HooksConfig struct {
+	RoadmapPushBinding *bool `toml:"roadmap_push_binding" json:"roadmap_push_binding,omitempty"`
+	MemoryCaptureHook  *bool `toml:"memory_capture_hook" json:"memory_capture_hook,omitempty"`
+	TicketStampHook    *bool `toml:"ticket_stamp_hook" json:"ticket_stamp_hook,omitempty"`
+}
+
+// Forge identifies the code-forge a project couples to for tickets/issues and
+// the enforcement hooks that emit them. "github" (the default when absent) keeps
+// every forge-coupled surface active; "none" turns them into a QUIET, DISCLOSED
+// skip (the health checks report `skipped (no forge)`; the project's
+// identifier/deep-links keep working forge-free). Modeled as an extensible
+// string, not a bool, so a future "gitlab" slots in without a schema change.
+const (
+	ForgeGitHub = "github"
+	ForgeNone   = "none"
+)
+
+// ForgeOrDefault normalizes a raw forge value: empty means the built-in default
+// (github). Case-insensitive so "GitHub"/"None" both resolve. An unknown value
+// (a future "gitlab") reads through verbatim (lowercased) rather than being
+// coerced, since forge is deliberately an extensible string.
+func ForgeOrDefault(raw string) string {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	if v == "" {
+		return ForgeGitHub
+	}
+	return v
 }
 
 // CheckSpec is one synthetic HTTP check from the manifest's `[[check]]`
@@ -219,7 +257,14 @@ type ProjectConfig struct {
 	Phases               []Phase
 	RoadmapDoc           string // optional ROADMAP.md companion path (relative to WorkingDir)
 	Attention            AttentionConfig
-	ConfigPath           string
+	// Forge is the code-forge the project couples to ("github" default,
+	// "none" to quiet-skip the forge-coupled surfaces). Empty = the default;
+	// use ForgeOrDefault to normalize.
+	Forge string
+	// Hooks is the per-project standing on/off posture for the distributed
+	// enforcement hooks. A nil field means "inherit global, else enabled".
+	Hooks      HooksConfig
+	ConfigPath string
 }
 
 // RoadmapValue returns the config's roadmap as a single value (milestones +
@@ -263,6 +308,8 @@ type tomlProject struct {
 	Milestone            []Milestone     `toml:"milestone"`   // [[milestone]] goals array
 	Phases               []Phase         `toml:"phase"`       // [[phase]] roadmap array
 	RoadmapDoc           string          `toml:"roadmap_doc"` // markdown roadmap companion (path)
+	Forge                string          `toml:"forge"`       // "github" (default) | "none"
+	Hooks                HooksConfig     `toml:"hooks"`       // [hooks] per-hook standing posture
 }
 
 // Dir returns commandem's project registry directory:

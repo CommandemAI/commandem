@@ -31,14 +31,14 @@ func TestRoadmapPushBindingCheckAndFix(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r := checkRoadmapPushBinding(dir)
+	r := checkRoadmapPushBinding(dir, defaultPosture())
 	if r.Status != StatusFail || !r.Fixable {
 		t.Fatalf("missing hook: got status=%s fixable=%v, want fail/fixable", r.Status, r.Fixable)
 	}
 	if !ApplyFix("proj", dir, &r) {
 		t.Fatal("ApplyFix failed on a plain repo")
 	}
-	if r2 := checkRoadmapPushBinding(dir); r2.Status != StatusPass {
+	if r2 := checkRoadmapPushBinding(dir, defaultPosture()); r2.Status != StatusPass {
 		t.Fatalf("after apply: got %s (%s), want pass", r2.Status, r2.Message)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ".git", "hooks", "pre-push"))
@@ -55,7 +55,7 @@ func TestRoadmapPushBindingCheckAndFix(t *testing.T) {
 	if err := os.WriteFile(foreignHook, []byte("#!/bin/sh\necho mine\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	rf := checkRoadmapPushBinding(foreign)
+	rf := checkRoadmapPushBinding(foreign, defaultPosture())
 	if rf.Status != StatusFail || rf.Fixable {
 		t.Fatalf("foreign hook: got status=%s fixable=%v, want fail/not-fixable", rf.Status, rf.Fixable)
 	}
@@ -77,7 +77,7 @@ func TestMemoryCaptureCheckAndFix(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, ".git", "hooks"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	r := checkMemoryCaptureHook(dir)
+	r := checkMemoryCaptureHook(dir, defaultPosture())
 	if r.Status != StatusFail || !r.Fixable {
 		t.Fatalf("missing hook: got status=%s fixable=%v, want fail/fixable", r.Status, r.Fixable)
 	}
@@ -92,7 +92,7 @@ func TestMemoryCaptureCheckAndFix(t *testing.T) {
 	if got := string(data); got != "#!/bin/sh\n"+captureLine {
 		t.Fatalf("installed script not capture-only: %q", got)
 	}
-	if r2 := checkMemoryCaptureHook(dir); r2.Status != StatusPass {
+	if r2 := checkMemoryCaptureHook(dir, defaultPosture()); r2.Status != StatusPass {
 		t.Fatalf("after apply: got %s, want pass", r2.Status)
 	}
 
@@ -105,7 +105,7 @@ func TestMemoryCaptureCheckAndFix(t *testing.T) {
 	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho mine\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	rf := checkMemoryCaptureHook(foreign)
+	rf := checkMemoryCaptureHook(foreign, defaultPosture())
 	if rf.Status != StatusFail || !rf.Fixable {
 		t.Fatalf("foreign hook: got status=%s fixable=%v, want fail/fixable (append semantics)", rf.Status, rf.Fixable)
 	}
@@ -126,7 +126,7 @@ func TestMemoryCaptureCheckAndFix(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(ptr, ".git"), []byte("gitdir: .git.nosync\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	rp := checkMemoryCaptureHook(ptr)
+	rp := checkMemoryCaptureHook(ptr, defaultPosture())
 	if rp.Status != StatusFail || !rp.Fixable {
 		t.Fatalf("pointer repo: got status=%s fixable=%v", rp.Status, rp.Fixable)
 	}
@@ -142,10 +142,10 @@ func TestMemoryCaptureCheckAndFix(t *testing.T) {
 // registry entries that aren't repos).
 func TestHookChecksSkipNonGit(t *testing.T) {
 	dir := t.TempDir()
-	if r := checkRoadmapPushBinding(dir); r.Status != StatusSkip {
+	if r := checkRoadmapPushBinding(dir, defaultPosture()); r.Status != StatusSkip {
 		t.Fatalf("pre-push on non-git: got %s, want skip", r.Status)
 	}
-	if r := checkMemoryCaptureHook(dir); r.Status != StatusSkip {
+	if r := checkMemoryCaptureHook(dir, defaultPosture()); r.Status != StatusSkip {
 		t.Fatalf("post-commit on non-git: got %s, want skip", r.Status)
 	}
 }
@@ -164,7 +164,7 @@ func TestManagedHookOutdatedUpdatesInPlace(t *testing.T) {
 	if err := os.WriteFile(hookPath, []byte(stale), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	r := checkRoadmapPushBinding(dir)
+	r := checkRoadmapPushBinding(dir, defaultPosture())
 	if r.Status != StatusFail || !r.Fixable || !strings.Contains(r.Message, "outdated") {
 		t.Fatalf("stale marked copy: got status=%s fixable=%v msg=%q, want fail/fixable/outdated", r.Status, r.Fixable, r.Message)
 	}
@@ -175,7 +175,7 @@ func TestManagedHookOutdatedUpdatesInPlace(t *testing.T) {
 	if err != nil || string(after) != prePushHookScript {
 		t.Fatalf("update-in-place did not land the current script")
 	}
-	if r2 := checkRoadmapPushBinding(dir); r2.Status != StatusPass {
+	if r2 := checkRoadmapPushBinding(dir, defaultPosture()); r2.Status != StatusPass {
 		t.Fatalf("after update: got %s, want pass", r2.Status)
 	}
 }
@@ -187,7 +187,7 @@ func TestTicketStampCheckAndFix(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, ".git", "hooks"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	r := checkTicketStampHook(dir)
+	r := checkTicketStampHook(dir, defaultPosture())
 	if r.Status != StatusFail || !r.Fixable {
 		t.Fatalf("missing hook: got status=%s fixable=%v, want fail/fixable", r.Status, r.Fixable)
 	}
@@ -198,7 +198,7 @@ func TestTicketStampCheckAndFix(t *testing.T) {
 	if err != nil || string(data) != prepareMsgHookScript {
 		t.Fatalf("installed prepare-commit-msg is not the embedded script: %v", err)
 	}
-	if r2 := checkTicketStampHook(dir); r2.Status != StatusPass {
+	if r2 := checkTicketStampHook(dir, defaultPosture()); r2.Status != StatusPass {
 		t.Fatalf("after apply: got %s, want pass", r2.Status)
 	}
 
@@ -210,7 +210,7 @@ func TestTicketStampCheckAndFix(t *testing.T) {
 	if err := os.WriteFile(fh, []byte("#!/bin/sh\necho mine\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	rf := checkTicketStampHook(foreign)
+	rf := checkTicketStampHook(foreign, defaultPosture())
 	if rf.Status != StatusFail || rf.Fixable {
 		t.Fatalf("foreign hook: got status=%s fixable=%v, want fail/not-fixable", rf.Status, rf.Fixable)
 	}
