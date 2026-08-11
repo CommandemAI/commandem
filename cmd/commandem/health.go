@@ -164,7 +164,9 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 				if len(onlySet) > 0 && !onlySet[c.Name] {
 					continue // --check scoped this out
 				}
-				if c.Fixable && c.Status == health.StatusFail {
+				// StatusFail -> install/repair; StatusSkip + Fixable ->
+				// phase-122 removal of our marked copy of a disabled hook.
+				if c.Fixable && (c.Status == health.StatusFail || c.Status == health.StatusSkip) {
 					if health.ApplyFix(projectResults[i].ProjectName, projectResults[i].WorkingDir, c) {
 						fixCount++
 					}
@@ -261,19 +263,22 @@ func glyphFor(status string) string {
 func checkLabel(c health.Result) string {
 	// Map internal check names to human-readable labels.
 	labels := map[string]string{
-		"polaris_manifest":  "polaris.toml",
-		"roadmap":           "roadmap",
-		"roadmap_current":   "roadmap current",
-		"pre_commit_hooks":  "pre-commit hooks",
-		"test_files":        "test files",
-		"linter_configured": "linter configured",
-		"trunk_based":       "trunk-based",
-		"git_clean":         "git",
-		"claudemd_brief":    "CLAUDE.md brief",
-		"gitignore":         "gitignore",
-		"large_files":       "large files",
-		"backup_status":     "backup",
-		"working_dir":       "working directory",
+		"polaris_manifest":     "polaris.toml",
+		"roadmap":              "roadmap",
+		"roadmap_current":      "roadmap current",
+		"pre_commit_hooks":     "pre-commit hooks",
+		"roadmap_push_binding": "roadmap push binding",
+		"memory_capture_hook":  "memory capture hook",
+		"ticket_stamp_hook":    "ticket stamp hook",
+		"test_files":           "test files",
+		"linter_configured":    "linter configured",
+		"trunk_based":          "trunk-based",
+		"git_clean":            "git",
+		"claudemd_brief":       "CLAUDE.md brief",
+		"gitignore":            "gitignore",
+		"large_files":          "large files",
+		"backup_status":        "backup",
+		"working_dir":          "working directory",
 	}
 	label := labels[c.Name]
 	if label == "" {
