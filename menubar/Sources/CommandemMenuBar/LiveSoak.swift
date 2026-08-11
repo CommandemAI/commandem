@@ -239,7 +239,18 @@ enum LiveSoak {
                                     seed: Int,
                                     deadline: Date) -> Task<Void, Never> {
         Task { @MainActor in
-            let gap = UInt64((1.0 / max(tokenRate, 1)) * 1_000_000_000)
+            // BATCHED, not one continuation per delta. A real pump reads a
+            // pipe CHUNK off-main and hops to main once per line in that
+            // chunk, so many deltas land per scheduling slot. Posting one
+            // MainActor continuation per delta instead (4 streams x 50/s =
+            // ~200/s) is not that shape, and it loads the main queue with
+            // harness scheduling that competes with RenderWatch's own
+            // heartbeat -- the instrument the verdict depends on. Ticking at
+            // a fixed 20Hz and emitting a batch keeps the events/second the
+            // load is defined by while leaving the queue quiet.
+            let tickHz = 20.0
+            let perTick = max(1, Int((max(tokenRate, 1) / tickHz).rounded()))
+            let gap = UInt64((1.0 / tickHz) * 1_000_000_000)
             let words = ["reading", "the", "manifest", "now", "and", "checking",
                          "`polaris.toml`", "for", "the", "check", "command", "--",
                          "then", "I", "will", "run", "the", "suite", "again."]
@@ -247,10 +258,12 @@ enum LiveSoak {
             var sinceTool = 0
             var sinceTurn = 0
             while Date() < deadline, !Task.isCancelled {
-                emit(chat, ["event": "delta", "text": words[n % words.count] + " "])
-                n += 1
-                sinceTool += 1
-                sinceTurn += 1
+                for _ in 0..<perTick {
+                    emit(chat, ["event": "delta", "text": words[n % words.count] + " "])
+                    n += 1
+                }
+                sinceTool += perTick
+                sinceTurn += perTick
 
                 // Tool row (coalesced through liveBuf/scheduleRender), with a
                 // burst every so often -- a real turn calls several tools back
@@ -499,7 +512,9 @@ enum LiveSoak {
             }
             let hangNow = Set((try? FileManager.default.contentsOfDirectory(atPath: hangDir.path)) ?? [])
             for f in hangNow.subtracting(hangBase).sorted() {
-                failures.append("new hang sample: \(f)")
+                let text = (try? String(contentsOf: hangDir.appendingPathComponent(f),
+                                        encoding: .utf8)) ?? ""
+                failures.append("new hang sample: \(f) [\(SampleQuality.classify(text).label)]")
             }
 
             if failures.isEmpty {
@@ -511,5 +526,75 @@ enum LiveSoak {
                 exit(1)
             }
         }
+    }
+}
+
+/// Classifies a `sample` capture by whether its MAIN-THREAD stack is actually
+/// diagnostic.
+///
+/// Why this exists, from getting it wrong: `captureSelfSample` spawns
+/// /usr/bin/sample only once the HANG tier trips (5s in), and sample itself
+/// takes time to attach and then integrates over a window. A wedge that ends
+/// shortly after -- the 2026-08-11 soak logged "HANG unresponsive 5.8s"
+/// followed by "recovered after 5.9s" in the SAME second -- is therefore
+/// captured mostly AFTER it ended, and the resulting file shows main parked in
+/// __CFRunLoopServiceMachPort / mach_msg2_trap.
+///
+/// Read naively, that idle stack looks like proof the HANG was spurious. It is
+/// not: a main-queue block cannot go 5.8s unserviced while main is genuinely
+/// idle, so the HANG was real and only the SAMPLE was late. Acting on that
+/// misreading costs a debugging cycle (it cost one here), so the soak now
+/// labels each capture instead of leaving the next reader to infer it.
+///
+/// This deliberately does NOT change pass/fail. An unresponsive main thread is
+/// a failure whether or not the sampler caught the stack in time; the label
+/// grades the EVIDENCE, not the verdict. The captures worth opening are the
+/// "stall-" ones, which the STALL tier takes mid-wedge at 1s.
+enum SampleQuality {
+    case diagnostic     // main was busy: the stack names the wedge
+    case postRecovery   // main idle: sampled after the wedge ended
+    case unknown        // no main-thread section found
+
+    var label: String {
+        switch self {
+        case .diagnostic: return "diagnostic: main busy, stack names the wedge"
+        case .postRecovery: return "NOT diagnostic: sampled after recovery (main idle) -- read a 'stall-' capture instead"
+        case .unknown: return "unreadable: no main-thread section"
+        }
+    }
+
+    /// Parse the main-thread block and decide whether it is parked in the run
+    /// loop. Counting beats keyword-matching: a busy stack often still CONTAINS
+    /// a mach_msg frame somewhere, so the test is whether the idle wait
+    /// dominates the thread's own sample total.
+    static func classify(_ sample: String) -> SampleQuality {
+        let lines = sample.split(separator: "\n", omittingEmptySubsequences: false)
+        guard let startIdx = lines.firstIndex(where: {
+            $0.contains("Thread_") && $0.contains("main-thread")
+        }) else { return .unknown }
+        guard let total = leadingCount(lines[startIdx]), total > 0 else { return .unknown }
+        var idle = 0
+        for i in (startIdx + 1)..<lines.count {
+            let l = lines[i]
+            // Stop at the next thread header.
+            if l.contains("Thread_"), leadingCount(l) != nil, !l.contains("main-thread") { break }
+            if l.contains("__CFRunLoopServiceMachPort"), let c = leadingCount(l) {
+                idle = max(idle, c)
+            }
+        }
+        return idle * 2 > total ? .postRecovery : .diagnostic
+    }
+
+    /// The sample-count prefix of a call-graph line, ignoring the tree glyphs
+    /// (`+ ! : |`) that indent it.
+    static func leadingCount(_ line: Substring) -> Int? {
+        var digits = ""
+        for ch in line {
+            if ch.isNumber { digits.append(ch) }
+            else if ch == " " || ch == "+" || ch == "!" || ch == ":" || ch == "|" {
+                if !digits.isEmpty { break }
+            } else { return nil }
+        }
+        return Int(digits)
     }
 }
