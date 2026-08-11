@@ -816,10 +816,62 @@ struct ChatTranscriptView: View, Equatable {
     // server-side context; this is display-only.
     static let maxVisibleCount = 60
 
+    /// Layout budget for the painted window, in the cost units rowCost returns.
+    ///
+    /// maxVisibleCount alone counts ROWS, and a row is not a fixed cost: 60
+    /// one-line bubbles lay out for free, while 60 markdown replies -- each
+    /// expanding into list items, table rows and code lines, ~14 nested
+    /// containers apiece -- wedge main for 5.5s. That is the 2026-08-11
+    /// detail:Chat freeze, whose sample showed views=none with ~905
+    /// StackLayout and ~835 explicitAlignment frames: pure layout of an
+    /// already-built tree, no body evals at all.
+    ///
+    /// MEASURED, not guessed. Once the soak was taught to seed field-shaped
+    /// transcripts, 60 heavy rows FAIL (HANG + auto-restart) and 25 heavy rows
+    /// PASS at otherwise identical load. So the real budget is layout COST, not
+    /// row count -- the same correction the Diff pane needed when its line cap
+    /// turned out to be a byte problem. Calibrated with headroom under the
+    /// measured failure point: a heavy row costs ~1.3k, so this admits ~25 of
+    /// them, while ordinary one-line messages still show the full 60.
+    static let layoutBudget = 34_000
+
+    /// Bound on how much of a message rowCost inspects. Without it, a 256KB
+    /// tool dump would be rescanned on every transcript render -- trading a
+    /// layout wedge for a scanning one.
+    static let costScanCap = 8_000
+
+    /// Approximate what a row costs SwiftUI's layout pass. Bytes carry the text
+    /// measurement; newlines carry the STRUCTURE, since MarkdownText turns each
+    /// block into its own container, and containers are what the wedge was made
+    /// of. utf8.count is O(1); String.count would not be.
+    static func rowCost(_ m: CommandemChat.ChatMessage) -> Int {
+        let utf8 = m.text.utf8
+        let bytes = utf8.count
+        var lines = 0
+        for c in utf8.prefix(costScanCap) where c == UInt8(ascii: "\n") { lines += 1 }
+        return bytes + 40 * lines
+    }
+
+    /// visibleCount walks BACK from the newest message, admitting rows until it
+    /// hits either the row ceiling or the layout budget. At least one row is
+    /// always admitted, so a single enormous message still renders -- its own
+    /// content fold is what bounds that case.
+    static func visibleCount(_ messages: [CommandemChat.ChatMessage]) -> Int {
+        var budget = layoutBudget
+        var n = 0
+        for m in messages.reversed() {
+            if n >= maxVisibleCount { break }
+            budget -= rowCost(m)
+            if budget < 0 && n > 0 { break }
+            n += 1
+        }
+        return max(1, n)
+    }
+
     static func hiddenHistoryCount(messages: [CommandemChat.ChatMessage],
                                    showAll: Bool) -> Int {
         if showAll { return 0 }
-        return max(0, messages.count - maxVisibleCount)
+        return max(0, messages.count - visibleCount(messages))
     }
 
     // displayedMessages is the slice actually painted: the last maxVisibleCount
