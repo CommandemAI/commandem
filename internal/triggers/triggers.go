@@ -57,11 +57,69 @@ type Rule struct {
 	//   "" / "attention"  in the attention bucket (the original behavior)
 	//   "stalled"         a stalled claude session (rules.Stalled)
 	//   "idle"            in the idle bucket
+	//
+	// USER-DEFINED THRESHOLD events (phase 93) fire when a cheaply-derived
+	// measurable CROSSES `count` (fires when measured >= count, count>=1).
+	// All read state the snapshot already computes -- no new source, no new
+	// authority; they fire the SAME closed action set (notify/slack/enqueue):
+	//   "failing_checks"  number of failing check_results >= count
+	//   "unpushed"        git commits ahead of origin >= count
+	//   "behind"          git commits behind origin >= count
+	//   "dirty_files"     uncommitted (dirty) file count >= count
+	// A threshold event with count<=0 never fires (a misconfigured rule
+	// degrades to inert, it never crashes the watch loop). `For` is ignored
+	// by the threshold events -- a count crossing IS the edge, and the
+	// watcher's per-episode dedup fires it once per crossing (re-arms when
+	// the measured value drops back below `count`).
+	//
 	// For is an optional Go-duration threshold the condition must have
 	// PERSISTED for: attention measures from the bucket-entry timestamp,
 	// stalled/idle from the last claude activity.
 	Event string `toml:"event"`
 	For   string `toml:"for"`
+	Count int    `toml:"count"` // threshold for failing_checks|unpushed|behind|dirty_files
+}
+
+// thresholdEvents are the event names whose firing is a `measured >= count`
+// crossing rather than a bucket/duration condition. Kept here so validate and
+// MatchProject agree on the set.
+var thresholdEvents = map[string]bool{
+	"failing_checks": true,
+	"unpushed":       true,
+	"behind":         true,
+	"dirty_files":    true,
+}
+
+// measure returns the value a threshold event reads from a project's state.
+// It reads only fields the snapshot already computes (no new source). The bool
+// is false for a non-threshold event.
+func measure(event string, p project.Project) (int, bool) {
+	switch event {
+	case "failing_checks":
+		n := 0
+		for _, cr := range p.CheckResults {
+			if !cr.OK {
+				n++
+			}
+		}
+		return n, true
+	case "unpushed":
+		if p.Git == nil {
+			return 0, true
+		}
+		return p.Git.Ahead, true
+	case "behind":
+		if p.Git == nil {
+			return 0, true
+		}
+		return p.Git.Behind, true
+	case "dirty_files":
+		if p.Git == nil {
+			return 0, true
+		}
+		return p.Git.DirtyFileCount, true
+	}
+	return 0, false
 }
 
 // forDuration parses Rule.For ("" = no threshold -> zero).
@@ -124,6 +182,11 @@ func validate(r Rule) error {
 	default:
 		return fmt.Errorf("unknown action %q (notify|slack|enqueue)", r.Do)
 	}
+	// A threshold event needs a positive `count` -- catch the misconfiguration
+	// at Load time rather than let it silently never fire.
+	if ev := strings.ToLower(strings.TrimSpace(r.Event)); thresholdEvents[ev] && r.Count < 1 {
+		return fmt.Errorf("event %q needs a positive `count` threshold", ev)
+	}
 	return nil
 }
 
@@ -144,7 +207,9 @@ func (c Config) MatchProject(p project.Project, inAttention bool, reason string,
 			continue
 		}
 		need := r.forDuration()
-		switch strings.ToLower(strings.TrimSpace(r.Event)) {
+		fireReason := reason
+		ev := strings.ToLower(strings.TrimSpace(r.Event))
+		switch ev {
 		case "", "attention":
 			if !inAttention {
 				continue
@@ -170,9 +235,20 @@ func (c Config) MatchProject(p project.Project, inAttention bool, reason string,
 				continue
 			}
 		default:
-			continue // unknown event: never fires (visible in --dry-run as absent)
+			// A user-defined threshold: fire when the measured value has
+			// CROSSED `count`. count<1 is inert (also refused at Load).
+			// Any other unknown event never fires (visible in --dry-run as
+			// absent).
+			if !thresholdEvents[ev] || r.Count < 1 {
+				continue
+			}
+			val, ok := measure(ev, p)
+			if !ok || val < r.Count {
+				continue
+			}
+			fireReason = thresholdReason(ev, val, r.Count)
 		}
-		out = append(out, Firing{Rule: r, Project: p.Name, Reason: reason})
+		out = append(out, Firing{Rule: r, Project: p.Name, Reason: fireReason})
 	}
 	return out
 }
@@ -189,6 +265,21 @@ func (c Config) Match(project, reason string) []Firing {
 		out = append(out, Firing{Rule: r, Project: project, Reason: reason})
 	}
 	return out
+}
+
+// thresholdReason builds the human-readable reason a threshold rule reports.
+func thresholdReason(event string, val, count int) string {
+	switch event {
+	case "failing_checks":
+		return fmt.Sprintf("%d failing check(s) (>= %d)", val, count)
+	case "unpushed":
+		return fmt.Sprintf("%d unpushed commit(s) (>= %d)", val, count)
+	case "behind":
+		return fmt.Sprintf("%d commit(s) behind origin (>= %d)", val, count)
+	case "dirty_files":
+		return fmt.Sprintf("%d uncommitted file(s) (>= %d)", val, count)
+	}
+	return fmt.Sprintf("%s >= %d", event, count)
 }
 
 func matchesProject(pattern, project string) bool {
@@ -226,6 +317,33 @@ do      = "notify"
 # contains = "error"
 # do       = "enqueue"
 # task     = "Investigate why this project entered attention and propose a fix plan."
+
+# THRESHOLD rules (phase 93): fire when a measurable CROSSES a count. They read
+# only state commandem already computes and fire the same closed action set.
+# Events: failing_checks | unpushed | behind | dirty_files. Each needs a
+# positive count; the rule fires once per crossing (re-arms when it drops back
+# below count). --watch arms them like any other rule.
+
+# Notify when a project has 2+ failing checks.
+# [[rule]]
+# name  = "many-failing-checks"
+# event = "failing_checks"
+# count = 2
+# do    = "notify"
+
+# Slack when any project has 10+ commits unpushed to origin.
+# [[rule]]
+# name  = "unpushed-pileup"
+# event = "unpushed"
+# count = 10
+# do    = "slack"
+
+# Notify when a project accumulates 20+ uncommitted files.
+# [[rule]]
+# name  = "dirty-tree"
+# event = "dirty_files"
+# count = 20
+# do    = "notify"
 `
 
 // ScaffoldExample writes the commented example to triggers.toml. It refuses to

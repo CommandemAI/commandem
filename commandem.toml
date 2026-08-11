@@ -830,8 +830,8 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Custom alert rules (user-defined thresholds in triggers)"
-  status = "next"
-  note = "Owner ask 2026-07-27: 'alert me if a project is stalled for more than a day'. Today: triggers.toml reacts to attention ENTER events (notify/slack/enqueue, project-filterable) but has NO duration/threshold conditions; stall window is one global env (POLARIS_STALL_WINDOW); attention_decay_hours auto-snoozes. Build: extend triggers.toml entries with condition params -- event kind (stalled|attention|monitor-down|idle), for=\"24h\" duration threshold, per-project/tag scope -- evaluated in the existing notify/triggers watch loop (no new event source; the constrained-trigger doctrine holds: notify/slack/enqueue-plan-only actions only). App: a simple rule editor in Settings or the notification center. CLI: triggers add \"stalled>24h in beacon -> notify\"."
+  status = "done"
+  note = "Owner ask 2026-07-27: 'alert me if a project is stalled for more than a day'. The duration side already shipped (event=stalled|idle|attention + for=\"24h\", evaluated in MatchProject). This phase adds the THRESHOLD side: four count-crossing events reading only state the snapshot already computes -- failing_checks (count of !OK check_results), unpushed (git.Ahead), behind (git.Behind), dirty_files (git.DirtyFileCount) -- each paired with a `count`, firing when measured>=count. They fire the SAME closed action set (notify/slack/enqueue-plan-only; no shell, no auto-execute) and stay dry-run unless --watch (no new event source; constrained-trigger doctrine held). De-dup is the watcher's existing per-(rule,project) fired-set: fires once per crossing, re-arms when the value drops back below count. validate() refuses a threshold event with count<1 (no silent never-fires); nil git / unknown event degrade to inert, never crash the loop. Unit-tested (TestThresholdEvents/ValidateThreshold/Dedup); scaffold example updated. REMAINING (not this phase): the App rule-editor in Settings, and a `triggers add` CLI authoring verb (config is hand-edited today)."
   milestone = "Ship publicly (v1.0)"
   issue = 0
 

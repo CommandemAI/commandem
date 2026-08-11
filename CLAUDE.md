@@ -903,7 +903,10 @@ section above or in `commandem <verb> -h`.
   docs/node-deploy.md; `webhook` GitHub
   webhook receiver; `slack` post attention to Slack; `notify` macOS
   notifications; `triggers` declarative reactions to attention events
-  (notify/slack/enqueue-plan-only; dry-run unless `--watch`); `sync` push
+  (notify/slack/enqueue-plan-only; dry-run unless `--watch`) PLUS
+  user-defined THRESHOLD rules (`event = failing_checks|unpushed|behind|
+  dirty_files` + a `count`, fired once per crossing, same closed action
+  set, no new data source); `sync` push
   status to notion/linear; `sync-state` iCloud state sync; `mcp` MCP
   server over stdio -- AND `mcp add|ls|rm <project>` to attach ANY MCP server
   to a project's `.mcp.json` (remote `https://...` or a stdio `-- cmd args`).
