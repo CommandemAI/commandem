@@ -318,18 +318,38 @@ struct ComposerControlsCluster: View, Equatable {
             : "Auto-continue: keep the agent going after each turn without sending every message (bounded by a turn cap).")
     }
 
+    /// How many sessions the composer's resume menu lists.
+    ///
+    /// A SwiftUI Menu builds its content EAGERLY, and every item costs an
+    /// uncached accessibility-label resolution -- the AppKitPopUpAdaptor ->
+    /// PlatformItemList.Item.accessibilityEffectiveText -> Text.resolve chain
+    /// that this app has been bitten by before (the tray-menu Picker rebuild).
+    /// This project had 82 session files, so opening or updating the composer
+    /// built 82 items and resolved 82 AX labels, which is the 2026-08-11 freeze
+    /// the owner hit by clicking @latest: a 5.5s wedge reported views=none,
+    /// because none of that work is a view body eval.
+    ///
+    /// The cap is on the MENU only. Older sessions stay reachable in the
+    /// History tab, which lists and resumes them, so this bounds a hot render
+    /// path without removing a way to reach anything.
+    static let menuSessionCap = 15
+
     private var sessionMenu: some View {
         Menu {
             Button("New conversation") { pick = .fresh }
             if !sessions.isEmpty {
                 Divider()
                 Section("Resume a session") {
-                    ForEach(sessions) { s in
+                    ForEach(sessions.prefix(Self.menuSessionCap)) { s in
                         Button {
                             pick = .resume(s.id)
                         } label: {
                             Text("\(s.displayTitle)  ·  \(s.lastActivity.prefix(16))  ·  \(s.messages) msgs")
                         }
+                    }
+                    if sessions.count > Self.menuSessionCap {
+                        Divider()
+                        Text("\(sessions.count - Self.menuSessionCap) older sessions -- open the History tab")
                     }
                 }
             }

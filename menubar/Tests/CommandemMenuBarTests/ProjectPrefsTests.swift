@@ -73,3 +73,16 @@ final class ProjectPrefsTests: XCTestCase {
         XCTAssertEqual(suite.string(forKey: "commandem.pinnedProjects"), "alpha\nbeta")
     }
 }
+
+/// A SwiftUI Menu builds its content eagerly and each item costs an uncached
+/// accessibility-label resolution. This project had 82 session files, and
+/// building all of them wedged main for 5.5s (views=none -- no body evals, so
+/// every render-storm tier was blind to it). Pin the bound.
+final class SessionMenuBoundTests: XCTestCase {
+    func testResumeMenuIsBounded() {
+        XCTAssertLessThanOrEqual(ComposerControlsCluster.menuSessionCap, 20,
+                                 "an eager Menu must stay small; the History tab holds the rest")
+        XCTAssertGreaterThan(ComposerControlsCluster.menuSessionCap, 4,
+                             "too small to be a useful resume list")
+    }
+}
