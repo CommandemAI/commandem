@@ -604,6 +604,196 @@ func mcpToolRoadmap(rawArgs json.RawMessage) mcpToolResult {
 	return mcpTextResult(string(out))
 }
 
+// ----- resource definitions --------------------------------------------
+
+// mcpResourceType aliases keep the resource bodies below terse, mirroring the
+// tool/prompt aliases above.
+type (
+	mcpResourceDef      = mcp.ResourceDef
+	mcpResourceContents = mcp.ResourceContents
+	mcpResourceRead     = mcp.ResourceReadResult
+)
+
+// Resource URI scheme. Resources expose commandem's read-only cross-project
+// data as MCP resources so an agent can @-attach them (vs. calling a tool):
+// the whole status snapshot, the registry, cross-project memory, and each
+// project's roadmap. All are JSON text, filled server-side from the real
+// registry/roadmap/memory/snapshot -- no new data source.
+const (
+	mcpURIStatus     = "commandem://status"
+	mcpURIProjects   = "commandem://projects"
+	mcpURIMemory     = "commandem://memory"
+	mcpURIRoadmap    = "commandem://roadmap"  // cross-project rollup
+	mcpURIRoadmapPre = "commandem://roadmap/" // per-project: commandem://roadmap/<project>
+)
+
+// mcpResourceDefinitions lists the static resources plus one per-project roadmap
+// resource for every registered project (commandem://roadmap/<name>). Listing
+// only the real projects keeps the catalog honest; an unknown name still fails
+// cleanly on read via mcpReadResource's error path.
+func mcpResourceDefinitions() []mcpResourceDef {
+	defs := []mcpResourceDef{
+		{
+			URI:         mcpURIStatus,
+			Name:        "Cross-project status",
+			Description: "Attention-grouped project status across every tracked project (the commandem status --json snapshot).",
+			MimeType:    "application/json",
+		},
+		{
+			URI:         mcpURIProjects,
+			Name:        "Project registry",
+			Description: "Every project tracked in commandem's registry with working dirs, modes, and config paths.",
+			MimeType:    "application/json",
+		},
+		{
+			URI:         mcpURIMemory,
+			Name:        "Cross-project memory",
+			Description: "Every recorded lesson (decisions/mistakes/patterns/fixes) across all projects -- the cross-project memory, newest first.",
+			MimeType:    "application/json",
+		},
+		{
+			URI:         mcpURIRoadmap,
+			Name:        "Roadmap rollup",
+			Description: "Cross-project roadmap rollup: each project's current \"now\" phase and done/total progress, active work first.",
+			MimeType:    "application/json",
+		},
+	}
+	configs, err := registry.Load()
+	if err != nil {
+		return defs
+	}
+	for _, c := range configs {
+		defs = append(defs, mcpResourceDef{
+			URI:         mcpURIRoadmapPre + c.Name,
+			Name:        fmt.Sprintf("Roadmap: %s", c.Name),
+			Description: fmt.Sprintf("The full roadmap (milestones + [[phase]] entries with tasks) for %s.", c.Name),
+			MimeType:    "application/json",
+		})
+	}
+	return defs
+}
+
+// mcpReadResource resolves a commandem:// URI to its JSON contents, filled
+// server-side from the real registry/roadmap/memory/snapshot. Read-only.
+func mcpReadResource(uri string) (mcpResourceRead, *rpcError) {
+	switch {
+	case uri == mcpURIStatus:
+		return mcpResourceJSON(uri, mcpStatusResource())
+	case uri == mcpURIProjects:
+		return mcpResourceJSON(uri, mcpProjectsResource())
+	case uri == mcpURIMemory:
+		return mcpResourceJSON(uri, mcpMemoryResource())
+	case uri == mcpURIRoadmap:
+		return mcpResourceJSON(uri, mcpRoadmapRollupResource())
+	case strings.HasPrefix(uri, mcpURIRoadmapPre):
+		project := strings.TrimPrefix(uri, mcpURIRoadmapPre)
+		payload, rerr := mcpProjectRoadmapResource(project)
+		if rerr != nil {
+			return mcpResourceRead{}, rerr
+		}
+		return mcpResourceJSON(uri, payload)
+	default:
+		return mcpResourceRead{}, &rpcError{Code: -32602, Message: fmt.Sprintf("unknown resource: %s", uri)}
+	}
+}
+
+// mcpResourceJSON marshals a payload into a single JSON text resource. A marshal
+// failure is an internal error (-32603), not a bad request.
+func mcpResourceJSON(uri string, payload any) (mcpResourceRead, *rpcError) {
+	b, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return mcpResourceRead{}, &rpcError{Code: -32603, Message: fmt.Sprintf("marshal resource: %v", err)}
+	}
+	return mcpResourceRead{Contents: []mcpResourceContents{{
+		URI: uri, MimeType: "application/json", Text: string(b),
+	}}}, nil
+}
+
+// mcpStatusResource is the status snapshot as decoded JSON (the resource returns
+// the same body the commandem_status tool wraps in tool-result content).
+func mcpStatusResource() any {
+	snap, err := snapshot.Fetch(context.Background())
+	if err != nil {
+		return map[string]any{"error": err.Error()}
+	}
+	out, err := wrapSourcesJSON(snap.Projects, snap.GitData, snap.GHData)
+	if err != nil {
+		return map[string]any{"error": err.Error()}
+	}
+	var m any
+	if json.Unmarshal(out, &m) == nil {
+		return m
+	}
+	return map[string]any{"error": "status marshal"}
+}
+
+func mcpProjectsResource() any {
+	configs, err := registry.Load()
+	if err != nil {
+		return map[string]any{"error": err.Error()}
+	}
+	if configs == nil {
+		configs = []registry.ProjectConfig{}
+	}
+	return map[string]any{"registry_dir": registry.Dir(), "projects": configs}
+}
+
+// mcpMemoryResource returns every cross-project lesson, newest first (the whole
+// store; sparse by design). memory.All is oldest-first, so it is reversed.
+func mcpMemoryResource() any {
+	entries, err := memory.All()
+	if err != nil {
+		return map[string]any{"error": err.Error()}
+	}
+	for i, j := 0, len(entries)-1; i < j; i, j = i+1, j-1 {
+		entries[i], entries[j] = entries[j], entries[i]
+	}
+	if entries == nil {
+		entries = []memory.Entry{}
+	}
+	return map[string]any{"count": len(entries), "entries": entries}
+}
+
+func mcpRoadmapRollupResource() any {
+	rows, done, total, active := roadmap.Rollup()
+	if rows == nil {
+		rows = []roadmap.RollupRow{}
+	}
+	return map[string]any{"projects": rows, "done": done, "total": total, "active": active}
+}
+
+// mcpProjectRoadmapResource returns one project's full roadmap (milestones +
+// phases with tasks) from its in-repo manifest. An unresolvable project name is
+// a -32602 invalid-params, so a client gets a clear error rather than silence.
+func mcpProjectRoadmapResource(project string) (any, *rpcError) {
+	cfg, code := resolveConfig(project)
+	if cfg == nil {
+		return nil, &rpcError{Code: -32602, Message: fmt.Sprintf("could not resolve project %q (exit %d)", project, code)}
+	}
+	manifest, err := registry.LoadManifest(cfg.WorkingDir)
+	if err != nil {
+		// No in-repo manifest is a valid empty roadmap, not an error.
+		return map[string]any{
+			"project":    cfg.Name,
+			"milestones": []registry.Milestone{},
+			"phases":     []registry.Phase{},
+		}, nil
+	}
+	milestones := manifest.Milestones
+	if milestones == nil {
+		milestones = []registry.Milestone{}
+	}
+	phases := manifest.Phases
+	if phases == nil {
+		phases = []registry.Phase{}
+	}
+	return map[string]any{
+		"project":    cfg.Name,
+		"milestones": milestones,
+		"phases":     phases,
+	}, nil
+}
+
 // ----- helpers ---------------------------------------------------------
 
 // ----- server loop -----------------------------------------------------
@@ -753,12 +943,14 @@ func cmdMCP(cmd *cobra.Command, args []string) int {
 	// The protocol framing lives in internal/mcp; the tool/prompt bodies (which
 	// reach commandem's internal packages) are registered here as handlers.
 	err := mcp.Serve(context.Background(), os.Stdin, os.Stdout, mcp.Handlers{
-		Name:        "commandem",
-		Version:     resolveVersion(),
-		ListTools:   mcpToolDefinitions,
-		ListPrompts: mcpPromptDefinitions,
-		CallTool:    mcpDispatchTool,
-		GetPrompt:   mcpDispatchPrompt,
+		Name:          "commandem",
+		Version:       resolveVersion(),
+		ListTools:     mcpToolDefinitions,
+		ListPrompts:   mcpPromptDefinitions,
+		CallTool:      mcpDispatchTool,
+		GetPrompt:     mcpDispatchPrompt,
+		ListResources: mcpResourceDefinitions,
+		ReadResource:  mcpReadResource,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
