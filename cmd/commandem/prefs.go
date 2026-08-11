@@ -100,6 +100,13 @@ var knownPrefs = []struct {
 		Desc:  "default agent/chat autonomy tier (seeds COMMANDEM_CHAT_AUTONOMY; set by `persona apply`)",
 		Valid: []string{"standard", "guarded", "guarded-web", "full"},
 	},
+	{
+		Key: "forge",
+		Desc: "global code-forge default (github|none); \"none\" makes the forge-coupled health checks a " +
+			"disclosed skip. A project's manifest `forge` overrides this. Per-hook toggles live in a " +
+			"[hooks] table (hand-edit settings.toml or a project manifest).",
+		Valid: []string{"github", "none"},
+	},
 }
 
 // cmdPrefs is the global preference get/set surface.
@@ -245,6 +252,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return prefs.Lang
 	case "autonomy":
 		return prefs.Autonomy
+	case "forge":
+		return prefs.Forge
 	}
 	return ""
 }
@@ -306,6 +315,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.Lang = value
 	case "autonomy":
 		prefs.Autonomy = value
+	case "forge":
+		prefs.Forge = value // SavePreferences validates github|none
 	}
 	return support.SavePreferences(*prefs)
 }
@@ -340,6 +351,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.Lang = ""
 	case "autonomy":
 		prefs.Autonomy = ""
+	case "forge":
+		prefs.Forge = ""
 	}
 	return support.SavePreferences(*prefs)
 }
