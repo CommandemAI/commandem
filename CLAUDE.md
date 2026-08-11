@@ -619,7 +619,14 @@ section above or in `commandem <verb> -h`.
   session on attention projects;
   `brief-me` AI daily briefing (reads state); `eval-codebase` LLM codebase
   assessment; `route` pick the best available model for a task (the
-  inspectable side of `--model auto`); `measure` the context-effectiveness
+  inspectable side of `--model auto`). The routing DECISION is itself
+  measured + gated (benchmark-roadmap B4, phase 108): a labelled task
+  fixture drives the REAL EstimateComplexity->Route over a fixed
+  availability/cost table (deterministic, no model call) and scores
+  pass-rate + REGRET (over/underspend) + the cost-quality frontier
+  (internal/llm/router_accuracy.go, gate in TestRouterAccuracy, baseline
+  table in docs/router-accuracy.md) -- the honest finding is that the
+  router saves money but underspends borderline tasks. `measure` the context-effectiveness
   harness (roadmap phase 51, the "measured, not stockpiled" defensive
   claim): a with/without A/B over the context commandem INJECTS -- each
   micro-task runs bare and again with the artifact's REAL text prepended
