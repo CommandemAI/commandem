@@ -2198,6 +2198,19 @@ final class ChatRegistry: ObservableObject {
         return s
     }
 
+    /// The chat for `project` IF one already exists -- no creation, no reap.
+    ///
+    /// `chat(for:)` creates on miss AND reaps other projects' chats. That is
+    /// correct when a pane is actually being shown, but it is a MUTATION, and
+    /// the window's pane-identity keys call it from a computed property during
+    /// body evaluation. With the window evaluating 8x/s under load (measured
+    /// 2026-08-11), that ran 8 reap scans a second inside render -- a render
+    /// path must be pure, and a destructive one can feed the very churn it is
+    /// being asked to identify. Identity only needs the EXISTING instance.
+    func existingChat(for project: String) -> CommandemChat? {
+        chats[project]
+    }
+
     func chat(for project: String) -> CommandemChat {
         if let c = chats[project] { return c }
         // Reap every OTHER project's chat that is NOT currently
