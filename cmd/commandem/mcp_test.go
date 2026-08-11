@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -77,15 +78,22 @@ func TestMCPToolsList(t *testing.T) {
 	tools := mcpToolDefinitions()
 
 	wantNames := map[string]bool{
-		"commandem_status":   true,
-		"commandem_search":   true,
-		"commandem_health":   true,
-		"commandem_projects": true,
-		"commandem_open":     true,
-		"commandem_monitor":  true,
-		"commandem_recall":   true,
-		"commandem_activity": true,
-		"commandem_roadmap":  true,
+		"commandem_status":    true,
+		"commandem_search":    true,
+		"commandem_health":    true,
+		"commandem_projects":  true,
+		"commandem_open":      true,
+		"commandem_monitor":   true,
+		"commandem_recall":    true,
+		"commandem_activity":  true,
+		"commandem_roadmap":   true,
+		"commandem_queue":     true,
+		"commandem_approvals": true,
+		"commandem_repos":     true,
+		"commandem_context":   true,
+		"commandem_tokens":    true,
+		"commandem_stalled":   true,
+		"commandem_skills":    true,
 	}
 
 	if len(tools) != len(wantNames) {
@@ -144,8 +152,8 @@ func TestMCPToolsListJSON(t *testing.T) {
 	}
 	result2 := parsed["result"].(map[string]any)
 	tools := result2["tools"].([]any)
-	if len(tools) != 9 {
-		t.Errorf("tools count = %d, want 9", len(tools))
+	if len(tools) != 16 {
+		t.Errorf("tools count = %d, want 16", len(tools))
 	}
 }
 
@@ -169,6 +177,89 @@ func TestMCPActivityAndRoadmapTools(t *testing.T) {
 			t.Errorf("%s: content not valid JSON: %v", name, err)
 		}
 	}
+}
+
+// TestMCPReadOnlyFleetTools seeds one registered git project (hermetic HOME)
+// and dispatches every phase-102 read-only observation tool, asserting each
+// returns non-error text content that is valid JSON with its named payload key.
+// It covers the tools that need a project to have data (context/stalled/skills)
+// plus the registry-wide ones (queue/approvals/repos/tokens).
+func TestMCPReadOnlyFleetTools(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	// A real git repo with a source file (context/skills read from it) +
+	// registered so the snapshot/token/repo fan-outs have a project.
+	repo := filepath.Join(home, "acme")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := mcpTestGit(t, repo, "init"); err != nil {
+		t.Fatalf("git init: %v (%s)", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := mcpTestGit(t, repo, "add", "."); err != nil {
+		t.Fatalf("git add: %v (%s)", err, out)
+	}
+	if _, err := registry.Register(registry.ProjectConfig{Name: "acme", WorkingDir: repo}); err != nil {
+		t.Fatalf("register: %v", err)
+	}
+
+	cases := []struct {
+		name    string
+		args    string
+		wantKey string
+	}{
+		{"commandem_queue", `{}`, "runs"},
+		{"commandem_approvals", `{}`, "approvals"},
+		{"commandem_repos", `{}`, "repos"},
+		{"commandem_context", `{"project":"acme","query":"main entrypoint"}`, "results"},
+		{"commandem_tokens", `{}`, "total"},
+		{"commandem_stalled", `{}`, "stalled"},
+		{"commandem_skills", `{}`, "projects"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result := mcpDispatchTool(context.Background(), tc.name, json.RawMessage(tc.args))
+			if result.IsError {
+				t.Fatalf("%s returned error: %+v", tc.name, result.Content)
+			}
+			if len(result.Content) == 0 || result.Content[0].Type != "text" {
+				t.Fatalf("%s: expected text content, got %+v", tc.name, result.Content)
+			}
+			var obj map[string]any
+			if err := json.Unmarshal([]byte(result.Content[0].Text), &obj); err != nil {
+				t.Fatalf("%s: content not valid JSON: %v", tc.name, err)
+			}
+			if _, ok := obj[tc.wantKey]; !ok {
+				t.Errorf("%s: JSON missing expected key %q; got keys %v", tc.name, tc.wantKey, keysOf(obj))
+			}
+		})
+	}
+}
+
+// keysOf returns the top-level keys of a decoded JSON object (test diagnostics).
+func keysOf(m map[string]any) []string {
+	ks := make([]string, 0, len(m))
+	for k := range m {
+		ks = append(ks, k)
+	}
+	return ks
+}
+
+// mcpTestGit runs a git subcommand in dir with a deterministic identity, so the
+// hermetic test never depends on the developer's global git config.
+func mcpTestGit(t *testing.T, dir string, args ...string) (string, error) {
+	t.Helper()
+	c := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	c.Env = append(os.Environ(),
+		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t",
+		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t",
+	)
+	out, err := c.CombinedOutput()
+	return string(out), err
 }
 
 // TestMCPInitializeResponse verifies the initialize response structure.
