@@ -449,8 +449,19 @@ enum RenderWatch {
         lock.unlock()
 
         if stallSample {
-            lock.lock(); let ctx = lastContext; lock.unlock()
-            log("STALL main thread busy \(String(format: "%.1f", since))s in pane '\(ctx)' -- capturing stack mid-stall")
+            lock.lock(); let ctx = lastContext; let top = topViewsLocked(3); lock.unlock()
+            let s = String(format: "%.1f", since)
+            log("STALL main thread busy \(s)s in pane '\(ctx)' -- capturing stack mid-stall")
+            // PERSIST AT DETECTION, not only on recovery. The recovery-side
+            // STALL line runs from a block on MAIN, so it exists only if main
+            // eventually frees -- and a user staring at a beachball force-quits
+            // instead of waiting. That erased the durable record of the
+            // 2026-08-11 07:01 wedge entirely: macOS wrote a .hang report and
+            // Commandem wrote nothing, so its own instrument was blind to the
+            // one episode bad enough to kill the app. Detection-side is written
+            // from the BACKGROUND sampler while main is still wedged, so it
+            // survives a force-quit, a SIGKILL, and a power cycle.
+            persist("STALL detected \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top) (mid-wedge)")
             captureSelfSample(context: "stall-" + ctx)
         }
 
