@@ -322,7 +322,13 @@ final class CommandemStream {
                 // changed. The 15s keepalive arrives with a fresh fetched_at
                 // the menubar doesn't decode, so the decoded projects are
                 // identical here. (CommandemProject is Hashable -> Equatable.)
-                if snap.projects != model.projects {
+                // Under the soak the HARNESS owns the project list (it
+                // synthesizes snapshot churn itself, and injects a work
+                // project whose repo it can edit). Letting the real stream
+                // also assign here would delete that project every few
+                // seconds, so the pinned pane would thrash between mounted
+                // and empty instead of holding the composition under test.
+                if snap.projects != model.projects, !LiveSoak.ownsProjects {
                     model.projects = snap.projects
                     changed = true
                 }

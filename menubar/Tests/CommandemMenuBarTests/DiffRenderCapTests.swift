@@ -110,3 +110,80 @@ final class DiffRenderCapTests: XCTestCase {
                                  "raising the global budget needs a `make soak` pass, not just green units")
     }
 }
+
+// Pins the ONE-TEXT render shape (2026-08-11, the detail:Diff wedge's
+// structural fix) and the byte budget that bounds it.
+//
+// Why a test rather than a comment: the previous shape (a LazyVStack + ForEach
+// of per-line Texts) looks more "SwiftUI-idiomatic" and is exactly what a
+// future edit would restore. The reproduction says otherwise -- N row views
+// participating in layout is the cost, and per-row tuning made it 3x worse
+// (measured: main-thread busy 16.7% -> 50.8% with fixed-height rows, because
+// short rows fit more per viewport and per-row layout dominates per-row text).
+@MainActor
+final class DiffOneTextContractTests: XCTestCase {
+
+    func testColorizeProducesOneRunPerLine() {
+        let a = DiffText.colorize(["+added", "-removed", " context"]).text
+        XCTAssertEqual(String(a.characters), "+added\n-removed\n context\n",
+                       "every line keeps its newline so one Text lays out as N visual lines")
+        // Runs, not views. (AttributedString coalesces ADJACENT equal
+        // attributes, so run count == line count only when colors differ --
+        // which is the point of the assertion: each line carries its own.)
+        XCTAssertEqual(a.runs.count, 3, "coloring is per line, as runs -- not per view")
+        XCTAssertEqual(DiffText.colorize(["+added", "-removed", " context"]).shown, 3)
+    }
+
+    func testEmptyLinesSurviveAsASpace() {
+        // A zero-height line would misalign the diff against the file.
+        let a = DiffText.colorize(["", "+x"]).text
+        XCTAssertEqual(String(a.characters), " \n+x\n")
+    }
+
+    func testByteBudgetBoundsWhatOneTextLaysOut() {
+        // The pathological shape the line cap alone allows: maxLines rows of
+        // maxLineChars each = 200KB in ONE Text, past the 256KB size that
+        // wedged the file preview (FilesPaneView.previewDisplayCap).
+        let fat = Array(repeating: "+" + String(repeating: "z", count: DiffText.maxLineChars),
+                        count: DiffText.maxLines)
+        let a = DiffText.colorize(fat).text
+        XCTAssertLessThanOrEqual(String(a.characters).utf8.count,
+                                 DiffText.displayByteBudget + DiffText.maxLineChars + 2,
+                                 "one Text must never lay out more than the byte budget (+ the row that crossed it)")
+    }
+
+    func testNormalDiffIsNotTruncatedByTheByteBudget() {
+        // A realistic 400-line diff is ~25KB: the budget must not bite it.
+        let normal = Array(repeating: "+    return p.Bucket == BucketAttention && p.Urgency > 3",
+                           count: DiffText.maxLines)
+        let c = DiffText.colorize(normal)
+        XCTAssertEqual(c.shown, DiffText.maxLines,
+                       "the banner must not under-report a normal diff")
+        XCTAssertEqual(String(c.text.characters).count,
+                       normal.reduce(0) { $0 + $1.count + 1 },
+                       "every line reaches the Text intact")
+    }
+
+    func testRendererHasNoPerLineRowList() throws {
+        // Source-scan guard, the RenderStormGuardTests idiom: DiffText's body
+        // must not reintroduce a per-line ForEach/LazyVStack.
+        let src = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/CommandemMenuBar/CommandemDiff.swift")
+        let text = try String(contentsOf: src, encoding: .utf8)
+        guard let start = text.range(of: "struct DiffText: View"),
+              let end = text.range(of: "// MARK: - Split diff parser") else {
+            return XCTFail("could not locate DiffText in CommandemDiff.swift")
+        }
+        // Comment lines are prose ABOUT the old shape (this fix is documented
+        // in place); only code counts.
+        let body = text[start.lowerBound..<end.lowerBound]
+            .components(separatedBy: "\n")
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            .joined(separator: "\n")
+        XCTAssertFalse(body.contains("LazyVStack"),
+                       "DiffText renders ONE Text; a lazy row list is the wedge shape it replaced")
+        XCTAssertFalse(body.contains("ForEach"),
+                       "DiffText renders ONE Text; a per-line ForEach is the wedge shape it replaced")
+    }
+}
