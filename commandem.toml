@@ -922,7 +922,8 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "B3 Retrieval quality benchmark (docs/benchmark-roadmap.md): recall/--seed is the ONE artifact measured to help (+100pt, p=0.031, both models) and the retrieval feeding it is untested. Labelled (query, relevant-lesson) pairs from real memory; precision@k / MRR / nDCG for term-overlap vs embeddings vs the apple on-device embedder; regression gate so ranker changes cannot silently degrade it. Highest value after B1 -- it improves a PROVEN winner instead of a hoped-for one."
-  status = "next"
+  status = "done"
+  note = "SHIPPED (agent F, merged): retrieval-quality benchmark. precision@k/MRR/nDCG in internal/ctxeval/retrieval.go; labelled synthetic corpus; term-overlap baseline p@3=0.53/MRR=1.0/nDCG=0.92 with a regression gate; embedding variants opt-in. docs/retrieval-quality.md."
   issue = 0
 
 [[phase]]
@@ -932,7 +933,8 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "B5 Guardrail escape rate (adversarial): the denylist floor is documented as best-effort deny-by-name; back that honesty with numbers. Red-team corpus of evasions (git -C <dir> push, sh -c curl, env-stripped plugin dispatch, unsafe_allow of a hard-floor entry), each labelled BLOCKED or NOT. Deliverable is a published ESCAPE RATE, not pass/fail -- a floor with a measured disclosed leak rate is a stronger claim than one asserted airtight, and matches what the docs already say."
-  status = "later"
+  status = "done"
+  note = "SHIPPED (agent E, merged): guardrail escape-rate benchmark (internal/redteam, read-only -- reuses the real MatchElevatedTool/MatchFloorTool/EffectiveDenylistWith matcher, no guardrail change). MEASURED 48.6% escape rate: bare egress 0%, documented wrapper classes (git -C push, sh -c curl, env-strip) 100%, hard-floor unsafe_allow invariant 0%. Regression gate at 60% ceiling. docs/guardrail-escape-rate.md."
   issue = 0
 
 [[phase]]
