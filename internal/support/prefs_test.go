@@ -211,6 +211,51 @@ func TestBoolPrefsPersist(t *testing.T) {
 	}
 }
 
+// forge is a validated scalar pref (github|none) that round-trips; the global
+// [hooks] table parses from hand-edited settings.toml (phase 122).
+func TestForgePrefRoundTripAndValidation(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, ok := range []string{"", "github", "none"} {
+		if err := SavePreferences(Preferences{Forge: ok}); err != nil {
+			t.Errorf("forge=%q rejected: %v", ok, err)
+		}
+	}
+	if err := SavePreferences(Preferences{Forge: "gitea"}); err == nil {
+		t.Error("forge=gitea accepted, want a validation error")
+	}
+	if err := SavePreferences(Preferences{Forge: "none"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadPreferences()
+	if err != nil || got.Forge != "none" {
+		t.Fatalf("forge did not round-trip: %+v (err %v)", got, err)
+	}
+}
+
+// The global [hooks] table is hand-editable; a *bool false parses as non-nil
+// false (an explicit disable), an absent key stays nil (inherit default).
+func TestHooksPrefParse(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	settings := "[hooks]\nmemory_capture_hook = false\n"
+	if err := os.MkdirAll(filepath.Dir(SettingsPath()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(SettingsPath(), []byte(settings), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadPreferences()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Hooks.MemoryCaptureHook == nil || *got.Hooks.MemoryCaptureHook {
+		t.Errorf("memory_capture_hook = %v, want non-nil false", got.Hooks.MemoryCaptureHook)
+	}
+	if got.Hooks.RoadmapPushBinding != nil {
+		t.Errorf("roadmap_push_binding = %v, want nil (unset)", got.Hooks.RoadmapPushBinding)
+	}
+}
+
 // chat_resume_pick is validated because a typo would silently change WHICH
 // conversation the app reopens -- a confusing failure with no error message.
 func TestChatResumePickValidation(t *testing.T) {

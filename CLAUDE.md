@@ -187,7 +187,20 @@ commandem health [<pat>]        # audit engineering hygiene (POLARIS-
                               #   roadmap ([[phase]] or ROADMAP.md); plus
                               #   pre-commit, tests, linting, trunk-based,
                               #   gitignore, CLAUDE.md brief currency);
-                              #   dry-run.
+                              #   dry-run. FORGE + HOOK PREFS (phase 122):
+                              #   a project manifest `forge = 'github'|
+                              #   'none'` (global default in settings.toml
+                              #   as `forge`) makes the forge-coupled
+                              #   checks (roadmap_push_binding /
+                              #   ticket_stamp_hook) a DISCLOSED `skipped
+                              #   (no forge)`; a `[hooks]` table (per-hook
+                              #   booleans roadmap_push_binding /
+                              #   memory_capture_hook / ticket_stamp_hook;
+                              #   manifest overrides settings.toml, absent =
+                              #   enabled) makes a disabled hook report
+                              #   `skipped (disabled by pref)`. The reason
+                              #   is ALWAYS shown (doctor --deps pattern:
+                              #   an opt-out is a quiet, visible skip).
 commandem health --apply        # auto-fix fixable checks: scaffold a
                               #   missing polaris.toml, seed a starter
                               #   [[phase]] roadmap, install pre-commit
@@ -197,7 +210,12 @@ commandem health --apply        # auto-fix fixable checks: scaffold a
                               #   --check <name> scopes --apply to one
                               #   check (the app's per-check Fix button).
                               #   --json for machine output.
-                              #   Tracked in health.json.
+                              #   Tracked in health.json. RESPECTS the
+                              #   forge/hook prefs: it NEVER installs a
+                              #   disabled hook, and for a disabled/no-forge
+                              #   hook whose OUR-marked copy is still
+                              #   installed the fix REMOVES our copy only
+                              #   (never a foreign/unmarked hook).
 commandem monitor [<pat>]       # synthetic HTTP checks: a [[check]] array
                               #   per project (expect_status / expect_body /
                               #   ssl_expiry_days / multi-endpoint), legacy
@@ -875,7 +893,13 @@ section above or in `commandem <verb> -h`.
   tags, agent, health_url, ...) -- `--json` reads them, `--write` applies a
   JSON patch from stdin COMMENT-PRESERVINGLY (only changed keys touched, via
   registry.WriteManifestFields; the structured-editor backend the app form
-  shells to); `redact` a stdin->stdout filter that masks likely secrets
+  shells to). Two additive posture fields (phase 122): `forge` (github|none;
+  registry.ForgeOrDefault) and a `[hooks]` table (per-hook *bool overrides:
+  roadmap_push_binding / memory_capture_hook / ticket_stamp_hook) let a
+  project opt a specific repo (or hook) out of the GitHub-coupled surfaces;
+  the GLOBAL defaults are `forge` + `[hooks]` in settings.toml (manifest
+  overrides global overrides the built-in github/enabled). Consumed by
+  `commandem health` (internal/health.ResolvePosture); `redact` a stdin->stdout filter that masks likely secrets
   (API keys, tokens, private keys) via `internal/secrets` -- the shared
   masking primitive the app's Diff tab pipes through, and applied
   automatically to `log`/`diff`/`search`/`chatsearch` output (opt out with

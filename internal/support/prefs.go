@@ -95,6 +95,33 @@ type Preferences struct {
 	LocalLLMURL   string `json:"local_llm_url,omitempty" toml:"local_llm_url,omitempty"`
 	LocalLLMModel string `json:"local_llm_model,omitempty" toml:"local_llm_model,omitempty"`
 	LocalLLMTier  string `json:"local_llm_tier,omitempty" toml:"local_llm_tier,omitempty"`
+
+	// Forge is the GLOBAL default code-forge for every project ("github" |
+	// "none"); a project's manifest `forge` overrides it. Empty = the built-in
+	// default (github), so an absent key is exactly today's behavior. "none"
+	// turns the forge-coupled health checks into a disclosed `skipped (no
+	// forge)` fleet-wide. See internal/registry.ForgeOrDefault.
+	Forge string `json:"forge,omitempty" toml:"forge,omitempty"`
+
+	// Hooks is the GLOBAL `[hooks]` table: the standing on/off posture for the
+	// distributed enforcement hooks, applied fleet-wide unless a project's own
+	// [hooks] table overrides a given hook. Each field is a *bool so ABSENT
+	// (nil) = "use the built-in enabled default" -- an absent [hooks] table is
+	// exactly today's behavior. Hand-editable in settings.toml; `prefs` does
+	// not write nested tables (scalar keys only), so toggle these by hand or
+	// via a project manifest.
+	Hooks HooksPref `json:"hooks,omitempty" toml:"hooks,omitempty"`
+}
+
+// HooksPref mirrors registry.HooksConfig for the GLOBAL settings.toml `[hooks]`
+// table. Duplicated (not imported) because internal/registry imports
+// internal/support, so support must not depend on registry. A nil *bool means
+// "unset" -- the effective-posture resolver (internal/health) falls through to
+// the built-in enabled default.
+type HooksPref struct {
+	RoadmapPushBinding *bool `json:"roadmap_push_binding,omitempty" toml:"roadmap_push_binding"`
+	MemoryCaptureHook  *bool `json:"memory_capture_hook,omitempty" toml:"memory_capture_hook"`
+	TicketStampHook    *bool `json:"ticket_stamp_hook,omitempty" toml:"ticket_stamp_hook"`
 }
 
 // SettingsPath returns the absolute path to settings.toml.
@@ -223,6 +250,9 @@ func SavePreferences(p Preferences) error {
 			return fmt.Errorf("invalid focus_window %q (want a positive Go duration like 45m or 2h)", p.FocusWindow)
 		}
 	}
+	if f := strings.ToLower(strings.TrimSpace(p.Forge)); f != "" && f != "github" && f != "none" {
+		return fmt.Errorf("invalid forge %q (want \"github\" or \"none\")", p.Forge)
+	}
 	path := SettingsPath()
 	if path == "" {
 		return errors.New("could not determine settings path")
@@ -284,6 +314,7 @@ func SavePreferences(p Preferences) error {
 	setStr("lang", p.Lang, cur.Lang)
 	setStr("autonomy", p.Autonomy, cur.Autonomy)
 	setStr("statusline_format", p.StatuslineFormat, cur.StatuslineFormat)
+	setStr("forge", p.Forge, cur.Forge)
 	// BOOL keys had NO writer at all: `prefs power_mode true` reported
 	// success, wrote nothing, and read back "(not set)" -- the silent
 	// non-persistence behind "power mode enabled but still denied"
