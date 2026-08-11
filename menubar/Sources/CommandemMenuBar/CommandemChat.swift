@@ -797,14 +797,27 @@ final class CommandemChat {
                 // as long as the app was open (sampled live: the process leaves
                 // were platform_memmove/replaceSubrange). One compaction per
                 // chunk makes the whole replay linear.
+                // Hand the chunk's lines to main in ONE hop, not one per line.
+                // Each `await MainActor.run` from a detached task is a full
+                // suspension + scheduling round trip, so a per-line hop cost
+                // 83,338 of them when the owner clicked @latest on a 270MB
+                // session -- main spent its time being rescheduled rather than
+                // doing the work, which is a freeze that makes slow progress
+                // (and reports views=none, since none of it is a body eval).
+                // The line SPLIT stays off main; only the handling crosses.
                 var cursor = buffer.startIndex
+                var lines: [Data] = []
                 while let nl = buffer[cursor...].firstIndex(of: 0x0A) {
                     let line = Data(buffer[cursor..<nl])
                     cursor = buffer.index(after: nl)
                     if line.isEmpty { continue }
+                    lines.append(line)
+                }
+                if !lines.isEmpty {
+                    let batch = lines
                     await MainActor.run { [weak self] in
                         guard let self, self.generation == gen else { return }
-                        self.handle(line)
+                        for line in batch { self.handle(line) }
                     }
                 }
                 if cursor > buffer.startIndex {
