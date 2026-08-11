@@ -31,8 +31,16 @@ final class CommandemModel {
             default: break // quiet / nil -> neither set
             }
         }
-        attentionNames = att
-        activeNames = act
+        // GUARDED assigns. Under @Observable a write publishes unconditionally,
+        // with no equality check of its own -- so re-assigning an IDENTICAL set
+        // still invalidates every view that reads it (every sidebar row's
+        // statusColor/statusText). Membership changes far less often than the
+        // array does: a snapshot tick that only moved a commit subject or a
+        // dirty flag leaves both sets identical, and used to broadcast twice
+        // anyway. Same reasoning as the guarded writes in the stream's snapshot
+        // case and CommandemChat.flushRender.
+        if attentionNames != att { attentionNames = att }
+        if activeNames != act { activeNames = act }
     }
     var streamConnected: Bool = false
     var lastError: String? = nil
@@ -284,9 +292,29 @@ struct CommandemProject: Codable, Identifiable, Hashable {
     let checkResults: [CheckResult]?
     let error: String?
     let runningPID: Int?
-    let runningElapsed: String?
-    let progressDone: Int?
-    let progressTotal: Int?
+    // NOT DECODED, deliberately: `running_elapsed`, `progress_done`,
+    // `progress_total`.
+    //
+    // The Go snapshot re-emits these every tick while ANY agent runs, and they
+    // are the fastest-moving fields in the payload -- an elapsed string changes
+    // every single tick by construction. No view has ever rendered them (they
+    // were decoded and dropped). Because CommandemProject is Equatable, holding
+    // them meant `snap.projects != model.projects` was TRUE on every tick of
+    // every run, so the stream reassigned the whole array, `projects.didSet`
+    // recomputed buckets, and `lastUpdated` restamped -- invalidating the window
+    // graph a few times a second to display nothing.
+    //
+    // That is the engine behind the 2026-08-11 stall captures: an enormous
+    // AttributeGraph re-dirtied broadly at tick rate (1065 samples in one
+    // transaction, 253 of them in AG::Graph::propagate_dirty under
+    // LazyLayoutViewCache.updateItemPhases) with almost no body evaluation --
+    // the per-row Equatable guards were doing their job, so the cost that
+    // remained was pure invalidation, which no row-level fix can reach.
+    //
+    // Unknown keys are ignored by contract, so dropping them is decode-safe. To
+    // SHOW progress later, do NOT re-add them here: carry them in a side channel
+    // keyed by project name and read it from a leaf view, the way StreamingTail
+    // holds token-rate chat state. Guarded by CommandemModelTests.
     let lastCompletion: String?
     let git: GitStatus?
     let gh: GHStatus?
@@ -350,10 +378,7 @@ struct CommandemProject: Codable, Identifiable, Hashable {
         case checkOK = "check_ok"
         case checkResults = "check_results"
         case runningPID = "running_pid"
-        case runningElapsed = "running_elapsed"
         case smartGroups = "smart_groups"
-        case progressDone = "progress_done"
-        case progressTotal = "progress_total"
         case lastCompletion = "last_completion"
         case iconEmoji = "icon_emoji"
         case iconImage = "icon_image"

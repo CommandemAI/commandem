@@ -533,14 +533,6 @@ struct CommandemWindowView: View {
         hiddenRaw = HiddenProjects.serialize(s)
     }
 
-    private var connectionStatus: String {
-        if !model.streamConnected { return "reconnecting…" }
-        if let t = model.lastUpdated {
-            return "connected · updated \(connectionTimeFmt.string(from: t))"
-        }
-        return "connected"
-    }
-
     // statusColor mirrors the attention/active/quiet bucketing so the
     // sidebar is scannable at a glance - orange = needs you, yellow =
     // chat waiting for your input, blue = working, dim = quiet.
@@ -1047,7 +1039,6 @@ struct CommandemWindowView: View {
     @ViewBuilder private func overviewView(onSelect: @escaping (String) -> Void) -> some View {
         OverviewView(model: model,
                      chatRegistry: chatRegistry,
-                     connection: connectionStatus,
                      onSelect: onSelect,
                      onAdd: { showingAdd = true },
                      onPalette: { showPalette = true },
@@ -1592,20 +1583,15 @@ struct CommandemWindowView: View {
                 if selectMode { bulkBar }
             }
             .safeAreaInset(edge: .bottom) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(model.streamConnected ? StatusPalette.good : StatusPalette.warn)
-                        .frame(width: 7, height: 7)
-                        .accessibilityLabel(model.streamConnected ? "Connected" : "Reconnecting")
-                    Text(connectionStatus)
-                        .font(.caption2).foregroundStyle(.secondary)
-                    Spacer()
-                }
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                // .sidebar to match the list + top menu (see sidebarMenu): the
-                // connection strip is the bottom of the SIDEBAR column, so it
-                // takes the sidebar skin, not the generic surface one.
-                .themedSurface(.sidebar, fallback: .bar)
+                // A LEAF, not inline chrome. `model.lastUpdated` is restamped on
+                // every snapshot tick that changes anything, and under
+                // @Observable a body read IS a subscription -- read here, it
+                // subscribed the ENTIRE window body (sidebar List, both pane
+                // hosts' key computations, every menu and sheet modifier) to a
+                // timestamp whose only job is one caption. Same extraction as
+                // StreamingTail: the hot read lives in the smallest view that
+                // displays it. Guarded by RenderStormGuardTests.
+                ConnectionStatusBar(model: model)
             }
             } // end else (project list)
             } // end Group (project list vs file browser)
@@ -3198,5 +3184,55 @@ enum SidebarClickAction {
     static func apply(_ action: String, to project: String) {
         guard let tab = tab(for: action) else { return }
         ChatRegistry.shared.viewState(for: project).tab = tab
+    }
+}
+
+/// The sidebar's bottom connection strip, as its OWN view.
+///
+/// This is a render-isolation leaf, not a styling convenience. It reads
+/// `model.streamConnected` and `model.lastUpdated` -- and `lastUpdated` is
+/// restamped by the stream on every snapshot tick that changed anything, which
+/// while agents run is most ticks. Under @Observable a body read is a
+/// subscription, so while these two lines lived inline in
+/// CommandemWindowView.body, every tick re-evaluated the whole window: the
+/// sidebar List, both IsolatedHost key computations, and every menu/sheet
+/// modifier hanging off it. The rows themselves are Equatable and skipped their
+/// bodies, which is exactly why the resulting freezes profiled as almost pure
+/// AttributeGraph invalidation (AG::Graph::propagate_dirty under
+/// LazyLayoutViewCache.updateItemPhases) with barely any body evaluation --
+/// a shape no row-level fix could reach.
+///
+/// Keep the reads here. Moving either one back into the window body restores
+/// the storm; RenderStormGuardTests fails if that happens.
+struct ConnectionStatusBar: View {
+    let model: CommandemModel
+
+    /// Shared with the Overview header, which renders the same line. Callers
+    /// must already be a view that SHOULD re-render on a stream tick -- do not
+    /// call this from a large body (that is the storm this leaf exists to end).
+    static func text(for model: CommandemModel) -> String {
+        if !model.streamConnected { return "reconnecting…" }
+        if let t = model.lastUpdated {
+            return "connected · updated \(connectionTimeFmt.string(from: t))"
+        }
+        return "connected"
+    }
+
+    var body: some View {
+        let _ = RenderWatch.tick("ConnectionStatusBar")
+        HStack(spacing: 6) {
+            Circle()
+                .fill(model.streamConnected ? StatusPalette.good : StatusPalette.warn)
+                .frame(width: 7, height: 7)
+                .accessibilityLabel(model.streamConnected ? "Connected" : "Reconnecting")
+            Text(Self.text(for: model))
+                .font(.caption2).foregroundStyle(.secondary)
+            Spacer()
+        }
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        // .sidebar to match the list + top menu (see sidebarMenu): the
+        // connection strip is the bottom of the SIDEBAR column, so it
+        // takes the sidebar skin, not the generic surface one.
+        .themedSurface(.sidebar, fallback: .bar)
     }
 }
