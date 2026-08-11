@@ -1423,6 +1423,8 @@ registry all landed as planned or better.
 
 `rules.Suggest(p)` (in `internal/rules/`) decides the one short string shown under each "attention" row; `rules.Bucket` is the attention/active/idle policy (focus-aware: `rules.Focus` promotes a focused project idle→active and `rules.FocusTag` annotates it; ambient only, never attention/notify), `rules.Hash` the ack-invalidation hash, `rules.Tags` the per-source annotations. Edit `internal/rules/` to change attention policy. Heuristic is opinionated — gh review / agent-planned → attention; failing periodic checks → investigate; finished long-run → review + queue; error → debug; open-in-VS-Code or recent Claude/chat → active (not idle). The package exists for cohesion (several sources feed it: git/gh/claude/agent/vscode); a true rules *table* (vs. branches) is still YAGNI until the policy genuinely needs data-driven configurability.
 
+This attention policy is MEASURED, not asserted (benchmark-roadmap B7): `internal/rules`' `TestAttentionPrecision` scores a labelled synthetic fixture against the real `Bucket`/`AttentionReason` and computes precision/recall PER REASON (approvals, stalled, monitor-down, links, agent-plan, killed, review, error, failing-checks, finished-run) plus overall, gated so a `Bucket` change can't silently make a reason noisier or blinder. The published table (docs/attention-precision.md, regenerable via `COMMANDEM_UPDATE_ATTENTION_DOC=1`) names `finished-run` (the urgency-45 floor) as the reason most likely to be noise. The benchmark is measurement only -- it never modifies the policy.
+
 ## CLI conventions
 
 The ~80-verb surface stays predictable because these rules hold; a new
