@@ -646,7 +646,13 @@ section above or in `commandem <verb> -h`.
   NON-DERIVABLE memory seed helps everywhere (+100pt, 6/6 vs 0/6) --
   'only non-derivable knowledge helps' reproduced; the keep/prune/demote
   audit that data drives is docs/context-audit.md (phase 52); single-turn
-  proxy honesty documented in docs/measurement.md; `model` show/switch the LOCAL model
+  proxy honesty documented in docs/measurement.md. The RETRIEVAL that feeds
+  the memory seed (the one artifact proven to help) is itself measured +
+  gated (benchmark-roadmap B3, phase 107): a labelled corpus scores the
+  term-overlap ranker with precision@k / MRR / nDCG (metrics in
+  internal/ctxeval/retrieval.go, gate in internal/ctxeval's
+  retrieval_corpus_test.go, baseline table in docs/retrieval-quality.md);
+  embedding variants are opt-in behind COMMANDEM_EMBED_MODEL. `model` show/switch the LOCAL model
   the way you'd switch it inside the service that serves it -- it
   AUTO-DISCOVERS the server (ollama / LM Studio / vLLM / llama.cpp on their
   default ports, via the OpenAI-compatible `GET /models` every one of them
