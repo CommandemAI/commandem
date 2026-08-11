@@ -1539,6 +1539,13 @@ and **no silent execution**:
   (`git -C <dir> push`, `sh -c "curl ..."`). Closing that needs a real
   sandbox / network isolation, not more patterns; the denylist raises
   the floor, it is not an airtight guarantee. You review the diff and push.
+  That leak is now MEASURED, not just asserted: `internal/redteam` scores a
+  labelled adversarial corpus against the REAL matcher (read-only, no
+  execution) into a published ESCAPE RATE per evasion technique
+  (docs/guardrail-escape-rate.md; regression-gated by
+  TestGuardrailEscapeRate). Roadmap B5 -- the direct forms block at 0%, the
+  wrapper/flag classes leak as expected, and the hard-floor unsafe_allow
+  invariant holds at 0%.
   ONE deliberate, per-run exception exists: `autopilot --allow-web`
   (`agents.EffectiveDenylist`) lifts ONLY the web-fetch subset (WebFetch +
   curl + wget) so an agent can read web content; the rest of the floor
