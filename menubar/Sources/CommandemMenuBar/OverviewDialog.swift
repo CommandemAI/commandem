@@ -8,7 +8,6 @@ import SwiftUI
 struct OverviewView: View {
     let model: CommandemModel
     @ObservedObject var chatRegistry: ChatRegistry
-    let connection: String
     let onSelect: (String) -> Void
     let onAdd: () -> Void
     let onPalette: () -> Void
@@ -46,7 +45,7 @@ struct OverviewView: View {
                         .fill(model.streamConnected ? StatusPalette.good : StatusPalette.warn)
                         .frame(width: 8, height: 8)
                         .accessibilityLabel(model.streamConnected ? "Connected" : "Reconnecting")
-                    Text(connection).font(.caption).foregroundStyle(.secondary)
+                    Text(ConnectionStatusBar.text(for: model)).font(.caption).foregroundStyle(.secondary)
                 }
 
                 if model.projects.isEmpty {

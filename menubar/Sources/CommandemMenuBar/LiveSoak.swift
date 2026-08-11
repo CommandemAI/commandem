@@ -34,19 +34,46 @@ import SwiftUI
 //     render_storms.log, or any new hang_samples/ file, fails the run and is
 //     printed. Exit 0 pass, 1 fail, 2 harness error.
 //
-// WHAT IT CANNOT SEE (honesty, same as the other harnesses): real claude
-// streaming enters through the NDJSON proxy off-main and coalesces via
-// liveBuf/flushRender; the synthesized churn appends whole messages at a
-// similar cadence but does not exercise the proxy pipe itself. Sessions are
+// WHAT IT CANNOT SEE (honesty, same as the other harnesses): sessions are
 // NEVER started (CommandemChat.start is a no-op under soak) -- zero cloud
 // spend, so refusal/stream-error paths stay uncovered here. Transcript
 // PRELOADS still happen (cache/disk), so rows are realistic.
+//
+// CONCURRENT-STREAM LOAD (added 2026-08-10, after the stall-detail:Chat
+// freeze this harness could not reproduce). The earlier soak's churn appended
+// WHOLE MESSAGES straight to `chat.messages`, which skips the entire ingest
+// path a real agent run drives -- so the class that actually froze the app was
+// structurally invisible to it. The freeze's trigger was the owner asking
+// commandem to "tackle a lot of the roadmap": SEVERAL live chats streaming at
+// once, each at token rate, with frequent tool rows. That load is now
+// synthesized FAITHFULLY by feeding NDJSON lines into `CommandemChat.handle`
+// -- the exact function the proxy pump calls, one main-actor hop per line --
+// so liveBuf/scheduleRender/flushRender, the derived-state sync, and every
+// @Observable mutation run for real. Only the pipe itself is simulated.
 enum LiveSoak {
     static var enabled: Bool {
         ProcessInfo.processInfo.commandemEnv("SOAK").map { !$0.isEmpty } ?? false
     }
     static var seconds: Double {
         ProcessInfo.processInfo.commandemEnv("SOAK_SECONDS").flatMap(Double.init) ?? 90
+    }
+    /// Concurrent synthetic streams (visible + background). 0 disables the
+    /// stream load and leaves the original typing-only soak.
+    static var streamCount: Int {
+        ProcessInfo.processInfo.commandemEnv("SOAK_STREAMS").flatMap(Int.init) ?? 4
+    }
+    /// Seconds between project switches. A switch tears down and remounts a
+    /// pane, which is a DIFFERENT (AppKit view-tree layout) cost class from the
+    /// steady-state graph invalidation the stream load probes -- set it beyond
+    /// the run length to isolate the latter.
+    static var switchSeconds: Double {
+        ProcessInfo.processInfo.commandemEnv("SOAK_SWITCH_SECONDS").flatMap(Double.init) ?? 15
+    }
+    /// Delta events per second, per stream. Claude streams roughly 30-60
+    /// tokens/s; each delta here carries a few characters, so the default
+    /// models one busy agent turn per stream.
+    static var tokenRate: Double {
+        ProcessInfo.processInfo.commandemEnv("SOAK_TOKEN_RATE").flatMap(Double.init) ?? 50
     }
 
     private static var hasRun = false
@@ -86,6 +113,235 @@ enum LiveSoak {
         }
     }
 
+    // MARK: - Synthetic agent streams (the concurrent-load class)
+
+    /// Feed one NDJSON event into the chat through the REAL ingest function.
+    /// Deliberately goes through `handle(_:)` rather than mutating state
+    /// directly: that is what makes this load exercise the coalescer, the
+    /// derived-state sync, and the observable mutations a real run drives.
+    @MainActor
+    private static func emit(_ chat: CommandemChat, _ obj: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: obj) else { return }
+        chat.handle(data)
+    }
+
+    /// Agent-shaped assistant prose. Markdown structure is deliberate: bullet
+    /// lists and inline code make a row's view subtree DEEP, and the freeze's
+    /// cost is per-cached-row graph fan-out, not per-character.
+    private static func assistantBody(_ n: Int) -> String {
+        // A FENCED CODE BLOCK is the point, not decoration. The freeze cost is
+        // per-cached-row graph fan-out, and a real agent message is mostly code:
+        // MarkdownText + SyntaxHighlight expand a block like this into hundreds
+        // of styled Text nodes, so one such row contributes an order of
+        // magnitude more graph than a prose bubble. A soak whose rows are three
+        // lines of prose builds a graph far too small to reproduce the class --
+        // measured: 6 streams of prose at 80 deltas/s did not stall the app,
+        // pre-fix.
+        //
+        // MIXED, not uniform: only every third row carries the block. A real
+        // transcript alternates prose, tool rows and code; seeding EVERY row
+        // with a 40-line block builds a transcript heavier than any real one
+        // and wedges the app on mount alone, which measures the harness rather
+        // than the app.
+        guard n % 3 == 0 else {
+            return """
+            Looked at phase \(n) and here is the plan:
+
+            - `internal/rules` owns the bucket policy, so the change lands there
+            - the verb stays thin (flags + printing), per the extraction rule
+            - added a case to the e2e harness so the wiring is covered
+
+            I will run the suite next and report the actual output.
+            """
+        }
+        return """
+        Looked at phase \(n) and here is the plan:
+
+        - `internal/rules` owns the bucket policy, so the change lands there
+        - the verb stays thin (flags + printing), per the extraction rule
+        - added a case to the e2e harness so the wiring is covered
+
+        ```go
+        func recomputeBuckets(projects []Project) (att, act map[string]bool) {
+            att = make(map[string]bool, len(projects))
+            act = make(map[string]bool, len(projects))
+            for _, p := range projects {
+                switch p.Bucket {
+                case BucketAttention:
+                    att[p.Name] = true
+                case BucketActive:
+                    act[p.Name] = true
+                default:
+                    // quiet: neither set
+                }
+            }
+            return att, act
+        }
+
+        // Suggest returns the one opinionated next step for a project.
+        func Suggest(p Project) string {
+            if p.PendingApprovals > 0 {
+                return "answer the pending tool approval"
+            }
+            if p.Stalled {
+                return "nudge the stalled session"
+            }
+            if !p.CheckOK {
+                return "investigate the failing check"
+            }
+            return ""
+        }
+        ```
+
+        I will run the suite next and report the actual output.
+        """
+    }
+
+    /// A tool RESULT payload with the bulk a real one carries (a file read, a
+    /// test run). Lands through `attachToolResult`, which mutates
+    /// `messages[i].toolResult` in place -- an uncoalesced per-event write.
+    private static func toolResultBody(_ n: Int) -> String {
+        var lines: [String] = ["=== RUN   TestRecomputeBuckets/\(n)"]
+        for i in 0..<24 {
+            lines.append("    rules_test.go:\(120 + i): case \(i) bucket=attention urgency=\(i % 7) ok")
+        }
+        lines.append("--- PASS: TestRecomputeBuckets (0.0\(n % 9)s)")
+        return lines.joined(separator: "\n")
+    }
+
+    /// Seed a transcript to a realistic DEPTH through the real replay path
+    /// (historical message events, then `ready` -> reconcileHistory), so each
+    /// stream's LazyVStack starts near its clamp instead of empty. The freeze
+    /// scales with CACHED ROW COUNT, so an empty transcript would not reproduce.
+    @MainActor
+    private static func seedTranscript(_ chat: CommandemChat, rows: Int) {
+        emit(chat, ["event": "hello", "schema_version": 1])
+        emit(chat, ["event": "session", "session_id": "soak-\(UUID().uuidString)"])
+        for i in 0..<rows {
+            emit(chat, ["event": "message",
+                        "role": i % 2 == 0 ? "user" : "assistant",
+                        "historical": true,
+                        "text": i % 2 == 0
+                            ? "seeded turn \(i): keep going on the roadmap"
+                            : assistantBody(i)])
+        }
+        emit(chat, ["event": "ready"])
+    }
+
+    /// Drive one chat with a continuous agent-shaped stream until `deadline`.
+    ///
+    /// Shape (matched to a real busy run): token-rate `delta` events, a tool
+    /// row every ~1.5s with occasional back-to-back bursts (the code's own
+    /// note says tools are the burst source), and a completed `message` at
+    /// turn boundaries -- the event that flushes SYNCHRONOUSLY.
+    @MainActor
+    private static func driveStream(_ chat: CommandemChat,
+                                    seed: Int,
+                                    deadline: Date) -> Task<Void, Never> {
+        Task { @MainActor in
+            let gap = UInt64((1.0 / max(tokenRate, 1)) * 1_000_000_000)
+            let words = ["reading", "the", "manifest", "now", "and", "checking",
+                         "`polaris.toml`", "for", "the", "check", "command", "--",
+                         "then", "I", "will", "run", "the", "suite", "again."]
+            var n = seed
+            var sinceTool = 0
+            var sinceTurn = 0
+            while Date() < deadline, !Task.isCancelled {
+                emit(chat, ["event": "delta", "text": words[n % words.count] + " "])
+                n += 1
+                sinceTool += 1
+                sinceTurn += 1
+
+                // Tool row (coalesced through liveBuf/scheduleRender), with a
+                // burst every so often -- a real turn calls several tools back
+                // to back while editing a file.
+                if sinceTool >= Int(tokenRate * 1.5) {
+                    sinceTool = 0
+                    let burst = (n % 4 == 0) ? 4 : 1
+                    for b in 0..<burst {
+                        emit(chat, ["event": "tool",
+                                    "tool": ["Read", "Edit", "Bash", "Grep"][(n + b) % 4],
+                                    "tool_id": "t\(n)-\(b)",
+                                    "tool_input": "internal/rules/rules.go",
+                                    "file_path": "/tmp/soak/internal/rules/rules.go"])
+                        // Every real tool call is answered. The result lands via
+                        // attachToolResult's in-place `messages[i]` write, which
+                        // is NOT coalesced through liveBuf.
+                        emit(chat, ["event": "tool_result",
+                                    "tool_id": "t\(n)-\(b)",
+                                    "text": toolResultBody(n + b)])
+                    }
+                }
+
+                // Turn boundary: a completed assistant message. This is the
+                // path that calls flushRender() synchronously.
+                if sinceTurn >= Int(tokenRate * 9) {
+                    sinceTurn = 0
+                    emit(chat, ["event": "message", "role": "assistant",
+                                "text": assistantBody(n)])
+                }
+                try? await Task.sleep(nanoseconds: gap)
+            }
+        }
+    }
+
+    /// Re-publish the project list the way a `commandem stream` snapshot does
+    /// while agents are RUNNING: several projects carry a `running_elapsed`
+    /// that ticks, so `snap.projects != model.projects` is true every tick and
+    /// the array reassigns (CommandemStream.swift's snapshot case), stamping
+    /// `lastUpdated`.
+    ///
+    /// This half of the load is what the first version of the stream soak was
+    /// missing: with no agent running, `projects` never reassigns, the window
+    /// body never re-evaluates per tick, and the invalidation cascade the
+    /// field freeze is made of simply never forms. A soak that streams chat
+    /// text but leaves the model still is not this load class.
+    @MainActor
+    private static func churnSnapshot(_ model: CommandemModel, tick: Int) {
+        let enc = JSONEncoder()
+        let dec = JSONDecoder()
+        let runningCount = model.projects.count
+        var out: [CommandemProject] = []
+        out.reserveCapacity(model.projects.count)
+        for (i, p) in model.projects.enumerated() {
+            guard i < runningCount,
+                  var obj = (try? enc.encode(p)).flatMap({
+                      try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+                  }) ?? nil
+            else { out.append(p); continue }
+            // Two DIFFERENT kinds of per-tick change, on purpose:
+            //
+            // (1) `running_elapsed` -- churn that renders NOWHERE. A fix may
+            //     legitimately stop propagating it, and then this alone would
+            //     make the soak green for the wrong reason.
+            // (2) `last_action_summary` + `git.dirty` -- state the sidebar row
+            //     DOES render, which genuinely changes while agents edit files.
+            //     No fix can skip this one, so the load stays honest.
+            obj["running_elapsed"] = "\(tick + i)s"
+            obj["running_pid"] = 40000 + i
+            obj["last_action_summary"] = "edited internal/rules/rules.go (\(tick + i))"
+            // `dirty` stays TRUE and is not oscillated: while agents edit, a
+            // repo is continuously dirty. Flipping it per tick is not a load
+            // the app ever sees, and it made the Diff pane reload every second
+            // -- the harness measuring itself. Only the commit subject moves,
+            // and only every tenth tick, the way a real commit lands.
+            var git = obj["git"] as? [String: Any] ?? [:]
+            git["dirty"] = true
+            if (tick / 10) > 0 {
+                git["last_commit_subject"] = "perf(ui): bound stream invalidation \(tick / 10)"
+            }
+            obj["git"] = git
+            guard let data = try? JSONSerialization.data(withJSONObject: obj),
+                  let patched = try? dec.decode(CommandemProject.self, from: data)
+            else { out.append(p); continue }
+            out.append(patched)
+        }
+        if out != model.projects {
+            model.projects = out
+            model.lastUpdated = Date()
+        }
+    }
+
     @MainActor
     static func run(model: CommandemModel) {
         guard enabled, !hasRun else { return }
@@ -115,11 +371,30 @@ enum LiveSoak {
 
             // Up to three projects, sidebar order (attention-ranked, so these
             // are the projects the user actually works -- populated chats).
-            let targets = model.projects.prefix(3).map(\.name)
+            let targets = model.projects.prefix(max(3, streamCount)).map(\.name)
             log("targets: \(targets.joined(separator: ", ")) for \(Int(seconds))s")
 
             model.navigate(to: targets[0])
             await settle(1.5) // pane mount + transcript preload
+
+            // Concurrent synthetic streams: the load class the field freeze
+            // came from (several live chats at token rate). Seeded to a
+            // realistic transcript depth first, because the cost being probed
+            // is per-cached-row graph invalidation.
+            var streams: [Task<Void, Never>] = []
+            if streamCount > 0 {
+                let streaming = Array(targets.prefix(streamCount))
+                for name in streaming {
+                    seedTranscript(ChatRegistry.shared.chat(for: name), rows: 60)
+                }
+                await settle(1.0) // let the seeded replay settle
+                let deadline = Date().addingTimeInterval(seconds)
+                for (i, name) in streaming.enumerated() {
+                    streams.append(driveStream(ChatRegistry.shared.chat(for: name),
+                                               seed: i * 7, deadline: deadline))
+                }
+                log("streaming \(streaming.count) concurrent chats at ~\(Int(tokenRate)) deltas/s each: \(streaming.joined(separator: ", "))")
+            }
             // Pin the second pane (Chat | Diff for the same project): two live
             // ProjectDetailView hosts is the composition the field freezes had.
             model.pendingWindowCommand = "toggleSecondPane"
@@ -139,6 +414,8 @@ enum LiveSoak {
             var lastSwitch = 0.0
             var lastBg = 0.0
             var lastActive = 0.0
+            var lastSnap = 0.0
+            var snapTick = 0
             var current = 0
 
             while elapsed < seconds {
@@ -162,28 +439,38 @@ enum LiveSoak {
                 await settle(0.3)
                 elapsed += 0.3
 
-                // Background streaming stand-in: append a message to each
-                // NON-visible target's chat every ~400ms (the multi-live-chat
-                // churn that triggered the field freeze).
-                if elapsed - lastBg >= 0.4 {
-                    lastBg = elapsed
-                    for (i, name) in targets.enumerated() where i != current {
-                        let chat = ChatRegistry.shared.chat(for: name)
+                // Snapshot churn at the real stream cadence (default 3s), the
+                // other half of the concurrent-agent load.
+                if streamCount > 0, elapsed - lastSnap >= 1.0 {
+                    lastSnap = elapsed
+                    snapTick += 1
+                    churnSnapshot(model, tick: snapTick)
+                }
+
+                // With the stream drivers running, chat churn arrives through
+                // the REAL ingest path above. Without them (SOAK_STREAMS=0)
+                // fall back to the original coarse append, so the typing-only
+                // regression the harness first shipped for stays covered.
+                if streamCount == 0 {
+                    if elapsed - lastBg >= 0.4 {
+                        lastBg = elapsed
+                        for (i, name) in targets.enumerated() where i != current {
+                            let chat = ChatRegistry.shared.chat(for: name)
+                            chat.messages.append(CommandemChat.ChatMessage(
+                                role: "assistant",
+                                text: "soak churn \(Int(elapsed * 10)): background stream text long enough to lay out as a real bubble row."))
+                        }
+                    }
+                    if elapsed - lastActive >= 2.0 {
+                        lastActive = elapsed
+                        let chat = ChatRegistry.shared.chat(for: targets[current])
                         chat.messages.append(CommandemChat.ChatMessage(
                             role: "assistant",
-                            text: "soak churn \(Int(elapsed * 10)): background stream text long enough to lay out as a real bubble row."))
+                            text: "soak live \(Int(elapsed)): a visible transcript row appended while the user is mid-keystroke, the exact overlap the 2026-08-09 capture froze in."))
                     }
                 }
-                // The visible chat streams too, at turn-ish cadence.
-                if elapsed - lastActive >= 2.0 {
-                    lastActive = elapsed
-                    let chat = ChatRegistry.shared.chat(for: targets[current])
-                    chat.messages.append(CommandemChat.ChatMessage(
-                        role: "assistant",
-                        text: "soak live \(Int(elapsed)): a visible transcript row appended while the user is mid-keystroke, the exact overlap the 2026-08-09 capture froze in."))
-                }
                 // Rotate projects every ~15s (the "across 3 projects" shape).
-                if targets.count > 1, elapsed - lastSwitch >= 15 {
+                if targets.count > 1, elapsed - lastSwitch >= switchSeconds {
                     lastSwitch = elapsed
                     current = (current + 1) % targets.count
                     model.navigate(to: targets[current])
@@ -191,6 +478,8 @@ enum LiveSoak {
                     elapsed += 1.0
                 }
             }
+
+            for s in streams { s.cancel() }
 
             // Let any in-flight wedge finish being serviced + logged (the
             // heartbeat logs a STALL only when main answers again).

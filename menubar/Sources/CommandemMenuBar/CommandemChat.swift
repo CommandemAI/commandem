@@ -140,7 +140,15 @@ final class CommandemChat {
         } else {
             filesTouched.insert(TouchedFile(path: path, edited: edited), at: 0)
         }
+        // GUARDED. @Observable publishes on every write with no equality check
+        // of its own, so the unconditional assign invalidated ChatPaneView (which
+        // reads this count) on EVERY tool event -- including the common case of
+        // re-touching a file already in the list, where the count did not move.
+        // An agent turn re-reads the same handful of files constantly, so this
+        // is most tool events during a run.
+        if filesTouchedCount != filesTouched.count {
             filesTouchedCount = filesTouched.count
+        }
     }
 
     // rebuildFilesTouched recomputes the list from a message array (used when a

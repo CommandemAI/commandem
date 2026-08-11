@@ -35,7 +35,6 @@ final class PaneRowBoundaryTests: XCTestCase {
         CommandemProject(
             name: name, workingDir: "/tmp/\(name)", isPeriodic: true,
             checkOK: false, checkResults: nil, error: nil, runningPID: nil,
-            runningElapsed: nil, progressDone: nil, progressTotal: nil,
             lastCompletion: nil, git: nil, gh: nil, agent: nil, claude: nil,
             vscodeOpen: nil, tags: nil, group: nil, bucket: "attention",
             suggest: suggest, links: nil)

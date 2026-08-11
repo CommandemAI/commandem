@@ -448,6 +448,69 @@ final class RenderStormGuardTests: XCTestCase {
             """)
     }
 
+    // Storm class 11 (the 2026-08-11 stall captures): STREAM-TICK state read in
+    // the window body. `model.lastUpdated` is restamped by the snapshot handler
+    // on every tick that changed anything, which while agents run is most
+    // ticks. Read inline in CommandemWindowView.body -- it was, for one caption
+    // in the sidebar's bottom inset -- it subscribed the WHOLE window to that
+    // timestamp: sidebar List, both IsolatedHost key computations, every menu
+    // and sheet modifier, several times a second.
+    //
+    // The captures are the shape this produces and the reason it went unnoticed
+    // for so long: 1065 samples inside ONE NSHostingView transaction, 253 of
+    // them in AG::Graph::propagate_dirty beneath
+    // LazyLayoutViewCache.updateItemPhases -- but only 66 DynamicBody
+    // .updateValue. The per-row Equatable guards WERE working, so almost no
+    // body ran; the cost that remained was pure graph invalidation, which no
+    // row-level fix can reach. Reading it in a leaf (ConnectionStatusBar) is
+    // the fix, the same shape as StreamingTail.
+    func testWindowBodyDoesNotReadStreamTickState() throws {
+        var offenders: [String] = []
+        for (name, lines) in try sourceFiles() where name == "CommandemWindow.swift" {
+            // The leaf lives at the end of this file and legitimately reads it.
+            let leafStart = lines.firstIndex { $0.contains("struct ConnectionStatusBar") }
+                ?? lines.count
+            for (i, line) in lines.enumerated()
+            where i < leafStart && isCode(line) && line.contains("model.lastUpdated") {
+                offenders.append("\(name):\(i + 1)")
+            }
+        }
+        XCTAssertTrue(offenders.isEmpty, """
+            `model.lastUpdated` is read in the window body again. It is \
+            restamped on every snapshot tick, so under @Observable that \
+            subscribes the entire window (sidebar List + both pane hosts + \
+            every menu) to a per-tick invalidation -- the 2026-08-11 freeze \
+            class, which profiles as pure AttributeGraph propagate_dirty with \
+            almost no body evals. Read it in ConnectionStatusBar. Offenders: \
+            \(offenders.joined(separator: ", "))
+            """)
+    }
+
+    // The other half of the same class: fields that NOTHING renders must not
+    // ride in CommandemProject, because the type is Equatable and the stream
+    // reassigns `model.projects` whenever the decoded array differs. The Go
+    // snapshot re-emits `running_elapsed` every tick of every run, so decoding
+    // it made "did anything change?" permanently true while any agent ran --
+    // a whole-window invalidation, several times a second, to display nothing.
+    // If a progress display is wanted, carry it in a side channel read by a
+    // leaf (see the note on CommandemProject).
+    func testProjectDoesNotDecodeUnrenderedTickFields() throws {
+        let banned = ["running_elapsed", "progress_done", "progress_total"]
+        var offenders: [String] = []
+        for (name, lines) in try sourceFiles() where name == "CommandemModel.swift" {
+            for (i, line) in lines.enumerated()
+            where isCode(line) && banned.contains(where: { line.contains("\"\($0)\"") }) {
+                offenders.append("\(name):\(i + 1)")
+            }
+        }
+        XCTAssertTrue(offenders.isEmpty, """
+            A per-tick field no view renders is being decoded into \
+            CommandemProject again. Because the type is Equatable, that makes \
+            every snapshot tick reassign model.projects and re-invalidate the \
+            window graph for nothing. Offenders: \(offenders.joined(separator: ", "))
+            """)
+    }
+
     func testSourceEditorNeverUnderFloorOnlyFlexFrame() throws {
         // A `.frame(minHeight:` within a few lines after a CommandemSourceEditor
         // call must carry `maxHeight: .infinity` (greedy) or be a fixed
