@@ -212,7 +212,7 @@ struct CommandPaletteView: View {
                         }
                     }
                 }
-                .frame(maxHeight: 360)
+                .frame(maxHeight: 360)  // bounded-scroller: results capped at 50/60 cheap rows, own dialog host
                 .onChange(of: highlight) { idx in
                     if idx >= 0, idx < list.count {
                         withAnimation(Motion.animation(.default)) { proxy.scrollTo(list[idx].id) }

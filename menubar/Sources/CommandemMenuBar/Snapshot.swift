@@ -554,6 +554,26 @@ enum Snapshot {
             ReviewsDialog(model: m, previewPRs: prs)
         }
 
+        // Approvals inbox with a diff-bearing card -- pins DiffPreview's
+        // reworked FIXED-height box (the 2026-08-10 23:40 wedge's leaf:
+        // parse-once, embedded budget, .frame(height:) so no ancestor can
+        // content-probe the nested scroller).
+        trace("27-approvals-diff")
+        let approvalDiff = (1...30).map { i in
+            i % 2 == 0 ? "+ let refreshed\(i) = true" : "- let stale\(i) = false"
+        }.joined(separator: "\n")
+        m.pendingApprovals = [
+            ApprovalItem(id: "a1", project: "api", tool: "Edit",
+                         preview: "worker.go: swap the retry backoff",
+                         diff: approvalDiff, pattern: "Edit(worker.go)", kind: "gate"),
+            ApprovalItem(id: "a2", project: "web", tool: "Bash",
+                         preview: "npm run lint --fix",
+                         diff: nil, pattern: "npm run lint *", kind: "gate"),
+        ]
+        shot("27-approvals-diff", into: dir, size: CGSize(width: 480, height: 380)) {
+            ApprovalsInboxView(model: m)
+        }
+
         // Review & Merge cockpit with one branch auto-expanded -- the shape
         // the 2026-08-10 field wedge shipped in (pendingReviewBranch opens a
         // branch's diff directly). Pins the FLAT budgeted diff card: no

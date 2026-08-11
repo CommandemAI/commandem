@@ -352,7 +352,7 @@ struct ChatMessageRow: View, Equatable {
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxHeight: 220)
+                .frame(maxHeight: 220)  // bounded-scroller: toolResult ingest-capped at 8KB (CommandemChat), user-expanded one row at a time
                 .padding(Space.sm)
                 .background(Color.secondary.opacity(0.08),
                             in: RoundedRectangle(cornerRadius: Radius.sm))

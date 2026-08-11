@@ -89,8 +89,10 @@ private struct ApprovalCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let diff = item.diff, !diff.isEmpty {
+                // DiffPreview owns its FIXED-height box now -- an outer
+                // .frame(maxHeight:) here would recreate the content-probe
+                // wedge (see the DiffPreview doc comment).
                 DiffPreview(diff: diff)
-                    .frame(maxHeight: 130)
             }
             HStack {
                 Spacer()
@@ -121,16 +123,42 @@ private struct ApprovalCard: View {
 // DiffPreview renders a bounded "-/+" edit preview with red/green lines,
 // so an approval shows WHAT changes, not just a path. Shared by the inbox
 // card and the in-chat permission card.
+//
+// THE 2026-08-10 23:40 FIELD WEDGE lived here (hang_2026-08-10T23-40-51Z,
+// 5.5s HANG pane=detail:Diff, then a macOS .hang report + a relaunch): the
+// call sites wrapped this view in `.frame(maxHeight:)`, and the in-chat
+// permission card sits in the transcript's LazyVStack -- so every transcript
+// estimate pass ideal-probed the nested ScrollView, defeating the inner
+// LazyVStack (up to 400 rows re-measured per proposal), while the computed
+// `lines`/`allLines` vars re-split the whole diff on EVERY body eval. Three
+// fixes, pinned by DiffPreviewContractTests + NestedScrollGuardTests:
+// - parse ONCE into @State via DiffText.displayLines (byte-bounded split +
+//   the 500-char per-line render cap for free);
+// - the preview budget drops to DiffText.embeddedLineCap (this is a ~130pt
+//   PREVIEW box, not a review pane);
+// - the view owns a FIXED-height box (`.frame(height:)`, sized from the
+//   parsed line count) so no ancestor can ever content-probe the scroller.
 struct DiffPreview: View {
     let diff: String
+    // The viewport ceiling; the box shrinks to fit short diffs.
+    var maxBoxHeight: CGFloat = 130
 
-    // A large tool-approval diff (an agent editing a big file) must not
-    // materialize a selectable Text per line up front: this used to be a plain
-    // VStack, which builds + lays out EVERY line even though the pane is clamped
-    // to ~130pt, and textSelection is not free per view. LazyVStack renders only
-    // visible rows; the line cap bounds the ForEach itself (a LazyVStack still
-    // walks the full ForEach on first layout, per the CommandemDiff doctrine).
-    static let maxLines = 400
+    static let maxLines = DiffText.embeddedLineCap
+    // Estimated per-row height (subheadline monospaced) for the box sizing.
+    // An estimate is fine: the inner scroller absorbs any misfit; what
+    // matters is that the height answer never requires measuring content.
+    static let estRowHeight: CGFloat = 16
+    static let boxChrome: CGFloat = 12   // the 6pt padding, both ends
+
+    // Pure, unit-pinned: the fixed box height for a parsed preview.
+    static func boxHeight(rows: Int, ceiling: CGFloat) -> CGFloat {
+        min(ceiling, CGFloat(max(rows, 1)) * estRowHeight + boxChrome)
+    }
+
+    @State private var lines: [String] = []
+    @State private var total = 0
+
+    private var truncated: Bool { total > lines.count }
 
     var body: some View {
         ScrollView {
@@ -143,23 +171,22 @@ struct DiffPreview: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if truncated {
-                    Text("… diff truncated (\(allLines.count) lines). Review the full change before approving.")
+                    Text("… diff truncated (\(total) lines). Review the full change before approving.")
                         .font(.caption2).foregroundStyle(.secondary).padding(.top, 4)
                 }
             }
             .padding(6)
         }
+        .frame(maxWidth: .infinity)
+        .frame(height: Self.boxHeight(rows: lines.count + (truncated ? 1 : 0),
+                                      ceiling: maxBoxHeight))
         .background(Color.secondary.opacity(0.06))
         .clipShape(RoundedRectangle(cornerRadius: Radius.sm))
-    }
-
-    private var allLines: [String] {
-        diff.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-    }
-    private var truncated: Bool { allLines.count > Self.maxLines }
-    private var lines: [String] {
-        let a = allLines
-        return a.count > Self.maxLines ? Array(a.prefix(Self.maxLines)) : a
+        .task(id: diff) {
+            let d = DiffText.displayLines(diff, cap: Self.maxLines)
+            lines = d.lines
+            total = d.total
+        }
     }
 
     private func color(_ line: String) -> Color {
