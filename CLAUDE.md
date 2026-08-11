@@ -1330,6 +1330,22 @@ action-bar storm, the typing-lag grind, the 199MB queue-parse):**
   lay out in full. Reuses the existing toolExpanded/toggleTool flag (a bubble
   and a tool row are never the same message). This is the "VS Code loads the
   same session without lag" parity fix -- bound rows AND per-row content.
+- A ROW COUNT IS ITSELF A COST, so "make each row cheaper" can LOSE. The
+  detail:Diff wedge survived four row-count caps (4000 -> 600 -> 400 + a
+  600-line hunk budget) because the cost was never the text -- it was N ROW
+  VIEWS participating in layout while the pane's nested stack chain re-proposed
+  sizes down the whole tree (the reproduction's stack: StackLayout.placeChildren1
+  -> prioritize -> lengthThatFits -> ScrollView -> LazyStack.measureEstimates ->
+  ForEachList.applyNodes, at TWO ForEach levels). Giving each row `lineLimit(1)`
+  + a fixed height -- the DiffPreview "a fixed answer never needs the child
+  measured" idiom -- made it 3x WORSE (main-thread busy 16.7% -> 50.8%,
+  StackLayout samples 21k -> 165k), because wrapping had been an accidental
+  throttle: tall wrapped rows meant few fit the viewport, short fixed rows meant
+  many more materialized. So when a list of uniform text rows is the hot pane,
+  the fix is NO ROWS -- one `Text` over an AttributedString with a color run per
+  line lays out in a single CoreText pass with no stack, no lazy layout, no
+  per-row frames (DiffText.colorize), bounded by BYTES the way FilesPaneView
+  bounds its preview. Selection improves as a side effect.
 
 Migration trigger: **OVERSHOT** (~24.5 kLOC, 89 files; CommandemChatPane.swift
 is now the largest at ~1,730 LOC, then CommandemWindow.swift ~1,300 -- the old
@@ -2646,6 +2662,40 @@ the exact recursion (CoreText typesetting under nested flex frames), on a build
 where 60s of idle had been clean. Doctrine: **a UI-perf change ships only
 after `make soak` passes; the soak-caught sample, not intuition, names the
 next fix.** Dev-only, macOS-only, never in `go test`.
+
+**The load a harness OMITS is the class it cannot gate (2026-08-11).** The
+soak pinned a Diff pane from the start, and the detail:Diff wedge still went
+un-reproducible for two days -- because NOTHING EVER CHANGED under that pane.
+It mounted once and then cost nothing; a `sample` of a passing run contains no
+diff frames at all. The field composition is the opposite: an agent EDITS
+FILES CONTINUOUSLY while it streams, so the pane reloads every few seconds for
+the whole run. The soak now owns a git repo under the throwaway support dir
+(`LiveSoak.prepareWorkRepo`), injects it as a project, pins the second pane to
+it, and rewrites a file every `COMMANDEM_SOAK_EDIT_SECONDS` (3) -- real
+FSEvents, the real `refreshFromWatcher` coalescer, real `git diff`. The
+harness therefore takes ownership of `model.projects` (the real stream's
+snapshot assignment is skipped under soak, `LiveSoak.ownsProjects`) since it
+already synthesizes that churn itself. Two calibration facts, recorded because
+both were learned the wrong way first:
+
+- **A harness-owned fixture removes an AMBIENT dependency, which is where the
+  flakiness lived.** Before this, the pinned pane's content was whatever the
+  user's repos happened to be that day -- a loaded pane one day, an empty one
+  the next, from the identical command.
+- **Size the fixture ABOVE the field, on purpose, and say so.** A tree matching
+  a real dirty repo (measured: 142 KB / 3.3k diff lines) PASSES; ~3.7x that
+  wedges main for 5.5s and trips the 30s auto-restart. A gate calibrated to
+  exactly field conditions sits on its own threshold and is flaky by
+  construction. `COMMANDEM_SOAK_DIFF_FUNCS` tunes it back down for an A/B
+  against real scale.
+
+Also honest about what the gate is NOT: pre-fix it failed ~2 runs in 7 at the
+stress size, so a SINGLE pass has never been evidence and a single failure is
+not a regression. Run it 3+ times. For development, `sample`ing the soak
+process (a debug build names our own views, unlike the release app) and
+comparing MAIN-THREAD BUSY between two builds is the finer instrument -- the
+STALL tier posts one heartbeat per second, so it structurally under-samples
+sub-second wedges and cannot serve as a continuous measure.
 
 ## Beacon-source retirement (EXECUTED 2026-05)
 
