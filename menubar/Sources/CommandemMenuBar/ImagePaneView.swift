@@ -69,7 +69,7 @@ struct ImagePaneView: View {
                         .foregroundStyle(analysisFailed ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
                         .frame(maxWidth: .infinity, alignment: .leading).padding(Space.sm)
                 }
-                .frame(maxHeight: 180)
+                .frame(maxHeight: 180)  // bounded-scroller: single Text, 16KB display slice
             }
             Divider()
             preview

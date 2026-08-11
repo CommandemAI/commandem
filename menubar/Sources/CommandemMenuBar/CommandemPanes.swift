@@ -998,7 +998,7 @@ struct ActionsPaneView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(Space.sm)
                 }
-                .frame(maxHeight: 220)
+                .frame(maxHeight: 220)  // bounded-scroller: single Text, 16KB display slice
                 .background(Color.secondary.opacity(0.08),
                             in: RoundedRectangle(cornerRadius: Radius.sm))
             }
@@ -1104,7 +1104,7 @@ struct ActionsPaneView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(Space.sm)
                 }
-                .frame(maxHeight: 280)
+                .frame(maxHeight: 280)  // bounded-scroller: single Text, 16KB display slice
                 .background(Color.secondary.opacity(0.08),
                             in: RoundedRectangle(cornerRadius: Radius.sm))
             }

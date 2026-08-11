@@ -465,7 +465,7 @@ struct ChatPaneView: View {
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxHeight: 200)
+                    .frame(maxHeight: 200)  // bounded-scroller: KB-scale plan markdown, card chrome (not inside a scroller)
                     HStack {
                         Spacer()
                         Button("Keep planning") { chat.pendingPlan = nil }
@@ -772,7 +772,7 @@ struct ChatPaneView: View {
                     }
                 }
             }
-            .frame(maxHeight: 280)
+            .frame(maxHeight: 280)  // bounded-scroller: cheap file rows, own popover host
         }
         .frame(width: 300)
     }
@@ -890,8 +890,12 @@ struct ConfirmCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if !pc.diff.isEmpty {
-                DiffPreview(diff: pc.diff)
-                    .frame(maxHeight: 150)
+                // DiffPreview owns its FIXED-height box (150pt ceiling here).
+                // This card renders as a transcript LazyVStack row, so an
+                // outer .frame(maxHeight:) made every transcript estimate
+                // pass content-probe the nested scroller -- the 2026-08-10
+                // 23:40 field wedge (see DiffPreview's doc comment).
+                DiffPreview(diff: pc.diff, maxBoxHeight: 150)
             }
             HStack {
                 Spacer()
