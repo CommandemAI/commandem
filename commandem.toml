@@ -940,7 +940,8 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "B7 Attention precision: rules.Bucket decides what needs you and has never been evaluated. Label a window of real history (which attention items were acted on vs ignored), compute precision/recall PER REASON (approvals, stalled, monitor-down, failing checks, review). Directly actionable -- a reason with low precision is noise to demote out of attention."
-  status = "later"
+  status = "done"
+  note = "SHIPPED (agent H, merged): attention-precision benchmark (internal/rules/attnbench, read-only, rules.Bucket untouched). Per-reason precision/recall over a 23-case labelled fixture: 10 reasons at 100%/100%, finished-run 50% precision (the soft floor, urgency 45 -- a documented demote candidate). Regression gate per reason. docs/attention-precision.md."
   issue = 0
 
 [[phase]]
