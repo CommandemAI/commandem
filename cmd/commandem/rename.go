@@ -12,8 +12,15 @@ import (
 // cmdRename renames a registered project: `commandem rename <pattern> <new-name>`.
 // The registry entry is rewritten in place (roadmap phases + comments preserved),
 // its group memberships are updated, and ack/snooze state keyed by the old name
-// is migrated. The in-repo manifest is left alone (like `remove`), and pins/hide
-// (menubar-only @AppStorage) don't carry over. Reversible -- rename back anytime.
+// is migrated. The in-repo manifest is left alone (like `remove`).
+//
+// The menubar's own name-keyed prefs (pin, hide, home order, last selection)
+// live in ITS UserDefaults, not the registry, so this verb cannot migrate them.
+// The app migrates them itself via ProjectPrefs.rename immediately after this
+// verb returns, which covers every rename started from the app. A rename typed
+// at the CLI while the app is not running still leaves those behind -- narrow
+// and reversible (rename back), but real, and stated rather than implied.
+// Reversible -- rename back anytime.
 func cmdRename(args []string) int {
 	flagSet := flag.NewFlagSet("rename", flag.ContinueOnError)
 	flagSet.Usage = func() {

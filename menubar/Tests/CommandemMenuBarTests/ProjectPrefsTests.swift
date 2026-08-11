@@ -1,0 +1,57 @@
+import XCTest
+@testable import CommandemMenuBar
+
+/// Renaming a project must carry its app-side, name-keyed prefs with it.
+/// The owner hit the gap directly: "after renaming a pinned project it's no
+/// longer pinned." These pin the three ways the migration can go wrong.
+final class ProjectPrefsTests: XCTestCase {
+    private var suite: UserDefaults!
+    private let suiteName = "commandem.tests.projectprefs"
+
+    override func setUp() {
+        super.setUp()
+        UserDefaults.standard.removePersistentDomain(forName: suiteName)
+        suite = UserDefaults(suiteName: suiteName)
+    }
+    override func tearDown() {
+        UserDefaults.standard.removePersistentDomain(forName: suiteName)
+        super.tearDown()
+    }
+
+    func testPinnedProjectStaysPinnedAcrossRename() {
+        suite.set("alpha\nbeta", forKey: "commandem.pinnedProjects")
+        ProjectPrefs.rename(from: "beta", to: "gamma", in: suite)
+        XCTAssertEqual(suite.string(forKey: "commandem.pinnedProjects"), "alpha\ngamma")
+    }
+
+    /// homeOrder is a SEQUENCE. Reusing the set-based serializer would sort it
+    /// and silently rearrange the user's home layout.
+    func testHomeOrderKeepsItsOrder() {
+        suite.set("zeta\nalpha\nmid", forKey: "commandem.homeOrder")
+        ProjectPrefs.rename(from: "alpha", to: "omega", in: suite)
+        XCTAssertEqual(suite.string(forKey: "commandem.homeOrder"), "zeta\nomega\nmid")
+    }
+
+    /// Renaming onto a name already present must not leave it listed twice.
+    func testRenameOntoExistingNameDeduplicates() {
+        suite.set("alpha\nbeta", forKey: "commandem.pinnedProjects")
+        ProjectPrefs.rename(from: "alpha", to: "beta", in: suite)
+        XCTAssertEqual(suite.string(forKey: "commandem.pinnedProjects"), "beta")
+    }
+
+    func testScalarSelectionKeysFollowTheRename() {
+        suite.set("alpha", forKey: "commandem.lastProject")
+        suite.set("other", forKey: "commandem.lastSecondary")
+        ProjectPrefs.rename(from: "alpha", to: "omega", in: suite)
+        XCTAssertEqual(suite.string(forKey: "commandem.lastProject"), "omega")
+        XCTAssertEqual(suite.string(forKey: "commandem.lastSecondary"), "other")
+    }
+
+    func testUnrelatedAndNoOpRenamesLeaveStateAlone() {
+        suite.set("alpha\nbeta", forKey: "commandem.pinnedProjects")
+        ProjectPrefs.rename(from: "alpha", to: "alpha", in: suite)
+        ProjectPrefs.rename(from: "", to: "x", in: suite)
+        ProjectPrefs.rename(from: "nothere", to: "x", in: suite)
+        XCTAssertEqual(suite.string(forKey: "commandem.pinnedProjects"), "alpha\nbeta")
+    }
+}
