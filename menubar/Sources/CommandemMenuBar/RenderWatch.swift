@@ -398,6 +398,27 @@ enum RenderWatch {
                        stallThreshold, hangThreshold, recoverThreshold))
     }
 
+    /// The busiest instrumented views in the CURRENT 1s window, formatted
+    /// "Name x4211, Other x980". Caller must hold `lock`.
+    ///
+    /// This exists because a release build INLINES our view bodies, so the
+    /// auto-captured `sample` stack names only AttributeGraph internals and
+    /// never which view is churning -- the blindness that made three separate
+    /// freezes take hours each to root-cause. RenderWatch has always counted
+    /// every body eval; it simply never said so at the one moment it mattered.
+    ///
+    /// An EMPTY result is itself a finding, not a failure: a wedge with no
+    /// body evals is a layout or blocking stall, a genuinely different class
+    /// than a render storm. Reporting which of the two actually happened --
+    /// measured, per episode -- beats the old line, which ASSERTED the layout
+    /// case unconditionally and was wrong for the 2026-08-11 storms.
+    private static func topViewsLocked(_ n: Int) -> String {
+        counts.sorted { a, b in a.value == b.value ? a.key < b.key : a.value > b.value }
+            .prefix(n)
+            .map { "\($0.key) x\($0.value)" }
+            .joined(separator: ", ")
+    }
+
     private static func checkMainThread() {
         let now = Date()
         beacon(now)
@@ -435,9 +456,12 @@ enum RenderWatch {
 
         if report {
             let s = String(format: "%.1f", since)
-            lock.lock(); let ctx = lastContext; lock.unlock()
-            log("HANG main thread unresponsive for \(s)s in pane '\(ctx)' (no body evals => a layout/blocking wedge, not a render storm)")
-            persist("HANG main unresponsive \(s)s pane=\(ctx)")
+            lock.lock(); let ctx = lastContext; let top = topViewsLocked(3); lock.unlock()
+            let why = top.isEmpty
+                ? "no body evals this window => a layout or blocking wedge, not a render storm"
+                : "busiest views this window: " + top
+            log("HANG main thread unresponsive for \(s)s in pane '\(ctx)' (\(why))")
+            persist("HANG main unresponsive \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top)")
             // Capture the wedged main-thread stack AUTOMATICALLY. The whole
             // reason a layout freeze took hours to diagnose (twice) is that the
             // stack had to be sampled by hand, after the fact, while it happened
@@ -493,8 +517,9 @@ enum RenderWatch {
                 // is the tier that makes 1-4.9s "why did that click lag"
                 // moments self-documenting instead of invisible.
                 let s = String(format: "%.1f", stalled)
-                log("STALL main busy \(s)s pane=\(ctx)")
-                persist("STALL main busy \(s)s pane=\(ctx)")
+                let topS = { () -> String in lock.lock(); defer { lock.unlock() }; return topViewsLocked(3) }()
+                log("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS)")
+                persist("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS)")
             }
         }
     }

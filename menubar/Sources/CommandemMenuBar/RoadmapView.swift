@@ -1137,6 +1137,7 @@ private struct PhaseTitleField: View {
     @State private var draft = ""
     @State private var seeded = false
     var body: some View {
+        let _ = RenderWatch.tick("PhaseTitleField")
         TextField("Phase title", text: $draft)
             .textFieldStyle(.plain)
             .font(.callout)

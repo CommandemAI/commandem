@@ -349,9 +349,16 @@ struct CommandemWindowView: View {
             // roadmapCompanionProject is non-nil iff sel has a polaris.toml; when
             // it does, leaving secondaryContent nil lets detailPanes show the
             // roadmap companion. Otherwise fall back to the review split.
-            if roadmapCompanionProject == nil {
-                openDiffReviewSplit(sel)
-            }
+            // NO fallback to the Diff split. A project without a roadmap
+            // used to get a Diff pane forced open at launch -- something the
+            // user never asked for and, per their own report, could not
+            // explain ("why do those diff panes keep appearing when I didn't
+            // press anything"). Worse, it was self-reinforcing: the pinned
+            // Diff pane is half of the freeze combination, and every
+            // watchdog auto-restart re-ran this pass and re-armed it.
+            // A project with no roadmap simply opens single-pane; the user
+            // can still open any second pane deliberately.
+            break
         }
     }
 
