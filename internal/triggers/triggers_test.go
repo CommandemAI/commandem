@@ -125,3 +125,110 @@ func TestMatchProjectConditions(t *testing.T) {
 		t.Errorf("unknown event fired: %+v", fs)
 	}
 }
+
+// TestThresholdEvents covers the phase-93 user-defined threshold conditions:
+// each fires only when the measured value has crossed `count`, reads only
+// existing snapshot state, and never depends on attention.
+func TestThresholdEvents(t *testing.T) {
+	now := time.Now()
+
+	// failing_checks: fire at 2 failing, not at 1.
+	p2fail := project.Project{Name: "svc", CheckResults: []project.CheckResult{
+		{Name: "lint", OK: false}, {Name: "test", OK: false}, {Name: "vet", OK: true},
+	}}
+	p1fail := project.Project{Name: "svc", CheckResults: []project.CheckResult{
+		{Name: "lint", OK: false}, {Name: "test", OK: true},
+	}}
+	cfgChecks := Config{Rules: []Rule{{Name: "checks", Event: "failing_checks", Count: 2, Do: "notify"}}}
+	if fs := cfgChecks.MatchProject(p2fail, false, "", time.Time{}, now); len(fs) != 1 {
+		t.Errorf("2 failing checks should fire >=2 rule: %+v", fs)
+	}
+	if fs := cfgChecks.MatchProject(p1fail, false, "", time.Time{}, now); len(fs) != 0 {
+		t.Errorf("1 failing check should NOT fire >=2 rule: %+v", fs)
+	}
+
+	// unpushed / behind / dirty_files read git state; nil git measures 0.
+	gp := project.Project{Name: "repo", Git: &project.GitStatus{Ahead: 5, Behind: 1, DirtyFileCount: 12}}
+	nogit := project.Project{Name: "repo"}
+	cases := []struct {
+		event string
+		count int
+		want  bool
+	}{
+		{"unpushed", 5, true},  // ahead 5 >= 5
+		{"unpushed", 6, false}, // ahead 5 < 6
+		{"behind", 1, true},    // behind 1 >= 1
+		{"behind", 2, false},   // behind 1 < 2
+		{"dirty_files", 10, true},
+		{"dirty_files", 20, false},
+	}
+	for _, c := range cases {
+		cfg := Config{Rules: []Rule{{Name: "r", Event: c.event, Count: c.count, Do: "notify"}}}
+		got := len(cfg.MatchProject(gp, false, "", time.Time{}, now)) == 1
+		if got != c.want {
+			t.Errorf("%s count=%d fired=%v, want %v", c.event, c.count, got, c.want)
+		}
+		// nil git never fires a git threshold (measures 0, degrades gracefully).
+		if fs := cfg.MatchProject(nogit, false, "", time.Time{}, now); len(fs) != 0 {
+			t.Errorf("%s should not fire on a project with no git status: %+v", c.event, fs)
+		}
+	}
+
+	// count<=0 is inert even though the switch reaches the threshold case.
+	cfg0 := Config{Rules: []Rule{{Name: "zero", Event: "unpushed", Count: 0, Do: "notify"}}}
+	if fs := cfg0.MatchProject(gp, false, "", time.Time{}, now); len(fs) != 0 {
+		t.Errorf("count<=0 threshold should be inert: %+v", fs)
+	}
+
+	// The reported reason describes the crossing (surfaced in --dry-run / notify).
+	fs := cfgChecks.MatchProject(p2fail, false, "", time.Time{}, now)
+	if len(fs) != 1 || fs[0].Reason == "" {
+		t.Fatalf("threshold firing should carry a descriptive reason: %+v", fs)
+	}
+}
+
+// TestValidateThreshold pins the Load-time guard: a threshold event with a
+// non-positive count is refused (catches the silent-never-fires misconfig).
+func TestValidateThreshold(t *testing.T) {
+	cases := []struct {
+		rule Rule
+		ok   bool
+	}{
+		{Rule{Do: "notify", Event: "failing_checks", Count: 1}, true},
+		{Rule{Do: "notify", Event: "failing_checks", Count: 0}, false},
+		{Rule{Do: "slack", Event: "unpushed", Count: 3}, true},
+		{Rule{Do: "slack", Event: "unpushed"}, false},  // count defaults to 0
+		{Rule{Do: "notify", Event: "attention"}, true}, // non-threshold: count irrelevant
+	}
+	for _, c := range cases {
+		err := validate(c.rule)
+		if (err == nil) != c.ok {
+			t.Errorf("validate(%+v) err=%v, want ok=%v", c.rule, err, c.ok)
+		}
+	}
+}
+
+// TestThresholdDedup mirrors the watcher's per-episode dedup at the pure-eval
+// level: the same crossing keeps matching (so the watcher's fired-set keeps it
+// deduped) and stops matching once the measured value drops back below count
+// (so the watcher re-arms it). It does not fire on a project that never crosses.
+func TestThresholdDedup(t *testing.T) {
+	now := time.Now()
+	cfg := Config{Rules: []Rule{{Name: "ahead", Event: "unpushed", Count: 3, Do: "notify"}}}
+
+	crossed := project.Project{Name: "repo", Git: &project.GitStatus{Ahead: 4}}
+	below := project.Project{Name: "repo", Git: &project.GitStatus{Ahead: 1}}
+
+	// While crossed, it matches every tick (the watcher's fired-set dedups the
+	// repeats into one notification per episode).
+	if len(cfg.MatchProject(crossed, false, "", time.Time{}, now)) != 1 {
+		t.Error("crossed state should match")
+	}
+	if len(cfg.MatchProject(crossed, false, "", time.Time{}, now)) != 1 {
+		t.Error("crossed state should keep matching (dedup lives in the watcher)")
+	}
+	// Once it drops below, it no longer matches -> the watcher re-arms it.
+	if len(cfg.MatchProject(below, false, "", time.Time{}, now)) != 0 {
+		t.Error("below-threshold state should stop matching so the rule re-arms")
+	}
+}
