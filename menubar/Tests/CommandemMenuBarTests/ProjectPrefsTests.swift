@@ -47,6 +47,24 @@ final class ProjectPrefsTests: XCTestCase {
         XCTAssertEqual(suite.string(forKey: "commandem.lastSecondary"), "other")
     }
 
+    /// The Go rename verb migrates these SAME keys (internal/appprefs) for a
+    /// rename typed at the CLI. Two implementations of one migration is the
+    /// shape that drifts, so both sides assert contract/vocab.json: add a
+    /// name-keyed pref on one side and forget the other, and a test fails
+    /// instead of a user silently losing their pin.
+    func testKeyListsMatchTheSharedContract() throws {
+        var url = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { url.deleteLastPathComponent() }
+        url.appendPathComponent("contract/vocab.json")
+        let data = try Data(contentsOf: url)
+        let root = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let prefs = try XCTUnwrap(root["project_name_prefs"] as? [String: Any])
+        XCTAssertEqual(prefs["list_keys"] as? [String], ProjectPrefs.listKeys,
+                       "ProjectPrefs.listKeys drifted from contract/vocab.json")
+        XCTAssertEqual(prefs["scalar_keys"] as? [String], ProjectPrefs.scalarKeys,
+                       "ProjectPrefs.scalarKeys drifted from contract/vocab.json")
+    }
+
     func testUnrelatedAndNoOpRenamesLeaveStateAlone() {
         suite.set("alpha\nbeta", forKey: "commandem.pinnedProjects")
         ProjectPrefs.rename(from: "alpha", to: "alpha", in: suite)

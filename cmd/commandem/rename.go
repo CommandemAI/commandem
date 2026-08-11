@@ -5,7 +5,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
+	"github.com/Scarcrux/commandem/internal/appprefs"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
@@ -86,5 +88,12 @@ func cmdRename(args []string) int {
 	})
 
 	fmt.Printf("Renamed %q to %q.\n", oldName, newName)
+	// Carry the menubar's name-keyed defaults across too (pin, hide, home
+	// order, last selection). Named on stdout rather than done silently --
+	// this reaches outside the registry into another process's preferences.
+	if keys := appprefs.RenameProject(oldName, newName); len(keys) > 0 {
+		fmt.Printf("Migrated %d menubar preference(s): %s\n",
+			len(keys), strings.Join(keys, ", "))
+	}
 	return 0
 }
