@@ -188,7 +188,7 @@ struct AllSessionsGraphView: View {
                     }
                     .padding(Space.md)
                 }
-                .frame(maxHeight: 170)
+                .frame(maxHeight: 170)  // bounded-scroller: <=60 cheap rows (conns.prefix(60)), own sheet host
             }
         }
     }

@@ -71,7 +71,7 @@ struct ConflictResolveSheet: View {
                 // it for ideal height -- the embedded budget bounds what that
                 // probe lays out (the branch-review wedge class).
                 ScrollView { DiffText(raw: previewText, lineCap: DiffText.embeddedLineCap).padding(4) }
-                    .frame(maxHeight: 200)
+                    .frame(maxHeight: 200)  // bounded-scroller: DiffText embeddedLineCap budget, fixed sheet
             }
             if !checkOutput.isEmpty {
                 ScrollView {
@@ -79,7 +79,7 @@ struct ConflictResolveSheet: View {
                         .font(.caption.monospaced())
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxHeight: 120)
+                .frame(maxHeight: 120)  // bounded-scroller: single Text, 8KB tail slice, fixed sheet
             }
             HStack {
                 Text(resolved.count == files.count && !files.isEmpty

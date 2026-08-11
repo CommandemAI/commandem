@@ -476,7 +476,7 @@ struct FilePaneView: View {
         if let img = NSImage(contentsOfFile: fullPath) {
             ScrollView([.horizontal, .vertical]) {
                 Image(nsImage: img).resizable().aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: 700, maxHeight: 700).padding(Space.sm)
+                    .frame(maxWidth: 700, maxHeight: 700).padding(Space.sm)  // bounded-scroller: caps ONE Image inside the scroller, cheap to measure
             }
         } else {
             Text("Cannot render image").font(.callout).foregroundStyle(.secondary).padding(Space.sm)

@@ -74,7 +74,7 @@ struct ProjectTypeaheadPicker: View {
                         }
                     }
                 }
-                .frame(maxHeight: 240)
+                .frame(maxHeight: 240)  // bounded-scroller: registry-count cheap rows, own popover host
             }
             .frame(width: 260)
             .onAppear { searchFocused = true }

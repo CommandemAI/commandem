@@ -617,7 +617,7 @@ struct FilesPaneView: View {
                 Image(nsImage: img)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: 600, maxHeight: 600)
+                    .frame(maxWidth: 600, maxHeight: 600)  // bounded-scroller: caps ONE Image inside the scroller, cheap to measure
                     .padding(Space.sm)
             }
         } else {
