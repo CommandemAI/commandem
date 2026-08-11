@@ -955,6 +955,11 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 	// branches are excluded from the stale count. Read-only, best-effort.
 	ackedBranches := LoadState().Projects[c.Name].AckedBranches
 
+	// Effective forge + per-hook posture (manifest > global > default). Absent
+	// everywhere = forge github + every hook enabled (today's behavior), so the
+	// hook checks below run exactly as before unless a user opted out.
+	posture := loadPosture(c.WorkingDir)
+
 	checks := []Result{
 		// Commandem-readiness first: a registered project should carry the
 		// committed contract (polaris.toml) and a roadmap. Manifest before
@@ -964,9 +969,9 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		checkRoadmap(c.WorkingDir),
 		checkRoadmapCurrency(c.WorkingDir),
 		checkPreCommitHooks(c.WorkingDir),
-		checkRoadmapPushBinding(c.WorkingDir),
-		checkMemoryCaptureHook(c.WorkingDir),
-		checkTicketStampHook(c.WorkingDir),
+		checkRoadmapPushBinding(c.WorkingDir, posture),
+		checkMemoryCaptureHook(c.WorkingDir, posture),
+		checkTicketStampHook(c.WorkingDir, posture),
 		checkTestDirectory(c.WorkingDir),
 		checkLinterConfigured(c.WorkingDir),
 		checkTrunkBased(c.WorkingDir, ackedBranches),
@@ -1095,7 +1100,22 @@ func detectProjectLang(workingDir string) string {
 // ApplyFix attempts to auto-fix a failing check. Returns true if the
 // fix was applied successfully. name is the registered project name (the
 // brief fix composes per-project group + lessons content from it).
+//
+// A hook check that was QUIET-SKIPPED by posture (forge off / disabled by
+// pref) but still has our marked copy installed comes in as StatusSkip +
+// Fixable: the fix is REMOVAL of OUR copy only (never install, never a foreign
+// copy). Install fixes are the StatusFail path; the phase-122 skip path routes
+// to applyRemoveHook.
 func ApplyFix(name, workingDir string, c *Result) bool {
+	// Phase 122: a disabled/no-forge hook whose marked copy is still installed
+	// is fixed by removing it, not installing it.
+	if c.Status == StatusSkip {
+		switch c.Name {
+		case "roadmap_push_binding", "memory_capture_hook", "ticket_stamp_hook":
+			return applyRemoveHook(c.Name, workingDir, c)
+		}
+		return false
+	}
 	switch c.Name {
 	case "pre_commit_hooks":
 		return applyFixPreCommit(workingDir, c)

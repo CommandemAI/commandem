@@ -140,6 +140,8 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		Milestones:           tp.Milestone,
 		Phases:               tp.Phases,
 		RoadmapDoc:           tp.RoadmapDoc,
+		Forge:                tp.Forge,
+		Hooks:                tp.Hooks,
 		ConfigPath:           mp,
 	}
 	if err := Validate(cfg); err != nil {

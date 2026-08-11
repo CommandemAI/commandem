@@ -311,6 +311,65 @@ url = "https://example.com/"
 	}
 }
 
+// TestLoadManifestForgeAndHooks pins phase-122 parsing: the `forge` scalar and
+// the `[hooks]` per-hook *bool table decode off the manifest, and absent =
+// zero (nil hooks, empty forge), which the effective-posture resolver treats as
+// today's defaults.
+func TestLoadManifestForgeAndHooks(t *testing.T) {
+	dir := t.TempDir()
+	manifest := `name = "svc"
+working_dir = "/svc"
+forge = "none"
+
+[hooks]
+roadmap_push_binding = false
+memory_capture_hook = true
+`
+	if err := os.WriteFile(filepath.Join(dir, "polaris.toml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatalf("LoadManifest: %v", err)
+	}
+	if cfg.Forge != "none" {
+		t.Errorf("forge = %q, want none", cfg.Forge)
+	}
+	if cfg.Hooks.RoadmapPushBinding == nil || *cfg.Hooks.RoadmapPushBinding {
+		t.Errorf("roadmap_push_binding = %v, want a non-nil false", cfg.Hooks.RoadmapPushBinding)
+	}
+	if cfg.Hooks.MemoryCaptureHook == nil || !*cfg.Hooks.MemoryCaptureHook {
+		t.Errorf("memory_capture_hook = %v, want a non-nil true", cfg.Hooks.MemoryCaptureHook)
+	}
+	// An unmentioned hook stays nil (unset -> inherit default).
+	if cfg.Hooks.TicketStampHook != nil {
+		t.Errorf("ticket_stamp_hook = %v, want nil (unset)", cfg.Hooks.TicketStampHook)
+	}
+}
+
+// A manifest that never mentions forge/hooks decodes to the zero values, so the
+// resolver applies today's defaults (github + all hooks enabled).
+func TestLoadManifestForgeAbsentDefaults(t *testing.T) {
+	dir := t.TempDir()
+	manifest := "name = \"svc\"\nworking_dir = \"/svc\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "polaris.toml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatalf("LoadManifest: %v", err)
+	}
+	if cfg.Forge != "" {
+		t.Errorf("absent forge = %q, want empty", cfg.Forge)
+	}
+	if ForgeOrDefault(cfg.Forge) != ForgeGitHub {
+		t.Errorf("ForgeOrDefault(empty) = %q, want github", ForgeOrDefault(cfg.Forge))
+	}
+	if cfg.Hooks.RoadmapPushBinding != nil || cfg.Hooks.MemoryCaptureHook != nil || cfg.Hooks.TicketStampHook != nil {
+		t.Errorf("absent [hooks] should be all-nil, got %+v", cfg.Hooks)
+	}
+}
+
 // TestRegisterPreservesChecks pins the ENCODE side: `commandem add` writes
 // the [[check]] array back out and a reload reads it intact.
 func TestRegisterPreservesChecks(t *testing.T) {
