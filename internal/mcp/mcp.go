@@ -47,8 +47,9 @@ type ServerInfo struct {
 }
 
 type Capabilities struct {
-	Tools   *struct{} `json:"tools,omitempty"`
-	Prompts *struct{} `json:"prompts,omitempty"`
+	Tools     *struct{} `json:"tools,omitempty"`
+	Prompts   *struct{} `json:"prompts,omitempty"`
+	Resources *struct{} `json:"resources,omitempty"`
 }
 
 // DefaultProtocolVersion is what we answer when the client requests a version we
@@ -139,6 +140,37 @@ type PromptGetParams struct {
 	Arguments map[string]string `json:"arguments"`
 }
 
+// ----- MCP resources primitive -----------------------------------------
+
+// ResourceDef is one entry in resources/list: a stable commandem:// URI plus
+// human-facing metadata. MimeType is optional (defaults to text on read).
+type ResourceDef struct {
+	URI         string `json:"uri"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	MimeType    string `json:"mimeType,omitempty"`
+}
+
+type ResourcesListResult struct {
+	Resources []ResourceDef `json:"resources"`
+}
+
+// ResourceContents is one blob returned by resources/read. Text is used for
+// text resources (commandem's are all JSON text); URI echoes the read target.
+type ResourceContents struct {
+	URI      string `json:"uri"`
+	MimeType string `json:"mimeType,omitempty"`
+	Text     string `json:"text,omitempty"`
+}
+
+type ResourceReadResult struct {
+	Contents []ResourceContents `json:"contents"`
+}
+
+type ResourceReadParams struct {
+	URI string `json:"uri"`
+}
+
 // TextResult wraps plain text as a successful tool result.
 func TextResult(text string) ToolResult {
 	return ToolResult{Content: []TextContent{{Type: "text", Text: text}}}
@@ -158,6 +190,12 @@ type Handlers struct {
 	ListPrompts   func() []PromptDef
 	CallTool      func(ctx context.Context, name string, args json.RawMessage) ToolResult
 	GetPrompt     func(name string, args map[string]string) (PromptGetResult, *RPCError)
+	// ListResources / ReadResource back the resources primitive. Both are
+	// optional: when either is nil the resources capability is not advertised
+	// and resources/list + resources/read return method-not-found, so the
+	// primitive folds in additively.
+	ListResources func() []ResourceDef
+	ReadResource  func(uri string) (ResourceReadResult, *RPCError)
 }
 
 // Serve runs the stdio JSON-RPC loop: one request per line on in, one response
@@ -188,18 +226,43 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, h Handlers) error {
 			continue
 		}
 
+		hasResources := h.ListResources != nil && h.ReadResource != nil
+
 		resp := Response{JSONRPC: "2.0", ID: req.ID}
 		switch req.Method {
 		case "initialize":
+			caps := Capabilities{Tools: &struct{}{}, Prompts: &struct{}{}}
+			if hasResources {
+				caps.Resources = &struct{}{}
+			}
 			resp.Result = InitializeResult{
 				ProtocolVersion: NegotiateProtocol(req.Params),
-				Capabilities:    Capabilities{Tools: &struct{}{}, Prompts: &struct{}{}},
+				Capabilities:    caps,
 				ServerInfo:      ServerInfo{Name: h.Name, Version: h.Version},
 			}
 		case "tools/list":
 			resp.Result = ToolsListResult{Tools: h.ListTools()}
 		case "prompts/list":
 			resp.Result = PromptsListResult{Prompts: h.ListPrompts()}
+		case "resources/list":
+			if !hasResources {
+				resp.Error = &RPCError{Code: -32601, Message: "method not found: resources/list"}
+			} else {
+				resp.Result = ResourcesListResult{Resources: h.ListResources()}
+			}
+		case "resources/read":
+			if !hasResources {
+				resp.Error = &RPCError{Code: -32601, Message: "method not found: resources/read"}
+			} else {
+				var params ResourceReadParams
+				if err := json.Unmarshal(req.Params, &params); err != nil {
+					resp.Error = &RPCError{Code: -32602, Message: fmt.Sprintf("invalid params: %v", err)}
+				} else if result, rerr := h.ReadResource(params.URI); rerr != nil {
+					resp.Error = rerr
+				} else {
+					resp.Result = result
+				}
+			}
 		case "prompts/get":
 			var params PromptGetParams
 			if err := json.Unmarshal(req.Params, &params); err != nil {

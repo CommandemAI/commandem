@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/mcp"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 // TestMCPParseRequest verifies that JSON-RPC 2.0 requests parse
@@ -411,5 +414,119 @@ func TestNegotiateMCPProtocol(t *testing.T) {
 				t.Errorf("mcp.NegotiateProtocol(%s) = %q, want %q", tc.params, got, tc.want)
 			}
 		})
+	}
+}
+
+// TestMCPResourceDefinitions verifies the static resource catalog is present
+// against an empty registry (hermetic HOME) with the expected commandem:// URIs.
+func TestMCPResourceDefinitions(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	defs := mcpResourceDefinitions()
+	want := map[string]bool{
+		mcpURIStatus:   true,
+		mcpURIProjects: true,
+		mcpURIMemory:   true,
+		mcpURIRoadmap:  true,
+	}
+	seen := map[string]bool{}
+	for _, d := range defs {
+		seen[d.URI] = true
+		if d.Name == "" {
+			t.Errorf("resource %s has empty name", d.URI)
+		}
+	}
+	for uri := range want {
+		if !seen[uri] {
+			t.Errorf("missing static resource %s", uri)
+		}
+	}
+}
+
+// TestMCPReadStaticResources reads the four registry-independent resources
+// against an empty registry and asserts each returns a JSON text body.
+func TestMCPReadStaticResources(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, uri := range []string{mcpURIProjects, mcpURIMemory, mcpURIRoadmap} {
+		res, rerr := mcpReadResource(uri)
+		if rerr != nil {
+			t.Errorf("read %s errored: %+v", uri, rerr)
+			continue
+		}
+		if len(res.Contents) != 1 || res.Contents[0].URI != uri {
+			t.Errorf("read %s: unexpected contents %+v", uri, res.Contents)
+			continue
+		}
+		var obj map[string]any
+		if err := json.Unmarshal([]byte(res.Contents[0].Text), &obj); err != nil {
+			t.Errorf("read %s: content not valid JSON: %v", uri, err)
+		}
+	}
+}
+
+// TestMCPReadUnknownResource returns a JSON-RPC invalid-params, not a silent
+// empty read.
+func TestMCPReadUnknownResource(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	_, rerr := mcpReadResource("commandem://does-not-exist")
+	if rerr == nil {
+		t.Fatal("expected an error for an unknown resource URI")
+	}
+	if rerr.Code != -32602 {
+		t.Errorf("code = %d, want -32602", rerr.Code)
+	}
+}
+
+// TestMCPReadProjectRoadmap seeds a registered project with an in-repo manifest
+// carrying a [[phase]], then reads commandem://roadmap/<project> and asserts the
+// phase is surfaced. It exercises the per-project resource end to end.
+func TestMCPReadProjectRoadmap(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	// A working dir with an in-repo manifest containing one "now" phase.
+	repo := filepath.Join(home, "acme")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := "name = \"acme\"\nworking_dir = \"" + repo + "\"\n\n[[phase]]\ntitle = \"Ship it\"\nstatus = \"now\"\n"
+	if err := os.WriteFile(filepath.Join(repo, registry.ManifestName), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.Register(registry.ProjectConfig{Name: "acme", WorkingDir: repo}); err != nil {
+		t.Fatalf("register: %v", err)
+	}
+
+	// The per-project roadmap resource appears in the catalog.
+	var found bool
+	for _, d := range mcpResourceDefinitions() {
+		if d.URI == mcpURIRoadmapPre+"acme" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("commandem://roadmap/acme not listed in the resource catalog")
+	}
+
+	res, rerr := mcpReadResource(mcpURIRoadmapPre + "acme")
+	if rerr != nil {
+		t.Fatalf("read roadmap resource errored: %+v", rerr)
+	}
+	var obj struct {
+		Project string           `json:"project"`
+		Phases  []registry.Phase `json:"phases"`
+	}
+	if err := json.Unmarshal([]byte(res.Contents[0].Text), &obj); err != nil {
+		t.Fatalf("roadmap resource not valid JSON: %v", err)
+	}
+	if obj.Project != "acme" {
+		t.Errorf("project = %q, want acme", obj.Project)
+	}
+	if len(obj.Phases) != 1 || obj.Phases[0].Title != "Ship it" || obj.Phases[0].Status != "now" {
+		t.Errorf("phases = %+v, want one now-phase 'Ship it'", obj.Phases)
+	}
+
+	// An unregistered project name is a clean invalid-params error.
+	if _, rerr := mcpReadResource(mcpURIRoadmapPre + "nonexistent"); rerr == nil || rerr.Code != -32602 {
+		t.Errorf("unknown project roadmap: want -32602, got %+v", rerr)
 	}
 }
