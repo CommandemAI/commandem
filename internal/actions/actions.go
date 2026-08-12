@@ -27,37 +27,6 @@ var runCombined = func(name string, args ...string) ([]byte, error) {
 	return exec.Command(name, args...).CombinedOutput()
 }
 
-// terminalScript builds the AppleScript that reuses an existing Terminal
-// tab titled `tag` or, failing that, opens a new tab running `doCmd` and
-// titles it. Both `tag` and `doCmd` are escaped for the AppleScript
-// double-quoted literal, so a project name or path containing `"` / `\`
-// can't break out of the string (the injection surface). Shared by
-// OpenClaude and ClaudeAuthLogin (was duplicated).
-func terminalScript(tag, doCmd string) string {
-	t := escapeForAppleScript(tag)
-	c := escapeForAppleScript(doCmd)
-	return fmt.Sprintf(`tell application "Terminal"
-    set found to false
-    repeat with w in windows
-        repeat with t in tabs of w
-            if custom title of t is "%s" then
-                set selected tab of w to t
-                set index of w to 1
-                set found to true
-                exit repeat
-            end if
-        end repeat
-        if found then exit repeat
-    end repeat
-    activate
-    if not found then
-        do script "%s"
-        set custom title of selected tab of front window to "%s"
-        set title displays custom title of selected tab of front window to true
-    end if
-end tell`, t, c, t)
-}
-
 // inTmux reports whether commandem was invoked from inside a tmux session.
 func inTmux() bool { return os.Getenv("TMUX") != "" }
 
@@ -103,16 +72,15 @@ func OpenClaude(workingDir, name string) int {
 	if inTmux() {
 		return openInTmux(workingDir, name, "claude")
 	}
-	if polarisAppRunning() {
-		if err := exec.Command("open", "commandem://open/"+name).Run(); err == nil {
+	if appRunning() {
+		if err := openAppURL("commandem://open/" + name); err == nil {
 			fmt.Printf("commandem: opened %s in Commandem.app.\n", name)
 			return 0
 		}
 	}
 	tag := "commandem: " + name
 	shellCmd := LaunchLine(workingDir, "claude")
-	script := terminalScript(tag, shellCmd)
-	out, err := runCombined("osascript", "-e", script)
+	out, err := openInTerminalTab(tag, shellCmd)
 	if err != nil {
 		fmt.Fprintf(os.Stderr,
 			"commandem: failed to open claude in %s.\nstderr: %s\n",
@@ -147,8 +115,7 @@ func OpenAgent(workingDir, name string, agent agentcli.Agent) int {
 	// The agent command comes from the trusted built-in registry (not user
 	// input); only workingDir is shell-quoted.
 	shellCmd := LaunchLine(workingDir, agent.LaunchCommand())
-	script := terminalScript(tag, shellCmd)
-	out, err := runCombined("osascript", "-e", script)
+	out, err := openInTerminalTab(tag, shellCmd)
 	if err != nil {
 		fmt.Fprintf(os.Stderr,
 			"commandem: failed to open %s in %s.\nstderr: %s\n",
@@ -168,8 +135,7 @@ func ClaudeAuthLogin() int {
 		return 1
 	}
 	tag := "commandem: auth"
-	script := terminalScript(tag, "exec claude auth login")
-	out, err := runCombined("osascript", "-e", script)
+	out, err := openInTerminalTab(tag, "exec claude auth login")
 	if err != nil {
 		fmt.Fprintf(os.Stderr,
 			"commandem: failed to open `claude auth login`.\nstderr: %s\n",
@@ -200,7 +166,7 @@ func OpenCode(workingDir, name string) int {
 
 // OpenTerminal opens a Terminal window at workingDir.
 func OpenTerminal(workingDir, name string) int {
-	out, err := runCombined("open", "-a", "Terminal", workingDir)
+	out, err := openTerminalApp(workingDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr,
 			"commandem: failed to open Terminal in %s.\nstderr: %s\n",
@@ -211,12 +177,13 @@ func OpenTerminal(workingDir, name string) int {
 	return 0
 }
 
-// OpenPathem opens workingDir in the Pathem file manager. Launched by bundle id
-// (`open -b`), so it resolves Pathem wherever it lives and fails with a clear
-// message when Pathem isn't installed - the menubar already hides the item in
-// that case, but a CLI user gets the hint.
+// OpenPathem opens workingDir in the Pathem file manager. On macOS it launches
+// by bundle id (`open -b`), so it resolves Pathem wherever it lives and fails
+// with a clear message when Pathem isn't installed - the menubar already hides
+// the item in that case, but a CLI user gets the hint. On Linux there is no
+// Pathem, so it degrades to a clean "unsupported" message.
 func OpenPathem(workingDir, name string) int {
-	out, err := runCombined("open", "-b", "com.scarcrux.pathem", workingDir)
+	out, err := openPathemApp(workingDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr,
 			"commandem: failed to open Pathem in %s (is Pathem installed?).\nstderr: %s\n",
@@ -227,22 +194,8 @@ func OpenPathem(workingDir, name string) int {
 	return 0
 }
 
-// polarisAppRunning returns true if Commandem.app is currently running.
-func polarisAppRunning() bool {
-	out, err := exec.Command("pgrep", "-f", "Commandem.app/Contents/MacOS/Commandem").Output()
-	return err == nil && len(out) > 0
-}
-
 // shellQuote wraps s in POSIX single quotes, escaping embedded single
 // quotes by closing, backslash-escaping, and reopening.
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
-// escapeForAppleScript escapes a string for an AppleScript double-
-// quoted literal (backslash and double-quote only).
-func escapeForAppleScript(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `"`, `\"`)
-	return s
 }
