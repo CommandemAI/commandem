@@ -280,8 +280,28 @@ struct ComposerControlsCluster: View, Equatable {
     static func == (a: Self, b: Self) -> Bool {
         a.mode == b.mode
             && a.pick == b.pick
-            && a.sessions == b.sessions
+            && sessionsMenuIdentity(a.sessions, b.sessions)
             && a.sessionLabel == b.sessionLabel
+    }
+
+    /// Compare only what changes the resume MENU's structure: membership,
+    /// order, and titles -- never lastActivity/messages.
+    ///
+    /// Full SessionInfo equality made the STREAMING session's ticking message
+    /// count a re-render of this cluster on every refresh, and this cluster
+    /// holds the composer's Menus -- eager AppKit pop-ups whose rebuild
+    /// re-resolves an accessibility label per item. That is the
+    /// AppKitPopUpAdaptor chain in the 2026-08-12 04:49 idle-wedge sample
+    /// (205 + 173 samples): the owner wasn't touching the app; the mounted
+    /// chat was streaming, and every count tick rebuilt the pop-ups.
+    ///
+    /// Tradeoff, stated: the "N msgs" / date inside the CLOSED menu can go
+    /// stale mid-stream; it refreshes when membership, order, a title, or the
+    /// pick next changes. The trigger label -- the visible part -- is compared
+    /// separately above and stays fresh.
+    static func sessionsMenuIdentity(_ a: [CommandemSessions.SessionInfo],
+                                     _ b: [CommandemSessions.SessionInfo]) -> Bool {
+        a.count == b.count && zip(a, b).allSatisfy { $0.id == $1.id && $0.title == $1.title }
     }
 
     var body: some View {
@@ -318,32 +338,52 @@ struct ComposerControlsCluster: View, Equatable {
             : "Auto-continue: keep the agent going after each turn without sending every message (bounded by a turn cap).")
     }
 
+    /// How many sessions the composer's resume menu lists.
+    ///
+    /// A SwiftUI Menu builds its content EAGERLY, and every item costs an
+    /// uncached accessibility-label resolution -- the AppKitPopUpAdaptor ->
+    /// PlatformItemList.Item.accessibilityEffectiveText -> Text.resolve chain
+    /// that this app has been bitten by before (the tray-menu Picker rebuild).
+    /// This project had 82 session files, so opening or updating the composer
+    /// built 82 items and resolved 82 AX labels, which is the 2026-08-11 freeze
+    /// the owner hit by clicking @latest: a 5.5s wedge reported views=none,
+    /// because none of that work is a view body eval.
+    ///
+    /// The cap is on the MENU only. Older sessions stay reachable in the
+    /// History tab, which lists and resumes them, so this bounds a hot render
+    /// path without removing a way to reach anything.
+    static let menuSessionCap = 15
+
+    // DEFERRED, not a SwiftUI Menu -- and this is the load-bearing choice.
+    // This cluster lives inside the streaming chat pane, whose subtree updates
+    // many times a second mid-stream; an eager Menu materialized its 15 items
+    // (with per-item AX label resolution) on every one of those updates, which
+    // the soak A/B isolated as THE wedge variable (roadmap composition: 15
+    // items FAIL, 0 items PASS, everything else identical). While closed this
+    // is one NSButton; the item list is built fresh at click time, so it is
+    // also never stale.
     private var sessionMenu: some View {
-        Menu {
-            Button("New conversation") { pick = .fresh }
+        DeferredMenu(symbolName: "bubble.left.and.bubble.right",
+                     accessibilityLabel: "Session: \(sessionLabel)") {
+            var items: [DeferredMenu.Item] = [
+                .init(title: "New conversation") { pick = .fresh }
+            ]
             if !sessions.isEmpty {
-                Divider()
-                Section("Resume a session") {
-                    ForEach(sessions) { s in
-                        Button {
-                            pick = .resume(s.id)
-                        } label: {
-                            Text("\(s.displayTitle)  ·  \(s.lastActivity.prefix(16))  ·  \(s.messages) msgs")
-                        }
-                    }
+                items.append(.separator)
+                items.append(.init(title: "Resume a session", isHeader: true))
+                for s in sessions.prefix(Self.menuSessionCap) {
+                    items.append(.init(
+                        title: "\(s.displayTitle)  ·  \(s.lastActivity.prefix(16))  ·  \(s.messages) msgs",
+                        checked: pick == .resume(s.id)) { pick = .resume(s.id) })
+                }
+                if sessions.count > Self.menuSessionCap {
+                    items.append(.separator)
+                    items.append(.init(title:
+                        "\(sessions.count - Self.menuSessionCap) older sessions -- open the History tab"))
                 }
             }
-        } label: {
-            // Icon-only to declutter the composer bar: the resolved session id
-            // already shows in the header, so the text label here was
-            // redundant. The current pick stays available on hover.
-            // menucheck-exempt: this is the Menu's TRIGGER, not its content.
-            // One symbol resolved once, not one per item on every eager
-            // rebuild -- a different cost from the class this guard tracks.
-            Label(sessionLabel, systemImage: "bubble.left.and.bubble.right")  // menucheck-exempt: Menu trigger, not content
-                .labelStyle(.iconOnly)
+            return items
         }
-        .menuStyle(.borderlessButton)
         .fixedSize()
         .help("Session: \(sessionLabel)")
     }

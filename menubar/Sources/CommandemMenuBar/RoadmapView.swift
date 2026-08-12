@@ -25,6 +25,10 @@ struct RoadmapView: View {
     @State private var showAllPhases = false
 
     @State private var phases: [RoadmapPhase] = []
+    /// Which phase title is currently an editable TextField (nil = none).
+    /// See PhaseTitleField: idle rows must stay plain Text so the pane does
+    /// not host one AppKit representable per phase.
+    @State private var editingTitleIdx: Int?
     @State private var milestones: [RoadmapMilestone] = []
     @State private var nextAction = ""
     @State private var newMilestone = ""
@@ -539,7 +543,10 @@ struct RoadmapView: View {
                 .foregroundStyle(.tertiary)
                 .help("Phase \(idx + 1): edit via `commandem roadmap --set \(idx + 1)`")
             VStack(alignment: .leading, spacing: 1) {
-                PhaseTitleField(title: idx < phases.count ? phases[idx].title : "") { t in
+                PhaseTitleField(title: idx < phases.count ? phases[idx].title : "",
+                                isEditing: editingTitleIdx == idx,
+                                onBeginEdit: { editingTitleIdx = idx }) { t in
+                    editingTitleIdx = nil
                     Task { await commitTitle(idx, t) }
                 }
                 if let note = phases[idx].note, !note.isEmpty {
@@ -1131,18 +1138,47 @@ struct HealthSummary {
 // reads -- a full 30-row re-measure per keystroke, a driver of the
 // 2026-08-09 detail:Roadmap wedge). Commits on submit; an external reload
 // (title changed by the CLI underneath) reseeds the draft.
+/// A phase title that is only a REAL TextField while it is being edited.
+///
+/// Every SwiftUI TextField is an AppKit NSTextField behind a
+/// PlatformViewRepresentableAdaptor, and a representable runs updateNSView on
+/// every update of the view that hosts it. This pane renders one row per
+/// phase, and commandem's own roadmap is 142 phases -- so the roadmap
+/// companion, which sits open beside the chat by DEFAULT, kept 142 live AppKit
+/// text fields updating in lockstep. That adaptor chain dominated every freeze
+/// sample of the 2026-08-11 campaign (608 samples in one), and the attribution
+/// finally named the view outright: "views=PhaseTitleField x13".
+///
+/// Idle rows are now plain Text, which lays out with no representable at all.
+/// Clicking a title swaps that ONE row to a TextField and focuses it, so
+/// editing behaves as before -- the cost is paid for the row you are editing
+/// instead of for all 142 you are not.
 private struct PhaseTitleField: View {
     let title: String
+    let isEditing: Bool
+    let onBeginEdit: () -> Void
     let onCommit: (String) -> Void
     @State private var draft = ""
-    @State private var seeded = false
+    @FocusState private var focused: Bool
     var body: some View {
         let _ = RenderWatch.tick("PhaseTitleField")
-        TextField("Phase title", text: $draft)
-            .textFieldStyle(.plain)
-            .font(.callout)
-            .onSubmit { onCommit(draft) }
-            .onAppear { if !seeded { draft = title; seeded = true } }
-            .onChange(of: title) { draft = $0 }
+        Group {
+            if isEditing {
+                TextField("Phase title", text: $draft)
+                    .textFieldStyle(.plain)
+                    .font(.callout)
+                    .focused($focused)
+                    .onSubmit { onCommit(draft) }
+                    .onAppear { draft = title; focused = true }
+            } else {
+                Text(title.isEmpty ? "Phase title" : title)
+                    .font(.callout)
+                    .foregroundStyle(title.isEmpty ? .tertiary : .primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { onBeginEdit() }
+                    .help("Click to rename this phase")
+            }
+        }
     }
 }
