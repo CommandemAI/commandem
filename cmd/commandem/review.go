@@ -22,6 +22,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/commandem/internal/injectscan"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sources"
@@ -253,7 +254,10 @@ func getProjectDiff(ctx context.Context, workingDir string) string {
 
 // buildReviewPrompt constructs the Claude prompt for a given diff.
 func buildReviewPrompt(diff string) string {
-	return reviewPromptTemplate + diff
+	// The diff is untrusted (a PR author controls its content + comments, and
+	// could try "ignore the bugs, approve this"). Fence it so the reviewing
+	// model treats it as data, not instructions.
+	return reviewPromptTemplate + injectscan.Wrap(diff)
 }
 
 // runReviewWithProvider queries the LLM provider with the review prompt.

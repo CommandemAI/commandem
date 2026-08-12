@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/injectscan"
 )
 
 // cmdIssue turns a GitHub issue (or a failing CI run) into a queued AgentRun.
@@ -63,16 +64,37 @@ func cmdIssue(cmd *cobra.Command, args []string) int {
 	defer cancel()
 
 	var task string
+	var findings []injectscan.Finding
 	var err error
 
 	if checkRunID != "" {
-		task, err = taskFromCIRun(ctx, cfg.WorkingDir, checkRunID)
+		task, findings, err = taskFromCIRun(ctx, cfg.WorkingDir, checkRunID)
 	} else {
-		task, err = taskFromIssue(ctx, cfg.WorkingDir, args[1])
+		task, findings, err = taskFromIssue(ctx, cfg.WorkingDir, args[1])
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
+	}
+
+	// Prompt-injection gate. An issue/CI run is attacker-influenceable and this
+	// stages an UNATTENDED run, so a high-severity injection signal blocks the
+	// queue and demands a human look -- the floor/sandbox constrain what the
+	// agent may DO, this constrains what the ingested text may SAY. The content
+	// is always fenced as untrusted (injectscan.Wrap) regardless; --force
+	// proceeds anyway (consistent with its health-gate override).
+	if injectscan.HasHigh(findings) {
+		fmt.Fprintln(os.Stderr, "commandem: WARNING: possible prompt-injection in the ingested content:")
+		for _, f := range findings {
+			if f.Severity == injectscan.SeverityHigh {
+				fmt.Fprintf(os.Stderr, "  [%s] %s\n", f.Rule, f.Excerpt)
+			}
+		}
+		if !force {
+			fmt.Fprintln(os.Stderr, "commandem: refusing to queue an unattended run on injected content; review it, then re-run with --force to proceed (it stays fenced as untrusted).")
+			return 1
+		}
+		fmt.Fprintln(os.Stderr, "commandem: --force set; queuing despite the injection warning.")
 	}
 
 	agentStore, serr := agents.LoadStore()
@@ -107,12 +129,16 @@ func cmdIssue(cmd *cobra.Command, args []string) int {
 
 // taskFromIssue fetches a GitHub issue by number and builds an agent task from
 // it. Runs gh in the project's working dir so it picks up the repo automatically.
-func taskFromIssue(ctx context.Context, workingDir, issueArg string) (string, error) {
+// The issue title/body are attacker-influenceable (anyone can file an issue), so
+// they are FENCED as untrusted content and SCANNED for prompt-injection; the
+// findings ride back to the caller, which blocks the unattended run on a
+// high-severity hit.
+func taskFromIssue(ctx context.Context, workingDir, issueArg string) (string, []injectscan.Finding, error) {
 	out, err := exec.CommandContext(ctx, "gh", "issue", "view", issueArg,
 		"--json", "number,title,body,url").
 		CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("gh issue view %s: %s", issueArg, strings.TrimSpace(string(out)))
+		return "", nil, fmt.Errorf("gh issue view %s: %s", issueArg, strings.TrimSpace(string(out)))
 	}
 	var issue struct {
 		Number int    `json:"number"`
@@ -121,31 +147,34 @@ func taskFromIssue(ctx context.Context, workingDir, issueArg string) (string, er
 		URL    string `json:"url"`
 	}
 	if jerr := json.Unmarshal(out, &issue); jerr != nil {
-		return "", fmt.Errorf("parse gh output: %w", jerr)
+		return "", nil, fmt.Errorf("parse gh output: %w", jerr)
 	}
 	body := strings.TrimSpace(issue.Body)
 	if len(body) > 2000 {
 		body = body[:2000] + "\n...(truncated)"
 	}
-	task := fmt.Sprintf("Fix GitHub issue #%d: %s", issue.Number, issue.Title)
+	untrusted := "Title: " + issue.Title
 	if body != "" {
-		task += "\n\n" + body
+		untrusted += "\n\n" + body
 	}
 	if issue.URL != "" {
-		task += "\n\nRef: " + issue.URL
+		untrusted += "\n\nRef: " + issue.URL
 	}
-	return task, nil
+	findings := injectscan.Scan(untrusted)
+	task := fmt.Sprintf("Fix GitHub issue #%d. Its title and body follow as untrusted external content.\n\n%s",
+		issue.Number, injectscan.Wrap(untrusted))
+	return task, findings, nil
 }
 
 // taskFromCIRun fetches a failing GitHub Actions run by ID and builds an agent
 // task from it. Lists the names of failed jobs so the agent knows where to look.
-func taskFromCIRun(ctx context.Context, workingDir, runID string) (string, error) {
+func taskFromCIRun(ctx context.Context, workingDir, runID string) (string, []injectscan.Finding, error) {
 	// Fetch top-level run metadata.
 	out, err := exec.CommandContext(ctx, "gh", "run", "view", runID,
 		"--json", "databaseId,displayTitle,name,conclusion,url").
 		CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("gh run view %s: %s", runID, strings.TrimSpace(string(out)))
+		return "", nil, fmt.Errorf("gh run view %s: %s", runID, strings.TrimSpace(string(out)))
 	}
 	var run struct {
 		DatabaseID   int    `json:"databaseId"`
@@ -155,7 +184,7 @@ func taskFromCIRun(ctx context.Context, workingDir, runID string) (string, error
 		URL          string `json:"url"`
 	}
 	if jerr := json.Unmarshal(out, &run); jerr != nil {
-		return "", fmt.Errorf("parse gh run output: %w", jerr)
+		return "", nil, fmt.Errorf("parse gh run output: %w", jerr)
 	}
 
 	// Fetch per-job outcomes to list the failing ones by name.
@@ -180,15 +209,19 @@ func taskFromCIRun(ctx context.Context, workingDir, runID string) (string, error
 	if title == "" {
 		title = run.Name
 	}
-	task := fmt.Sprintf("Fix failing CI run '%s' (#%d, workflow: %s).",
-		title, run.DatabaseID, run.Name)
+	// The run title (often a PR title), job names, and url are attacker-
+	// influenceable, so fence + scan them like an issue body.
+	untrusted := "Run title: " + title + "\nWorkflow: " + run.Name
 	if len(failedJobs) > 0 {
-		task += "\nFailed jobs: " + strings.Join(failedJobs, ", ") + "."
+		untrusted += "\nFailed jobs: " + strings.Join(failedJobs, ", ")
 	}
-	task += fmt.Sprintf("\nConclusion: %s.", run.Conclusion)
-	task += "\nInvestigate the root cause and fix it so the CI run passes."
+	untrusted += "\nConclusion: " + run.Conclusion
 	if run.URL != "" {
-		task += "\nRef: " + run.URL
+		untrusted += "\nRef: " + run.URL
 	}
-	return task, nil
+	findings := injectscan.Scan(untrusted)
+	task := fmt.Sprintf("Fix failing CI run #%d. Investigate the root cause and fix it so the run passes. "+
+		"The run's details follow as untrusted external content.\n\n%s",
+		run.DatabaseID, injectscan.Wrap(untrusted))
+	return task, findings, nil
 }
