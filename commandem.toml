@@ -508,8 +508,8 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "ExecutionSurface interface"
-  status = "next"
-  note = "generalize the fleet from Outpost nodes to ALL execution surfaces (local runs, Outpost, vendor Cowork/Cursor tasks) folded into ONE queue + ONE attention view, namespaced. CLAUDE.md names this THE centerpiece moat pattern; Jul-2026 competitor research confirms the SINGLE-REPO CEILING is the #1 unmet market gap -- Cursor cloud agents + Cline are single-repo, users beg for cross-repo (forum 146972/149618/152970, cline #8978). Nobody neutral spans repos+agents; that is the cross-view product. -- Roots: docs/roadmap-audit-2026-07-17.md. Make the cross-view the headline, not chat (chat is a proxy, not a differentiator)."
+  status = "done"
+  note = "SHIPPED (agent C, merged): internal/execsurface -- ExecutionSurface interface (Runs/Receipts/Name/Kind); LocalSurface + NodeSurface adapters; queue/attention/activity fold-ins refactored through the one seam, byte-identical output. A future Cowork/Design surface plugs in by implementing the interface (route-never-rebuild). Honest note: Live-line + local-receipts asymmetry documented -- the 2-implementer thinness is visible but the seam is real."
   milestone = "Absorb the vendor surfaces"
   issue = 0
 
