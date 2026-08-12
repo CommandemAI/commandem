@@ -133,10 +133,17 @@ live-snapshots:
 # app is tested under interaction" in CLAUDE.md.
 SOAKSECS ?= 90
 SOAKDIR ?= /tmp/commandem-soak-support
+# Synthetic resume-menu sessions (field: this repo has 82; the menu caps at 15).
+# An EMPTY menu was why the soak missed the composer pop-up class.
+SOAKSESSIONS ?= 40
+# Second-pane composition: diff (the original gate) or roadmap (the field
+# composition of the 2026-08-11/12 wedges: streaming chat + 140-phase companion).
+SOAKSECOND ?= diff
 soak:
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all swift build -c debug
 	rm -rf $(SOAKDIR) && mkdir -p $(SOAKDIR)
 	@COMMANDEM_SOAK=1 COMMANDEM_SOAK_SECONDS=$(SOAKSECS) \
+	COMMANDEM_SOAK_SESSIONS=$(SOAKSESSIONS) COMMANDEM_SOAK_SECOND=$(SOAKSECOND) \
 	COMMANDEM_SUPPORT_DIR=$(SOAKDIR) COMMANDEM_RENDER_NO_NOTIFY=1 \
 	menubar/.build/debug/CommandemMenuBar >$(SOAKDIR)/soak.log 2>&1; st=$$?; \
 	grep -E "commandem-soak:" $(SOAKDIR)/soak.log || true; \
