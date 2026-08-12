@@ -948,11 +948,20 @@ const snapshotKeepalive = 15 * time.Second
 // last attention set and the approvals/snapshot dedup signatures plus
 // the time of the last snapshot emit (for the keepalive floor).
 type streamState struct {
-	attention map[string]struct{}
-	apprSig   string
-	snapSig   string
-	snapAt    time.Time
+	attention  map[string]struct{}
+	apprSig    string
+	snapSig    string
+	snapAt     time.Time
+	fleetItems []fleetAttnItem // cached fleet/surface attention (throttled pull)
+	fleetSig   string
+	fleetAt    time.Time
 }
+
+// fleetPullInterval throttles the stream's fleet-node network pull: the tick
+// already blocks on snapshot.FetchFresh, so refreshing fleet attention at most
+// this often keeps a fast stream cadence from hammering registered nodes. A
+// no-op when no fleet nodes are registered (the common case costs nothing).
+const fleetPullInterval = 20 * time.Second
 
 // fetchedAtRE matches the per-fetch `fetched_at` timestamp the git/gh
 // sources stamp on every fetch. It's fetch metadata, not project state,
@@ -1064,9 +1073,23 @@ func streamTick(ctx context.Context, enc *stream.Encoder, st streamState) (strea
 	}
 	// Marshal projects once; reuse the bytes for the dedup signature AND
 	// the wire (RawMessage) so a change tick doesn't double-marshal.
+	// Throttled fleet/surface-attention pull, folded into the snapshot so live
+	// consumers mirror `commandem status`'s cross-surface attention. Refreshed
+	// at most every fleetPullInterval; its signature joins the snapshot dedup so
+	// a fleet change re-emits, but an unchanged fleet stays silent.
+	if st.fleetAt.IsZero() || time.Since(st.fleetAt) >= fleetPullInterval {
+		st.fleetItems = fleetAttention()
+		fb, _ := json.Marshal(st.fleetItems)
+		st.fleetSig = string(fb)
+		st.fleetAt = time.Now()
+	}
 	projBytes := marshalProjectsWithBucket(next.Projects)
-	if sig := snapshotSig(projBytes, next.Offline); shouldEmitSnapshot(sig, st, time.Now()) {
-		enc.SnapshotOffline(json.RawMessage(projBytes), next.Offline)
+	if sig := snapshotSig(projBytes, next.Offline) + "|" + st.fleetSig; shouldEmitSnapshot(sig, st, time.Now()) {
+		var fleet any
+		if len(st.fleetItems) > 0 {
+			fleet = st.fleetItems
+		}
+		enc.SnapshotFleet(json.RawMessage(projBytes), next.Offline, fleet)
 		st.snapSig = sig
 		st.snapAt = time.Now()
 	}

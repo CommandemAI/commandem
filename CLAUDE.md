@@ -1797,9 +1797,13 @@ bidirectional state merge.
   `status --json` (the frozen `sources` shape is untouched). A NO-OP when
   no nodes are registered (the common case costs nothing). This is the
   milestone's "fold nodes into one queue + attention view" realized for
-  the CLI attention surface; folding it into the live `stream` (so the
-  menubar/phone attention mirror it without a per-tick network pull) is
-  the documented fast-follow.
+  the CLI attention surface; the live `stream` now folds it too (the
+  `snapshot` event carries an additive `fleet_attention` key, pulled at
+  most every `fleetPullInterval` (20s) so a fast stream cadence never
+  hammers nodes, and omitted when empty so the wire is unchanged for
+  older consumers), so the menubar/phone mirror the same cross-surface
+  attention without each doing its own per-tick node pull -- the "one
+  attention view" milestone realized for the live feed, not just the CLI.
 
 - **Scope extended deliberately (user decision, 2026-07): remote-enqueue
   is now IN, at the safest rung only.** `commandem enqueue <node>:<project>

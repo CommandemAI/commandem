@@ -333,3 +333,27 @@ func TestEncoderApprovalsShape(t *testing.T) {
 		t.Error("ts missing")
 	}
 }
+
+// TestSnapshotFleetAdditive pins that fleet_attention rides the snapshot event
+// additively: present when non-nil, omitted (wire unchanged) when nil, so an
+// older consumer that predates the field is unaffected.
+func TestSnapshotFleetAdditive(t *testing.T) {
+	var buf bytes.Buffer
+	enc := NewEncoder(&buf)
+	enc.SnapshotFleet([]any{}, false, []map[string]string{{"run": "box:1", "phase": "failed"}})
+	enc.SnapshotOffline([]any{}, false) // no fleet -> must omit the key
+
+	lines := bytes.Split(bytes.TrimSpace(buf.Bytes()), []byte("\n"))
+	if len(lines) != 2 {
+		t.Fatalf("want 2 events, got %d", len(lines))
+	}
+	var withFleet, without map[string]any
+	_ = json.Unmarshal(lines[0], &withFleet)
+	_ = json.Unmarshal(lines[1], &without)
+	if withFleet["event"] != EventSnapshot || withFleet["fleet_attention"] == nil {
+		t.Errorf("first snapshot should carry fleet_attention: %v", withFleet)
+	}
+	if _, present := without["fleet_attention"]; present {
+		t.Errorf("second snapshot must OMIT fleet_attention when empty: %v", without)
+	}
+}
