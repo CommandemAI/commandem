@@ -1961,3 +1961,44 @@ func TestBriefConditionalAndLessons(t *testing.T) {
 		t.Errorf("alpha did not pick up the container section after gaining compose.yaml:\n%s", got)
 	}
 }
+
+// The no-remote doctor check exists because of a real incident: the
+// Polaris->Commandem rename silently dropped origin from the flagship repo
+// itself, and a month of work sat on a single disk with nothing surfacing
+// it. Three contracts pinned here: a remoteless git repo is flagged, adding
+// a remote clears it, and forge = "none" is the disclosed local-only opt-out.
+func TestDoctorNoRemote(t *testing.T) {
+	c := newCLI(t)
+	dir := c.gitRepo("alpha")
+
+	out, _, code := c.run("doctor")
+	if code != 0 {
+		t.Fatalf("doctor exit %d (findings must stay report-only):\n%s", code, out)
+	}
+	if !strings.Contains(out, "NO remote") || !strings.Contains(out, "alpha") {
+		t.Errorf("remoteless repo not flagged:\n%s", out)
+	}
+
+	// A remote clears it. Adding one is offline (no fetch happens).
+	if o, err := exec.Command("git", "-C", dir, "remote", "add", "origin",
+		"https://example.invalid/alpha.git").CombinedOutput(); err != nil {
+		t.Fatalf("git remote add: %v\n%s", err, o)
+	}
+	if out, _, _ = c.run("doctor"); strings.Contains(out, "NO remote") {
+		t.Errorf("flag persists after a remote was added:\n%s", out)
+	}
+
+	// forge = "none" opts a deliberately local-only repo out.
+	bdir := c.gitRepo("beta")
+	f, err := os.OpenFile(filepath.Join(bdir, "polaris.toml"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("forge = \"none\"\n"); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if out, _, _ = c.run("doctor"); strings.Contains(out, "NO remote") {
+		t.Errorf("forge = \"none\" repo still flagged:\n%s", out)
+	}
+}

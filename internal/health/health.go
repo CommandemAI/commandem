@@ -958,7 +958,7 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 	// Effective forge + per-hook posture (manifest > global > default). Absent
 	// everywhere = forge github + every hook enabled (today's behavior), so the
 	// hook checks below run exactly as before unless a user opted out.
-	posture := loadPosture(c.WorkingDir)
+	posture := LoadPosture(c.WorkingDir)
 
 	checks := []Result{
 		// Commandem-readiness first: a registered project should carry the
