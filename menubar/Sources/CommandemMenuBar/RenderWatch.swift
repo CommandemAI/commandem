@@ -252,7 +252,24 @@ enum RenderWatch {
         guard enabled else { return }
         lock.lock()
         counts[view, default: 0] += 1
+        cumulative[view, default: 0] += 1
         lock.unlock()
+    }
+
+    /// Lifetime body-eval totals (never reset by the sampler window). The
+    /// per-second `counts` answer "is a storm happening NOW"; these answer the
+    /// question that ran the 2026-08 freeze campaign in circles -- "which view
+    /// evaluates HOW OFTEN over a whole run" -- which no per-window snapshot
+    /// can, because a steady 8/s driver never crosses any storm threshold.
+    /// The soak logs this table at run end (evalReport), turning every soak
+    /// into a rate census for free.
+    private static var cumulative: [String: Int] = [:]
+
+    /// The lifetime totals, sorted busiest-first, formatted "Name xN".
+    static func evalReport(top n: Int = 12) -> String {
+        lock.lock(); let snap = cumulative; lock.unlock()
+        return snap.sorted { a, b in a.value == b.value ? a.key < b.key : a.value > b.value }
+            .prefix(n).map { "\($0.key) x\($0.value)" }.joined(separator: ", ")
     }
 
     /// start begins the background sampler (idempotent). `onStorm`, if given,
