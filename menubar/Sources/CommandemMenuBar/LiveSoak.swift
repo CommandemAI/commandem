@@ -859,6 +859,9 @@ enum LiveSoak {
             }
 
             if failures.isEmpty {
+                // The rate census: every soak doubles as a measurement of which
+                // views evaluate how often under field-shaped load (see evalReport).
+                log("evals over \(Int(seconds))s: " + RenderWatch.evalReport())
                 log("PASS: \(Int(seconds))s of typing + churn across \(targets.count) projects, no STALL/HANG/STORM")
                 exit(0)
             } else {
