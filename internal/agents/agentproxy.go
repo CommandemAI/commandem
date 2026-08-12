@@ -150,6 +150,20 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 
 func nowRFC() string { return time.Now().UTC().Format(time.RFC3339) }
 
+// cappedToolText bounds a resume-per-turn agent's tool_result text to
+// toolResultCap bytes (rune-safe, via the shared capText), with the same
+// truncation trailer the claude proxy uses. A codex/gemini tool result of
+// several MB (a `cat`, a full test run) would otherwise reach the transcript
+// as one Text and lay out in a single pass -- a read/IO cap is not a render
+// cap. The full output stays in the session file.
+func cappedToolText(s string) string {
+	txt, truncated := capText(s)
+	if truncated {
+		txt += "\n... (truncated; full output via commandem sessions --view)"
+	}
+	return txt
+}
+
 func oneLineTrunc(s string, n int) string {
 	s = strings.TrimSpace(strings.ReplaceAll(s, "\n", " "))
 	if r := []rune(s); n > 0 && len(r) > n {
@@ -383,7 +397,11 @@ func (geminiAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 	case "tool_use":
 		return []ChatEvent{{Event: "tool", Tool: e.ToolName, ToolID: e.ToolID, ToolInput: string(e.Params), Ts: ts}}, ""
 	case "tool_result":
-		return []ChatEvent{{Event: "tool_result", ToolID: e.ToolID, Text: e.Output, ToolError: e.Status != "" && e.Status != "success", Ts: ts}}, ""
+		// Audit #5: cap the result the same way the claude proxy does
+		// (toolResultCap), so a multi-MB codex/gemini `cat`/test-run result
+		// never lays out as one Text in the transcript. The full output stays
+		// in the session file.
+		return []ChatEvent{{Event: "tool_result", ToolID: e.ToolID, Text: cappedToolText(e.Output), ToolError: e.Status != "" && e.Status != "success", Ts: ts}}, ""
 	case "error":
 		return []ChatEvent{{Event: "error", Message: e.Message, Ts: ts}}, ""
 	case "result":
