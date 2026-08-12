@@ -80,11 +80,23 @@ connection is **kernel-blocked by the sandbox** — so `git push` / `curl evil.c
 / `ssh host` fail *by construction*, whatever the command name or wrapper. This
 closes the egress category the 48.6% name-floor leaks.
 
-**Ships opt-in** (`COMMANDEM_EGRESS_SANDBOX=1`), default OFF, **fail-closed when
-on but unenforceable**. The one gate before default-on: confirm the `claude` CLI
-honors `HTTPS_PROXY` for its API calls in a real turn (if it ignores the proxy,
-the sandbox blocks its own inference). The mechanism is proven with `curl`;
-flipping the default awaits that one verified claude turn.
+**VERIFIED with a real claude turn.** Under the loopback sandbox with the proxy
+allowing only `api.anthropic.com`, `claude -p` returned its answer — so the
+`claude` CLI **honors `HTTPS_PROXY`** and reaches the model API through the
+proxy. In the same run, claude's telemetry (`http-intake.logs.us5.datadoghq.com`)
+was **denied by the allow-list and claude still worked** — inference is
+unaffected by blocking non-API egress. So the mechanism holds end-to-end for the
+real agent, not just `curl`.
+
+**Stays opt-in** (`COMMANDEM_EGRESS_SANDBOX=1`), default OFF, **fail-closed when
+on but unenforceable** — and this is a deliberate posture, not a missing gate.
+Blanket default-on would break legitimate unattended tasks: `npm install`,
+`go mod download`, `pip install` all need package-registry egress, which the
+allow-list denies by design. Opt-in is the right granularity: the operator locks
+egress for a task that should touch *only* the model (the high-assurance case),
+and adds registries via `COMMANDEM_EGRESS_ALLOW` when a task legitimately needs
+them. That is the honest tradeoff — network lockdown is per-task intent, not a
+global switch.
 
 ## What is NOT yet enforced (honest remainder)
 
