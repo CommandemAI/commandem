@@ -423,6 +423,18 @@ func TestMapClaudeEvent(t *testing.T) {
 			},
 		},
 		{
+			name: "huge plan is capped (audit #14)",
+			raw: `{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"ExitPlanMode","input":{"plan":"` +
+				strings.Repeat("y", 20000) + `"}}]}}`,
+			wantLen:   1,
+			wantEvent: "plan",
+			check: func(t *testing.T, e []ChatEvent) {
+				if len(e[0].Text) > toolResultCap+120 {
+					t.Errorf("plan not capped: %d bytes", len(e[0].Text))
+				}
+			},
+		},
+		{
 			name:      "result success carries cost",
 			raw:       `{"type":"result","subtype":"success","total_cost_usd":0.0123,"session_id":"s1"}`,
 			wantLen:   1,
