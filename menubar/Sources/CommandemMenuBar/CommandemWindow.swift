@@ -819,6 +819,31 @@ struct CommandemWindowView: View {
         }
     }
 
+    // secondPaneShowing reports whether the free second pane currently displays
+    // anything -- an explicit pinned pane OR the auto roadmap companion.
+    private var secondPaneShowing: Bool {
+        secondaryContent != nil || roadmapCompanionProject != nil
+    }
+
+    // toggleRoadmapCompanion shows or hides the free second pane from the title-
+    // bar map button. Crucially, SHOWING is guaranteed to produce a visible pane:
+    // it un-hides the roadmap companion, and if this project can't show one (no
+    // commandem.toml, or the main pane is already on the Roadmap tab), it opens
+    // the project in the second pane instead. That closes the trap where the map
+    // button looked dead and did nothing on exactly the projects where you most
+    // wanted the pane back -- the "keeps disappearing, hard to bring back" report.
+    private func toggleRoadmapCompanion() {
+        if secondPaneShowing {
+            secondaryContent = nil
+            roadmapCompanionHidden = true
+        } else {
+            roadmapCompanionHidden = false
+            if roadmapCompanionProject == nil, let sel = selection {
+                secondaryContent = .project(sel)
+            }
+        }
+    }
+
     // windowTopBar is the full-width bar across the top of the window (the
     // standard split title bar is hidden). The leading inset clears the traffic
     // lights; empty areas drag the window (WindowDragArea); the rest holds the
@@ -1396,15 +1421,18 @@ struct CommandemWindowView: View {
             .disabled(selection == nil && secondaryContent == nil)
             Button { openImageInPane() } label: { Image(systemName: "photo") }
                 .help("Open an image in the second pane (preview / analyze)")
-            // Roadmap companion toggle: the free second pane defaults to the
-            // project's roadmap; this hides/re-shows it. Tinted when it's live.
-            Button { roadmapCompanionHidden.toggle() } label: {
-                Image(systemName: "map")
+            // Second-pane toggle: shows/hides the free second pane. SHOWING
+            // always produces a visible pane (roadmap companion, or the project
+            // if none) so the button is never a dead no-op. The filled icon
+            // reflects the current state; accent whenever a project is selected,
+            // so it never looks disabled where you'd click it to bring it back.
+            Button { toggleRoadmapCompanion() } label: {
+                Image(systemName: secondPaneShowing ? "map.fill" : "map")
             }
-            .foregroundStyle(roadmapCompanionProject != nil ? Color.accentColor : .secondary)
-            .help(roadmapCompanionHidden
-                  ? "Show the roadmap in the free second pane"
-                  : "Hide the roadmap companion pane")
+            .foregroundStyle(selection != nil ? Color.accentColor : .secondary)
+            .help(secondPaneShowing
+                  ? "Hide the second pane"
+                  : "Show the second pane (roadmap, or the project)")
             .disabled(selection == nil)
             Button {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
