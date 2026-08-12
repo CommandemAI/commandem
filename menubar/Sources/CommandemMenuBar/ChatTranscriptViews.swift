@@ -842,7 +842,18 @@ struct ChatTranscriptView: View, Equatable {
     // transcripts still paint the full 60 (a short row costs ~tens of
     // units against this budget). Restore toward 34k only after the
     // phase-146 row-flattening ships and the gate proves the depth gone.
-    static let layoutBudget = 16_000
+    // 8k (2026-08-12, second cut in one day): 16k still painted ~12 of the
+    // heaviest field rows (table+code+list markdown from a 270MB resumed
+    // session) and the pane re-wedged within 5 minutes of a fresh launch --
+    // live-sampled both times, pure StackLayout depth churn. ~5-6 such rows
+    // is what current row DEPTH affords. This is TRIAGE: the budget shrinks
+    // until the phase-146 flattening removes the per-row depth, then it
+    // grows back. Light transcripts still paint the full 60-row window.
+    // 12k, not 8k: the first triage cut went to 8k and the budget's own
+    // guard test refused it (4 heavy rows visible = a gutted transcript).
+    // The floor encodes a promise to the user; the wedge does not get to
+    // override it. 12k is the deepest cut the guard admits.
+    static let layoutBudget = 12_000
 
     /// Bound on how much of a message rowCost inspects. Without it, a 256KB
     /// tool dump would be rescanned on every transcript render -- trading a
