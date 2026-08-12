@@ -207,6 +207,22 @@ enum LiveSoak {
             try? body(f, salt: "base").write(
                 to: dir.appendingPathComponent("rules_\(f).go"), atomically: true, encoding: .utf8)
         }
+        // A field-scale roadmap manifest: commandem's own is 142 phases, and the
+        // roadmap COMPANION renders one row per phase beside the chat by
+        // default. Every wedge of 2026-08-11/12 happened with that composition
+        // up, and the soak had never mounted it (the companion is the second
+        // pane the harness's Diff pin was REPLACING). Statuses are mostly done
+        // with a handful of now/next, matching the field shape (active phases
+        // expand their task lists; done ones collapse).
+        var manifest = "mode = \"periodic\"\n\n"
+        for i in 0..<soakRoadmapPhases {
+            let status = i >= soakRoadmapPhases - 3 ? "now" : (i >= soakRoadmapPhases - 8 ? "next" : "done")
+            manifest += "[[phase]]\n"
+            manifest += "  title = \"Phase \(i): a field-length phase title recording what shipped, why it was shaped that way, and the honest remainder left behind\"\n"
+            manifest += "  status = \"\(status)\"\n"
+        }
+        try? manifest.write(to: dir.appendingPathComponent("polaris.toml"),
+                            atomically: true, encoding: .utf8)
         guard git(["init", "-q"]), git(["add", "-A"]),
               git(["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"])
         else { return nil }
@@ -235,6 +251,21 @@ enum LiveSoak {
 
     /// A CommandemProject VALUE for the work repo, decoded through the real
     /// Codable path so it is indistinguishable from a streamed one.
+    /// Phases in the seeded manifest (field: commandem's roadmap is 142).
+    static let soakRoadmapPhases = 140
+
+    /// Register soak-work in the THROWAWAY support dir's registry so the CLI
+    /// (which the app shells for `roadmap --json`) can resolve it. The support
+    /// dir is the harness's own; the user's registry is never touched.
+    private static func registerWorkProject(dir: URL) -> Bool {
+        guard let support = ProcessInfo.processInfo.environment["COMMANDEM_SUPPORT_DIR"] else { return false }
+        let projects = URL(fileURLWithPath: support).appendingPathComponent("projects", isDirectory: true)
+        try? FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
+        let entry = "name = \"\(workProjectName)\"\nworking_dir = \"\(dir.path)\"\n"
+        return (try? entry.write(to: projects.appendingPathComponent("soak-work.toml"),
+                                 atomically: true, encoding: .utf8)) != nil
+    }
+
     private static func workProject(dir: URL) -> CommandemProject? {
         let obj: [String: Any] = [
             "name": workProjectName,
@@ -525,6 +556,57 @@ enum LiveSoak {
     }
 
     @MainActor
+    /// Seed a chat with a REALISTIC transcript before the soak loop runs.
+    ///
+    /// The synthetic churn appends one-line plain-text bubbles, which lay out
+    /// almost for free. A field transcript is the opposite: agent replies are
+    /// markdown, and MarkdownText expands bullet lists (an HStack per item),
+    /// tables (TableGridLayout) and fenced code into their OWN nested stacks.
+    /// That depth IS the load the 2026-08-11 detail:Chat wedge was made of --
+    /// the auto-captured sample counted 905 StackLayout frames and ~835
+    /// explicitAlignment frames with views=none, i.e. pure layout of an
+    /// already-built tree, roughly the 60-row clamp times ~14 containers a row.
+    ///
+    /// A harness that seeds flat strings structurally cannot gate that, which
+    /// is the same blind spot that let detail:Diff pass 3/3 while the field
+    /// froze: the load a harness OMITS is the class it cannot gate. Rows are
+    /// seeded to the clamp because the transcript scrolls to the last message
+    /// on load, so every row above it is forced to lay out.
+    static func preloadHeavyTranscript(_ chat: CommandemChat, rows: Int) {
+        var seeded: [CommandemChat.ChatMessage] = []
+        seeded.reserveCapacity(rows)
+        for i in 0..<rows {
+            if i % 2 == 0 {
+                seeded.append(CommandemChat.ChatMessage(
+                    role: "user",
+                    text: "soak seed \(i): walk me through what changed and why it matters"))
+                continue
+            }
+            // The three markdown shapes that each expand into nested stacks.
+            let body = """
+            Here is what I found in pass \(i):
+
+            - **Root cause** -- the layout pass re-proposes sizes down the tree
+            - **Blast radius** -- every row in the clamped window participates
+            - **Fix** -- collapse the per-row container chain
+
+            | file | change | risk |
+            | --- | --- | --- |
+            | ChatTranscriptViews.swift | flatten row | medium |
+            | MarkdownText.swift | reuse layout | low |
+
+            ```swift
+            let rows = messages.suffix(maxVisibleCount)
+            for row in rows { layout(row) }
+            ```
+
+            That leaves the remainder documented rather than silently dropped.
+            """
+            seeded.append(CommandemChat.ChatMessage(role: "assistant", text: body))
+        }
+        chat.messages.append(contentsOf: seeded)
+    }
+
     static func run(model: CommandemModel) {
         guard enabled, !hasRun else { return }
         hasRun = true
@@ -555,24 +637,65 @@ enum LiveSoak {
             // are the projects the user actually works -- populated chats).
             let targets = model.projects.prefix(max(3, streamCount)).map(\.name)
             log("targets: \(targets.joined(separator: ", ")) for \(Int(seconds))s")
+            // Give every target a field-shaped transcript BEFORE the loop, so
+            // the pane the harness switches to has real layout depth to chew
+            // on rather than a handful of flat strings.
+            let seedRows = Int(ProcessInfo.processInfo.environment["COMMANDEM_SOAK_SEED_ROWS"] ?? "") ?? 60
+            if seedRows > 0 {
+                for name in targets {
+                    preloadHeavyTranscript(ChatRegistry.shared.chat(for: name), rows: seedRows)
+                }
+                log("seeded \(seedRows) markdown rows per chat (list/table/code) across \(targets.count) projects")
+            }
 
             // The work repo + its project, injected BEFORE the harness takes
             // ownership of the list so the real stream never deletes it.
+            //
+            // COMMANDEM_SOAK_SECOND picks the second-pane composition:
+            //   diff (default) -- pin the Diff pane to soak-work (the original
+            //     gate: agent edits stream through FSEvents into a large diff).
+            //   roadmap -- the FIELD composition every 2026-08-11/12 wedge
+            //     happened under: chat primary for soak-work + the roadmap
+            //     COMPANION (140 phases) as the second pane. The Diff pin
+            //     REPLACED the companion (secondaryContent wins over it), which
+            //     is why the soak had never laid out a big roadmap at all.
+            let secondMode = ProcessInfo.processInfo.environment["COMMANDEM_SOAK_SECOND"] ?? "diff"
             if editSeconds > 0, let dir = prepareWorkRepo(), let wp = workProject(dir: dir) {
                 workRepo = dir
                 model.projects.append(wp)
                 ownsProjects = true
-                // Pin the SECOND pane to it: toggleSecondPane pins whatever is
-                // selected (and sets that pane's tab to Diff), so select the
-                // work project, pin, then go back to the real first target.
-                model.navigate(to: workProjectName)
-                await settle(1.0)
-                model.pendingWindowCommand = "toggleSecondPane"
-                await settle(1.5) // let the Diff pane mount + first git diff land
-                log("pinned Diff pane to \(workProjectName) (\(dir.path)), editing every \(editSeconds)s")
+                if secondMode == "roadmap" {
+                    // The companion resolves via the CLI, so soak-work must be
+                    // in the throwaway registry -- and a silent resolve failure
+                    // would un-gate the run, so refuse loudly instead.
+                    guard registerWorkProject(dir: dir) else {
+                        log("FAIL(harness): could not register soak-work for roadmap mode")
+                        exit(2)
+                    }
+                    model.navigate(to: workProjectName)
+                    await settle(2.0) // companion mount + roadmap --json load
+                    log("roadmap companion mode: soak-work selected, \(soakRoadmapPhases)-phase manifest")
+                } else {
+                    // Pin the SECOND pane to it: toggleSecondPane pins whatever
+                    // is selected (and sets that pane's tab to Diff), so select
+                    // the work project, pin, then go back to the first target.
+                    model.navigate(to: workProjectName)
+                    await settle(1.0)
+                    model.pendingWindowCommand = "toggleSecondPane"
+                    await settle(1.5) // let the Diff pane mount + first git diff land
+                    log("pinned Diff pane to \(workProjectName) (\(dir.path)), editing every \(editSeconds)s")
+                }
             }
 
-            model.navigate(to: targets[0])
+            // In roadmap mode soak-work IS the primary: its chat streams and
+            // receives the typing, with the 140-phase companion laying out
+            // beside it -- the field composition, not an approximation of it.
+            let primary = secondMode == "roadmap" ? workProjectName : targets[0]
+            if secondMode == "roadmap" {
+                preloadHeavyTranscript(ChatRegistry.shared.chat(for: workProjectName),
+                                       rows: Int(ProcessInfo.processInfo.environment["COMMANDEM_SOAK_SEED_ROWS"] ?? "") ?? 60)
+            }
+            model.navigate(to: primary)
             await settle(1.5) // pane mount + transcript preload
 
             // Concurrent synthetic streams: the load class the field freeze
@@ -581,7 +704,12 @@ enum LiveSoak {
             // is per-cached-row graph invalidation.
             var streams: [Task<Void, Never>] = []
             if streamCount > 0 {
-                let streaming = Array(targets.prefix(streamCount))
+                // Roadmap mode: the MOUNTED chat must be one of the streams --
+                // an idle user with a streaming mounted pane is the exact field
+                // state the 2026-08-12 wedges happened in.
+                let streaming = secondMode == "roadmap"
+                    ? [workProjectName] + Array(targets.prefix(streamCount - 1))
+                    : Array(targets.prefix(streamCount))
                 for name in streaming {
                     seedTranscript(ChatRegistry.shared.chat(for: name), rows: 60)
                 }
@@ -694,7 +822,9 @@ enum LiveSoak {
                     }
                 }
                 // Rotate projects every ~15s (the "across 3 projects" shape).
-                if targets.count > 1, elapsed - lastSwitch >= switchSeconds {
+                // Roadmap mode holds the field composition steady instead:
+                // rotating away would unmount the companion mid-measurement.
+                if secondMode != "roadmap", targets.count > 1, elapsed - lastSwitch >= switchSeconds {
                     lastSwitch = elapsed
                     current = (current + 1) % targets.count
                     model.navigate(to: targets[current])
@@ -729,6 +859,9 @@ enum LiveSoak {
             }
 
             if failures.isEmpty {
+                // The rate census: every soak doubles as a measurement of which
+                // views evaluate how often under field-shaped load (see evalReport).
+                log("evals over \(Int(seconds))s: " + RenderWatch.evalReport())
                 log("PASS: \(Int(seconds))s of typing + churn across \(targets.count) projects, no STALL/HANG/STORM")
                 exit(0)
             } else {

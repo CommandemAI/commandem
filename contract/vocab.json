@@ -58,5 +58,20 @@
     "ask",
     "allow",
     "unsafe_allow"
-  ]
+  ],
+  "project_name_prefs": {
+    "_comment": "macOS UserDefaults owned by the MENUBAR but keyed by PROJECT NAME. A rename must migrate every one of them or the project silently loses that state (owner report 2026-08-11: a renamed project came back unpinned). Both sides migrate: the app via ProjectPrefs.rename for renames started in the app, and the Go rename verb via internal/appprefs for renames typed at the CLI. Two implementations, ONE key list -- which is exactly why it lives here.",
+    "domain": "com.scarcrux.commandem.menubar",
+    "list_keys": [
+      "commandem.pinnedProjects",
+      "commandem.hiddenProjects",
+      "commandem.homeHidden",
+      "commandem.homeOrder"
+    ],
+    "scalar_keys": [
+      "commandem.lastProject",
+      "commandem.lastSecondary",
+      "commandem.lastSelection"
+    ]
+  }
 }

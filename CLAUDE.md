@@ -619,7 +619,14 @@ section above or in `commandem <verb> -h`.
   session on attention projects;
   `brief-me` AI daily briefing (reads state); `eval-codebase` LLM codebase
   assessment; `route` pick the best available model for a task (the
-  inspectable side of `--model auto`); `measure` the context-effectiveness
+  inspectable side of `--model auto`). The routing DECISION is itself
+  measured + gated (benchmark-roadmap B4, phase 108): a labelled task
+  fixture drives the REAL EstimateComplexity->Route over a fixed
+  availability/cost table (deterministic, no model call) and scores
+  pass-rate + REGRET (over/underspend) + the cost-quality frontier
+  (internal/llm/router_accuracy.go, gate in TestRouterAccuracy, baseline
+  table in docs/router-accuracy.md) -- the honest finding is that the
+  router saves money but underspends borderline tasks. `measure` the context-effectiveness
   harness (roadmap phase 51, the "measured, not stockpiled" defensive
   claim): a with/without A/B over the context commandem INJECTS -- each
   micro-task runs bare and again with the artifact's REAL text prepended
@@ -1422,6 +1429,8 @@ registry all landed as planned or better.
 ## Tuning suggested actions
 
 `rules.Suggest(p)` (in `internal/rules/`) decides the one short string shown under each "attention" row; `rules.Bucket` is the attention/active/idle policy (focus-aware: `rules.Focus` promotes a focused project idle→active and `rules.FocusTag` annotates it; ambient only, never attention/notify), `rules.Hash` the ack-invalidation hash, `rules.Tags` the per-source annotations. Edit `internal/rules/` to change attention policy. Heuristic is opinionated — gh review / agent-planned → attention; failing periodic checks → investigate; finished long-run → review + queue; error → debug; open-in-VS-Code or recent Claude/chat → active (not idle). The package exists for cohesion (several sources feed it: git/gh/claude/agent/vscode); a true rules *table* (vs. branches) is still YAGNI until the policy genuinely needs data-driven configurability.
+
+This attention policy is MEASURED, not asserted (benchmark-roadmap B7): `internal/rules`' `TestAttentionPrecision` scores a labelled synthetic fixture against the real `Bucket`/`AttentionReason` and computes precision/recall PER REASON (approvals, stalled, monitor-down, links, agent-plan, killed, review, error, failing-checks, finished-run) plus overall, gated so a `Bucket` change can't silently make a reason noisier or blinder. The published table (docs/attention-precision.md, regenerable via `COMMANDEM_UPDATE_ATTENTION_DOC=1`) names `finished-run` (the urgency-45 floor) as the reason most likely to be noise. The benchmark is measurement only -- it never modifies the policy.
 
 ## CLI conventions
 
