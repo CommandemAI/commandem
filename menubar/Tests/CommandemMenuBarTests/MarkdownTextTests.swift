@@ -231,4 +231,45 @@ final class MarkdownTextTests: XCTestCase {
         XCTAssertEqual(segs.count, 3)
         guard case .rule = segs[1] else { return XCTFail("expected rule segment") }
     }
+
+    // MARK: - Big-table mono grid (phase 146: cells beyond the pretty budget
+    // render as ONE monospaced Text)
+
+    private func bigTable(rows: Int, cols: Int = 4) -> MarkdownText.ParsedTable {
+        MarkdownText.ParsedTable(
+            headers: (0..<cols).map { "col\($0)" },
+            alignments: Array(repeating: .leading, count: cols),
+            rows: (0..<rows).map { r in (0..<cols).map { "cell **\(r)**-\($0)" } })
+    }
+
+    func testMonoGridPadsColumnsAndStripsInlineMarkdown() {
+        let g = MarkdownText.TableBlockView.monoGrid(bigTable(rows: 3))
+        let lines = g.text.split(separator: "\n")
+        XCTAssertEqual(lines.count, 5, "header + rule + 3 rows")
+        XCTAssertEqual(Set(lines.map(\.count)).count, 1, "every line pads to the same width")
+        XCTAssertFalse(g.text.contains("**"), "inline markdown is stripped, not shown literally")
+        XCTAssertTrue(g.text.contains("cell 0-0"))
+        XCTAssertEqual(g.hiddenRows, 0)
+    }
+
+    func testMonoGridCapsRowsAndReportsHidden() {
+        let g = MarkdownText.TableBlockView.monoGrid(bigTable(rows: 100))
+        XCTAssertEqual(g.hiddenRows, 100 - MarkdownText.TableBlockView.displayRowCap)
+        XCTAssertEqual(g.text.split(separator: "\n").count,
+                       MarkdownText.TableBlockView.displayRowCap + 2)
+    }
+
+    func testMonoGridTruncatesMonsterCells() {
+        var t = bigTable(rows: 2, cols: 2)
+        t = MarkdownText.ParsedTable(
+            headers: t.headers, alignments: t.alignments,
+            rows: [[String(repeating: "x", count: 500), "y"], ["a", "b"]])
+        let g = MarkdownText.TableBlockView.monoGrid(t)
+        for line in g.text.split(separator: "\n") {
+            XCTAssertLessThanOrEqual(line.count,
+                                     2 * MarkdownText.TableBlockView.monoCellCap + 2,
+                                     "a monster cell must not widen the grid past the cell cap")
+        }
+        XCTAssertTrue(g.text.contains("…"), "truncation is visible, never silent")
+    }
 }
