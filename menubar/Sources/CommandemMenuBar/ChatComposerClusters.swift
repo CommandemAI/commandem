@@ -120,146 +120,100 @@ struct ComposerCommandMenu: View, Equatable {
 
     var body: some View {
         let _ = RenderWatch.tick("ComposerCommandMenu")
-        Menu {
-            Section("Chat") {
-                Button { attachImage() } label: { Text("Attach image…") }
-                Button { pick = .fresh } label: { Text("New conversation") }
-                // claude's /compact: condense the running conversation to free
-                // context. Sends the slash command on the live session (same as
-                // typing /compact); only when connected + idle.
-                Button { chat.send("/compact") } label: {
-                    Text("Compact conversation")
-                }
-                .disabled(!state.connected || state.busy)
-                // Branch the current conversation into a new session, leaving
-                // the original intact (claude --fork-session). Explore a
-                // different direction without losing where you were.
-                Button { forkConversation() } label: {
-                    Text("Fork conversation")
-                }
-                .disabled(!state.hasSession || state.busy)
-                // Save the whole transcript to Markdown (client-side -- the
-                // messages are already in memory).
-                Button { exportConversation() } label: {
-                    Text("Export conversation…")
-                }
-                .disabled(!state.hasMessages)
-                // Disconnect the claude proxy for this project. Niche -- the
-                // session also tears down on window/app close -- so it lives
-                // here rather than crowding the header. NOT the same as Stop
-                // (which interrupts the current reply but keeps chatting); this
-                // ends the session entirely.
-                Button(role: .destructive) { chat.stop() } label: {
-                    Text("End session")
-                }
-                .disabled(!state.connected)
-            }
-            // The live slash commands claude advertises (built-in + this
-            // project's custom .claude/commands), in a submenu so the list
-            // doesn't crowd the menu. Sends the command as a turn.
+        // DEFERRED, not a SwiftUI Menu (2026-08-12 field wedge, build 1114).
+        // The Buttons-not-Picker conversion below in history removed the
+        // SYMBOL-resolution cost, but the Menu itself remained an eager
+        // AppKitPopUpAdaptor: living in the streaming composer's subtree, it
+        // re-materialized all ~30 items -- each with an uncached per-item
+        // accessibility-TEXT resolve -- on every hot update. The 16:46Z hang
+        // sample put 163 main-thread samples in that updateNSView chain (the
+        // second of two pop-up branches; ModeMenu was the first). While
+        // closed this is ONE NSButton; the item list (sections, checkmarks,
+        // the slash-command submenu, disabled states) is built fresh at
+        // click time, so it is also never stale. The old label doctrine
+        // (never .menuStyle(.button) + custom ButtonStyle) is preserved by
+        // construction: there is no SwiftUI Menu label to restyle at all.
+        DeferredMenu(glyph: "/", accessibilityLabel: "Command menu",
+                     tint: .secondaryLabelColor) {
+            var items: [DeferredMenu.Item] = [
+                .init(title: "Chat", isHeader: true),
+                .init(title: "Attach image…") { attachImage() },
+                .init(title: "New conversation") { pick = .fresh },
+                // claude's /compact: condense the running conversation to
+                // free context; only when connected + idle.
+                .init(title: "Compact conversation",
+                      disabled: !state.connected || state.busy) { chat.send("/compact") },
+                // Branch into a new session, leaving the original intact
+                // (claude --fork-session).
+                .init(title: "Fork conversation",
+                      disabled: !state.hasSession || state.busy) { forkConversation() },
+                .init(title: "Export conversation…",
+                      disabled: !state.hasMessages) { exportConversation() },
+                // End the session entirely (not Stop, which interrupts one
+                // reply but keeps chatting).
+                .init(title: "End session",
+                      disabled: !state.connected) { chat.stop() },
+            ]
+            // The live slash commands claude advertises, in a submenu so the
+            // list doesn't crowd the menu.
             if !state.slashCommands.isEmpty {
-                Menu("Slash commands") {
-                    ForEach(state.slashCommands, id: \.self) { cmd in
-                        Button("/\(cmd)") { chat.send("/\(cmd)") }
-                            .disabled(!state.connected || state.busy)
-                    }
-                }
+                items.append(.init(title: "Slash commands",
+                                   submenu: state.slashCommands.map { cmd in
+                    .init(title: "/\(cmd)",
+                          disabled: !state.connected || state.busy) { chat.send("/\(cmd)") }
+                }))
             }
-            // Buttons + a checkmark, NOT a Picker. A Picker inside a Menu is
-            // an AppKitPopUpAdaptor, and a Menu builds its content EAGERLY --
-            // so every eval of this view drove
-            // AppKitPopUpAdaptor.updateNSView, whose uncached CFBundle
-            // localized/AX-label lookups are the cost the freeze samples keep
-            // bottoming out in (121 samples deep in a wedged layout pass,
-            // 2026-08-07). The .equatable() boundary cannot prevent it: fresh
-            // capturing closures defeat SwiftUI's skip, so `==` is not
-            // reliably consulted. Buttons render as plain menu items with no
-            // AppKit pop-up behind them. Same idiom ChatModePrefs already
-            // uses for the tool-permission menu.
-            Section("Agent") {
-                ForEach(ChatAgentPrefs.all, id: \.self) { a in
-                    Button { chatAgent = a } label: {
-                        menuItemLabel(ChatAgentPrefs.label(a), selected: a == chatAgent)
-                    }
-                }
+            items.append(.init(title: "Agent", isHeader: true))
+            for a in ChatAgentPrefs.all {
+                items.append(.init(title: ChatAgentPrefs.label(a),
+                                   checked: a == chatAgent) { chatAgent = a })
             }
-            // Model / effort are claude-only (a claude model id is invalid for
-            // codex/gemini, which use their own default), so hide them when a
-            // non-claude agent is selected.
+            // Model / effort are claude-only (a claude model id is invalid
+            // for codex/gemini, which use their own default).
             if chatAgent == "claude" {
-                Section("Model") {
-                    ForEach(models, id: \.self) { m in
-                        Button { chatModel = m } label: {
-                            menuItemLabel(ChatModelPrefs.label(m), selected: m == chatModel)
-                        }
-                    }
-                    Divider()
-                    ForEach(efforts, id: \.self) { e in
-                        Button { chatEffort = e } label: {
-                            menuItemLabel("Effort: \(e)", selected: e == chatEffort)
-                        }
-                    }
+                items.append(.init(title: "Model", isHeader: true))
+                for m in models {
+                    items.append(.init(title: ChatModelPrefs.label(m),
+                                       checked: m == chatModel) { chatModel = m })
+                }
+                items.append(.separator)
+                for e in efforts {
+                    items.append(.init(title: "Effort: \(e)",
+                                       checked: e == chatEffort) { chatEffort = e })
                 }
             }
-            Section("When flagged") {
-                Toggle("Switch model when flagged", isOn: $switchOnFlag)
-                // "default" excluded: a flagged turn already ran on the
-                // session's model, so falling back to "default" is a no-op.
-                ForEach(models.filter { $0 != "default" }, id: \.self) { m in
-                    Button { flagFallbackModel = m } label: {
-                        menuItemLabel("Fallback: \(ChatModelPrefs.label(m))",
-                                      selected: m == flagFallbackModel)
-                    }
-                }
+            items.append(.init(title: "When flagged", isHeader: true))
+            items.append(.init(title: "Switch model when flagged",
+                               checked: switchOnFlag) { switchOnFlag.toggle() })
+            // "default" excluded: a flagged turn already ran on the session's
+            // model, so falling back to "default" is a no-op.
+            for m in models.filter({ $0 != "default" }) {
+                items.append(.init(title: "Fallback: \(ChatModelPrefs.label(m))",
+                                   checked: m == flagFallbackModel) { flagFallbackModel = m })
             }
-            Section("Project commands") {
-                Button { CommandemDispatch.openCode(commandemPath: model.commandemPath, project: project) } label: {
-                    Text("Open in VS Code")
-                }
-                Button { CommandemDispatch.openTerminal(commandemPath: model.commandemPath, project: project) } label: {
-                    Text("Open in Terminal")
-                }
-                Button { CommandemDispatch.runJob(commandemPath: model.commandemPath, project: project) } label: {
-                    Text("Run")
-                }
-                Button { CommandemDispatch.stopJob(commandemPath: model.commandemPath, project: project) } label: {
-                    Text("Stop")
-                }
-                Button { CommandemDispatch.ack(commandemPath: model.commandemPath, project: project) } label: {
-                    Text("Ack (mute attention)")
-                }
-                Button { CommandemDispatch.snooze(commandemPath: model.commandemPath, project: project, duration: "24h") } label: {
-                    Text("Snooze 24h")
-                }
-            }
-        } label: {
-            // Match the + attach button's glyph + 26x26 hit area.
-            //
-            // DO NOT restyle this back to `.menuStyle(.button)` +
-            // `.buttonStyle(HoverFillButtonStyle())` to chase hover-fill parity
-            // with "+". That combination pegs the main thread at 99% CPU: a
-            // custom ButtonStyle on a `.button`-styled Menu makes SwiftUI rebuild
-            // the ENTIRE menu item list every layout pass, and because every item
-            // here is a Label(systemImage:), each rebuild re-resolves every
-            // symbol's localized accessibility description (AXSwiftUIDescription-
-            // ForSymbolName -> CoreFoundation string-table lookups) -- a render
-            // storm that froze the app (root-caused from a `sample` of the hang;
-            // the top frames were AppKitPopUpAdaptor -> PlatformItemList.Item.-
-            // update, bottoming out in the symbol AX lookups). `.menuStyle(-
-            // .borderlessButton)` is the known-good style that never storms.
-            // Consistency with the adjacent "+" is kept by leveling "+" DOWN to
-            // `.buttonStyle(.plain)` (see attachButton) so both are plain
-            // glyphs -- NOT by making this Menu masquerade as a filled button,
-            // which is the pattern that stormed.
-            Text("/")
-                .font(ChatAppearancePrefs.chromeFont(15, weight: .medium))
-                .frame(width: 26, height: 26)
-                .contentShape(Rectangle())
+            items.append(.init(title: "Project commands", isHeader: true))
+            items.append(.init(title: "Open in VS Code") {
+                CommandemDispatch.openCode(commandemPath: model.commandemPath, project: project)
+            })
+            items.append(.init(title: "Open in Terminal") {
+                CommandemDispatch.openTerminal(commandemPath: model.commandemPath, project: project)
+            })
+            items.append(.init(title: "Run") {
+                CommandemDispatch.runJob(commandemPath: model.commandemPath, project: project)
+            })
+            items.append(.init(title: "Stop") {
+                CommandemDispatch.stopJob(commandemPath: model.commandemPath, project: project)
+            })
+            items.append(.init(title: "Ack (mute attention)") {
+                CommandemDispatch.ack(commandemPath: model.commandemPath, project: project)
+            })
+            items.append(.init(title: "Snooze 24h") {
+                CommandemDispatch.snooze(commandemPath: model.commandemPath, project: project, duration: "24h")
+            })
+            return items
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .foregroundStyle(.secondary)
+        // Match the + attach button's 26x26 hit area.
+        .frame(width: 26, height: 26)
         .help("Commands: chat actions + project commands (commandem CLI)")
         .accessibilityLabel("Command menu")
     }

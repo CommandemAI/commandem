@@ -538,16 +538,42 @@ struct ChatMessageRow: View, Equatable {
                     } else {
                         actionBarButton("Retry", "arrow.clockwise") { actions.retry() }
                     }
-                    Menu {
-                        menuItems
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(ChatAppearancePrefs.chromeFont(actionGlyphSize))
-                            .foregroundStyle(.secondary)
-                            .frame(width: actionHitSize, height: actionHitSize)
-                            .contentShape(Rectangle())
+                    // DEFERRED, not a SwiftUI Menu: one of these renders per
+                    // painted row, and a Menu is an eager AppKitPopUpAdaptor
+                    // whose item list re-materializes (with per-item AX text
+                    // resolution) on every subtree update -- multiplied by
+                    // every visible row of a streaming transcript (the
+                    // 2026-08-12 16:46Z field wedge's pop-up branches).
+                    // While closed this is ONE NSButton per row; the items
+                    // build at click time from the same live-state closures.
+                    DeferredMenu(symbolName: "ellipsis",
+                                 accessibilityLabel: "More actions",
+                                 tint: .secondaryLabelColor) {
+                        var items: [DeferredMenu.Item] = [
+                            .init(title: "Copy") { actions.copy(message.text) }
+                        ]
+                        if message.role != "system" {
+                            items.append(.init(title: "Reply") { actions.reply(message.text) })
+                        }
+                        if message.role == "user" {
+                            if userIndex != nil, !busy {
+                                items.append(.init(title: "Edit & rewind to here") {
+                                    actions.editRewind(message)
+                                })
+                            }
+                            items.append(.init(title: "Copy to composer") {
+                                actions.copyToComposer(message.text)
+                            })
+                            items.append(.init(title: "Resend") { actions.resend(message.text) })
+                        } else if message.role != "system" {
+                            items.append(.init(title: "Retry") { actions.retry() })
+                            if canRegenerate {
+                                items.append(.init(title: "Regenerate") { actions.regenerate() })
+                            }
+                        }
+                        return items
                     }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .frame(width: actionHitSize, height: actionHitSize)
                     .help("More actions")
                 }
                 .opacity(0.5)

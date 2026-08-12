@@ -26,11 +26,21 @@ struct DeferredMenu: NSViewRepresentable {
         var checked = false
         var isSeparator = false
         var isHeader = false
+        var disabled = false
+        // A nested item list renders as a native NSMenu submenu (the
+        // composer's slash-command list). Built at click time like the rest.
+        var submenu: [Item]? = nil
         var action: (() -> Void)?
         static let separator = Item(title: "", isSeparator: true)
     }
 
-    let symbolName: String
+    // Three trigger styles: a symbol icon button (the original), a bordered
+    // TITLE button with a chevron (a pop-up-shaped control like "Tools: Full
+    // auto"), or a bare text GLYPH (the composer's "/"). All are ONE
+    // NSButton while closed -- the whole point.
+    let symbolName: String?
+    let title: String?
+    let isGlyph: Bool
     let accessibilityLabel: String
     let tint: NSColor?
     let items: () -> [Item]
@@ -38,6 +48,33 @@ struct DeferredMenu: NSViewRepresentable {
     init(symbolName: String, accessibilityLabel: String, tint: NSColor? = nil,
          items: @escaping () -> [Item]) {
         self.symbolName = symbolName
+        self.title = nil
+        self.isGlyph = false
+        self.accessibilityLabel = accessibilityLabel
+        self.tint = tint
+        self.items = items
+    }
+
+    /// A title-labeled trigger: the deferred replacement for a `Menu` whose
+    /// label is Text (an AppKit pop-up button). Small control size to match
+    /// the composer's caption chrome.
+    init(title: String, accessibilityLabel: String, tint: NSColor? = nil,
+         items: @escaping () -> [Item]) {
+        self.symbolName = nil
+        self.title = title
+        self.isGlyph = false
+        self.accessibilityLabel = accessibilityLabel
+        self.tint = tint
+        self.items = items
+    }
+
+    /// A bare text-glyph trigger (no border, no chevron): the composer's "/"
+    /// button. Size it at the call site (.frame) for the hit area.
+    init(glyph: String, accessibilityLabel: String, tint: NSColor? = nil,
+         items: @escaping () -> [Item]) {
+        self.symbolName = nil
+        self.title = glyph
+        self.isGlyph = true
         self.accessibilityLabel = accessibilityLabel
         self.tint = tint
         self.items = items
@@ -48,12 +85,31 @@ struct DeferredMenu: NSViewRepresentable {
     func makeNSView(context: Context) -> NSButton {
         let b = NSButton(title: "", target: context.coordinator,
                          action: #selector(Coordinator.pop(_:)))
-        b.isBordered = false
-        b.bezelStyle = .regularSquare
-        b.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: accessibilityLabel)
+        if let title, isGlyph {
+            b.title = title
+            b.isBordered = false
+            b.bezelStyle = .regularSquare
+            b.font = NSFont.systemFont(ofSize: 15, weight: .medium)
+        } else if let title {
+            // Pull-down look without the pop-up machinery: a small bordered
+            // button whose title carries the current value; the chevron says
+            // "menu" the way the old Menu chrome did.
+            b.title = title + " \u{2304}"
+            b.isBordered = true
+            b.bezelStyle = .accessoryBarAction
+            b.controlSize = .small
+            b.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        } else {
+            b.isBordered = false
+            b.bezelStyle = .regularSquare
+            if let symbolName {
+                b.image = NSImage(systemSymbolName: symbolName,
+                                  accessibilityDescription: accessibilityLabel)
+            }
+        }
         b.contentTintColor = tint
         b.setAccessibilityLabel(accessibilityLabel)
-        // The button hugs its icon; never stretch under the composer's HStack.
+        // The button hugs its content; never stretch under the composer's HStack.
         b.setContentHuggingPriority(.required, for: .horizontal)
         return b
     }
@@ -64,7 +120,10 @@ struct DeferredMenu: NSViewRepresentable {
         // never touch menu items here, because there are none.
         context.coordinator.items = items
         if b.contentTintColor != tint { b.contentTintColor = tint }
-        if b.image?.name() != symbolName {
+        if let title {
+            let want = isGlyph ? title : title + " \u{2304}"
+            if b.title != want { b.title = want }
+        } else if let symbolName, b.image?.name() != symbolName {
             b.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: accessibilityLabel)
         }
     }
@@ -74,17 +133,19 @@ struct DeferredMenu: NSViewRepresentable {
         private var handlers: [MenuHandler] = []
         init(items: @escaping () -> [DeferredMenu.Item]) { self.items = items }
 
-        @objc func pop(_ sender: NSButton) {
+        private func build(_ list: [DeferredMenu.Item]) -> NSMenu {
             let menu = NSMenu()
-            handlers.removeAll()
-            for item in items() {
+            menu.autoenablesItems = false
+            for item in list {
                 if item.isSeparator { menu.addItem(.separator()); continue }
                 if item.isHeader {
                     menu.addItem(NSMenuItem.sectionHeader(title: item.title)); continue
                 }
                 let mi = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
                 mi.state = item.checked ? .on : .off
-                if let action = item.action {
+                if let sub = item.submenu {
+                    mi.submenu = build(sub)
+                } else if let action = item.action, !item.disabled {
                     let h = MenuHandler(action)
                     handlers.append(h) // retain for the menu's lifetime
                     mi.target = h
@@ -94,6 +155,12 @@ struct DeferredMenu: NSViewRepresentable {
                 }
                 menu.addItem(mi)
             }
+            return menu
+        }
+
+        @objc func pop(_ sender: NSButton) {
+            handlers.removeAll()
+            let menu = build(items())
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
         }
     }
