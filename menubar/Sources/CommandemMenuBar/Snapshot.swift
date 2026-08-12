@@ -405,6 +405,19 @@ enum Snapshot {
                 | Groups | done |
                 | Charts | now |
 
+                A BIG table (over the pretty-grid cell budget) renders as the
+                one-Text mono grid:
+
+                | file | symbol | change | cost | risk |
+                | --- | --- | --- | --- | --- |
+                | a.swift | alpha | overlay footer | -15 | low |
+                | b.swift | beta | merge runs | -3 | medium |
+                | c.swift | gamma | height memo | -1 | low |
+                | d.swift | delta | one-Text grid | -N | low |
+                | e.swift | epsilon | deferred menu | -2 | low |
+                | f.swift | zeta | header overlay | -4 | low |
+                | g.swift | eta | mono fallback | -9 | low |
+
                 - render markdown docs
                 - inline `![](images)`
 

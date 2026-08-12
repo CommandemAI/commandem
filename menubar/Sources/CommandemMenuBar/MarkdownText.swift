@@ -225,6 +225,8 @@ struct MarkdownText: View {
         let table: ParsedTable
         let inlineMarkdown: (String) -> AttributedString
 
+        @State private var showAllRows = false
+
         private let rowMinHeight: CGFloat = 22
 
         // Column caps (maxima, not grants). From a real report: a findings
@@ -232,6 +234,52 @@ struct MarkdownText: View {
         // enormous first column when the label column had no cap.
         static let labelColumnMaxWidth: CGFloat = 200
         static let proseColumnMaxWidth: CGFloat = 520
+
+        /// Cell budget for the PRETTY grid (phase 146, field wedge 16:46Z).
+        /// Every cell is a Text measured by the layout, and a width change
+        /// re-measures all of them -- the per-shape probe put a window of
+        /// 35-cell tables at 4-5x the cost of every other block type
+        /// (~24us/cell/pass of CoreText, containers aside). Small tables
+        /// keep the negotiated grid; past this budget the table renders as
+        /// ONE monospaced Text (the DiffText.colorize move): a space-padded
+        /// grid whose whole layout is a single CoreText pass.
+        static let prettyCellCap = 30
+        /// Rows the mono fallback paints before folding behind "show more".
+        static let displayRowCap = 30
+        /// Max characters a mono-grid column may claim (long cells truncate
+        /// with an ellipsis; the full text stays selectable via show-more's
+        /// source, and data is untouched -- display-only, as every cap).
+        static let monoCellCap = 40
+
+        /// The mono-grid builder, pure + unit-pinned (MarkdownTextTests):
+        /// plain-text cells (inline markdown stripped via the parser),
+        /// space-padded columns, a dash rule under the header, rows capped.
+        static func monoGrid(_ table: ParsedTable, rowCap: Int = displayRowCap,
+                             cellCap: Int = monoCellCap) -> (text: String, hiddenRows: Int) {
+            let plain = { (s: String) -> String in
+                let a = MarkdownText.inlineMarkdown(s)
+                let t = String(a.characters)
+                return t.count > cellCap ? String(t.prefix(cellCap - 1)) + "…" : t
+            }
+            let headers = table.headers.map(plain)
+            let shownRows = table.rows.prefix(rowCap).map { $0.map(plain) }
+            var width = headers.map(\.count)
+            for r in shownRows {
+                for (i, c) in r.enumerated() where i < width.count {
+                    width[i] = max(width[i], c.count)
+                }
+            }
+            func pad(_ cells: [String]) -> String {
+                cells.enumerated().map { i, c in
+                    c.padding(toLength: width[safe: i] ?? c.count, withPad: " ", startingAt: 0)
+                }.joined(separator: "  ")
+            }
+            var lines = [pad(headers)]
+            lines.append(width.map { String(repeating: "-", count: $0) }.joined(separator: "  "))
+            lines.append(contentsOf: shownRows.map(pad))
+            return (lines.joined(separator: "\n"),
+                    max(0, table.rows.count - shownRows.count))
+        }
 
         /// The width algorithm, pure and unit-pinned (TableLayoutTests):
         /// label column gets a compact bias (22% of available, 60...labelCap),
@@ -253,10 +301,14 @@ struct MarkdownText: View {
             return [label] + Array(repeating: per, count: columns - 1)
         }
 
+        private var cellCount: Int {
+            table.headers.count * (table.rows.count + 1)
+        }
+
         var body: some View {
             if table.headers.isEmpty {
                 EmptyView()
-            } else {
+            } else if cellCount <= Self.prettyCellCap {
                 TableGridLayout(columns: table.headers.count, rowMinHeight: rowMinHeight) {
                     cellsRow(table.headers, header: true)
                     dividerRule(opacity: 1)
@@ -268,6 +320,36 @@ struct MarkdownText: View {
                     }
                 }
                 .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.primary.opacity(0.04),
+                            in: RoundedRectangle(cornerRadius: Radius.sm))
+            } else {
+                // The big-table path: ONE monospaced Text (see monoGrid's
+                // doc). A wide grid scrolls horizontally rather than
+                // wrapping -- one scroller with one Text child, the same
+                // bounded shape CodeBlockView uses.
+                let grid = Self.monoGrid(table, rowCap: showAllRows ? Int.max : Self.displayRowCap)
+                VStack(alignment: .leading, spacing: 2) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        Text(grid.text)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                            .padding(Space.sm)
+                    }
+                    if grid.hiddenRows > 0 {
+                        Button("Show \(grid.hiddenRows) more rows") { showAllRows = true }
+                            .buttonStyle(.borderless)
+                            .font(.caption2)
+                            .padding(.horizontal, Space.sm)
+                            .padding(.bottom, 4)
+                    } else if showAllRows, table.rows.count > Self.displayRowCap {
+                        Button("Show fewer rows") { showAllRows = false }
+                            .buttonStyle(.borderless)
+                            .font(.caption2)
+                            .padding(.horizontal, Space.sm)
+                            .padding(.bottom, 4)
+                    }
+                }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.primary.opacity(0.04),
                             in: RoundedRectangle(cornerRadius: Radius.sm))
@@ -442,17 +524,26 @@ struct MarkdownText: View {
 
         private var lineCount: Int { code.split(separator: "\n", omittingEmptySubsequences: false).count }
 
-        var body: some View {
-            VStack(alignment: .leading, spacing: 0) {
-                // Header bar: a tinted strip with the language as an UPPERCASED,
-                // non-monospaced caption + expand/copy buttons -- visually
-                // distinct from the code so it doesn't read as the first line.
+        /// Fixed header-strip height: a fixed answer never needs the child
+        /// measured, and it lets the header live in an OVERLAY (below).
+        static let headerHeight: CGFloat = 24
+
+        // Header bar: a tinted strip with the language as an UPPERCASED,
+        // non-monospaced caption + expand/copy buttons -- visually distinct
+        // from the code so it doesn't read as the first line. An OVERLAY,
+        // not a VStack sibling (phase 146, the footer-overlay move): as a
+        // sibling its HStack + spacer + two buttons re-measured on every
+        // candidate width of the ancestor fan-out; overlaid over a reserved
+        // strip it is measured once against the block's chosen size.
+        private var headerBar: some View {
+            VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Text((language ?? "code").uppercased())
                         .font(.caption2).fontWeight(.medium)
                         .foregroundStyle(.secondary)
                         .kerning(0.6)
-                    Spacer()
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
                     Button { expanded = true } label: {
                         Image(systemName: "arrow.up.left.and.arrow.down.right").font(.caption2)
                             .foregroundStyle(.secondary)
@@ -470,13 +561,21 @@ struct MarkdownText: View {
                     .help("Copy code")
                 }
                 .padding(.horizontal, Space.sm)
-                .padding(.vertical, Space.xs)
+                .frame(height: Self.headerHeight - 1)
                 .background(Color.white.opacity(0.05))
                 Divider().opacity(0.4)
-                Self.codeBody(code: code, language: language, showLineNumbers: lineCount > 1)
             }
-            .background(Color.black.opacity(0.20),
-                        in: RoundedRectangle(cornerRadius: Radius.sm))
+        }
+
+        var body: some View {
+            Self.codeBody(code: code, language: language, showLineNumbers: lineCount > 1)
+                // Room for the header's chrome even when the code is a short
+                // one-liner (the overlay cannot widen the block).
+                .frame(minWidth: 170, alignment: .leading)
+                .padding(.top, Self.headerHeight)
+                .background(Color.black.opacity(0.20),
+                            in: RoundedRectangle(cornerRadius: Radius.sm))
+                .overlay(alignment: .top) { headerBar }
             .overlay(
                 RoundedRectangle(cornerRadius: Radius.sm)
                     .strokeBorder(.secondary.opacity(0.15))
