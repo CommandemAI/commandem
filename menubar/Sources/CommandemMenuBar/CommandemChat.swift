@@ -797,14 +797,27 @@ final class CommandemChat {
                 // as long as the app was open (sampled live: the process leaves
                 // were platform_memmove/replaceSubrange). One compaction per
                 // chunk makes the whole replay linear.
+                // Hand the chunk's lines to main in ONE hop, not one per line.
+                // Each `await MainActor.run` from a detached task is a full
+                // suspension + scheduling round trip, so a per-line hop cost
+                // 83,338 of them when the owner clicked @latest on a 270MB
+                // session -- main spent its time being rescheduled rather than
+                // doing the work, which is a freeze that makes slow progress
+                // (and reports views=none, since none of it is a body eval).
+                // The line SPLIT stays off main; only the handling crosses.
                 var cursor = buffer.startIndex
+                var lines: [Data] = []
                 while let nl = buffer[cursor...].firstIndex(of: 0x0A) {
                     let line = Data(buffer[cursor..<nl])
                     cursor = buffer.index(after: nl)
                     if line.isEmpty { continue }
+                    lines.append(line)
+                }
+                if !lines.isEmpty {
+                    let batch = lines
                     await MainActor.run { [weak self] in
                         guard let self, self.generation == gen else { return }
-                        self.handle(line)
+                        for line in batch { self.handle(line) }
                     }
                 }
                 if cursor > buffer.startIndex {
@@ -2183,6 +2196,19 @@ final class ChatRegistry: ObservableObject {
         let s = ProjectViewState(project: project, prefKey: key)
         viewStates[key] = s
         return s
+    }
+
+    /// The chat for `project` IF one already exists -- no creation, no reap.
+    ///
+    /// `chat(for:)` creates on miss AND reaps other projects' chats. That is
+    /// correct when a pane is actually being shown, but it is a MUTATION, and
+    /// the window's pane-identity keys call it from a computed property during
+    /// body evaluation. With the window evaluating 8x/s under load (measured
+    /// 2026-08-11), that ran 8 reap scans a second inside render -- a render
+    /// path must be pure, and a destructive one can feed the very churn it is
+    /// being asked to identify. Identity only needs the EXISTING instance.
+    func existingChat(for project: String) -> CommandemChat? {
+        chats[project]
     }
 
     func chat(for project: String) -> CommandemChat {
