@@ -273,3 +273,33 @@ func hasSeq(ss []string, seq ...string) bool {
 	}
 	return false
 }
+
+// TestCapUnattendedModeDeniesFullAccess pins the runtime-agnostic floor: an
+// UNATTENDED codex/gemini run can never reach the sandbox-removing mode, so its
+// kernel sandbox (the only floor those agents have) holds by construction.
+func TestCapUnattendedModeDeniesFullAccess(t *testing.T) {
+	cases := []struct {
+		mode       string
+		unattended bool
+		want       string
+	}{
+		{"bypassPermissions", true, "acceptEdits"},        // capped: no human -> no full-access
+		{"bypassPermissions", false, "bypassPermissions"}, // interactive human may opt in
+		{"acceptEdits", true, "acceptEdits"},              // unchanged
+		{"plan", true, "plan"},                            // unchanged
+		{"", true, ""},                                    // unchanged
+	}
+	for _, c := range cases {
+		if got := capUnattendedModeFor(c.mode, c.unattended); got != c.want {
+			t.Errorf("capUnattendedModeFor(%q, %v) = %q, want %q", c.mode, c.unattended, got, c.want)
+		}
+	}
+	// The cap keeps codex's kernel sandbox ON (network denied, writes confined),
+	// never danger-full-access.
+	if s := codexSandbox(capUnattendedModeFor("bypassPermissions", true)); s != "workspace-write" {
+		t.Errorf("unattended codex sandbox = %q, want workspace-write (sandbox stays on)", s)
+	}
+	if s := codexSandbox(capUnattendedModeFor("bypassPermissions", false)); s != "danger-full-access" {
+		t.Errorf("interactive codex bypass = %q, want danger-full-access (human's opt-in preserved)", s)
+	}
+}

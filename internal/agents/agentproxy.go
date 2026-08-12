@@ -176,6 +176,30 @@ func (codexAgent) Name() string { return "codex" }
 // arguably stronger since it is a kernel sandbox, not deny-by-name. Only
 // `bypassPermissions` (the explicit "I want everything" mode) lifts it to
 // danger-full-access; that opt-out is disclosed on stderr by the chat verb.
+// capUnattendedModeFor denies the sandbox-REMOVING mode (bypassPermissions ->
+// codex danger-full-access / gemini --yolo) when a run is UNATTENDED. codex and
+// gemini have NO deny-by-name floor like claude's --disallowedTools; their
+// kernel sandbox (codex workspace-write / gemini -s -- which denies network AND
+// confines writes for real) is the ONLY floor they have. With no human at the
+// gate, that floor must therefore never be strippable, so an unattended
+// bypassPermissions is capped back to the sandboxed default. This is the
+// runtime-agnostic guardrail floor held BY CONSTRUCTION (the OS sandbox), not by
+// a name list -- the milestone's answer to "codex/gemini can opt into
+// full-access". Interactive chat (a human watching every turn) is unaffected and
+// may still opt in, disclosed on stderr.
+func capUnattendedModeFor(mode string, unattended bool) string {
+	if unattended && mode == "bypassPermissions" {
+		return "acceptEdits" // keeps the native kernel sandbox ON
+	}
+	return mode
+}
+
+// capUnattendedMode reads the unattended marker the runtime sets at spawn
+// (COMMANDEM_AGENT_RUN=1, same marker the plugin gate uses).
+func capUnattendedMode(mode string) string {
+	return capUnattendedModeFor(mode, os.Getenv("COMMANDEM_AGENT_RUN") == "1")
+}
+
 func codexSandbox(mode string) string {
 	switch mode {
 	case "plan":
@@ -188,6 +212,7 @@ func codexSandbox(mode string) string {
 }
 
 func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode string) *exec.Cmd {
+	mode = capUnattendedMode(mode) // no human -> never danger-full-access
 	var args []string
 	if resumeID == "" {
 		// -s is exec-only, so a resume inherits the session's sandbox -- and mode
@@ -283,6 +308,7 @@ func (geminiAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mo
 	// but egress is confined. Best-effort: it depends on gemini's sandbox being
 	// available (unlike codex's always-on seatbelt); if the sandbox can't start,
 	// the run errors rather than silently running unconfined.
+	mode = capUnattendedMode(mode) // no human -> never --yolo (sandbox stripped)
 	args := []string{"-o", "stream-json", "--skip-trust"}
 	switch mode {
 	case "plan":
