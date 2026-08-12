@@ -107,9 +107,24 @@ func (e *Encoder) Hello() {
 // unavailable. When offline is false, the wire format is identical
 // to Snapshot (the field is omitted for backward compat).
 func (e *Encoder) SnapshotOffline(projects any, offline bool) {
+	e.SnapshotFleet(projects, offline, nil)
+}
+
+// SnapshotFleet is SnapshotOffline plus an additive "fleet_attention" field:
+// the execution-surface runs (fleet nodes today; a Cowork/Design surface when
+// one exists) that need review, so a LIVE consumer (the menubar, iOS) mirrors
+// the SAME cross-surface attention `commandem status` already folds in --
+// WITHOUT each consumer doing its own per-tick node pull (the stream process
+// pulls once, throttled, and broadcasts). Additive + omitted when empty, so an
+// older consumer ignores the key and the wire format is unchanged; no schema
+// bump. This is the "one attention view" milestone realized for the live feed.
+func (e *Encoder) SnapshotFleet(projects any, offline bool, fleet any) {
 	payload := map[string]any{"projects": projects}
 	if offline {
 		payload["offline"] = true
+	}
+	if fleet != nil {
+		payload["fleet_attention"] = fleet
 	}
 	e.Emit(EventSnapshot, payload)
 }
