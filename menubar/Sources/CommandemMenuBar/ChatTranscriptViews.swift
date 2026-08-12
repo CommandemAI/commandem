@@ -426,7 +426,6 @@ struct ChatMessageRow: View, Equatable {
                     .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
                 }
-                footer
             }
             // Cap the bubble column and give it a CONCRETE width so the
             // text inside (fixedSize horizontal:false) always has a bound
@@ -448,6 +447,30 @@ struct ChatMessageRow: View, Equatable {
             .accessibilityHint(message.historical ? "Earlier message from history" : (message.queued ? "Queued, not yet sent" : ""))
             if !isUser { Spacer(minLength: 48) }
         }
+        // The footer (action bar + timestamp) is an OVERLAY, not a VStack
+        // sibling (phase 146). As a sibling it participated in the bubble
+        // column's size negotiation: ~15 layout nodes (two HStacks, four
+        // padded button frames, the overflow menu) re-measured on every
+        // candidate width the ancestor chain proposes -- and the wedge class
+        // this campaign is closing is exactly that re-proposal recursion
+        // (views=none, nested StackLayout sizeThatFits). An overlay's
+        // secondary is measured against the already-chosen primary size, so
+        // the footer no longer participates in the fan-out at all. The
+        // bottom padding reserves its visual slot (the 2pt seam matches the
+        // old VStack spacing); alignment keeps it under the message's own
+        // side. System rows reserve nothing -- their footer renders nothing
+        // (no bar, no timestamp), exactly as before.
+        .padding(.bottom, footerReserve)
+        .overlay(alignment: isUser ? .bottomTrailing : .bottomLeading) {
+            if !isSystem { footer }
+        }
+    }
+
+    // The reserved height for the overlaid footer: the action bar's padded
+    // hit frame plus the 2pt seam the old VStack spacing provided. Density-
+    // scaled with the bar itself so the reserve never clips it.
+    private var footerReserve: CGFloat {
+        message.role == "system" ? 0 : actionHitSize + 2
     }
 
     // menuItems is the shared action set for a message, used by BOTH the
@@ -853,6 +876,15 @@ struct ChatTranscriptView: View, Equatable {
     // guard test refused it (4 heavy rows visible = a gutted transcript).
     // The floor encodes a promise to the user; the wedge does not get to
     // override it. 12k is the deepest cut the guard admits.
+    // HELD at 12k after the phase-146 flattening (2026-08-12), stated
+    // honestly: with the row flattening in, the fat-title roadmap soak
+    // passed 3/3 at a 34k budget -- but the SAME gate also passed at 34k
+    // WITHOUT the flattening on that machine/day, so the gate cannot
+    // prove the depth class is gone at the higher budget; only the
+    // owner's field workload (the 270MB resumed session) can. The
+    // release bar already sequences the 12k -> 34k restoration AFTER the
+    // quiet week, so that is where it stays. The 3/3-at-34k result is
+    // recorded as evidence FOR that restoration, not as the restoration.
     static let layoutBudget = 12_000
 
     /// Bound on how much of a message rowCost inspects. Without it, a 256KB
