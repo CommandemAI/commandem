@@ -1,0 +1,87 @@
+name: CI
+
+# Server-side CI so an outside contributor can clone, build, and land a PR
+# with confidence: it runs the SAME gates the local pre-commit/pre-push
+# hooks run (gofmt, go vet, go test) plus vulnerability scanning and a
+# conservative linter. Historically this repo was "local-only tests, no
+# CI" (a single-author preference); that is overridden by the open-source
+# milestone, where external PRs must be validated automatically.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+# Least privilege: CI only needs to read the checked-out code.
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: build / vet / fmt / test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          # Reads the `go`/`toolchain` line from go.mod; GOTOOLCHAIN=auto
+          # then fetches the pinned patch release (see the go.mod comment).
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Gofmt (fail if unformatted)
+        run: test -z "$(gofmt -l .)" || { echo "These files need gofmt:"; gofmt -l .; exit 1; }
+
+      - name: Test
+        run: go test ./...
+
+  vuln:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@latest
+
+      - name: Run govulncheck
+        run: govulncheck ./...
+
+  lint:
+    name: golangci-lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v6
+        with:
+          # Config lives in .golangci.yml (a conservative, non-noisy set
+          # that passes on the current tree; widen as debt is paid down).
+          version: v2.12.2

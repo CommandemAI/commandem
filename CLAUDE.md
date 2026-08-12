@@ -1511,6 +1511,16 @@ Omit the scope for cross-cutting commits (`docs: add ROADMAP.md`, `chore: bump v
 - polaris: `gofmt` + `go vet` + the secret-scan gate (`commandem redact --check`) at commit; `go test ./...` at the pre-push stage
 - beacon: `ruff --fix` + `ruff-format`
 
+**Server-side CI (`.github/workflows/ci.yml`).** The old "local-only
+tests, no CI" preference is overridden by the open-source milestone: an
+outside contributor's PR must be validated automatically. On push to
+`master` and on every `pull_request`, GitHub Actions runs the SAME gates
+the local hooks run -- `go build`, `go vet`, `gofmt -l` (fails if any
+file is unformatted), `go test ./...` -- plus `govulncheck ./...` and a
+conservative `golangci-lint` (config in `.golangci.yml`, a curated
+low-noise set that passes on the current tree). The local hooks stay the
+fast inner loop; CI is the trust gate for external PRs.
+
 **Parallel sessions (a known, benign commit failure):** the pre-commit
 framework stashes unstaged changes, runs the hooks, then diffs the tree;
 that post-run diff is HOW it detects a formatter's fixes, so there is no
