@@ -332,3 +332,31 @@ func TestEgressAllowedHostsIncludesAPIAndExtras(t *testing.T) {
 		}
 	}
 }
+
+// TestGooseAgentRouting pins that --agent goose resolves to the goose adapter
+// and builds a run/resume command (docs-grounded; goose CLI not verified live).
+func TestGooseAgentRouting(t *testing.T) {
+	a, ok := LookupTurnAgent("goose")
+	if !ok || a.Name() != "goose" {
+		t.Fatalf("goose not routed: ok=%v name=%q", ok, a.Name())
+	}
+	fresh := a.Command(context.Background(), "/tmp", "", "hi", "", "acceptEdits")
+	if fresh.Args[0] != "goose" || fresh.Args[1] != "run" {
+		t.Errorf("fresh goose cmd = %v", fresh.Args)
+	}
+	resume := a.Command(context.Background(), "/tmp", "goose", "next", "", "acceptEdits")
+	found := false
+	for _, x := range resume.Args {
+		if x == "--resume" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("resume goose cmd missing --resume: %v", resume.Args)
+	}
+	// plain-text output maps to an assistant message + threads the resume sentinel.
+	evs, sess := gooseAgent{}.MapEvent([]byte("hello from goose\n"), time.Now())
+	if len(evs) != 1 || evs[0].Role != "assistant" || sess != "goose" {
+		t.Errorf("MapEvent plain text: evs=%v sess=%q", evs, sess)
+	}
+}

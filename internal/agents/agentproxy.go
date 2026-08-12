@@ -45,6 +45,8 @@ func LookupTurnAgent(name string) (TurnAgent, bool) {
 		return codexAgent{}, true
 	case "gemini":
 		return geminiAgent{}, true
+	case "goose":
+		return gooseAgent{}, true
 	}
 	return nil, false
 }
@@ -388,4 +390,69 @@ func (geminiAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 		return []ChatEvent{{Event: "result", Ts: ts, PromptTokens: e.Stats.InputTokens, OutputTokens: e.Stats.OutputTokens}}, ""
 	}
 	return nil, ""
+}
+
+// --- goose adapter --------------------------------------------------------
+//
+// goose (github.com/block/goose) is Block's open-source agent CLI. DOCS-
+// GROUNDED + UNVERIFIED: goose is not installed in this environment, so the
+// exact `goose run` flags and output format could not be exercised end-to-end
+// -- the same honest posture the gemini adapter shipped with. Structurally it
+// follows the resume-per-turn model: a fresh turn runs `goose run --text`, and
+// turns 2+ resume the most recent session with `--resume` (goose sessions are
+// most-recent / name addressable, like gemini's "latest", not by a UUID from
+// the stream, so within one sequential proxy session -- which holds the
+// per-project lock -- `--resume` continues turn 1's session). goose's base CLI
+// streams plain TEXT (no documented stream-json), so MapEvent emits each line as
+// assistant content, and also tries JSON first in case a goose version exposes
+// structured output. SAFETY NOTE: unlike codex/gemini, goose has NO native OS
+// sandbox, so its unattended floor is the name-based RiskyToolDenylist plus (if
+// enabled) the loopback egress sandbox -- weaker than codex's seatbelt; the
+// capUnattendedMode cap still applies. Re-verify against a real `goose run` when
+// goose is available: the run/resume flags, the provider/key env, and the
+// output mapping.
+type gooseAgent struct{}
+
+func (gooseAgent) Name() string { return "goose" }
+
+func (gooseAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode string) *exec.Cmd {
+	_ = capUnattendedMode(mode) // no human -> never a floor-removing mode (goose has no native sandbox to cap, but keep the contract)
+	args := []string{"run"}
+	if resumeID != "" {
+		args = append(args, "--resume") // resume the most recent session
+	}
+	if model != "" && model != "default" {
+		args = append(args, "--model", model) // best-effort; goose may ignore
+	}
+	args = append(args, "--text", prompt)
+	cmd := exec.CommandContext(ctx, "goose", args...)
+	cmd.Dir = workingDir
+	return cmd
+}
+
+func (gooseAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
+	ts := now.UTC().Format(time.RFC3339)
+	// Try structured output first (a future goose stream-json), fall back to
+	// plain text. The "goose" sentinel session id threads --resume for turns 2+.
+	var e struct {
+		Type    string `json:"type"`
+		Role    string `json:"role"`
+		Content string `json:"content"`
+		Text    string `json:"text"`
+	}
+	if json.Unmarshal(line, &e) == nil && e.Type != "" {
+		txt := e.Content
+		if txt == "" {
+			txt = e.Text
+		}
+		if strings.TrimSpace(txt) == "" {
+			return nil, "goose"
+		}
+		return []ChatEvent{{Event: "message", Role: "assistant", Text: txt, Ts: ts}}, "goose"
+	}
+	s := strings.TrimRight(string(line), "\r\n")
+	if strings.TrimSpace(s) == "" {
+		return nil, ""
+	}
+	return []ChatEvent{{Event: "message", Role: "assistant", Text: s, Ts: ts}}, "goose"
 }

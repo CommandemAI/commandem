@@ -569,7 +569,7 @@ func subcommands() []*cobra.Command {
 				fs.IntP("limit", "n", 40, "Tail the last N events (0 = all).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdTrace)),
-		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini for a resume-per-turn session).",
+		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|goose for a resume-per-turn session).",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "claude", "Agent to proxy: claude (default), codex, or gemini (resume-per-turn; gemini needs GEMINI_API_KEY / GOOGLE_AI_STUDIO_API_KEY).")
 				fs.String("mode", "default", "Claude permission mode ("+agents.ModesHelp()+").")
