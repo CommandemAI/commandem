@@ -20,28 +20,36 @@ import XCTest
 @MainActor
 final class LayoutDepthProbeTests: XCTestCase {
 
-    /// The soak harness's heavy-row shape (LiveSoak.preloadHeavyTranscript):
-    /// the three markdown structures that each expand into nested stacks.
+    /// FIELD-WEIGHTED corpus (re-weighted 2026-08-12 after the 16:46Z field
+    /// wedge on the flattened build): the owner's wedging transcript is a
+    /// 270MB resumed session whose assistant replies are dominated by FENCED
+    /// CODE BLOCKS and TABLES -- an AI coding assistant's output -- exactly
+    /// the two block types the phase-146 merge left structural. The earlier
+    /// corpus (one small table + 4-line code block per row, lots of prose)
+    /// under-represented that content, the recurring harness lesson. Rows
+    /// now carry a real-sized code block (~20 lines) every time and a wider
+    /// table two rows out of three, with prose the garnish, not the meal.
     private func heavyBody(_ i: Int) -> String {
-        """
-        Here is what I found in pass \(i):
+        var out = "Applied the change for pass \(i); the diff:\n\n"
+        out += "```swift\n"
+        for j in 0..<20 {
+            out += "    let value\(j) = compute(input: \(i), row: \(j)) // updates the \(j)th binding\n"
+        }
+        out += "```\n\n"
+        if i % 3 != 0 {
+            out += """
+            | file | symbol | change | cost | risk |
+            | --- | --- | --- | --- | --- |
+            | ChatTranscriptViews.swift | ChatMessageRow.bubbleRow | overlay footer | -15 nodes | low |
+            | MarkdownText.swift | mergeSegments | one Text per run | -3 levels | medium |
+            | MarkdownText.swift | TableGridLayout | height memo | -1 measure | low |
+            | CommandemDiff.swift | DiffText.colorize | one Text | -N rows | shipped |
+            | RoadmapView.swift | PhaseTitleField | 280-char slice | bounded | shipped |
 
-        - **Root cause** -- the layout pass re-proposes sizes down the tree
-        - **Blast radius** -- every row in the clamped window participates
-        - **Fix** -- collapse the per-row container chain
-
-        | file | change | risk |
-        | --- | --- | --- |
-        | ChatTranscriptViews.swift | flatten row | medium |
-        | MarkdownText.swift | reuse layout | low |
-
-        ```swift
-        let rows = messages.suffix(maxVisibleCount)
-        for row in rows { layout(row) }
-        ```
-
-        That leaves the remainder documented rather than silently dropped.
-        """
+            """
+        }
+        out += "Then the verification run:\n\n```\n$ swift test --filter Probe\nExecuted 1 test, with 0 failures\n```\n"
+        return out
     }
 
     private func messages(_ n: Int) -> [CommandemChat.ChatMessage] {
@@ -50,6 +58,66 @@ final class LayoutDepthProbeTests: XCTestCase {
                 ? CommandemChat.ChatMessage(role: "user",
                                           text: "probe seed \(i): walk me through the change")
                 : CommandemChat.ChatMessage(role: "assistant", text: heavyBody(i))
+        }
+    }
+
+    /// Per-SHAPE timing: lay out a window of rows that are ONLY one block
+    /// type, so the next depth lever is named by measurement instead of
+    /// stack-reading. Prints one line per shape.
+    func testPerShapeLayoutCost() throws {
+        let shapes: [(String, (Int) -> String)] = [
+            ("code", { i in
+                "```swift\n" + (0..<20).map { "    let v\($0) = f(\(i), \($0))" }.joined(separator: "\n") + "\n```"
+            }),
+            ("table", { i in
+                "| file | symbol | change | cost | risk |\n| --- | --- | --- | --- | --- |\n"
+                    + (0..<6).map { "| file\($0).swift | sym\(i)_\($0) | change \($0) | -\($0) | low |" }.joined(separator: "\n")
+            }),
+            ("list", { i in
+                (0..<10).map { "- **item \($0)** of pass \(i) with enough words to wrap once in the pane" }.joined(separator: "\n")
+            }),
+            ("prose", { i in
+                "Pass \(i): a paragraph of plain prose long enough to wrap several times in the pane so the text layout itself is exercised rather than only the container chain around it."
+            }),
+        ]
+        let actions = ChatMessageRowTests.actions(tag: "shape")
+        for (name, body) in shapes {
+            let msgs = (0..<12).map { i in
+                CommandemChat.ChatMessage(role: "assistant", text: body(i))
+            }
+            let root = VStack(alignment: .leading, spacing: 10) {
+                ForEach(msgs, id: \.id) { m in
+                    ChatMessageRow(message: m,
+                                   bubbleColorName: "Blue",
+                                   fontDesignName: "System",
+                                   fontSizeName: "100",
+                                   busy: false,
+                                   toolExpanded: false,
+                                   userIndex: nil,
+                                   canRegenerate: false,
+                                   actions: actions)
+                        .equatable()
+                }
+            }
+            .frame(width: 700)
+            let hosting = NSHostingView(rootView: root)
+            hosting.frame = NSRect(x: 0, y: 0, width: 700, height: 4000)
+            let window = NSWindow(contentRect: hosting.frame,
+                                  styleMask: [.borderless],
+                                  backing: .buffered, defer: false)
+            window.contentView = hosting
+            let t0 = Date()
+            hosting.layoutSubtreeIfNeeded()
+            let cold = Date().timeIntervalSince(t0)
+            var relayouts: [TimeInterval] = []
+            for w in [640, 700, 660] {
+                hosting.frame = NSRect(x: 0, y: 0, width: CGFloat(w), height: 4000)
+                let t = Date()
+                hosting.layoutSubtreeIfNeeded()
+                relayouts.append(Date().timeIntervalSince(t))
+            }
+            let ms = { (t: TimeInterval) in Int((t * 1000).rounded()) }
+            print("layout-probe-shape: 12x \(name) cold=\(ms(cold))ms relayout=\(relayouts.map(ms))ms")
         }
     }
 
