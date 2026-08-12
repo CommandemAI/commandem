@@ -2467,15 +2467,29 @@ they're not silently overshot):
   STATE-PATH half of a cross-platform port has one home. The port is
   NOT one file, though (a claim earlier wording overstated): a
   portability check found commandem cross-compiles clean for Linux
-  (POSIX), but a real Linux port also needs the dispatch (`internal/
-  actions`: `open`+`osascript`/Terminal), notification (`notify.go`:
-  `osascript`), launchd (`internal/launchd`), VS Code source
-  (`internal/sources/vscode`), and iCloud-hygiene check paths
-  (syncstate/doctor/health) -- each independently macOS-bound. Windows
-  does NOT even compile (`internal/store` uses `syscall.Flock` +
-  `SysProcAttr.Setpgid` + Unix signals). All deferred by design (nobody
-  runs commandem off macOS); recorded honestly so the scope isn't a
-  surprise the day someone tries.
+  (POSIX). The CORE dispatch/notify/service paths are now PORTED behind
+  build tags (the OSS-contributor Linux port): `internal/actions`
+  (`open_darwin`/`_linux` seam: osascript/Terminal.app -> xdg-open +
+  a best-effort `$TERMINAL`/`x-terminal-emulator` launch; Pathem
+  degrades to a clean "macOS-only" message), `cmd/commandem/notify_*`
+  (osascript display-notification -> `notify-send`, graceful no-op with
+  a stderr note when absent), and `internal/launchd` (launchd plists +
+  launchctl -> **systemd USER units** under `~/.config/systemd/user`
+  via `systemctl --user`: a KeepAlive job maps to a Restart=always
+  Service, a StartInterval job to a Type=oneshot Service + a `.timer`,
+  and the runner stays a no-Restart oneshot so `commandem kill` is never
+  undone; the public Install/Uninstall/Status/*PlistPath API is
+  unchanged, so callers didn't move). `GOOS=linux go build ./...`
+  succeeds and the OS-split logic is unit-tested (terminal-argv,
+  systemd unit/timer content). STUBBED / graceful-degrade on Linux (not
+  full impls, by design): the VS Code focus source
+  (`internal/sources/vscode` reads a `~/Library/...` path that simply
+  doesn't exist on Linux, so it returns empty -- best-effort by
+  contract, no crash) and the iCloud-hygiene checks
+  (syncstate/doctor/health -- iCloud is Mac-only; they no-op cleanly).
+  Windows still does NOT compile (`internal/store` uses
+  `syscall.Flock` + `SysProcAttr.Setpgid` + Unix signals) -- deferred
+  by design.
 - **`internal/stream/`** - **SHIPPED (`fc1e672`).** Encoder +
   SchemaVersion + IsLoopback + Diff live in the package. The polling
   glue (ack/snooze state, attention diffing, the keepalive/dedup) stays
