@@ -72,7 +72,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		ta, ok := agents.LookupTurnAgent(agentName)
 		if !ok {
 			fmt.Fprintf(os.Stderr,
-				"commandem: chat --agent %q is not supported (try: claude, codex, gemini).\n",
+				"commandem: chat --agent %q is not supported (try: claude, codex, gemini, goose).\n",
 				agentName)
 			return 2
 		}
