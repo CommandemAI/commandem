@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/execsurface"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/i18n"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -319,17 +320,30 @@ func queueOnce(jsonOut, prune bool) int {
 		fmt.Printf("commandem: pruned %d terminal run(s) (done/failed/killed).\n", n)
 		// fall through to list what remains
 	}
-	runs := agentStore.ListRuns()
-	// Fold in runs from registered remote Outpost nodes (phase 3 fleet
-	// aggregation). No-op when no `commandem fleet` nodes are registered;
-	// offline-tolerant otherwise (an unreachable node is noted, not fatal).
-	// BOUNDED so a slow/dead node adds at most fleetQueueTimeout of latency to
-	// the disk-hot local listing rather than the full per-node HTTP timeout.
-	// (A fully non-blocking background poll is the documented fast-follow.)
+	// Iterate the ExecutionSurface set (internal/execsurface) instead of
+	// special-casing local + each remote node: the local host is a
+	// LocalSurface, every registered `commandem fleet` node a NodeSurface, and
+	// execsurface.MergeRuns folds them all -- namespaced, offline-tolerant --
+	// into one slice. This is the seam a future third surface (Cowork/Design)
+	// plugs into. BOUNDED so a slow/dead node adds at most fleetQueueTimeout of
+	// latency to the disk-hot local listing rather than the full per-node HTTP
+	// timeout. (A fully non-blocking background poll is the documented
+	// fast-follow.) Node runs carry their live line on the surface Run; local
+	// runs derive it lazily from the transcript at render time (Live is empty
+	// here), so remoteLive holds only the node-sourced lines -- byte-identical
+	// to the prior ListRuns()+remoteRunsForQueue merge.
 	fctx, fcancel := context.WithTimeout(context.Background(), fleetQueueTimeout)
-	remoteRuns, remoteLive, unreachable := remoteRunsForQueue(fctx)
+	surfaces := append([]execsurface.Surface{execsurface.Local(agentStore)}, fleetSurfaces()...)
+	surfaceRuns, unreachable := execsurface.MergeRuns(fctx, surfaces)
 	fcancel()
-	runs = append(runs, remoteRuns...)
+	runs := make([]*agents.AgentRun, 0, len(surfaceRuns))
+	remoteLive := map[string]string{}
+	for _, r := range surfaceRuns {
+		runs = append(runs, r.AgentRun)
+		if r.Live != "" {
+			remoteLive[r.RunID] = r.Live
+		}
+	}
 	sort.Slice(runs, func(i, j int) bool {
 		ei, ej := runs[i].EnqueuedAt, runs[j].EnqueuedAt
 		zi, zj := ei.IsZero(), ej.IsZero()

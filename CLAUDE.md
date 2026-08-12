@@ -1018,6 +1018,13 @@ polaris/
     ├── fleet/          - Mac-side registry of remote Outpost nodes
     │                     (nodes.json) + read-only HTTP pull of each node's
     │                     /api/queue, folded into `queue` (Outpost phase 3)
+    ├── execsurface/    - the ONE ExecutionSurface seam: LocalSurface (agents.
+    │                     Store) + NodeSurface (fleet.Node) each implement
+    │                     Runs()/Receipts()/Name()/Kind(), and MergeRuns/
+    │                     MergeReceipts fold them into queue/attention/activity
+    │                     through one interface (was two ad-hoc adapters). A
+    │                     future Cowork/Design surface plugs in here -- route,
+    │                     never rebuild
     ├── brief/          - CLAUDE.md managed-block writer + the directives
     │                     source (Load/ScaffoldDirectives) and AtomicWrite
     ├── health/         - engineering-hygiene checks + auto-fix + finding
@@ -1896,9 +1903,14 @@ it that way -- it's cheap, it's true, and it's checkable.
 **The cross-view IS the product.** Not "you can chat here too", but *"across 44
 repos, 3 agents, 2 machines and 1 cloud service: here are the 3 things that need
 you."* Architecturally this promotes `internal/fleet` (Outpost phase 3) from a
-feature to THE centerpiece pattern -- it should generalize from "remote Outpost
+feature to THE centerpiece pattern -- it generalizes from "remote Outpost
 nodes" to "EXECUTION SURFACES" (local runs, Outpost nodes, Cowork tasks, next
-thing), all folded into one queue + one attention view, namespaced.
+thing), all folded into one queue + one attention view, namespaced. That
+generalization is now CODE: `internal/execsurface` is the ExecutionSurface
+interface both the local host (LocalSurface over agents.Store) and each remote
+node (NodeSurface over fleet.Node) implement, merged through MergeRuns/
+MergeReceipts into queue/attention/activity -- so absorbing a Cowork/Design task
+API is implementing the interface once, not a new fold-in per call site.
 
 **"Local-first" is about WHERE YOUR CODE LIVES, never about model quality.**
 Two things were being conflated, and only one is a moat:
