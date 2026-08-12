@@ -303,3 +303,32 @@ func TestCapUnattendedModeDeniesFullAccess(t *testing.T) {
 		t.Errorf("interactive codex bypass = %q, want danger-full-access (human's opt-in preserved)", s)
 	}
 }
+
+// TestEgressSandboxOptInDefaultOff pins the safe rollout: with the opt-in unset,
+// the spawn is untouched (no sandbox, no proxy) -- so enabling the mechanism can
+// never silently break existing unattended runs.
+func TestEgressSandboxOptInDefaultOff(t *testing.T) {
+	t.Setenv("COMMANDEM_EGRESS_SANDBOX", "")
+	name, args, env, closeFn, err := setupEgressSandbox("claude", []string{"-p", "x"})
+	defer closeFn()
+	if err != nil || name != "claude" || len(args) != 2 || env != nil {
+		t.Fatalf("opt-in off should be a no-op: name=%q args=%v env=%v err=%v", name, args, env, err)
+	}
+}
+
+func TestEgressAllowedHostsIncludesAPIAndExtras(t *testing.T) {
+	t.Setenv("COMMANDEM_EGRESS_ALLOW", "internal.corp, gw.example ")
+	t.Setenv("ANTHROPIC_BASE_URL", "")
+	hosts := egressAllowedHosts()
+	want := map[string]bool{"api.anthropic.com": false, "internal.corp": false, "gw.example": false}
+	for _, h := range hosts {
+		if _, ok := want[h]; ok {
+			want[h] = true
+		}
+	}
+	for h, seen := range want {
+		if !seen {
+			t.Errorf("allow-list missing %q (got %v)", h, hosts)
+		}
+	}
+}

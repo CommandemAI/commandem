@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,8 +34,10 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/egressproxy"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/Scarcrux/commandem/internal/sandbox"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -956,6 +959,61 @@ func runClaudeTurn(ctx context.Context, workingDir, task, mode, model, effort, r
 // the lock, not an unaccounted concurrent agent; every other guardrail
 // (denylist floor, budget cap, per-turn timeout) applies unchanged via
 // claudeArgs below.
+// egressSandboxEnabled is the opt-in for by-construction egress isolation
+// (COMMANDEM_EGRESS_SANDBOX=1). Default OFF: it requires the agent to honor
+// HTTPS_PROXY (verified per model CLI) -- turning it on by default before that
+// is confirmed would break every unattended run, so it ships opt-in. The
+// MECHANISM is proven (internal/egressproxy + internal/sandbox e2e); the switch
+// is the rollout gate. See docs/provably-safe-execution.md.
+func egressSandboxEnabled() bool { return os.Getenv("COMMANDEM_EGRESS_SANDBOX") == "1" }
+
+// egressAllowedHosts is the whitelist the proxy permits: the model API and any
+// operator-declared extras. Everything else is denied by construction.
+func egressAllowedHosts() []string {
+	hosts := []string{"api.anthropic.com", ".anthropic.com"}
+	if bu := os.Getenv("ANTHROPIC_BASE_URL"); bu != "" {
+		if u, err := url.Parse(bu); err == nil && u.Hostname() != "" {
+			hosts = append(hosts, u.Hostname())
+		}
+	}
+	for _, h := range strings.Split(os.Getenv("COMMANDEM_EGRESS_ALLOW"), ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			hosts = append(hosts, h)
+		}
+	}
+	return hosts
+}
+
+// setupEgressSandbox wraps an unattended agent argv in the loopback-only OS
+// sandbox and points it at a local whitelisting egress proxy, so the process
+// reaches ONLY the model API host -- git push / curl / ssh to any other host
+// fail by construction, not by name-matching. No-op when the opt-in is off;
+// FAILS CLOSED when on but the sandbox can't be enforced (the caller asked for
+// the protection, so running unconfined would be a silent downgrade).
+func setupEgressSandbox(name string, args []string) (string, []string, []string, func(), error) {
+	if !egressSandboxEnabled() {
+		return name, args, nil, func() {}, nil
+	}
+	if !sandbox.Available() {
+		return name, args, nil, func() {}, fmt.Errorf(
+			"COMMANDEM_EGRESS_SANDBOX=1 but OS network isolation is unavailable here (needs macOS sandbox-exec); refusing to run unconfined")
+	}
+	proxy, perr := egressproxy.New(egressAllowedHosts())
+	if perr != nil {
+		return name, args, nil, func() {}, fmt.Errorf("egress proxy: %w", perr)
+	}
+	wName, wArgs, _ := sandbox.WrapLoopbackOnly(name, args)
+	px := "http://" + proxy.Addr()
+	env := []string{
+		"HTTPS_PROXY=" + px, "HTTP_PROXY=" + px, "ALL_PROXY=" + px,
+		"https_proxy=" + px, "http_proxy=" + px, "all_proxy=" + px,
+		"NO_PROXY=", "no_proxy=",
+	}
+	fmt.Fprintf(os.Stderr, "commandem: egress sandbox ACTIVE (loopback-only; allow %s) for this unattended run.\n",
+		strings.Join(egressAllowedHosts(), ","))
+	return wName, wArgs, env, func() { proxy.Close() }, nil
+}
+
 func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool, allow []string) (result, session string, costUSD float64, err error) {
 	claudeBin := claudebin.Path()
 	if claudeBin == "" {
@@ -989,7 +1047,14 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 	// reap the process group when this fires.
 	turnCtx, cancelTurn := context.WithTimeout(ctx, turnTimeout())
 	defer cancelTurn()
-	cmd := exec.CommandContext(turnCtx, claudeBin, args...)
+	// Opt-in by-construction egress isolation: wrap the argv in the loopback-only
+	// sandbox + a whitelisting proxy so the run reaches only the model API.
+	runName, runArgs, egressEnv, egressClose, eerr := setupEgressSandbox(claudeBin, args)
+	if eerr != nil {
+		return "", "", 0, eerr
+	}
+	defer egressClose()
+	cmd := exec.CommandContext(turnCtx, runName, runArgs...)
 	cmd.Dir = workingDir
 	// COMMANDEM_AGENT_RUN marks every AUTONOMOUS claude turn -- the whole RunTurn
 	// family (ask/autopilot/runner/orchestrate) AND the interactive-chat SIDECAR
@@ -999,7 +1064,7 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 	// interactive chat MAIN turn spawns separately (chat.go) and is NOT marked
 	// -- a human gates every tool call there. Best-effort floor (an agent with
 	// Bash can strip the env), documented as such in docs/plugin-security.md.
-	cmd.Env = append(claudeEnv(), "COMMANDEM_AGENT_RUN=1")
+	cmd.Env = append(append(claudeEnv(), "COMMANDEM_AGENT_RUN=1"), egressEnv...)
 	reapProcessGroup(cmd)
 	stdout, perr := cmd.StdoutPipe()
 	if perr != nil {

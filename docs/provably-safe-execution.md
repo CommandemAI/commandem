@@ -58,16 +58,39 @@ The corpus (`injectscan_test.go`) asserts real injection attempts flag high and
 benign engineering text does not false-positive — a noisy detector is one a
 reviewer learns to ignore.
 
+### 3. Egress isolation for claude — sandbox + whitelisting proxy (opt-in)
+
+The hard leg, now built and **proven by construction** (`internal/sandbox` +
+`internal/egressproxy`). Claude has no native OS sandbox and *needs* network for
+the model API, so a blanket `(deny network*)` would break it, and per-host
+filtering is not expressible in `sandbox-exec`. The working form is **loopback +
+proxy**:
+
+- `internal/sandbox.LoopbackOnlyProfile` denies ALL non-loopback egress at the
+  kernel (`(deny network-outbound)` + re-allow `localhost` only). Empirically
+  verified: a numeric-`127.0.0.1` connection succeeds, `https://example.com`
+  returns `000` (blocked).
+- `internal/egressproxy` runs OUTSIDE the sandbox and permits only the model API
+  host(s) (`api.anthropic.com` + `ANTHROPIC_BASE_URL` + `COMMANDEM_EGRESS_ALLOW`).
+  The agent is wired to it via `HTTPS_PROXY`.
+
+Proven end-to-end (`TestEgressIsolationEndToEnd`): the API host tunnels through,
+any other host is **403'd by the proxy**, and a proxy-bypassing direct
+connection is **kernel-blocked by the sandbox** — so `git push` / `curl evil.com`
+/ `ssh host` fail *by construction*, whatever the command name or wrapper. This
+closes the egress category the 48.6% name-floor leaks.
+
+**Ships opt-in** (`COMMANDEM_EGRESS_SANDBOX=1`), default OFF, **fail-closed when
+on but unenforceable**. The one gate before default-on: confirm the `claude` CLI
+honors `HTTPS_PROXY` for its API calls in a real turn (if it ignores the proxy,
+the sandbox blocks its own inference). The mechanism is proven with `curl`;
+flipping the default awaits that one verified claude turn.
+
 ## What is NOT yet enforced (honest remainder)
 
-- **Real network egress isolation for claude.** Claude has no native OS sandbox,
-  and it *needs* network to reach the model API — so the plugin's blanket
-  `(deny network*)` seatbelt profile would break the agent entirely. Per-host
-  egress filtering (allow the API host, deny everything else) is **not reliably
-  expressible in `sandbox-exec`**. The real fix is a whitelisting egress **proxy**
-  (agent runs with `HTTPS_PROXY` → a local allow-list proxy) or **Linux network
-  namespaces** on the Outpost. Until then, claude egress rests on the measured,
-  leaky name floor (48.6%). Do not claim otherwise.
+- **Default-on for claude egress** awaits the one verified claude-honors-proxy
+  turn above; until then the opt-in is the posture and the name floor (48.6%) is
+  the default.
 - **Filesystem write-confinement for claude.** `sandbox-exec` *can* reliably
   confine file-writes to a subpath, but claude legitimately writes to the
   worktree, `~/.claude` (transcripts), tmp, and caches — so a confinement profile
