@@ -44,60 +44,29 @@ struct MarkdownText: View {
         // here + in platform-view AX resolution but RenderWatch had no tick to
         // name it (the storm was invisible until a manual spindump).
         let _ = RenderWatch.tick("MarkdownText")
+        // SEGMENTS, not blocks (phase 146, the DiffText.colorize doctrine
+        // applied to chat rows). Every run of consecutive TEXTUAL blocks --
+        // prose, headings, lists, quotes -- renders as ONE Text over a merged
+        // AttributedString: styling travels as attribute runs (heading fonts,
+        // secondary-colored markers/quotes), so a bullet list is text lines
+        // inside one CoreText layout instead of a VStack + one HStack + one
+        // padding container PER ITEM. The freeze class this serves is pure
+        // layout depth (views=none samples, nested StackLayout re-proposal),
+        // so the fix is fewer layout nodes per row, not cheaper bodies. Only
+        // the blocks that genuinely need structure (code, tables, images,
+        // rules) remain their own views. Cosmetic deltas, accepted + eyeballed
+        // in the snapshots: wrapped list lines lose the hanging indent, the
+        // quote bar is a glyph prefix, heading top-padding becomes a blank
+        // line. NB the old per-list .firstTextBaseline layout cliff (a
+        // StackLayout resize loop) is structurally gone with the per-item
+        // HStacks themselves.
         return VStack(alignment: .leading, spacing: Space.sm) {
-            ForEach(Array(Self.cachedBlocks(text).enumerated()), id: \.offset) { _, blk in
-                switch blk {
-                case .prose(let s):
-                    withMenu(Text(inlineMarkdown(s))
+            ForEach(Array(Self.cachedSegments(text, scale: scale).enumerated()), id: \.offset) { _, seg in
+                switch seg {
+                case .text(let a):
+                    withMenu(Text(a)
                         .textSelection(.enabled))
                         .fixedSize(horizontal: false, vertical: true)
-
-                case .heading(let level, let s):
-                    withMenu(Text(inlineMarkdown(s))
-                        .font(.system(size: headingSize(level),
-                                      weight: .bold))
-                        .textSelection(.enabled))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, level <= 2 ? 4 : 2)
-
-                case .list(let items):
-                    VStack(alignment: .leading, spacing: Space.xs) {
-                        ForEach(Array(items.enumerated()), id: \.offset) { _, it in
-                            // .top, NOT .firstTextBaseline. Baseline alignment
-                            // over a `.fixedSize(horizontal: false)` wrapping
-                            // Text is a SwiftUI layout cliff: resolving the
-                            // baseline lays the text out at a proposed width,
-                            // whose resulting height shifts the width, which
-                            // re-proposes -- a StackLayout resize loop that
-                            // pinned the main thread at ~100% CPU with the
-                            // readers idle (a TRUE non-converging loop, sampled
-                            // live). It renders in every markdown bullet list,
-                            // so a chat full of lists reliably tripped it. .top
-                            // needs no baseline metrics; the marker + body share
-                            // a size so tops read the same. Do NOT restore
-                            // .firstTextBaseline here.
-                            HStack(alignment: .top, spacing: 6) {
-                                Text(it.marker)
-                                    .font(.callout.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                                withMenu(Text(inlineMarkdown(it.body))
-                                    .textSelection(.enabled))
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .padding(.leading, CGFloat(it.indent) * 16)
-                        }
-                    }
-
-                case .quote(let s):
-                    HStack(alignment: .top, spacing: Space.sm) {
-                        RoundedRectangle(cornerRadius: 1)
-                            .fill(Color.secondary.opacity(0.5))
-                            .frame(width: 3)
-                        withMenu(Text(inlineMarkdown(s))
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
 
                 case .rule:
                     Divider()
@@ -106,13 +75,114 @@ struct MarkdownText: View {
                     CodeBlockView(code: s, language: lang)
 
                 case .table(let tbl):
-                    TableBlockView(table: tbl, inlineMarkdown: inlineMarkdown)
+                    TableBlockView(table: tbl, inlineMarkdown: Self.inlineMarkdown)
 
                 case .image(let alt, let src):
                     MarkdownImageView(alt: alt, src: src, baseURL: baseURL)
                 }
             }
         }
+    }
+
+    /// A display segment: one merged Text run, or a block that genuinely
+    /// needs its own view. The merge is pure + cached (cachedSegments), so
+    /// the per-eval cost is a dictionary hit, same as cachedBlocks.
+    enum Segment {
+        case text(AttributedString)
+        case rule
+        case code(String, String?)
+        case table(ParsedTable)
+        case image(alt: String, src: String)
+    }
+
+    /// mergeSegments folds consecutive textual blocks into single
+    /// AttributedString runs. Pure; unit-pinned by MarkdownSegmentTests.
+    static func mergeSegments(_ blocks: [Block], scale: CGFloat) -> [Segment] {
+        var out: [Segment] = []
+        var run = AttributedString()
+        var runEmpty = true
+
+        func append(_ piece: AttributedString) {
+            if !runEmpty { run += AttributedString("\n\n") }
+            run += piece
+            runEmpty = false
+        }
+        func flushRun() {
+            if !runEmpty {
+                out.append(.text(run))
+                run = AttributedString()
+                runEmpty = true
+            }
+        }
+
+        for blk in blocks {
+            switch blk {
+            case .prose(let s):
+                append(inlineMarkdown(s))
+            case .heading(let level, let s):
+                var a = inlineMarkdown(s)
+                a.font = .system(size: headingSize(level, scale: scale), weight: .bold)
+                append(a)
+            case .list(let items):
+                var a = AttributedString()
+                for (i, it) in items.enumerated() {
+                    if i > 0 { a += AttributedString("\n") }
+                    var marker = AttributedString(
+                        String(repeating: "    ", count: it.indent) + it.marker + " ")
+                    marker.foregroundColor = .secondary
+                    a += marker
+                    a += inlineMarkdown(it.body)
+                }
+                append(a)
+            case .quote(let s):
+                var bar = AttributedString("\u{258D} ")
+                bar.foregroundColor = .secondary
+                var a = inlineMarkdown(s)
+                a.foregroundColor = .secondary
+                append(bar + a)
+            case .rule:
+                flushRun()
+                out.append(.rule)
+            case .code(let s, let lang):
+                flushRun()
+                out.append(.code(s, lang))
+            case .table(let tbl):
+                flushRun()
+                out.append(.table(tbl))
+            case .image(let alt, let src):
+                flushRun()
+                out.append(.image(alt: alt, src: src))
+            }
+        }
+        flushRun()
+        return out
+    }
+
+    // Segment cache: same shape as blockCache (fingerprint-keyed, FIFO
+    // bounded), keyed additionally by scale since heading runs bake it in.
+    private static var segmentCache: [String: [Segment]] = [:]
+    private static var segmentCacheOrder: [String] = []
+    private static let segmentCacheLock = NSLock()
+    private static let segmentCacheLimit = 1000
+
+    static func cachedSegments(_ text: String, scale: CGFloat) -> [Segment] {
+        let key = "\(scale):\(fingerprint(text))"
+        segmentCacheLock.lock()
+        if let cached = segmentCache[key] {
+            segmentCacheLock.unlock()
+            return cached
+        }
+        segmentCacheLock.unlock()
+        let result = mergeSegments(cachedBlocks(text), scale: scale)
+        segmentCacheLock.lock()
+        segmentCache[key] = result
+        segmentCacheOrder.append(key)
+        if segmentCache.count > segmentCacheLimit {
+            let drop = segmentCacheOrder.removeFirst()
+            segmentCache.removeValue(forKey: drop)
+        }
+        segmentCacheLock.unlock()
+        return result
     }
 
     /// Renders a GFM table as a HAND-ROLLED grid: real column widths computed
@@ -255,49 +325,87 @@ struct MarkdownText: View {
         let columns: Int
         let rowMinHeight: CGFloat
 
+        /// Per-proposal-width measurement memo (phase 146). Every layout pass
+        /// used to measure EVERY cell twice -- once in sizeThatFits, once
+        /// again in placeSubviews' flushRow -- and the ancestor chain's
+        /// re-proposal fan-out multiplies passes, so a 3-column table burned
+        /// 2 x cells x passes Text measurements per frame. Heights are
+        /// deterministic for a given (subviews, width), so they are computed
+        /// once per width and reused; SwiftUI recreates the cache whenever
+        /// the subviews change (updateCache -> makeCache), which is what
+        /// keeps a content edit from serving stale heights. Bounded to a
+        /// handful of widths (the fan-out probes only a few candidates).
+        struct MeasureCache {
+            var rowHeights: [CGFloat: [CGFloat]] = [:]
+            var order: [CGFloat] = []
+        }
+
+        func makeCache(subviews: Subviews) -> MeasureCache { MeasureCache() }
+        func updateCache(_ cache: inout MeasureCache, subviews: Subviews) {
+            cache = MeasureCache()
+        }
+
         private func widths(for proposal: ProposedViewSize) -> [CGFloat] {
             TableBlockView.columnWidths(available: proposal.width ?? 0,
                                         columns: columns)
         }
 
-        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews,
-                          cache: inout ()) -> CGSize {
-            let w = widths(for: proposal)
-            let totalW = w.reduce(0, +)
-            var height: CGFloat = 0
+        /// The per-row heights (dividers excluded) for this width, measured
+        /// once and memoized. Pure per (subviews, widths).
+        private func heights(_ subviews: Subviews, widths w: [CGFloat],
+                             cache: inout MeasureCache) -> [CGFloat] {
+            let key = w.reduce(0, +)
+            if let hit = cache.rowHeights[key] { return hit }
+            var out: [CGFloat] = []
             var rowH: CGFloat = 0
             var col = 0
             for s in subviews {
                 if s[TableColumnMarker.self] == Self.dividerMarker {
-                    if col > 0 { height += rowH; rowH = 0; col = 0 }
-                    height += 1
+                    if col > 0 { out.append(rowH); rowH = 0; col = 0 }
                     continue
                 }
                 let cw = w[safe: col] ?? 100
                 let h = s.sizeThatFits(ProposedViewSize(width: cw, height: nil)).height
                 rowH = max(rowH, max(h, rowMinHeight))
                 col += 1
-                if col == columns { height += rowH; rowH = 0; col = 0 }
+                if col == columns { out.append(rowH); rowH = 0; col = 0 }
             }
-            if col > 0 { height += rowH }
-            return CGSize(width: totalW, height: height)
+            if col > 0 { out.append(rowH) }
+            cache.rowHeights[key] = out
+            cache.order.append(key)
+            if cache.order.count > 8 {
+                cache.rowHeights.removeValue(forKey: cache.order.removeFirst())
+            }
+            return out
+        }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews,
+                          cache: inout MeasureCache) -> CGSize {
+            let w = widths(for: proposal)
+            let totalW = w.reduce(0, +)
+            let rows = heights(subviews, widths: w, cache: &cache)
+            let dividers = subviews.reduce(0) {
+                $0 + ($1[TableColumnMarker.self] == Self.dividerMarker ? 1 : 0)
+            }
+            return CGSize(width: totalW,
+                          height: rows.reduce(0, +) + CGFloat(dividers))
         }
 
         func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize,
-                           subviews: Subviews, cache: inout ()) {
+                           subviews: Subviews, cache: inout MeasureCache) {
             let w = widths(for: proposal)
             let totalW = w.reduce(0, +)
+            let rows = heights(subviews, widths: w, cache: &cache)
             var y = bounds.minY
+            var rowIdx = 0
             var row: [LayoutSubviews.Element] = []
 
             func flushRow() {
                 guard !row.isEmpty else { return }
-                var rowH = rowMinHeight
-                for (i, s) in row.enumerated() {
-                    let h = s.sizeThatFits(ProposedViewSize(width: w[safe: i] ?? 100,
-                                                            height: nil)).height
-                    rowH = max(rowH, h)
-                }
+                // The memoized height for this row; measure-width ==
+                // place-width still holds (same widths derived the memo).
+                let rowH = rows[safe: rowIdx] ?? rowMinHeight
+                rowIdx += 1
                 var x = bounds.minX
                 for (i, s) in row.enumerated() {
                     let cw = w[safe: i] ?? 100
@@ -456,7 +564,7 @@ struct MarkdownText: View {
         case image(alt: String, src: String)  // a standalone ![alt](src) line
     }
 
-    private func headingSize(_ level: Int) -> CGFloat {
+    static func headingSize(_ level: Int, scale: CGFloat) -> CGFloat {
         let base: CGFloat
         switch level {
         case 1: base = 22
@@ -704,7 +812,9 @@ struct MarkdownText: View {
     // beats retaining them (memory audit, 2026-08-09).
     private static let inlineCacheEntryCap = 8_192
 
-    private func inlineMarkdown(_ s: String) -> AttributedString {
+    // Static: it only touches the static caches, and the segment merge (a
+    // static, cache-backed path) needs it without a view instance.
+    static func inlineMarkdown(_ s: String) -> AttributedString {
         let key = Self.fingerprint(s)
         let cacheable = s.count <= Self.inlineCacheEntryCap
         if cacheable {

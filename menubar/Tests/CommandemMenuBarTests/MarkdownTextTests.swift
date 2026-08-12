@@ -140,4 +140,95 @@ final class MarkdownTextTests: XCTestCase {
         let blocks = MarkdownText.parseBlocks(from: "text\n\n![d](d.png)\n\nmore")
         XCTAssertTrue(blocks.contains { if case .image = $0 { return true }; return false })
     }
+
+    // MARK: - Segment merge (phase 146: runs of textual blocks -> ONE Text)
+
+    private func segments(_ text: String) -> [MarkdownText.Segment] {
+        MarkdownText.mergeSegments(MarkdownText.parseBlocks(from: text), scale: 1)
+    }
+
+    private func plain(_ seg: MarkdownText.Segment) -> String? {
+        if case .text(let a) = seg { return String(a.characters) }
+        return nil
+    }
+
+    func testConsecutiveTextualBlocksMergeIntoOneSegment() {
+        // Prose + heading + list + quote is ONE merged Text: the layout-depth
+        // fix is real only if no per-block views survive for textual runs.
+        let segs = segments("""
+        intro prose
+
+        ## a heading
+
+        - one
+        - two
+
+        > quoted
+        """)
+        XCTAssertEqual(segs.count, 1, "textual blocks must merge into one segment")
+        let s = plain(segs[0]) ?? ""
+        XCTAssertTrue(s.contains("intro prose"))
+        XCTAssertTrue(s.contains("a heading"))
+        XCTAssertTrue(s.contains("\u{2022} one\n\u{2022} two"),
+                      "list items are lines within the merged run, not per-item views")
+        XCTAssertTrue(s.contains("quoted"))
+    }
+
+    func testStructuralBlocksSplitTheRun() {
+        let segs = segments("""
+        before
+
+        ```go
+        func main() {}
+        ```
+
+        | a | b |
+        | --- | --- |
+        | 1 | 2 |
+
+        after
+        """)
+        XCTAssertEqual(segs.count, 4)
+        // The parser keeps the paragraph's trailing newline before a fence
+        // (pre-existing block content, unchanged by the merge).
+        XCTAssertEqual(plain(segs[0]), "before\n")
+        guard case .code(let code, let lang) = segs[1] else { return XCTFail("expected code") }
+        XCTAssertEqual(code, "func main() {}")
+        XCTAssertEqual(lang, "go")
+        guard case .table(let tbl) = segs[2] else { return XCTFail("expected table") }
+        XCTAssertEqual(tbl.headers, ["a", "b"])
+        XCTAssertEqual(plain(segs[3]), "after")
+    }
+
+    func testHeadingRunCarriesItsFont() {
+        let segs = segments("# big")
+        guard case .text(let a) = segs.first else { return XCTFail() }
+        let hasFont = a.runs.contains { $0.font != nil }
+        XCTAssertTrue(hasFont, "a heading must travel as a font attribute run")
+    }
+
+    func testOrderedListMarkersSurvive() {
+        let s = plain(segments("1. first\n2. second")[0]) ?? ""
+        XCTAssertTrue(s.contains("1. first\n2. second"))
+    }
+
+    func testNestedListIndentBecomesLeadingSpaces() {
+        let s = plain(segments("- top\n  - nested")[0]) ?? ""
+        XCTAssertTrue(s.contains("\u{2022} top\n    \u{2022} nested"),
+                      "one indent level renders as four leading spaces")
+    }
+
+    func testCachedSegmentsConsistentAcrossCalls() {
+        let text = "# H\n\nprose\n\n- item"
+        let a = MarkdownText.cachedSegments(text, scale: 1)
+        let b = MarkdownText.cachedSegments(text, scale: 1)
+        XCTAssertEqual(a.count, b.count)
+        XCTAssertEqual(a.count, 1)
+    }
+
+    func testRuleSplitsButRendersAsItsOwnSegment() {
+        let segs = segments("above\n\n---\n\nbelow")
+        XCTAssertEqual(segs.count, 3)
+        guard case .rule = segs[1] else { return XCTFail("expected rule segment") }
+    }
 }

@@ -1,0 +1,108 @@
+import SwiftUI
+import XCTest
+@testable import CommandemMenuBar
+
+/// The layout-cost PROBE for the depth class (phase 146).
+///
+/// The wedge this campaign closes is pure LAYOUT: views=none samples, main
+/// wedged in nested StackLayout sizeThatFits re-proposal over the painted
+/// transcript window. Body-eval censuses cannot see it (no bodies run), and a
+/// 3s `sample` of a PASSING soak measures healthy streaming churn, not the
+/// mount pass -- both were tried and both failed to discriminate the phase-146
+/// row flattening. This probe measures the thing itself: wall-clock for
+/// NSHostingView to lay out a field-shaped window of heavy markdown rows
+/// (list + table + code, the soak's seed shape) top to bottom, the exact work
+/// a project switch or a heavy resume forces.
+///
+/// It prints the numbers (layout-probe lines) for A/B use between builds; the
+/// assertion is deliberately loose (an order-of-magnitude tripwire, not a
+/// benchmark) so machine variance can never flake CI-less local runs.
+@MainActor
+final class LayoutDepthProbeTests: XCTestCase {
+
+    /// The soak harness's heavy-row shape (LiveSoak.preloadHeavyTranscript):
+    /// the three markdown structures that each expand into nested stacks.
+    private func heavyBody(_ i: Int) -> String {
+        """
+        Here is what I found in pass \(i):
+
+        - **Root cause** -- the layout pass re-proposes sizes down the tree
+        - **Blast radius** -- every row in the clamped window participates
+        - **Fix** -- collapse the per-row container chain
+
+        | file | change | risk |
+        | --- | --- | --- |
+        | ChatTranscriptViews.swift | flatten row | medium |
+        | MarkdownText.swift | reuse layout | low |
+
+        ```swift
+        let rows = messages.suffix(maxVisibleCount)
+        for row in rows { layout(row) }
+        ```
+
+        That leaves the remainder documented rather than silently dropped.
+        """
+    }
+
+    private func messages(_ n: Int) -> [CommandemChat.ChatMessage] {
+        (0..<n).map { i in
+            i % 2 == 0
+                ? CommandemChat.ChatMessage(role: "user",
+                                          text: "probe seed \(i): walk me through the change")
+                : CommandemChat.ChatMessage(role: "assistant", text: heavyBody(i))
+        }
+    }
+
+    func testHeavyWindowLayoutPassCost() throws {
+        let msgs = messages(24)
+        let actions = ChatMessageRowTests.actions(tag: "probe")
+        // A plain VStack on purpose: every row participates in one layout
+        // pass, the "whole painted window" cost a scroll-to-bottom forces.
+        let root = VStack(alignment: .leading, spacing: 10) {
+            ForEach(msgs, id: \.id) { m in
+                ChatMessageRow(message: m,
+                               bubbleColorName: "Blue",
+                               fontDesignName: "System",
+                               fontSizeName: "100",
+                               busy: false,
+                               toolExpanded: false,
+                               userIndex: nil,
+                               canRegenerate: false,
+                               actions: actions)
+                    .equatable()
+            }
+        }
+        .frame(width: 700)
+
+        let hosting = NSHostingView(rootView: root)
+        hosting.frame = NSRect(x: 0, y: 0, width: 700, height: 4000)
+        let window = NSWindow(contentRect: hosting.frame,
+                              styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.contentView = hosting
+
+        // Pass 1: build + cache-cold markdown parse + layout.
+        let t0 = Date()
+        hosting.layoutSubtreeIfNeeded()
+        let cold = Date().timeIntervalSince(t0)
+
+        // Re-layout passes at a new width: the re-proposal cost the wedge
+        // multiplies. Caches are warm; only layout runs.
+        var relayouts: [TimeInterval] = []
+        for w in [640, 700, 660] {
+            hosting.frame = NSRect(x: 0, y: 0, width: CGFloat(w), height: 4000)
+            let t = Date()
+            hosting.layoutSubtreeIfNeeded()
+            relayouts.append(Date().timeIntervalSince(t))
+        }
+        let ms = { (t: TimeInterval) in Int((t * 1000).rounded()) }
+        print("layout-probe: 24 heavy rows cold=\(ms(cold))ms "
+              + "relayout=\(relayouts.map(ms))ms")
+
+        // Tripwire, not benchmark: a single window of two dozen heavy rows
+        // re-laying out in whole seconds is the freeze class itself.
+        for t in relayouts {
+            XCTAssertLessThan(t, 5.0, "a re-layout pass took \(ms(t))ms; the depth class is back")
+        }
+    }
+}
