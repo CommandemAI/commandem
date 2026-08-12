@@ -280,8 +280,28 @@ struct ComposerControlsCluster: View, Equatable {
     static func == (a: Self, b: Self) -> Bool {
         a.mode == b.mode
             && a.pick == b.pick
-            && a.sessions == b.sessions
+            && sessionsMenuIdentity(a.sessions, b.sessions)
             && a.sessionLabel == b.sessionLabel
+    }
+
+    /// Compare only what changes the resume MENU's structure: membership,
+    /// order, and titles -- never lastActivity/messages.
+    ///
+    /// Full SessionInfo equality made the STREAMING session's ticking message
+    /// count a re-render of this cluster on every refresh, and this cluster
+    /// holds the composer's Menus -- eager AppKit pop-ups whose rebuild
+    /// re-resolves an accessibility label per item. That is the
+    /// AppKitPopUpAdaptor chain in the 2026-08-12 04:49 idle-wedge sample
+    /// (205 + 173 samples): the owner wasn't touching the app; the mounted
+    /// chat was streaming, and every count tick rebuilt the pop-ups.
+    ///
+    /// Tradeoff, stated: the "N msgs" / date inside the CLOSED menu can go
+    /// stale mid-stream; it refreshes when membership, order, a title, or the
+    /// pick next changes. The trigger label -- the visible part -- is compared
+    /// separately above and stays fresh.
+    static func sessionsMenuIdentity(_ a: [CommandemSessions.SessionInfo],
+                                     _ b: [CommandemSessions.SessionInfo]) -> Bool {
+        a.count == b.count && zip(a, b).allSatisfy { $0.id == $1.id && $0.title == $1.title }
     }
 
     var body: some View {
