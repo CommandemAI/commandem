@@ -119,12 +119,14 @@ func ResolvePosture(mForge string, mHooks registry.HooksConfig, gForge string, g
 	}
 }
 
-// loadPosture reads a project's effective posture from disk: its in-repo
+// LoadPosture reads a project's effective posture from disk: its in-repo
 // manifest (best-effort -- a manifest-less repo contributes nothing) merged
 // over the global settings.toml (also best-effort). Absent everywhere yields
 // the all-default posture (forge github, every hook enabled), so a project
 // that never mentions forge/hooks behaves exactly as before this phase.
-func loadPosture(workingDir string) Posture {
+// Exported once a second consumer appeared (the doctor no-remote check;
+// the extract-on-proven-reuse rule).
+func LoadPosture(workingDir string) Posture {
 	var mForge string
 	var mHooks registry.HooksConfig
 	if m, err := registry.LoadManifest(workingDir); err == nil {

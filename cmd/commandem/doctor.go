@@ -43,6 +43,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/icloud"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -421,6 +422,10 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 				fmt.Printf("!  %-26s  working_dir is not an absolute path\n", i.Name)
 				fmt.Printf("   working_dir: %q  (relative -- git/log/status would run in the wrong place)\n", i.Current)
 				fmt.Printf("   fix:         set an absolute path, e.g. edit %s, or re-register with `commandem add /absolute/path`.\n", i.ConfigPath)
+			case "no-remote":
+				fmt.Printf("!  %-26s  git repo has NO remote (this work exists only on this machine)\n", i.Name)
+				fmt.Printf("   fix:  git -C %q remote add origin <url>  (then push)\n", i.Current)
+				fmt.Printf("   or:   set forge = \"none\" in its commandem.toml if local-only is deliberate.\n")
 			case "no-manifest":
 				fmt.Printf("?  %-26s  current: %s\n", i.Name, i.Current)
 				fmt.Printf("   (path exists but has no commandem.toml; `commandem init` to scaffold one)\n")
@@ -561,7 +566,41 @@ func classify(p registry.ProjectConfig) *doctorIssue {
 		}
 	}
 
+	// No-remote check, LAST (a missing dir or drifted manifest outranks it).
+	// A git repo with ZERO remotes exists on this machine only. The incident
+	// that earned this check (2026-08-12): the Polaris->Commandem rename
+	// silently dropped origin from the flagship repo itself, and a MONTH of
+	// work -- the entire freeze campaign -- sat on one disk through a week of
+	// app crashes before a background agent noticed. Nothing surfaced it;
+	// this does. Report-only (doctor cannot invent a remote URL), and a
+	// DELIBERATELY local-only project opts out the disclosed way: forge =
+	// "none" in its manifest or settings.toml -- the same preference that
+	// quiets the other forge-coupled surfaces (the doctor --deps pattern:
+	// an opt-out is a quiet, visible skip, never a hidden default).
+	if hasGitRepo(wd) && health.LoadPosture(wd).ForgeActive() && !hasGitRemote(wd) {
+		return issue("no-remote", "")
+	}
+
 	return nil
+}
+
+// hasGitRepo reports whether wd is a git worktree root (.git may be a
+// directory or, for linked worktrees, a file -- both count).
+func hasGitRepo(wd string) bool {
+	_, err := os.Stat(filepath.Join(wd, ".git"))
+	return err == nil
+}
+
+// hasGitRemote shells `git remote` (which handles worktrees, includes, and
+// every config subtlety) rather than parsing .git/config by hand.
+func hasGitRemote(wd string) bool {
+	out, err := exec.Command("git", "-C", wd, "remote").Output()
+	// On ERROR, report true (= no finding): a broken git invocation must
+	// not spray false "unbacked repo" warnings across the registry.
+	if err != nil {
+		return true
+	}
+	return len(strings.TrimSpace(string(out))) > 0
 }
 
 // findCandidate searches likelyParents() for a directory whose name
