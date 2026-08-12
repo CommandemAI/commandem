@@ -28,6 +28,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/execsurface"
 	"github.com/Scarcrux/commandem/internal/fleet"
 )
 
@@ -248,45 +249,48 @@ func filterFleetAttention(runs []*agents.AgentRun) []fleetAttnItem {
 	return out
 }
 
+// fleetSurfaces wraps every registered `commandem fleet` node as an
+// execsurface.Surface. Empty on an unreadable registry or no nodes (so the
+// caller's surface set is just the local host) -- the offline/no-op discipline
+// the fold-in has always had.
+func fleetSurfaces() []execsurface.Surface {
+	nodes, err := fleet.List()
+	if err != nil || len(nodes) == 0 {
+		return nil
+	}
+	return execsurface.FromNodes(nodes)
+}
+
+// remoteRunsForQueue is now a thin adapter over the ExecutionSurface seam
+// (internal/execsurface): each registered node is a NodeSurface whose Runs()
+// yields namespaced + control-stripped AgentRuns with their live line, merged
+// offline-tolerantly. It reconstructs the historical (runs, live-map,
+// unreachable) tuple its four callers (queueOnce, fleetAttention, the web
+// /api/queue, the MCP queue tool) expect, so the fold-in output stays
+// byte-identical while the node-specific adaptation lives behind the interface.
+// No-op (nil,nil,nil) when no `commandem fleet` nodes are registered.
 func remoteRunsForQueue(ctx context.Context) ([]*agents.AgentRun, map[string]string, []string) {
 	nodes, err := fleet.List()
 	if err != nil || len(nodes) == 0 {
 		return nil, nil, nil
 	}
-	runs, errs := fleet.FetchRuns(ctx, nodes)
-	out := make([]*agents.AgentRun, 0, len(runs))
+	surfaceRuns, unreachable := execsurface.MergeRuns(ctx, execsurface.FromNodes(nodes))
+	out := make([]*agents.AgentRun, 0, len(surfaceRuns))
 	live := map[string]string{}
-	for _, r := range runs {
-		id := fleet.NamespaceRunID(r.Node, r.RunID)
-		ar := &agents.AgentRun{
-			// Remote strings are attacker-influenceable (a compromised node
-			// still holds a valid token), so strip control runes before they
-			// reach a terminal render (OSC/CSI injection defense).
-			RunID: id, Node: r.Node,
-			Project: stripControl(r.Project), Task: stripControl(r.Task),
-			Phase: agents.Phase(r.Phase), Kind: stripControl(r.Kind), Err: stripControl(r.Err),
-			OutTokens: r.OutTokens, StartedAt: r.StartedAt,
-			// The node's reduced /api/queue carries started_at but not
-			// enqueued_at; use started_at so remote runs sort chronologically
-			// alongside local ones (a still-queued remote run has a zero
-			// StartedAt -> zero EnqueuedAt, which queueOnce's sort orders last).
-			EnqueuedAt: r.StartedAt,
-		}
-		out = append(out, ar)
+	for _, r := range surfaceRuns {
+		out = append(out, r.AgentRun)
 		if r.Live != "" {
-			live[id] = stripControl(r.Live)
+			live[r.RunID] = r.Live
 		}
-	}
-	var unreachable []string
-	for name := range errs {
-		unreachable = append(unreachable, name)
 	}
 	return out, live, unreachable
 }
 
 // stripControl removes control runes from a remote-sourced string (tab becomes
 // a space) so a compromised node's /api/queue payload can't inject terminal
-// escape sequences (OSC/CSI) into `commandem queue` output.
+// escape sequences (OSC/CSI) into rendered output. The queue fold-in strips via
+// the execsurface NodeSurface now; this copy stays for the activity receipt
+// fold-in (remoteReceiptEvents), which strips at event-construction time.
 func stripControl(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r == '\t' {

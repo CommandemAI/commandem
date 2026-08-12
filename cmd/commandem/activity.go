@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/activity"
+	"github.com/Scarcrux/commandem/internal/execsurface"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
@@ -99,12 +100,18 @@ func cmdActivity(cmd *cobra.Command, args []string) int {
 // token), so they are control-stripped before they reach a terminal render --
 // the same defense `remoteRunsForQueue` applies. Returns the events plus the
 // names of any unreachable nodes (for a non-fatal stderr note).
+//
+// Receipts flow through the ExecutionSurface seam (internal/execsurface): each
+// node is a NodeSurface whose Receipts() this merges offline-tolerantly, so a
+// future third surface's finished work folds into the feed with no new call
+// site here. Event construction (namespacing + control-stripping) is unchanged,
+// so the feed output stays byte-identical.
 func remoteReceiptEvents(ctx context.Context) ([]activity.Event, []string) {
 	nodes, err := fleet.List()
 	if err != nil || len(nodes) == 0 {
 		return nil, nil
 	}
-	receipts, errs := fleet.FetchReceipts(ctx, nodes)
+	receipts, unreachable := execsurface.MergeReceipts(ctx, execsurface.FromNodes(nodes))
 	out := make([]activity.Event, 0, len(receipts))
 	for _, rc := range receipts {
 		ok := rc.Reason == "done" // the AUTOPILOT_DONE sentinel; other reasons = incomplete
@@ -118,10 +125,6 @@ func remoteReceiptEvents(ctx context.Context) ([]activity.Event, []string) {
 			Detail:  clipRunes(stripControl(rc.Task), 100),
 			OK:      &ok,
 		})
-	}
-	var unreachable []string
-	for name := range errs {
-		unreachable = append(unreachable, name)
 	}
 	return out, unreachable
 }
