@@ -205,7 +205,17 @@ struct RoadmapView: View {
                 Image(systemName: "arrow.right.circle.fill").foregroundStyle(Color.accentColor)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Next").font(.caption2.bold()).foregroundStyle(.secondary)
-                    Text(nextAction).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    // CAPPED (phase 147): `next` embeds a phase title VERBATIM
+                    // (the Go side's `Finish "%s"`), so a multi-KB title made
+                    // this the one render of phases[].title that bypassed
+                    // PhaseTitleField's 280-char cap -- always mounted, at the
+                    // top of the default companion pane, with fixedSize
+                    // typesetting it in full each pass. Display-only: the
+                    // "Work on it" button still sends the full text to chat.
+                    Text(String(DisplaySlice.head(nextAction, cap: 400).shown)
+                         + (nextAction.count > 400 ? "…" : ""))
+                        .font(.callout).lineLimit(4)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: Space.sm)
                 Button { sendToChat(nextAction) } label: {
@@ -567,7 +577,11 @@ struct RoadmapView: View {
                         .lineLimit(expandedNotes.contains(idx) ? nil : 1)
                         .truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: expandedNotes.contains(idx))
-                        .help(note)
+                        // Capped like the title tooltip (phase 147): a
+                        // paragraph-length note re-registered in full per
+                        // row update is the same unbounded-attach class.
+                        .help(String(note.prefix(PhaseTitleField.titleTooltipCap))
+                              + (note.count > PhaseTitleField.titleTooltipCap ? " …" : ""))
                         .contentShape(Rectangle())
                         .onTapGesture {
                             if expandedNotes.contains(idx) { expandedNotes.remove(idx) }
@@ -1155,8 +1169,13 @@ struct HealthSummary {
 /// instead of for all 142 you are not.
 private struct PhaseTitleField: View {
     /// Max chars the idle title TYPESETS. Layout cost, not storage: the full
-    /// title stays in the manifest, the tooltip, and the edit field.
+    /// title stays in the manifest and the edit field.
     static let titleDisplayCap = 280
+    /// Max chars the hover tooltip carries. A tooltip is a render surface
+    /// too (one NSToolTip window typesets it all at once), and the attach
+    /// string is re-registered per row update -- so it gets a budget like
+    /// every other display slice.
+    static let titleTooltipCap = 1000
 
     let title: String
     let isEditing: Bool
@@ -1197,7 +1216,16 @@ private struct PhaseTitleField: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture { onBeginEdit() }
-                    .help(title.isEmpty ? "Click to rename this phase" : title)
+                    // The tooltip is CAPPED too (phase 147). .help(title) was
+                    // the last per-row consumer of the FULL multi-KB string:
+                    // every row update re-registers its NSToolTip with the
+                    // whole title, and a hover would typeset it into one
+                    // giant tooltip window. A 3.4KB tooltip was never
+                    // readable anyway; the full title stays in the edit
+                    // field (click) and the manifest.
+                    .help(title.isEmpty ? "Click to rename this phase"
+                          : String(title.prefix(Self.titleTooltipCap))
+                            + (title.count > Self.titleTooltipCap ? " …" : ""))
             }
         }
     }
