@@ -4,9 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -196,22 +194,7 @@ func notifyReason(projects map[string]project.Project, name string) string {
 	return summary
 }
 
-// sendNotification fires a macOS notification via osascript. The same
-// mechanism the menubar uses (PolarisStream.swift notifyAttention).
-func sendNotification(projectName, reason string) error {
-	body := projectName + ": " + reason
-	escaped := escapeAppleScript(body)
-	script := fmt.Sprintf(`display notification "%s" with title "Commandem"`, escaped)
-	cmd := exec.Command("osascript", "-e", script)
-	cmd.Stdout = nil
-	cmd.Stderr = nil
-	return cmd.Run()
-}
-
-// escapeAppleScript escapes a string for embedding in an AppleScript
-// double-quoted literal: backslashes then double-quotes.
-func escapeAppleScript(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `"`, `\"`)
-	return s
-}
+// sendNotification fires a desktop notification for a project that entered
+// attention. The OS-specific implementation lives in notify_darwin.go
+// (osascript) and notify_linux.go (notify-send), so this verb stays
+// OS-agnostic.
