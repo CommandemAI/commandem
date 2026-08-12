@@ -1154,6 +1154,10 @@ struct HealthSummary {
 /// editing behaves as before -- the cost is paid for the row you are editing
 /// instead of for all 142 you are not.
 private struct PhaseTitleField: View {
+    /// Max chars the idle title TYPESETS. Layout cost, not storage: the full
+    /// title stays in the manifest, the tooltip, and the edit field.
+    static let titleDisplayCap = 280
+
     let title: String
     let isEditing: Bool
     let onBeginEdit: () -> Void
@@ -1171,13 +1175,29 @@ private struct PhaseTitleField: View {
                     .onSubmit { onCommit(draft) }
                     .onAppear { draft = title; focused = true }
             } else {
-                Text(title.isEmpty ? "Phase title" : title)
+                // SLICED + LINE-LIMITED, and this is load-bearing, not
+                // cosmetic. The TextField -> Text conversion (phase 143)
+                // traded a single-line CLIPPING control for WRAPPING text --
+                // and this repo's own roadmap carries phase titles up to
+                // 3,445 chars (twenty over 1KB), so 146 rows typeset
+                // multi-kilobyte strings on every layout re-proposal: the
+                // 2026-08-12 09:24 instant freeze (open app -> open roadmap
+                // -> HANG 5.5s pane=detail:Roadmap, 39s after launch). The
+                // recorded lesson applies verbatim: a read/IO cap is NOT a
+                // render cap -- the budget is what a single Text LAYS OUT.
+                // Slice bounds the typeset length; lineLimit bounds the
+                // height; hover + edit still reach the full title.
+                Text(title.isEmpty ? "Phase title"
+                     : String(title.prefix(Self.titleDisplayCap))
+                       + (title.count > Self.titleDisplayCap ? "…" : ""))
                     .font(.callout)
+                    .lineLimit(2)
+                    .truncationMode(.tail)
                     .foregroundStyle(title.isEmpty ? .tertiary : .primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture { onBeginEdit() }
-                    .help("Click to rename this phase")
+                    .help(title.isEmpty ? "Click to rename this phase" : title)
             }
         }
     }

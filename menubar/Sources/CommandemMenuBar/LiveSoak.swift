@@ -218,7 +218,12 @@ enum LiveSoak {
         for i in 0..<soakRoadmapPhases {
             let status = i >= soakRoadmapPhases - 3 ? "now" : (i >= soakRoadmapPhases - 8 ? "next" : "done")
             manifest += "[[phase]]\n"
-            manifest += "  title = \"Phase \(i): a field-length phase title recording what shipped, why it was shaped that way, and the honest remainder left behind\"\n"
+            // A subset of titles at FIELD scale: this repo's real roadmap has
+            // twenty titles over 1KB (max 3,445 chars) -- the load behind the
+            // 2026-08-12 open-roadmap instant freeze. Short titles alone let
+            // the gate pass while the field froze (sixth omitted-load lesson).
+            let filler = String(repeating: "recording what shipped, why it was shaped that way, and the honest remainder left behind; ", count: (ProcessInfo.processInfo.environment["COMMANDEM_SOAK_FAT_TITLES"] != "0" && i % 5 == 0) ? 24 : 1)
+            manifest += "  title = \"Phase \(i): \(filler)\"\n"
             manifest += "  status = \"\(status)\"\n"
         }
         try? manifest.write(to: dir.appendingPathComponent("polaris.toml"),
