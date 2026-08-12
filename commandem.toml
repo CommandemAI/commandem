@@ -50,7 +50,7 @@ check_interval_minutes = 15
 [[milestone]]
   title = "Ship publicly (v1.0)"
   why = "Reach real users; the #1 blocker per the roadmap"
-  status = "now"
+  status = "later"
 
 [[milestone]]
   title = "Prove the cross-project moat"

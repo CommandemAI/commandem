@@ -86,3 +86,26 @@ final class SessionMenuBoundTests: XCTestCase {
                              "too small to be a useful resume list")
     }
 }
+
+/// The composer cluster's Equatable must ignore the session fields that TICK
+/// during streaming (messages, lastActivity) -- full equality made every
+/// count tick rebuild the composer's eager pop-up Menus with per-item AX
+/// resolution (the 2026-08-12 idle wedge). Structure changes must still
+/// re-render.
+final class SessionsMenuIdentityTests: XCTestCase {
+    private func info(_ id: String, title: String?, msgs: Int) -> CommandemSessions.SessionInfo {
+        .init(id: id, title: title, lastActivity: "2026-08-12", messages: msgs, path: "/tmp/x")
+    }
+    func testTickingMessageCountDoesNotReRender() {
+        let a = [info("s1", title: "fix bug", msgs: 10)]
+        let b = [info("s1", title: "fix bug", msgs: 11)]
+        XCTAssertTrue(ComposerControlsCluster.sessionsMenuIdentity(a, b))
+    }
+    func testMembershipOrderAndTitleChangesDoReRender() {
+        let a = [info("s1", title: "fix bug", msgs: 10), info("s2", title: nil, msgs: 3)]
+        XCTAssertFalse(ComposerControlsCluster.sessionsMenuIdentity(a, [a[1], a[0]]))
+        XCTAssertFalse(ComposerControlsCluster.sessionsMenuIdentity(a, Array(a.prefix(1))))
+        XCTAssertFalse(ComposerControlsCluster.sessionsMenuIdentity(
+            a, [info("s1", title: "renamed", msgs: 10), a[1]]))
+    }
+}
