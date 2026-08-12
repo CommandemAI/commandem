@@ -82,19 +82,21 @@ enum ChatModePrefs {
 struct ModeMenu: View {
     @Binding var mode: String
     var body: some View {
-        Menu {
-            ForEach(ChatModePrefs.all, id: \.self) { m in
-                Button {
-                    mode = m
-                } label: {
-                    let title = "\(ChatModePrefs.label(m)) — \(ChatModePrefs.description(m))"
-                    menuCheck(title, selected: m == mode)
-                }
+        // DEFERRED, not a SwiftUI Menu (2026-08-12 field wedge, build 1114):
+        // this control lives inside the streaming composer, and a Menu whose
+        // label is Text is an AppKitPopUpAdaptor that re-materializes its six
+        // items -- each with an uncached per-item accessibility-text resolve
+        // -- on every update of the hot subtree. The 16:46Z hang sample put
+        // 183 main-thread samples in exactly that updateNSView chain. While
+        // closed this is ONE NSButton; items build at click time (the
+        // DeferredMenu doctrine: menus in hot subtrees defer).
+        DeferredMenu(title: "Tools: \(ChatModePrefs.label(mode))",
+                     accessibilityLabel: "Tool-permission mode: \(ChatModePrefs.label(mode))") {
+            ChatModePrefs.all.map { m in
+                DeferredMenu.Item(
+                    title: "\(ChatModePrefs.label(m)) — \(ChatModePrefs.description(m))",
+                    checked: m == mode) { mode = m }
             }
-        } label: {
-            // Prefix so the app's most safety-relevant control isn't a bare,
-            // unlabeled "Ask each" pill -- it's the tool-permission mode.
-            Text("Tools: \(ChatModePrefs.label(mode))")
         }
         .help("Claude tool-permission mode (plan / ask each / auto-edit / bypass)")
     }
