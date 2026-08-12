@@ -360,3 +360,30 @@ func TestGooseAgentRouting(t *testing.T) {
 		t.Errorf("MapEvent plain text: evs=%v sess=%q", evs, sess)
 	}
 }
+
+// TestGeminiToolResultCapped pins audit #5: a gemini tool_result of many KB is
+// bounded to toolResultCap Swift never sees the full multi-MB string (a
+// read/IO cap is not a render cap). Codex/gemini share cappedToolText.
+func TestGeminiToolResultCapped(t *testing.T) {
+	huge := strings.Repeat("x", toolResultCap*4)
+	line, _ := json.Marshal(map[string]any{
+		"type": "tool_result", "tool_id": "t1", "output": huge, "status": "success",
+	})
+	evts, _ := geminiAgent{}.MapEvent(line, time.Now())
+	if len(evts) != 1 || evts[0].Event != "tool_result" {
+		t.Fatalf("expected one tool_result event, got %v", evts)
+	}
+	got := evts[0].Text
+	if len(got) > toolResultCap+120 { // cap + the truncation trailer
+		t.Errorf("tool_result text not capped: len=%d, want <= %d", len(got), toolResultCap+120)
+	}
+	if !strings.Contains(got, "truncated") {
+		t.Errorf("capped tool_result missing truncation trailer: %q", got[max(0, len(got)-60):])
+	}
+	// A small result is untouched (no trailer).
+	small, _ := json.Marshal(map[string]any{"type": "tool_result", "tool_id": "t2", "output": "ok", "status": "success"})
+	evts2, _ := geminiAgent{}.MapEvent(small, time.Now())
+	if len(evts2) != 1 || evts2[0].Text != "ok" {
+		t.Errorf("small tool_result altered: %v", evts2)
+	}
+}
