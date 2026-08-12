@@ -833,7 +833,16 @@ struct ChatTranscriptView: View, Equatable {
     /// turned out to be a byte problem. Calibrated with headroom under the
     /// measured failure point: a heavy row costs ~1.3k, so this admits ~25 of
     /// them, while ordinary one-line messages still show the full 60.
-    static let layoutBudget = 34_000
+    // STOPGAP at 16k (was 34k), 2026-08-12: the depth class (phase 146)
+    // wedges a fresh process within minutes of mounting a heavy resumed
+    // transcript -- a LIVE sample during user-reported lag put main ~78%
+    // inside one RootGeometry -> nested StackLayout re-proposal of the
+    // painted rows. Depth x rows is superlinear, so halving the painted
+    // heavy rows (~25 -> ~12) buys back well over half the cost; light
+    // transcripts still paint the full 60 (a short row costs ~tens of
+    // units against this budget). Restore toward 34k only after the
+    // phase-146 row-flattening ships and the gate proves the depth gone.
+    static let layoutBudget = 16_000
 
     /// Bound on how much of a message rowCost inspects. Without it, a 256KB
     /// tool dump would be rescanned on every transcript render -- trading a
