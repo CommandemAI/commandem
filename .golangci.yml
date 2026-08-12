@@ -1,0 +1,22 @@
+# golangci-lint config for server-side CI (v2 schema).
+#
+# Conservative on purpose: the goal is to validate an outside
+# contributor's PR without failing on the current tree's pre-existing
+# debt. We enable a curated set of high-signal, low-noise linters that
+# pass clean on HEAD today, rather than the full default set (which
+# flags ~70 legacy issues in errcheck/staticcheck/unused/ineffassign).
+# Widen this list as the debt is paid down; keep CI green.
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - govet          # also run standalone as `go vet`; catches real bugs
+    - bodyclose      # unclosed HTTP response bodies (leak class)
+    - misspell       # comment/string typos
+    - durationcheck  # accidental time.Duration multiplication
+    - asasalint      # []any passed to variadic ...any by mistake
+  exclusions:
+    generated: lax
+    paths:
+      - vendor

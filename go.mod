@@ -6,8 +6,10 @@ go 1.25.0
 // reachable vulns (crypto/tls GO-2025-4008 fixed in 1.25.2, crypto/x509
 // GO-2025-4007 fixed in 1.25.3, +24 more). GOTOOLCHAIN=auto auto-downloads
 // this for `make install` and `go install ...@latest`. Bump to the latest
-// 1.25.x patch periodically (re-run govulncheck).
-toolchain go1.25.11
+// 1.25.x patch periodically (re-run govulncheck). Bumped to 1.25.12 for
+// crypto/tls GO-2026-5856 (reachable; ECH privacy leak) so server-side CI's
+// govulncheck stays green.
+toolchain go1.25.12
 
 require golang.org/x/sync v0.20.0
 
