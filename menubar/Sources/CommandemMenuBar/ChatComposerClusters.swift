@@ -354,36 +354,36 @@ struct ComposerControlsCluster: View, Equatable {
     /// path without removing a way to reach anything.
     static let menuSessionCap = 15
 
+    // DEFERRED, not a SwiftUI Menu -- and this is the load-bearing choice.
+    // This cluster lives inside the streaming chat pane, whose subtree updates
+    // many times a second mid-stream; an eager Menu materialized its 15 items
+    // (with per-item AX label resolution) on every one of those updates, which
+    // the soak A/B isolated as THE wedge variable (roadmap composition: 15
+    // items FAIL, 0 items PASS, everything else identical). While closed this
+    // is one NSButton; the item list is built fresh at click time, so it is
+    // also never stale.
     private var sessionMenu: some View {
-        Menu {
-            Button("New conversation") { pick = .fresh }
+        DeferredMenu(symbolName: "bubble.left.and.bubble.right",
+                     accessibilityLabel: "Session: \(sessionLabel)") {
+            var items: [DeferredMenu.Item] = [
+                .init(title: "New conversation") { pick = .fresh }
+            ]
             if !sessions.isEmpty {
-                Divider()
-                Section("Resume a session") {
-                    ForEach(sessions.prefix(Self.menuSessionCap)) { s in
-                        Button {
-                            pick = .resume(s.id)
-                        } label: {
-                            Text("\(s.displayTitle)  ·  \(s.lastActivity.prefix(16))  ·  \(s.messages) msgs")
-                        }
-                    }
-                    if sessions.count > Self.menuSessionCap {
-                        Divider()
-                        Text("\(sessions.count - Self.menuSessionCap) older sessions -- open the History tab")
-                    }
+                items.append(.separator)
+                items.append(.init(title: "Resume a session", isHeader: true))
+                for s in sessions.prefix(Self.menuSessionCap) {
+                    items.append(.init(
+                        title: "\(s.displayTitle)  ·  \(s.lastActivity.prefix(16))  ·  \(s.messages) msgs",
+                        checked: pick == .resume(s.id)) { pick = .resume(s.id) })
+                }
+                if sessions.count > Self.menuSessionCap {
+                    items.append(.separator)
+                    items.append(.init(title:
+                        "\(sessions.count - Self.menuSessionCap) older sessions -- open the History tab"))
                 }
             }
-        } label: {
-            // Icon-only to declutter the composer bar: the resolved session id
-            // already shows in the header, so the text label here was
-            // redundant. The current pick stays available on hover.
-            // menucheck-exempt: this is the Menu's TRIGGER, not its content.
-            // One symbol resolved once, not one per item on every eager
-            // rebuild -- a different cost from the class this guard tracks.
-            Label(sessionLabel, systemImage: "bubble.left.and.bubble.right")  // menucheck-exempt: Menu trigger, not content
-                .labelStyle(.iconOnly)
+            return items
         }
-        .menuStyle(.borderlessButton)
         .fixedSize()
         .help("Session: \(sessionLabel)")
     }

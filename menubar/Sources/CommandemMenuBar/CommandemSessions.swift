@@ -49,6 +49,24 @@ enum CommandemSessions {
 
     // nil = the command failed (vs an empty array for "no sessions yet").
     static func list(commandemPath: String?, project: String) async -> [SessionInfo]? {
+        // Under the soak harness, serve a SYNTHETIC session list instead of
+        // shelling the CLI. The composer's resume menu is an eager AppKit
+        // pop-up whose rebuild cost scales with ITEM COUNT (per-item AX label
+        // resolution) -- and the throwaway soak support dir has zero sessions,
+        // so every soak ran with an EMPTY menu and could not see the class the
+        // field hits with a populated one (menuSessionCap items; this repo has
+        // 82 session files). Synthetic entries populate the menu through the
+        // REAL load path with zero reads of, or writes to, the user's
+        // ~/.claude. Fifth instance of the recorded lesson: the load a
+        // harness omits is the class it cannot gate.
+        if let n = ProcessInfo.processInfo.environment["COMMANDEM_SOAK_SESSIONS"].flatMap(Int.init), n > 0 {
+            return (0..<n).map { i in
+                SessionInfo(id: "soak-\(i)-aaaa-bbbb-cccc-ddddeeeeffff",
+                            title: "soak session \(i): a realistically long resume-menu title about fixing a bug",
+                            lastActivity: "2026-08-12T0\(i % 10):00:00Z",
+                            messages: 40 + i, path: "/dev/null")
+            }
+        }
         if let hit = cache.cached(project), hit.fresh { return hit.value }
         let r = await CommandemExec.capture(commandemPath: commandemPath,
                                           ["sessions", "--json", project])
