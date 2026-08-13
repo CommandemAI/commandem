@@ -860,6 +860,14 @@ struct CommandemWindowView: View {
     // drop every volatile field (the field-day wedge fix).
     @State private var primaryPaneBox = PaneProjectBox()
     @State private var secondPaneBox = PaneProjectBox()
+    // The chat-identity generation memos (ChatIdentityMemo's header carries
+    // the full field story): the keys carry a replacement GENERATION instead
+    // of the raw ObjectIdentifier?, so the nil -> instance CREATION echo --
+    // which remounted the populated pane seconds after every first-visit
+    // switch and drove the 2026-08-13 freeze-restart loop -- never flips a
+    // key, while a genuine instance replacement still does.
+    @State private var primaryChatMemo = ChatIdentityMemo()
+    @State private var secondChatMemo = ChatIdentityMemo()
 
     /// True when the fields the hosted pane DISPLAYS from the value differ --
     /// the exact set the old IsolatedHost key carried (and remounted on).
@@ -929,11 +937,13 @@ struct CommandemWindowView: View {
             // so typing no longer re-renders the hosted panes; a data tick
             // reassigns at most once per changed project, a few times a
             // minute instead of per keystroke.
-            IsolatedHost(key: primaryPaneKey) { primaryPane.tint(hostAccent) }
+            IsolatedHost(key: primaryPaneKey, label: "primary",
+                         names: Self.primaryKeyNames) { primaryPane.tint(hostAccent) }
         } second: {
             // Also keyed on the projects' NAME LIST: the pinned pane's
             // accessory picker menus over all project names by value.
-            IsolatedHost(key: secondPaneKey(companion)) {
+            IsolatedHost(key: secondPaneKey(companion), label: "second",
+                         names: Self.secondKeyNames) {
                 secondPaneContent(companion).tint(hostAccent)
             }
         }
@@ -958,20 +968,30 @@ struct CommandemWindowView: View {
     // VALUE snapshot + the accent inputs; chat/viewState objects are
     // registry-held per name (covered by selection) and observed inside.
     //
-    // The chat OBJECT IDENTITY is in the key too (2026-08-09 field report):
-    // if the registry ever replaces the instance (an eviction path this key
-    // predates, or a future one), a key without it leaves the hosted pane
-    // observing the DEAD object forever -- a blank transcript under a
-    // populated session badge. The registry now also pins displayed chats
-    // against eviction (ChatRegistry.setDisplayed); this is the backstop
-    // that turns any replacement that still slips through into a reassign.
+    // The chat identity rides as a replacement GENERATION, not the raw
+    // ObjectIdentifier? (field wedges 27+, 2026-08-13 -- ChatIdentityMemo's
+    // header carries the full story). The raw id's nil -> instance flip was a
+    // CREATION ECHO: the pane itself creates the chat on first visit, so the
+    // next window body eval remounted the freshly populated pane -- 5.5-31s+
+    // wedges on the field composition, then auto-restart, then an empty
+    // registry making the NEXT switch do it again. The generation bumps only
+    // on a genuine instance replacement (2026-08-09 blank-transcript
+    // backstop, kept -- including replacement through an intervening
+    // eviction), so that path still remounts promptly.
     private var primaryPaneKey: [AnyHashable] {
         let p = selection.flatMap { name in model.projects.first { $0.name == name } }
         // Identity must not CREATE or reap: see existingChat(for:).
         let chatID = p.flatMap { chatRegistry.existingChat(for: $0.name).map(ObjectIdentifier.init) }
-        return [AnyHashable(selection ?? ""), AnyHashable(paneKeyFields(p)), AnyHashable(chatID),
+        let chatGen = primaryChatMemo.component(project: p?.name, id: chatID)
+        return [AnyHashable(selection ?? ""), AnyHashable(paneKeyFields(p)), AnyHashable(chatGen),
                 AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
     }
+
+    /// Component names for the reassign log, index-matched to primaryPaneKey.
+    static let primaryKeyNames = ["selection", "fields", "chatgen", "accent", "themegen"]
+    /// Index-matched to secondPaneKey.
+    static let secondKeyNames = ["content", "companion", "fields", "chatgen",
+                                 "names", "accent", "themegen"]
 
     // The pane-identity SUBSET of a project's fields: IDENTITY ONLY, since
     // the field-day root cause (2026-08-13 16:39Z capture). The previous
@@ -1011,8 +1031,11 @@ struct CommandemWindowView: View {
         default:
             resolved = nil
         }
+        // Replacement generation, not the raw id -- the same creation-echo
+        // de-remount as primaryPaneKey (see ChatIdentityMemo).
+        let chatGen = secondChatMemo.component(project: resolved?.name, id: chatID)
         return [AnyHashable(secondaryContent), AnyHashable(companion ?? ""),
-                AnyHashable(paneKeyFields(resolved)), AnyHashable(chatID),
+                AnyHashable(paneKeyFields(resolved)), AnyHashable(chatGen),
                 AnyHashable(model.projects.map(\.name)),
                 AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
     }
