@@ -516,10 +516,22 @@ enum LiveSoak {
                     }
                 }
 
-                // Turn boundary: a completed assistant message. This is the
-                // path that calls flushRender() synchronously.
+                // Turn boundary: a USER message (the send echo) then the
+                // completed assistant message. The user half was missing
+                // until field wedge 22 (2026-08-13 11:19Z: the owner SENT a
+                // prompt and main wedged 5.5s): the soak typed but never
+                // sent, so the send-shaped transaction -- a non-historical
+                // user message appending, which clears the New marker,
+                // re-pins, scrolls, slides the budget window and rebuilds
+                // the settled doc -- never ran in the gate. Every synthetic
+                // turn now begins with one, which is also just what a real
+                // conversation looks like. (chat.send() itself cannot run
+                // under soak: no proxy stdin exists; this exercises the
+                // SwiftUI half of the send through the real ingest.)
                 if sinceTurn >= Int(tokenRate * 9) {
                     sinceTurn = 0
+                    emit(chat, ["event": "message", "role": "user",
+                                "text": "soak send \(n): keep going on the next phase"])
                     emit(chat, ["event": "message", "role": "assistant",
                                 "text": assistantBody(n)])
                 }
