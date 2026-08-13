@@ -371,3 +371,78 @@ final class FollowScrollPassProbeTests: XCTestCase {
         }
     }
 }
+
+/// Field wedges 23/24 (2026-08-13 12:56/12:57Z), reproduced from their OWN
+/// shape lines -- the first probe corpus derived from real wedge telemetry
+/// instead of guessed fixtures:
+///   Commandem: msgs=82 painted=60 windowCost=5431 top3=724/483/457 stream=0
+///   Pathem:    msgs=80 painted=51 windowCost=9945 top3=2796/2345/792 stream=0
+/// Both wedged ~5.5s with NO live stream at system loadavg 8.48. If this
+/// probe prices the same compositions at tens of milliseconds on an idle
+/// machine, the 5.5s is not app work -- it is a starved main thread, and
+/// the fix conversation moves to saturation disclosure + scheduling.
+@MainActor
+final class FieldShapeProbeTests: XCTestCase {
+    /// A message engineered to a target rowCost (bytes + 40*lines).
+    private func costed(_ target: Int, lines: Int, role: String = "assistant") -> CommandemChat.ChatMessage {
+        let bytes = max(target - 40 * lines, 8)
+        let perLine = max(bytes / max(lines, 1), 1)
+        let text = (0..<lines).map { _ in String(repeating: "x", count: perLine) }
+            .joined(separator: "\n")
+        return CommandemChat.ChatMessage(role: role, text: text)
+    }
+
+    private func shapeFixture(painted: Int, top3: [Int], windowCost: Int) -> [CommandemChat.ChatMessage] {
+        var msgs: [CommandemChat.ChatMessage] = []
+        let rest = painted - top3.count
+        let restCost = max((windowCost - top3.reduce(0, +)) / max(rest, 1), 45)
+        for i in 0..<rest {
+            msgs.append(costed(restCost, lines: 1, role: i % 2 == 0 ? "user" : "assistant"))
+        }
+        // The heavy rows sit near (not at) the end, like a real conversation.
+        for t in top3 { msgs.append(costed(t, lines: max(t / 140, 3))) }
+        msgs.append(costed(60, lines: 1, role: "user"))
+        return msgs
+    }
+
+    func testFieldWedgeShapesLayoutCost() throws {
+        let shapes: [(String, [CommandemChat.ChatMessage])] = [
+            ("commandem-2026-08-13T12:56", shapeFixture(painted: 60, top3: [724, 483, 457], windowCost: 5431)),
+            ("pathem-2026-08-13T12:57", shapeFixture(painted: 51, top3: [2796, 2345, 792], windowCost: 9945)),
+        ]
+        let actions = ChatMessageRowTests.actions(tag: "fieldshape")
+        for (name, msgs) in shapes {
+            let split = ChatTranscriptView.settledSplit(msgs)
+            let root = VStack(alignment: .leading, spacing: 10) {
+                TranscriptDocView(messages: Array(msgs.prefix(split)),
+                                  fontSizeName: "100", fontDesignName: "System",
+                                  newMarker: nil)
+                ForEach(Array(msgs.suffix(from: split)), id: \.id) { m in
+                    ChatMessageRow(message: m, bubbleColorName: "Blue",
+                                   fontDesignName: "System", fontSizeName: "100",
+                                   busy: false, toolExpanded: false, userIndex: nil,
+                                   canRegenerate: false, actions: actions)
+                        .equatable()
+                }
+            }
+            .frame(width: 700)
+            let hosting = NSHostingView(rootView: root)
+            hosting.frame = NSRect(x: 0, y: 0, width: 700, height: 6000)
+            let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless],
+                                  backing: .buffered, defer: false)
+            window.contentView = hosting
+            let t0 = Date()
+            hosting.layoutSubtreeIfNeeded()
+            let mount = Date().timeIntervalSince(t0)
+            var relayouts: [TimeInterval] = []
+            for w in [640, 700] {
+                hosting.frame = NSRect(x: 0, y: 0, width: CGFloat(w), height: 6000)
+                let t = Date()
+                hosting.layoutSubtreeIfNeeded()
+                relayouts.append(Date().timeIntervalSince(t))
+            }
+            let ms = { (t: TimeInterval) in Int((t * 1000).rounded()) }
+            print("layout-probe-fieldshape: \(name) mount=\(ms(mount))ms relayout=\(relayouts.map(ms))ms")
+        }
+    }
+}

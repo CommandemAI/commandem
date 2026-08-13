@@ -419,11 +419,26 @@ enum RenderWatch {
     private static var lastShapeAt = Date.distantPast
     static let shapeRefreshInterval: TimeInterval = 5
 
+    /// The machine's 1-minute loadavg per active core, formatted for the
+    /// wedge lines (field wedges 23/24, 2026-08-13 12:56/12:57Z: two
+    /// light-content wedges a minute apart at system loadavg 8.48 -- the
+    /// saturation hypothesis needs every wedge to self-report machine
+    /// state, not only app state). One getloadavg syscall; the 0.6/core
+    /// threshold matches `commandem pressure`'s calibration.
+    static func loadNote() -> String {
+        var la = [Double](repeating: 0, count: 3)
+        guard getloadavg(&la, 3) == 3 else { return "" }
+        let cores = ProcessInfo.processInfo.activeProcessorCount
+        let perCore = la[0] / Double(max(cores, 1))
+        return String(format: " load=%.2f/%dc%@", la[0], cores,
+                      perCore > 0.6 ? " SATURATED" : "")
+    }
+
     private static func beacon(_ now: Date) {
         guard now.timeIntervalSince(lastBeacon) >= beaconInterval else { return }
         lastBeacon = now
-        persist(String(format: "WATCH alive (stall %.0fs, hang %.0fs, restart %.0fs)",
-                       stallThreshold, hangThreshold, recoverThreshold))
+        persist(String(format: "WATCH alive (stall %.0fs, hang %.0fs, restart %.0fs)%@",
+                       stallThreshold, hangThreshold, recoverThreshold, loadNote()))
     }
 
     /// The busiest instrumented views in the CURRENT 1s window, formatted
@@ -489,7 +504,7 @@ enum RenderWatch {
             // one episode bad enough to kill the app. Detection-side is written
             // from the BACKGROUND sampler while main is still wedged, so it
             // survives a force-quit, a SIGKILL, and a power cycle.
-            persist("STALL detected \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top) (mid-wedge)")
+            persist("STALL detected \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top) (mid-wedge)" + loadNote())
             // What was on screen ENTERING the wedge (the <=5s-stale cached
             // shape; safe to read here -- the fresh read needs main, which is
             // the thing that's wedged). Survives the auto-restart.
@@ -505,7 +520,7 @@ enum RenderWatch {
                 ? "no body evals this window => a layout or blocking wedge, not a render storm"
                 : "busiest views this window: " + top
             log("HANG main thread unresponsive for \(s)s in pane '\(ctx)' (\(why))")
-            persist("HANG main unresponsive \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top)")
+            persist("HANG main unresponsive \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top)" + loadNote())
             // Capture the wedged main-thread stack AUTOMATICALLY. The whole
             // reason a layout freeze took hours to diagnose (twice) is that the
             // stack had to be sampled by hand, after the fact, while it happened
@@ -567,7 +582,7 @@ enum RenderWatch {
             if wasReported {
                 let s = String(format: "%.1f", stalled)
                 log("main thread recovered after \(s)s")
-                persist("HANG recovered after \(s)s")
+                persist("HANG recovered after \(s)s" + loadNote())
                 // The CONTENT SHAPE of what was on screen, logged post-recovery
                 // (this block runs on main the moment it frees, so reading
                 // main-actor chat state here is safe and the data still
@@ -586,7 +601,7 @@ enum RenderWatch {
                 let s = String(format: "%.1f", stalled)
                 let topS = { () -> String in lock.lock(); defer { lock.unlock() }; return topViewsLocked(3) }()
                 log("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS)")
-                persist("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS)")
+                persist("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS)" + loadNote())
                 // Same content-shape record as the HANG path: every felt lag
                 // becomes a repro recipe, not only the full freezes.
                 MainActor.assumeIsolated {
@@ -606,7 +621,7 @@ enum RenderWatch {
     private static func recoverFromFreeze(since: TimeInterval, context: String) {
         let s = String(format: "%.0f", since)
         log("RECOVER main wedged \(s)s in pane '\(context)' -- auto-restarting the app")
-        persist("HANG auto-restart after \(s)s pane=\(context)")
+        persist("HANG auto-restart after \(s)s pane=\(context)" + loadNote())
         // The pre-wedge content shape, unconditionally on the restart path
         // (the stall-side line is cooldown-gated and the recovery-side one
         // never runs when we hard-exit here).
