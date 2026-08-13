@@ -36,6 +36,74 @@ final class PaneProjectBox {
     var project: CommandemProject?
 }
 
+// The chat-identity key component, de-echoed (field wedges 27+, 2026-08-13).
+//
+// THE MECHANISM THE DAY'S LOG NAMED: the pane keys carried the chat's raw
+// ObjectIdentifier?, and the pane content itself CREATES the chat on first
+// visit (chatRegistry.chat(for:) inside PaneRoot's content). So every first
+// visit to a project after a launch/auto-restart computed the key with
+// chatID=nil, mounted fast (~130-600ms, SwitchProbe), created the chat -- and
+// then the NEXT window body eval (a tick, a keystroke; anywhere from 8s to
+// 3.5min later in the day's log) saw nil -> instance, flipped the key, and
+// REMOUNTED the whole populated pane. On the owner's window composition that
+// remount transaction wedged main 5.5-31s+ (alignment-recursion layout +
+// per-platform-host NSAppearance adoption; hang_2026-08-13T*Z samples), the
+// watchdog auto-restarted the app, the restart emptied the ChatRegistry, and
+// the next switch repeated it: the freeze-restart-freeze loop, self-sustained.
+// 7 of the day's 8 wedges line up launch -> first-visit switch -> wedge; the
+// 16:39Z one carries direct remount proof (views=PhaseTitleField x36,
+// ChatPaneView x9, CommandemWindow x6 -- the pane's rows re-evaluating
+// mid-wedge).
+//
+// THE CONTRACT: a creation is NOT an identity change -- the pane created the
+// instance it is already observing, so handing it back via a remount is pure
+// waste. A REPLACEMENT is: if the registry ever hands this project a
+// DIFFERENT instance while the pane stays pointed at it (the 2026-08-09
+// blank-transcript eviction race), the pane must remount promptly or keep
+// observing a dead object. So the key carries a GENERATION that bumps only on
+// a replacement observed within one selection tenure -- nil -> id never bumps
+// (creation echo, launch restore, eviction+recreation offscreen), id1 -> id2
+// bumps even THROUGH an intervening nil (eviction then recreation while the
+// pane stays on the project -- the exact backstop scenario).
+//
+// Plain class, deliberately NOT @Observable: it is mutated during body
+// evaluation (the key is computed there), which is legal for untracked
+// storage and must not invalidate anything itself. @State-held so the memo
+// lives exactly as long as the window (like the pane boxes above).
+final class ChatIdentityMemo {
+    private var tenureProject: String?
+    private var lastKnownID: ObjectIdentifier?
+    private var generation = 0
+
+    /// The key component for the pane currently showing `project` whose
+    /// registry chat is `id` (nil = no instance yet). Pure lookups plus
+    /// untracked memo writes; safe on the render path.
+    func component(project: String?, id: ObjectIdentifier?) -> Int {
+        guard let project else {
+            tenureProject = nil
+            lastKnownID = nil
+            return generation
+        }
+        if project != tenureProject {
+            // Pane repointed: the selection component already flips the key,
+            // so this tenure starts fresh -- whatever instance exists (or
+            // doesn't) is the baseline, never a bump.
+            tenureProject = project
+            lastKnownID = id
+            return generation
+        }
+        if let id {
+            if let known = lastKnownID, known != id {
+                generation += 1 // replacement: the one event that needs a remount
+            }
+            lastKnownID = id // first sight in tenure (creation echo): no bump
+        }
+        // id == nil: eviction. Keep lastKnownID so a recreation still reads
+        // as a replacement (id1 -> nil -> id2 bumps).
+        return generation
+    }
+}
+
 struct PaneRoot<Content: View>: View {
     let box: PaneProjectBox
     let initial: CommandemProject
