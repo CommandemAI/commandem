@@ -104,6 +104,9 @@ private struct ApprovalCard: View {
             }
         }
         .padding(10)
+        // Fill the pane width so a long, unbreakable preview token truncates
+        // WITHIN the card instead of widening it past the pane.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(StatusPalette.warn.opacity(0.08))
         .overlay(
             RoundedRectangle(cornerRadius: Radius.md)
