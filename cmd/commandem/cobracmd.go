@@ -160,7 +160,7 @@ var verbGroupID = map[string]string{
 	"sessions": "status", "trace": "status", "config": "status", "stats": "status", "usage": "status",
 	"complexity": "status",
 	"history":    "status", "search": "status", "chatsearch": "status", "context": "status", "monitor": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
-	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status",
+	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status", "gitguard": "status",
 	"stash": "status", "reviews": "status", "inbox": "status", "deps": "status", "time": "status", "pr": "agent",
 	"digest": "status", "cost": "status", "tokens": "status", "projects": "status",
 	// Dispatch
@@ -646,6 +646,11 @@ func subcommands() []*cobra.Command {
 				fs.String("model", "", "Claude model for --analyze (default: claude's own).")
 				fs.String("interval", "3s", "Poll cadence for --watch (floor 1s).")
 			}, cmdScreenshots),
+		leafCobra("gitguard [<pattern>]", "Watch registered repos' git metadata (config + indexes); log each change with a key diff + process snapshot.",
+			func(fs *pflag.FlagSet) {
+				fs.String("interval", "2s", "Poll cadence (floor 1s).")
+				fs.Bool("once", false, "Record the baseline (what would be watched) and exit.")
+			}, cmdGitguard),
 		leafCobra("vscode [<pattern>]", "Scaffold .vscode/tasks.json with polaris/claude tasks.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("force", false, "Replace an existing .vscode/tasks.json (default: print, don't clobber).")
