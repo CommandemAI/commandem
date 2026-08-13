@@ -1005,6 +1005,11 @@ struct ConfirmCard: View {
             }
         }
         .padding(10)
+        // Fill the pane width so a long, unbreakable preview token (a long
+        // command/path with no spaces) truncates WITHIN the card instead of
+        // widening it past the pane. Without this the VStack sizes to its
+        // widest child's intrinsic width and the card overflows horizontally.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(accent.opacity(0.08))
         .overlay(RoundedRectangle(cornerRadius: Radius.md)
             .stroke(accent.opacity(0.4)))
