@@ -128,6 +128,87 @@ func commitFile(t *testing.T, home, work, file, content, msg string) {
 	mustHookGit(t, home, work, "commit", "-q", "-m", msg)
 }
 
+// TestPrePushScrubsGitEnv pins the hook's environment sanitation (the
+// git-metadata corruption postmortem, 2026-08-13). git exports an ABSOLUTE
+// GIT_DIR to pre-push hooks -- for a worktree push, the worktree's private
+// gitdir -- and everything the hook delegates to inherits it. Absolute
+// GIT_DIR overrides -C discovery, so a delegated test suite's fixture `git
+// init --bare` / `git config` / `git add -A` operated on the REAL repo:
+// core.bare=true in the shared config, a fixture identity replacing the
+// author, the pushing worktree's index phantom-staged as deleted. This test
+// pushes from a linked worktree through the REAL hook into a stub
+// `pre-commit` that (a) records its GIT_* environment and (b) runs those
+// exact fixture shapes -- then asserts the environment arrived scrubbed and
+// the repo's metadata survived untouched.
+func TestPrePushScrubsGitEnv(t *testing.T) {
+	home := t.TempDir()
+	work := newHookRepo(t, home, "scrubproj", "") // chore pushes pass the binding
+	wt := filepath.Join(home, "Code", "scrubproj-wt")
+	mustHookGit(t, home, work, "worktree", "add", "-q", "-b", "wtbranch", wt)
+
+	// Delegate preconditions, evaluated at the WORKTREE top (hook cwd for a
+	// worktree push): a config naming the pre-push stage + `pre-commit` on
+	// PATH. The stub stands in for the framework.
+	writeF(t, filepath.Join(wt, ".pre-commit-config.yaml"),
+		"# stub config; the hook greps for the literal below\n# stages: [pre-push]\n")
+	binDir := filepath.Join(home, "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	envFile := filepath.Join(home, "hookenv.txt")
+	stub := "#!/bin/sh\n" +
+		"env | grep '^GIT_' > '" + envFile + "' || true\n" +
+		"FIX=$(mktemp -d)\n" +
+		"mkdir -p \"$FIX/bare\" && git -C \"$FIX/bare\" init --bare -q\n" +
+		"mkdir -p \"$FIX/repo\" && git -C \"$FIX/repo\" init -q " +
+		"&& git -C \"$FIX/repo\" config user.email fixture@example.com " +
+		"&& git -C \"$FIX/repo\" config user.name fixture " +
+		"&& echo x > \"$FIX/repo/fixturefile\" && git -C \"$FIX/repo\" add -A\n" +
+		"exit 0\n"
+	if err := os.WriteFile(filepath.Join(binDir, "pre-commit"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	commitFile(t, home, wt, "w.txt", "w", "chore: worktree work")
+	cmd := exec.Command("git", "push", "-q", "origin", "wtbranch")
+	cmd.Dir = wt
+	cmd.Env = []string{
+		"HOME=" + home,
+		"PATH=" + binDir + ":" + os.Getenv("PATH"),
+		"GIT_CONFIG_NOSYSTEM=1",
+	}
+	var out, errb strings.Builder
+	cmd.Stdout = &out
+	cmd.Stderr = &errb
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("worktree push failed: %v\nstdout: %s\nstderr: %s", err, out.String(), errb.String())
+	}
+
+	// (a) The stub ran and saw a scrubbed environment: no repo-pinning GIT_*
+	// reached the delegate. (GIT_CONFIG_NOSYSTEM is ours, tolerated.)
+	envBytes, err := os.ReadFile(envFile)
+	if err != nil {
+		t.Fatalf("stub pre-commit never ran (no env capture): %v", err)
+	}
+	for _, banned := range []string{"GIT_DIR=", "GIT_WORK_TREE=", "GIT_INDEX_FILE=",
+		"GIT_OBJECT_DIRECTORY=", "GIT_COMMON_DIR="} {
+		if strings.Contains(string(envBytes), banned) {
+			t.Errorf("hook leaked %s to its delegate:\n%s", banned, string(envBytes))
+		}
+	}
+	// (b) The shared config survived the fixture shapes.
+	if o, _, _ := hookGit(t, home, work, nil, "config", "core.bare"); strings.TrimSpace(o) == "true" {
+		t.Error("fixture `git init --bare` under the hook re-bared the real repo (core.bare=true)")
+	}
+	if o, _, _ := hookGit(t, home, work, nil, "config", "user.name"); strings.TrimSpace(o) != "t" {
+		t.Errorf("fixture identity replaced the repo's user.name: %q (want t)", strings.TrimSpace(o))
+	}
+	// (c) The pushing worktree's index survived the fixture `git add -A`.
+	if o, _, _ := hookGit(t, home, wt, nil, "status", "--porcelain"); strings.TrimSpace(o) != "" {
+		t.Errorf("worktree index dirtied by the hooked fixture add:\n%s", o)
+	}
+}
+
 func TestPrePushRoadmapBinding(t *testing.T) {
 	home := t.TempDir()
 	work := newHookRepo(t, home, "hookproj", prePushManifest)
