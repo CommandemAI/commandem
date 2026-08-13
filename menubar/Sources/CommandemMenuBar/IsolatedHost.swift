@@ -61,21 +61,48 @@ import SwiftUI
 /// capture time).
 struct IsolatedHost<Content: View>: NSViewRepresentable {
     let key: AnyHashable
+    /// The key's components when the key is a component ARRAY (both window
+    /// panes pass one) -- kept so a reassign can name WHICH component flipped.
+    let keyComponents: [AnyHashable]
+    /// Field-log identity for reassign attribution ("primary"/"second").
+    /// Empty = no logging (tests, future non-pane hosts).
+    let label: String
+    /// Human names for keyComponents by index, for the reassign log line.
+    let componentNames: [String]
     let content: Content
 
-    init(key: some Hashable, @ViewBuilder content: () -> Content) {
+    init(key: some Hashable, label: String = "", names: [String] = [],
+         @ViewBuilder content: () -> Content) {
         self.key = AnyHashable(key)
+        self.keyComponents = (key as? [AnyHashable]) ?? []
+        self.label = label
+        self.componentNames = names
         self.content = content()
     }
 
     final class Coordinator {
         var lastKey: AnyHashable?
+        var lastComponents: [AnyHashable] = []
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
+    /// Which components differ, by name (index fallback). A count mismatch is
+    /// a shape change (the key gained/lost a component -- a code change, not
+    /// a data change) and is reported as such.
+    static func changedComponents(old: [AnyHashable], new: [AnyHashable],
+                                  names: [String]) -> [String] {
+        guard old.count == new.count else { return ["shape"] }
+        var out: [String] = []
+        for i in old.indices where old[i] != new[i] {
+            out.append(i < names.count ? names[i] : "#\(i)")
+        }
+        return out
+    }
+
     func makeNSView(context: Context) -> NSHostingView<Content> {
         context.coordinator.lastKey = key
+        context.coordinator.lastComponents = keyComponents
         let host = NSHostingView(rootView: content)
         host.translatesAutoresizingMaskIntoConstraints = false
         // Report NO sizing to the outer layout. Without this the hosting view
@@ -111,12 +138,60 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
             #endif
             return
         }
+        // ATTRIBUTION (field wedges 27+, 2026-08-13): a reassign is a FULL
+        // pane remount, and the day's freeze-restart loop was a reassign
+        // landing seconds after every switch (the chatID creation echo). The
+        // wedge log could see the effect but never the trigger; this names
+        // the exact key component that flipped, durably, so the next field
+        // wedge line correlates (or exonerates) a remount in one read.
+        if !label.isEmpty {
+            let changed = Self.changedComponents(old: context.coordinator.lastComponents,
+                                                 new: keyComponents,
+                                                 names: componentNames)
+            HostReassignLog.note(label: label, changed: changed)
+        }
         context.coordinator.lastKey = key
+        context.coordinator.lastComponents = keyComponents
         host.rootView = content
         #if DEBUG
         IsolatedHostStats.reassigns += 1
         #endif
     }
+}
+
+/// The durable record of pane-host rootView reassigns (remounts). Written at
+/// each keyed reassign (rare by contract -- a reassign storm would itself be
+/// the bug this log exists to catch) and read by RenderWatch's wedge lines so
+/// every STALL/HANG line carries "lastReassign=<label>[<component>] <age>".
+/// Lock-guarded: noted on main (render path -- the note itself is two field
+/// stores; the file write is deferred off-main by RenderWatch), read from the
+/// background sampler.
+enum HostReassignLog {
+    private static let lock = NSLock()
+    private static var last: (date: Date, desc: String)?
+
+    static func note(label: String, changed: [String]) {
+        let desc = "\(label)[\(changed.joined(separator: ","))]"
+        lock.lock()
+        last = (Date(), desc)
+        lock.unlock()
+        RenderWatch.noteHostReassign(desc)
+    }
+
+    /// "primary[chatgen] 3.2s ago" or "none". Safe from any thread.
+    static func describeRecent() -> String {
+        lock.lock(); defer { lock.unlock() }
+        guard let l = last else { return "none" }
+        return String(format: "%@ %.1fs ago", l.desc, Date().timeIntervalSince(l.date))
+    }
+
+    #if DEBUG
+    static func resetForTesting() { lock.lock(); last = nil; lock.unlock() }
+    static var lastForTesting: String? {
+        lock.lock(); defer { lock.unlock() }
+        return last?.desc
+    }
+    #endif
 }
 
 #if DEBUG
