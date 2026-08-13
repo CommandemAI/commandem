@@ -301,6 +301,17 @@ enum RenderWatch {
         }
         let st = stallThreshold > 0 ? "\(stallThreshold)s" : "off"
         log("on (storm threshold \(threshold)/s, stall threshold \(st), hang threshold \(ht), auto-restart \(rt))")
+        #if DEBUG
+        // The debug-symbol FIELD DAY marker (owner-approved, 2026-08-13):
+        // when a DEBUG build runs as the installed app, say so loudly and
+        // durably -- (a) any slow-feeling moment is attributable to the
+        // diagnostic build, and (b) the release bar's quiet-week clock must
+        // NOT count days run on it. One line at startup; the WATCH beacon
+        // carries the same tag every 15 minutes so a log excerpt can never
+        // be mistaken for release evidence.
+        log("DIAGNOSTIC BUILD: debug symbols; wedge samples self-name; quiet-week clock paused")
+        persist("DIAGNOSTIC debug build running -- field-day instrumentation; quiet-week clock does NOT run on this build")
+        #endif
         schedule(on: DispatchQueue(label: "commandem.renderwatch", qos: .utility))
         #if DEBUG
         debugFreezeIfRequested()
@@ -437,8 +448,13 @@ enum RenderWatch {
     private static func beacon(_ now: Date) {
         guard now.timeIntervalSince(lastBeacon) >= beaconInterval else { return }
         lastBeacon = now
-        persist(String(format: "WATCH alive (stall %.0fs, hang %.0fs, restart %.0fs)%@",
-                       stallThreshold, hangThreshold, recoverThreshold, loadNote()))
+        #if DEBUG
+        let tag = " DIAGNOSTIC-DEBUG-BUILD"
+        #else
+        let tag = ""
+        #endif
+        persist(String(format: "WATCH alive (stall %.0fs, hang %.0fs, restart %.0fs)%@%@",
+                       stallThreshold, hangThreshold, recoverThreshold, loadNote(), tag))
     }
 
     /// The busiest instrumented views in the CURRENT 1s window, formatted
@@ -733,6 +749,35 @@ enum RenderWatch {
         p.standardError = FileHandle.nullDevice
         p.terminationHandler = { _ in
             log("captured freeze stack to \(out.lastPathComponent)")
+            // SYMBOLICATION TRAILER (the atos fallback for release builds,
+            // 2026-08-13): the sample's own Binary Images section already
+            // carries the app's load address + UUID + path, but turning a
+            // release capture into named frames still required assembling
+            // the atos invocation by hand. Append the paste-ready command +
+            // the build identity, so any capture -- release or debug -- is
+            // one copy/paste from symbol names. Best-effort, post-write.
+            let exe = Bundle.main.executablePath ?? "/Applications/Commandem.app/Contents/MacOS/Commandem"
+            let build = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "?"
+            #if DEBUG
+            let cfg = "debug (frames self-name in the sample)"
+            #else
+            let cfg = "release (inlined; use atos below for leaf addresses)"
+            #endif
+            let trailer = """
+
+            --- commandem symbolication trailer ---
+            build: \(build)  config: \(cfg)
+            binary: \(exe)
+            To resolve an address from the call graph above:
+              atos -o "\(exe)" -l <LOAD_ADDRESS_FROM_BINARY_IMAGES_LINE> <ADDRESS>
+            (the load address is the first hex on the +com.scarcrux.commandem
+            line in Binary Images at the end of this file)
+            """
+            if let h = FileHandle(forWritingAtPath: out.path) {
+                defer { try? h.close() }
+                _ = try? h.seekToEnd()
+                try? h.write(contentsOf: Data(trailer.utf8))
+            }
         }
         try? p.run()
     }
