@@ -520,7 +520,12 @@ enum RenderWatch {
             // one episode bad enough to kill the app. Detection-side is written
             // from the BACKGROUND sampler while main is still wedged, so it
             // survives a force-quit, a SIGKILL, and a power cycle.
-            persist("STALL detected \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top) (mid-wedge)" + loadNote())
+            // lastReassign: was a pane remount the transaction this wedge is
+            // stuck in? The 2026-08-13 freeze-restart loop was exactly that
+            // (the chatID creation echo), diagnosable only by hand-correlating
+            // switch_timings against launches; this puts the answer IN the line.
+            persist("STALL detected \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
+                + " lastReassign=\(HostReassignLog.describeRecent()) (mid-wedge)" + loadNote())
             // What was on screen ENTERING the wedge (the <=5s-stale cached
             // shape; safe to read here -- the fresh read needs main, which is
             // the thing that's wedged). Survives the auto-restart.
@@ -536,7 +541,8 @@ enum RenderWatch {
                 ? "no body evals this window => a layout or blocking wedge, not a render storm"
                 : "busiest views this window: " + top
             log("HANG main thread unresponsive for \(s)s in pane '\(ctx)' (\(why))")
-            persist("HANG main unresponsive \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top)" + loadNote())
+            persist("HANG main unresponsive \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
+                + " lastReassign=\(HostReassignLog.describeRecent())" + loadNote())
             // Capture the wedged main-thread stack AUTOMATICALLY. The whole
             // reason a layout freeze took hours to diagnose (twice) is that the
             // stack had to be sampled by hand, after the fact, while it happened
@@ -679,6 +685,24 @@ enum RenderWatch {
         // Also land in the perf-trace log when the marker is armed, so a
         // normally-launched app's render storms are analyzable post-hoc.
         CommandemExec.perfWrite("RENDERWATCH \(s)")
+    }
+
+    /// Durable record of a pane-host rootView reassign (a full pane REMOUNT;
+    /// see HostReassignLog). Called from the render path, so the file write is
+    /// deferred off-main; reassigns are rare by the keyed-host contract, and a
+    /// flood would rotate the size-capped log while being exactly the storm
+    /// this record exists to expose.
+    static func noteHostReassign(_ desc: String) {
+        // Only once the watch is running: unit tests drive IsolatedHost
+        // without starting RenderWatch, and a test must never append to the
+        // user's real render_storms.log (HostReassignLog still records
+        // in-memory for the tests' own assertions).
+        lock.lock(); let armed = started; lock.unlock()
+        guard armed else { return }
+        DispatchQueue.global(qos: .utility).async {
+            log("HOST reassign \(desc)")
+            persist("HOST reassign \(desc)" + loadNote())
+        }
     }
 
     /// persist appends to a DURABLE log under the support dir. stderr only helps

@@ -85,4 +85,71 @@ final class IsolatedHostKeyTests: XCTestCase {
             pane switch would keep showing the previous pane's content.
             """)
     }
+
+    // Reassign ATTRIBUTION (field wedges 27+): a labeled host must record
+    // WHICH key component flipped, so the wedge log's lastReassign= field can
+    // convict or exonerate a remount without hand-correlating timelines.
+
+    final class ComponentDriver: ObservableObject {
+        @Published var letter = "a"
+        @Published var num = 1
+    }
+
+    struct ComponentHost: View {
+        @ObservedObject var driver: ComponentDriver
+        var body: some View {
+            IsolatedHost(key: [AnyHashable(driver.letter), AnyHashable(driver.num)],
+                         label: "test", names: ["letter", "num"]) {
+                Text("pane \(driver.letter) \(driver.num)")
+            }
+            .frame(width: 200, height: 80)
+        }
+    }
+
+    func testReassignAttributionNamesTheFlippedComponent() throws {
+        HostReassignLog.resetForTesting()
+        IsolatedHostStats.reset()
+        let driver = ComponentDriver()
+        let hosting = NSHostingView(rootView: ComponentHost(driver: driver))
+        hosting.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
+        let window = NSWindow(contentRect: hosting.frame,
+                              styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        pump()
+
+        let afterMount = IsolatedHostStats.reassigns
+        XCTAssertNil(HostReassignLog.lastForTesting,
+                     "a mount is not a reassign; nothing should be recorded yet")
+
+        driver.num = 2
+        hosting.layoutSubtreeIfNeeded()
+        pump()
+        guard IsolatedHostStats.reassigns > afterMount else {
+            throw XCTSkip("updateNSView did not run in this environment; attribution probe blind")
+        }
+        XCTAssertEqual(HostReassignLog.lastForTesting, "test[num]",
+                       "the reassign record must name exactly the flipped component")
+    }
+
+    func testChangedComponentsPure() {
+        typealias H = IsolatedHost<Text>
+        XCTAssertEqual(H.changedComponents(old: [AnyHashable("a"), AnyHashable(1)],
+                                           new: [AnyHashable("a"), AnyHashable(2)],
+                                           names: ["letter", "num"]),
+                       ["num"])
+        XCTAssertEqual(H.changedComponents(old: [AnyHashable("a")],
+                                           new: [AnyHashable("a"), AnyHashable(2)],
+                                           names: []),
+                       ["shape"], "a component-count change is a key-shape change")
+        XCTAssertEqual(H.changedComponents(old: [AnyHashable("a"), AnyHashable(1)],
+                                           new: [AnyHashable("b"), AnyHashable(1)],
+                                           names: ["letter"]),
+                       ["letter"], "names shorter than the key fall back per index")
+        XCTAssertEqual(H.changedComponents(old: [AnyHashable(1), AnyHashable(2)],
+                                           new: [AnyHashable(1), AnyHashable(3)],
+                                           names: ["a"]),
+                       ["#1"], "an unnamed index self-describes")
+    }
 }
