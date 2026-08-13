@@ -854,6 +854,40 @@ struct CommandemWindowView: View {
     // (chat in one, Diff/Trace in the other). The chat proxy stays registry-keyed
     // by project (one shared session, mirrored). Extracted from body to keep the
     // body small enough for the type-checker.
+    // The per-pane live-value boxes (PaneLiveValue.swift). @State holding a
+    // reference type = a stable object for the window's lifetime; the pane
+    // content closures capture the REFERENCE, so the IsolatedHost key can
+    // drop every volatile field (the field-day wedge fix).
+    @State private var primaryPaneBox = PaneProjectBox()
+    @State private var secondPaneBox = PaneProjectBox()
+
+    /// True when the fields the hosted pane DISPLAYS from the value differ --
+    /// the exact set the old IsolatedHost key carried (and remounted on).
+    /// Pure + unit-pinned (PaneLiveValueTests).
+    static func paneDisplayDelta(_ a: CommandemProject?, _ b: CommandemProject?) -> Bool {
+        switch (a, b) {
+        case (nil, nil): return false
+        case (nil, _), (_, nil): return true
+        case let (x?, y?):
+            return x.name != y.name || x.workingDir != y.workingDir
+                || x.dirMissing != y.dirMissing || x.error != y.error
+                || x.checkOK != y.checkOK || x.checkResults != y.checkResults
+                || x.agent != y.agent || x.lastCompletion != y.lastCompletion
+                || (x.runningPID != nil) != (y.runningPID != nil)
+                || x.bucket != y.bucket
+        }
+    }
+
+    private var resolvedPrimaryProject: CommandemProject? {
+        selection.flatMap { n in model.projects.first { $0.name == n } }
+    }
+    private var resolvedSecondProject: CommandemProject? {
+        if case .project(let s)? = secondaryContent {
+            return model.projects.first { $0.name == s }
+        }
+        return nil
+    }
+
     @ViewBuilder private var detailPanes: some View {
         // ONE container, always the same shape. The second pane collapses to zero
         // when there's no companion/secondary content, instead of the whole
@@ -939,23 +973,23 @@ struct CommandemWindowView: View {
                 AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
     }
 
-    // The pane-identity SUBSET of a project's fields: what the hosted
-    // ProjectDetailView renders from the VALUE (header, check seal, agent
-    // banners, missing-dir banner) and NOTHING that merely ticks. The first
-    // key hashed the WHOLE CommandemProject, and runningElapsed -- a live
-    // elapsed-time STRING -- flipped it on every poll: a full rootView
-    // reassign (pane teardown, RoadmapView reload) every few seconds for any
-    // project with a running process. Found by the 2026-08-09 detail:Roadmap
-    // wedge investigation. Excluded on purpose: runningElapsed, progress*,
-    // git/gh/claude (observed internally or shown by panes that fetch live),
-    // vscodeOpen (read from model inside the pane), urgency/suggest/tags.
+    // The pane-identity SUBSET of a project's fields: IDENTITY ONLY, since
+    // the field-day root cause (2026-08-13 16:39Z capture). The previous
+    // subset also carried the fields the pane DISPLAYS (checkResults, agent,
+    // bucket, lastCompletion, runningPID, error) because the content closure
+    // froze the project value at capture -- and those are exactly the fields
+    // a stream snapshot publish CHANGES, so agent-heavy days remounted the
+    // whole pane on tick after tick: the light-shape wedge class (entry
+    // chain in the capture: CommandemStream.runOnce -> window body -> key
+    // flip -> rootView reassign -> seconds of layout, at 0.33/core). The
+    // display fields now flow LIVE by reference through PaneProjectBox /
+    // PaneRoot (see PaneLiveValue.swift): a data tick re-evaluates one inner
+    // body with identity preserved; only a genuine pane-identity change
+    // (which project, which working dir) remounts. The 2026-08-09
+    // runningElapsed lesson is the same lesson one level deeper.
     private func paneKeyFields(_ p: CommandemProject?) -> [AnyHashable] {
         guard let p else { return [AnyHashable("none")] }
-        return [AnyHashable(p.name), AnyHashable(p.workingDir),
-                AnyHashable(p.dirMissing), AnyHashable(p.error),
-                AnyHashable(p.checkOK), AnyHashable(p.checkResults),
-                AnyHashable(p.agent), AnyHashable(p.lastCompletion),
-                AnyHashable(p.runningPID != nil), AnyHashable(p.bucket)]
+        return [AnyHashable(p.name), AnyHashable(p.workingDir)]
     }
 
     // The second pane's key: the pane composition (PaneContent is Hashable;
@@ -1070,9 +1104,15 @@ struct CommandemWindowView: View {
     @ViewBuilder private var primaryPane: some View {
         if let name = selection,
            let p = model.projects.first(where: { $0.name == name }) {
-            ProjectDetailView(project: p, model: model,
-                              chat: chatRegistry.chat(for: p.name),
-                              state: chatRegistry.viewState(for: p.name))
+            // PaneRoot: the project value arrives LIVE via the box (see
+            // PaneLiveValue.swift), so the IsolatedHost key no longer carries
+            // volatile fields and a data tick re-evaluates instead of
+            // REMOUNTING (the field-day wedge mechanism).
+            PaneRoot(box: primaryPaneBox, initial: p) { live in
+                ProjectDetailView(project: live, model: model,
+                                  chat: chatRegistry.chat(for: live.name),
+                                  state: chatRegistry.viewState(for: live.name))
+            }
         } else {
             // No project selected: a blank landing with a picker, NOT the full
             // command center inline. The command center lives in the elevated
@@ -1200,10 +1240,13 @@ struct CommandemWindowView: View {
             if let sp = model.projects.first(where: { $0.name == sName }) {
                 // No separate header strip: the project picker (icon only) +
                 // close ride in the detail's title row via `trailing`.
-                ProjectDetailView(project: sp, model: model,
-                                  chat: chatRegistry.chat(for: sp.name),
-                                  state: chatRegistry.viewState(for: sp.name, secondary: true),
-                                  trailing: secondaryPaneAccessory(sName))
+                // PaneRoot: live value, identity-only key (see primaryPane).
+                PaneRoot(box: secondPaneBox, initial: sp) { live in
+                    ProjectDetailView(project: live, model: model,
+                                      chat: chatRegistry.chat(for: live.name),
+                                      state: chatRegistry.viewState(for: live.name, secondary: true),
+                                      trailing: secondaryPaneAccessory(sName))
+                }
             }
         case .image(let url):
             ImagePaneView(url: url, commandemPath: model.commandemPath) {
@@ -1944,6 +1987,26 @@ struct CommandemWindowView: View {
             // sidebar stays visible.
             detailPanes
                 .themedSurface(.base, fallback: Color.clear)
+                // The live-value feed for the pane boxes (PaneLiveValue.swift),
+                // gated on the DISPLAY-FIELD delta: the box is written exactly
+                // when the old volatile key would have REMOUNTED the pane --
+                // now costing one identity-preserving inner re-evaluation
+                // instead. The gate matters as much as the bridge: an
+                // unconditional write ran on EVERY churn tick
+                // (running_elapsed changes per second) and inflated pane body
+                // evals 1.5-2x in the census (286-398 vs ~192 per 90s soak);
+                // display-gated, the common tick costs the same nothing it
+                // cost on master.
+                .onChange(of: resolvedPrimaryProject) { _, p in
+                    if Self.paneDisplayDelta(primaryPaneBox.project, p) {
+                        primaryPaneBox.project = p
+                    }
+                }
+                .onChange(of: resolvedSecondProject) { _, p in
+                    if Self.paneDisplayDelta(secondPaneBox.project, p) {
+                        secondPaneBox.project = p
+                    }
+                }
                 .overlay {
                     if homeActive { homeSuperPane }
                 }
