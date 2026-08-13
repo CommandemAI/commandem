@@ -55,4 +55,35 @@ final class ContentFoldTests: XCTestCase {
         let s = "line one\nline two"
         XCTAssertEqual(ChatMessageRow.foldedPreview(s), s)
     }
+    // Field wedge 25: layout COST (bytes + 40/line, the transcript budget's
+    // own currency) is the third fold axis. The exact field row -- 5,640
+    // chars, 35 lines, cost 7050 -- evaded both older axes while pricing a
+    // width pass at 32ms unfolded vs 4ms folded (the reproducer's numbers).
+    func testWrapHeavyRowFoldsOnCost() {
+        let monster = MonsterRowFixture.text
+        XCTAssertLessThan(monster.count, ChatMessageRow.contentFoldThreshold,
+                          "the field row is UNDER the char threshold -- that is the point")
+        XCTAssertLessThan(monster.filter { $0 == "\n" }.count,
+                          ChatMessageRow.contentFoldLines,
+                          "and under the line threshold")
+        XCTAssertGreaterThan(ChatMessageRow.rowFoldCost(monster),
+                             ChatMessageRow.contentFoldThreshold)
+        XCTAssertTrue(ChatMessageRow.shouldFold(monster),
+                      "the cost axis must catch what chars and newlines both missed")
+        let preview = ChatMessageRow.foldedPreview(monster)
+        XCTAssertLessThan(preview.count, monster.count / 2 + 400,
+                          "the cost preview cuts near half the threshold, not a token trim")
+        XCTAssertLessThanOrEqual(ChatMessageRow.rowFoldCost(preview),
+                                 ChatMessageRow.contentFoldThreshold,
+                                 "the preview itself must fit the budget")
+    }
+
+    // The cost axis must not over-fold ordinary conversation.
+    func testCostAxisLeavesOrdinaryMessagesAlone() {
+        let prose = Array(repeating: "a normal sentence of chat prose, maybe eighty characters long in all.",
+                          count: 30).joined(separator: "\n")
+        XCTAssertFalse(ChatMessageRow.shouldFold(prose),
+                       "30 short paragraphs stay unfolded (cost ~3.3k)")
+    }
+
 }

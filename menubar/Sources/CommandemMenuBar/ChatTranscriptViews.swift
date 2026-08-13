@@ -124,8 +124,28 @@ struct ChatMessageRow: View, Equatable {
     /// reader nothing and the full text stays one click away.
     static let contentFoldLines = 120
 
+    /// The THIRD fold axis (field wedge 25, 2026-08-13 14:59Z): LAYOUT COST,
+    /// the same bytes + 40/line currency the transcript budget uses. The
+    /// wedging row -- a 5,640-char, 35-line session-carryover blob whose
+    /// bullet bodies run to 1,079 chars and wrap ~15 display lines each --
+    /// evaded BOTH existing axes (chars < 6000, lines < 120) yet cost 7050
+    /// units: chars and newlines both underprice WRAP. Measured against the
+    /// exact field content in the split-reflow reproducer: unfolded, the row
+    /// prices a width pass at 32ms; folded to the cost budget, 4ms (8x). The
+    /// cost axis is a strict superset of the char axis (cost >= chars), so
+    /// nothing that folded before stops folding.
+    static func rowFoldCost(_ s: String) -> Int {
+        let utf8 = s.utf8
+        var lines = 0
+        for c in utf8.prefix(ChatTranscriptView.costScanCap) where c == UInt8(ascii: "\n") {
+            lines += 1
+        }
+        return utf8.count + 40 * lines
+    }
+
     static func shouldFold(_ s: String) -> Bool {
         if s.count > contentFoldThreshold { return true }
+        if rowFoldCost(s) > contentFoldThreshold { return true }
         // Bounded scan: stop at the threshold instead of counting every
         // newline in a huge string.
         var lines = 0
@@ -150,6 +170,22 @@ struct ChatMessageRow: View, Equatable {
             if lines >= contentFoldLines { lineIdx = i; break }
         }
         if let lineIdx, lineIdx < idx { idx = lineIdx }
+        // The cost axis cuts at HALF its threshold (the measured V1b scale:
+        // a ~3000-cost preview prices at 4ms where the full row cost 32ms).
+        // Applied only when the row folds by cost alone, so the two existing
+        // preview contracts are byte-identical for everything they covered.
+        if s.count <= contentFoldThreshold, lineIdx == nil,
+           rowFoldCost(s) > contentFoldThreshold {
+            var cost = 0
+            var costIdx: String.Index?
+            var lineStart = s.startIndex
+            for i in s.indices where s[i] == "\n" {
+                cost += s.distance(from: lineStart, to: i) + 40
+                lineStart = s.index(after: i)
+                if cost >= contentFoldThreshold / 2 { costIdx = i; break }
+            }
+            if let costIdx, costIdx < idx { idx = costIdx }
+        }
         let head = String(s[..<idx])
         if let nl = head.lastIndex(of: "\n") { return String(head[...nl]) }
         return head

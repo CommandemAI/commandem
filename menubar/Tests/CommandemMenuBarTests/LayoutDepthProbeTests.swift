@@ -446,3 +446,181 @@ final class FieldShapeProbeTests: XCTestCase {
         }
     }
 }
+
+/// The SPLIT-REFLOW reproducer (field wedge 25): the owner opened the side
+/// pane, which is ONE transaction doing two things -- the chat pane's WIDTH
+/// changes (every per-width cache invalidates; the full painted window
+/// re-wraps at the new width, including the monster row) AND the roadmap
+/// companion MOUNTS its phase list. Load was 0.42/core, below saturation:
+/// whatever this measures is app work, not starvation.
+@MainActor
+final class SplitReflowProbeTests: XCTestCase {
+    private func light(_ i: Int, cost: Int) -> CommandemChat.ChatMessage {
+        let bytes = max(cost - 40, 8)
+        return CommandemChat.ChatMessage(role: i % 2 == 0 ? "user" : "assistant",
+                                       text: String(repeating: "y", count: bytes))
+    }
+
+    /// The wedge-25 window, from its own shape line: 29 painted, cost 9266,
+    /// top3 7050/585/304 -- the 7050 row is the EXACT field content.
+    private func wedge25Window() -> [CommandemChat.ChatMessage] {
+        var msgs: [CommandemChat.ChatMessage] = []
+        let rest = 26
+        let restCost = max((9266 - 7050 - 585 - 304) / rest, 45)
+        for i in 0..<rest { msgs.append(light(i, cost: restCost)) }
+        msgs.append(light(100, cost: 585))
+        msgs.append(light(101, cost: 304))
+        msgs.append(CommandemChat.ChatMessage(role: "user", text: MonsterRowFixture.text))
+        return msgs
+    }
+
+    private struct ChatFixture: View {
+        let msgs: [CommandemChat.ChatMessage]
+        let actions: ChatRowActions
+        var body: some View {
+            let split = ChatTranscriptView.settledSplit(msgs)
+            VStack(alignment: .leading, spacing: 10) {
+                TranscriptDocView(messages: Array(msgs.prefix(split)),
+                                  fontSizeName: "100", fontDesignName: "System",
+                                  newMarker: nil)
+                ForEach(Array(msgs.suffix(from: split)), id: \.id) { m in
+                    ChatMessageRow(message: m, bubbleColorName: "Blue",
+                                   fontDesignName: "System", fontSizeName: "100",
+                                   busy: false, toolExpanded: false, userIndex: nil,
+                                   canRegenerate: false, actions: actions)
+                        .equatable()
+                }
+            }
+        }
+    }
+
+    func testSplitReflowTransactionCost() throws {
+        let msgs = wedge25Window()
+        let actions = ChatMessageRowTests.actions(tag: "reflow")
+        let donePhases = (1...150).map { i in
+            RoadmapPhase(title: "Phase \(i): the recorded work and the honest remainder it left behind",
+                         status: "done", note: "a paragraph of decision history for phase \(i)")
+        }
+        let preview = RoadmapPreview(
+            phases: donePhases + [
+                RoadmapPhase(title: "Active work", status: "now", note: nil,
+                             tasks: [RoadmapTask(title: "t1", done: false)]),
+            ],
+            passed: 8, total: 9, failing: [], next: "Finish \"Active work\".")
+
+        // Phase 1: chat alone, full width (the pre-split composition).
+        let wide = AnyView(ChatFixture(msgs: msgs, actions: actions).frame(width: 860))
+        let hosting = NSHostingView(rootView: wide)
+        hosting.frame = NSRect(x: 0, y: 0, width: 860, height: 6000)
+        let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.contentView = hosting
+        let t0 = Date()
+        hosting.layoutSubtreeIfNeeded()
+        let mount = Date().timeIntervalSince(t0)
+
+        // Phase 2: THE transaction -- companion mounts + chat narrows, one pass.
+        let m = CommandemModel()
+        let splitView = AnyView(HStack(alignment: .top, spacing: 0) {
+            ChatFixture(msgs: msgs, actions: actions).frame(width: 560)
+            RoadmapView(project: "HearthSim", model: m, preview: preview)
+                .frame(width: 300)
+        })
+        let t1 = Date()
+        hosting.rootView = splitView
+        hosting.layoutSubtreeIfNeeded()
+        let reflow = Date().timeIntervalSince(t1)
+
+        // Phase 3: width-only relayout (no mount), for attribution.
+        let t2 = Date()
+        hosting.rootView = AnyView(ChatFixture(msgs: msgs, actions: actions).frame(width: 700))
+        hosting.layoutSubtreeIfNeeded()
+        let widthOnly = Date().timeIntervalSince(t2)
+
+        let ms = { (t: TimeInterval) in Int((t * 1000).rounded()) }
+        print("layout-probe-reflow: mount=\(ms(mount))ms splitReflow=\(ms(reflow))ms widthOnly=\(ms(widthOnly))ms")
+    }
+}
+
+/// Candidate evaluation for wedge 25, measured against the reproducer:
+/// V1b -- the monster row FOLDED to a wrap-aware screenful; V2 -- the same
+/// content hosted in the settled TextKit doc instead of a SwiftUI row.
+@MainActor
+final class SplitReflowCandidateTests: XCTestCase {
+    private func light(_ i: Int, cost: Int) -> CommandemChat.ChatMessage {
+        CommandemChat.ChatMessage(role: i % 2 == 0 ? "user" : "assistant",
+                                text: String(repeating: "y", count: max(cost - 40, 8)))
+    }
+
+    private struct ChatFixture: View {
+        let msgs: [CommandemChat.ChatMessage]
+        let actions: ChatRowActions
+        var body: some View {
+            let split = ChatTranscriptView.settledSplit(msgs)
+            VStack(alignment: .leading, spacing: 10) {
+                TranscriptDocView(messages: Array(msgs.prefix(split)),
+                                  fontSizeName: "100", fontDesignName: "System",
+                                  newMarker: nil)
+                ForEach(Array(msgs.suffix(from: split)), id: \.id) { m in
+                    ChatMessageRow(message: m, bubbleColorName: "Blue",
+                                   fontDesignName: "System", fontSizeName: "100",
+                                   busy: false, toolExpanded: false, userIndex: nil,
+                                   canRegenerate: false, actions: actions)
+                        .equatable()
+                }
+            }
+        }
+    }
+
+    private func measure(_ monster: String, monsterInDoc: Bool) -> (Int, Int) {
+        var msgs: [CommandemChat.ChatMessage] = []
+        for i in 0..<26 { msgs.append(light(i, cost: 45)) }
+        msgs.append(light(100, cost: 585))
+        msgs.append(light(101, cost: 304))
+        if monsterInDoc {
+            // Position the monster so it lands in the settled doc slice.
+            msgs.insert(CommandemChat.ChatMessage(role: "user", text: monster), at: 10)
+            msgs.append(light(102, cost: 60))
+        } else {
+            msgs.append(CommandemChat.ChatMessage(role: "user", text: monster))
+        }
+        let actions = ChatMessageRowTests.actions(tag: "cand")
+        let hosting = NSHostingView(rootView: AnyView(
+            ChatFixture(msgs: msgs, actions: actions).frame(width: 860)))
+        hosting.frame = NSRect(x: 0, y: 0, width: 860, height: 6000)
+        let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        let t1 = Date()
+        hosting.rootView = AnyView(ChatFixture(msgs: msgs, actions: actions).frame(width: 560))
+        hosting.layoutSubtreeIfNeeded()
+        let narrow = Int(Date().timeIntervalSince(t1) * 1000)
+        let t2 = Date()
+        hosting.rootView = AnyView(ChatFixture(msgs: msgs, actions: actions).frame(width: 700))
+        hosting.layoutSubtreeIfNeeded()
+        let wide = Int(Date().timeIntervalSince(t2) * 1000)
+        return (narrow, wide)
+    }
+
+    func testCandidatesAgainstReproducer() throws {
+        let full = MonsterRowFixture.text
+        // V1b: wrap-aware screenful preview (~30 display lines at ~80 cols).
+        var est = 0
+        var cut = full.startIndex
+        for lineRange in full.split(separator: "\n", omittingEmptySubsequences: false).indices {
+            _ = lineRange
+        }
+        var preview = ""
+        for line in full.split(separator: "\n", omittingEmptySubsequences: false) {
+            est += max(1, (line.count + 79) / 80)
+            if est > 30 { break }
+            preview += line + "\n"
+        }
+        _ = cut
+        let v0 = measure(full, monsterInDoc: false)
+        let v1 = measure(preview, monsterInDoc: false)
+        let v2 = measure(full, monsterInDoc: true)
+        print("layout-probe-cand: V0 full-in-tail widthPasses=\(v0)  V1b folded-in-tail=\(v1)  V2 full-in-doc=\(v2)")
+    }
+}
