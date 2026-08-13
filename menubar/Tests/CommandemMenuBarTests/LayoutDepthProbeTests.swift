@@ -121,6 +121,59 @@ final class LayoutDepthProbeTests: XCTestCase {
         }
     }
 
+    /// The MOUNT-PASS A/B for the TextKit settled surface: the same 24-row
+    /// field-weighted window laid out (a) all-SwiftUI rows (the pre-doc
+    /// architecture) vs (b) the shipped split -- TranscriptDoc for the
+    /// settled 18 + SwiftUI rows for the live 6. The wedge class fires on
+    /// exactly this pass (2026-08-13 04:23/04:25 auto-restart loop), so this
+    /// is the number that has to move.
+    func testSettledDocMountCost() throws {
+        let msgs = messages(24)
+        let split = ChatTranscriptView.settledSplit(msgs) // 24 - liveTail
+        let actions = ChatMessageRowTests.actions(tag: "docprobe")
+        let docRoot = VStack(alignment: .leading, spacing: 10) {
+            TranscriptDocView(messages: Array(msgs.prefix(split)),
+                              fontSizeName: "100",
+                              fontDesignName: "System",
+                              newMarker: nil)
+            ForEach(Array(msgs.suffix(from: split)), id: \.id) { m in
+                ChatMessageRow(message: m,
+                               bubbleColorName: "Blue",
+                               fontDesignName: "System",
+                               fontSizeName: "100",
+                               busy: false,
+                               toolExpanded: false,
+                               userIndex: nil,
+                               canRegenerate: false,
+                               actions: actions)
+                    .equatable()
+            }
+        }
+        .frame(width: 700)
+        let hosting = NSHostingView(rootView: docRoot)
+        hosting.frame = NSRect(x: 0, y: 0, width: 700, height: 4000)
+        let window = NSWindow(contentRect: hosting.frame,
+                              styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.contentView = hosting
+        let t0 = Date()
+        hosting.layoutSubtreeIfNeeded()
+        let cold = Date().timeIntervalSince(t0)
+        var relayouts: [TimeInterval] = []
+        for w in [640, 700, 660] {
+            hosting.frame = NSRect(x: 0, y: 0, width: CGFloat(w), height: 4000)
+            let t = Date()
+            hosting.layoutSubtreeIfNeeded()
+            relayouts.append(Date().timeIntervalSince(t))
+        }
+        let ms = { (t: TimeInterval) in Int((t * 1000).rounded()) }
+        print("layout-probe-doc: 24 heavy rows (doc \(split) + rows \(24 - split)) "
+              + "cold=\(ms(cold))ms relayout=\(relayouts.map(ms))ms")
+        for t in relayouts {
+            XCTAssertLessThan(t, 5.0, "the settled-doc split must not re-introduce the wedge")
+        }
+    }
+
     func testHeavyWindowLayoutPassCost() throws {
         let msgs = messages(24)
         let actions = ChatMessageRowTests.actions(tag: "probe")

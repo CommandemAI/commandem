@@ -812,6 +812,46 @@ enum Snapshot {
             .padding(Space.md)
         }
 
+        // The TextKit SETTLED-transcript document (phase 146 endgame): the
+        // role-labeled turns, a tool one-liner, syntax-colored code, the
+        // mono table grid, a folded long message, and the New divider -- the
+        // shapes settled history renders without SwiftUI rows.
+        trace("34-transcript-doc")
+        shot("34-transcript-doc", into: dir, size: CGSize(width: 560, height: 620)) {
+            var tool = CommandemChat.ChatMessage(role: "tool", text: "",
+                                               toolID: "t1", toolName: "Bash")
+            tool.toolInput = "go test ./..."
+            tool.toolResult = "ok"
+            var old = CommandemChat.ChatMessage(role: "user", text: "ship the fix")
+            old.timestamp = Date(timeIntervalSinceNow: -3600)
+            let reply = CommandemChat.ChatMessage(role: "assistant", text: """
+            Done. The changes:
+
+            - **flattened** the row chain
+            - moved the footer to an `overlay`
+
+            | file | change |
+            | --- | --- |
+            | ChatTranscriptViews.swift | overlay footer |
+            | MarkdownText.swift | merged runs |
+
+            ```swift
+            let rows = messages.suffix(60)
+            ```
+            """)
+            let fresh = CommandemChat.ChatMessage(role: "user", text: "and the roadmap?")
+            // Top-anchored scroll: the doc reports full content height, so a
+            // bare frame would center-crop it (the fold contract itself is
+            // unit-pinned; this case is for the SHAPES).
+            return ScrollView {
+                TranscriptDocView(messages: [old, tool, reply, fresh],
+                                  fontSizeName: "100",
+                                  fontDesignName: "System",
+                                  newMarker: Date(timeIntervalSinceNow: -60))
+                    .padding(Space.md)
+            }
+        }
+
         // Bubble wrapping in a NARROW (multi-pane-width) column: a long user
         // message must wrap and stay inside the pane, not overflow past the
         // right edge (the leading-Spacer clip bug). Rendered at 360pt -- the
