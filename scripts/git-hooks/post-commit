@@ -16,6 +16,13 @@
 
 set -uo pipefail
 
+# Sanitize the hook environment BEFORE any git call or spawned build: git
+# exports an absolute GIT_DIR to hooks, which overrides -C/cwd discovery in
+# every child (make install, build.sh's SwiftPM git ops, commandem
+# post-commit) -- the git-metadata corruption class of 2026-08-13. Full
+# rationale in scripts/git-hooks/pre-push, which shares this block.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
+
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 cd "$root" || exit 0
 

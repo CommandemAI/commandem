@@ -25,6 +25,24 @@
 
 set -uo pipefail
 
+# SANITIZE THE HOOK ENVIRONMENT (git-metadata corruption postmortem,
+# 2026-08-13). git exports GIT_DIR into hook environments -- ABSOLUTE, and
+# for a push from a linked worktree it is that worktree's PRIVATE gitdir
+# (.git/worktrees/<name>). Everything this hook spawns inherits it, and an
+# absolute GIT_DIR OVERRIDES -C/cwd repo discovery. So any child down the
+# delegate chain that shells git "in a fixture" -- a test's `git init
+# --bare`, `git config user.*`, `git add -A`, however carefully pinned with
+# -C -- silently operates on THIS repo instead: core.bare=true lands in the
+# SHARED config (config resolves through commondir, so a worktree push
+# corrupts every checkout; each repair was undone by the next push), a
+# fixture identity replaces user.name/user.email (a day of commits authored
+# "Test <test@test.com>"), and a fixture `git add` phantom-stages the
+# pushing worktree's entire index as deleted. All three were reproduced
+# end-to-end from these exact shapes; TestPrePushScrubsGitEnv pins this
+# scrub. The hook's own git calls need no GIT_DIR: hooks run with cwd at
+# the repo (or worktree) top level, where normal discovery is correct.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
+
 if [ "${COMMANDEM_SKIP_ROADMAP_CHECK:-}" = "1" ]; then
     echo "pre-push: roadmap-commit binding SKIPPED (COMMANDEM_SKIP_ROADMAP_CHECK=1)." >&2
     exit 0
