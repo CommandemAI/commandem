@@ -287,3 +287,87 @@ final class SendPathDocProbeTests: XCTestCase {
         }
     }
 }
+
+/// The NEXT INSTRUMENT for the send-path wedge (field 22), after rate-based
+/// gating was shown unaffordable (1/10 base rate; a defensible A/B needs
+/// ~29 clean runs per arm). Deterministic instead: the send re-arms follow
+/// mode, after which every throttled follow-scroll pass forces a synchronous
+/// layout of the transcript content while the streaming bubble grows. This
+/// measures that PER-PASS cost at the real composition (settled doc + heavy
+/// SwiftUI tail rows + growing stream text) for tail sizes 6 and 3 -- the
+/// staged candidate A -- so the choice rides a deterministic delta plus the
+/// owner's field log, not an unaffordable rate test.
+@MainActor
+final class FollowScrollPassProbeTests: XCTestCase {
+    private func heavy(_ i: Int) -> CommandemChat.ChatMessage {
+        CommandemChat.ChatMessage(role: i % 2 == 0 ? "user" : "assistant", text: i % 2 == 0
+            ? "seed \(i): keep going"
+            : """
+            Pass \(i):
+
+            - **cause** re-proposal
+            - **fix** collapse
+
+            | file | change | risk |
+            | --- | --- | --- |
+            | A.swift | flatten | low |
+            | B.swift | memo | low |
+
+            ```swift
+            let x = compute(\(i))
+            ```
+            """)
+    }
+
+    struct Fixture: View {
+        let settled: [CommandemChat.ChatMessage]
+        let tail: [CommandemChat.ChatMessage]
+        let streaming: String
+        let actions: ChatRowActions
+        var body: some View {
+            VStack(alignment: .leading, spacing: 10) {
+                TranscriptDocView(messages: settled, fontSizeName: "100",
+                                  fontDesignName: "System", newMarker: nil)
+                ForEach(tail, id: \.id) { m in
+                    ChatMessageRow(message: m, bubbleColorName: "Blue",
+                                   fontDesignName: "System", fontSizeName: "100",
+                                   busy: true, toolExpanded: false, userIndex: nil,
+                                   canRegenerate: false, actions: actions)
+                        .equatable()
+                }
+                ChatStreamingBubble(text: streaming, fontDesignName: "System",
+                                    fontSizeName: "100")
+                    .equatable()
+            }
+            .frame(width: 700)
+        }
+    }
+
+    func testFollowScrollPassCostByTailSize() throws {
+        let msgs = (0..<48).map { heavy($0) }
+        let actions = ChatMessageRowTests.actions(tag: "follow")
+        for tailSize in [6, 3] {
+            let settled = Array(msgs.prefix(48 - tailSize))
+            let tail = Array(msgs.suffix(tailSize))
+            var streaming = "the reply begins"
+            let hosting = NSHostingView(rootView: Fixture(
+                settled: settled, tail: tail, streaming: streaming, actions: actions))
+            hosting.frame = NSRect(x: 0, y: 0, width: 700, height: 6000)
+            let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless],
+                                  backing: .buffered, defer: false)
+            window.contentView = hosting
+            hosting.layoutSubtreeIfNeeded()
+            // 12 follow passes: the stream grows, the tree re-lays -- the work
+            // each throttled scrollTo forces during a live turn after a send.
+            let t0 = Date()
+            for p in 0..<12 {
+                streaming += String(repeating: "token stream growth pass \(p) ", count: 12)
+                hosting.rootView = Fixture(settled: settled, tail: tail,
+                                           streaming: streaming, actions: actions)
+                hosting.layoutSubtreeIfNeeded()
+            }
+            let total = Date().timeIntervalSince(t0)
+            print("layout-probe-follow: tail=\(tailSize) 12 passes total=\(Int(total * 1000))ms perPass=\(Int(total * 1000 / 12))ms")
+        }
+    }
+}

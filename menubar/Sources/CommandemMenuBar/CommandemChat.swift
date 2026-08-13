@@ -2170,6 +2170,30 @@ final class ChatRegistry: ObservableObject {
     private var displayed: Set<String> = []
     func setDisplayed(_ projects: Set<String>) { displayed = projects }
 
+    /// One bounded line describing the DISPLAYED chats' content shape, for
+    /// the wedge log (RenderWatch calls this on main, post-recovery). Every
+    /// send-path fixture has underpriced the field by orders of magnitude
+    /// (probes: 2ms/pass where the field wedges 5.5s), so the missing
+    /// evidence is WHAT the wedged panes were actually laying out. This
+    /// makes the next field wedge self-describe: painted-window row count,
+    /// window layout cost (rowCost units), the three heaviest painted rows
+    /// (chars/lines), and the live-stream length -- a reproduction recipe,
+    /// not a guess. O(window), never O(session).
+    func wedgeShapeSummary() -> String {
+        var parts: [String] = []
+        for name in displayed.sorted() {
+            guard let c = chats[name] else { continue }
+            let shown = ChatTranscriptView.displayedMessages(messages: c.messages,
+                                                             showAll: false)
+            let costs = shown.map { ChatTranscriptView.rowCost($0) }
+            let top = costs.sorted(by: >).prefix(3).map { "\($0)" }.joined(separator: "/")
+            parts.append("\(name): msgs=\(c.messages.count) painted=\(shown.count)"
+                + " windowCost=\(costs.reduce(0, +)) top3=\(top)"
+                + " stream=\(c.streaming.count)ch")
+        }
+        return parts.isEmpty ? "no displayed chats" : parts.joined(separator: "; ")
+    }
+
     /// Every project with a chat instance this session, for the command
     /// center's chats overview (view + override in one place -- the owner's
     /// "one queue of everything agents are doing" decision, 2026-07-27).

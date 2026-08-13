@@ -408,6 +408,17 @@ enum RenderWatch {
     private static var lastBeacon = Date.distantPast
     private static let beaconInterval: TimeInterval = 900
 
+    /// A ~5s-fresh snapshot of the displayed chats' content shape, cached so
+    /// the DETECTION side (background thread, main wedged) can persist what
+    /// was on screen ENTERING the wedge. The recovery-side dump alone missed
+    /// its first real event: a 31s wedge auto-restarts before main ever
+    /// services the beat, so the recovery block never runs. Refreshed from
+    /// the heartbeat's main-side service block (cheap, O(painted-window));
+    /// read under `lock` anywhere.
+    private static var lastShape = ""
+    private static var lastShapeAt = Date.distantPast
+    static let shapeRefreshInterval: TimeInterval = 5
+
     private static func beacon(_ now: Date) {
         guard now.timeIntervalSince(lastBeacon) >= beaconInterval else { return }
         lastBeacon = now
@@ -479,6 +490,11 @@ enum RenderWatch {
             // from the BACKGROUND sampler while main is still wedged, so it
             // survives a force-quit, a SIGKILL, and a power cycle.
             persist("STALL detected \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top) (mid-wedge)")
+            // What was on screen ENTERING the wedge (the <=5s-stale cached
+            // shape; safe to read here -- the fresh read needs main, which is
+            // the thing that's wedged). Survives the auto-restart.
+            lock.lock(); let shape = lastShape; lock.unlock()
+            if !shape.isEmpty { persist("WEDGE shape(pre): " + shape) }
             captureSelfSample(context: "stall-" + ctx)
         }
 
@@ -534,10 +550,33 @@ enum RenderWatch {
             recovering = false
             episodeSampled = false
             lock.unlock()
+            // Refresh the cached content shape while healthy (every ~5s):
+            // the detection path persists THIS when a wedge starts, so the
+            // record exists even when a 31s wedge auto-restarts before this
+            // block ever runs again (its first real event proved that gap).
+            let refreshShape = { () -> Bool in
+                lock.lock(); defer { lock.unlock() }
+                return t.timeIntervalSince(lastShapeAt) >= shapeRefreshInterval
+            }()
+            if refreshShape {
+                let shape = MainActor.assumeIsolated {
+                    ChatRegistry.shared.wedgeShapeSummary()
+                }
+                lock.lock(); lastShape = shape; lastShapeAt = t; lock.unlock()
+            }
             if wasReported {
                 let s = String(format: "%.1f", stalled)
                 log("main thread recovered after \(s)s")
                 persist("HANG recovered after \(s)s")
+                // The CONTENT SHAPE of what was on screen, logged post-recovery
+                // (this block runs on main the moment it frees, so reading
+                // main-actor chat state here is safe and the data still
+                // reflects the wedge). Field wedge 22's post-mortem burned a
+                // session on fixtures that underpriced the field by 1000x;
+                // this line turns the next wedge into its own repro recipe.
+                MainActor.assumeIsolated {
+                    persist("WEDGE shape: " + ChatRegistry.shared.wedgeShapeSummary())
+                }
             } else if shouldLogStall(duration: stalled, threshold: stallThreshold,
                                      hangReported: wasReported) {
                 // Sub-HANG wedge, logged with its TRUE duration now that it
@@ -548,6 +587,11 @@ enum RenderWatch {
                 let topS = { () -> String in lock.lock(); defer { lock.unlock() }; return topViewsLocked(3) }()
                 log("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS)")
                 persist("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS)")
+                // Same content-shape record as the HANG path: every felt lag
+                // becomes a repro recipe, not only the full freezes.
+                MainActor.assumeIsolated {
+                    persist("WEDGE shape: " + ChatRegistry.shared.wedgeShapeSummary())
+                }
             }
         }
     }
@@ -563,6 +607,11 @@ enum RenderWatch {
         let s = String(format: "%.0f", since)
         log("RECOVER main wedged \(s)s in pane '\(context)' -- auto-restarting the app")
         persist("HANG auto-restart after \(s)s pane=\(context)")
+        // The pre-wedge content shape, unconditionally on the restart path
+        // (the stall-side line is cooldown-gated and the recovery-side one
+        // never runs when we hard-exit here).
+        lock.lock(); let shape = lastShape; lock.unlock()
+        if !shape.isEmpty { persist("WEDGE shape(pre): " + shape) }
         if ProcessInfo.processInfo.commandemEnv("RENDER_NO_NOTIFY") != "1" {
             postNotification(title: "Commandem was frozen",
                              body: "Unresponsive \(s)s -- restarting to recover.")
