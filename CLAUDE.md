@@ -507,7 +507,14 @@ section above or in `commandem <verb> -h`.
   the dollar figure is an estimate vs list pricing, not an invoice --
   the value is the relative analysis. `internal/tokens`; `projects` list
   the registry; `screenshots` list recent screenshots / `--watch` for new
-  ones to analyze.
+  ones to analyze; `gitguard` watch registered repos' git METADATA (the
+  shared config + every index, worktrees included) for out-of-band
+  changes -- each change durably logged with a config key diff + a
+  process snapshot (`internal/gitguard`; the sentinel from the
+  2026-08-13 hook-env GIT_DIR corruption postmortem, see
+  scripts/git-hooks/pre-push). Opt-in by design (runs only while you
+  run it, the notify/runner discipline); `--once` records the baseline
+  and exits.
 - **Dispatch:** `open` open in a coding agent (claude default; `--agent
   codex|gemini|copilot|aider` or a per-project `agent =` in polaris.toml --
   the v2 "conductor" P1, `internal/agentcli`) / VS Code / Terminal; `ack` mute;
