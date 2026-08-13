@@ -1,0 +1,390 @@
+import AppKit
+import SwiftUI
+
+// The TextKit-backed SETTLED-transcript surface (phase 146's endgame lever).
+//
+// WHY THIS EXISTS: after the row flattening (merged markdown runs, overlay
+// footer), the mono table fallback, and the pop-up deferrals, the app STILL
+// wedged on the mount pass over a heavy resumed transcript -- 2026-08-13
+// 04:23Z + 04:25Z on build 1118, an auto-restart LOOP, and the capture is
+// pure stack machinery: explicitAlignment 1188 / StackLayout 782, views=none,
+// zero pop-up frames. The residual is the ARCHITECTURE: a LazyVStack of
+// deep per-row SwiftUI trees re-proposed under the pane's fan-out. Making
+// rows cheaper bounded the class; it could not eliminate it.
+//
+// So settled history stops being SwiftUI rows at all. Everything painted
+// EXCEPT the live tail renders through ONE NSTextView as a styled document
+// (the FilesPane-editor precedent: TextKit's sizeThatFits is a cheap,
+// cache-friendly answer, not a stack recursion). The live tail -- the last
+// few messages, the streaming bubble, the composer -- keeps the full SwiftUI
+// path and every interactive affordance.
+//
+// AFFORDANCE CHANGES, stated plainly (the settled region only):
+//   - No per-message action bar / ellipsis / Edit&rewind / Reply targets.
+//     Copy works BETTER (native selection across the whole history); the
+//     History tab and the live tail keep the full affordances.
+//   - Tool rows are one-line summaries; they do not expand in place.
+//   - Over-fold content stays folded (no "Show full message" in the doc);
+//     a dim note names the elision.
+//   - Settled history reads as a document (role-labeled turns), not bubbles.
+//   - Find-in-chat jumps to the settled block, not the exact old message.
+//
+// DISPLAY CONTRACTS HONORED: layoutBudget (12k) still bounds what is
+// painted; contentFold bounds each message's text; the show-earlier banner
+// and hidden-history math are untouched (the doc renders a SLICE of the same
+// displayed window the rows rendered).
+enum TranscriptDoc {
+
+    // MARK: - Style
+
+    struct Style: Hashable {
+        var bodySize: CGFloat
+        var designName: String
+
+        var body: NSFont { TranscriptDoc.nsFont(size: bodySize, designName: designName) }
+        var mono: NSFont { NSFont.monospacedSystemFont(ofSize: max(bodySize - 1, 9), weight: .regular) }
+        var chrome: NSFont { NSFont.systemFont(ofSize: 10, weight: .semibold) }
+    }
+
+    static func nsFont(size: CGFloat, designName: String,
+                       weight: NSFont.Weight = .regular) -> NSFont {
+        let base = NSFont.systemFont(ofSize: size, weight: weight)
+        let design: NSFontDescriptor.SystemDesign?
+        switch designName {
+        case "Monospaced": design = .monospaced
+        case "Rounded": design = .rounded
+        case "Serif": design = .serif
+        default: design = nil
+        }
+        guard let design,
+              let desc = base.fontDescriptor.withDesign(design),
+              let f = NSFont(descriptor: desc, size: size) else { return base }
+        return f
+    }
+
+    private static func bolded(_ f: NSFont) -> NSFont {
+        NSFontManager.shared.convert(f, toHaveTrait: .boldFontMask)
+    }
+    private static func italicized(_ f: NSFont) -> NSFont {
+        NSFontManager.shared.convert(f, toHaveTrait: .italicFontMask)
+    }
+
+    private static func paragraph(spacing: CGFloat = 0, headIndent: CGFloat = 0) -> NSParagraphStyle {
+        let p = NSMutableParagraphStyle()
+        p.paragraphSpacing = spacing
+        p.headIndent = headIndent
+        return p
+    }
+
+    // MARK: - Inline resolution
+
+    /// Resolve an AttributedString (Foundation inline intents from
+    /// inlineMarkdown, or SwiftUI foregroundColor runs from SyntaxHighlight)
+    /// into concrete NSFont/NSColor attributes an NSTextView renders.
+    /// SwiftUI resolves these intents inside Text; TextKit does not, so the
+    /// doc builder must.
+    static func resolveInline(_ a: AttributedString, base: NSFont,
+                              color: NSColor = .labelColor) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        for run in a.runs {
+            let text = String(a.characters[run.range])
+            var font = base
+            var attrs: [NSAttributedString.Key: Any] = [:]
+            if let intent = run.inlinePresentationIntent {
+                if intent.contains(.stronglyEmphasized) { font = bolded(font) }
+                if intent.contains(.emphasized) { font = italicized(font) }
+                if intent.contains(.code) {
+                    font = NSFont.monospacedSystemFont(ofSize: base.pointSize - 1,
+                                                       weight: .regular)
+                    attrs[.backgroundColor] = NSColor.secondaryLabelColor.withAlphaComponent(0.12)
+                }
+            }
+            var fg = color
+            if let c = run.foregroundColor { fg = NSColor(c) }
+            if let link = run.link {
+                attrs[.link] = link
+                fg = NSColor.linkColor
+            }
+            attrs[.font] = font
+            attrs[.foregroundColor] = fg
+            out.append(NSAttributedString(string: text, attributes: attrs))
+        }
+        return out
+    }
+
+    // MARK: - Fragments (one message -> one attributed chunk, cached)
+
+    private static var fragCache: [String: NSAttributedString] = [:]
+    private static var fragOrder: [String] = []
+    private static let fragLock = NSLock()
+    private static let fragLimit = 2000
+
+    static func fragmentKey(_ m: CommandemChat.ChatMessage, style: Style) -> String {
+        "\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName)"
+    }
+
+    static func fragment(_ m: CommandemChat.ChatMessage, style: Style) -> NSAttributedString {
+        let key = fragmentKey(m, style: style)
+        fragLock.lock()
+        if let hit = fragCache[key] { fragLock.unlock(); return hit }
+        fragLock.unlock()
+        let built = buildFragment(m, style: style)
+        fragLock.lock()
+        fragCache[key] = built
+        fragOrder.append(key)
+        if fragCache.count > fragLimit {
+            fragCache.removeValue(forKey: fragOrder.removeFirst())
+        }
+        fragLock.unlock()
+        return built
+    }
+
+    private static func chrome(_ s: String, style: Style,
+                               color: NSColor = .secondaryLabelColor) -> NSAttributedString {
+        NSAttributedString(string: s, attributes: [
+            .font: style.chrome, .foregroundColor: color,
+        ])
+    }
+
+    private static func buildFragment(_ m: CommandemChat.ChatMessage,
+                                      style: Style) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        let ts = ChatMessageRow.chatTimestamp(m.timestamp)
+
+        switch m.role {
+        case "tool":
+            // One-line summary: name, input, outcome. No in-place expansion
+            // in the settled region (the affordance simplification).
+            let declined = m.toolName == "AskUserQuestion" && m.toolError
+            let mark = m.toolResult == nil ? "…"
+                : (declined ? "?" : (m.toolError ? "✕" : "✓"))
+            let input = m.filePath.isEmpty ? m.toolInput : (m.filePath as NSString).lastPathComponent
+            let line = "⚙ \(m.toolName)\(input.isEmpty ? "" : "  \(String(input.prefix(80)))")  \(mark)\n"
+            out.append(NSAttributedString(string: line, attributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .regular),
+                .foregroundColor: declined || !m.toolError || m.toolResult == nil
+                    ? NSColor.secondaryLabelColor : NSColor.systemRed,
+            ]))
+
+        case "system":
+            out.append(NSAttributedString(string: String(m.text.prefix(2000)) + "\n", attributes: [
+                .font: NSFont.systemFont(ofSize: 10),
+                .foregroundColor: NSColor.secondaryLabelColor,
+            ]))
+
+        case "sidecar":
+            out.append(chrome("Quick answer  \(ts)\n", style: style))
+            let q = String(DisplaySlice.head(m.text, cap: DisplaySlice.rowCap).shown)
+            out.append(NSAttributedString(string: q + "\n", attributes: [
+                .font: italicized(style.body), .foregroundColor: NSColor.secondaryLabelColor,
+            ]))
+            if let a = m.sidecarAnswer {
+                if m.sidecarError {
+                    out.append(NSAttributedString(string: a + "\n", attributes: [
+                        .font: style.body, .foregroundColor: NSColor.systemOrange,
+                    ]))
+                } else {
+                    appendMarkdown(a, into: out, style: style)
+                }
+            }
+
+        default: // user / assistant bubbles -> role-labeled document turns
+            let isUser = m.role == "user"
+            let name = isUser ? "You" : "Claude"
+            let nameColor: NSColor = isUser ? .controlAccentColor : .secondaryLabelColor
+            let header = NSMutableAttributedString()
+            header.append(chrome("\(name)  ", style: style, color: nameColor))
+            header.append(chrome(ts, style: style))
+            if m.steering { header.append(chrome("  ⌁ steering", style: style, color: .controlAccentColor)) }
+            else if m.queued { header.append(chrome("  queued", style: style)) }
+            header.append(NSAttributedString(string: "\n"))
+            out.append(header)
+            // contentFold contract: settled content past the fold renders the
+            // folded preview plus a named elision (no expand affordance here).
+            let folded = ChatMessageRow.shouldFold(m.text)
+            let shown = folded ? ChatMessageRow.foldedPreview(m.text) : m.text
+            appendMarkdown(shown, into: out, style: style)
+            if folded {
+                out.append(chrome("… folded (\(m.text.count) chars). Select + copy gets the shown text; History has it all.\n",
+                                  style: style, color: .tertiaryLabelColor))
+            }
+        }
+        // Paragraph gap after each message.
+        out.append(NSAttributedString(string: "\n", attributes: [
+            .font: NSFont.systemFont(ofSize: 4),
+        ]))
+        return out
+    }
+
+    /// Markdown blocks -> attributed runs, reusing the SAME pure pieces the
+    /// SwiftUI path uses (cachedBlocks, inlineMarkdown, SyntaxHighlight,
+    /// monoGrid) so the two renderings cannot drift on content.
+    static func appendMarkdown(_ text: String, into out: NSMutableAttributedString,
+                               style: Style) {
+        for blk in MarkdownText.cachedBlocks(text) {
+            switch blk {
+            case .prose(let s):
+                out.append(resolveInline(MarkdownText.inlineMarkdown(s), base: style.body))
+                out.append(NSAttributedString(string: "\n"))
+            case .heading(let level, let s):
+                let f = nsFont(size: MarkdownText.headingSize(level, scale: 1),
+                               designName: style.designName, weight: .bold)
+                out.append(resolveInline(MarkdownText.inlineMarkdown(s), base: f))
+                out.append(NSAttributedString(string: "\n"))
+            case .list(let items):
+                for it in items {
+                    let indent = String(repeating: "    ", count: it.indent)
+                    out.append(NSAttributedString(string: indent + it.marker + " ", attributes: [
+                        .font: style.body, .foregroundColor: NSColor.secondaryLabelColor,
+                    ]))
+                    out.append(resolveInline(MarkdownText.inlineMarkdown(it.body), base: style.body))
+                    out.append(NSAttributedString(string: "\n"))
+                }
+            case .quote(let s):
+                out.append(NSAttributedString(string: "\u{258D} ", attributes: [
+                    .font: style.body, .foregroundColor: NSColor.secondaryLabelColor,
+                ]))
+                out.append(resolveInline(MarkdownText.inlineMarkdown(s), base: style.body,
+                                         color: .secondaryLabelColor))
+                out.append(NSAttributedString(string: "\n"))
+            case .rule:
+                out.append(chrome("\u{2500}\u{2500}\u{2500}\n", style: style,
+                                  color: .tertiaryLabelColor))
+            case .code(let s, let lang):
+                if let lang { out.append(chrome(lang.uppercased() + "\n", style: style,
+                                                color: .tertiaryLabelColor)) }
+                // The isDark overload, guarded: xctest has no NSApplication
+                // (the documented reason SyntaxHighlightTests use it too).
+                let isDark = (NSApp as NSApplication?)?.effectiveAppearance
+                    .bestMatch(from: [.darkAqua, .aqua]) != .aqua
+                out.append(resolveInline(SyntaxHighlight.highlight(code: s, language: lang,
+                                                                   isDark: isDark),
+                                         base: style.mono))
+                out.append(NSAttributedString(string: "\n"))
+            case .table(let tbl):
+                let grid = MarkdownText.TableBlockView.monoGrid(tbl)
+                out.append(NSAttributedString(string: grid.text + "\n", attributes: [
+                    .font: NSFont.monospacedSystemFont(ofSize: max(style.bodySize - 2, 9), weight: .regular),
+                    .foregroundColor: NSColor.labelColor,
+                ]))
+                if grid.hiddenRows > 0 {
+                    out.append(chrome("+\(grid.hiddenRows) more rows\n", style: style,
+                                      color: .tertiaryLabelColor))
+                }
+            case .image(let alt, let src):
+                out.append(chrome("[image: \(alt.isEmpty ? src : alt)]\n", style: style))
+            }
+        }
+    }
+
+    // MARK: - Whole document
+
+    /// Divider runs for the "New" marker and the resumed-session boundary,
+    /// placed by the SAME timestamp/flag logic the row path uses.
+    static func build(_ messages: [CommandemChat.ChatMessage], style: Style,
+                      newMarker: Date?) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        let boundary = ChatTranscriptView.firstNewBoundary(messages, marker: newMarker)
+        for (i, m) in messages.enumerated() {
+            if i == boundary {
+                out.append(NSAttributedString(string: "\u{2500}\u{2500} New \u{2500}\u{2500}\n", attributes: [
+                    .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
+                    .foregroundColor: NSColor.controlAccentColor,
+                ]))
+            }
+            out.append(fragment(m, style: style))
+            if m.historical, i + 1 < messages.count, !messages[i + 1].historical {
+                out.append(chrome("\u{21A9} resumed session - earlier messages above\n", style: style))
+            }
+        }
+        return out
+    }
+
+    /// One stable key for the whole settled slice; the representable rebuilds
+    /// the storage only when this changes (a new settled message, a tool
+    /// result landing, a pref change) -- never per token.
+    static func docKey(_ messages: [CommandemChat.ChatMessage], style: Style,
+                       newMarker: Date?) -> Int {
+        var h = Hasher()
+        h.combine(messages.count)
+        for m in messages {
+            h.combine(m.id)
+            h.combine(m.text.count)
+            h.combine(m.toolResult?.count ?? -1)
+            h.combine(m.queued); h.combine(m.steering)
+            h.combine(m.sidecarAnswer?.count ?? -1)
+        }
+        h.combine(style)
+        h.combine(newMarker)
+        return h.finalize()
+    }
+}
+
+// MARK: - The representable
+
+/// ONE NSTextView hosting the settled document. Selection + copy are native;
+/// layout is TextKit's own (no SwiftUI stacks to re-propose). Height answers
+/// come from a per-width cache over layoutManager.usedRect -- the cheap
+/// sizeThatFits that made the FilesPane editor immune to the wedge class.
+struct TranscriptDocView: NSViewRepresentable {
+    let messages: [CommandemChat.ChatMessage]
+    let fontSizeName: String
+    let fontDesignName: String
+    let newMarker: Date?
+
+    private var style: TranscriptDoc.Style {
+        .init(bodySize: ChatAppearancePrefs.size(fontSizeName),
+              designName: fontDesignName)
+    }
+
+    final class Coordinator {
+        var key: Int = 0
+        var heights: [CGFloat: CGFloat] = [:]
+    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSTextView {
+        // Explicit TextKit-1 stack: deterministic measurement via
+        // layoutManager.usedRect (accessing .layoutManager on a default
+        // view would flip it out of TextKit 2 anyway; being explicit keeps
+        // the intent readable).
+        let storage = NSTextStorage()
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        container.lineFragmentPadding = 0
+        storage.addLayoutManager(layout)
+        layout.addTextContainer(container)
+        let tv = NSTextView(frame: .zero, textContainer: container)
+        tv.isEditable = false
+        tv.isSelectable = true
+        tv.drawsBackground = false
+        tv.textContainerInset = NSSize(width: 0, height: 0)
+        tv.isVerticallyResizable = true
+        tv.isHorizontallyResizable = false
+        tv.autoresizingMask = []
+        return tv
+    }
+
+    func updateNSView(_ tv: NSTextView, context: Context) {
+        let _ = RenderWatch.tick("TranscriptDoc")
+        let key = TranscriptDoc.docKey(messages, style: style, newMarker: newMarker)
+        guard context.coordinator.key != key else { return }
+        context.coordinator.key = key
+        context.coordinator.heights = [:]
+        tv.textStorage?.setAttributedString(
+            TranscriptDoc.build(messages, style: style, newMarker: newMarker))
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: NSTextView,
+                      context: Context) -> CGSize? {
+        guard let w = proposal.width, w > 0, w.isFinite else { return nil }
+        if let h = context.coordinator.heights[w] { return CGSize(width: w, height: h) }
+        guard let container = tv.textContainer, let lm = tv.layoutManager else { return nil }
+        container.size = NSSize(width: w, height: .greatestFiniteMagnitude)
+        lm.ensureLayout(for: container)
+        let h = ceil(lm.usedRect(for: container).height)
+        context.coordinator.heights[w] = h
+        return CGSize(width: w, height: h)
+    }
+}
