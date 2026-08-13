@@ -251,6 +251,22 @@ enum LiveSoak {
             let filler = String(repeating: "recording what shipped, why it was shaped that way, and the honest remainder left behind; ", count: (ProcessInfo.processInfo.environment["COMMANDEM_SOAK_FAT_TITLES"] != "0" && i % 5 == 0) ? 24 : 1)
             manifest += "  title = \"Phase \(i): \(filler)\"\n"
             manifest += "  status = \"\(status)\"\n"
+            // NOTES + TASKS, matching the owner's real manifest (the missing
+            // variable behind the 2026-08-13 10:34Z field wedge: the seeded
+            // manifest had titles only, so every row's note Text and the
+            // active phases' task checklists -- real per-row layout the
+            // owner's roadmap always carries -- never loaded in the gate).
+            // Every phase gets a paragraph note (every 7th ~2KB, the owner's
+            // decision-history style); now/next phases carry 4-task lists.
+            let noteFiller = String(repeating: "decision history: what the sample showed, which mechanism was confirmed, what was traded and why it was safe to trade it; ", count: i % 7 == 0 ? 18 : 3)
+            manifest += "  note = \"\(noteFiller)\"\n"
+            if status != "done" {
+                for t in 0..<4 {
+                    manifest += "  [[phase.task]]\n"
+                    manifest += "    title = \"task \(t): verify the \(t % 2 == 0 ? "gate" : "probe") result and record it\"\n"
+                    manifest += "    done = \(t == 0)\n"
+                }
+            }
         }
         try? manifest.write(to: dir.appendingPathComponent("polaris.toml"),
                             atomically: true, encoding: .utf8)
@@ -262,6 +278,15 @@ enum LiveSoak {
         for f in 0..<files {
             try? body(f, salt: "edited by the agent", editOnly: editedIdx).write(
                 to: dir.appendingPathComponent("rules_\(f).go"), atomically: true, encoding: .utf8)
+        }
+        // COMMANDEM_SOAK_REPO_BROKEN=1: deliberately corrupt the repo config
+        // (core.bare=true -- the exact damage a worktree mishap left on the
+        // owner's checkout, 2026-08-13 08:06Z) so ERROR-PATH compositions get
+        // gated too: every git command the panes shell fails, and the error
+        // branches (Diff pane error card, status errors) are what mounts.
+        // Untested error paths wedged once already; now they soak.
+        if ProcessInfo.processInfo.commandemEnv("SOAK_REPO_BROKEN") == "1" {
+            _ = git(["config", "core.bare", "true"])
         }
         return dir
     }

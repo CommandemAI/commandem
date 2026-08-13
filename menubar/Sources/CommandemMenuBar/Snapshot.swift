@@ -543,6 +543,28 @@ enum Snapshot {
             RoadmapView(project: "Commandem", model: m, preview: rmPreview)
         }
 
+        // The done-phases DOCUMENT (phase 146 settled-vs-live split): a
+        // mature roadmap's shape -- a handful of interactive rows above ONE
+        // document of finished phases (glyph + stored number + capped title).
+        trace("21b-roadmap-done-doc")
+        shot("21b-roadmap-done-doc", into: dir, size: CGSize(width: 560, height: 620)) {
+            let done = (1...18).map { i in
+                RoadmapPhase(title: "Shipped wave \(i): the honest one-line record of what landed and what was traded",
+                             status: "done", note: nil, milestone: nil)
+            }
+            let preview = RoadmapPreview(
+                phases: done + [
+                    RoadmapPhase(title: "Field wedge close-out (rates measured)", status: "now",
+                                 note: "the active work", milestone: nil,
+                                 tasks: [RoadmapTask(title: "baseline rate", done: true),
+                                         RoadmapTask(title: "fix + rate again", done: false)]),
+                    RoadmapPhase(title: "Release bar: quiet week", status: "next", note: nil),
+                ],
+                passed: 8, total: 9, failing: [],
+                next: "Finish \"Field wedge close-out\".")
+            return RoadmapView(project: "Commandem", model: m, preview: preview)
+        }
+
         trace("27-help")
         shot("27-help", into: dir, size: CGSize(width: 520, height: 560)) {
             HelpView()

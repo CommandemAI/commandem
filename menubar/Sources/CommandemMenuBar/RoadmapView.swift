@@ -413,6 +413,58 @@ struct RoadmapView: View {
     // Open phases (now/next) always render; the long tail of done ones is
     // what the cap trims -- so the pane stays useful, not merely small.
     static let phaseRowCap = 30
+    /// Done phases the document paints before noting the rest.
+    static let doneDocCap = 300
+
+    /// The settled-vs-live split, applied to the roadmap (2026-08-13 10:34Z
+    /// field wedge; the transcript's own invention ported home): DONE phases
+    /// -- the overwhelming majority of a mature roadmap, ~135 of this repo's
+    /// 148 -- are SETTLED display, not interaction, so they render as ONE
+    /// Text over an AttributedString (status glyph + stored number + the
+    /// 280-capped title per line) instead of one stacked row each. The
+    /// interactive handful (now/next/later: title edit, status cycle, task
+    /// checklists, move/remove) keeps SwiftUI rows. Affordances on done
+    /// phases (rename, reopen, move, remove, note expand) live behind the
+    /// "Edit done phases" toggle, which restores the full row path.
+    static func workflowSplit(_ phases: [RoadmapPhase]) -> (interactive: [Int], done: [Int]) {
+        let order = ["now", "next", "later", "done"]
+        let idx = phases.indices.sorted {
+            let ra = order.firstIndex(of: phases[$0].status) ?? order.count
+            let rb = order.firstIndex(of: phases[$1].status) ?? order.count
+            return ra != rb ? ra < rb : $0 < $1
+        }
+        return (idx.filter { phases[$0].status != "done" },
+                idx.filter { phases[$0].status == "done" })
+    }
+
+    /// The done document: pure + unit-pinned (RoadmapDoneDocTests). One line
+    /// per phase; the stored 1-based number stays visible so the CLI address
+    /// ("roadmap --set N") survives the compression.
+    static func doneDocText(_ phases: [RoadmapPhase], order: [Int],
+                            cap: Int = doneDocCap) -> (text: AttributedString, hidden: Int) {
+        var out = AttributedString()
+        var first = true
+        for idx in order.prefix(cap) {
+            guard idx < phases.count else { continue }
+            if !first { out += AttributedString("\n") }
+            first = false
+            var glyph = AttributedString("\u{2713} ")
+            glyph.foregroundColor = StatusPalette.good
+            out += glyph
+            var num = AttributedString("#\(idx + 1)  ")
+            num.foregroundColor = .secondary
+            out += num
+            let title = phases[idx].title
+            var t = AttributedString(String(title.prefix(280))
+                                     + (title.count > 280 ? "\u{2026}" : ""))
+            t.foregroundColor = .secondary
+            out += t
+        }
+        return (out, max(0, order.count - min(order.count, cap)))
+    }
+
+    @State private var editDone = false
+
     private var cappedOrder: [Int] {
         showAllPhases || displayOrder.count <= Self.phaseRowCap
             ? displayOrder : Array(displayOrder.prefix(Self.phaseRowCap))
@@ -434,27 +486,54 @@ struct RoadmapView: View {
                 Text("No phases yet — add the first one below.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            // ROW CAP on top of the LazyVStack (2026-08-02). The lazy
-            // container alone stopped working: phaseList sits inside a plain
-            // VStack inside the ScrollView, which demands full intrinsic
-            // height and DEFEATS laziness (the documented pattern), so all
-            // 103 phases -- each with a paragraph-length note and a Menu --
-            // materialized again and the pane resumed freezing (five
-            // pane=detail:Roadmap events, one a 31s auto-restart). A cap is
-            // laziness-independent: it bounds what one pass can lay out,
-            // exactly like every other DisplaySlice budget.
-            if displayOrder.count > Self.phaseRowCap && !showAllPhases {
-                Button {
-                    showAllPhases = true
-                } label: {
-                    Label("Showing \(Self.phaseRowCap) of \(displayOrder.count) phases — show all",
-                          systemImage: "chevron.down")
-                        .font(.caption)
+            // The settled-vs-live split (see workflowSplit's doc): rows for
+            // the interactive handful, ONE document for the done tail. The
+            // row cap still bounds the row path (relevant mostly under the
+            // "Edit done phases" toggle, which restores rows for everything).
+            let split = Self.workflowSplit(phases)
+            if editDone {
+                if displayOrder.count > Self.phaseRowCap && !showAllPhases {
+                    Button {
+                        showAllPhases = true
+                    } label: {
+                        Label("Showing \(Self.phaseRowCap) of \(displayOrder.count) phases — show all",
+                              systemImage: "chevron.down")
+                            .font(.caption)
+                    }
+                    .buttonStyle(.borderless)
                 }
-                .buttonStyle(.borderless)
-            }
-            ForEach(cappedOrder, id: \.self) { idx in
-                phaseRow(idx)
+                HStack {
+                    Spacer()
+                    Button("Done editing") { editDone = false }
+                        .buttonStyle(.borderless).font(.caption)
+                }
+                ForEach(cappedOrder, id: \.self) { idx in
+                    phaseRow(idx)
+                }
+            } else {
+                ForEach(split.interactive.prefix(Self.phaseRowCap), id: \.self) { idx in
+                    phaseRow(idx)
+                }
+                if !split.done.isEmpty {
+                    let docPair = Self.doneDocText(phases, order: split.done)
+                    HStack(spacing: Space.sm) {
+                        Text("Done (\(split.done.count))").font(.headline)
+                        Spacer()
+                        Button("Edit done phases") { editDone = true }
+                            .buttonStyle(.borderless).font(.caption)
+                            .help("Rename, reopen, move or remove finished phases (restores the full row view)")
+                    }
+                    .padding(.top, Space.xs)
+                    Text(docPair.text)
+                        .font(.callout)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if docPair.hidden > 0 {
+                        Text("+\(docPair.hidden) more done phases (edit view shows all)")
+                            .font(.caption2).foregroundStyle(.tertiary)
+                    }
+                }
             }
             HStack(spacing: 6) {
                 TextField("Add a phase…", text: $newTitle)
@@ -836,12 +915,22 @@ struct RoadmapView: View {
         await loadHealth()
     }
 
-    // applyPayload copies a decoded roadmap into the view state.
+    // applyPayload copies a decoded roadmap into the view state -- but ONLY
+    // the fields that actually changed (2026-08-13 10:34Z field wedge): the
+    // reload cycle (remount cache-refresh, the 60s-debounced autosync read,
+    // every mutation) reassigned `phases` even when byte-identical, and a
+    // phases reassign re-evaluates + re-lays-out EVERY row -- ~148 of them
+    // with paragraph notes, serviced synchronously inside whatever outer
+    // transaction is running (the wedge's was a composer keystroke;
+    // PhaseTitleField x23 in the census was this reload's re-render). An
+    // unchanged roadmap must cost nothing.
     private func applyPayload(_ p: RoadmapPayload) {
-        phases = p.phases
-        milestones = p.milestones ?? []
-        nextAction = (p.next ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        doc = p.doc
+        if phases != p.phases { phases = p.phases }
+        let ms = p.milestones ?? []
+        if milestones != ms { milestones = ms }
+        let next = (p.next ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if nextAction != next { nextAction = next }
+        if doc != p.doc { doc = p.doc }
     }
 
     private func loadHealth() async {
