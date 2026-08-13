@@ -227,3 +227,63 @@ final class LayoutDepthProbeTests: XCTestCase {
         }
     }
 }
+
+/// The SEND-path probe (field wedge 22, 2026-08-13 11:19Z): a send slides
+/// the budget window and clears the New marker, so the settled document's
+/// key flips and the representable rebuilds + re-lays the WHOLE document
+/// inside the send transaction. Measures that reassembly cost at the
+/// clamped scale and at the show-all-history scale.
+@MainActor
+final class SendPathDocProbeTests: XCTestCase {
+    private func heavy(_ i: Int) -> CommandemChat.ChatMessage {
+        CommandemChat.ChatMessage(role: i % 2 == 0 ? "user" : "assistant", text: i % 2 == 0
+            ? "probe seed \(i): keep going"
+            : """
+            Pass \(i) findings:
+
+            - **cause** re-proposal down the tree
+            - **fix** collapse containers
+
+            | file | change | risk |
+            | --- | --- | --- |
+            | A.swift | flatten | low |
+            | B.swift | memo | low |
+
+            ```swift
+            let x = compute(\(i))
+            ```
+            """)
+    }
+
+    func testSendReassemblyCost() throws {
+        for scale in [48, 400] {
+            var msgs = (0..<scale).map { heavy($0) }
+            let settled = Array(msgs.prefix(scale - 6))
+            let marker = msgs[scale / 2].timestamp
+            var view = TranscriptDocView(messages: settled,
+                                         fontSizeName: "100", fontDesignName: "System",
+                                         newMarker: marker)
+            let hosting = NSHostingView(rootView: AnyView(view.frame(width: 700)))
+            hosting.frame = NSRect(x: 0, y: 0, width: 700, height: 6000)
+            let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless],
+                                  backing: .buffered, defer: false)
+            window.contentView = hosting
+            let t0 = Date()
+            hosting.layoutSubtreeIfNeeded()
+            let mount = Date().timeIntervalSince(t0)
+
+            // The send: window slides one, two new messages settle, marker clears.
+            msgs.append(heavy(scale)); msgs.append(heavy(scale + 1))
+            let slid = Array(msgs.dropFirst(3).prefix(scale - 5))
+            view = TranscriptDocView(messages: slid,
+                                     fontSizeName: "100", fontDesignName: "System",
+                                     newMarker: nil)
+            let t1 = Date()
+            hosting.rootView = AnyView(view.frame(width: 700))
+            hosting.layoutSubtreeIfNeeded()
+            let send = Date().timeIntervalSince(t1)
+            let ms = { (t: TimeInterval) in Int((t * 1000).rounded()) }
+            print("layout-probe-send: scale=\(scale) mount=\(ms(mount))ms sendReassembly=\(ms(send))ms")
+        }
+    }
+}
