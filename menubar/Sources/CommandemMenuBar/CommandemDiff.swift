@@ -45,7 +45,11 @@ final class CommandemDiff: ObservableObject {
         guard t.count > errorDetailCap else { return t }
         return String(t.prefix(errorDetailCap)) + "\u{2026} (+\(t.count - errorDetailCap) more chars)"
     }
-    @Published var displayMode: DisplayMode = .unified
+    // The soak seam (COMMANDEM_SOAK_DIFF_DISPLAY=split): displayMode is not
+    // persisted, so split mode is otherwise unreachable by a harness -- and
+    // an unreachable mode is an ungated one (the recurring lesson).
+    @Published var displayMode: DisplayMode =
+        ProcessInfo.processInfo.commandemEnv("SOAK_DIFF_DISPLAY") == "split" ? .split : .unified
     @Published var mode: Mode = .worktree {
         didSet {
             // Mode change is a refresh trigger; the view also calls
@@ -583,39 +587,31 @@ struct HunkStagingView: View {
                     Text("Showing first \(shownHunks) of \(display.count) hunks (\(Self.lineBudget)-line display budget). Stage from the CLI (`git add -p`) or narrow the diff for the rest.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                ForEach(Array(display.prefix(shownHunks).enumerated()), id: \.element.id) { i, h in
-                    VStack(alignment: .leading, spacing: Space.xs) {
-                        HStack(spacing: Space.sm) {
-                            Text(h.filePath)
-                                .font(.caption.monospaced()).foregroundStyle(.secondary)
-                                .lineLimit(1).truncationMode(.middle)
-                            Text(h.summary).font(.caption2).foregroundStyle(.secondary)
-                            Spacer()
-                            if i < raw.count {
-                                Button(staged ? "Unstage hunk" : "Stage hunk") {
-                                    Task {
-                                        await diff.applyHunk(raw[i], reverse: staged,
-                                                             workingDir: workingDir,
-                                                             commandemPath: commandemPath)
-                                    }
+                // ONE DOCUMENT, no rows (2026-08-13, the detail:Diff
+                // endgame). The field wedge (06:58Z) and its 3/5 soak
+                // reproduction fired on THIS view's mount over a
+                // many-small-hunks tree: up to 60 hunk cards of stacked
+                // chrome. Flattening the cards to shallow action-row +
+                // DiffText pairs still failed 2/5 -- sixty rows of anything
+                // is still a row architecture ("a row count is itself a
+                // cost... the fix is NO rows", the campaign's own doctrine,
+                // applied literally at last). The whole budgeted hunk list
+                // is now ONE TextKit document; Stage/Discard ride per-hunk
+                // link runs into the same applyHunk/discard flows. Budgets
+                // (hunkDisplayCap, lineBudget) unchanged; the discard
+                // confirmation dialog unchanged.
+                DiffDocView(hunks: Array(display.prefix(shownHunks)),
+                            staged: staged,
+                            linkable: min(shownHunks, raw.count),
+                            onStage: { i in
+                                guard i < raw.count else { return }
+                                Task {
+                                    await diff.applyHunk(raw[i], reverse: staged,
+                                                         workingDir: workingDir,
+                                                         commandemPath: commandemPath)
                                 }
-                                .controlSize(.small)
-                                .buttonStyle(.bordered)
-                                if !staged {
-                                    Button("Discard") { confirmDiscard = i }
-                                        .controlSize(.small)
-                                        .buttonStyle(.bordered)
-                                        .tint(.red)
-                                        .help("Throw this hunk away (reverts it in the working tree)")
-                                }
-                            }
-                        }
-                        DiffText(raw: h.header + "\n" + h.body)
-                    }
-                    .padding(Space.sm)
-                    .background(Color.secondary.opacity(0.05),
-                                in: RoundedRectangle(cornerRadius: Radius.sm))
-                }
+                            },
+                            onDiscard: { i in confirmDiscard = i })
                 if !diff.untracked.isEmpty {
                     UntrackedFilesView(files: diff.untracked)
                         .padding(.top, Space.xs)
@@ -1126,7 +1122,7 @@ private func parseHunkHeader(_ header: String) -> (leftStart: Int, rightStart: I
 /// (both panels scroll together). Each panel shows line numbers in
 /// a narrow gutter and the diff content with the conventional
 /// red/green/gray background coloring.
-private struct SplitDiffView: View {
+struct SplitDiffView: View {
     let raw: String
     let untracked: [String]
 
@@ -1136,6 +1132,11 @@ private struct SplitDiffView: View {
     @State private var rows: [SplitDiffRow] = []
     @State private var totalRows = 0        // pre-clamp count, for the banner
     @State private var didParse = false
+    // The two columns as ONE AttributedString each (the DiffText.colorize
+    // move, applied to split mode after the 2026-08-13 detail:Diff field
+    // wedge): built once per raw change alongside the parse, never in body.
+    @State private var leftText = AttributedString()
+    @State private var rightText = AttributedString()
 
     // A giant diff (thousands of rows) is clamped: even a LazyVStack walks the
     // full ForEach on the first layout pass, so cap the rendered rows and
@@ -1179,7 +1180,49 @@ private struct SplitDiffView: View {
             let all = parseSplitDiff(raw)
             totalRows = all.count
             rows = all.count > Self.maxRows ? Array(all.prefix(Self.maxRows)) : all
+            leftText = Self.columnText(rows: rows, side: .left)
+            rightText = Self.columnText(rows: rows, side: .right)
             didParse = true
+        }
+    }
+
+    /// One side's whole column as a single AttributedString: a padded line
+    /// number, the (char-capped) cell text, a color run per line. Both sides
+    /// emit EXACTLY one text line per row, same font throughout, so the two
+    /// columns stay row-aligned by construction -- the property the per-cell
+    /// row grid bought with ~800 layout nodes. Pure + unit-pinned
+    /// (SplitColumnTests). Consciously traded, stated plainly: the per-line
+    /// background bands are gone (foreground +/- coloring only, matching the
+    /// unified view); selection is per COLUMN (one native selectable Text a
+    /// side), which is what a side-by-side reviewer copies anyway.
+    static func columnText(rows: [SplitDiffRow], side: Side) -> AttributedString {
+        var out = AttributedString()
+        for (i, row) in rows.enumerated() {
+            let cell = side == .left ? row.left : row.right
+            let num = cell.lineNumber.map { String($0) } ?? ""
+            var gutter = AttributedString(num.padding(toLength: 5, withPad: " ",
+                                                      startingAt: 0) + " ")
+            gutter.foregroundColor = .secondary
+            out += gutter
+            var text = cell.text
+            if text.count > DiffText.maxLineChars {
+                text = String(text.prefix(DiffText.maxLineChars)) + "\u{2026}"
+            }
+            var content = AttributedString(text.isEmpty ? " " : text)
+            content.foregroundColor = Self.cellForeground(cell.kind)
+            out += content
+            if i < rows.count - 1 { out += AttributedString("\n") }
+        }
+        return out
+    }
+
+    static func cellForeground(_ kind: SplitDiffCell.Kind) -> Color {
+        switch kind {
+        case .removed: return StatusPalette.bad
+        case .added:   return StatusPalette.good
+        case .header:  return StatusPalette.info
+        case .context:  return .primary
+        case .blank:   return .secondary
         }
     }
 
@@ -1224,8 +1267,12 @@ private struct SplitDiffView: View {
         }
     }
 
-    private enum Side { case left, right }
+    enum Side { case left, right }
 
+    // ONE Text per side (was: VStack + LazyVStack + ForEach(<=400) x an
+    // HStack + gutter frame + content frame per cell -- ~800 layout nodes
+    // per panel, the alignment-recursion class). The column string is
+    // prebuilt in .task; this body holds seven views total.
     private func splitPanel(rows: [SplitDiffRow], side: Side) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             // Column header
@@ -1237,64 +1284,19 @@ private struct SplitDiffView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.secondary.opacity(0.08))
 
-            // Lazy: only materialize rows scrolled into view. Both panels iterate
-            // the same `rows`, so lazy loading stays row-aligned across the split.
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(rows) { row in
-                    let cell = side == .left ? row.left : row.right
-                    splitRow(cell: cell, isHeader: cell.kind == .header && row.left.text == row.right.text)
-                }
-            }
-        }
-        .frame(minWidth: 300)
-    }
-
-    private func splitRow(cell: SplitDiffCell, isHeader: Bool) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            // Line number gutter
-            if let num = cell.lineNumber {
-                Text("\(num)")
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, alignment: .trailing)
-                    .padding(.trailing, Space.xs)
-            } else {
-                Text(" ")
-                    .font(.system(.caption, design: .monospaced))
-                    .frame(width: 44, alignment: .trailing)
-                    .padding(.trailing, Space.xs)
-            }
-
-            // Content
-            Text(cell.text.isEmpty ? " " : cell.text)
+            Text(side == .left ? leftText : rightText)
                 .font(.system(.body, design: .monospaced))
-                .foregroundStyle(splitCellForeground(cell.kind))
-                .frame(maxWidth: .infinity, alignment: .leading)
+                // NO WRAP: a wrapped line would break the one-text-line-per-
+                // row invariant that keeps the two columns aligned (caught by
+                // the first 10b snapshot render: one long line wrapped and
+                // shifted every row below it). The outer ScrollView is
+                // dual-axis, so true width just scrolls; maxLineChars bounds
+                // what one line can typeset.
+                .fixedSize(horizontal: true, vertical: false)
                 .textSelection(.enabled)
+                .padding(.horizontal, Space.xs)
         }
-        .padding(.horizontal, Space.xs)
-        .padding(.vertical, 0.5)
-        .background(splitCellBackground(cell.kind))
-    }
-
-    private func splitCellBackground(_ kind: SplitDiffCell.Kind) -> Color {
-        switch kind {
-        case .removed: return StatusPalette.bad.opacity(0.15)
-        case .added:   return StatusPalette.good.opacity(0.15)
-        case .header:  return StatusPalette.info.opacity(0.08)
-        case .context:  return .clear
-        case .blank:   return Color.secondary.opacity(0.04)
-        }
-    }
-
-    private func splitCellForeground(_ kind: SplitDiffCell.Kind) -> Color {
-        switch kind {
-        case .removed: return StatusPalette.bad
-        case .added:   return StatusPalette.good
-        case .header:  return StatusPalette.info
-        case .context:  return .primary
-        case .blank:   return .clear
-        }
+        .frame(minWidth: 300, alignment: .leading)
     }
 }
 

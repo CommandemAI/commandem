@@ -329,6 +329,26 @@ enum Snapshot {
             DiffPaneView(project: attn.name, workingDir: attn.workingDir,
                          model: m)
         }
+
+        // Split (side-by-side) diff: the one-Text columns (phase 146; the
+        // per-cell row grid was the 2026-08-13 detail:Diff wedge class).
+        trace("10b-diff-split")
+        shot("10b-diff-split", into: dir, size: CGSize(width: 860, height: 400)) {
+            SplitDiffView(raw: """
+            diff --git a/rules.go b/rules.go
+            index 1234567..89abcde 100644
+            --- a/rules.go
+            +++ b/rules.go
+            @@ -1,6 +1,6 @@
+             package rules
+            -func old(p Project) bool { return p.Bucket == BucketQuiet }
+            +func fresh(p Project) bool { return p.Bucket == BucketAttention }
+             // context line
+            -var retries = 3
+            +var retries = 5
+             // done
+            """, untracked: ["notes/scratch.md"])
+        }
         trace("11-brief-editor")
         shot("11-brief-editor", into: dir, size: CGSize(width: 640, height: 520)) {
             BriefEditorView(model: m)
@@ -848,6 +868,28 @@ enum Snapshot {
                                   fontSizeName: "100",
                                   fontDesignName: "System",
                                   newMarker: Date(timeIntervalSinceNow: -60))
+                    .padding(Space.md)
+            }
+        }
+
+        // The TextKit hunk-staging document (phase 146 detail:Diff endgame):
+        // per-hunk header lines with [Stage]/[Discard] link runs + colored
+        // diff lines, ONE view for the whole budgeted list.
+        trace("10c-diff-hunk-doc")
+        shot("10c-diff-hunk-doc", into: dir, size: CGSize(width: 720, height: 360)) {
+            let h1 = CommandemDiff.Hunk(
+                filePath: "internal/rules/rules.go",
+                fileHeader: "diff --git a/internal/rules/rules.go b/internal/rules/rules.go\n--- a/internal/rules/rules.go\n+++ b/internal/rules/rules.go",
+                header: "@@ -12,7 +12,7 @@ func Bucket(p Project) string {",
+                body: " \tif p.PendingApprovals > 0 {\n-\t\treturn BucketQuiet\n+\t\treturn BucketAttention\n \t}")
+            let h2 = CommandemDiff.Hunk(
+                filePath: "cmd/commandem/status.go",
+                fileHeader: "diff --git a/cmd/commandem/status.go b/cmd/commandem/status.go\n--- a/cmd/commandem/status.go\n+++ b/cmd/commandem/status.go",
+                header: "@@ -40,6 +40,7 @@",
+                body: " \tfor _, p := range projects {\n+\t\tp.Urgency = rules.Urgency(p)\n \t\tout = append(out, p)\n \t}")
+            return ScrollView {
+                DiffDocView(hunks: [h1, h2], staged: false, linkable: 2,
+                            onStage: { _ in }, onDiscard: { _ in })
                     .padding(Space.md)
             }
         }

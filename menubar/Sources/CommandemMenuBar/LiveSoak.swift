@@ -114,6 +114,22 @@ enum LiveSoak {
         ProcessInfo.processInfo.commandemEnv("SOAK_DIFF_FUNCS").flatMap(Int.init) ?? 180
     }
 
+    /// COMMANDEM_SOAK_DIFF_SHAPE=cards seeds MANY SMALL HUNKS instead of the
+    /// default few-huge-hunks tree. The 2026-08-13 06:58Z field wedge fired
+    /// on the Diff pane's MOUNT over the owner's multi-agent working tree --
+    /// dozens of files each carrying a handful of small edits, which the
+    /// default shape (every file fully rewritten = one giant hunk per file)
+    /// structurally cannot produce: budgetedHunkCount admits only ~2 giant
+    /// hunks, so HunkStagingView's card-count axis never loads. The recurring
+    /// harness lesson, again: the load a harness omits is the class it
+    /// cannot gate. `cards` dirties 60 files with 3 separated small edits
+    /// each, saturating the hunk-card cap.
+    static var diffShape: String {
+        ProcessInfo.processInfo.commandemEnv("SOAK_DIFF_SHAPE") ?? "bulk"
+    }
+    private static let cardsShapeFiles = 60
+    private static let cardsShapeFuncs = 45
+
     private static var hasRun = false
 
     private static func log(_ s: String) {
@@ -195,15 +211,25 @@ enum LiveSoak {
         // margin buys a deterministic verdict for a cost class whose severity
         // scales smoothly with content size, and the size is real work: a
         // multi-agent day in this repo reaches it.
-        func body(_ file: Int, salt: String) -> String {
+        let cards = diffShape == "cards"
+        let files = cards ? cardsShapeFiles : workRepoFiles
+        let funcs = cards ? cardsShapeFuncs : workRepoFuncs
+        // `edited`: indices whose funcs get a small change in the dirty pass.
+        // Separated (not adjacent) so each becomes its OWN hunk -- 3 hunks
+        // per file x 60 files saturates HunkStagingView's card axis the way
+        // the owner's multi-agent tree does. nil = rewrite the whole file
+        // (the original bulk shape: few giant hunks).
+        let editedIdx: Set<Int>? = cards ? [5, 20, 35] : nil
+        func body(_ file: Int, salt: String, editOnly: Set<Int>? = nil) -> String {
             var out = "package rules\n\n// file \(file)\n"
-            for i in 0..<workRepoFuncs {
-                out += "func check\(file)_\(i)(p Project) bool { // \(salt)\n"
+            for i in 0..<funcs {
+                let s = (editOnly == nil || editOnly!.contains(i)) ? salt : "base"
+                out += "func check\(file)_\(i)(p Project) bool { // \(s)\n"
                 out += "    return p.Bucket == BucketAttention && p.Urgency > \(i % 9)\n}\n"
             }
             return out
         }
-        for f in 0..<workRepoFiles {
+        for f in 0..<files {
             try? body(f, salt: "base").write(
                 to: dir.appendingPathComponent("rules_\(f).go"), atomically: true, encoding: .utf8)
         }
@@ -231,9 +257,10 @@ enum LiveSoak {
         guard git(["init", "-q"]), git(["add", "-A"]),
               git(["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"])
         else { return nil }
-        // Now dirty every file, so `git diff` matches a real mid-run tree.
-        for f in 0..<workRepoFiles {
-            try? body(f, salt: "edited by the agent").write(
+        // Now dirty every file, so `git diff` matches a real mid-run tree
+        // (bulk: full rewrites; cards: 3 separated small edits per file).
+        for f in 0..<files {
+            try? body(f, salt: "edited by the agent", editOnly: editedIdx).write(
                 to: dir.appendingPathComponent("rules_\(f).go"), atomically: true, encoding: .utf8)
         }
         return dir
@@ -244,10 +271,17 @@ enum LiveSoak {
     /// main-thread time it is trying to measure.
     private static func editWorkRepo(_ step: Int) {
         guard let dir = workRepo else { return }
-        let f = step % workRepoFiles
-        var out = "package rules\n\n// file \(f) rev \(step)\n"
-        for i in 0..<workRepoFuncs {
-            out += "func check\(f)_\(i)(p Project) bool { // edited by the agent rev \(step)\n"
+        let cards = diffShape == "cards"
+        let files = cards ? cardsShapeFiles : workRepoFiles
+        let funcs = cards ? cardsShapeFuncs : workRepoFuncs
+        let f = step % files
+        var out = "package rules\n\n// file \(f)\(cards ? "" : " rev \(step)")\n"
+        for i in 0..<funcs {
+            // cards: keep the small-hunks shape while churning (3 edited
+            // funcs move per step); bulk: full rewrite as before.
+            let edited = cards ? [5, 20, 35].contains(i) || i == step % funcs
+                               : true
+            out += "func check\(f)_\(i)(p Project) bool { // \(edited ? "edited by the agent rev \(step)" : "base")\n"
             out += "    return p.Bucket == BucketAttention && p.Urgency > \(i % 9)\n}\n"
         }
         try? out.write(to: dir.appendingPathComponent("rules_\(f).go"),
