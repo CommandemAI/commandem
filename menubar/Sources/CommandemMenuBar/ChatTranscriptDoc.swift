@@ -343,6 +343,12 @@ struct TranscriptDocView: NSViewRepresentable {
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
+    #if DEBUG
+    /// See the note in sizeThatFits: the in-content layout-pass counter the
+    /// convergence probe reads. Never compiled into release.
+    nonisolated(unsafe) static var proposalCountForTesting = 0
+    #endif
+
     func makeNSView(context: Context) -> NSTextView {
         // Explicit TextKit-1 stack: deterministic measurement via
         // layoutManager.usedRect (accessing .layoutManager on a default
@@ -378,6 +384,17 @@ struct TranscriptDocView: NSViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: NSTextView,
                       context: Context) -> CGSize? {
+        RenderWatch.LayoutPassBeacon.tick()
+        #if DEBUG
+        // Convergence instrument (ConvergenceProbeTests): the doc sits INSIDE
+        // the transcript's scroll content, so it is proposed on every content
+        // layout pass -- body-eval counters structurally cannot see
+        // pure-layout iterations (the field wedges are views=none), and an
+        // outer .background probe is never re-proposed because the scroll
+        // container's OUTER frame is constant. This counter is the in-content
+        // layout-pass signal.
+        Self.proposalCountForTesting += 1
+        #endif
         guard let w = proposal.width, w > 0, w.isFinite else { return nil }
         if let h = context.coordinator.heights[w] { return CGSize(width: w, height: h) }
         guard let container = tv.textContainer, let lm = tv.layoutManager else { return nil }
