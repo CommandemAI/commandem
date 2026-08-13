@@ -478,9 +478,25 @@ enum RenderWatch {
             .joined(separator: ", ")
     }
 
+    /// Layout passes observed in the last completed 1s sampler window.
+    /// Sampler-thread-owned (written only by checkMainThread).
+    private static var layoutPassAtLastTick: UInt64 = 0
+    private static var lastLayoutPassDelta: UInt64 = 0
+
     private static func checkMainThread() {
         let now = Date()
         beacon(now)
+        // Layout-pass delta for this window (see LayoutPassBeacon): body-eval
+        // counters (views=) are structurally blind to pure-layout wedges
+        // (views=none on every field HANG), and the 18:57Z sample showed the
+        // wedge flush re-enqueueing work mid-drain -- but the convergence
+        // probe could not reproduce iteration at fixture scale. This field
+        // counter decides it: a wedge line with layout=+hundreds/s is an
+        // ITERATING flush (the cycle); layout=+0/s means the wedge never
+        // touches the doc/composer content layout at all.
+        let lp = LayoutPassBeacon.passes
+        lastLayoutPassDelta = lp &- layoutPassAtLastTick
+        layoutPassAtLastTick = lp
         guard hangThreshold > 0 else { return }
 
         lock.lock()
@@ -525,6 +541,7 @@ enum RenderWatch {
             // (the chatID creation echo), diagnosable only by hand-correlating
             // switch_timings against launches; this puts the answer IN the line.
             persist("STALL detected \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
+                + " layout=+\(lastLayoutPassDelta)/s"
                 + " lastReassign=\(HostReassignLog.describeRecent()) (mid-wedge)" + loadNote())
             // What was on screen ENTERING the wedge (the <=5s-stale cached
             // shape; safe to read here -- the fresh read needs main, which is
@@ -542,6 +559,7 @@ enum RenderWatch {
                 : "busiest views this window: " + top
             log("HANG main thread unresponsive for \(s)s in pane '\(ctx)' (\(why))")
             persist("HANG main unresponsive \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
+                + " layout=+\(lastLayoutPassDelta)/s"
                 + " lastReassign=\(HostReassignLog.describeRecent())" + loadNote())
             // Capture the wedged main-thread stack AUTOMATICALLY. The whole
             // reason a layout freeze took hours to diagnose (twice) is that the
@@ -692,6 +710,20 @@ enum RenderWatch {
     /// deferred off-main; reassigns are rare by the keyed-host contract, and a
     /// flood would rotate the size-capped log while being exactly the storm
     /// this record exists to expose.
+    /// Cross-pane layout-PASS beacon: ticked from the O(1)-per-pass
+    /// NSViewRepresentable sizeThatFits sites that live INSIDE the hot
+    /// compositions (TranscriptDoc in the chat scroll content, DiffDoc in the
+    /// diff pane, ComposerField below every transcript). One non-atomic
+    /// increment per layout proposal -- nanoseconds against the pass it
+    /// counts; tearing-free on arm64 (aligned 64-bit store). The sampler
+    /// reads it once per second and stamps the delta into every STALL/HANG
+    /// line, so a pure-layout wedge (views=none, the whole field class)
+    /// self-reports whether the flush is ITERATING content layout.
+    enum LayoutPassBeacon {
+        nonisolated(unsafe) static var passes: UInt64 = 0
+        @inline(__always) static func tick() { passes &+= 1 }
+    }
+
     static func noteHostReassign(_ desc: String) {
         // Only once the watch is running: unit tests drive IsolatedHost
         // without starting RenderWatch, and a test must never append to the
