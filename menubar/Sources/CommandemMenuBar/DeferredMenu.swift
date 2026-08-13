@@ -111,6 +111,10 @@ struct DeferredMenu: NSViewRepresentable {
         b.setAccessibilityLabel(accessibilityLabel)
         // The button hugs its content; never stretch under the composer's HStack.
         b.setContentHuggingPriority(.required, for: .horizontal)
+        // Seed the applied-value cache to match what was just set.
+        context.coordinator.appliedSymbol = symbolName
+        context.coordinator.appliedTitle = b.title.isEmpty ? nil : b.title
+        context.coordinator.appliedTint = tint
         return b
     }
 
@@ -118,18 +122,41 @@ struct DeferredMenu: NSViewRepresentable {
         // O(1) per update BY CONSTRUCTION -- this is the entire point. Refresh
         // the closure (it captures live state) and the cheap button chrome;
         // never touch menu items here, because there are none.
+        //
+        // COMPARE AGAINST COORDINATOR-CACHED VALUES, never AppKit reads
+        // (2026-08-13 10:34Z field wedge, build 1123): the old no-change
+        // check asked `b.image?.name()` per update, and NSImage.name() on a
+        // system-symbol image is a real AppKit call -- 244 main-thread
+        // samples across two DeferredMenu.updateNSView branches in the
+        // wedge's transaction, because this runs per composer KEYSTROKE for
+        // every instance in the chat pane (the composer pair + a footer
+        // ellipsis per visible row). `b.title` reads were the same class in
+        // miniature. The applied values now live on the coordinator; the
+        // no-change path touches no AppKit property at all.
         context.coordinator.items = items
-        if b.contentTintColor != tint { b.contentTintColor = tint }
+        if context.coordinator.appliedTint != tint {
+            context.coordinator.appliedTint = tint
+            b.contentTintColor = tint
+        }
         if let title {
             let want = isGlyph ? title : title + " \u{2304}"
-            if b.title != want { b.title = want }
-        } else if let symbolName, b.image?.name() != symbolName {
+            if context.coordinator.appliedTitle != want {
+                context.coordinator.appliedTitle = want
+                b.title = want
+            }
+        } else if let symbolName, context.coordinator.appliedSymbol != symbolName {
+            context.coordinator.appliedSymbol = symbolName
             b.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: accessibilityLabel)
         }
     }
 
     @MainActor final class Coordinator: NSObject {
         var items: () -> [DeferredMenu.Item]
+        // The chrome values ACTUALLY applied to the NSButton, so updateNSView
+        // can detect no-change without asking AppKit (see its doc).
+        var appliedSymbol: String?
+        var appliedTitle: String?
+        var appliedTint: NSColor?
         private var handlers: [MenuHandler] = []
         init(items: @escaping () -> [DeferredMenu.Item]) { self.items = items }
 
