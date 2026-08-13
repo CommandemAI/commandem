@@ -178,6 +178,7 @@ struct DiffDocView: NSViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: NSTextView,
                       context: Context) -> CGSize? {
+        RenderWatch.LayoutPassBeacon.tick()
         guard let w = proposal.width, w > 0, w.isFinite else { return nil }
         if let h = context.coordinator.heights[w] { return CGSize(width: w, height: h) }
         guard let container = tv.textContainer, let lm = tv.layoutManager else { return nil }
