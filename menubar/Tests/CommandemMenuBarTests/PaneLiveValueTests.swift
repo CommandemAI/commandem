@@ -50,4 +50,64 @@ final class PaneLiveValueTests: XCTestCase {
         XCTAssertFalse(CommandemWindowView.paneDisplayDelta(none, none))
     }
 
+    // ChatIdentityMemo: the creation-echo de-remount (field wedges 27+,
+    // 2026-08-13). The key component must NOT change when the pane's first
+    // visit creates the chat (nil -> instance) -- that flip remounted the
+    // freshly populated pane seconds after every switch and drove the
+    // freeze-restart loop -- while a genuine instance REPLACEMENT (the
+    // 2026-08-09 blank-transcript backstop) must still change it, even
+    // through an intervening eviction.
+
+    private final class Dummy {}
+
+    func testChatMemoCreationEchoDoesNotBump() {
+        let memo = ChatIdentityMemo()
+        let id1 = ObjectIdentifier(Dummy())
+        let g0 = memo.component(project: "alpha", id: nil) // switch: no chat yet
+        XCTAssertEqual(memo.component(project: "alpha", id: id1), g0, """
+            the nil -> instance CREATION echo bumped the generation: the pane \
+            would remount seconds after every first-visit switch (the \
+            2026-08-13 freeze-restart loop)
+            """)
+        XCTAssertEqual(memo.component(project: "alpha", id: id1), g0,
+                       "a stable instance must keep the generation stable")
+    }
+
+    func testChatMemoReplacementBumps() {
+        let memo = ChatIdentityMemo()
+        let a = Dummy(), b = Dummy()
+        let g0 = memo.component(project: "alpha", id: ObjectIdentifier(a))
+        let g1 = memo.component(project: "alpha", id: ObjectIdentifier(b))
+        XCTAssertGreaterThan(g1, g0, """
+            a live instance REPLACEMENT must bump: without it the hosted pane \
+            observes a dead object forever (blank transcript under a \
+            populated session badge, 2026-08-09)
+            """)
+    }
+
+    func testChatMemoReplacementThroughEvictionBumps() {
+        let memo = ChatIdentityMemo()
+        let a = Dummy(), b = Dummy()
+        let g0 = memo.component(project: "alpha", id: ObjectIdentifier(a))
+        _ = memo.component(project: "alpha", id: nil) // eviction while selected
+        let g1 = memo.component(project: "alpha", id: ObjectIdentifier(b))
+        XCTAssertGreaterThan(g1, g0,
+                             "eviction then recreation IS a replacement; it must remount")
+    }
+
+    func testChatMemoTenureRestartIsFresh() {
+        let memo = ChatIdentityMemo()
+        let a = Dummy(), b = Dummy()
+        let g0 = memo.component(project: "alpha", id: ObjectIdentifier(a))
+        _ = memo.component(project: "beta", id: nil)  // switch away
+        // Back to alpha, whose chat was reaped meanwhile and re-created: the
+        // selection component already flips the key for the switch itself; a
+        // generation bump here would re-introduce the delayed double remount.
+        _ = memo.component(project: "alpha", id: nil)
+        XCTAssertEqual(memo.component(project: "alpha", id: ObjectIdentifier(b)), g0, """
+            re-creation after switching away and back must read as a fresh \
+            tenure (no bump): the switch already remounted
+            """)
+    }
+
 }
