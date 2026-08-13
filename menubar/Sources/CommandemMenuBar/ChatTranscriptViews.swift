@@ -629,8 +629,9 @@ struct ChatMessageRow: View, Equatable {
     }
 
     // Short time for same-day messages, abbreviated date+time for
-    // older (resumed transcripts span days).
-    private static func chatTimestamp(_ d: Date) -> String {
+    // older (resumed transcripts span days). Internal: the TextKit settled
+    // document (TranscriptDoc) renders the same stamps.
+    static func chatTimestamp(_ d: Date) -> String {
         Calendar.current.isDateInToday(d)
             ? d.formatted(date: .omitted, time: .shortened)
             : d.formatted(date: .abbreviated, time: .shortened)
@@ -974,6 +975,21 @@ struct ChatTranscriptView: View, Equatable {
         return out
     }
 
+    /// How many of the newest displayed messages keep the FULL SwiftUI row
+    /// path (action bars, tool expansion, edit/rewind targets, the streaming
+    /// tail's neighbors). Everything older in the painted window renders
+    /// through the TextKit settled document (TranscriptDoc) -- the phase-146
+    /// endgame: the 2026-08-13 auto-restart loop proved the depth class fires
+    /// on the MOUNT pass over heavy resumed transcripts even with flattened
+    /// rows, so settled history stops being SwiftUI stacks at all.
+    static let liveTailCount = 6
+
+    /// The index splitting the displayed window into [settled doc | live
+    /// SwiftUI rows]. 0 = no doc (short transcripts keep full affordances).
+    static func settledSplit(_ displayed: [CommandemChat.ChatMessage]) -> Int {
+        max(0, displayed.count - liveTailCount)
+    }
+
     // fastFirstPaint clamps the FIRST painted frame after a project switch to
     // the last firstPaintCount rows. The 60-row clamp bounds the transcript,
     // but scroll-to-bottom materializes the whole clamp on the way down --
@@ -1127,6 +1143,34 @@ struct ChatTranscriptView: View, Equatable {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                     }
+                    // THE SETTLED DOCUMENT (phase 146 endgame): everything in
+                    // the painted window except the live tail renders through
+                    // ONE TextKit view -- no per-row SwiftUI stacks for the
+                    // mount pass to re-propose. The budget/clamp math above
+                    // is untouched; this only changes HOW the older part of
+                    // the same displayed window is drawn. Dividers ("New",
+                    // resumed-session) that fall inside the doc are rendered
+                    // BY the doc with the same placement logic.
+                    let split = Self.settledSplit(displayed)
+                    if split > 0 {
+                        TranscriptDocView(messages: Array(displayed.prefix(split)),
+                                          fontSizeName: fontSizeName,
+                                          fontDesignName: fontDesignName,
+                                          newMarker: newMarkerTS)
+                            .id("settledDoc")
+                        // The seam between the doc's last message and the
+                        // first SwiftUI row (the doc can only check seams
+                        // inside its own slice).
+                        if displayed[split - 1].historical, !displayed[split].historical {
+                            Label("resumed session - earlier messages above",
+                                  systemImage: "arrow.uturn.backward")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, Space.xs)
+                                .accessibilityLabel("Resumed session. Earlier messages are above.")
+                        }
+                    }
                     // Rows are DIRECT children of the LazyVStack (not wrapped in a
                     // subview) so the LazyVStack lazily lays out ONLY the visible
                     // bubbles -- wrapping them in one child forced eager layout of
@@ -1135,8 +1179,8 @@ struct ChatTranscriptView: View, Equatable {
                     // switch-lag cost. Per-row `.equatable()` skips the unchanged
                     // rows on a streaming re-eval.
                     let boundaryIdx = Self.firstNewBoundary(displayed, marker: newMarkerTS)
-                    ForEach(Array(displayed.enumerated()), id: \.element.id) { idx, m in
-                        if idx == boundaryIdx {
+                    ForEach(Array(displayed.enumerated().dropFirst(split)), id: \.element.id) { idx, m in
+                        if idx == boundaryIdx, idx >= split {
                             // "New" divider: where this project's unseen
                             // messages begin (sibling of the rows, so the
                             // per-row Equatable boundaries are untouched).
@@ -1256,7 +1300,19 @@ struct ChatTranscriptView: View, Equatable {
             // properties under @Observable, re-creating the freeze.
             .background(StreamScrollDriver(chat: chat, proxy: proxy, atBottom: atBottom))
             .onChange(of: findScrollTarget) { target in
-                if let target { withAnimation(Motion.animation(.default)) { proxy.scrollTo(target, anchor: .center) } }
+                guard let target else { return }
+                // A find hit inside the settled document has no row id to
+                // scroll to; jump to the document block instead (approximate
+                // by design -- the affordance simplification, stated in
+                // TranscriptDoc's header).
+                let displayed = Self.displayedMessages(messages: chat.messages,
+                                                       showAll: showAllHistory)
+                let split = Self.settledSplit(displayed)
+                let inDoc = displayed.prefix(split).contains { $0.id == target }
+                withAnimation(Motion.animation(.default)) {
+                    if inDoc { proxy.scrollTo("settledDoc", anchor: .top) }
+                    else { proxy.scrollTo(target, anchor: .center) }
+                }
             }
             .onChange(of: chat.busy) { _ in
                 // Defer a tick: the "thinking" row is added in the
