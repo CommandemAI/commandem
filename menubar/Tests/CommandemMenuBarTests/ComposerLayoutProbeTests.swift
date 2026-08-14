@@ -63,6 +63,56 @@ final class ComposerLayoutProbeTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
     }
 
+    // STRUCTURAL-CHAIN probe (field wedge 43: content stuck, NO leaf
+    // in-flight -> the recursion is in the scaffolding). This times the
+    // levels the wedge must be in -- split / paneRoot / scroll -- across the
+    // width negotiation the split performs, and reports each level's pass
+    // count so an escalating level is named by measurement, not by suspicion.
+    func testStructuralChainPassesUnderWidthNegotiation() throws {
+        var text = ""
+        for i in 0..<4 { text += "Line \(i): a realistic draft line for the composer.\n" }
+        let draft = Binding.constant(text)
+        let hosting = NSHostingView(rootView: Harness(draft: draft))
+        hosting.frame = NSRect(x: 0, y: 0, width: 1100, height: 700)
+        let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        settle(hosting, seconds: 0.4)
+
+        func counts() -> [UInt64] { RenderWatch.SubBeacons.counts }
+        let base = counts()
+        let t0 = Date()
+        // Three successive width changes: a converging chain costs about the
+        // same each time; a non-converging one escalates pass over pass.
+        var perChange: [[UInt64]] = []
+        for w in [1040.0, 980.0, 920.0] {
+            let before = counts()
+            hosting.setFrameSize(NSSize(width: w, height: 700))
+            hosting.layoutSubtreeIfNeeded()
+            settle(hosting, seconds: 0.25)
+            perChange.append(zip(counts(), before).map { $0 &- $1 })
+        }
+        let ms = Int(Date().timeIntervalSince(t0) * 1000)
+        let names = RenderWatch.SubBeacons.names
+        let fmt = { (d: [UInt64]) in zip(names, d).map { "\($0):\($1)" }.joined(separator: " ") }
+        print("structural-probe: mountTotal=[\(fmt(base))]")
+        for (i, d) in perChange.enumerated() { print("structural-probe: widthPass\(i + 1)=[\(fmt(d))]") }
+        print("structural-probe: 3 width changes in \(ms)ms, inFlight=\(RenderWatch.SubBeacons.inFlight())")
+
+        // Contract: the chain must SETTLE -- no level may be mid-pass once
+        // layout is quiescent, and successive identical operations must not
+        // escalate (the non-convergence signature the field wedge shows).
+        XCTAssertTrue(RenderWatch.SubBeacons.inFlight().isEmpty,
+                      "a level is still inside a pass after quiescence: \(RenderWatch.SubBeacons.inFlight())")
+        if perChange.count == 3 {
+            let first = perChange[0].reduce(0, &+), last = perChange[2].reduce(0, &+)
+            XCTAssertLessThan(last, max(first * 4, 40), """
+                structural passes escalated \(first) -> \(last) across identical width                 changes -- the non-converging chain the field wedge shows
+                """)
+        }
+    }
+
     func testComposerMeasureCountAtOwnerComposition() throws {
         // A realistic multi-line draft (the owner types tasks, not words).
         var text = ""

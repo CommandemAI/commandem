@@ -49,7 +49,16 @@ struct LayoutBeaconProbe: NSViewRepresentable {
     /// recursion class). Same count@age semantics, one level down, so the
     /// next wedge names the sub-region instead of the graph. Rolls up into
     /// `content` so the graphs= field is unchanged.
-    enum SubRegion: String, CaseIterable { case tail, doc, composer, card }
+    /// Leaves plus the STRUCTURAL levels between the pane root and them
+    /// (field wedge 43: content was the stuck graph, yet NO leaf showed
+    /// entries>exits -- every instrumented leaf entered and RETURNED, so the
+    /// ~1350-frame alignment recursion lives in the scaffolding itself).
+    /// split = DraggableSplit's GeometryReader/HStack level, paneRoot = the
+    /// chat pane's own VStack chain, scroll = the transcript's ScrollView
+    /// container.
+    enum SubRegion: String, CaseIterable {
+        case tail, doc, composer, card, split, paneRoot, scroll
+    }
     var counter: Counter = .content
 
     final class ProbeView: NSView {}

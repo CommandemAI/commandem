@@ -59,6 +59,14 @@ struct DraggableSplit<First: View, Second: View>: View {
 
             if axis == .horizontal {
                 HStack(spacing: 0) {
+                    // Structural beacon (wedge 43): this level is the
+                    // documented amplifier shape -- a GeometryReader over an
+                    // HStack whose children carry flexible frames, so the
+                    // stack must resolve alignment guides across the whole
+                    // pane subtree. Names `split:` when it is the level in
+                    // flight.
+                    Color.clear.frame(width: 0, height: 0)
+                        .background(LayoutBeaconProbe(sub: .split))
                     first().frame(width: firstSize).frame(maxHeight: .infinity)
                     divider.frame(width: dividerThickness)
                     second().frame(width: secondSize).frame(maxHeight: .infinity)
