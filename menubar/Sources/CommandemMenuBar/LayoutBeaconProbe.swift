@@ -17,12 +17,25 @@ import SwiftUI
 // iteration. Attach: `.background(LayoutBeaconProbe())` on the content
 // inside the pane's ScrollView.
 struct LayoutBeaconProbe: NSViewRepresentable {
+    /// Which counter this site feeds. `.content` = a pane host's own graph
+    /// (the layout= wedge-line field); `.window` = the WINDOW's graph --
+    /// sidebar/chrome/split (winlayout=). Field wedge 38 (08:45Z, scroll,
+    /// unsaturated) proved the two must be separate: the pane beacons read
+    /// +0 while the sample showed a 1100-frame stack re-layout, because the
+    /// IsolatedHost split keeps window-graph passes out of the pane graphs
+    /// entirely -- the wedge was in the one graph with no site.
+    enum Counter { case content, window }
+    var counter: Counter = .content
+
     final class ProbeView: NSView {}
     func makeNSView(context: Context) -> ProbeView { ProbeView() }
     func updateNSView(_ v: ProbeView, context: Context) {}
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProbeView,
                       context: Context) -> CGSize? {
-        RenderWatch.LayoutPassBeacon.tick()
+        switch counter {
+        case .content: RenderWatch.LayoutPassBeacon.tick()
+        case .window: RenderWatch.WindowLayoutBeacon.tick()
+        }
         return .zero
     }
 }
