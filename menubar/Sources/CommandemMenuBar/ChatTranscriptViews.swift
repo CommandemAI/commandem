@@ -1373,6 +1373,11 @@ struct ChatTranscriptView: View, Equatable {
                     proxy.scrollTo(id, anchor: .bottom)
                 }
             }
+            // SCROLL-level structural beacon (wedge 43): the ScrollView
+            // CONTAINER, outside the LazyVStack the tail probe covers -- so a
+            // wedge in the scroll container's own sizing names `scroll:`
+            // instead of only reading as "not a leaf".
+            .background(LayoutBeaconProbe(sub: .scroll))
             .overlay {
                 // The initial-load / empty-state overlay lives in its OWN leaf
                 // view. Its indeterminate ProgressView animates continuously;
