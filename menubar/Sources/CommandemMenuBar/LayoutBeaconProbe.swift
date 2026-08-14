@@ -24,7 +24,22 @@ struct LayoutBeaconProbe: NSViewRepresentable {
     /// +0 while the sample showed a 1100-frame stack re-layout, because the
     /// IsolatedHost split keeps window-graph passes out of the pane graphs
     /// entirely -- the wedge was in the one graph with no site.
-    enum Counter { case content, window }
+    /// Which GRAPH this site reports for. The process runs SEVERAL
+    /// independent SwiftUI graphs, and a layout storm in any one of them
+    /// wedges main while every other graph's counter reads zero -- the
+    /// 10:27Z double negative (layout=+0 winlayout=+0 during a 1000-sample
+    /// stack storm) is exactly that: the wedge ran in a graph with no site.
+    /// The enumeration below is the whole process, so all-zeros can never
+    /// happen again:
+    ///   content  -- a detail pane's IsolatedHost graph (per-pane)
+    ///   window   -- the main window content graph (sidebar + split)
+    ///   titlebar -- the THREE NSTitlebarAccessory hosts (own graphs each;
+    ///               their keyed rootViews carry stream-tick inputs)
+    ///   sidebar  -- the sidebar subtree specifically (same host as window,
+    ///               different subtree: a sidebar-only storm never reaches
+    ///               the split-background window probe)
+    ///   tray     -- the MenuBarExtra label/menu graph
+    enum Counter: String { case content, window, titlebar, sidebar, tray }
     var counter: Counter = .content
 
     final class ProbeView: NSView {}
@@ -32,10 +47,7 @@ struct LayoutBeaconProbe: NSViewRepresentable {
     func updateNSView(_ v: ProbeView, context: Context) {}
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProbeView,
                       context: Context) -> CGSize? {
-        switch counter {
-        case .content: RenderWatch.LayoutPassBeacon.tick()
-        case .window: RenderWatch.WindowLayoutBeacon.tick()
-        }
+        RenderWatch.GraphBeacons.tick(counter)
         return .zero
     }
 }

@@ -537,6 +537,10 @@ enum RenderWatch {
     private static var lastLayoutPassDelta: UInt64 = 0
     private static var windowLayoutAtLastTick: UInt64 = 0
     private static var lastWindowLayoutDelta: UInt64 = 0
+    /// Per-graph counters at the last tick + this window's deltas (see
+    /// GraphBeacons): the field that names WHICH graph a wedge is in.
+    private static var graphsAtLastTick: [UInt64] = [0, 0, 0, 0, 0]
+    private static var lastGraphDeltas: [UInt64] = [0, 0, 0, 0, 0]
 
     private static func checkMainThread() {
         let now = Date()
@@ -555,6 +559,9 @@ enum RenderWatch {
         let wl = WindowLayoutBeacon.passes
         lastWindowLayoutDelta = wl &- windowLayoutAtLastTick
         windowLayoutAtLastTick = wl
+        let g = GraphBeacons.snapshot()
+        lastGraphDeltas = zip(g, graphsAtLastTick).map { $0 &- $1 }
+        graphsAtLastTick = g
         guard hangThreshold > 0 else { return }
 
         lock.lock()
@@ -625,7 +632,7 @@ enum RenderWatch {
             // (the chatID creation echo), diagnosable only by hand-correlating
             // switch_timings against launches; this puts the answer IN the line.
             persist("STALL detected \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
-                + " layout=+\(lastLayoutPassDelta)/s winlayout=+\(lastWindowLayoutDelta)/s"
+                + " graphs=[\(formatGraphDeltas(lastGraphDeltas))]"
                 + " lastReassign=\(HostReassignLog.describeRecent()) (mid-wedge)" + loadNote())
             // What was on screen ENTERING the wedge (the <=5s-stale cached
             // shape; safe to read here -- the fresh read needs main, which is
@@ -643,7 +650,7 @@ enum RenderWatch {
                 : "busiest views this window: " + top
             log("HANG main thread unresponsive for \(s)s in pane '\(ctx)' (\(why))")
             persist("HANG main unresponsive \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
-                + " layout=+\(lastLayoutPassDelta)/s winlayout=+\(lastWindowLayoutDelta)/s"
+                + " graphs=[\(formatGraphDeltas(lastGraphDeltas))]"
                 + " lastReassign=\(HostReassignLog.describeRecent())" + loadNote())
             // Capture the wedged main-thread stack AUTOMATICALLY. The whole
             // reason a layout freeze took hours to diagnose (twice) is that the
@@ -831,6 +838,43 @@ enum RenderWatch {
     enum WindowLayoutBeacon {
         nonisolated(unsafe) static var passes: UInt64 = 0
         @inline(__always) static func tick() { passes &+= 1 }
+    }
+
+    /// PER-GRAPH layout-pass counters (field wedge 39, 2026-08-14 10:27Z --
+    /// the double negative: layout=+0/s AND winlayout=+0/s during a
+    /// 1000-sample StackLayout storm, unsaturated). Two zeros EXCLUDED both
+    /// instrumented graphs and proved the process runs more SwiftUI graphs
+    /// than the campaign was counting: the three NSTitlebarAccessory hosts
+    /// (own graph each), the MenuBarExtra, and the sidebar subtree the
+    /// split-background window probe never reaches. Every graph now has a
+    /// site, so an all-zero wedge line is no longer possible -- the next
+    /// wedge NAMES its graph. Non-atomic increments (aligned 64-bit stores,
+    /// arm64) on the layout path: nanoseconds against the pass they count.
+    enum GraphBeacons {
+        nonisolated(unsafe) static var content: UInt64 = 0
+        nonisolated(unsafe) static var window: UInt64 = 0
+        nonisolated(unsafe) static var titlebar: UInt64 = 0
+        nonisolated(unsafe) static var sidebar: UInt64 = 0
+        nonisolated(unsafe) static var tray: UInt64 = 0
+
+        @inline(__always) static func tick(_ c: LayoutBeaconProbe.Counter) {
+            switch c {
+            case .content: content &+= 1; LayoutPassBeacon.tick()
+            case .window: window &+= 1; WindowLayoutBeacon.tick()
+            case .titlebar: titlebar &+= 1
+            case .sidebar: sidebar &+= 1
+            case .tray: tray &+= 1
+            }
+        }
+
+        static func snapshot() -> [UInt64] { [content, window, titlebar, sidebar, tray] }
+        static let names = ["content", "win", "title", "side", "tray"]
+    }
+
+    /// "content:0 win:0 title:412 side:0 tray:0" -- the per-graph deltas for
+    /// this sampler window, one readable field naming which graph is working.
+    static func formatGraphDeltas(_ deltas: [UInt64]) -> String {
+        zip(GraphBeacons.names, deltas).map { "\($0):\($1)" }.joined(separator: " ")
     }
 
     static func noteHostReassign(_ desc: String) {

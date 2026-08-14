@@ -739,6 +739,9 @@ private struct MenuBarLabel: View {
     @AppStorage("commandem.trayIconSize") private var trayIconSize: Int = 20
     var body: some View {
         Label { Text(badgeText(model)) } icon: { menubarIcon }
+            // TRAY layout-pass beacon (field wedge 39): the MenuBarExtra is
+            // its own graph -- invisible to every window/pane site.
+            .background(LayoutBeaconProbe(counter: .tray))
             // Drive the live Dock icon from the same mood. This view already
             // refreshes on every model change (and never re-asserts the window),
             // so it is the right place to keep the Dock face in sync.

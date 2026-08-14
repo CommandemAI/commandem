@@ -134,6 +134,26 @@ extension RenderWatchHangTests {
                                                 alreadyRecovering: false))
     }
 
+    // The per-graph wedge-line field (field wedge 39's double negative:
+    // layout=+0 AND winlayout=+0 during a 1000-sample layout storm, which
+    // EXCLUDED both instrumented graphs and proved the process runs more
+    // SwiftUI graphs than the campaign was counting). Every graph now has a
+    // counter, so an all-zero line is only possible when nothing laid out --
+    // the next wedge NAMES its graph.
+    func testGraphDeltaFieldNamesEveryGraph() {
+        let line = RenderWatch.formatGraphDeltas([0, 0, 412, 0, 0])
+        XCTAssertEqual(line, "content:0 win:0 title:412 side:0 tray:0",
+                       "the field must name every graph, in a stable order")
+        // The enumeration must cover the whole process: a missing name here
+        // is a graph that can wedge invisibly (the wedge-39 failure mode).
+        XCTAssertEqual(RenderWatch.GraphBeacons.names.count, 5)
+        for c in [LayoutBeaconProbe.Counter.content, .window, .titlebar, .sidebar, .tray] {
+            XCTAssertTrue(RenderWatch.GraphBeacons.names.contains(where: {
+                c.rawValue.hasPrefix($0) || $0.hasPrefix(String(c.rawValue.prefix(4)))
+            }), "counter \(c.rawValue) has no field name")
+        }
+    }
+
     // The 08:10Z field defect: the wedge BEGAN saturated but load dipped
     // below the threshold by the 30s decision, the instantaneous test
     // skipped the deferral, and the restart destroyed the session at the

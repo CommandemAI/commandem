@@ -1730,6 +1730,11 @@ struct CommandemWindowView: View {
                     }
                 }
             }
+            // SIDEBAR layout-pass beacon (field wedge 39): the sidebar is a
+            // different SUBTREE from detailPanes, so the split-background
+            // window probe never sees a sidebar-only storm. Its own site
+            // makes the wedge line say `side:` instead of guessing.
+            .background(LayoutBeaconProbe(counter: .sidebar))
             // Drag a folder onto the sidebar to add it as a project (init if
             // needed + add). An accent ring confirms the drop target.
             .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
@@ -2362,7 +2367,13 @@ struct CommandemWindowView: View {
         // edge straight from the NSSplitView).
         .background(TitlebarBarAccessory(
             key: titlebarKey,
-            leading: { titlebarLeadingButtons },
+            // The accessory's THREE hosts are their own SwiftUI graphs -- the
+            // wedge-39 blind spot (layout=+0 winlayout=+0 while a 1000-sample
+            // storm ran somewhere). The probe rides the leading view so a
+            // titlebar-graph layout pass reports as `title:`; the hosts stay
+            // concrete (a .background on all three would erase their generic
+            // types through NSHostingView<L/C/T>).
+            leading: { titlebarLeadingButtons.background(LayoutBeaconProbe(counter: .titlebar)) },
             center: {
                 HStack(spacing: 10) {
                     // Home: toggle the command-center SUPER-PANE over the dual
