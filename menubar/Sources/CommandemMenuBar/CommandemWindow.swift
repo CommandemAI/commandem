@@ -969,6 +969,13 @@ struct CommandemWindowView: View {
                 secondPaneContent(companion).tint(hostAccent)
             }
         }
+        // WINDOW-graph layout-pass beacon (field wedge 38): this background
+        // lives in the WINDOW's own graph -- the one graph the per-pane
+        // IsolatedHost split leaves without a beacon site, which is exactly
+        // where the 08:45Z unsaturated scroll wedge ran its 1100-frame stack
+        // re-layout while every pane-content counter read +0. Feeds the
+        // winlayout= wedge-line field; O(1) per window-graph pass.
+        .background(LayoutBeaconProbe(counter: .window))
     }
 
     // Every BY-VALUE input the titlebar sections DISPLAY (button states, the

@@ -535,6 +535,8 @@ enum RenderWatch {
     /// Sampler-thread-owned (written only by checkMainThread).
     private static var layoutPassAtLastTick: UInt64 = 0
     private static var lastLayoutPassDelta: UInt64 = 0
+    private static var windowLayoutAtLastTick: UInt64 = 0
+    private static var lastWindowLayoutDelta: UInt64 = 0
 
     private static func checkMainThread() {
         let now = Date()
@@ -550,6 +552,9 @@ enum RenderWatch {
         let lp = LayoutPassBeacon.passes
         lastLayoutPassDelta = lp &- layoutPassAtLastTick
         layoutPassAtLastTick = lp
+        let wl = WindowLayoutBeacon.passes
+        lastWindowLayoutDelta = wl &- windowLayoutAtLastTick
+        windowLayoutAtLastTick = wl
         guard hangThreshold > 0 else { return }
 
         lock.lock()
@@ -620,7 +625,7 @@ enum RenderWatch {
             // (the chatID creation echo), diagnosable only by hand-correlating
             // switch_timings against launches; this puts the answer IN the line.
             persist("STALL detected \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
-                + " layout=+\(lastLayoutPassDelta)/s"
+                + " layout=+\(lastLayoutPassDelta)/s winlayout=+\(lastWindowLayoutDelta)/s"
                 + " lastReassign=\(HostReassignLog.describeRecent()) (mid-wedge)" + loadNote())
             // What was on screen ENTERING the wedge (the <=5s-stale cached
             // shape; safe to read here -- the fresh read needs main, which is
@@ -638,7 +643,7 @@ enum RenderWatch {
                 : "busiest views this window: " + top
             log("HANG main thread unresponsive for \(s)s in pane '\(ctx)' (\(why))")
             persist("HANG main unresponsive \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
-                + " layout=+\(lastLayoutPassDelta)/s"
+                + " layout=+\(lastLayoutPassDelta)/s winlayout=+\(lastWindowLayoutDelta)/s"
                 + " lastReassign=\(HostReassignLog.describeRecent())" + loadNote())
             // Capture the wedged main-thread stack AUTOMATICALLY. The whole
             // reason a layout freeze took hours to diagnose (twice) is that the
@@ -811,6 +816,19 @@ enum RenderWatch {
     /// line, so a pure-layout wedge (views=none, the whole field class)
     /// self-reports whether the flush is ITERATING content layout.
     enum LayoutPassBeacon {
+        nonisolated(unsafe) static var passes: UInt64 = 0
+        @inline(__always) static func tick() { passes &+= 1 }
+    }
+
+    /// The WINDOW-graph twin of LayoutPassBeacon (field wedge 38, 2026-08-14
+    /// 08:45Z): an unsaturated scroll wedge read layout=+0/s while its sample
+    /// showed a 1100-sample stack re-layout -- because the recursion lives in
+    /// the WINDOW's own graph (sidebar/chrome/split), which the per-pane
+    /// IsolatedHost split deliberately isolates from the pane-content beacon
+    /// sites. Two counters, two wedge-line fields (layout= / winlayout=), so
+    /// the next wedge names WHICH graph is working -- the localization this
+    /// class lacked for weeks.
+    enum WindowLayoutBeacon {
         nonisolated(unsafe) static var passes: UInt64 = 0
         @inline(__always) static func tick() { passes &+= 1 }
     }
