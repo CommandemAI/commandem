@@ -141,8 +141,9 @@ extension RenderWatchHangTests {
     // counter, so an all-zero line is only possible when nothing laid out --
     // the next wedge NAMES its graph.
     func testGraphDeltaFieldNamesEveryGraph() {
-        let line = RenderWatch.formatGraphDeltas([0, 0, 412, 0, 0])
-        XCTAssertEqual(line, "content:0 win:0 title:412 side:0 tray:0",
+        let line = RenderWatch.formatGraphDeltas([0, 0, 412, 0, 0],
+                                                 ages: [-1, -1, 0.2, -1, -1])
+        XCTAssertEqual(line, "content:0@- win:0@- title:412@0.2s side:0@- tray:0@-",
                        "the field must name every graph, in a stable order")
         // The enumeration must cover the whole process: a missing name here
         // is a graph that can wedge invisibly (the wedge-39 failure mode).
@@ -152,6 +153,23 @@ extension RenderWatchHangTests {
                 c.rawValue.hasPrefix($0) || $0.hasPrefix(String(c.rawValue.prefix(4)))
             }), "counter \(c.rawValue) has no field name")
         }
+    }
+
+    // The FALSE-EXONERATION fix (field wedge 40): a zero count means "idle"
+    // ONLY when that graph's last tick is stale. A graph that entered one
+    // enormous layout pass before the sampler window and is still inside it
+    // also reads zero -- and reading that as innocence is how an
+    // under-sensitive counter misleads worse than no counter at all. The
+    // age disambiguates the two zeros, in the line itself.
+    func testZeroCountWithFreshAgeIsNotExoneration() {
+        let line = RenderWatch.formatGraphDeltas([0, 0, 0, 0, 0],
+                                                 ages: [0.3, 44.0, -1, -1, -1])
+        XCTAssertTrue(line.contains("content:0@0.3s"), """
+            a graph that ticked 0.3s ago and then went silent is INSIDE a \
+            pass -- the wedging graph, not an idle one
+            """)
+        XCTAssertTrue(line.contains("win:0@44.0s"), "a stale age is the real idle signal")
+        XCTAssertTrue(line.contains("title:0@-"), "never-ticked graphs read '-'")
     }
 
     // The 08:10Z field defect: the wedge BEGAN saturated but load dipped

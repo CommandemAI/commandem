@@ -856,14 +856,25 @@ enum RenderWatch {
         nonisolated(unsafe) static var titlebar: UInt64 = 0
         nonisolated(unsafe) static var sidebar: UInt64 = 0
         nonisolated(unsafe) static var tray: UInt64 = 0
+        /// Wall-clock of each graph's LAST tick. The count alone cannot tell
+        /// "this graph is idle" from "this graph entered one enormous layout
+        /// pass and is still inside it" -- both read a delta of 0 (a pass
+        /// that began before the sampler window and is still recursing
+        /// increments nothing DURING it). That ambiguity is how a counter
+        /// falsely EXONERATES a graph, which is worse than having no counter
+        /// at all. The AGE of the last tick disambiguates: a graph that
+        /// ticked at the wedge's onset and has been silent since is the
+        /// graph that went into layout and never came out.
+        nonisolated(unsafe) static var lastTick: [Double] = [0, 0, 0, 0, 0]
 
         @inline(__always) static func tick(_ c: LayoutBeaconProbe.Counter) {
+            let now = CFAbsoluteTimeGetCurrent()
             switch c {
-            case .content: content &+= 1; LayoutPassBeacon.tick()
-            case .window: window &+= 1; WindowLayoutBeacon.tick()
-            case .titlebar: titlebar &+= 1
-            case .sidebar: sidebar &+= 1
-            case .tray: tray &+= 1
+            case .content: content &+= 1; LayoutPassBeacon.tick(); lastTick[0] = now
+            case .window: window &+= 1; WindowLayoutBeacon.tick(); lastTick[1] = now
+            case .titlebar: titlebar &+= 1; lastTick[2] = now
+            case .sidebar: sidebar &+= 1; lastTick[3] = now
+            case .tray: tray &+= 1; lastTick[4] = now
             }
         }
 
@@ -871,10 +882,22 @@ enum RenderWatch {
         static let names = ["content", "win", "title", "side", "tray"]
     }
 
-    /// "content:0 win:0 title:412 side:0 tray:0" -- the per-graph deltas for
-    /// this sampler window, one readable field naming which graph is working.
-    static func formatGraphDeltas(_ deltas: [UInt64]) -> String {
-        zip(GraphBeacons.names, deltas).map { "\($0):\($1)" }.joined(separator: " ")
+    /// "content:2@0.4s win:0@12s title:0@- ..." -- per-graph passes THIS
+    /// window plus the age of each graph's last layout tick. Reading it:
+    /// a nonzero count = that graph is actively laying out; a zero count
+    /// with a FRESH age (< the wedge duration) = that graph entered a pass
+    /// and is still inside it (the wedging graph); a zero count with a stale
+    /// or absent age = genuinely idle, the only case where zero exonerates.
+    static func formatGraphDeltas(_ deltas: [UInt64],
+                                  ages: [Double]? = nil) -> String {
+        let ages = ages ?? GraphBeacons.lastTick.map { t -> Double in
+            t == 0 ? -1 : CFAbsoluteTimeGetCurrent() - t
+        }
+        return zip(zip(GraphBeacons.names, deltas), ages).map { pair, age in
+            let (name, d) = pair
+            let a = age < 0 ? "-" : String(format: "%.1fs", age)
+            return "\(name):\(d)@\(a)"
+        }.joined(separator: " ")
     }
 
     static func noteHostReassign(_ desc: String) {
