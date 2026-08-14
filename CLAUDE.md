@@ -618,7 +618,15 @@ section above or in `commandem <verb> -h`.
   review of a diff -- also `--pr N` (AI-review a specific GitHub PR via `gh
   pr diff`) or `--range A..B`, with `--post approve|comment|request-changes`
   to submit the findings back as a GitHub review (the AI becomes a peer-
-  review participant; confirms unless --yes); `pr` the raw PR dispatch
+  review participant; confirms unless --yes); `--structured` is the
+  phase-167 review card's analysis layer (owner: cover CodeRabbit's use
+  cases with our OWN agents): one project's change set as intent groups +
+  contracts affected + migration notes + risk flags, a stable additive
+  `structured_review` JSON contract -- FREE-ONLY on-device/local routing
+  by default (the card auto-runs it; cloud never spends silently), an
+  explicit `--model` (+ `--execute`) is the deep-review opt-in, results
+  cached per (HEAD sha + diff hash) so nothing re-spends, `--refresh`
+  bypasses; `pr` the raw PR dispatch
   surface (`--number N` + `--diff`/`--view`/`--approve`/`--request-changes`/
   `--comment`/`--merge`, all `gh`-backed, outward-facing actions confirm);
   `commit` draft a Conventional Commits message from the
