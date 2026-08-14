@@ -172,6 +172,20 @@ extension RenderWatchHangTests {
         XCTAssertTrue(line.contains("title:0@-"), "never-ticked graphs read '-'")
     }
 
+    // Sub-region attribution inside the convicted content graph (wedge 41):
+    // same count@age reading rule one level down, and the enumeration must
+    // cover every sub-region a probe can report (a missing name would be a
+    // silently unattributable leaf -- the exact failure the graph-level
+    // enumeration test exists to prevent).
+    func testSubRegionFieldNamesEveryRegion() {
+        let line = RenderWatch.formatSubDeltas([0, 0, 4, 0],
+                                               ages: [0.9, 18.0, 0.0, -1])
+        XCTAssertEqual(line, "tail:0@0.9s doc:0@18.0s composer:4@0.0s card:0@-")
+        XCTAssertEqual(RenderWatch.SubBeacons.names.count,
+                       LayoutBeaconProbe.SubRegion.allCases.count,
+                       "every SubRegion case needs a field name")
+    }
+
     // The 08:10Z field defect: the wedge BEGAN saturated but load dipped
     // below the threshold by the 30s decision, the instantaneous test
     // skipped the deferral, and the restart destroyed the session at the
