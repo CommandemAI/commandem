@@ -211,6 +211,12 @@ struct ChatPaneView: View {
     var body: some View {
         let _ = RenderWatch.tick("ChatPaneView[\(project)]")
         VStack(spacing: 0) {
+            // PANE-ROOT structural beacon (wedge 43): the chat pane's own
+            // VStack chain, between the split level and the scroll/leaf
+            // levels. Names `paneRoot:` when the recursion is in the pane's
+            // own scaffolding (header bar / banners / composer box chain).
+            Color.clear.frame(width: 0, height: 0)
+                .background(LayoutBeaconProbe(sub: .paneRoot))
             HStack(spacing: Space.sm) {
                 // Upper bar (claude-chat style): the conversation title on
                 // the left, then status + appearance/actions on the right.

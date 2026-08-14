@@ -541,8 +541,8 @@ enum RenderWatch {
     /// GraphBeacons): the field that names WHICH graph a wedge is in.
     private static var graphsAtLastTick: [UInt64] = [0, 0, 0, 0, 0]
     private static var lastGraphDeltas: [UInt64] = [0, 0, 0, 0, 0]
-    private static var subAtLastTick: [UInt64] = [0, 0, 0, 0]
-    private static var lastSubDeltas: [UInt64] = [0, 0, 0, 0]
+    private static var subAtLastTick: [UInt64] = [0, 0, 0, 0, 0, 0, 0]
+    private static var lastSubDeltas: [UInt64] = [0, 0, 0, 0, 0, 0, 0]
 
     private static func checkMainThread() {
         let now = Date()
@@ -895,9 +895,9 @@ enum RenderWatch {
     /// card) instead of only the graph. Fed by LayoutBeaconProbe(sub:) and
     /// by the two real representables that already sit in those regions.
     enum SubBeacons {
-        nonisolated(unsafe) static var counts: [UInt64] = [0, 0, 0, 0]
-        nonisolated(unsafe) static var lastTick: [Double] = [0, 0, 0, 0]
-        static let names = ["tail", "doc", "composer", "card"]
+        nonisolated(unsafe) static var counts: [UInt64] = [0, 0, 0, 0, 0, 0, 0]
+        nonisolated(unsafe) static var lastTick: [Double] = [0, 0, 0, 0, 0, 0, 0]
+        static let names = ["tail", "doc", "composer", "card", "split", "paneRoot", "scroll"]
 
         /// EXIT counts, paired with `counts` (entries). The composer probe
         /// (ComposerLayoutProbeTests) proved why this is needed: a fresh age
@@ -908,7 +908,7 @@ enum RenderWatch {
         /// entries > exits is the unambiguous "inside a pass right now"
         /// signal; the age rule stays valid for GRAPH roots (whose tick IS
         /// the pass) and is now disambiguated for leaves.
-        nonisolated(unsafe) static var exits: [UInt64] = [0, 0, 0, 0]
+        nonisolated(unsafe) static var exits: [UInt64] = [0, 0, 0, 0, 0, 0, 0]
 
         @inline(__always) static func index(_ r: LayoutBeaconProbe.SubRegion) -> Int {
             switch r {
@@ -916,6 +916,9 @@ enum RenderWatch {
             case .doc: return 1
             case .composer: return 2
             case .card: return 3
+            case .split: return 4
+            case .paneRoot: return 5
+            case .scroll: return 6
             }
         }
 
