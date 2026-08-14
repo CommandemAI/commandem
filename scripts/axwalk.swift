@@ -29,6 +29,11 @@ guard args.count > 1, let pid = Int32(args[1]) else {
     exit(2)
 }
 let seconds = args.count > 2 ? Double(args[2]) ?? 120 : 120
+// --dump: one traversal that reports the tree's SHAPE (role histogram plus a
+// sample of labels per role) so a bound can be aimed at named subtrees
+// instead of sprayed. Used by the aiming step; the walker's normal mode is
+// the load generator for `make soak-ax`.
+let dumpMode = args.contains("--dump")
 
 // The walker needs Accessibility permission; without it every read fails and
 // the arm would silently measure NOTHING (a false clean run). Refuse loudly.
@@ -43,6 +48,9 @@ var visited = 0
 // Role histogram: names WHICH subtree dominates the tree an assistive client
 // walks, so a bound can target the actual cost instead of being sprayed.
 var roleCounts: [String: Int] = [:]
+var roleSamples: [String: [String]] = [:]
+
+var lastRole: String?
 
 func walk(_ el: AXUIElement, depth: Int) {
     if depth > 12 { return }
@@ -52,6 +60,14 @@ func walk(_ el: AXUIElement, depth: Int) {
         AXUIElementCopyAttributeValue(el, attr, &v)
         if attr == ("AXRole" as CFString), let r = v as? String {
             roleCounts[r, default: 0] += 1
+            lastRole = r
+        }
+        if dumpMode, attr == ("AXValue" as CFString) || attr == ("AXTitle" as CFString),
+           let text = v as? String, !text.isEmpty, let r = lastRole {
+            if (roleSamples[r]?.count ?? 0) < 4 {
+                roleSamples[r, default: []].append(String(text.prefix(60))
+                    .replacingOccurrences(of: "\n", with: " "))
+            }
         }
     }
     var kids: CFTypeRef?
@@ -59,6 +75,16 @@ func walk(_ el: AXUIElement, depth: Int) {
        let arr = kids as? [AXUIElement] {
         for k in arr.prefix(64) { walk(k, depth: depth + 1) }
     }
+}
+
+if dumpMode {
+    walk(app, depth: 0)
+    print("axwalk-dump: total=\(visited)")
+    for (r, c) in roleCounts.sorted(by: { $0.value > $1.value }).prefix(12) {
+        let ex = (roleSamples[r] ?? []).joined(separator: " | ")
+        print("axwalk-dump: \(r)=\(c)\(ex.isEmpty ? "" : "   e.g. " + ex)")
+    }
+    exit(0)
 }
 
 let deadline = Date().addingTimeInterval(seconds)
