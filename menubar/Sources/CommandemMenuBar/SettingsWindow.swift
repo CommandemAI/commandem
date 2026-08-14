@@ -45,6 +45,7 @@ struct SettingsWindowView: View {
     @AppStorage(ChatAutoContinuePrefs.restartModeKey) private var fullAutoRestartMode = "all"
     // Layout (mirrors the sidebar/menu live controls -- same key, so no drift).
     @AppStorage("commandem.dualPaneDefault") private var dualPaneDefault = true
+    @AppStorage("commandem.simpleLayout") private var simpleLayout = false
     @AppStorage("commandem.defaultSecondPane") private var defaultSecondPane = "roadmap"
     @AppStorage("commandem.sidebarSingleClick") private var sidebarSingleClick = "open"
     @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "open"
@@ -281,7 +282,16 @@ struct SettingsWindowView: View {
                 Text("Where a file link in the chat opens. The in-app pane is a read-only preview; VS Code is the full editor. Files outside the repo always open in VS Code.")
                     .font(.caption).foregroundStyle(.secondary)
 
+                // SIMPLE LAYOUT (phase 169): the flattened detail area. Named
+                // for what it DOES, with its stability purpose stated plainly
+                // -- the owner is choosing it to stop freezing, and the app
+                // should say so rather than dress it up as a preference.
+                Toggle("Simple layout (single pane, no split)", isOn: $simpleLayout)
+                Text("Flattens the detail area to one pane. Use this if the window freezes: it removes the split and companion panes from the layout entirely. Restart to apply everywhere. (COMMANDEM_SIMPLE_LAYOUT=1 forces it on.)")
+                    .font(.caption).foregroundStyle(.secondary)
+
                 Toggle("Open in dual-pane by default", isOn: $dualPaneDefault)
+                    .disabled(simpleLayout)
                 Picker("Default second pane", selection: $defaultSecondPane) {
                     Text("Roadmap").tag("roadmap")
                     Text("Diff (review)").tag("diff")

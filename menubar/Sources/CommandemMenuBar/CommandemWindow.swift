@@ -248,6 +248,15 @@ struct CommandemWindowView: View {
     // opens on the current project's Diff -- the review split -- unless the user
     // turned it off or already has a second pane. Toggle lives in the View menu.
     @AppStorage("commandem.dualPaneDefault") private var dualPaneDefault = true
+    /// SIMPLE LAYOUT (phase 169): flatten the detail area to a single pane.
+    /// Default OFF; COMMANDEM_SIMPLE_LAYOUT=1 forces it on (the env wins, so
+    /// the owner can get relief without touching Settings, and a field bisect
+    /// can be armed from a launch command). See detailPanes.
+    @AppStorage("commandem.simpleLayout") private var simpleLayoutPref = false
+    private var simpleLayout: Bool {
+        if ProcessInfo.processInfo.commandemEnv("SIMPLE_LAYOUT") == "1" { return true }
+        return simpleLayoutPref
+    }
     // What the auto-opened second pane shows by default: "roadmap" (the selected
     // project's roadmap alongside its detail -- plan-driven), "diff" (the review
     // split), or "none". Defaults to roadmap.
@@ -919,6 +928,33 @@ struct CommandemWindowView: View {
     }
 
     @ViewBuilder private var detailPanes: some View {
+        // SIMPLE LAYOUT (phase 169, owner-directed strategy change): render
+        // the detail area with the structural chain FLATTENED -- one pane, no
+        // DraggableSplit, no companion, minimal nesting between the pane root
+        // and the content. Two jobs at once:
+        //   RELIEF: a usable app today while the wedge class is still open.
+        //   BISECT: the field experiment the instruments cannot run for us.
+        //     Five graphs and seven sub-regions all report clean-or-stale
+        //     while a ~1300-frame recursion runs, so the next discriminator
+        //     has to be structural SUBTRACTION, not another counter. If
+        //     wedges continue with the split and companion structurally
+        //     ABSENT, the whole structural-chain hypothesis is dead and the
+        //     search moves to the pane's own content composition; if they
+        //     stop, the removed structure is convicted by the strongest
+        //     evidence this campaign can produce.
+        // Every wedge line carries mode=simple|full so no future line is
+        // ambiguous about which composition produced it.
+        if simpleLayout {
+            let _ = { RenderWatch.layoutMode = "simple" }()
+            IsolatedHost(key: primaryPaneKey, label: "primary",
+                         names: Self.primaryKeyNames) { primaryPane.tint(hostAccent) }
+        } else {
+            fullDetailPanes
+        }
+    }
+
+    @ViewBuilder private var fullDetailPanes: some View {
+        let _ = { RenderWatch.layoutMode = "full" }()
         // ONE container, always the same shape. The second pane collapses to zero
         // when there's no companion/secondary content, instead of the whole
         // DraggableSplit being swapped for a bare `primaryPane`. Swapping the
