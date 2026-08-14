@@ -195,6 +195,12 @@ struct RoadmapView: View {
             docCompanion
         }
         .padding(14)
+        // In-content layout-pass beacon (the 08:10Z coverage gap): the
+        // roadmap pane is the split default since phase 167, and without a
+        // beacon site its wedge lines read layout=+0/s even when roadmap
+        // layout is iterating -- indistinguishable from pure starvation.
+        // Inside the scroll content by construction (see LayoutBeaconProbe).
+        .background(LayoutBeaconProbe())
     }
 
     // MARK: proactive next action (with one-tap dispatch to chat)

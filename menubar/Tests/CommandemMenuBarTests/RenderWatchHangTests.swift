@@ -133,4 +133,42 @@ extension RenderWatchHangTests {
         XCTAssertTrue(RenderWatch.shouldRecover(since: 31, threshold: 30,
                                                 alreadyRecovering: false))
     }
+
+    // The 08:10Z field defect: the wedge BEGAN saturated but load dipped
+    // below the threshold by the 30s decision, the instantaneous test
+    // skipped the deferral, and the restart destroyed the session at the
+    // exact moment starvation was lifting. The restart bar keys on the
+    // EPISODE fold: entry state seeds it, any saturated tick marks it, a
+    // later dip never unmarks it, and a fresh episode re-seeds.
+    func testEpisodeSaturationSurvivesAMidWedgeDip() {
+        // Arm saturated -> two unsaturated ticks: episode stays saturated.
+        var ep = RenderWatch.foldEpisodeSaturation(current: false, armingNow: true,
+                                                   beatOutstanding: false, tickSaturated: true)
+        XCTAssertTrue(ep, "entry saturation seeds the episode")
+        for _ in 0..<2 {
+            ep = RenderWatch.foldEpisodeSaturation(current: ep, armingNow: false,
+                                                   beatOutstanding: true, tickSaturated: false)
+        }
+        XCTAssertTrue(ep, "a mid-wedge load dip must not drop the elevated bar")
+        XCTAssertFalse(RenderWatch.shouldRecover(since: 31, threshold: 30,
+                                                 alreadyRecovering: false, saturated: ep),
+                       "the 08:10Z restart: deferred under the episode fold")
+
+        // Never-saturated episode: the 30s bar is unchanged.
+        var quiet = RenderWatch.foldEpisodeSaturation(current: true, armingNow: true,
+                                                      beatOutstanding: false, tickSaturated: false)
+        XCTAssertFalse(quiet, "a fresh episode re-seeds; the last episode's state never leaks")
+        quiet = RenderWatch.foldEpisodeSaturation(current: quiet, armingNow: false,
+                                                  beatOutstanding: true, tickSaturated: false)
+        XCTAssertFalse(quiet)
+        XCTAssertTrue(RenderWatch.shouldRecover(since: 31, threshold: 30,
+                                                alreadyRecovering: false, saturated: quiet))
+
+        // Saturation ARRIVING mid-episode marks it too (OR, not entry-only).
+        var late = RenderWatch.foldEpisodeSaturation(current: false, armingNow: true,
+                                                     beatOutstanding: false, tickSaturated: false)
+        late = RenderWatch.foldEpisodeSaturation(current: late, armingNow: false,
+                                                 beatOutstanding: true, tickSaturated: true)
+        XCTAssertTrue(late, "saturation during the wedge counts, not only at entry")
+    }
 }

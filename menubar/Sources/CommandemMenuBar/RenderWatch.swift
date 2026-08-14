@@ -189,6 +189,14 @@ enum RenderWatch {
     /// One deferral log line per wedge episode (reset when main services the
     /// beat, alongside hangReported).
     private static var restartDeferLogged = false
+    /// Whether THIS wedge episode has been saturated at any tick (seeded when
+    /// the beat is armed, OR-ed each tick while it is outstanding). The
+    /// restart bar keys on this, never on the instantaneous read: the 08:10Z
+    /// field wedge BEGAN saturated but load dipped by the 30s decision, so
+    /// the instantaneous test skipped the deferral and destroyed the owner's
+    /// session at the exact moment starvation was lifting. A wedge that
+    /// started (or ever ran) saturated gets the elevated bar, period.
+    private static var episodeSaturated = false
     /// True once auto-recovery has fired for the current wedge (fire once; the
     /// process is exiting anyway, but this guards a double-spawn if two sampler
     /// ticks race the threshold).
@@ -245,6 +253,18 @@ enum RenderWatch {
         guard threshold > 0, !alreadyRecovering else { return false }
         let bar = saturated ? threshold * saturatedRecoverMultiplier : threshold
         return since >= bar
+    }
+
+    /// Pure episode-saturation fold (the 08:10Z defect's specification,
+    /// test-pinned): a new episode seeds with the ENTRY saturation; while the
+    /// beat is outstanding, any saturated tick marks the episode and a later
+    /// dip never unmarks it -- the restart bar keys on the episode, not the
+    /// instantaneous read at decision time.
+    static func foldEpisodeSaturation(current: Bool, armingNow: Bool,
+                                      beatOutstanding: Bool, tickSaturated: Bool) -> Bool {
+        if armingNow { return tickSaturated }
+        if beatOutstanding { return current || tickSaturated }
+        return current
     }
 
     /// True when 1-minute loadavg exceeds 0.6/core -- the SAME threshold the
@@ -549,9 +569,17 @@ enum RenderWatch {
         if stallSample { episodeSampled = true; lastStallSampleAt = now }
         // Saturation defers the restart (see saturatedRecoverMultiplier): a
         // starved-not-stuck app must not lose its session state to a cause a
-        // restart cannot fix. The deferral is logged once per episode so a
-        // suppressed restart is visible, never silent.
-        let saturated = machineSaturated()
+        // restart cannot fix. EPISODE-scoped (see episodeSaturated): while a
+        // beat is outstanding, any saturated tick marks the whole episode --
+        // a mid-wedge load dip must not drop the elevated bar right as
+        // starvation lifts (the 08:10Z defect). The deferral is logged once
+        // per episode so a suppressed restart is visible, never silent.
+        let tickSaturated = machineSaturated()
+        episodeSaturated = foldEpisodeSaturation(current: episodeSaturated,
+                                                 armingNow: false,
+                                                 beatOutstanding: beatSentAt != nil,
+                                                 tickSaturated: tickSaturated)
+        let saturated = episodeSaturated
         let recover = !recoveryDisabledThisSession &&
             shouldRecover(since: since, threshold: recoverThreshold,
                           alreadyRecovering: recovering, saturated: saturated)
@@ -563,7 +591,15 @@ enum RenderWatch {
         if recover { recovering = true }
         let ctxForRecover = lastContext
         let arm = beatSentAt == nil
-        if arm { beatSentAt = now }
+        if arm {
+            beatSentAt = now
+            // New episode: seed with the ENTRY load state, so a wedge that
+            // starts saturated carries the elevated bar from its first tick.
+            episodeSaturated = foldEpisodeSaturation(current: episodeSaturated,
+                                                     armingNow: true,
+                                                     beatOutstanding: false,
+                                                     tickSaturated: tickSaturated)
+        }
         lock.unlock()
 
         if stallSample {
@@ -633,8 +669,8 @@ enum RenderWatch {
         if deferRestart {
             let s = String(format: "%.0f", since)
             let bar = Int(recoverThreshold * saturatedRecoverMultiplier)
-            log("restart DEFERRED at \(s)s: machine saturated (starved, not stuck); elevated bar \(bar)s")
-            persist("HANG restart deferred \(s)s pane=\(ctxForRecover) (saturated; elevated bar \(bar)s)" + loadNote())
+            log("restart DEFERRED at \(s)s: episode saturated (starved, not stuck); elevated bar \(bar)s")
+            persist("HANG restart deferred \(s)s pane=\(ctxForRecover) (episode-saturated; elevated bar \(bar)s)" + loadNote())
         }
 
         // Escalation: a wedge this long is unrecoverable-in-place, so restart
@@ -658,6 +694,7 @@ enum RenderWatch {
             recovering = false
             episodeSampled = false
             restartDeferLogged = false
+            episodeSaturated = false
             lock.unlock()
             // Refresh the cached content shape while healthy (every ~5s):
             // the detection path persists THIS when a wedge starts, so the
