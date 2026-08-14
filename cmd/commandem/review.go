@@ -39,6 +39,11 @@ const reviewPromptTemplate = "Review this code diff for bugs, security issues, a
 	"If the code looks good, say 'No issues found.' Diff:\n\n"
 
 func cmdReview(cmd *cobra.Command, args []string) int {
+	// --structured: the phase-167 review-card contract (own file); it owns
+	// its provider/spend/caching rules, so branch before anything else.
+	if structured, _ := cmd.Flags().GetBool("structured"); structured {
+		return cmdReviewStructured(cmd, args)
+	}
 	execute, _ := cmd.Flags().GetBool("execute")
 	model, _ := cmd.Flags().GetString("model")
 	budgetStr, _ := cmd.Flags().GetString("budget")

@@ -1082,6 +1082,8 @@ func subcommands() []*cobra.Command {
 				fs.String("post", "", "Post the findings to the PR as approve|comment|request-changes.")
 				fs.String("body", "", "Extra text prepended to a --post review body.")
 				fs.Bool("yes", false, "Skip the confirmation before --post.")
+				fs.Bool("structured", false, "Structured change review (intent groups/contracts/migrations/risks as JSON; one project). Free on-device routing unless --model is given; cached per change set.")
+				fs.Bool("refresh", false, "With --structured: bypass the per-change cache.")
 			}, cmdReview)),
 		withProjectCompletion(leafCobra("pr [flags] <pattern>",
 			"Act on a GitHub PR (diff/view/approve/request-changes/comment/merge) via gh.",
