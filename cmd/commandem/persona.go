@@ -70,14 +70,18 @@ func cmdPersona(cmd *cobra.Command, args []string) int {
 
 // currentPosture reads the persistent posture (module config + floor + autonomy)
 // so `ls` can mark the active persona (or show "custom" when none matches).
-func currentPosture() (brief.ModuleConfig, bool, string) {
+func currentPosture() (brief.ModuleConfig, bool, string, string) {
 	mods := brief.LoadModuleConfig()
 	floor := floorFullyLifted()
 	auto := "standard"
 	if p, err := support.LoadPreferences(); err == nil && strings.TrimSpace(p.Autonomy) != "" {
 		auto = p.Autonomy
 	}
-	return mods, floor, auto
+	floorMode := policy.EffectiveFor("").FloorMode
+	if floorMode == "" {
+		floorMode = "hard"
+	}
+	return mods, floor, auto, floorMode
 }
 
 // floorFullyLifted reports whether EVERY shipped floor entry is currently lifted.
@@ -97,9 +101,9 @@ func floorFullyLifted() bool {
 }
 
 func activePersonaID() string {
-	mods, floor, auto := currentPosture()
+	mods, floor, auto, floorMode := currentPosture()
 	for _, p := range persona.Builtins() {
-		if p.Matches(mods, floor, auto) {
+		if p.Matches(mods, floor, auto, floorMode) {
 			return p.ID
 		}
 	}
@@ -144,6 +148,7 @@ func personaShow(p persona.Persona, jsonOut bool) int {
 	fmt.Println("  Sets:")
 	fmt.Printf("    Autonomy:  %s\n", p.Autonomy)
 	fmt.Printf("    Floor:     %s\n", floorPhrase(p.FloorLifted))
+	fmt.Printf("    Hardness:  %s\n", floorModePhrase(p.EffectiveFloorMode()))
 	fmt.Println("    Directives:")
 	fmt.Print(indentLines(p.Modules.Render(), "      "))
 	if strings.TrimSpace(p.Modules.Render()) == "" {
@@ -157,6 +162,7 @@ func personaApply(p persona.Persona, dryRun, yes bool) int {
 		fmt.Printf("Would apply persona %q (%s), GLOBALLY:\n", p.ID, p.Title)
 		fmt.Printf("  autonomy -> %s\n", p.Autonomy)
 		fmt.Printf("  floor    -> %s\n", floorPhrase(p.FloorLifted))
+		fmt.Printf("  hardness -> %s\n", floorModePhrase(p.EffectiveFloorMode()))
 		fmt.Printf("  directive modules -> %s\n", moduleSummary(p.Modules))
 		fmt.Println("  (dry run -- nothing written)")
 		return 0
@@ -179,6 +185,12 @@ func personaApply(p persona.Persona, dryRun, yes bool) int {
 
 	// 2) Policy floor (serialized like every other policy mutation).
 	if code := withPolicyLock(func() int { return policyFloorGlobal(p.FloorLifted) }); code != 0 {
+		return code
+	}
+	// 2b) Floor HARDNESS (hard | disclosed). Writing it is the p83 wiring: the
+	// persona owns the hardness, so applying a preset re-hardens (or, for solo,
+	// discloses) rather than leaving a prior mode lingering.
+	if code := withPolicyLock(func() int { return policyFloorMode(p.EffectiveFloorMode()) }); code != 0 {
 		return code
 	}
 
@@ -206,6 +218,13 @@ func floorPhrase(lifted bool) string {
 		return "DISABLED (whole floor lifted -- egress permitted)"
 	}
 	return "intact (full deny floor: egress/publish/history denied)"
+}
+
+func floorModePhrase(mode string) string {
+	if mode == "disclosed" {
+		return "disclosed (unsafe_allow may reach the hard floor; every lift disclosed at spawn)"
+	}
+	return "hard (hard-floor lifts refused even when configured)"
 }
 
 func moduleSummary(m brief.ModuleConfig) string {
