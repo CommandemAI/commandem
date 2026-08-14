@@ -1360,6 +1360,10 @@ struct ChatTranscriptView: View, Equatable {
                     proxy.scrollTo("thinking", anchor: .bottom)
                 }
             }
+            // TAIL sub-region beacon (wedge 41): the LazyVStack row region of
+            // the transcript, inside the scroll content by construction.
+            // Names `tail:` when the rows are the sub-region laying out.
+            .background(LayoutBeaconProbe(sub: .tail))
             .onAppear {
                 // Returning to the Chat tab with a loaded
                 // transcript: jump straight to the newest message

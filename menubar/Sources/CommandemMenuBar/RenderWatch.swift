@@ -541,6 +541,8 @@ enum RenderWatch {
     /// GraphBeacons): the field that names WHICH graph a wedge is in.
     private static var graphsAtLastTick: [UInt64] = [0, 0, 0, 0, 0]
     private static var lastGraphDeltas: [UInt64] = [0, 0, 0, 0, 0]
+    private static var subAtLastTick: [UInt64] = [0, 0, 0, 0]
+    private static var lastSubDeltas: [UInt64] = [0, 0, 0, 0]
 
     private static func checkMainThread() {
         let now = Date()
@@ -562,6 +564,9 @@ enum RenderWatch {
         let g = GraphBeacons.snapshot()
         lastGraphDeltas = zip(g, graphsAtLastTick).map { $0 &- $1 }
         graphsAtLastTick = g
+        let sb = SubBeacons.snapshot()
+        lastSubDeltas = zip(sb, subAtLastTick).map { $0 &- $1 }
+        subAtLastTick = sb
         guard hangThreshold > 0 else { return }
 
         lock.lock()
@@ -633,6 +638,7 @@ enum RenderWatch {
             // switch_timings against launches; this puts the answer IN the line.
             persist("STALL detected \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
                 + " graphs=[\(formatGraphDeltas(lastGraphDeltas))]"
+                + " sub=[\(formatSubDeltas(lastSubDeltas))]"
                 + " lastReassign=\(HostReassignLog.describeRecent()) (mid-wedge)" + loadNote())
             // What was on screen ENTERING the wedge (the <=5s-stale cached
             // shape; safe to read here -- the fresh read needs main, which is
@@ -651,6 +657,7 @@ enum RenderWatch {
             log("HANG main thread unresponsive for \(s)s in pane '\(ctx)' (\(why))")
             persist("HANG main unresponsive \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
                 + " graphs=[\(formatGraphDeltas(lastGraphDeltas))]"
+                + " sub=[\(formatSubDeltas(lastSubDeltas))]"
                 + " lastReassign=\(HostReassignLog.describeRecent())" + loadNote())
             // Capture the wedged main-thread stack AUTOMATICALLY. The whole
             // reason a layout freeze took hours to diagnose (twice) is that the
@@ -880,6 +887,42 @@ enum RenderWatch {
 
         static func snapshot() -> [UInt64] { [content, window, titlebar, sidebar, tray] }
         static let names = ["content", "win", "title", "side", "tray"]
+    }
+
+    /// SUB-REGION counters inside the convicted content graph (wedge 41):
+    /// same count@age semantics one level down, so the next wedge names the
+    /// chat pane's hot leaf (tail rows / settled doc / composer / review
+    /// card) instead of only the graph. Fed by LayoutBeaconProbe(sub:) and
+    /// by the two real representables that already sit in those regions.
+    enum SubBeacons {
+        nonisolated(unsafe) static var counts: [UInt64] = [0, 0, 0, 0]
+        nonisolated(unsafe) static var lastTick: [Double] = [0, 0, 0, 0]
+        static let names = ["tail", "doc", "composer", "card"]
+
+        @inline(__always) static func tick(_ r: LayoutBeaconProbe.SubRegion) {
+            let i: Int
+            switch r {
+            case .tail: i = 0
+            case .doc: i = 1
+            case .composer: i = 2
+            case .card: i = 3
+            }
+            counts[i] &+= 1
+            lastTick[i] = CFAbsoluteTimeGetCurrent()
+        }
+
+        static func snapshot() -> [UInt64] { counts }
+    }
+
+    /// "tail:0@0.9s doc:0@18s composer:4@0.0s card:0@-" -- read exactly like
+    /// graphs= (see formatGraphDeltas): a fresh age with a zero count is the
+    /// sub-region that entered a layout pass and never came out.
+    static func formatSubDeltas(_ deltas: [UInt64], ages: [Double]? = nil) -> String {
+        let ages = ages ?? SubBeacons.lastTick.map { $0 == 0 ? -1 : CFAbsoluteTimeGetCurrent() - $0 }
+        return zip(zip(SubBeacons.names, deltas), ages).map { pair, age in
+            let (name, d) = pair
+            return "\(name):\(d)@\(age < 0 ? "-" : String(format: "%.1fs", age))"
+        }.joined(separator: " ")
     }
 
     /// "content:2@0.4s win:0@12s title:0@- ..." -- per-graph passes THIS

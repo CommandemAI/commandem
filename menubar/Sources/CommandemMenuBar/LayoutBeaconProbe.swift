@@ -40,14 +40,29 @@ struct LayoutBeaconProbe: NSViewRepresentable {
     ///               the split-background window probe)
     ///   tray     -- the MenuBarExtra label/menu graph
     enum Counter: String { case content, window, titlebar, sidebar, tray }
+
+    /// SUB-REGIONS of the content graph (field wedge 41 convicted the content
+    /// graph by the age rule: content:0@1.7s aging in step with the wedge
+    /// while every other graph sat stale at 17-22s). The graph is named; the
+    /// leaf is not, because a release build inlines our view bodies and the
+    /// tree is pure layout machinery (explicitAlignment 261 -- the alignment
+    /// recursion class). Same count@age semantics, one level down, so the
+    /// next wedge names the sub-region instead of the graph. Rolls up into
+    /// `content` so the graphs= field is unchanged.
+    enum SubRegion: String, CaseIterable { case tail, doc, composer, card }
     var counter: Counter = .content
 
     final class ProbeView: NSView {}
     func makeNSView(context: Context) -> ProbeView { ProbeView() }
     func updateNSView(_ v: ProbeView, context: Context) {}
+    /// Optional sub-region label; when set, the probe reports BOTH the graph
+    /// counter and the content sub-region counter.
+    var sub: SubRegion?
+
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProbeView,
                       context: Context) -> CGSize? {
         RenderWatch.GraphBeacons.tick(counter)
+        if let sub { RenderWatch.SubBeacons.tick(sub) }
         return .zero
     }
 }
