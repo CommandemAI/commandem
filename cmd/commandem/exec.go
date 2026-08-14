@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/commandem/internal/lowpri"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sources"
@@ -67,6 +68,11 @@ func cmdExec(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	sort.Slice(projects, func(i, j int) bool { return projects[i].Name < projects[j].Name })
+	// A cross-project broadcast is BATCH work: self-demote so a fleet-wide
+	// command can never starve the GUI (the 2026-08-14 saturation wedge).
+	if len(projects) > 1 {
+		lowpri.Demote("cross-project exec broadcast")
+	}
 
 	if dryRun {
 		if jsonOut {

@@ -19,6 +19,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/commandem/internal/lowpri"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sources"
 )
@@ -59,6 +60,9 @@ func cmdPull(cmd *cobra.Command, args []string) int {
 		}
 		return 0
 	}
+	// Cross-project pull is BATCH work: self-demote so a fleet-wide git
+	// fan-out cannot starve the GUI (the 2026-08-14 saturation wedge class).
+	lowpri.Demote("cross-project pull")
 
 	// All-projects mode.
 	projects, err := registry.Load()

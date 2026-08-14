@@ -28,6 +28,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/cache"
+	"github.com/Scarcrux/commandem/internal/lowpri"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/store"
 )
@@ -49,6 +50,11 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 			"commandem: `commandem scan` takes no positional arguments (use --path).")
 		return 2
 	}
+
+	// A tree scan + bulk registration is BATCH work: self-demote so repo
+	// discovery across a whole code tree cannot starve the GUI (the
+	// 2026-08-14 saturation wedge class).
+	lowpri.Demote("repo scan")
 
 	root := scanPath
 	if root == "" {

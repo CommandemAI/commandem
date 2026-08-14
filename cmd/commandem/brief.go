@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/brief"
+	"github.com/Scarcrux/commandem/internal/lowpri"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
@@ -76,6 +77,13 @@ func cmdBrief(cmd *cobra.Command, _ []string) int {
 	if len(configs) == 0 {
 		fmt.Println("commandem: no registered projects (`commandem add <path>`).")
 		return 0
+	}
+
+	// A multi-project brief sweep is BATCH work: self-demote so composing +
+	// writing 40+ CLAUDE.mds cannot starve the GUI (the 2026-08-14
+	// saturation wedge class). Dry-run composes too, so both modes demote.
+	if len(configs) > 1 {
+		lowpri.Demote("multi-project brief sweep")
 	}
 
 	// --group scopes the write set to that group's members and ensures

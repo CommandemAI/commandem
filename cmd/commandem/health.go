@@ -31,6 +31,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/commandem/internal/health"
+	"github.com/Scarcrux/commandem/internal/lowpri"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sources"
 	"github.com/Scarcrux/commandem/internal/store"
@@ -84,6 +85,14 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		configs = filtered
+	}
+
+	// A multi-project health sweep is BATCH work: self-demote so 43 repos of
+	// checks/fixes can never starve the owner's GUI (the 2026-08-14 05:19Z
+	// field wedge: a default-priority --apply sweep pegged all 16 cores and
+	// the app's watchdog auto-restarted a starved-not-stuck window).
+	if len(configs) > 1 {
+		lowpri.Demote("multi-project health sweep")
 	}
 
 	// --ack-branch: record a deliberately-kept branch so the trunk-based
