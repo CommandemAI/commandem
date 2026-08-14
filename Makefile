@@ -152,6 +152,51 @@ soak:
 	else \
 		echo "commandem: soak FAIL (exit $$st; a pass REQUIRES the explicit PASS line -- an early exit 0 is not evidence)"; exit 1; \
 	fi
+# soak-ax: the soak under an ATTACHED ACCESSIBILITY CLIENT -- the composition
+# the OWNER actually runs (VS Code / Claude Code hold AX connections to every
+# app), and the first harness configuration that reproduces the field freeze
+# signature on demand (2026-08-14: 3/3 AX arms wedged with the field's exact
+# instrument signature vs 0/3 without).
+#
+# Two structural differences from `soak`, both load-bearing:
+#   1. It launches the BUNDLED app through LaunchServices (`open --env`).
+#      The plain `soak` target runs the raw .build executable, which the AX
+#      subsystem never registers -- it exposes ONE element, i.e. no
+#      accessibility tree at all. That is why five weeks of fixtures could
+#      not reproduce a class that depends on AX tree building.
+#   2. It attaches scripts/axwalk.swift, which reads the hierarchy on a loop
+#      the way a real assistive client does. AX reads are serviced on the
+#      TARGET'S MAIN THREAD, so this competes with layout exactly as the
+#      field does.
+#
+# Requires Accessibility permission for the runner (axwalk refuses loudly
+# without it, rather than silently measuring nothing).
+soak-ax:
+	cd menubar && ./build.sh debug >/dev/null 2>&1 || (echo "commandem: bundled debug build failed"; exit 1)
+	swiftc -O scripts/axwalk.swift -o $(SOAKDIR)-axwalk 2>/dev/null || swiftc scripts/axwalk.swift -o $(SOAKDIR)-axwalk
+	rm -rf $(SOAKDIR) && mkdir -p $(SOAKDIR)
+	@LIVE="$$(pgrep -f 'Commandem.app/Contents/MacOS/Commandem' | tr '\n' ' ')"; \
+	open -n -a "$(PWD)/menubar/.build/Commandem.app" \
+		--env COMMANDEM_SOAK=1 --env COMMANDEM_SOAK_SECONDS=$(SOAKSECS) \
+		--env COMMANDEM_SOAK_SESSIONS=$(SOAKSESSIONS) --env COMMANDEM_SOAK_SECOND=$(SOAKSECOND) \
+		--env COMMANDEM_SUPPORT_DIR=$(abspath $(SOAKDIR)) --env COMMANDEM_RENDER_NO_NOTIFY=1; \
+	sleep 20; \
+	PID=""; for p in $$(pgrep -f 'Commandem.app/Contents/MacOS/Commandem'); do \
+		case " $$LIVE " in *" $$p "*) ;; *) PID=$$p ;; esac; done; \
+	if [ -z "$$PID" ]; then echo "commandem: soak-ax FAIL (harness app never launched)"; exit 1; fi; \
+	echo "commandem: soak-ax walking pid $$PID"; \
+	$(SOAKDIR)-axwalk $$PID $(SOAKSECS) > $(SOAKDIR)/axwalk.log 2>&1 & \
+	AXPID=$$!; \
+	while ps -p $$PID >/dev/null 2>&1; do sleep 3; done; \
+	kill $$AXPID 2>/dev/null; \
+	tail -1 $(SOAKDIR)/axwalk.log; \
+	if grep -qE "STALL|HANG|STORM" $(SOAKDIR)/render_storms.log 2>/dev/null; then \
+		echo "commandem: soak-ax FAIL -- reproduced main-thread trouble under an AX client:"; \
+		grep -hE "STALL detected|HANG main" $(SOAKDIR)/render_storms.log | tail -3; exit 1; \
+	else \
+		echo "commandem: soak-ax PASS (no STALL/HANG/STORM under an attached AX client)"; \
+	fi
+
 vet:
 	go vet ./...
 fmt:
