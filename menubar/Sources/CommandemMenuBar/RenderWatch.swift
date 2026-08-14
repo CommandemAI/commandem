@@ -186,6 +186,9 @@ enum RenderWatch {
     /// True once the CURRENT hang episode has been reported (report once per
     /// episode, then again on recovery -- not every second for a 10-minute freeze).
     private static var hangReported = false
+    /// One deferral log line per wedge episode (reset when main services the
+    /// beat, alongside hangReported).
+    private static var restartDeferLogged = false
     /// True once auto-recovery has fired for the current wedge (fire once; the
     /// process is exiting anyway, but this guards a double-spawn if two sampler
     /// ticks race the threshold).
@@ -222,7 +225,37 @@ enum RenderWatch {
     /// policy is unit-testable without a real freeze.
     static func shouldRecover(since: TimeInterval, threshold: TimeInterval,
                               alreadyRecovering: Bool) -> Bool {
-        threshold > 0 && since >= threshold && !alreadyRecovering
+        shouldRecover(since: since, threshold: threshold,
+                      alreadyRecovering: alreadyRecovering, saturated: false)
+    }
+
+    /// How much the restart bar RISES while the machine is saturated. The
+    /// 2026-08-14 A/B convicted default-priority contention as the wedge
+    /// amplifier: under a pegged machine the app's own work measures in
+    /// milliseconds (probes) with layout=+0/s -- main is STARVED, not stuck
+    /// -- and auto-restarting destroys session state for a cause the restart
+    /// cannot fix (it also fed the freeze-restart loop: each restart emptied
+    /// the ChatRegistry). So saturation DEFERS the restart (4x the bar,
+    /// 30s -> 120s by default) rather than suppressing it: an app genuinely
+    /// wedged under load still recovers, later, and the deferral is logged.
+    static let saturatedRecoverMultiplier: Double = 4
+
+    static func shouldRecover(since: TimeInterval, threshold: TimeInterval,
+                              alreadyRecovering: Bool, saturated: Bool) -> Bool {
+        guard threshold > 0, !alreadyRecovering else { return false }
+        let bar = saturated ? threshold * saturatedRecoverMultiplier : threshold
+        return since >= bar
+    }
+
+    /// True when 1-minute loadavg exceeds 0.6/core -- the SAME threshold the
+    /// loadNote SATURATED marker uses (calibrated from the 2026-07-17
+    /// incident), so the log annotation and the restart deferral can never
+    /// disagree about what "saturated" means.
+    static func machineSaturated() -> Bool {
+        var la = [Double](repeating: 0, count: 3)
+        guard getloadavg(&la, 3) == 3 else { return false }
+        let cores = ProcessInfo.processInfo.activeProcessorCount
+        return la[0] / Double(max(cores, 1)) > 0.6
     }
 
     /// shouldLogStall: the service-side decision -- a completed wedge of
@@ -514,9 +547,19 @@ enum RenderWatch {
                                             lastSample: lastStallSampleAt,
                                             cooldown: stallSampleCooldown, now: now)
         if stallSample { episodeSampled = true; lastStallSampleAt = now }
+        // Saturation defers the restart (see saturatedRecoverMultiplier): a
+        // starved-not-stuck app must not lose its session state to a cause a
+        // restart cannot fix. The deferral is logged once per episode so a
+        // suppressed restart is visible, never silent.
+        let saturated = machineSaturated()
         let recover = !recoveryDisabledThisSession &&
             shouldRecover(since: since, threshold: recoverThreshold,
-                          alreadyRecovering: recovering)
+                          alreadyRecovering: recovering, saturated: saturated)
+        let deferRestart = !recover && saturated && !restartDeferLogged &&
+            !recoveryDisabledThisSession &&
+            shouldRecover(since: since, threshold: recoverThreshold,
+                          alreadyRecovering: recovering, saturated: false)
+        if deferRestart { restartDeferLogged = true }
         if recover { recovering = true }
         let ctxForRecover = lastContext
         let arm = beatSentAt == nil
@@ -584,6 +627,16 @@ enum RenderWatch {
             }
         }
 
+        // Deferral disclosure: the restart bar was crossed but the machine is
+        // saturated, so the restart waits (starved, not stuck). Logged once
+        // per episode; the elevated bar still fires if the wedge outlives it.
+        if deferRestart {
+            let s = String(format: "%.0f", since)
+            let bar = Int(recoverThreshold * saturatedRecoverMultiplier)
+            log("restart DEFERRED at \(s)s: machine saturated (starved, not stuck); elevated bar \(bar)s")
+            persist("HANG restart deferred \(s)s pane=\(ctxForRecover) (saturated; elevated bar \(bar)s)" + loadNote())
+        }
+
         // Escalation: a wedge this long is unrecoverable-in-place, so restart
         // rather than leave the user locked out. Runs on THIS background thread
         // (main is wedged) and does not return -- it hard-exits.
@@ -604,6 +657,7 @@ enum RenderWatch {
             hangReported = false
             recovering = false
             episodeSampled = false
+            restartDeferLogged = false
             lock.unlock()
             // Refresh the cached content shape while healthy (every ~5s):
             // the detection path persists THIS when a wedge starts, so the
