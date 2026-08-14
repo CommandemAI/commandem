@@ -139,6 +139,7 @@ struct ComposerField: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView,
                       context: Context) -> CGSize? {
         RenderWatch.LayoutPassBeacon.tick()
+        RenderWatch.SubBeacons.tick(.composer) // wedge-41 sub-region attribution
         // Live text (the binding lags the debounce; the field re-measures on
         // the debounced push). Fall back to the binding pre-makeNSView.
         let tv = nsView.documentView as? ComposerTextView
