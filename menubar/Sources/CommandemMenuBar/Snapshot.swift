@@ -1168,6 +1168,33 @@ enum Snapshot {
                       action: "queue --receipts", url: nil, age: nil, node: "mini"),
             ])
         }
+
+        // The review-shaped change surface (phase 167): the card that now
+        // leads the Diff tab, fixture-populated (the harness never shells
+        // commandem; fixture skips the .task loads by construction).
+        var changeCardData = ChangeCardData()
+        changeCardData.branch = "master"
+        changeCardData.statSummary = "5 files changed, 214 insertions(+), 38 deletions(-)"
+        changeCardData.statFiles = " internal/rules/urgency.go     | 61 +++++--\n internal/rules/urgency_test.go | 88 ++++++++++\n cmd/commandem/status.go        | 41 +++--"
+        changeCardData.whyRun = "Agent run: tighten the urgency tie-break so approvals outrank stalls (done)"
+        changeCardData.whyPhase = "Roadmap now: Attention precision benchmark (B7)"
+        changeCardData.checksLine = "FAILING: go_test"
+        changeCardData.guardrails = "Run guardrails: worktree-isolated (cm/urgency-fix) \u{00B7} turns 14 \u{00B7} cost $1.20"
+        changeCardData.loaded = true
+        var changeCardAI = StructuredReviewData()
+        changeCardAI.loaded = true
+        changeCardAI.available = true
+        changeCardAI.cached = true
+        changeCardAI.provider = "apple"
+        changeCardAI.groupsText = "\u{25B8} Tighten urgency tie-break\n   Approvals now outrank stalled sessions at equal urgency.\n   files: internal/rules/urgency.go\n\u{25B8} Pin the new ordering\n   Table-driven cases for every reason pair.\n   files: internal/rules/urgency_test.go"
+        changeCardAI.contractsText = "\u{2022} rules.Urgency ordering (stream consumers sort by it)"
+        changeCardAI.risksText = "\u{2022} status --top output order changes for mixed-reason projects"
+        trace("41-change-card")
+        shot("41-change-card", into: dir, size: CGSize(width: 640, height: 760)) {
+            ChangeReviewCard(project: "commandem", workingDir: "/Users/dev/commandem",
+                             model: m, onShowDiff: {},
+                             fixture: (changeCardData, changeCardAI))
+        }
     }
 
     // fixturePDFPageImage generates the fixture PDF and renders its first page

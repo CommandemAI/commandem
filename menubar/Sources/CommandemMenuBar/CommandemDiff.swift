@@ -363,10 +363,32 @@ struct DiffPaneView: View {
     // ready to commit?" surface only works if it reflects reality.
     @State private var watcher: FSEventsWatcher?
 
+    // The change surface LEADS with the review card (phase 167, owner
+    // decision); the raw hunk list is one drill-down away. Under the soak the
+    // raw composition mounts directly so the diff gate keeps stressing the
+    // layout it was built to gate (the harness's explicit choice, like the
+    // explicit Diff tab it already sets).
+    @State private var showRaw = LiveSoak.enabled
+
     var body: some View {
         let _ = RenderWatch.tick("DiffPaneView")
+        if showRaw {
+            rawDiffBody
+        } else {
+            ChangeReviewCard(project: project, workingDir: workingDir,
+                             model: model, onShowDiff: { showRaw = true })
+        }
+    }
+
+    private var rawDiffBody: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack {
+                Button {
+                    showRaw = false
+                } label: { Image(systemName: "chevron.left") }
+                    .buttonStyle(.borderless)
+                    .help("Back to the review card")
+                    .accessibilityLabel("Back to change review card")
                 Picker("", selection: $diff.mode) {
                     ForEach(CommandemDiff.Mode.allCases, id: \.self) {
                         Text($0.rawValue).tag($0)
