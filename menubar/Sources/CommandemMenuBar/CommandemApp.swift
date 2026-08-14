@@ -453,6 +453,11 @@ struct CommandemApp: App {
         // @AppStorage("commandem.*") reads, so settings survive the rebrand.
         PrefsMigration.run()
 
+        // One-time: forget persisted Diff tabs (the old forced pin default;
+        // see ChatTabPrefs.migrateAwayFromDiffOnce). Before any view state
+        // mints, so no pane resurrects the old default first.
+        ChatTabPrefs.migrateAwayFromDiffOnce()
+
         // Expose the model to the Dock icon's context menu (DockMenu.swift):
         // right-click the Dock mascot -> attention/active projects, one-click
         // jump. Weak static, so this never extends the model's lifetime.
