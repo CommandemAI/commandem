@@ -638,7 +638,7 @@ enum RenderWatch {
             // switch_timings against launches; this puts the answer IN the line.
             persist("STALL detected \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
                 + " graphs=[\(formatGraphDeltas(lastGraphDeltas))]"
-                + " sub=[\(formatSubDeltas(lastSubDeltas))]"
+                + " sub=[\(formatSubDeltas(lastSubDeltas))] mode=\(layoutMode)"
                 + " lastReassign=\(HostReassignLog.describeRecent()) (mid-wedge)" + loadNote())
             // What was on screen ENTERING the wedge (the <=5s-stale cached
             // shape; safe to read here -- the fresh read needs main, which is
@@ -657,7 +657,7 @@ enum RenderWatch {
             log("HANG main thread unresponsive for \(s)s in pane '\(ctx)' (\(why))")
             persist("HANG main unresponsive \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
                 + " graphs=[\(formatGraphDeltas(lastGraphDeltas))]"
-                + " sub=[\(formatSubDeltas(lastSubDeltas))]"
+                + " sub=[\(formatSubDeltas(lastSubDeltas))] mode=\(layoutMode)"
                 + " lastReassign=\(HostReassignLog.describeRecent())" + loadNote())
             // Capture the wedged main-thread stack AUTOMATICALLY. The whole
             // reason a layout freeze took hours to diagnose (twice) is that the
@@ -846,6 +846,12 @@ enum RenderWatch {
         nonisolated(unsafe) static var passes: UInt64 = 0
         @inline(__always) static func tick() { passes &+= 1 }
     }
+
+    /// The detail area's composition at wedge time: "full" (split +
+    /// companion) or "simple" (flattened single pane, phase 169). Stamped
+    /// into every STALL/HANG line so a wedge is never ambiguous about which
+    /// composition produced it -- the field bisect depends on it.
+    nonisolated(unsafe) static var layoutMode = "full"
 
     /// PER-GRAPH layout-pass counters (field wedge 39, 2026-08-14 10:27Z --
     /// the double negative: layout=+0/s AND winlayout=+0/s during a
