@@ -899,16 +899,40 @@ enum RenderWatch {
         nonisolated(unsafe) static var lastTick: [Double] = [0, 0, 0, 0]
         static let names = ["tail", "doc", "composer", "card"]
 
-        @inline(__always) static func tick(_ r: LayoutBeaconProbe.SubRegion) {
-            let i: Int
+        /// EXIT counts, paired with `counts` (entries). The composer probe
+        /// (ComposerLayoutProbeTests) proved why this is needed: a fresh age
+        /// on a LEAF means only "most recently ENTERED", not "stuck inside".
+        /// A leaf that enters and returns cheaply -- which the composer
+        /// measurably does (3 measures per width change at the owner's
+        /// composition) -- still shows the freshest age simply by being last.
+        /// entries > exits is the unambiguous "inside a pass right now"
+        /// signal; the age rule stays valid for GRAPH roots (whose tick IS
+        /// the pass) and is now disambiguated for leaves.
+        nonisolated(unsafe) static var exits: [UInt64] = [0, 0, 0, 0]
+
+        @inline(__always) static func index(_ r: LayoutBeaconProbe.SubRegion) -> Int {
             switch r {
-            case .tail: i = 0
-            case .doc: i = 1
-            case .composer: i = 2
-            case .card: i = 3
+            case .tail: return 0
+            case .doc: return 1
+            case .composer: return 2
+            case .card: return 3
             }
+        }
+
+        @inline(__always) static func tick(_ r: LayoutBeaconProbe.SubRegion) {
+            let i = index(r)
             counts[i] &+= 1
             lastTick[i] = CFAbsoluteTimeGetCurrent()
+        }
+
+        /// Paired with tick(): call on RETURN from the region's measurement.
+        @inline(__always) static func done(_ r: LayoutBeaconProbe.SubRegion) {
+            exits[index(r)] &+= 1
+        }
+
+        /// Regions currently INSIDE a measurement (entries > exits), by name.
+        static func inFlight() -> [String] {
+            zip(names.indices, names).compactMap { i, n in counts[i] > exits[i] ? n : nil }
         }
 
         static func snapshot() -> [UInt64] { counts }
@@ -917,7 +941,14 @@ enum RenderWatch {
     /// "tail:0@0.9s doc:0@18s composer:4@0.0s card:0@-" -- read exactly like
     /// graphs= (see formatGraphDeltas): a fresh age with a zero count is the
     /// sub-region that entered a layout pass and never came out.
-    static func formatSubDeltas(_ deltas: [UInt64], ages: [Double]? = nil) -> String {
+    static func formatSubDeltas(_ deltas: [UInt64], ages: [Double]? = nil,
+                                inFlight: [String]? = nil) -> String {
+        let stuck = inFlight ?? SubBeacons.inFlight()
+        let suffix = stuck.isEmpty ? "" : " INSIDE:\(stuck.joined(separator: ","))"
+        return formatSubDeltasBase(deltas, ages: ages) + suffix
+    }
+
+    private static func formatSubDeltasBase(_ deltas: [UInt64], ages: [Double]? = nil) -> String {
         let ages = ages ?? SubBeacons.lastTick.map { $0 == 0 ? -1 : CFAbsoluteTimeGetCurrent() - $0 }
         return zip(zip(SubBeacons.names, deltas), ages).map { pair, age in
             let (name, d) = pair

@@ -186,6 +186,26 @@ extension RenderWatchHangTests {
                        "every SubRegion case needs a field name")
     }
 
+    // The IN-FLIGHT discriminator (field wedge 42's honest negative): the
+    // sub-beacons named the composer by freshest age, but the composer probe
+    // measured it CONVERGING (3 measures per width change at the owner's
+    // composition) -- so a fresh age on a LEAF means "most recently entered",
+    // not "stuck inside". entries > exits is the unambiguous signal, and it
+    // appears in the line as INSIDE:<region>.
+    func testInFlightMarksOnlyUnbalancedRegions() {
+        let line = RenderWatch.formatSubDeltas([1, 0, 0, 0],
+                                               ages: [0.2, -1, 0.1, -1],
+                                               inFlight: ["tail"])
+        XCTAssertTrue(line.contains("INSIDE:tail"),
+                      "an unbalanced region must be named as in-flight")
+        let settled = RenderWatch.formatSubDeltas([1, 0, 0, 0],
+                                                  ages: [0.2, -1, 0.1, -1],
+                                                  inFlight: [])
+        XCTAssertFalse(settled.contains("INSIDE:"), """
+            balanced regions must NOT be marked -- a freshest-age leaf that             entered and returned is not the wedge (the composer's measured             behavior at the owner's composition)
+            """)
+    }
+
     // The 08:10Z field defect: the wedge BEGAN saturated but load dipped
     // below the threshold by the 30s decision, the instantaneous test
     // skipped the deferral, and the restart destroyed the session at the

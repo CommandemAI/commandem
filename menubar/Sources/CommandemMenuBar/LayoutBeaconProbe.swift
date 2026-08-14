@@ -62,7 +62,10 @@ struct LayoutBeaconProbe: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProbeView,
                       context: Context) -> CGSize? {
         RenderWatch.GraphBeacons.tick(counter)
-        if let sub { RenderWatch.SubBeacons.tick(sub) }
+        if let sub {
+            RenderWatch.SubBeacons.tick(sub)
+            RenderWatch.SubBeacons.done(sub) // a probe leaf returns immediately
+        }
         return .zero
     }
 }
