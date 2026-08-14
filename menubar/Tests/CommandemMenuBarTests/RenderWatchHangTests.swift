@@ -105,4 +105,32 @@ extension RenderWatchHangTests {
         XCTAssertFalse(RenderWatch.shouldSampleStall(since: 0.4, threshold: 1, alreadySampled: false,
                                                      lastSample: nil, cooldown: 180, now: now))
     }
+
+    // Saturation defers the restart (2026-08-14 contention conviction): the
+    // A/B reproduced the field wedge class under DEFAULT-priority load
+    // (identical signature at nice-19 was 0/12), so a wedge under a pegged
+    // machine is starvation -- restarting destroys session state for a cause
+    // the restart cannot fix. The bar rises 4x under saturation instead of
+    // suppressing outright: a genuinely stuck app still recovers, later.
+    func testSaturationRaisesTheRestartBar() {
+        // Unsaturated: the normal bar fires as before.
+        XCTAssertTrue(RenderWatch.shouldRecover(since: 31, threshold: 30,
+                                                alreadyRecovering: false, saturated: false))
+        // Saturated: the same wedge defers.
+        XCTAssertFalse(RenderWatch.shouldRecover(since: 31, threshold: 30,
+                                                 alreadyRecovering: false, saturated: true))
+        // The elevated bar (4x) still fires -- deferral, not suppression.
+        XCTAssertTrue(RenderWatch.shouldRecover(since: 121, threshold: 30,
+                                                alreadyRecovering: false, saturated: true))
+        XCTAssertFalse(RenderWatch.shouldRecover(since: 119, threshold: 30,
+                                                 alreadyRecovering: false, saturated: true))
+        // Disabled + already-recovering guards hold in both modes.
+        XCTAssertFalse(RenderWatch.shouldRecover(since: 500, threshold: 0,
+                                                 alreadyRecovering: false, saturated: true))
+        XCTAssertFalse(RenderWatch.shouldRecover(since: 500, threshold: 30,
+                                                 alreadyRecovering: true, saturated: true))
+        // The 3-arg overload keeps its exact prior behavior (back-compat).
+        XCTAssertTrue(RenderWatch.shouldRecover(since: 31, threshold: 30,
+                                                alreadyRecovering: false))
+    }
 }
