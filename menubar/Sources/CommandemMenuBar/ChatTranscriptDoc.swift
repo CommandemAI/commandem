@@ -386,6 +386,7 @@ struct TranscriptDocView: NSViewRepresentable {
                       context: Context) -> CGSize? {
         RenderWatch.LayoutPassBeacon.tick()
         RenderWatch.SubBeacons.tick(.doc) // wedge-41 sub-region attribution
+        defer { RenderWatch.SubBeacons.done(.doc) } // entries>exits = inside a pass
         #if DEBUG
         // Convergence instrument (ConvergenceProbeTests): the doc sits INSIDE
         // the transcript's scroll content, so it is proposed on every content

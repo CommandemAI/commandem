@@ -140,6 +140,7 @@ struct ComposerField: NSViewRepresentable {
                       context: Context) -> CGSize? {
         RenderWatch.LayoutPassBeacon.tick()
         RenderWatch.SubBeacons.tick(.composer) // wedge-41 sub-region attribution
+        defer { RenderWatch.SubBeacons.done(.composer) } // entries>exits = inside a pass
         // Live text (the binding lags the debounce; the field re-measures on
         // the debounced push). Fall back to the binding pre-makeNSView.
         let tv = nsView.documentView as? ComposerTextView
