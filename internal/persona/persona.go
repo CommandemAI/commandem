@@ -21,9 +21,26 @@ type Persona struct {
 	// lifting it is a deliberate, disclosed user action, never baked into a
 	// preset -- but the field exists for custom personas and honest display.
 	FloorLifted bool
+	// FloorMode is the hard-floor HARDNESS: "hard" refuses hard-floor lifts even
+	// when an unsafe_allow names one; "disclosed" honors an owner's hard-floor
+	// lift, disclosed at every spawn. Empty == "hard". Persona-scoped so a
+	// posture sets the hardness too -- regulated/balanced/oss stay hard, while
+	// solo (a power dev on their own machine) opts into disclosed (the
+	// no-dead-ends escape hatch). Because apply WRITES it, applying `regulated`
+	// re-hardens a floor a prior `solo`/manual `policy floor_mode disclosed` left
+	// disclosed -- the hardness follows the persona, it does not linger.
+	FloorMode string
 	// Autonomy is the default agent/chat autonomy tier
 	// (standard|guarded|guarded-web|full).
 	Autonomy string
+}
+
+// EffectiveFloorMode normalizes the empty default to "hard".
+func (p Persona) EffectiveFloorMode() string {
+	if p.FloorMode == "" {
+		return "hard"
+	}
+	return p.FloorMode
 }
 
 // Builtins returns the shipped personas, most-locked-down first.
@@ -42,6 +59,7 @@ func Builtins() []Persona {
 				CommitHygiene:  brief.Toggle{Enabled: true},
 			},
 			FloorLifted: false,
+			FloorMode:   "hard",
 			Autonomy:    "guarded",
 		},
 		{
@@ -50,6 +68,7 @@ func Builtins() []Persona {
 			Description: "The shipped defaults: privacy + secrets + finish-honestly on, commit off, full floor, standard autonomy.",
 			Modules:     brief.DefaultModuleConfig(),
 			FloorLifted: false,
+			FloorMode:   "hard",
 			Autonomy:    "standard",
 		},
 		{
@@ -64,6 +83,7 @@ func Builtins() []Persona {
 				CommitHygiene:  brief.Toggle{Enabled: true},
 			},
 			FloorLifted: false,
+			FloorMode:   "hard",
 			Autonomy:    "standard",
 		},
 		{
@@ -79,6 +99,7 @@ func Builtins() []Persona {
 				CommitHygiene:  brief.Toggle{Enabled: false},
 			},
 			FloorLifted: false,
+			FloorMode:   "disclosed",
 			Autonomy:    "full",
 		},
 	}
@@ -97,11 +118,15 @@ func Find(id string) (Persona, bool) {
 // Matches reports whether a persona equals the given effective state. Used to
 // mark the ACTIVE persona in `persona ls` (and to detect a hand-customized
 // posture that no preset matches). ModuleConfig is all comparable fields.
-func (p Persona) Matches(mods brief.ModuleConfig, floorLifted bool, autonomy string) bool {
+func (p Persona) Matches(mods brief.ModuleConfig, floorLifted bool, autonomy, floorMode string) bool {
 	if autonomy == "" {
 		autonomy = "standard"
 	}
-	return p.Modules == mods && p.FloorLifted == floorLifted && p.Autonomy == autonomy
+	if floorMode == "" {
+		floorMode = "hard"
+	}
+	return p.Modules == mods && p.FloorLifted == floorLifted &&
+		p.Autonomy == autonomy && p.EffectiveFloorMode() == floorMode
 }
 
 // IDs returns the built-in persona ids in display order (for CLI help/errors).
