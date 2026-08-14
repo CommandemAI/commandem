@@ -808,14 +808,36 @@ struct CommandemWindowView: View {
         }
     }
 
+    // The pin's DEFAULT tab: Roadmap when the project has a manifest, else
+    // Chat -- NEVER silently Diff (owner feedback 2026-08-14: "the code diff
+    // pane should not be prioritized so heavily. it's not that useful", and
+    // the wedge trail's recurring pane=detail:Diff hot path was this exact
+    // forced default re-mounting on every pin. Same doctrine as the day-one
+    // auto-Diff-fallback fix: a pane the user did not ask for must not be
+    // the default). An EXPLICIT choice still wins everywhere it exists: the
+    // defaultSecondPane="diff" pref keeps its review split, and a Diff tab
+    // the user picks after the one-time migration persists normally.
+    static func pinDefaultTab(hasManifest: Bool) -> ProjectDetailView.Tab {
+        hasManifest ? .roadmap : .chat
+    }
+
+    // pinSecondPane opens `sel` in the second pane on the pin-default tab.
+    // Shared by toggleSecondPane and the title-bar split button so the two
+    // entry points cannot drift.
+    private func pinSecondPane(_ sel: String) {
+        let dir = model.projects.first { $0.name == sel }?.workingDir ?? ""
+        let has = !dir.isEmpty && commandemManifestExists(inDir: dir)
+        chatRegistry.viewState(for: sel, secondary: true).tab = Self.pinDefaultTab(hasManifest: has)
+        secondaryContent = .project(sel)
+    }
+
     // toggleSecondPane mirrors the title-bar split button: close the second
-    // pane if open, else open the current project in it (Chat | Diff).
+    // pane if open, else open the current project in it.
     private func toggleSecondPane() {
         if secondaryContent != nil {
             secondaryContent = nil
         } else if let sel = selection {
-            chatRegistry.viewState(for: sel, secondary: true).tab = .diff
-            secondaryContent = .project(sel)
+            pinSecondPane(sel)
         }
     }
 
@@ -1473,8 +1495,7 @@ struct CommandemWindowView: View {
                 if secondaryContent != nil {
                     secondaryContent = nil
                 } else if let sel = selection {
-                    chatRegistry.viewState(for: sel, secondary: true).tab = .diff
-                    secondaryContent = .project(sel)
+                    pinSecondPane(sel) // pin-default tab, never silently Diff
                 }
             } label: {
                 Image(systemName: secondaryContent != nil

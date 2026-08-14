@@ -486,6 +486,32 @@ enum ChatTabPrefs {
     static func setTab(_ t: String, forKey k: String) {
         UserDefaults.standard.set(t, forKey: storeKey(k))
     }
+
+    /// One-time sweep (2026-08-14, owner feedback: Diff over-prioritized).
+    /// toggleSecondPane historically FORCED every pinned pane's tab to Diff,
+    /// so a persisted "Diff" here is almost always that old default, not a
+    /// choice -- and this pref cannot tell the two apart. Reset them once
+    /// (key removed, so the next mint falls through the normal default
+    /// chain); a user who picks Diff after the sweep persists it normally
+    /// and is never reset again. Explicit per-project default views
+    /// (ProjectDefaultViewPrefs) are choices by construction and untouched.
+    static let diffMigrationFlag = "commandem.diffTabMigrated"
+    @discardableResult
+    static func migrateAwayFromDiffOnce(defaults: UserDefaults = .standard) -> Int {
+        guard !defaults.bool(forKey: diffMigrationFlag) else { return 0 }
+        defaults.set(true, forKey: diffMigrationFlag)
+        var reset = 0
+        for (k, v) in defaults.dictionaryRepresentation()
+        where k.hasPrefix("commandem.tab.") && (v as? String) == "Diff" {
+            defaults.removeObject(forKey: k)
+            reset += 1
+        }
+        if reset > 0 {
+            FileHandle.standardError.write(Data(
+                "commandem: reset \(reset) persisted Diff tab(s) to the default (one-time; Diff is no longer the pin default)\n".utf8))
+        }
+        return reset
+    }
 }
 
 // ChatLastRead tracks, per project, the timestamp of the newest message the

@@ -752,13 +752,17 @@ enum LiveSoak {
                     await settle(2.0) // companion mount + roadmap --json load
                     log("roadmap companion mode: soak-work selected, \(soakRoadmapPhases)-phase manifest")
                 } else {
-                    // Pin the SECOND pane to it: toggleSecondPane pins whatever
-                    // is selected (and sets that pane's tab to Diff), so select
-                    // the work project, pin, then go back to the first target.
+                    // Pin the SECOND pane to it. The pin default is no longer
+                    // Diff (owner feedback 2026-08-14: pinDefaultTab is
+                    // Roadmap/Chat), so the harness sets the Diff tab
+                    // EXPLICITLY after pinning -- the diff gate deliberately
+                    // wants the composition the default no longer produces.
                     model.navigate(to: workProjectName)
                     await settle(1.0)
                     model.pendingWindowCommand = "toggleSecondPane"
-                    await settle(1.5) // let the Diff pane mount + first git diff land
+                    await settle(0.5)
+                    ChatRegistry.shared.viewState(for: workProjectName, secondary: true).tab = .diff
+                    await settle(1.0) // let the Diff pane mount + first git diff land
                     log("pinned Diff pane to \(workProjectName) (\(dir.path)), editing every \(editSeconds)s")
                 }
             }
@@ -799,10 +803,13 @@ enum LiveSoak {
             }
             // Pin the second pane (Chat | Diff for the same project): two live
             // ProjectDetailView hosts is the composition the field freezes had.
-            // Skipped when the work repo already claimed the pane above.
+            // Skipped when the work repo already claimed the pane above. Diff
+            // set explicitly since the pin default changed (2026-08-14).
             if workRepo == nil {
                 model.pendingWindowCommand = "toggleSecondPane"
-                await settle(1.0)
+                await settle(0.5)
+                ChatRegistry.shared.viewState(for: primary, secondary: true).tab = .diff
+                await settle(0.5)
             }
 
             if !(win.firstResponder is NSTextView) {
