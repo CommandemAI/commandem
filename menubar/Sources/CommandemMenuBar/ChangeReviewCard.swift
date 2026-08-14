@@ -133,6 +133,10 @@ struct ChangeReviewCard: View {
             }
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
+            // In-content layout-pass beacon: the card is the other new
+            // default surface (the Diff tab leads with it); without a site
+            // its wedges would read layout=+0/s blind, like the roadmap's.
+            .background(LayoutBeaconProbe())
         }
         .task(id: workingDir) { if !isFixture { await load() } }
     }
