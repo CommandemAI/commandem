@@ -8,7 +8,7 @@ Method: every claim below is an interleaved A/B against the AX gate
 (`axgate.sh`), same bundle, arms alternated so machine drift and load cannot
 be mistaken for an effect. Loads recorded per arm.
 
-## The finding
+## The finding (AMENDED 2026-08-15 -- read the amendment before quoting it)
 
 The app wedges main for seconds at a time **only while an accessibility client
 is attached** and reading the window. Attach VoiceOver (or any AX client) and
@@ -21,6 +21,17 @@ identical content go clean.
 | No AX client | 0 / 3 |
 
 That is the only variable that has ever moved the outcome.
+
+> **AMENDMENT (2026-08-15): the "no AX client" row does not reproduce, and the
+> row was never measuring what it claimed.** See "The AX gate silently stopped
+> gating" below. In short: the walker lost its TCC grant mid-session and 24 arms
+> ran with NO client attached -- **7 of those 24 wedged**, against the 0/3 above.
+> Worse, "no AX client" only ever meant "OUR walker is not attached": TCC
+> enumeration proves other granted accessibility clients (Pathem, Terminal,
+> Google Drive, Discord) were running throughout, so no arm in this campaign has
+> ever been genuinely AX-free. The attached-vs-absent split is real but far
+> smaller than believed (53% vs 29%), which is consistent with the walker adding
+> traversal LOAD rather than creating the class.
 
 ## Why: the mechanism
 
@@ -393,6 +404,66 @@ placeholder first, defer non-visible regions) is aimed at a cost that measures
 166ms, not 5500ms. Shipping it would repeat the pattern this campaign has been
 burned by twice. The instrumentation itself ships (threshold 1s, so the field
 log stays silent until a remount genuinely costs over a second).
+
+### The AX gate silently stopped gating (2026-08-15) -- and what that costs
+
+While wiring an accessibility experiment, the walker was rebuilt and came back
+`AX-NOT-TRUSTED`: macOS grants Accessibility **per binary**, so a rebuilt walker
+is a new, ungranted binary. Checking the original binary showed it had lost the
+grant too. Then the real damage: `axwalk.log` is written per arm and **nothing
+was reading it**, so the refusal was invisible and arms kept producing
+confident-looking ARM lines with no accessibility client attached at all.
+
+Classifying all 56 arms of the day by that log turns the defect into an
+unplanned **natural experiment**:
+
+| condition | arms wedged |
+|---|---|
+| walker ATTACHED | **17 / 32** (53%) |
+| walker ABSENT | **7 / 24** (29%) |
+
+**The 0/3 baseline that founded this campaign does not reproduce.** At n=24 the
+no-walker condition wedges 7 times, including five 5.5s HANGs.
+
+**Two readings, and this data cannot separate them:**
+
+1. An attached AX client is NOT necessary, and the foundational claim is wrong.
+2. "Our walker absent" was never "AX-mode off". The machine always has other
+   granted accessibility clients running, so every "no-AX" arm ever run was
+   still in accessibility-enabled mode; the walker only adds traversal LOAD.
+
+**Reading 2 is now evidenced rather than speculated.** A read-only enumeration
+of `/Library/Application Support/com.apple.TCC/TCC.db` (mode 0644, no root
+needed) shows these accessibility grants **granted AND running** during those
+arms: Pathem, Terminal, Google Drive, Discord. It also corrects a premise this
+document has repeated: the campaign asserted "the owner runs VS Code / Claude
+Code, which hold AX connections permanently" -- in fact Claude Desktop was NOT
+running, Logitech G Hub is DENIED, and VS Code carries three rows (one granted,
+two denied). The 53%-vs-29% split fits reading 2 well: the walker roughly
+doubles the rate rather than creating the class.
+
+**What this costs, stated per result rather than hand-waved:**
+
+- **The `layoutBudget` dose sweep (32 arms) STANDS.** Every one of those arms
+  had the walker attached (verified per-arm). The flat dose-response is
+  unaffected.
+- **The second-pane refutation and the remount->render numbers are CAVEATED.**
+  Those 24 arms ran without the walker. Their internal A/B logic holds (both
+  conditions were equally un-walked, and simple-mode still wedged with no second
+  pane), but they characterize the app under AMBIENT accessibility clients, not
+  under the gate. The 166ms-vs-1ms remount figures are not AX-mode numbers.
+- **Experiment A is BLOCKED, not refuted.** `AXReduce.swift` +
+  `COMMANDEM_AX_REDUCE=1` is built and wired into the three hot panes
+  (transcript, diff, roadmap), each collapsing to ONE labelled element. It is
+  UNMEASURED and must not be described as a fix. Arming the gate requires the
+  owner to re-grant Accessibility to the walker binary in System Settings.
+
+**Harness fix, applied:** `arm5.sh` now greps `axwalk.log` for `AX-NOT-TRUSTED`
+and FAILS the arm (exit 4) exactly as it aborts on a leaked process. The
+generalized lesson, which is the same one the leak taught: **a gate that can
+silently stop gating must fail loudly, and every precondition an arm depends on
+has to be asserted by the arm, not merely logged somewhere.** The walker was
+already refusing loudly -- into a file nobody read.
 
 **Harness bugs found and fixed during this run, disclosed because two of them
 silently corrupted earlier arms:**
