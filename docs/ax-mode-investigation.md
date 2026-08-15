@@ -47,6 +47,7 @@ wedge rate.
 | **Churn** -- how often we force re-resolution | streaming rate 50 -> 4 deltas/s (12x cut) | 3/3 vs 3/3, no effect |
 | **Wrapper depth** -- a LazyVStack around one child | `HunkStagingView` LazyVStack -> VStack | 3/3 vs 3/3, reverted |
 | **Painted content** -- total layout cost in the window | `layoutBudget` 34000/12000/4000/1300, n=8 each, dose verified 29x | 6/8 / 4/8 / 4/8 / 3/8, p=0.16 -- FLAT (2026-08-15) |
+| **The SECOND PANE** -- its mount + async payload landing is the trigger | `COMMANDEM_SIMPLE_LAYOUT=1` removes the second pane entirely, 4 interleaved pairs | simple (NO second pane) wedged **2/4** following a `primary` reassign -- not necessary (2026-08-15) |
 
 Note the third row twice over: "simple mode" is not merely unproven as a fix,
 it is measured as NOT relief. It should not be offered as an accessibility
@@ -220,6 +221,83 @@ the gate, so the honest remaining options are framework-level (an AttributeGraph
 / layout-level trace, or a composition SwiftUI can resolve exactly without the
 recursion) or product-level (accept and mitigate: the auto-restart, the
 telemetry, the simple-layout escape) -- not another view edit.
+
+### The SECOND-PANE / roadmap-companion lead: correlation REPLICATED, causation REFUTED
+
+A follow-up lead proposed that the wedge is triggered by the SECOND PANE's
+mount/reassign followed by its async payload landing (roadmap companion in the
+field, pinned Diff in the harness), citing 21/21 field stalls carrying
+`lastReassign=second[...]` and zero `primary[...]`.
+
+**The correlation is real and it replicates independently here.** Across the 32
+clean arms above: 41/41 wedge lines carry `lastReassign=second[...]`, against a
+base rate of 63% (287 `second` vs 169 `primary` reassigns). Conservatively
+counting one label per wedge EPISODE (a STALL and its HANG share a label,
+n~18), that is **p ~ 2e-4**. The instrument does not bias this -- `HostReassignLog`
+records the last reassign of ANY kind, not a second-pane-only field.
+
+**But it is not causal, and the falsification test is cheap:
+`COMMANDEM_SIMPLE_LAYOUT=1` removes the split and companion ENTIRELY, so no
+second pane exists to reassign.** Four interleaved pairs, alternating which
+condition leads, everything else identical:
+
+| condition | second pane | arms wedged | reassign at wedge |
+|---|---|---|---|
+| simple | **none** | **2 / 4** | `primary[selection,fields]` |
+| full | pinned Diff | 0 / 4 | -- |
+
+Reassign composition confirms the setup did what it claims: the simple arms
+logged 28 reassigns, **all `primary`** (no second pane exists); the full arms
+logged 26 `primary` + 50 `second`.
+
+**Reading, stated precisely.** The wedge reproduces with NO second pane at all
+(2/4, `pane=detail:Chat`, 5.5s), and when it does the preceding reassign is
+PRIMARY. So a second-pane reassign is **not necessary**. What `lastReassign`
+actually reports is *whichever pane remounted most recently*, and the second
+pane wins that race whenever it exists (50 vs 26 in the same block, ~2:1) --
+because the pinned Diff pane remounts on every FSEvents reload. The field's
+`second[companion]` signature is therefore a consequence of the owner running a
+companion, not a cause of the wedge.
+
+**The base rate also deflates the timing half of the claim.** Reassigns occur
+once every ~5.3s (456 across 2400 arm-seconds), so "a reassign preceded the
+wedge by 6-11s" is close to guaranteed at any instant. The only non-vacuous
+part of the correlation was the TYPE ratio -- and removing the second pane
+flips the type while the wedge persists.
+
+**What survives, and it is a genuine refinement:** a wedge follows a PANE
+REMOUNT and the render it triggers -- of whichever pane is remounting. That is
+content-agnostic and pane-agnostic, which is consistent with every content knob
+being inert (including the 29x `layoutBudget` sweep) and with the wedge moving
+between `detail:Diff`, `detail:Chat` and `detail:Roadmap` depending only on
+which pane the composition makes busiest. It does NOT single out the roadmap
+companion, and no fix aimed at the companion, the second pane, or payload
+staging is convicted by this evidence. Per this campaign's own rule -- a
+candidate a measurement declined to convict must not ship -- nothing was built.
+
+Answering the lead's harness question directly: **the soak does pay REAL async
+CLI latency**, it does not inject data. Roadmap mode mounts the companion and
+`RoadmapView.reload()` shells `commandem roadmap <proj> --json` plus
+`commandem health <proj> --json`; Diff mode shells real `git diff` on FSEvents.
+The payload-landing transaction has been exercised all along.
+
+**One real omitted-load gap found while checking, worth closing on its own
+merits (not as a wedge fix):** the soak seeds a 140-phase manifest whose
+statuses are 3 `now` + 5 `next` + 132 `done`, i.e. **8 interactive rows**. The
+owner's actual roadmap is 180 phases / 130 done / **50 interactive** (18 now +
+26 next + 6 later), 17,597 chars of interactive title text, avg 352 and max
+2,564 chars per title. Only `done` phases render through the cheap
+`doneDocText` document, so the harness exercises 8 live rows where the field
+has 50. If the roadmap pane is ever investigated again, seed that shape first.
+
+**A user-facing roadmap bug found in the same read, unrelated to the wedge:**
+`phaseRowCap = 30` bounds the interactive rows in BOTH paths, but the
+"show all" affordance is rendered only inside the `editDone` branch. In the
+DEFAULT view a roadmap with more than 30 interactive phases silently paints 30
+and offers no way to reach the rest -- so 20 of the owner's 50 now/next/later
+phases are currently invisible in the app. Fixing that is a small, safe change,
+but it is a correctness fix, not a perf one, and it is left for an owner call
+rather than folded into a measurement commit.
 
 **Harness bugs found and fixed during this run, disclosed because two of them
 silently corrupted earlier arms:**
