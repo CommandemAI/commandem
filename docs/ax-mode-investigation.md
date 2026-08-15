@@ -48,6 +48,7 @@ wedge rate.
 | **Wrapper depth** -- a LazyVStack around one child | `HunkStagingView` LazyVStack -> VStack | 3/3 vs 3/3, reverted |
 | **Painted content** -- total layout cost in the window | `layoutBudget` 34000/12000/4000/1300, n=8 each, dose verified 29x | 6/8 / 4/8 / 4/8 / 3/8, p=0.16 -- FLAT (2026-08-15) |
 | **The SECOND PANE** -- its mount + async payload landing is the trigger | `COMMANDEM_SIMPLE_LAYOUT=1` removes the second pane entirely, 4 interleaved pairs | simple (NO second pane) wedged **2/4** following a `primary` reassign -- not necessary (2026-08-15) |
+| **The REMOUNT->RENDER transaction** -- the wedge is the first render after a pane remount | remount-anchored main-busy probe vs the 1s heartbeat control, 10 arms (5 wedged / 5 clean) | remount costs a real 166ms vs 1ms baseline, but **0 of 139 reached 1s** and wedged arms match clean ones (p50 178 vs 165ms) -- not the wedge (2026-08-15) |
 
 Note the third row twice over: "simple mode" is not merely unproven as a fix,
 it is measured as NOT relief. It should not be offered as an accessibility
@@ -327,6 +328,71 @@ and offers no way to reach the rest -- so 20 of the owner's 50 now/next/later
 phases are currently invisible in the app. Fixing that is a small, safe change,
 but it is a correctness fix, not a perf one, and it is left for an owner call
 rather than folded into a measurement commit.
+
+### The REMOUNT->RENDER thread: measured directly, and it does NOT convict
+
+The one surviving lead after the two refutations above was: *the wedge follows
+a pane REMOUNT and the render it triggers* -- pane- and content-agnostic, which
+fit every content knob being inert. It is now instrumented directly rather than
+inferred, and it fails.
+
+**The instrument (`RenderWatch.probeRemountRender`).** `HostReassignLog.note`
+runs on main inside the render path, so a block enqueued there cannot be
+serviced until main finishes the CURRENT transaction -- the one the remount is
+part of. That enqueue->service gap is "how long main stayed busy after this
+remount", measured from ENQUEUE exactly as the HANG tier measures a wedge. The
+CONTROL needed no new anchor: the shipped 1s heartbeat samples the identical
+quantity at an ARBITRARY instant, so the lead is falsifiable rather than merely
+illustratable (`HEARTBEAT-CONTROL`, recorded under the same env).
+
+**Result (10 arms, leak-checked, 5 wedged / 5 clean):**
+
+| anchor | n | p50 | p90 | max | >= 1s |
+|---|---|---|---|---|---|
+| REMOUNT | 139 | 166ms | 257ms | 442ms | **0** |
+| HEARTBEAT (control) | 589 | 1ms | 25ms | 309ms | 0 |
+
+So a pane remount genuinely costs **~166ms of main-thread work against a 1ms
+baseline** -- a ~150x difference, and the first hard number this campaign has
+for the remount path. It is a real hitch and worth knowing.
+
+**But it is not the wedge**, and the split by arm outcome says so plainly:
+
+| anchor / outcome | n | p50 | max |
+|---|---|---|---|
+| REMOUNT, wedged arms | 50 | 178ms | 441ms |
+| REMOUNT, clean arms | 89 | 165ms | 442ms |
+
+Identical. In arms that wedged for 5.5s, **no remount was ever followed by a gap
+past 441ms**. Were the wedge the first post-remount render, wedged arms would
+show multi-second remount gaps; they show the clean distribution instead.
+
+**Two caveats this instrument cannot resolve, stated rather than buried.**
+(1) A probe enqueued at the START of a transaction that then wedges forever
+would never return, and would therefore be invisible. Tested directly via
+unmatched probes per arm -- wedged `0,0,2,2,3` vs clean `-2,2,2,2,2`: no signal,
+and the NEGATIVE count on a clean arm proves that measure is dominated by
+end-of-log truncation rather than wedges. It cannot be excluded; there is no
+positive evidence for it either. (2) The probe measures the remainder of the
+transaction the remount is noted in; if SwiftUI defers the triggered layout to a
+later runloop turn, the probe misses it. The 166ms-vs-1ms gap shows it captures
+substantial real work -- not provably all of it.
+
+**A third finding, about the EXISTING instruments rather than this one.**
+`HEARTBEAT-CONTROL` and the STALL/HANG duration lines only record COMPLETED
+wedges: the duration is computed in a main-queue block that runs when main
+frees. All five wedges here were still in flight when the arm ended (no
+"recovered" line), which is why the control maxes at 309ms while five 5.5s
+HANGs sit in the same logs. With auto-restart disabled for leak-safety,
+terminal wedges are structurally UNDER-measured -- read a max as a floor, never
+a bound.
+
+**Verdict: no conviction, so no fix shipped.** The staging/chunking fix class
+the lead pointed to (apply the post-remount render across runloop turns, paint a
+placeholder first, defer non-visible regions) is aimed at a cost that measures
+166ms, not 5500ms. Shipping it would repeat the pattern this campaign has been
+burned by twice. The instrumentation itself ships (threshold 1s, so the field
+log stays silent until a remount genuinely costs over a second).
 
 **Harness bugs found and fixed during this run, disclosed because two of them
 silently corrupted earlier arms:**
