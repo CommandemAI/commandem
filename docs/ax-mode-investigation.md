@@ -1,12 +1,16 @@
 # The AX-mode wedge: what it is, and what it is not
 
-Status: investigation complete, NECESSARY CONDITION isolated (an attached AX
-client), no fix found. Every view-level lever is now refuted, including the
-last survivor -- see "CLEAN RE-BASELINE (2026-08-15)". Next step is an owner
-call between a framework-level instrument and product-level mitigation.
-Method: every claim below is an interleaved A/B against the AX gate
-(`axgate.sh`), same bundle, arms alternated so machine drift and load cannot
-be mistaken for an effect. Loads recorded per arm.
+Status: CLOSED at the view level (2026-08-15). An attached accessibility client
+is the measured dominant AMPLIFIER (5/6 vs 1/6, p=0.04) but not a prerequisite;
+ten view-level levers are refuted or unreachable; the remaining options are
+framework-level (file with Apple -- `make soak-ax` is a one-command reproducer)
+or product-level (mitigations already shipped). **Start with "CAMPAIGN STATE
+(2026-08-15)" below** -- the sections above it are the chronological record and
+several carry amendments or retractions.
+
+Method: every claim is an interleaved A/B against the AX gate, same bundle,
+arms alternated so machine drift and load cannot be mistaken for an effect.
+Loads recorded per arm and treated as an OUTCOME, never a covariate.
 
 ## The finding (AMENDED 2026-08-15 -- read the amendment before quoting it)
 
@@ -709,6 +713,86 @@ tail), and the code carries an explicit rationale for laziness there. That is
 not the same pure-leftover case as Diff, so it is left alone pending its own
 measurement rather than changed by analogy.
 
+## CAMPAIGN STATE (2026-08-15) -- read this section first
+
+Five weeks, ~90 measured arms. This is where it actually stands.
+
+### 1. What is established
+
+**An attached accessibility client is the DOMINANT AMPLIFIER, not a
+prerequisite.** Clean 18-arm re-test, interleaved with rotating order:
+
+| condition | wedged |
+|---|---|
+| walker attached | **5 / 6** |
+| no walker | **1 / 6** |
+
+Fisher one-sided **p = 0.04**. It is the largest effect anything in this
+campaign has moved. It is NOT a prerequisite: the no-walker condition still
+wedges (1/6 here, 7/24 in an earlier ungated run), and no arm has ever been
+genuinely AX-free -- other granted clients are always running on this machine.
+
+**The measured cost of a client.** ~1109 elements, **280-450ms per full
+traversal**, serviced on OUR main thread, repeated by any continuous poller.
+Under a wedge the same traversal blocks **9-100 seconds** (observed 9021ms p90,
+25769ms, 57558ms, 100260ms) -- because AX reads are serviced on the very main
+thread that is stuck. Corollary worth keeping: a client reporting `elements=1`
+mid-wedge has not failed, it is still waiting.
+
+### 2. Every view-level lever, refuted or unreachable
+
+| lever | verdict |
+|---|---|
+| Element **merging** (`.combine` on rows) | refuted, 3/3 vs 3/3 |
+| Element **count** | refuted by aiming -- the window is 208 elements; 668 are the MENU BAR |
+| Layout **shape** (simple vs full pane) | refuted -- simple wedged 3/3 at the LOWEST loads |
+| **Churn** (stream rate 50 -> 4/s) | refuted, 3/3 vs 3/3 |
+| **Wrapper depth** (LazyVStack -> VStack) | refuted, 3/3 vs 3/3, reverted |
+| **Tail-row count** (6 -> 1 -> 0) | refuted -- tail=0 still wedged |
+| **Painted content** (`layoutBudget`, 29x dose verified) | refuted -- 6/8 / 4/8 / 4/8 / 3/8, p=0.16 |
+| **The second pane** (removed entirely) | refuted -- wedges 2/4 with NO second pane |
+| **Remount -> render transaction** | refuted -- remount costs a real 166ms vs 1ms baseline, but 0 of 139 reached 1s and wedged arms match clean ones |
+| **AX exposure** (`children: .ignore` on hot panes) | **UNREACHABLE** -- see below |
+
+**Why AX exposure is unreachable rather than refuted.** Opting the transcript,
+diff and roadmap contents out of the tree moved the exposed element count
+1011 -> 1003 (**0.8%**), with `AXCell` 45 -> 45 and `AXRow` 45 -> 45 unchanged.
+Our hot pane contents are **already effectively unexposed**; 668 of ~1011
+elements are the menu bar and the rest is sidebar rows and chrome. There is
+nothing to remove, so "reduce what must be resolved by reducing what we expose"
+cannot be tested at the view level, let alone fixed there. The code was deleted
+rather than shipped: it would have cost per-row VoiceOver navigation in three
+panes for a 0.8% reduction and no measured benefit.
+
+### 3. The remaining honest options
+
+- **Framework-level: file it with Apple, with the reproducer attached.**
+  `make soak-ax` is a self-contained reproduction: bundled launch through
+  LaunchServices + a minimal AX client (`scripts/axwalk.swift`) walking the
+  hierarchy on a loop. The auto-captured samples name the recursion
+  (`StackLayout.placeChildren` / `sizeThatFits` / `explicitAlignment`, with
+  ~0 accessibility CALL frames -- AX-enabled mode changes HOW SwiftUI lays out,
+  it does not add tree-walking to our thread). A future maintainer or an Apple
+  engineer can run one command and observe it.
+- **Product-level: mitigations already shipped, and they are the reason the app
+  is usable today.** The 31s auto-restart (with saturation deferral so a
+  starved-not-stuck app keeps its session), STALL/HANG/STORM telemetry with
+  auto-sampling, the `COMMANDEM_SIMPLE_LAYOUT` escape (honestly labelled: it is
+  NOT relief -- it wedges as readily, just in a different pane), and now the
+  accessibility-client diagnostic below.
+- **What is NOT on the list:** another view-level edit. Ten have been measured;
+  the next one needs a mechanism this campaign has not already refuted.
+
+### 4. The diagnostic that should have existed on day one
+
+`commandem pressure` now enumerates which apps hold
+`kTCCServiceAccessibility` and cross-references them against running processes,
+and repeated wedges name them in the durable log and the notification. The
+whole five-week search was a search for a cause inside our code while the
+measured amplifier was an ambient property of the machine. **One line naming
+the running accessibility clients would have redirected the investigation on
+day one.** Details in "The accessibility-client diagnostic" below.
+
 ## What NOT to conclude
 
 - Not "accessibility is unsupported". The app is usable; it wedges.
@@ -716,3 +800,63 @@ measurement rather than changed by analogy.
   content scale under a mode that is rarely exercised in testing.
 - Not a rewrite mandate. The threshold curve is decision input, not a
   decision.
+
+## The accessibility-client diagnostic (shipped 2026-08-15)
+
+The campaign's practical output. `internal/sysmon.ScanAXClients`.
+
+**What it does.** Reads `kTCCServiceAccessibility` grants from
+`/Library/Application Support/com.apple.TCC/TCC.db` (`auth_value = 2`),
+cross-references them against running processes, and surfaces the intersection.
+
+**Where it appears.**
+
+- `commandem pressure` (+ `--json` under `accessibility_clients`). This verb,
+  not `doctor`, because `pressure` is already the "why is it laggy?" surface
+  that attributes machine cost to sources -- and an AX client is exactly that:
+  compute pressure on the UI that never shows up in `%CPU`. `doctor` is
+  REGISTRY hygiene (stale working dirs, manifest drift, iCloud copies), a
+  different domain. No new verb was added.
+- **The wedge path.** After `axReportCount` (3) HANGs inside `axReportWindow`
+  (10 min), at most once per `axReportCooldown` (30 min), `RenderWatch` shells
+  `commandem pressure --json` from the BACKGROUND sampler (main is wedged by
+  definition), writes a `WEDGE-ENV` line to the durable log, and appends the
+  names to the freeze notification. One freeze is an incident; three in ten
+  minutes is an environment.
+
+**Honesty requirements, enforced in code and by test.**
+
+- **Capability, never activity.** macOS records who HOLDS the grant, never who
+  is using it -- there is no API for "who is reading me". Every surface says
+  "can read" / "may be adding". `TestAccessibilitySectionNeverAccuses` fails
+  the build if accusatory wording ("is taxing", "is reading this app") appears.
+- **The measured cost travels with the claim** (280-450ms per traversal) so a
+  user can judge magnitude instead of trusting an adjective.
+- **Disclosed skip, never a silent empty.** Unreadable DB, missing `sqlite3`,
+  or no grants each produce a REASON. Pinned by test -- an empty list with no
+  `skip_reason` fails. This is the campaign's own recurring failure mode
+  (the AX gate that silently stopped gating) encoded as a test.
+- **Read-only, no root, no prompt, no Full Disk Access.** Opened via
+  `file:...?mode=ro&immutable=1` with `sqlite3 -readonly`; the file is 0644
+  root:wheel. A grant is never modified -- that is authority this project does
+  not take. If macOS tightens the file, the feature degrades to a disclosed
+  skip; no sudo path is offered.
+- **Only `kTCCServiceAccessibility`.** The rest of the TCC table (camera, mic,
+  screen recording) is never queried.
+- **Conservative matching.** A short/generic client name matches nothing rather
+  than risk naming an innocent process; a false positive is worse than a miss
+  in a feature whose entire output is a list of suspects.
+- **macOS-only, clean Linux no-op.**
+
+**A real subtlety, found while testing:** a client can appear MULTIPLE times
+with different auth values (VS Code has three rows here: one allowed, two
+denied) -- separate TCC scopes / code requirements. Any allowed row counts as
+granted, deduped once. This also corrected a premise the campaign had repeated:
+Logitech G Hub's main bundle is DENIED (its `agent` is granted), and Claude
+Desktop was not even running during the arms it was blamed for.
+
+**What was deliberately NOT built: a live "is anyone traversing us right now"
+signal.** macOS exposes no public API for it, and inventing a proxy metric
+would be exactly the unmeasured mechanism this campaign spent five weeks
+learning not to trust. The enumeration is static capability; the live cost is
+reported separately by the wedge telemetry that already exists.

@@ -675,10 +675,13 @@ enum RenderWatch {
             episodeSampled = true
             lock.unlock()
             if !alreadySampled { captureSelfSample(context: ctx) }
+            // REPEATED wedges get the environmental answer, not just another
+            // stack. See noteWedgeForAXReport.
+            let culprits = noteWedgeForAXReport(now: now)
             if ProcessInfo.processInfo.commandemEnv("RENDER_NO_NOTIFY") != "1" {
-                postNotification(
-                    title: "Commandem: app frozen",
-                    body: "Main thread unresponsive for \(s)s. Stack captured to hang_samples/.")
+                var body = "Main thread unresponsive for \(s)s. Stack captured to hang_samples/."
+                if let culprits { body += " \(culprits)" }
+                postNotification(title: "Commandem: app frozen", body: body)
             }
         }
 
@@ -1008,6 +1011,101 @@ enum RenderWatch {
             log("HOST reassign \(desc)")
             persist("HOST reassign \(desc)" + loadNote())
         }
+    }
+
+    // MARK: repeated-wedge -> name the accessibility clients
+
+    /// Wedge timestamps kept for the repeated-wedge window.
+    private static var recentWedges: [Date] = []
+    /// How many HANGs inside axReportWindow before we go looking for a cause
+    /// OUTSIDE our own code. One freeze is an incident; three in ten minutes is
+    /// an environment.
+    private static let axReportCount = 3
+    private static let axReportWindow: TimeInterval = 600
+    /// One report per cooldown -- a repeated-wedge episode must not spawn a
+    /// subprocess per hang.
+    private static let axReportCooldown: TimeInterval = 1800
+    private static var lastAXReportAt = Date.distantPast
+
+    /// Record a wedge and, once they repeat, name the accessibility clients that
+    /// COULD be taxing us.
+    ///
+    /// THIS IS THE POINT OF THE WHOLE DIAGNOSTIC. The 2026-07/08 campaign spent
+    /// five weeks bisecting view code; the variable that actually moved the
+    /// wedge rate was an attached accessibility client (5/6 arms vs 1/6,
+    /// p=0.04), and a traversal of this app measures 280-450ms serviced on OUR
+    /// main thread. A user cannot act on that without knowing WHO holds the
+    /// grant -- so when wedges repeat, the log line and the notification say so.
+    ///
+    /// Runs on the BACKGROUND sampler (main is wedged, by definition), shells
+    /// the CLI rather than duplicating the logic Swift-side (the shell-owns-no-
+    /// business-logic contract), and is bounded: only after `axReportCount`
+    /// wedges in `axReportWindow`, at most once per `axReportCooldown`.
+    ///
+    /// Returns a SHORT phrase for the notification, or nil when nothing to say.
+    /// Wording is capability, never accusation -- see internal/sysmon.
+    @discardableResult
+    private static func noteWedgeForAXReport(now: Date) -> String? {
+        lock.lock()
+        recentWedges.append(now)
+        recentWedges.removeAll { now.timeIntervalSince($0) > axReportWindow }
+        let n = recentWedges.count
+        let due = n >= axReportCount && now.timeIntervalSince(lastAXReportAt) >= axReportCooldown
+        if due { lastAXReportAt = now }
+        lock.unlock()
+        guard due else { return nil }
+
+        guard let bin = commandemBinaryPath() else {
+            persist("WEDGE-ENV \(n) wedges in \(Int(axReportWindow / 60))m; commandem binary not found, can't list accessibility clients")
+            return nil
+        }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: bin)
+        p.arguments = ["pressure", "--json"]
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return nil }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+
+        struct Payload: Decodable {
+            struct AX: Decodable {
+                struct Client: Decodable { let name: String; let running: Bool }
+                let skip_reason: String?
+                let granted: [Client]?
+            }
+            let accessibility_clients: AX?
+        }
+        guard let ax = (try? JSONDecoder().decode(Payload.self, from: data))?.accessibility_clients
+        else { return nil }
+        if let reason = ax.skip_reason, (ax.granted ?? []).isEmpty {
+            // Disclosed skip, never a silent nothing.
+            persist("WEDGE-ENV \(n) wedges in \(Int(axReportWindow / 60))m; accessibility clients unavailable (\(reason))")
+            return nil
+        }
+        let running = (ax.granted ?? []).filter(\.running).map(\.name)
+        guard !running.isEmpty else {
+            persist("WEDGE-ENV \(n) wedges in \(Int(axReportWindow / 60))m; no accessibility clients running")
+            return nil
+        }
+        let names = running.prefix(4).joined(separator: ", ")
+        persist("WEDGE-ENV \(n) wedges in \(Int(axReportWindow / 60))m; accessibility clients running and ABLE to read this app's UI: "
+            + running.joined(separator: ", ")
+            + " -- holding the grant is not proof any of them is reading us, but a traversal costs this app 280-450ms on the main thread; quitting them one at a time is the fastest test")
+        return "\(names) can read this app's UI and may be adding to it."
+    }
+
+    /// Where the Go CLI lives. The app already execs it everywhere else; this
+    /// mirrors that resolution without pulling in the model layer (the sampler
+    /// is a static and must not touch main-actor state).
+    private static func commandemBinaryPath() -> String? {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        for c in ["\(home)/go/bin/commandem", "/usr/local/bin/commandem", "/opt/homebrew/bin/commandem"]
+        where FileManager.default.isExecutableFile(atPath: c) {
+            return c
+        }
+        return nil
     }
 
     /// Threshold above which a post-remount main-thread gap is persisted.
