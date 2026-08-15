@@ -1,6 +1,9 @@
 # The AX-mode wedge: what it is, and what it is not
 
-Status: investigation complete, cause ISOLATED, fix NOT chosen (owner call).
+Status: investigation complete, NECESSARY CONDITION isolated (an attached AX
+client), no fix found. Every view-level lever is now refuted, including the
+last survivor -- see "CLEAN RE-BASELINE (2026-08-15)". Next step is an owner
+call between a framework-level instrument and product-level mitigation.
 Method: every claim below is an interleaved A/B against the AX gate
 (`axgate.sh`), same bundle, arms alternated so machine drift and load cannot
 be mistaken for an effect. Loads recorded per arm.
@@ -42,6 +45,8 @@ wedge rate.
 | Element **count** -- too many AX elements in the window | Aimed first: the 668-element count is the **menu bar**, not the window. The window is 208. | Refuted by measurement before building |
 | Layout **shape** -- nested flex frames are the cost | simple vs full pane structure | simple wedged 3/3, at the *lowest* loads of the run |
 | **Churn** -- how often we force re-resolution | streaming rate 50 -> 4 deltas/s (12x cut) | 3/3 vs 3/3, no effect |
+| **Wrapper depth** -- a LazyVStack around one child | `HunkStagingView` LazyVStack -> VStack | 3/3 vs 3/3, reverted |
+| **Painted content** -- total layout cost in the window | `layoutBudget` 34000/12000/4000/1300, n=8 each, dose verified 29x | 6/8 / 4/8 / 4/8 / 3/8, p=0.16 -- FLAT (2026-08-15) |
 
 Note the third row twice over: "simple mode" is not merely unproven as a fix,
 it is measured as NOT relief. It should not be offered as an accessibility
@@ -95,8 +100,8 @@ churn, so the real sweep drives `COMMANDEM_LAYOUT_BUDGET` (a dev-only override
 added for this; the 12k default and its guard test are untouched):
 12000 (~9 heavy rows) / 4000 (~3) / 1300 (~1). Results below.
 
-**Result (valid arms only; `NO-PID` launch failures and the one arm killed
-mid-flight are DISCARDED, not counted either way):**
+**Result (leak-era; SUPERSEDED 2026-08-15 by the clean re-baseline below --
+read that section, not this table):**
 
 | `COMMANDEM_LAYOUT_BUDGET` | ~heavy rows painted | wedged |
 |---|---|---|
@@ -114,11 +119,11 @@ clean environment (loads 4.5-7.0), the SAME shipped configuration stopped
 wedging reliably: `tail=6` at budget 12000 wedged only 1 of 2. So the wedge is
 LOAD-SENSITIVE, and "5/5" describes a contended machine, not a quiet one.
 
-What survives the correction is the RELATIVE ordering (the levels alternated,
-so contention hit both arms of each pair) and the direction of the effect. What
-does NOT survive is any claim about how often a user hits this on an idle
-machine. A future run must reap between arms and re-baseline before quoting
-absolute rates.
+At the time this correction was written, the RELATIVE ordering was expected to
+survive it. **It did not.** The clean re-baseline below reran the sweep with a
+leak-proof harness at n=8 per level and found the ordering is noise; the whole
+`layoutBudget` result -- table, "5/5 -> 0/4", and the "total painted content is
+the driver" reading built on it -- is retracted.
 
 Note what the budget's own history already tells us before any sweep runs: the
 app ships clamped to ~9 painted heavy rows -- cut twice in one day during the
@@ -127,6 +132,120 @@ wedge surviving at ~1 painted row, the row COUNT lever is exhausted and the
 remaining levers are per-row DEPTH (the phase-146 flattening) or hosting the
 live tail in TextKit/NSTextView, the precedent that already fixed the settled
 transcript and the diff.
+
+### CLEAN RE-BASELINE (2026-08-15): the dose WAS delivered, and the response is FLAT
+
+**This section SUPERSEDES every `layoutBudget` rate above.** Those arms ran
+while orphaned harness apps competed for CPU; these ran in a verified clean
+environment, 32 arms, leak-checked before and reaped after every single one.
+
+Harness: `arm5.sh` (pre-arm `LEAK-ABORT`, path-verified per-pid reap that
+requires the harness set to stay empty 8 consecutive seconds, the owner's
+`/Applications` app excluded by pid AND path). Design: a LATIN SQUARE over the
+four levels -- each rep runs all four, the starting offset rotates, so every
+level occupies every position exactly once per four reps and ambient load hits
+all levels equally. n=8 arms per level, 75s each.
+
+**THE KNOB WAS VERIFIED TO MOVE THE VARIABLE**, which is what the failed seed
+sweep taught us to check first. Max `windowCost` observed per level, from the
+arms' own `WEDGE shape` lines:
+
+| `COMMANDEM_LAYOUT_BUDGET` | max `windowCost` seen | arms wedged (hangs>=1) |
+|---|---|---|
+| 34000 (pre-triage anchor) | **33454** | 6 / 8 |
+| 12000 (shipped default) | **11934** | 4 / 8 |
+| 4000 | **3215** | 4 / 8 |
+| 1300 | **1154** | 3 / 8 |
+
+Every level's painted window sits just under its own budget, cleanly separated
+across a **29x range** (1154 -> 33454). The dose is real and measured, not
+assumed. No arm had to be discarded for failing to track its budget.
+
+**The response does not follow the dose.** 34000 vs 1300 is 6/8 vs 3/8, Fisher
+one-sided **p = 0.16**; the high pair vs the low pair is 10/16 vs 7/16,
+**p = 0.24**. Neither is significant, and the residual trend is smaller than
+the run-to-run swing described next.
+
+**What DOES move the outcome, by a wide margin, is time -- not content.** The
+levels are balanced across blocks by the Latin square, so this is not a design
+artifact:
+
+| block | arms wedged | note |
+|---|---|---|
+| reps 1-4 | 3 / 16 | the quiet regime |
+| reps 5-8 | 14 / 16 | the hot regime |
+| reps 6-8 | **12 / 12** | EVERY level, EVERY arm |
+
+Block effect **p = 0.00012** -- three orders of magnitude stronger than the
+budget effect. In reps 6-8 all four levels wedged in all twelve arms at the
+same 5.5s magnitude, which is the matched-pairs comparison the whole sweep
+exists to make, and it is perfectly flat.
+
+**The single most decisive arm.** `e1300_r8`: the painted chat window was
+`painted=6 windowCost=0 top3=0/0/0` -- six empty rows, ZERO painted content --
+and the app still wedged `HANG main unresponsive 5.5s pane=detail:Diff`. Content
+cannot be the driver of a wedge that reproduces at its full magnitude with the
+content removed.
+
+**The mechanism that explains why this knob was never going to work, and which
+should have been checked before the leak-era sweep: `layoutBudget` bounds the
+CHAT transcript, and the wedge is not in the chat pane.** Pane attribution
+across all 32 arms:
+
+```
+17 x pane=detail:Diff
+ 1 x pane=detail:Chat
+```
+
+`ChatTranscriptView.layoutBudget` has no reach into `detail:Diff`. The leak-era
+sweep read a contaminated correlation as causation on a knob that does not
+bound the wedging surface -- the same error the seed-sweep post-mortem warned
+about, in a new costume: there, a knob that silently saturated; here, a knob
+aimed at the wrong pane.
+
+**Recalibration of every historical rate in this campaign.** The clean 12000
+base rate is **4/8 (50%)**, against the leak-era **3/3** for the same level and
+the "5/5" quoted in the reading below. Absolute wedge rates measured before the
+leak fix are inflated by roughly 2x and must not be quoted. Rates measured
+across a single block are worth little either: the same configuration ran 3/16
+and 14/16 hours apart on the same machine.
+
+**VERDICT: FLAT / NOISY.** Painted content is not the driver. With this
+result the `layoutBudget` finding joins row-merging, menu deferral, layout
+shape, churn, tail-row count and wrapper flattening on the refuted list --
+**every view-level lever tried or proposed in this campaign is now refuted.**
+The only surviving finding is the original one: an attached AX client is
+NECESSARY (11/12 with, 0/3 without). Nothing at the view level has ever moved
+the gate, so the honest remaining options are framework-level (an AttributeGraph
+/ layout-level trace, or a composition SwiftUI can resolve exactly without the
+recursion) or product-level (accept and mitigate: the auto-restart, the
+telemetry, the simple-layout escape) -- not another view edit.
+
+**Harness bugs found and fixed during this run, disclosed because two of them
+silently corrupted earlier arms:**
+
+1. **The app's own 31s HANG auto-restart was the leak.** `recoverFromFreeze`
+   spawns a DETACHED relauncher (sleep 1, then `open`) and hard-exits. arm3/arm4
+   TERM the app, see the pid set go empty inside their 6s wait, and return --
+   then the relauncher fires and a NEW harness app appears AFTER the reap
+   finished. That is the orphan mechanism behind the 68-minute leak. It aborted
+   an entire 16-arm sweep here (1 arm ran, 15 correctly `LEAK-ABORT`ed -- the
+   leak check working exactly as designed). Fixed by running arms with
+   `COMMANDEM_HANG_RECOVER_SECONDS=0` (no relauncher can be spawned) plus a reap
+   that requires 8 consecutive empty seconds.
+2. **`restarts=` has ALWAYS read 0, including on arms that restarted.** arm3/arm4
+   grep `"soak: restart"`, a string the app never writes; the real line is
+   `HANG auto-restart after Ns`. Any earlier arm that silently restarted ran two
+   soaks inside one arm window and reported neither.
+3. **Clean arms' ARM records were split across two lines.** `grep -c` prints
+   `0` AND exits 1, so the idiom `$(grep -c ... || echo 0)` emitted `"0\n0"`.
+   Cosmetic here (the tables above are rebuilt from the arm directories), but it
+   is why a clean arm's line appeared to stop after `hangs=0`.
+
+Also disclosed: with auto-restart disabled, two arms (`e12000_r3`,
+`e34000_r5`) recorded 922s hangs -- the app wedged and, having no recovery path,
+stayed wedged until the arm's deadline. They are counted as wedged arms, once
+each, not weighted by duration.
 
 ## Converting the live tail: what is actually at stake
 
@@ -199,11 +318,20 @@ recursion is the nested lazy-stack/flex-frame CHAIN that wraps the panes.
 Converting rows into a doc moves content INSIDE that chain; it does not remove
 the chain.
 
-**The coherent reading of all the data:** the driver is TOTAL PAINTED CONTENT in
+**The coherent reading of all the data (RETRACTED 2026-08-15 -- kept as the
+record of a wrong turn):** the driver is TOTAL PAINTED CONTENT in
 the window under exact resolution, not which widget renders it. That is exactly
 why `layoutBudget` (which reduces painted CONTENT) collapsed the wedge 5/5 ->
 0/4, while `liveTailCount` (which only changes WHO renders it) did not. It also
 explains an already-TextKit pane wedging.
+
+Why it was wrong: the "5/5 -> 0/4" it rests on is a leak-era number, and the
+clean re-baseline (32 arms, n=8 per level, dose verified across a 29x range)
+found no dose-response -- 6/8 / 4/8 / 4/8 / 3/8, p=0.16, with a zero-content
+arm still wedging 5.5s. Note the reading was ALREADY in tension with its own
+evidence: it invoked `layoutBudget`, which bounds the CHAT transcript, to
+explain wedges that its own pane tally put in `detail:Diff` 34 times out of 37.
+The tension should have been the finding.
 
 **Implication for the acceptance criterion, stated plainly:** "converted build
 clean at the full 12000 budget" is unlikely to be met by converting the tail,
