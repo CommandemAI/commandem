@@ -565,6 +565,33 @@ enum Snapshot {
             return RoadmapView(project: "Commandem", model: m, preview: preview)
         }
 
+        // The OPEN-phase overflow banner (phase 170). phaseRowCap bounds the
+        // painted rows in the default view, but "show all" used to render only
+        // under the editDone toggle -- so a roadmap with more than 30 open
+        // phases silently hid the remainder (20 of this repo's own 50 were
+        // unreachable). This fixture is the OWNER'S REAL SHAPE (50 open rows
+        // with paragraph notes), so the banner is exercised on the size that
+        // produced the bug rather than a toy one.
+        trace("21c-roadmap-open-overflow")
+        // Tall on purpose: the banner sits BELOW the 30 painted rows, so a
+        // normal-height frame clips the very thing this case exists to show.
+        shot("21c-roadmap-open-overflow", into: dir, size: CGSize(width: 560, height: 4200)) {
+            let open = (1...50).map { i in
+                RoadmapPhase(title: "Open phase \(i): the decision record this row carries, long enough to exercise the title clamp the way the real manifest does",
+                             status: i <= 18 ? "now" : (i <= 44 ? "next" : "later"),
+                             note: "decision history: what the sample showed, which mechanism was confirmed, and what was traded.",
+                             milestone: nil)
+            }
+            let done = (1...130).map { i in
+                RoadmapPhase(title: "Shipped wave \(i)", status: "done", note: nil, milestone: nil)
+            }
+            let preview = RoadmapPreview(
+                phases: open + done,
+                passed: 8, total: 9, failing: [],
+                next: "Finish \"Open phase 1\".")
+            return RoadmapView(project: "Commandem", model: m, preview: preview)
+        }
+
         trace("27-help")
         shot("27-help", into: dir, size: CGSize(width: 520, height: 560)) {
             HelpView()

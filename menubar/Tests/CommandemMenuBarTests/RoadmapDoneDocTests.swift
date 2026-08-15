@@ -48,3 +48,59 @@ final class RoadmapDoneDocTests: XCTestCase {
                       "the checkmark carries the done color as an attribute run")
     }
 }
+
+/// Contracts for the open-phase visibility fix (phase 170). The cap was a
+/// silent data-loss bug in the DEFAULT view: phaseRowCap bounded both paths,
+/// but "show all" rendered only under the editDone toggle, so a roadmap with
+/// more than 30 open phases hid the remainder with no affordance to reach it
+/// (20 of this repo's own 50 open phases were unreachable). The cap stays --
+/// revealing 50 heavy rows is the load class under investigation -- so the
+/// reveal is opt-in per view and these pin BOTH halves of that contract.
+final class RoadmapInteractiveSliceTests: XCTestCase {
+
+    func testUnderCapShowsEverythingAndHidesNothing() {
+        let idx = Array(0..<5)
+        let s = RoadmapView.interactiveSlice(idx, showAll: false, cap: 30)
+        XCTAssertEqual(s.shown, idx)
+        XCTAssertEqual(s.hidden, 0, "no banner when everything fits")
+    }
+
+    func testOverCapBoundsPaintAndReportsTheRemainder() {
+        let idx = Array(0..<50)          // the owner's real open-phase count
+        let s = RoadmapView.interactiveSlice(idx, showAll: false, cap: 30)
+        XCTAssertEqual(s.shown.count, 30, "the cap is still the default paint bound")
+        XCTAssertEqual(s.hidden, 20, "and the remainder is REACHABLE, not silently dropped")
+        XCTAssertEqual(s.shown, Array(0..<30), "kept in workflow order, stored indices intact")
+    }
+
+    func testShowAllRevealsEveryOpenPhase() {
+        let idx = Array(0..<50)
+        let s = RoadmapView.interactiveSlice(idx, showAll: true, cap: 30)
+        XCTAssertEqual(s.shown, idx, "opt-in reveal paints all of them")
+        XCTAssertEqual(s.hidden, 0)
+    }
+
+    func testExactlyAtCapNeedsNoBanner() {
+        let idx = Array(0..<30)
+        let s = RoadmapView.interactiveSlice(idx, showAll: false, cap: 30)
+        XCTAssertEqual(s.hidden, 0, "off-by-one guard: 30 of 30 is not 'more'")
+    }
+
+    /// The real shape, end to end: 180 phases / 130 done / 50 open. The done
+    /// tail must stay on the cheap document path while the open rows are the
+    /// only thing the cap governs.
+    func testOwnerShapeSplitsAndCapsAsExpected() {
+        var phases: [RoadmapPhase] = []
+        for i in 0..<180 {
+            phases.append(RoadmapPhase(title: "p\(i)",
+                                       status: i < 130 ? "done" : "now",
+                                       note: nil, milestone: nil, tasks: nil))
+        }
+        let split = RoadmapView.workflowSplit(phases)
+        XCTAssertEqual(split.done.count, 130)
+        XCTAssertEqual(split.interactive.count, 50)
+        let s = RoadmapView.interactiveSlice(split.interactive, showAll: false)
+        XCTAssertEqual(s.shown.count, RoadmapView.phaseRowCap)
+        XCTAssertEqual(s.hidden, 50 - RoadmapView.phaseRowCap)
+    }
+}
