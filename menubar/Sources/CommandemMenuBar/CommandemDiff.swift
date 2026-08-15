@@ -598,9 +598,6 @@ struct HunkStagingView: View {
         let _ = RenderWatch.tick("HunkStagingView")
         let staged = diff.mode == .staged
         return ScrollView {
-            // AX-reduce (experiment A): the diff body is the pane that owns
-            // 17 of 18 harness wedges and 34/37 field wedges. Collapsed to one
-            // named element when armed; unchanged otherwise.
             LazyVStack(alignment: .leading, spacing: 10) {
                 // Display cap (freeze #5, 2026-07-27T13:15, pane=detail:Diff
                 // WITH the per-DiffText cap live): hunk COUNT was the
@@ -644,7 +641,6 @@ struct HunkStagingView: View {
             }
             .padding(.horizontal)
             .padding(.vertical, 6)
-            .axReduced("Diff: \(display.count) hunk\(display.count == 1 ? "" : "s")\(staged ? ", staged" : "")")
         }
         .task(id: [diff.output, diff.rawOutput]) {
             display = diff.parseHunks(from: diff.output)
