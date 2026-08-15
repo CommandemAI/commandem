@@ -90,16 +90,33 @@ if dumpMode {
 let deadline = Date().addingTimeInterval(seconds)
 var passes = 0
 var maxElements = 0
+// PER-PASS TRAVERSAL TIMING (phase 170, experiment B). A full traversal is
+// serviced on the TARGET'S main thread, so its wall time is a direct measure of
+// how expensive our tree is to read -- the aggregate cost of every exposed
+// label, value and help string, plus the exact-geometry resolution the reads
+// force. Reported as a distribution because the mean hides the pathological
+// passes, which are the ones that matter.
+var passMs: [Double] = []
 while Date() < deadline {
     visited = 0
+    let t0 = Date()
     walk(app, depth: 0)
+    let ms = Date().timeIntervalSince(t0) * 1000
+    passMs.append(ms)
     passes += 1
     maxElements = max(maxElements, visited)
     if passes % 5 == 0 {
-        print("axwalk: pass \(passes) elements=\(visited)")
+        print("axwalk: pass \(passes) elements=\(visited) traversalMs=\(String(format: "%.0f", ms))")
         fflush(stdout)
     }
     Thread.sleep(forTimeInterval: 0.5)
+}
+if !passMs.isEmpty {
+    let sorted = passMs.sorted()
+    func pct(_ q: Int) -> Double { sorted[min(sorted.count - 1, sorted.count * q / 100)] }
+    let mean = passMs.reduce(0, +) / Double(passMs.count)
+    print(String(format: "axwalk: traversal n=%d mean=%.0fms p50=%.0fms p90=%.0fms max=%.0fms",
+                 passMs.count, mean, pct(50), pct(90), sorted[sorted.count - 1]))
 }
 // A one-element result means the target exposes NO tree (an unbundled or
 // unregistered process) -- the arm ran but tested nothing. Say so.
