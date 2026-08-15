@@ -729,6 +729,19 @@ enum RenderWatch {
                 }
                 lock.lock(); lastShape = shape; lastShapeAt = t; lock.unlock()
             }
+            // THE CONTROL for the remount probe (phase 170), and the reason
+            // that probe can be falsified rather than merely illustrated. This
+            // heartbeat measures the SAME enqueue->service gap, but anchored to
+            // an ARBITRARY 1s tick instead of to a remount. Recording it
+            // unconditionally under the probe env gives two distributions over
+            // the identical quantity, so "remounts are expensive" has to beat a
+            // baseline instead of just looking big on its own.
+            if remountProbeAll {
+                let ms = String(format: "%.0f", stalled * 1000)
+                DispatchQueue.global(qos: .utility).async {
+                    persist("HEARTBEAT-CONTROL mainBusy=\(ms)ms")
+                }
+            }
             if wasReported {
                 let s = String(format: "%.1f", stalled)
                 log("main thread recovered after \(s)s")
@@ -990,9 +1003,60 @@ enum RenderWatch {
         // in-memory for the tests' own assertions).
         lock.lock(); let armed = started; lock.unlock()
         guard armed else { return }
+        probeRemountRender(desc)
         DispatchQueue.global(qos: .utility).async {
             log("HOST reassign \(desc)")
             persist("HOST reassign \(desc)" + loadNote())
+        }
+    }
+
+    /// Threshold above which a post-remount main-thread gap is persisted.
+    /// COMMANDEM_REMOUNT_PROBE=1 records EVERY remount (the measurement mode);
+    /// otherwise only gaps at/over this are kept, matching the STALL tier's
+    /// "log what a user could feel" philosophy.
+    private static let remountProbeThreshold: TimeInterval = {
+        if let s = ProcessInfo.processInfo.commandemEnv("REMOUNT_PROBE_MS"),
+           let n = Double(s), n >= 0 { return n / 1000.0 }
+        return 1.0
+    }()
+    private static let remountProbeAll: Bool =
+        ProcessInfo.processInfo.commandemEnv("REMOUNT_PROBE") == "1"
+
+    /// MEASURE the remount -> render question directly (phase 170).
+    ///
+    /// The campaign's surviving finding is that a wedge follows a PANE REMOUNT
+    /// and the render it triggers. Every instrument so far could only show
+    /// CORRELATION after the fact: `lastReassign` names the most recent remount
+    /// whenever a wedge is reported, but remounts happen every ~5s anyway, so
+    /// "a remount preceded it" is nearly guaranteed at any instant and proves
+    /// nothing on its own.
+    ///
+    /// This anchors the measurement TO the remount instead. `note` runs on main
+    /// inside the render path, so a block enqueued right here cannot be
+    /// serviced until main finishes the CURRENT transaction -- the very
+    /// transaction the remount is part of, including the render it triggers.
+    /// The enqueue->service gap is therefore "how long main stayed busy after
+    /// this remount", measured the same way the HANG tier measures a wedge
+    /// (from ENQUEUE, never from "last seen responsive" -- the distinction that
+    /// once reported a 1.1s hang against a healthy app).
+    ///
+    /// The CONTROL is already shipped and needs no new code: the 1s heartbeat
+    /// samples the identical enqueue->service gap at ARBITRARY instants. So the
+    /// question becomes falsifiable -- if remount-anchored gaps are
+    /// systematically larger than heartbeat-anchored ones, the remount is
+    /// implicated; if the two distributions match, remounts are innocent and
+    /// the campaign's last surviving lead dies like the others.
+    ///
+    /// Cost: one Date() plus one async enqueue per remount (~14 per 75s arm).
+    private static func probeRemountRender(_ desc: String) {
+        let t0 = Date()
+        DispatchQueue.main.async {
+            let gap = Date().timeIntervalSince(t0)
+            guard remountProbeAll || gap >= remountProbeThreshold else { return }
+            let ms = String(format: "%.0f", gap * 1000)
+            DispatchQueue.global(qos: .utility).async {
+                persist("REMOUNT-RENDER \(desc) mainBusy=\(ms)ms" + loadNote())
+            }
         }
     }
 
