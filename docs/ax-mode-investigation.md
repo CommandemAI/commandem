@@ -265,6 +265,35 @@ wedge by 6-11s" is close to guaranteed at any instant. The only non-vacuous
 part of the correlation was the TYPE ratio -- and removing the second pane
 flips the type while the wedge persists.
 
+**The FIELD numbers, re-counted by EPISODE (2026-08-15, the owner's own log).**
+This cuts both ways and both halves matter. In the field the base rate is the
+REVERSE of the harness -- 9 `primary` vs 5 `second` reassigns today, so
+`second` is the MINORITY (36%) -- which makes the citations more surprising,
+not less. But the wedge lines are not independent: today's nine
+`second[companion]` citations are **FOUR episodes**, each contributing exactly
+two lines (a STALL and its HANG ~4s later, the second simply reporting the
+same reassign 4s older):
+
+```
+11:24:15 (8.4s) + 11:24:19 (12.8s)   <- one episode, reassign 11:24:06
+11:53:28 (11.0s) + 11:53:32 (15.3s)  <- one episode
+12:01:59 (7.8s) + 12:02:03 (12.2s)   <- one episode, reassign 12:01:51
+14:21:01 (5.9s) + 14:21:05 (10.3s)   <- one episode
+```
+
+So the honest field n is **4 episodes, not 9 observations** (and a 21-stall
+tally likely collapses to ~10). At 4/4 against a 36% base that is p ~ 0.017 --
+suggestive, not the 1e-4 the raw line count implies. **The "tight 5.9-11.0s
+delay band" is also substantially an artifact of this double-counting**: each
+episode contributes one real delay plus that same delay +4s.
+
+Two further caveats on the field denominator, stated rather than smoothed over:
+only 2 of the 4 cited companion reassigns appear in today's `HOST reassign`
+slice at all, so the denominator is incomplete; and **all 11 of today's field
+wedges are `pane=detail:Chat`, not `detail:Roadmap`** -- the companion is what
+REASSIGNS, but the pane that WEDGES is Chat. That is a further reason not to
+aim a fix at the roadmap pane.
+
 **What survives, and it is a genuine refinement:** a wedge follows a PANE
 REMOUNT and the render it triggers -- of whichever pane is remounting. That is
 content-agnostic and pane-agnostic, which is consistent with every content knob
