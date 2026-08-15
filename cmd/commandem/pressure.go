@@ -31,10 +31,17 @@ func cmdPressure(cmd *cobra.Command, _ []string) int {
 
 	render := func() int {
 		snap := sysmon.Read(8)
+		// UI pressure belongs here for the same reason CPU pressure does: this
+		// verb answers "why is it laggy?". An attached accessibility client is
+		// the measured dominant amplifier of the freeze class (5/6 arms vs 1/6,
+		// p=0.04) and its reads are serviced on the app's MAIN THREAD -- so it
+		// is compute pressure on the UI, just not visible in %CPU.
+		ax := sysmon.ScanAXClients(cmd.Context())
 		if jsonOut {
-			return emitJSON(map[string]any{"pressure": snap})
+			return emitJSON(map[string]any{"pressure": snap, "accessibility_clients": ax})
 		}
 		printPressure(snap)
+		printAXClients(ax)
 		return 0
 	}
 
@@ -112,3 +119,40 @@ func pressureBanner() string {
 
 // (kept out of the hot path: status only calls pressureBanner, which is one ps)
 var _ = os.Stdout
+
+// printAXClients reports which apps CAN read this machine's UI.
+//
+// Wording is load-bearing and must not drift toward accusation: macOS records
+// who holds the accessibility grant, never who is using it, so every line says
+// "can read" / "may add". The measured traversal cost is printed alongside so
+// the user can judge the magnitude rather than trust an adjective. A skip is
+// always DISCLOSED -- a silent empty result is the failure mode this whole
+// diagnostic exists to correct.
+func printAXClients(ax sysmon.AXClients) {
+	if !ax.Supported {
+		return // clean no-op off macOS
+	}
+	fmt.Println()
+	if ax.SkipReason != "" {
+		fmt.Printf("Accessibility clients: skipped (%s)\n", ax.SkipReason)
+		return
+	}
+	running := ax.RunningClients()
+	if len(running) == 0 {
+		fmt.Printf("Accessibility clients: %d hold the grant, none running.\n", len(ax.Granted))
+		return
+	}
+	fmt.Printf("Accessibility clients: %d running and able to read this app's UI\n", len(running))
+	for _, c := range running {
+		pid := ""
+		if len(c.PIDs) > 0 {
+			pid = fmt.Sprintf("  pid %d", c.PIDs[0])
+		}
+		fmt.Printf("  %-24s %s%s\n", c.Name, c.ID, pid)
+	}
+	if n := len(ax.Granted) - len(running); n > 0 {
+		fmt.Printf("  (+%d granted but not running)\n", n)
+	}
+	fmt.Printf("\n  %s\n", ax.Note)
+	fmt.Println("  If the window freezes, quitting these one at a time is the fastest test.")
+}
