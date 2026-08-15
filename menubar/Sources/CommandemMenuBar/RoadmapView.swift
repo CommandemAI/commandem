@@ -469,6 +469,27 @@ struct RoadmapView: View {
         return (out, max(0, order.count - min(order.count, cap)))
     }
 
+    /// The open (now/next/later) rows the DEFAULT view paints, and how many
+    /// that leaves hidden.
+    ///
+    /// Extracted and unit-pinned because the cap without an escape hatch was a
+    /// silent data-visibility bug: `phaseRowCap` bounds BOTH paths, but the
+    /// "show all" affordance used to render only inside the `editDone` branch.
+    /// A roadmap with more than 30 open phases therefore painted 30 and gave
+    /// the user no way to reach the rest without entering an edit mode -- 20 of
+    /// this repo's own 50 open phases were unreachable in the normal view.
+    ///
+    /// The cap REMAINS the default paint bound on purpose. Revealing 50 open
+    /// rows (each a title field, status control, note and task checklist) is
+    /// precisely the load class the AX-wedge investigation is measuring, so the
+    /// reveal is opt-in PER VIEW: `showAllPhases` is @State, so it resets on
+    /// every remount rather than becoming a new persistent default.
+    static func interactiveSlice(_ interactive: [Int], showAll: Bool,
+                                 cap: Int = phaseRowCap) -> (shown: [Int], hidden: Int) {
+        if showAll || interactive.count <= cap { return (interactive, 0) }
+        return (Array(interactive.prefix(cap)), interactive.count - cap)
+    }
+
     @State private var editDone = false
 
     private var cappedOrder: [Int] {
@@ -517,8 +538,24 @@ struct RoadmapView: View {
                     phaseRow(idx)
                 }
             } else {
-                ForEach(split.interactive.prefix(Self.phaseRowCap), id: \.self) { idx in
+                let slice = Self.interactiveSlice(split.interactive, showAll: showAllPhases)
+                ForEach(slice.shown, id: \.self) { idx in
                     phaseRow(idx)
+                }
+                // The escape hatch the capped normal path was missing. Same
+                // shape as the transcript's "Show N earlier messages" expander
+                // (ChatTranscriptView), which is this app's established pattern
+                // for "bounded by default, one click to the rest".
+                if slice.hidden > 0 {
+                    Button {
+                        showAllPhases = true
+                    } label: {
+                        Label("Show \(slice.hidden) more open phase\(slice.hidden == 1 ? "" : "s")",
+                              systemImage: "chevron.down")
+                            .font(.caption)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Painting \(Self.phaseRowCap) of \(split.interactive.count) open phases. Showing all is per-view and resets when the pane reloads.")
                 }
                 if !split.done.isEmpty {
                     let docPair = Self.doneDocText(phases, order: split.done)
