@@ -212,6 +212,55 @@ because the tail is not what makes 12000 expensive. Restoring the budget toward
 knowing the conversion is aimed at rows while the evidence points at total
 painted content and the wrapping layout chain.
 
+## The chosen fix: flatten the wrapper chain (owner decision, 2026-08-15)
+
+The conversion was called OFF on the evidence above. The target instead is the
+layout machinery WRAPPING the document views, audited per pane, smallest change
+first, each measured against the gate.
+
+**Finding 1 (Diff, the pane owning 34/37 wedges): a LazyVStack around ONE
+child.** `HunkStagingView` renders
+
+```
+ScrollView { LazyVStack { [banner?] DiffDocView [untracked?] } }
+```
+
+That container held N hunk CARDS until 2026-08-13, when the cards collapsed
+into one `DiffDocView`. The LazyVStack was never revisited, so it now wraps
+1-3 children -- usually exactly one -- and still pays the lazy bookkeeping
+(`LazyLayoutViewCache` / `measureEstimates` / `applyNodes`) on every size
+proposal. That is precisely what the wedge sample is full of (238 LazyLayout +
+111 LazyLayoutViewCache frames) around a document view contributing none of
+its own. Changed to a plain `VStack`.
+
+Laziness buys nothing here by construction: with one child there is nothing to
+virtualize, and the doc already computes its own height per width.
+
+**MEASURED: it changes NOTHING, and it was NOT shipped.** Interleaved at the
+shipped 12000 budget, leak-safe harness, loads recorded:
+
+| pair | flattened (VStack) | baseline (LazyVStack) |
+|---|---|---|
+| 1 | hangs=1 | hangs=1 |
+| 2 | hangs=1 | hangs=1 |
+| 3 | hangs=1 | hangs=1 |
+
+3/3 vs 3/3, identical. The change was REVERTED per the owner's rule (ship only
+what moves the gate). Do not re-attempt this specific removal expecting a win.
+
+The result is informative beyond the one edit: the sample is FULL of
+LazyLayout/LazyLayoutViewCache frames, and deleting the lazy container that
+produced them did not help. So those frames are a SYMPTOM of the exact-
+resolution pass walking the tree, not the cost centre themselves. Reading a
+sample's frame histogram as a to-do list is the trap here -- the frames name
+where time is SPENT, not what would be SAVED by deleting that thing.
+
+**Finding 2 (Chat, weaker -- NOT changed on this evidence).** The transcript's
+`LazyVStack` holds ~9 children (settled doc + up to 6 live rows + streaming
+tail), and the code carries an explicit rationale for laziness there. That is
+not the same pure-leftover case as Diff, so it is left alone pending its own
+measurement rather than changed by analogy.
+
 ## What NOT to conclude
 
 - Not "accessibility is unsupported". The app is usable; it wedges.
