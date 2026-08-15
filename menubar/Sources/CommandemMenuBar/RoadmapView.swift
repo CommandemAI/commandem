@@ -587,10 +587,6 @@ struct RoadmapView: View {
             }
             .padding(.top, 2)
         }
-        // AX-reduce (experiment A): the roadmap COMPANION is the pane whose
-        // reassign precedes every field wedge. Collapsed to one named element
-        // when armed; unchanged otherwise.
-        .axReduced("Roadmap phases: \(phases.count) total, \(phases.filter { $0.status != "done" }.count) open")
     }
 
     // displayOrder lists the phase indices in WORKFLOW order -- now, then next,

@@ -37,6 +37,14 @@ let dumpMode = args.contains("--dump")
 
 // The walker needs Accessibility permission; without it every read fails and
 // the arm would silently measure NOTHING (a false clean run). Refuse loudly.
+// Prompting variant when AXWALK_PROMPT=1: AXIsProcessTrusted() checks
+// silently and never registers the app in System Settings' Accessibility
+// list, so a user cannot grant what they cannot see. The prompting call
+// both asks and registers. Default path stays silent for harness arms.
+if ProcessInfo.processInfo.environment["AXWALK_PROMPT"] == "1" {
+    let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+    _ = AXIsProcessTrustedWithOptions(opts)
+}
 if !AXIsProcessTrusted() {
     FileHandle.standardError.write(Data(
         "axwalk: AX-NOT-TRUSTED -- grant Accessibility to the terminal/runner, else the AX arm measures nothing\n".utf8))

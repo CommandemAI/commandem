@@ -22,16 +22,23 @@ identical content go clean.
 
 That is the only variable that has ever moved the outcome.
 
-> **AMENDMENT (2026-08-15): the "no AX client" row does not reproduce, and the
-> row was never measuring what it claimed.** See "The AX gate silently stopped
-> gating" below. In short: the walker lost its TCC grant mid-session and 24 arms
-> ran with NO client attached -- **7 of those 24 wedged**, against the 0/3 above.
-> Worse, "no AX client" only ever meant "OUR walker is not attached": TCC
-> enumeration proves other granted accessibility clients (Pathem, Terminal,
-> Google Drive, Discord) were running throughout, so no arm in this campaign has
-> ever been genuinely AX-free. The attached-vs-absent split is real but far
-> smaller than believed (53% vs 29%), which is consistent with the walker adding
-> traversal LOAD rather than creating the class.
+> **AMENDMENT (2026-08-15), in two parts.** First: the walker lost its TCC grant
+> mid-session and 24 arms ran with NO client attached -- **7 of those 24 wedged**,
+> against the 0/3 above (see "The AX gate silently stopped gating"). Second, after
+> the gate was restored, a **clean 18-arm re-test** settled it:
+>
+> | condition | wedged |
+> |---|---|
+> | walker ATTACHED | **5 / 6** |
+> | no walker | **1 / 6** |
+>
+> Fisher one-sided **p = 0.04**. **The founding claim SURVIVES** -- an attached AX
+> client is the strongest effect this campaign has measured, roughly a 5x swing.
+> But the correct wording is **AMPLIFIER, not prerequisite**: "0/3 without" does
+> not reproduce (1/6 here, 7/24 before), and "no walker" never meant "AX-mode
+> off" -- TCC enumeration proves other granted clients (Pathem, Terminal, Google
+> Drive, Discord) were running throughout, so no arm in this campaign has ever
+> been genuinely AX-free.
 
 ## Why: the mechanism
 
@@ -464,6 +471,75 @@ generalized lesson, which is the same one the leak taught: **a gate that can
 silently stop gating must fail loudly, and every precondition an arm depends on
 has to be asserted by the arm, not merely logged somewhere.** The walker was
 already refusing loudly -- into a file nobody read.
+
+### Experiment A (opt the hot panes out of the AX tree): UNTESTED, not refuted
+
+Built as `COMMANDEM_AX_REDUCE=1` -- `.accessibilityElement(children: .ignore)`
+plus a required label on the transcript, diff and roadmap contents -- and run in
+the same interleaved sweep as the baseline above:
+
+| condition | wedged |
+|---|---|
+| walker, reduce OFF | 5 / 6 |
+| walker, reduce ON | 6 / 6 |
+
+p = 0.50, no effect. **But that number means nothing, because the knob did not
+move the variable.** Dumping the role histogram from the same build with the
+flag off vs on:
+
+| role | off | on |
+|---|---|---|
+| total | 1011 | 1003 |
+| AXCell | 45 | **45** |
+| AXRow | 45 | **45** |
+| AXStaticText | 59 | 58 |
+| AXButton | 54 | 48 |
+
+Eight elements out of 1011 (**0.8%**), and the content roles are **completely
+unchanged**. This is the seed-sweep lesson repeating in a new costume, caught
+this time by validating the knob before reading the outcome: *a flat result
+proves nothing until you have shown the knob moved the thing it names.*
+
+**Why there was nothing to remove, which is itself the finding.** The hot panes
+barely appear in the accessibility tree at all. 668 of ~1011 elements are the
+MENU BAR (not ours to bound, and already refuted as a lever); the remaining
+window is dominated by sidebar rows (`AXCell`/`AXRow` = 45 each, untouched by
+this change) and chrome. The transcript, diff and roadmap CONTENTS are already
+effectively unexposed, so "opt the content out of the tree" has almost nothing
+to opt out.
+
+**Consequence for the proposed mechanism.** The lever "reduce WHAT MUST BE
+RESOLVED by reducing what we expose" is **not reachable at the view level**,
+because our hot content is not what is exposed. Whatever an attached client
+costs us -- and the baseline above proves it costs a great deal -- it is not
+being paid per exposed pane element.
+
+**The code was REMOVED rather than shipped.** A disclosed preference would have
+traded a real accessibility loss (per-row navigation inside the transcript, diff
+and roadmap) for a 0.8% tree reduction and zero measured benefit. Its own doc
+comment set that condition in advance: *if wedges do not stop, delete rather
+than ship.*
+
+### What an attached client actually costs (experiment B's first numbers)
+
+The restored walker reports per-pass traversal time, so the tax is now measured
+rather than argued. **On the owner's real app: 1109 elements, ~280-450ms per
+full traversal**, serviced on the app's main thread, repeated by any continuous
+poller.
+
+In the harness the healthy figure matches (p50 359-371ms), and the pathological
+case is the more interesting one:
+
+```
+axwalk: traversal n=16 mean=4511ms p50=359ms p90=9021ms max=57558ms
+axwalk: traversal n=24 mean=4574ms p50=371ms p90=692ms  max=100260ms
+```
+
+A traversal that normally costs ~370ms blocks for **25-100 SECONDS** during a
+wedge -- because AX reads are serviced on the very main thread that is stuck.
+This is the wedge observed from the client's side, and it explains a detail the
+campaign noted but never accounted for: a walker reporting `elements=1` during a
+wedge is not a walker that failed, it is a walker still waiting.
 
 **Harness bugs found and fixed during this run, disclosed because two of them
 silently corrupted earlier arms:**

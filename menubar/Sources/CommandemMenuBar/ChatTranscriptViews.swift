@@ -1302,9 +1302,6 @@ struct ChatTranscriptView: View, Equatable {
                     // visible.
                 }
                 .padding(Space.md)
-                // AX-reduce (experiment A): collapse the transcript body to one
-                // named element when armed. Unchanged otherwise.
-                .axReduced("Conversation transcript, \(displayed.count) message\(displayed.count == 1 ? "" : "s") shown")
             }
             .onChange(of: chat.messages.count) { _ in
                 // The marker is DYNAMIC: your own activity dismisses it.
