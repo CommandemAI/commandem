@@ -177,14 +177,14 @@ final class ChatModelNudgeTests: XCTestCase {
 
     func testSuggestionMessageAndButtonForBothAxes() {
         let s = ChatModelNudge.Suggestion(model: "haiku", effort: "low", tier: "trivial")
-        XCTAssertEqual(s.message, "This looks trivial — Haiku at low effort would be faster")
-        XCTAssertEqual(s.buttonTitle, "Use Haiku · low")
+        XCTAssertEqual(s.message, "This looks trivial — Haiku 4.5 at low effort would be faster")
+        XCTAssertEqual(s.buttonTitle, "Use Haiku 4.5 · low")
     }
 
     func testSuggestionMessageAndButtonForModelOnly() {
         let s = ChatModelNudge.Suggestion(model: "sonnet", effort: nil, tier: "moderate")
-        XCTAssertEqual(s.message, "This looks routine — Sonnet would be faster")
-        XCTAssertEqual(s.buttonTitle, "Use Sonnet")
+        XCTAssertEqual(s.message, "This looks routine — Sonnet 4.6 would be faster")
+        XCTAssertEqual(s.buttonTitle, "Use Sonnet 4.6")
     }
 
     func testSuggestionMessageAndButtonForEffortOnly() {

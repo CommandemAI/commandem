@@ -106,8 +106,8 @@ final class CommandemChatPaneTests: XCTestCase {
     func testChatModelPrefsLabel() {
         // The picker shows a friendly name; the tag (passed to claude)
         // stays the raw value.
-        XCTAssertEqual(ChatModelPrefs.label("claude-fable-5"), "fable 5")
-        XCTAssertEqual(ChatModelPrefs.label("opus"), "opus")
+        XCTAssertEqual(ChatModelPrefs.label("claude-fable-5"), "Fable 5")
+        XCTAssertEqual(ChatModelPrefs.label("opus"), "Opus 4.8")  // alias shows its exact version
         // "default" (no --model flag) is shown spelled-out, never a bare "default".
         XCTAssertEqual(ChatModelPrefs.label("default"), "Claude's default")
     }

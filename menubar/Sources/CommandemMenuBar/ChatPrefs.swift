@@ -346,11 +346,25 @@ enum ChatModelPrefs {
     // itself (the tag) is what's passed to claude. "default" means we
     // pass no --model and let claude choose, so say that rather than
     // showing a bare "default" the user can't interpret.
+    // The exact version each short alias currently resolves to in the bundled
+    // claude. Shown in the menu so a user can tell WHICH opus/sonnet/haiku they
+    // are on -- several are live at once ("opus" alone is ambiguous across 4.6 /
+    // 4.7 / 4.8). Display ONLY: the stored value stays the alias, so claude keeps
+    // resolving the latest. RE-VERIFY on a claude upgrade (the same maintenance
+    // the fable-5 note carries); source: the model IDs in CLAUDE.md.
+    static let aliasVersion: [String: String] = [
+        "opus": "Opus 4.8",
+        "sonnet": "Sonnet 4.6",
+        "haiku": "Haiku 4.5",
+    ]
+
     static func label(_ m: String) -> String {
         switch m {
         case "default": return "Claude's default"
-        case "claude-fable-5": return "fable 5"
-        default: return m
+        case "claude-fable-5": return "Fable 5"
+        default:
+            if let v = aliasVersion[m] { return v }
+            return m
         }
     }
     static var defaultModel: String {
