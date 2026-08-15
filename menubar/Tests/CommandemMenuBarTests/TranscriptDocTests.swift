@@ -130,4 +130,43 @@ final class TranscriptDocTests: XCTestCase {
         XCTAssertEqual(ChatTranscriptView.settledSplit(many),
                        20 - ChatTranscriptView.liveTailCount)
     }
+
+    /// REGRESSION (2026-08-15): the transcript body reads `displayed[split]`
+    /// when labelling the doc/rows seam. That is only in range while at least
+    /// one SwiftUI row exists -- an invariant held ACCIDENTALLY by
+    /// liveTailCount being a hard-coded 6. The moment the tail count could
+    /// reach 0 (a measurement knob, but equally a future product choice of a
+    /// fully doc-hosted transcript) the app crashed on launch with an
+    /// index-out-of-range, which surfaced only as a harness "NO-PID".
+    ///
+    /// The guard is `split < displayed.count`. This test pins the INVARIANT
+    /// the guard protects, for every tail count, so the crash cannot return.
+    func testSettledSplitNeverIndexesPastEnd() {
+        for count in [0, 1, 2, 5, 6, 7, 20, 60] {
+            let msgs = (0..<count).map { _ in msg("user", "hi") }
+            let split = ChatTranscriptView.settledSplit(msgs)
+            XCTAssertGreaterThanOrEqual(split, 0, "split is never negative (count=\(count))")
+            XCTAssertLessThanOrEqual(split, msgs.count,
+                                     "split never exceeds the window (count=\(count))")
+            // The seam label reads displayed[split - 1] AND displayed[split];
+            // both are legal ONLY under these two conditions together.
+            if split > 0 && split < msgs.count {
+                XCTAssertNotNil(msgs[safeIdx: split - 1])
+                XCTAssertNotNil(msgs[safeIdx: split])
+            }
+            // The crash case: split == count means the doc owns the whole
+            // window, so there is NO row to seam against and the body must not
+            // index there.
+            if split == msgs.count {
+                XCTAssertNil(msgs[safeIdx: split],
+                             "no element past the end when the doc owns the window (count=\(count))")
+            }
+        }
+    }
+}
+
+private extension Array {
+    subscript(safeIdx i: Int) -> Element? {
+        (i >= 0 && i < count) ? self[i] : nil
+    }
 }

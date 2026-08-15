@@ -948,7 +948,16 @@ struct ChatTranscriptView: View, Equatable {
     // release bar already sequences the 12k -> 34k restoration AFTER the
     // quiet week, so that is where it stays. The 3/3-at-34k result is
     // recorded as evidence FOR that restoration, not as the restoration.
-    static let layoutBudget = 12_000
+    // DEV MEASUREMENT KNOB (default unchanged at 12k, so the guard test and
+    // shipped behavior are untouched): COMMANDEM_LAYOUT_BUDGET overrides the
+    // budget for a harness run. This is the ONLY knob that bounds SUSTAINED
+    // painted rows -- COMMANDEM_SOAK_SEED_ROWS sets the transcript's STARTING
+    // length, which the soak's own churn then refills, so a seed sweep cannot
+    // measure content scale (learned the hard way, 2026-08-14: a 60/30/15/5/1
+    // seed sweep came back perfectly flat because every level converged to the
+    // same budget-clamped painted window).
+    static let layoutBudget = Int(
+        ProcessInfo.processInfo.environment["COMMANDEM_LAYOUT_BUDGET"] ?? "") ?? 12_000
 
     /// Bound on how much of a message rowCost inspects. Without it, a 256KB
     /// tool dump would be rescanned on every transcript render -- trading a
@@ -1018,7 +1027,14 @@ struct ChatTranscriptView: View, Equatable {
     /// endgame: the 2026-08-13 auto-restart loop proved the depth class fires
     /// on the MOUNT pass over heavy resumed transcripts even with flattened
     /// rows, so settled history stops being SwiftUI stacks at all.
-    static let liveTailCount = 6
+    // DEV MEASUREMENT KNOB (default unchanged at 6): COMMANDEM_LIVE_TAIL sets
+    // how many rows stay SwiftUI, so the AX gate can answer "how much of the
+    // tail must convert?" BEFORE the conversion is built. 6 = today, 1 = the
+    // newest message only (keeps its action bar / approval card), 0 = fully
+    // doc-hosted. The affordance cost is per-row, so the measured answer sets
+    // how much is actually at stake.
+    static let liveTailCount = Int(
+        ProcessInfo.processInfo.environment["COMMANDEM_LIVE_TAIL"] ?? "") ?? 6
 
     /// The index splitting the displayed window into [settled doc | live
     /// SwiftUI rows]. 0 = no doc (short transcripts keep full affordances).
@@ -1197,7 +1213,12 @@ struct ChatTranscriptView: View, Equatable {
                         // The seam between the doc's last message and the
                         // first SwiftUI row (the doc can only check seams
                         // inside its own slice).
-                        if displayed[split - 1].historical, !displayed[split].historical {
+                        // split == displayed.count means the doc holds the WHOLE
+                        // window (no SwiftUI rows) -- there is no seam to label,
+                        // and displayed[split] would be out of range. The guard
+                        // was implicit while liveTailCount was a hard-coded 6.
+                        if split < displayed.count,
+                           displayed[split - 1].historical, !displayed[split].historical {
                             Label("resumed session - earlier messages above",
                                   systemImage: "arrow.uturn.backward")
                                 .font(.caption2)
