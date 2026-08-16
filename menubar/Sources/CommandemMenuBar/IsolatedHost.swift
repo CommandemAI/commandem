@@ -103,7 +103,12 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
     func makeNSView(context: Context) -> NSHostingView<Content> {
         context.coordinator.lastKey = key
         context.coordinator.lastComponents = keyComponents
-        let host = NSHostingView(rootView: content)
+        // CountingHostingView is a pure instrument: it counts the accessibility
+        // requests arriving at this pane and defers to super for every one, so
+        // behavior is identical to NSHostingView. This boundary is where a
+        // client's traversal actually enters our tree, which is why the counter
+        // lives here rather than in a synthetic probe.
+        let host = CountingHostingView(rootView: content)
         host.translatesAutoresizingMaskIntoConstraints = false
         // Report NO sizing to the outer layout. Without this the hosting view
         // publishes the content's intrinsic/min/max sizes, and computing those

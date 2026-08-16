@@ -860,3 +860,131 @@ signal.** macOS exposes no public API for it, and inventing a proxy metric
 would be exactly the unmeasured mechanism this campaign spent five weeks
 learning not to trust. The enumeration is static capability; the live cost is
 reported separately by the wedge telemetry that already exists.
+
+## THE APPKIT CONTAINER SPIKE: dead, and with it the SwiftUI-vs-AppKit question
+
+The last untested structural hypothesis, run as a measurement and refused.
+
+**The hypothesis** followed from the samples: `StackLayout` / `explicitAlignment`
+/ `sizeThatFits` dominate with ~zero accessibility CALL frames, i.e. AX mode
+changes HOW SWIFTUI LAYS OUT rather than adding traversal to our thread. That is
+the only reading consistent with every refutation -- and every prior lever left
+SwiftUI's layout machinery in place.
+
+**The test**, on the cleanest possible surface: `detail:Diff` owns the
+overwhelming majority of wedges AND its CONTENT is already an `NSTextView`, so
+swapping only the CONTAINER isolates the variable. `COMMANDEM_APPKIT_PANE=1`
+replaces `ScrollView { LazyVStack { ... } }` with ONE `NSScrollView` hosting the
+same text view -- no SwiftUI scroll, no lazy stack, and critically no
+`sizeThatFits` height negotiation (its absence IS the experiment).
+
+**KNOB VALIDATED BEFORE THE ARMS RAN** (the discipline this campaign had to
+learn twice). Same build, census widened to 40 views:
+
+```
+OFF: DiffPaneView x32, DiffDoc x21
+ON : DiffPaneView x32, DiffDocAppKit x21, RawDiffAppKit x4
+```
+
+Identical counts, container swapped. The census truncation at 12 had hidden this
+and would have made a guess necessary -- so BOTH diff branches were swapped
+rather than betting on which one the gate mounts.
+
+**Result (walker attached on every valid arm, interleaved, order alternating):**
+
+| container | wedged |
+|---|---|
+| SwiftUI (`ScrollView`/`LazyVStack`) | 6 / 7 |
+| AppKit (`NSScrollView`) | 6 / 8 |
+
+Fisher one-sided **p = 0.88**. No effect. (One arm discarded: `sk_off_7`
+`AX-BLIND` -- the exit-5 assertion fired as designed.)
+
+**VERDICT: the hypothesis is dead and SwiftUI-vs-AppKit is off the table.**
+Hosting the pane's container in AppKit changes nothing, on the pane that wedges
+most, with the content already AppKit. Combined with everything above, the
+honest conclusion is that **this is a framework-level cost the app cannot escape
+at any layer it controls** -- not the content, not the renderer, not the
+exposure, not the container. The spike code is flag-gated and default-off; it
+should be deleted unless it finds another use.
+
+## MEASURING the accessibility traffic (instead of inferring it)
+
+The campaign's inference -- name the culprit from the TCC grant list -- was
+WRONG, and the correction matters: `kTCCServiceAccessibility` gates TWO
+capabilities behind one permission.
+
+- **INPUT-EVENT monitoring** (`CGEventTap`: keystroke/mouse counting) -- what a
+  tool like WhatPulse needs. It never reads our view tree.
+- **AXUIElement TREE TRAVERSAL** -- what a window manager, screen reader or
+  automation agent needs. THIS is what costs us main-thread time.
+
+A grant cannot distinguish them. **The earlier naming of WhatPulse and G Hub as
+likely culprits was inference, not measurement, and G Hub's main bundle was
+DENIED throughout.** Retracted.
+
+**`AXQueryCounter`** replaces the inference with a count. `CountingHostingView`
+(an `NSHostingView` subclass used by `IsolatedHost`, so it sits where a
+traversal actually enters our tree) intercepts the protocol methods a walk calls
+-- children, frame, value, label, title, role, hit-test, isElement -- bumps a
+locked counter, and defers to `super`. Behavior is unchanged; cost is one
+increment.
+
+Three surfaces: a per-second rate sampled by the existing 1s sampler; `ax=` on
+every STALL/HANG line; a lifetime total in the soak census.
+
+**Negative control passes:** the unbundled soak (which the AX subsystem never
+registers) reports `ax requests over 40s: 0 total`.
+
+**A subtlety the first live run taught, now baked into the instrument.** During
+a wedge the instantaneous rate collapses to **0 by construction** -- AX requests
+are serviced on our main thread, so a blocked client completes nothing. Reading
+`+0/s` at a wedge as "nothing was traversing us" is exactly backwards; it is the
+signature of a client BLOCKED on us. So the line reports the recent PEAK too:
+
+```
+HANG main unresponsive 5.4s ax=+0/s(peak15s 316, total 8766)
+```
+
+**316 requests/second** in the 15s before main went down.
+
+### Caller attribution: sample the suspects while we are wedged
+
+macOS passes no caller identity into our callbacks, so the counter answers "how
+much", never "who". The answer comes from the other side: a client waiting on a
+wedged app is parked in its OWN accessibility call, so **its stack names it**,
+and `sample` runs out of process -- it works precisely BECAUSE we are stuck.
+
+On a HANG, `sampleAXCallers` reuses `ScanAXClients` (no re-enumeration), ranks
+known tree-readers first, samples at most 6 for 1s each in parallel, and records:
+
+```
+WEDGE-AXCALLERS Discord(no AX frames), Terminal(no AX frames), agent(no AX
+frames), hstracker(BLOCKED in an AX call), obs-studio(no AX frames),
+pathem(no AX frames)
+```
+
+**A real named suspect, caught by measurement rather than argued from a
+permission list.** Honesty is wired into the wording: blocked-in-an-AX-call IS
+evidence that client queried us at wedge time; ABSENCE is weak evidence only (a
+client may query intermittently). It never says "is causing the freeze".
+
+A bug worth recording: attribution was first gated behind the self-sample's
+one-per-episode flag, and the STALL tier usually samples first -- so it silently
+skipped on nearly every wedge. It owns its own episode flag now.
+
+### The 60-second experiment the owner can run alone
+
+This is the procedure that finally attributes cause in the field, and it needs
+no agent:
+
+1. Note the current rate: run the soak or read `ax=` on any recent wedge line in
+   `render_storms.log` (`peak15s` is the number that matters).
+2. Revoke ONE app in System Settings > Privacy & Security > Accessibility.
+3. Wait ~60s, then re-read `ax=` on new lines (or run `make soak` and read
+   `ax requests over Ns`).
+4. Restore the grant. Repeat for the next app.
+
+A drop that tracks one specific app names it. Note the two-capability caveat: an
+input-only tool (a keystroke counter) will show NO change, because it was never
+traversing.
