@@ -401,7 +401,7 @@ enum RenderWatch {
         // (CGEventTap, e.g. keystroke counters) from a TREE TRAVERSER, and only
         // the latter costs us main-thread time. Sampled here because this timer
         // already runs at exactly the cadence a rate needs.
-        AXQueryCounter.publish(rate: AXQueryCounter.drainSinceLastSample())
+        AXQueryCounter.sampleTick()
         // Heartbeat first: it must run even in the windows where no view ticked
         // at all -- which is exactly what a layout wedge looks like.
         checkMainThread()
@@ -1038,7 +1038,9 @@ enum RenderWatch {
     /// accessibility path for that episode entirely. That is why the field is
     /// stamped unconditionally rather than only when non-zero.
     static func axRateNote() -> String {
-        "+\(AXQueryCounter.currentRate)/s(peak15s \(AXQueryCounter.recentPeakRate), total \(AXQueryCounter.lifetime))"
+        "+\(AXQueryCounter.currentRate)/s\(AXQueryCounter.rateBreakdown())"
+            + "(peak15s \(AXQueryCounter.recentPeakRate), total \(AXQueryCounter.lifetime))"
+            + AXQueryCounter.peakMixNote()
     }
 
     /// Sample the GRANTED+RUNNING accessibility clients while WE are wedged, to

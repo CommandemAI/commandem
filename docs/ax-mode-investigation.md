@@ -988,3 +988,54 @@ no agent:
 A drop that tracks one specific app names it. Note the two-capability caveat: an
 input-only tool (a keystroke counter) will show NO change, because it was never
 traversing.
+
+## "Can't we give it a simple answer?" -- measured, and the answer is NOT ours to give
+
+The best reframing the campaign received, and the first to attack the ACTUAL
+defect: every refuted lever attacked *we have too much stuff*; this attacks
+*we are pathologically expensive to ANSWER*. A client enumerating apps asks a
+question a lean app answers in microseconds and ours answers in 280-450ms.
+
+**Per-method instrumentation (shipped).** `AXQueryCounter` now counts AND TIMES
+each intercepted method, reporting a compact mix on wedge lines and a full
+`count / mean / p90` report in the census. Measured under a live traversal:
+
+```
+mix[chil:2 val:2 lbl:4 titl:2 role:2 isel:156] slowest=chil@3127us ourTotal=31ms
+```
+
+Two facts, neither guessable:
+
+- **Volume is `isAccessibilityElement`** -- 156/s against single digits for
+  everything else. The client class is a tree scan, not pointer tracking.
+- **Cost is `accessibilityChildren`** -- ~2.8-3.1ms mean, roughly a thousand
+  times any other responder.
+
+**And the number that settles the fix: `ourTotal=31ms`.** That is ALL time this
+app spent answering accessibility requests, across all 812 requests of a 75s
+run -- against traversals measured at 280-450ms EACH, of which that run
+contained more than twenty. **Our own responses are well under 1% of the
+traversal cost.**
+
+**So the caching fix was NOT built, and that is the honest call.** Caching a
+response that accounts for 31ms cannot move a 280-450ms traversal. The cost is
+not in the answers this app gives; it is in SwiftUI's element tree BENEATH the
+hosting view -- ~1000 elements vended by SwiftUI's own accessibility
+implementation, which an `NSHostingView` subclass never intercepts and a cache
+at that boundary cannot reach.
+
+**Stated precisely, including what was NOT measured.** The counter observes
+requests landing ON our hosting views (the IsolatedHost boundary). It does not
+observe the per-element responses beneath, because those never route through
+our overrides. So the claim is bounded: *caching at the layer we control is
+refuted by measurement*; the layer where the cost actually lives is not a
+public surface this app can intercept, cache, or make cheaper.
+
+That is the same wall every other lever hit, reached from a new direction --
+and it is consistent with all of them: content-agnostic, structure-agnostic,
+renderer-agnostic, container-agnostic, and now answer-agnostic.
+
+**What the instrument is still worth.** It converts the remaining question from
+argument into a 60-second experiment, and it is the evidence an Apple bug
+report needs: a named client blocked in an AX call, a measured 280-450ms
+traversal, and proof that under 1% of it is the app's own answers.
