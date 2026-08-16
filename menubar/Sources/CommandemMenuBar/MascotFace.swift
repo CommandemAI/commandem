@@ -16,7 +16,19 @@
 // warning light. See docs/icon-brief.md.
 import AppKit
 
-enum MascotForm { case icon, tray }
+enum MascotForm {
+    case icon
+    /// Monochrome template: face + antenna STALK, no bulb. macOS recolors it,
+    /// so it follows the menu bar in light/dark.
+    case tray
+    /// The antenna BULB alone, in its per-expression state colour, on an
+    /// otherwise empty canvas. Rendered from the SAME draw() path and the SAME
+    /// tray transform as .tray, so the two layers cannot drift apart -- the
+    /// 2026-07-28 antenna-clipping regression came from geometry reasoned about
+    /// separately from the code that drew it. Composited over .tray by
+    /// MenuBarLabel, with .renderingMode(.original) so the colour survives.
+    case trayBulb
+}
 
 // The expression the mascot wears. Derived from BearMood so the whole app
 // shares one state->face mapping.
@@ -148,6 +160,7 @@ enum MascotFace {
             draw(expr, form: form, side: side, ctx: ctx)
             return true
         }
+        // Only the mono layer is a template. The bulb keeps its baked colour.
         if form == .tray { img.isTemplate = true }
         cache[key] = img
         return img
@@ -164,14 +177,14 @@ enum MascotFace {
         let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
         let P0 = MascotPalette.self
 
-        let mono = form == .tray
+        let mono = form == .tray || form == .trayBulb
         // Tray/menu-bar sizing: the mascot content (shell + antenna) fills only
         // ~45% of the authored 1024 canvas, centered with icon-style padding.
         // That padding is correct for the Dock/app icon, but at an 18pt menu-bar
         // glyph it made the face read TINY (only ~8pt of actual mascot). For the
         // tray form ONLY, zoom the drawing to fill the height around the content
         // center (512, 556); nothing clips (antenna tip 820 -> ~1004 < 1024).
-        if form == .tray {
+        if mono {
             // 1.72 CROPPED THE ANTENNA (reported 2026-07-28): the comment's
             // arithmetic assumed the tip at y=820, but the authored tip sits
             // higher, so 1.72x around (512,556) pushed it past the 1024
@@ -224,7 +237,25 @@ enum MascotFace {
             case .sleepy: return P0.hex(0x6F63B8)
             }
         }()
-        if !mono {
+        // THE BULB LAYER, alone and in colour. Same canvas, same tray
+        // transform, same authored rect as every other form -- drawn here so a
+        // future geometry change moves both layers together. Solid, no glow: a
+        // 46/1024 dot rendered at 14-22pt is already near the resolution floor,
+        // and a blur at that scale reads as a smudge rather than a light.
+        if form == .trayBulb {
+            ctx.setFillColor(antColor.cgColor)
+            ctx.fillEllipse(in: R(489, 774, 46, 46))
+            return
+        }
+        if mono {
+            // Template form draws the STALK only. The tray glyph had no antenna
+            // at all before this (the whole block was icon-only), so the shape
+            // that carries the mascot's identity was missing from the menu bar
+            // and the state signal had nowhere to sit.
+            ctx.setStrokeColor(ink.cgColor)
+            ctx.setLineWidth(16 * s); ctx.setLineCap(.round)
+            ctx.move(to: P(512, 712)); ctx.addLine(to: P(512, 786)); ctx.strokePath()
+        } else {
             ctx.setStrokeColor(NSColor.white.cgColor)
             ctx.setLineWidth(16 * s); ctx.setLineCap(.round)
             ctx.move(to: P(512, 712)); ctx.addLine(to: P(512, 786)); ctx.strokePath()

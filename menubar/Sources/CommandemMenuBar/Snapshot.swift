@@ -198,6 +198,61 @@ enum Snapshot {
         return m
     }
 
+    /// TWO-LAYER tray strip at every real menu-bar size, in BOTH appearances.
+    ///
+    /// The tint decision (does the face still need a full-body colour once the
+    /// bulb carries state?) is a legibility judgement at 14/18/22pt, so it has
+    /// to be looked at rather than reasoned about. This composites exactly what
+    /// MenuBarLabel does -- template face recoloured like the menu bar, then the
+    /// original-colour bulb on top -- with the tinted variant beside it for
+    /// comparison.
+    static func renderTrayLayers(into dir: String) {
+        let exprs: [MascotExpr] = [.resting, .commanding, .alert, .curious, .worried, .sleepy, .proud]
+        let sizes: [CGFloat] = [14, 18, 22]
+        for (name, barWhite, inkWhite) in [("dark", CGFloat(0.16), CGFloat(1.0)),
+                                           ("light", CGFloat(0.92), CGFloat(0.0))] {
+            let gap: CGFloat = 16, pad: CGFloat = 12, rowH: CGFloat = 30
+            let w = pad * 2 + CGFloat(exprs.count) * 22 + CGFloat(exprs.count - 1) * gap
+            let h = pad * 2 + rowH * CGFloat(sizes.count * 2)
+            let img = NSImage(size: NSSize(width: w, height: h))
+            img.lockFocus()
+            NSColor(white: barWhite, alpha: 1).setFill()
+            NSRect(x: 0, y: 0, width: w, height: h).fill()
+            var y = h - pad - rowH
+            for pt in sizes {
+                for tinted in [false, true] {
+                    var x = pad
+                    for e in exprs {
+                        let mono = MascotFace.image(e, form: .tray, px: pt)
+                        let bulb = MascotFace.image(e, form: .trayBulb, px: pt)
+                        let box = NSRect(x: x, y: y + (rowH - pt) / 2, width: pt, height: pt)
+                        // Template layer, recoloured the way the menu bar does.
+                        let tint: NSColor = tinted
+                            ? NSColor.systemRed
+                            : NSColor(white: inkWhite, alpha: 1)
+                        let tinted0 = NSImage(size: mono.size)
+                        tinted0.lockFocus()
+                        tint.set()
+                        NSRect(origin: .zero, size: mono.size).fill()
+                        mono.draw(in: NSRect(origin: .zero, size: mono.size),
+                                  from: .zero, operation: .destinationIn, fraction: 1)
+                        tinted0.unlockFocus()
+                        tinted0.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1)
+                        // Bulb on top, original colour (what .renderingMode(.original) preserves).
+                        bulb.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1)
+                        x += 22 + gap
+                    }
+                    y -= rowH
+                }
+            }
+            img.unlockFocus()
+            if let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+               let png = rep.representation(using: .png, properties: [:]) {
+                try? png.write(to: URL(fileURLWithPath: "\(dir)/00-tray-layers-\(name).png"))
+            }
+        }
+    }
+
     static func renderTrayStrip(into dir: String) {
         let exprs: [MascotExpr] = [.resting, .commanding, .alert, .curious, .worried, .sleepy, .proud]
         let pt: CGFloat = 18, gap: CGFloat = 14, pad: CGFloat = 10
@@ -228,6 +283,7 @@ enum Snapshot {
         // Tray-icon sanity: render every mascot expression at the real menu-bar
         // point size on a bar-like strip, so a size/zoom change is eyeballable.
         renderTrayStrip(into: dir)
+        renderTrayLayers(into: dir)
         let m = fixtureModel()
         let attn = m.attentionProjects.first
             ?? m.projects.first ?? CommandemProject(

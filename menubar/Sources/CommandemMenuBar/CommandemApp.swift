@@ -765,19 +765,37 @@ private struct MenuBarLabel: View {
         // never clips -- but a glyph taller than the bar would be scaled down or
         // cropped by AppKit, so 22 is the ceiling.
         let px = CGFloat(min(max(trayIconSize, 14), 22))
-        let face = Image(nsImage: MascotFace.image(MascotExpr.from(mood), form: .tray, px: px))
+        let expr = MascotExpr.from(mood)
+        // TWO LAYERS (2026-08-16). The tray glyph had NO antenna at all -- the
+        // whole antenna block was icon-only -- so the mascot's per-expression
+        // status light existed in the Dock and was simply missing from the menu
+        // bar, and the only state signal was tinting the WHOLE face. Now the
+        // template carries face+stalk (still adaptive, still following the menu
+        // bar) and the BULB rides on top in its state colour, .original so the
+        // baked colour survives the template pass.
+        let face = Image(nsImage: MascotFace.image(expr, form: .tray, px: px))
             .renderingMode(.template)
+        let bulb = Image(nsImage: MascotFace.image(expr, form: .trayBulb, px: px))
+            .renderingMode(.original)
+        // THE TINT SPLIT, decided from snapshots at 14/18/22pt in both
+        // appearances rather than from taste. Two things the pixels showed:
+        // a 46/1024 bulb at 14pt is ~2px and cannot carry an ALARM on its own;
+        // and a full-face tint DESTROYS the bulb (red bulb on a red face is
+        // invisible). So urgency keeps the tint, and everything finer moves to
+        // the bulb -- which is a strict gain, since quiet/working/proud used to
+        // be pixel-identical in the menu bar and now read mint/gold/mint.
         switch mood {
-        case .quiet, .working, .proud:
-            // Ambient states (incl. the positive "work done" proud) stay
-            // un-tinted so the template adapts to the menu bar.
-            face
+        case .quiet, .working, .proud, .waitingInput:
+            // Ambient + "a chat is waiting on you": un-tinted template so it
+            // adapts to the menu bar, with the bulb carrying the distinction
+            // (mint idle/proud, gold working, cyan waiting).
+            ZStack { face; bulb }
         case .offline:
-            face.opacity(0.5)
-        case .attention, .approvals, .waitingInput, .failed:
-            // States that want your eyes take an intentional color (a failed
-            // run tints red via mood.tint).
-            face.foregroundStyle(mood.tint)
+            ZStack { face; bulb }.opacity(0.5)
+        case .attention, .approvals, .failed:
+            // Highest urgency only: these must be seen peripherally at 14pt,
+            // where the bulb alone is too small to serve as the alert.
+            ZStack { face.foregroundStyle(mood.tint); bulb }
         }
     }
 
