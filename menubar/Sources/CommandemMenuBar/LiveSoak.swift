@@ -944,7 +944,10 @@ enum LiveSoak {
             if failures.isEmpty {
                 // The rate census: every soak doubles as a measurement of which
                 // views evaluate how often under field-shaped load (see evalReport).
-                log("evals over \(Int(seconds))s: " + RenderWatch.evalReport())
+                log("evals over \(Int(seconds))s: " + RenderWatch.evalReport(top: 40))
+                // The accessibility-request total for the run: "was anything
+                // traversing this app at all?" answered by count, not inference.
+                log("ax requests over \(Int(seconds))s: \(AXQueryCounter.lifetime) total")
                 log("PASS: \(Int(seconds))s of typing + churn across \(targets.count) projects, no STALL/HANG/STORM")
                 exit(0)
             } else {

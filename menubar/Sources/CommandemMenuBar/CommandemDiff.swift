@@ -481,6 +481,15 @@ struct DiffPaneView: View {
                 // Stage/Unstage button (the Cursor accept-hunk affordance).
                 HunkStagingView(diff: diff, workingDir: workingDir,
                                 commandemPath: model.commandemPath)
+            } else if AppKitPane.enabled {
+                // SPIKE: the same content (DiffText's colorized attributed
+                // string) hosted in an NSScrollView, so NO SwiftUI scroll /
+                // stack / height negotiation participates. Covers the branch
+                // the gate actually renders -- the census could not
+                // distinguish which diff branch mounts, so both are swapped
+                // rather than guessing (the knob must move the variable).
+                RawDiffScrollView(raw: diff.output)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
@@ -597,7 +606,48 @@ struct HunkStagingView: View {
     var body: some View {
         let _ = RenderWatch.tick("HunkStagingView")
         let staged = diff.mode == .staged
-        return ScrollView {
+        // SPIKE (COMMANDEM_APPKIT_PANE=1, default OFF): swap the whole SwiftUI
+        // scroll/stack container for one NSScrollView hosting the same text
+        // view. See DiffAppKitPane.swift for why this is the last structural
+        // hypothesis and why the diff pane is the cleanest test of it.
+        if AppKitPane.enabled {
+            return AnyView(appKitBody(staged: staged))
+        }
+        return AnyView(swiftUIBody(staged: staged))
+    }
+
+    /// The spike container: AppKit owns scrolling and text geometry; SwiftUI
+    /// only supplies a frame. Chrome is deliberately minimal -- this exists to
+    /// be measured, not shipped.
+    private func appKitBody(staged: Bool) -> some View {
+        DiffDocScrollView(hunks: Array(display.prefix(shownHunks)),
+                          staged: staged,
+                          linkable: min(shownHunks, raw.count),
+                          onStage: { i in
+                              guard i < raw.count else { return }
+                              Task {
+                                  await diff.applyHunk(raw[i], reverse: staged,
+                                                       workingDir: workingDir,
+                                                       commandemPath: commandemPath)
+                              }
+                          },
+                          onDiscard: { i in confirmDiscard = i })
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .task(id: [diff.output, diff.rawOutput]) { await reparse() }
+    }
+
+    /// Shared by both arms so the two paths cannot drift on what they parse.
+    private func reparse() async {
+        display = diff.parseHunks(from: diff.output)
+        raw = diff.parseHunks(from: diff.rawOutput)
+        let counts = display.map {
+            $0.body.split(separator: "\n", omittingEmptySubsequences: false).count + 1
+        }
+        shownHunks = Self.budgetedHunkCount(lineCounts: counts)
+    }
+
+    private func swiftUIBody(staged: Bool) -> some View {
+        ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
                 // Display cap (freeze #5, 2026-07-27T13:15, pane=detail:Diff
                 // WITH the per-DiffText cap live): hunk COUNT was the

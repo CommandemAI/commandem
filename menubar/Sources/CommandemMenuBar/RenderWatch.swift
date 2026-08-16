@@ -395,6 +395,13 @@ enum RenderWatch {
     }
 
     private static func sample() {
+        // AX REQUEST RATE (phase 170): how many accessibility requests actually
+        // arrived in the last second. This is the measurement that replaced an
+        // inference -- a TCC grant cannot distinguish an input-event monitor
+        // (CGEventTap, e.g. keystroke counters) from a TREE TRAVERSER, and only
+        // the latter costs us main-thread time. Sampled here because this timer
+        // already runs at exactly the cadence a rate needs.
+        AXQueryCounter.publish(rate: AXQueryCounter.drainSinceLastSample())
         // Heartbeat first: it must run even in the windows where no view ticked
         // at all -- which is exactly what a layout wedge looks like.
         checkMainThread()
@@ -636,7 +643,7 @@ enum RenderWatch {
             // stuck in? The 2026-08-13 freeze-restart loop was exactly that
             // (the chatID creation echo), diagnosable only by hand-correlating
             // switch_timings against launches; this puts the answer IN the line.
-            persist("STALL detected \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
+            persist("STALL detected \(s)s ax=\(axRateNote()) pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
                 + " graphs=[\(formatGraphDeltas(lastGraphDeltas))]"
                 + " sub=[\(formatSubDeltas(lastSubDeltas))] mode=\(layoutMode)"
                 + " lastReassign=\(HostReassignLog.describeRecent()) (mid-wedge)" + loadNote())
@@ -655,7 +662,7 @@ enum RenderWatch {
                 ? "no body evals this window => a layout or blocking wedge, not a render storm"
                 : "busiest views this window: " + top
             log("HANG main thread unresponsive for \(s)s in pane '\(ctx)' (\(why))")
-            persist("HANG main unresponsive \(s)s pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
+            persist("HANG main unresponsive \(s)s ax=\(axRateNote()) pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
                 + " graphs=[\(formatGraphDeltas(lastGraphDeltas))]"
                 + " sub=[\(formatSubDeltas(lastSubDeltas))] mode=\(layoutMode)"
                 + " lastReassign=\(HostReassignLog.describeRecent())" + loadNote())
@@ -675,6 +682,16 @@ enum RenderWatch {
             episodeSampled = true
             lock.unlock()
             if !alreadySampled { captureSelfSample(context: ctx) }
+            // Attribute the CALLER while we are still wedged -- a client waiting
+            // on us is parked in its own AX call right now, and that window
+            // closes the moment main frees. Deliberately NOT gated on
+            // `alreadySampled`: the STALL tier usually samples first, which
+            // silently skipped attribution on every wedge that stalled before it
+            // hung (i.e. nearly all of them). Own episode flag instead.
+            if !axCallersSampledThisEpisode {
+                axCallersSampledThisEpisode = true
+                DispatchQueue.global(qos: .utility).async { sampleAXCallers() }
+            }
             // REPEATED wedges get the environmental answer, not just another
             // stack. See noteWedgeForAXReport.
             let culprits = noteWedgeForAXReport(now: now)
@@ -715,6 +732,7 @@ enum RenderWatch {
             hangReported = false
             recovering = false
             episodeSampled = false
+            axCallersSampledThisEpisode = false
             restartDeferLogged = false
             episodeSaturated = false
             lock.unlock()
@@ -1011,6 +1029,115 @@ enum RenderWatch {
             log("HOST reassign \(desc)")
             persist("HOST reassign \(desc)" + loadNote())
         }
+    }
+
+    /// "+N/s(total M)" -- the accessibility request rate for a wedge line.
+    ///
+    /// `+0/s` on a wedge is as informative as a high number: it says NOTHING was
+    /// traversing us when main went down, which would move suspicion off the
+    /// accessibility path for that episode entirely. That is why the field is
+    /// stamped unconditionally rather than only when non-zero.
+    static func axRateNote() -> String {
+        "+\(AXQueryCounter.currentRate)/s(peak15s \(AXQueryCounter.recentPeakRate), total \(AXQueryCounter.lifetime))"
+    }
+
+    /// Sample the GRANTED+RUNNING accessibility clients while WE are wedged, to
+    /// name who was actually querying us (owner's question: "can we see which
+    /// queried before the app froze?").
+    ///
+    /// THE MECHANISM, and why it works precisely BECAUSE we are stuck: an AX
+    /// request is serviced on our main thread, so a client waiting on a wedged
+    /// app is parked inside its OWN accessibility call
+    /// (AXUIElementCopyAttributeValue -> mach_msg wait). Its stack therefore
+    /// names it. `sample` runs out of process, so a wedged main thread does not
+    /// impede this at all.
+    ///
+    /// This is the attribution the counter structurally cannot provide (macOS
+    /// passes no caller identity into our callbacks), obtained by measurement
+    /// rather than by guessing from a permission list.
+    ///
+    /// BOUNDED HARD: at most axCallerSampleMax processes, 1s each, in parallel,
+    /// only from the granted+running list (never the owner's unrelated apps),
+    /// and only while the wedge is still in flight -- sampling a recovered app
+    /// would prove nothing.
+    ///
+    /// HONESTY: appearing here blocked in an AX call IS evidence that client
+    /// queried us. NOT appearing is WEAK evidence only -- a client may query
+    /// intermittently and simply not be mid-call at this instant. The log line
+    /// states the fact ("blocked in an AX call at wedge time"), never a cause.
+    private static let axCallerSampleMax = 6
+    private static var axCallersSampledThisEpisode = false
+    private static func sampleAXCallers() {
+        guard let bin = commandemBinaryPath() else { return }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: bin)
+        p.arguments = ["pressure", "--json"]
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        struct Payload: Decodable {
+            struct AX: Decodable {
+                struct Client: Decodable {
+                    let name: String; let running: Bool; let pids: [Int]?
+                }
+                let granted: [Client]?
+            }
+            let accessibility_clients: AX?
+        }
+        guard let clients = (try? JSONDecoder().decode(Payload.self, from: data))?
+            .accessibility_clients?.granted else { return }
+
+        // Highest suspicion first: known TREE READERS (window managers,
+        // automation) before input-only tools, since the grant cannot tell them
+        // apart and we can only afford a few samples.
+        let treeReaderHints = ["magnet", "rectangle", "moom", "hammerspoon",
+                               "voiceover", "obs", "hstracker", "ghub", "logi"]
+        let running = clients.filter { $0.running && !($0.pids ?? []).isEmpty }
+        let ranked = running.sorted { a, b in
+            let aHint = treeReaderHints.contains { a.name.lowercased().contains($0) }
+            let bHint = treeReaderHints.contains { b.name.lowercased().contains($0) }
+            if aHint != bHint { return aHint }
+            return a.name < b.name
+        }.prefix(axCallerSampleMax)
+        guard !ranked.isEmpty else { return }
+
+        let dir = NSTemporaryDirectory()
+        let group = DispatchGroup()
+        let resLock = NSLock()
+        var verdicts: [String] = []
+        for c in ranked {
+            guard let pid = c.pids?.first else { continue }
+            group.enter()
+            DispatchQueue.global(qos: .utility).async {
+                defer { group.leave() }
+                let out = dir + "axcaller-\(pid).txt"
+                let sp = Process()
+                sp.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+                sp.arguments = [String(pid), "1", "-file", out]
+                sp.standardOutput = FileHandle.nullDevice
+                sp.standardError = FileHandle.nullDevice
+                guard (try? sp.run()) != nil else { return }
+                sp.waitUntilExit()
+                let text = (try? String(contentsOfFile: out, encoding: .utf8)) ?? ""
+                try? FileManager.default.removeItem(atPath: out)
+                // The signature of a client parked in an accessibility call.
+                let blocked = text.contains("AXUIElementCopyAttributeValue")
+                    || text.contains("AXUIElementGetAttributeValue")
+                    || text.contains("_AXUIElementGetAttributeValue")
+                    || text.contains("AXUIElementCopyElementAtPosition")
+                resLock.lock()
+                verdicts.append("\(c.name)(\(blocked ? "BLOCKED in an AX call" : "no AX frames"))")
+                resLock.unlock()
+            }
+        }
+        group.wait()
+        guard !verdicts.isEmpty else { return }
+        persist("WEDGE-AXCALLERS " + verdicts.sorted().joined(separator: ", ")
+            + " -- blocked-in-an-AX-call is evidence that client queried us at wedge time;"
+            + " absence is weak evidence only (a client may query intermittently)")
     }
 
     // MARK: repeated-wedge -> name the accessibility clients
