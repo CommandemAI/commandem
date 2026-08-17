@@ -1014,6 +1014,71 @@ once made `atBottom` oscillate, and a 1pt sentinel once silently killed follow
 mode). A `@State` write from a lazy-realization callback during scroll is the
 shape that produces layout work without body evals.
 
+## THE MECHANISM, CONFIRMED IN THE FIELD BY A HUMAN (2026-08-17)
+
+The owner, unprompted, ran the controlled comparison the harness could not:
+
+> *"the roadmap froze while scrolling it but the chat pane didn't."*
+
+Log: `08:35:00Z STALL -> 08:35:05Z HANG 5.5s pane=detail:Roadmap`, ax total 87
+(peak15s 8), `ourTotal=0ms`. **Both panes were pure SwiftUI on that build**
+(`COMMANDEM_APPKIT_CHAT` is default OFF and the process predates the spike), so
+the variable is NOT AppKit-vs-SwiftUI. It is **what sits in the scrolled
+region**:
+
+| pane | scrolled region | scrolled |
+|---|---|---|
+| Chat | one TextKit `TranscriptDoc` + ~6 SwiftUI tail rows | **survived** |
+| Roadmap | `doneDocText` for 130 done phases, but **50 interactive SwiftUI rows** (18 now + 26 next + 6 later), each with header, status control, note, task checklist | **wedged 5.5s** |
+
+This is the probe result reproduced by hand, with no harness confound, and it
+explains the historical pane distribution: Chat's 390 wedges predate the
+settled transcript becoming a document; Roadmap's 231 never had its rows
+converted.
+
+### ROADMAP rows vs document: 43.7x, matched scroll
+
+`RoadmapDocProbeTests`, same method as stage 1 -- fixed steps x fixed delta,
+direction flipping at the ends, so both arms receive identical scroll work.
+
+| arm | scrolled | layout-total median | reps |
+|---|---|---|---|
+| **50 interactive rows** (reproducing `phaseRow`'s architecture) | 4800px | **66401us** | 62886-75122 |
+| **50 phases as ONE doc** + one live row for the edited phase | 4800px | **1518us** | 1399-1836 |
+
+Knob validated first: scroll-distance match **1.00**. **43.7x cheaper, 98%
+reduction**, no distributional overlap.
+
+Note the cross-check against stage 1: the roadmap's 50-row region costs
+**66401us** against the chat's row-light region at **15328us** -- 4.3x more
+expensive, which is exactly the ordering the owner observed by hand.
+
+**A probe bug found and fixed before reporting:** the ratio line printed
+`0.1x` because `rm`/`dm` are `TimeInterval`s in SECONDS, so `max(1, dm)`
+clamped the denominator to 1.0. Compared in microseconds it is 43.7x. Recorded
+because an unnoticed formatting bug in a probe is how a campaign quotes a wrong
+number for weeks.
+
+### Affordance consequence, per row type
+
+The change follows `doneDocText`'s existing precedent and `editDone`'s existing
+interaction: phases render as document lines; the phase being edited stays a
+live SwiftUI row.
+
+| as a DOCUMENT LINE | as the ONE LIVE ROW |
+|---|---|
+| number, title, note, task states visible (`☑`/`☐`) | everything, unchanged |
+| **lost:** inline title editing, status control, task-checkbox toggling, per-row action buttons |
+
+**The honest cost:** toggling a task checkbox on a non-selected phase becomes
+**two interactions instead of one** (select the phase, then toggle). That is
+the most frequent roadmap interaction, so it is the real price, and it should
+be the owner's call rather than assumed acceptable. Everything else is either
+preserved on the live row or was already read-only.
+
+**Nothing is built yet** -- this is the measurement that says the change is
+worth designing, at 43.7x with the precedent already in-file.
+
 ## THE APPKIT CHAT-PANE SPIKE (owner decision 2026-08-17)
 
 Staged deliberately, because this campaign has killed four large ideas that
