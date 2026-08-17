@@ -1014,6 +1014,86 @@ once made `atBottom` oscillate, and a 1pt sentinel once silently killed follow
 mode). A `@State` write from a lazy-realization callback during scroll is the
 shape that produces layout work without body evals.
 
+## THE APPKIT CHAT-PANE SPIKE (owner decision 2026-08-17)
+
+Staged deliberately, because this campaign has killed four large ideas that
+looked sound and a half-finished pane is worse than the current one.
+
+**Why chat, why AppKit.** Field wedge distribution by pane: **Chat 390 /
+Roadmap 231 / Diff 224 / Files 8.** Files is the ONE pane whose scrollable
+CONTENT is a real AppKit text editor, and it is ~50x quieter than the rest even
+allowing for lower usage. Chat is both the most-wedged and the most-used
+surface, and its settled transcript is ALREADY TextKit (`TranscriptDoc`), so
+the content half largely exists.
+
+### Stage 1: the decisive measurement
+
+`AppKitTranscriptView` (`COMMANDEM_APPKIT_CHAT=1`, default OFF) replaces the
+whole scrolled region -- `ScrollView` > `LazyVStack` > `ForEach` > rows -- with
+ONE `NSScrollView` hosting ONE `NSTextView` carrying both the settled doc and
+the live tail. Header and composer stay SwiftUI.
+
+The property that makes it decisive: **SwiftUI proposes ONE size to the
+representable and never sees the content.** No ScrollView, no LazyVStack, no
+ForEach, no per-row placement, and therefore no alignment-guide resolution
+inside the scrolled region. It deliberately implements **no `sizeThatFits`** --
+that answer is exactly the upward size propagation the pane's greedy frame
+exists to stop, so returning a content height would re-create the thing under
+test.
+
+**This re-tests an UNSAFE refutation.** "Convert the live tail to TextKit" was
+measured and refuted earlier in this campaign -- but against the AX gate, which
+reproduces `detail:Diff` under ~812 accessibility requests, not the field bug
+(`detail:Chat` under ~4). That refutation does not transfer.
+
+**KNOB VALIDATED before any outcome** (eval census, 45s armed run):
+
+| view | AppKit ON |
+|---|---|
+| `AppKitTranscript` | **x36** -- the path mounted |
+| `ChatMessageRow` | **absent** |
+| `TranscriptDoc` | **absent** |
+
+The SwiftUI rows and the SwiftUI-hosted doc are gone, not merely flagged.
+
+**A CONFOUND, disclosed rather than buried:** the armed arm scrolled
+**10,011px** against ~110,000px in the SwiftUI arms. The scroll driver targets
+the largest `NSScrollView` and the AppKit document is shorter, so the armed
+condition receives LESS scrolling -- which biases toward fewer wedges. Any
+"AppKit is clean" result must be read against that, and matching the scroll
+distance is required before the comparison is trustworthy.
+
+### Affordance ledger -- what each becomes (enumerated BEFORE writing the pane)
+
+Affordances are the real cost of this rewrite, so they are listed with their
+disposition rather than discovered later. Link runs are a proven pattern here
+(`DiffDoc`'s Stage/Discard), so per-message actions are reachable in stage 2.
+
+| affordance | today | stage 1 | stage 2 path |
+|---|---|---|---|
+| **Approval cards** | `model.pendingApprovals` -> `ApprovalsInbox` | **UNAFFECTED** | none needed |
+| Selection + copy | SwiftUI text selection | **GAIN** -- native NSTextView, spans messages | -- |
+| Copy answer / Reply | row action bar | lost | link runs |
+| Context menu Copy/Reply | `.contextMenu` per row | lost | NSTextView menu |
+| **Edit & rewind to here** | user row menu | lost | link run (**highest value**) |
+| Resend / Copy to composer | user row menu | lost | link run |
+| Retry / Regenerate | assistant row menu | lost | link run |
+| Show full / Show less | `toolExpanded` per row | lost | fold must move into `TranscriptDoc` |
+| Find-in-chat | `findScrollTarget` + `ScrollViewReader` | lost | NSTextView native find |
+| Show-earlier banner | LazyVStack banner | lost | doc header run or SwiftUI strip |
+| fold-by-cost (`layoutBudget`) | `visibleCount` | **PRESERVED** -- applied to `displayed` before build | -- |
+| `historicalTextCap` | `TranscriptDoc` | **PRESERVED** -- same build path | -- |
+| New marker | `TranscriptDoc.build` | **PRESERVED** | -- |
+| `contentFoldThreshold` (6KB) | `ChatMessageRow` | **lost** -- `TranscriptDoc.fragment` does not fold | must port; a giant tool dump would typeset in full |
+
+**The approval-card claim was VERIFIED, not assumed**: `ChatTranscriptViews.swift`
+contains zero references to `pendingApprovals` or `ApprovalsInbox`, so approvals
+render outside the rewritten region and cannot regress.
+
+**The one that would bite if unported is `contentFoldThreshold`.** It exists for
+layout, not memory (the 2026-07-25 lesson: a read cap is not a render cap), and
+the doc builder has no equivalent. Stage 2 must port it before this ships.
+
 ## CAMPAIGN CLOSE (2026-08-17): the view-level surface is exhausted
 
 This is the section to read if you are picking this up cold, or in six months.
