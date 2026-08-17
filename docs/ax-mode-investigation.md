@@ -1014,6 +1014,55 @@ once made `atBottom` oscillate, and a 1pt sentinel once silently killed follow
 mode). A `@State` write from a lazy-realization callback during scroll is the
 shape that produces layout work without body evals.
 
+### Suspect (5) -- content-size propagation: THE FIX IS ALREADY SHIPPED
+
+A late hypothesis, and a good one: scroll -> `LazyVStack` realizes rows -> the
+scroll view's CONTENT SIZE changes -> the parent VStack re-places its children
+-> the header's alignment guides re-resolve -> the deep `explicitAlignment`
+recursion. It meets every entry requirement (content-independent,
+scroll-triggered, no body evals, our code absent) and it would explain the one
+contradiction still open: the recursion maps to the pane HEADER, yet every
+header edit measured worse or flat -- the header being where cost MANIFESTS,
+not what CAUSES it.
+
+**It was already diagnosed and fixed on 2026-08-09, and the code says so.**
+`CommandemChatPane.swift:464` carries `.frame(maxWidth: .infinity, maxHeight:
+.infinity)` on the transcript, with a comment naming this exact mechanism:
+
+> GREEDY frame: storm-class-2 discipline applied to the pane stack. Without
+> it, every composer height invalidation (each keystroke re-measures
+> ComposerField) made the pane VStack's prioritize consult the transcript
+> **ScrollView's IDEAL length**, which re-measures LazyVStack rows through
+> their full padding depth -- the 2026-08-09 stall-detail:Chat capture's
+> **ScrollViewLayoutComputer chain (110 samples under RootGeometry)**. A
+> greedy flex frame answers the stack's definite proposal directly and never
+> consults the content; the transcript re-lays-out only when its bounds truly
+> change.
+
+That IS the decoupling suspect (5) proposes -- give the scroll view a definite
+frame so content size cannot propagate upward -- and it shipped eight days ago.
+
+**Is it working? Measured, inclusive sample counts (not occurrence counts,
+which would understate a hot branch):**
+
+| wedge sample | `ScrollViewUtilities.sizeThatFits` | share of 1090 |
+|---|---|---|
+| 2026-08-16 23:35:29Z | **50** | **4.6%** |
+| 2026-08-16 23:21:33Z | **73** | **6.7%** |
+
+Against `explicitAlignment` at 1409 occurrences and a 38-level recursion tail.
+`RootGeometry` appears 1-3 times per sample.
+
+**VERDICT: refuted as the DRIVER, and its lever is already pulled.** The
+scroll-view sizing chain is genuinely present at ~5-7% of the wedge -- so the
+hypothesis is directionally right that the path exists -- but it cannot produce
+a 5.5s wedge at that share, the decoupling fix it recommends is already in the
+code, and the dominant cost sits in the alignment recursion around it rather
+than in the size propagation itself.
+
+Stated fairly: this is the closest any remaining hypothesis has come, and 5-7%
+is not zero. What it is not is the driver, and there is no untried fix here.
+
 ### Suspects (1) and (2): BOTH CLEARED (2026-08-17)
 
 **(1) atBottom sentinel -- CLEARED BY FREQUENCY.** The layout probe below
