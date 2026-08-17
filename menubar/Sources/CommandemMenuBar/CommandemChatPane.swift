@@ -258,8 +258,30 @@ struct ChatPaneView: View {
                     Button {
                         showFiles.toggle()
                     } label: {
-                        Label("\(chat.filesTouchedCount)", systemImage: "doc.text.magnifyingglass")
-                            .font(.caption)
+                        // HStack, not Label: a SwiftUI `Label` in a `Button`
+                        // adds two unary layout wrappers whose alignment guides
+                        // resolve through the header's whole placement pass --
+                        // ~20 recursion levels x3 per pass, measured as the
+                        // largest single contributor in the 2026-08-16
+                        // symbolized wedge forensics (explicitAlignment was the
+                        // top frame family at 1409 samples, above StackLayout).
+                        // An explicit HStack of the same two leaves flattens
+                        // that chain.
+                        //
+                        // SPACING 8 IS MEASURED, NOT CHOSEN. "Visually
+                        // identical by construction" was a claim, so it was
+                        // checked: at .caption a `Label` fits 26.0x14.0 while
+                        // HStack(spacing: 3) fits 21.0x14.0 -- 5pt NARROWER,
+                        // a real (if small) change to visible chrome. A
+                        // spacing sweep (HeaderAlignmentProbeTests
+                        // .testLabelVersusHStackFittingSize) puts 8 at exactly
+                        // 26.0x14.0, so this is now pixel-identical rather
+                        // than approximately so.
+                        HStack(spacing: 8) {
+                            Image(systemName: "doc.text.magnifyingglass")
+                            Text("\(chat.filesTouchedCount)")
+                        }
+                        .font(.caption)
                     }
                     .help("Files touched this session — click to open")
                     .popover(isPresented: $showFiles, arrowEdge: .bottom) {
