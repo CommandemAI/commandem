@@ -713,6 +713,236 @@ tail), and the code carries an explicit rationale for laziness there. That is
 not the same pure-leftover case as Diff, so it is left alone pending its own
 measurement rather than changed by analogy.
 
+## THE PROCESS FLAW, AND THE FIELD GATE THAT CORRECTS IT (2026-08-16)
+
+**Read this before quoting any refutation above.** Every lever in the refuted
+table was measured against `make soak-ax`, a gate whose reproducer is an
+aggressive accessibility walker. The owner's FIELD wedges are a different
+signature, and plausibly a different phenomenon.
+
+### The three configurations are not the same experiment
+
+Measured, not assumed -- AX request totals for one run:
+
+| configuration | AX requests | AX tree |
+|---|---|---|
+| `make soak` (raw `.build` executable) | **1-2 per 45s** | none -- the AX subsystem never registers an unbundled binary |
+| the OWNER'S FIELD app (bundled, `/Applications`) | **17-102 per wedge window** | ~1100 elements |
+| `make soak-ax` (bundled + walker) | **~812 per 75s** | ~1100 elements, walked on a loop |
+
+So the campaign has been measuring at two EXTREMES and calling the pair a
+control. `make soak` is not "the field without a walker" -- it is an app with no
+accessibility tree at all. `soak-ax` is ~8-50x the field's AX traffic. The
+field sits between them, much nearer the bottom.
+
+The field wedges of 2026-08-16 also carry, per `render_storms.log`:
+`ax=+0/s(peak15s 0-9, total 17-102)`, `WEDGE-AXCALLERS ... (no AX frames)` for
+all six enumerated clients, `views=none`, and load **3.1-3.4/16c = 0.20/core**
+-- an idle machine, no client blocked in an AX call. The AX gate's mechanism
+(a client forcing exact geometry resolution) is not visibly present.
+
+### THE OMITTED LOAD: the harness has never scrolled. Not once.
+
+The owner's most reliable trigger, in their words: *"it happens instantly when
+i do simple things in the app like simply scrolling a chat window."* Roadmap
+phases 168 and 169 already record scroll-triggered field wedges ("Owner froze
+scrolling a chat").
+
+`LiveSoak.swift` contained **zero scroll driving** -- the only two occurrences
+of "scroll" were comments, one of them describing the automatic
+scroll-to-bottom. The harness typed, streamed, edited a repo, switched
+projects and mounted panes. Every one of those leaves the visible row set
+alone. **Scrolling is the only common interaction that forces the transcript's
+`LazyVStack` to realize and measure rows it had not already realized** -- and
+`LazyStack.measureEstimates` -> `ForEachList.applyNodes` under
+`ScrollViewLayoutComputer.Engine.sizeThatFits` is precisely what the wedge
+samples are full of.
+
+This is the **sixth** instance of this campaign's recurring lesson -- the load a
+harness OMITS is the class it cannot gate -- after the Diff-pane edit churn,
+the send path, the fat titles, the AX client, and the bundled-launch AX
+registration.
+
+### The gate: `scripts/fieldarm.sh` + `scripts/fieldsweep.sh`
+
+No walker. Every hard-won assertion carried forward, plus the inverse one:
+
+- **Pre-arm LEAK-ABORT** (exit 4) -- path-scoped to our own debug binary.
+- **NO-WALKER assertion** (exit 5) -- the inverse of the AX gate's assertion. An
+  arm that finds a walker attached fails rather than mislabel itself.
+- **Per-PID, path-scoped reap ONLY.** The app is launched as a DIRECT CHILD, so
+  its pid is known exactly. **There is no bare `pkill` anywhere** -- the owner's
+  `/Applications` app has been killed twice by ad-hoc cleanup.
+- **Window-based reap verification** -- the harness pid set must stay empty 5
+  consecutive seconds.
+- **Auto-restart disabled** (`COMMANDEM_HANG_RECOVER_SECONDS=0`) -- the
+  relauncher was the orphan mechanism behind the 68-minute leak.
+- **No early kill.** A timeout is marked INVALID, never a clean; an app that
+  dies early cannot wedge.
+- Arms **interleave** with a rotating leading condition; load is recorded per
+  arm and treated as an OUTCOME.
+
+### KNOB VALIDATION, done before any outcome was read
+
+The campaign has banked two invalid sweeps by skipping this (a seed knob the
+display clamp overrode; an AX flag that moved the tree 0.8%). Two checks:
+
+1. **Does it move the clip view?** First run: **1274 events, 0px**. The
+   synthesized `CGEvent` carried only the legacy line-based `wheel1`, which an
+   `NSScrollView` accepts and ignores. Fixed by setting
+   `scrollWheelEventPointDeltaAxis1` + `IsContinuous`.
+2. **Does it move the variable that MATTERS** -- newly exposed rows actually
+   being laid out, not merely bounds changing? The soak's own eval census
+   answers it, scroll ON vs OFF, same 45s composition:
+
+| view | scroll ON | scroll OFF |
+|---|---|---|
+| `ChatMessageRow` | **73** | 38 |
+| `TranscriptDoc` | **39** | 21 |
+| `ChatTranscript[soak-work]` | **75** | 51 |
+| `MarkdownText` | **19** | 12 |
+| `RoadmapView` | **37** | 27 |
+
+Row-body evaluation roughly **doubles**. The knob moves the intended variable.
+(n=1 per condition, loads differed; the direction is consistent across five
+independent row-level views, which is the claim being made.)
+
+**HONESTY ABOUT THE DRIVE, and it is a real limitation.** Even with the
+point-delta fields set, SwiftUI's `ScrollView` did not accept the synthesized
+wheel event, so the arms run on the **fallback: an incremental programmatic
+clip-view scroll**, one small step per gesture frame (~80/s) rather than a
+single per-flick jump. That reproduces progressive exposure, and the eval
+census above shows it drives real row layout -- but it is **not** the
+window-server event path, and it models no momentum physics. Any rate quoted
+from these arms must carry this label. Closing it properly needs either a real
+CGEvent post (Accessibility permission) or a SwiftUI-level scroll position
+binding.
+
+### A second omitted load, fixed in the same pass: the roadmap row census
+
+The seeded manifest was 140 phases / 3 `now` + 5 `next` + 132 `done` = **8
+interactive rows**. The owner's real roadmap is 180 phases / 130 done /
+**50 interactive** (18 now + 26 next + 6 later). Only `done` phases render
+through the cheap `doneDocText` document; every interactive row lays out for
+real with its note and task checklist. The gate was exercising ~1/6th of the
+field's live-row layout in the pane the companion mounts. The campaign doc had
+already flagged this and asked that it be seeded first -- now it is
+(`COMMANDEM_SOAK_ROADMAP_INTERACTIVE=0` restores the old shape for an A/B).
+
+## LAYOUT-RECURSION FORENSICS: the recursion mapped to source (2026-08-16)
+
+Nobody had walked the wedge stack BACKWARDS onto our declared view tree. This
+is that map, built from the field samples in
+`~/Library/Application Support/commandem/hang_samples/` (read-only), 1090
+main-thread samples in the newest.
+
+**The premise that makes it necessary:** our own code contributes ~0 samples and
+`views=none`. SwiftUI lays out the tree we DECLARE without calling us, so no
+function can be optimized -- only the declared nesting can change.
+
+### Frame-family census (occurrences, newest sample, my own parse)
+
+```
+1409 explicitAlignment      <- THE LARGEST, and never before examined
+1014 StackLayout            1007 sizeThatFits        369 UnaryLayoutEngine
+ 266 placeChildren           91 LazyLayout            87 HStackLayout
+  64 _FlexFrameLayout        55 _PaddingLayout        52 LayoutComputer
+  27 LazyLayoutViewCache     22 _FrameLayout          12 TextLayout
+  10 ZStackLayout             9 ScrollViewLayout       5 VStackLayout
+   2 GeometryReaderLayout     1 AttributeGraph
+```
+
+### The recursion, in order, 164 levels deep
+
+```
+d35-64   ~5 NESTED StackLayout round-trips, each:
+           placeChildren -> placeChildren1 -> sizeChildrenGenerally... ->
+           resize/prioritize -> LayoutEngineBox.sizeThatFits ->
+           ViewLayoutEngine.sizeThatFits -> (next nested StackLayout)
+d65-70   UnaryLayoutEngine -> _FlexFrameLayout.sizeThatFits
+d71-75   ScrollViewLayoutComputer.Engine.sizeThatFits -> ViewSizeCache.get ->
+         ScrollViewUtilities.sizeThatFits      (the ScrollView asking for ideal size)
+d77-82   _PaddingLayout.sizeThatFits
+d83-93   LazyLayoutComputer -> LazyStack.sizeThatFits -> measureEstimates
+d94-115  _LazyLayout_Subviews.apply -> ForEachList.applyNodes ->
+         ForEachState.forEachItem -> DynamicViewList/BaseViewList.applyNodes
+d116-124 LazyHVStack.lengthAndSpacing -> StackLayout.sizeChildrenIdeally
+d125-163 ~38 LEVELS OF PURE explicitAlignment RECURSION
+```
+
+### The mechanism, read straight off the frames
+
+```
+StackLayout.resize
+ -> ViewDimensions.subscript.getter            "give me your alignment guide"
+ -> LayoutEngineBox/UnaryLayoutEngine/LayoutProxy.explicitAlignment  (x1 per
+                                                intervening .padding/.frame)
+ -> protocol witness ... in conformance _HStackLayout
+ -> StackLayout.explicitAlignment
+ -> StackLayout.UnmanagedImplementation.placeChildren(in:)   <- FULL PLACEMENT PASS
+```
+
+**Resolving ONE alignment guide on a stack child runs that stack's ENTIRE
+`placeChildren`** -- and inside that pass `resize` queries its own children's
+guides again. That is the 38-level tail. Nesting depth of `_HStackLayout`
+explicitAlignment witnesses along one path: **L1=381, L2=172, L3=38, L4=9,
+L5=3, L6=1 samples.**
+
+There is **no `.alignmentGuide(...)` and no `.firstTextBaseline` anywhere in the
+chat path** (all 89 files grepped). This is plain DEFAULT centre-guide
+resolution on `VStack(spacing: 0)`.
+
+### Ranked map: what contributes the levels
+
+| # | chain | file:line | levels | multiplied? |
+|---|---|---|---|---|
+| 1 | `VStack(spacing:0)` -> `.padding(Space.sm)` -> header `HStack` -> explicitAlignment -> placeChildren | CommandemChatPane.swift **212 -> 297 -> 218** | 18 | **x3 per pass** |
+| 2 | header HStack -> 2 unary -> nested HStack (a `Label` in a `Button`) | CommandemChatPane.swift ~**262-272** | 20 | x3 per pass, xN buttons |
+| 3 | `LazyVStack` -> `ForEach` -> row placement | ChatTranscriptViews.swift **1167 -> 1239** | 9 + 15 | **per row** |
+| 4 | `.background(_, in:)` over `.padding` over HStack | ~6 candidate sites | ~12 | once per layer |
+| 5 | Stack#2 -> Stack#3: two ADJACENT same-axis VStacks with nothing between | CommandemWindow.swift **3161** + CommandemChatPane.swift **212** | 9 | gates 1, 2 |
+| 6 | greedy `.frame` -> ScrollView -> `.padding` -> LazyVStack (sizing) | CommandemChatPane.swift **442**, ChatTranscriptViews.swift **1166/1304/1167** | 23 | once per pane |
+
+Host root to a transcript row is **~115 levels**; the transcript's own chain is
+only 26 of them, while **38+ consecutive levels are pure `explicitAlignment`
+recursion in the pane HEADER path**.
+
+### The finding that reframes five weeks of content levers
+
+**The transcript ScrollView is consulted ONCE** -- `ScrollViewUtilities.sizeThatFits`
+appears exactly once in the whole 1090-sample file, and `GeometryReaderLayout`
+twice (so `DraggableSplit`'s GeometryReader is NOT in this path). Meanwhile
+`ChatPaneView`'s VStack descends into its header **three times per pass** (two
+`prioritize` rounds + one place), and each descent runs the header HStack's full
+`placeChildren`, which runs the nested HStack's full `placeChildren` again.
+
+Alignment-guide resolution is roughly **2.7x** the entire transcript
+ScrollView/LazyVStack/ForEach chain. **That is why every content lever failed:
+content was never the dominant cost.** `layoutBudget`, tail-row count, row
+merging, and wrapper flattening all aimed at rows; the recursion is in the pane
+header's nested stacks.
+
+### A number this session RETRACTED before it could be acted on
+
+A sub-analysis reported `.tint(hostAccent)` (CommandemWindow.swift 950/999/1005)
+at **203 samples / 18.6%** via
+`NSAppearance appearanceByApplyingTintColor:` -> `CUIRendererCopyProperties`,
+and proposed removing it as the single highest-value edit.
+
+**Independent re-count across three field samples does not reproduce it:**
+
+| sample | `adoptEnvironment` branch | `appearanceByApplyingTintColor` lines |
+|---|---|---|
+| 23-35-29Z | ~50 / 1090 (**4.6%**) | 7 |
+| 23-33-04Z | ~70 / 1090 (**6%**) | 6 |
+| 23-21-33Z | -- | **0 (absent entirely)** |
+
+So the tint path is REAL but secondary, inconsistent across wedges, and roughly
+a quarter of the claimed magnitude. It is recorded as a minor candidate, **not**
+shipped and not ranked first. The alignment finding above was independently
+counted and stands. Recorded because acting on the 18.6% figure would have been
+exactly the confident-wrong-number failure this campaign keeps paying for.
+
 ## CAMPAIGN STATE (2026-08-15) -- read this section first
 
 Five weeks, ~90 measured arms. This is where it actually stands.
