@@ -1,6 +1,46 @@
-# The AX-mode wedge: what it is, and what it is not
+# The chat-pane layout wedge: what it is, and what it is not
 
-Status: CLOSED at the view level (2026-08-15). An attached accessibility client
+## THE HEADLINE (2026-08-17): the harness never scrolled
+
+**For five weeks this campaign could not reproduce the owner's freeze. The
+reason was not subtle and it was not in the app: the harness never performed
+the one action the owner named as his most reliable trigger.**
+
+> *"it happens instantly when i do simple things in the app like simply
+> scrolling a chat window"*
+
+`LiveSoak.swift` typed, streamed tokens, edited a git repo, switched projects
+and mounted panes. **Every one of those leaves the visible row set alone.**
+Scrolling is the only common interaction that forces the transcript's
+`LazyVStack` to REALIZE AND MEASURE rows it had not already realized -- and
+`LazyStack.measureEstimates` -> `ForEachList.applyNodes` under
+`ScrollViewLayoutComputer.Engine.sizeThatFits` is exactly what every wedge
+sample is full of. The harness could pass, repeatedly and honestly, while the
+owner froze.
+
+Add scroll driving and the field wedge reproduces on demand, **with no
+accessibility client attached** (details below: `detail:Chat`, 5.5s,
+`views=none`, 4 AX requests, matching frame profile).
+
+**This retroactively explains the whole shape of the campaign.** It is why
+~90 measured arms produced ten refutations and no fix; why the AX walker
+looked like a prerequisite (it was a way to make the app expensive enough to
+wedge on a load the harness *did* exercise); and why every content lever came
+back flat. **It is the sixth and by far the most expensive instance of one
+lesson: the load a harness OMITS is the class it cannot gate.** The previous
+five were the Diff-pane edit churn, the send path, the fat titles, the AX
+client, and bundled-launch AX registration.
+
+The operational consequence is stated plainly, because it governs how the
+rest of this document should be read: **every refutation recorded below was
+measured against a gate that reproduced a DIFFERENT phenomenon** (`detail:Diff`
+under ~812 AX requests) **than the field bug** (`detail:Chat` under ~4). They
+are not safe, and they are being re-derived against the scroll reproducer.
+
+---
+
+Status (superseded framing, kept as the record): CLOSED at the view level
+(2026-08-15). An attached accessibility client
 is the measured dominant AMPLIFIER (5/6 vs 1/6, p=0.04) but not a prerequisite;
 ten view-level levers are refuted or unreachable; the remaining options are
 framework-level (file with Apple -- `make soak-ax` is a one-command reproducer)
@@ -874,6 +914,83 @@ before the soak's own verdict block ran, so `make soak` printed the generic
 "early exit 0" message. The Makefile now reads `render_storms.log` on that
 path and prints the actual wedge lines, because the misleading message would
 have cost the next reader a cycle.
+
+## RE-DERIVING THE REFUTED LEVERS AGAINST THE RIGHT GATE (2026-08-17)
+
+Every refutation in this document was measured against the AX gate. That gate
+reproduces `detail:Diff` under ~812 AX requests; the field bug is `detail:Chat`
+under ~4. So the refutations are **unsafe** and are being re-derived against
+the scroll reproducer. This section accumulates the re-derivations.
+
+### Lever 1: `layoutBudget` / painted content -- REFUTED AGAIN, and this time
+### against a gate that reproduces the field phenomenon
+
+The only lever that ever appeared to move anything, contaminated twice before
+(leaked processes, then the wrong gate). Method: `scripts/leversweep.sh`, scroll
+ON for every arm (it IS the reproducer), lever as the sole variable, interleaved
+with rotating lead, LOAD-ABORT + mid-arm-saturation guards active.
+
+**KNOB VALIDATION FIRST** (the seed-sweep lesson, now wired into the harness as
+a 20s `shape@` sample so CLEAN arms report it too -- previously `painted=` was
+emitted only on a wedge, which left exactly the arms that matter unvalidatable):
+
+| condition | `painted=` | `windowCost=` | arms |
+|---|---|---|---|
+| control (12000, shipped) | **50-58** | **10576** | 6/6 consistent |
+| `COMMANDEM_LAYOUT_BUDGET=1300` | **7-8** | **0** | 6/6 consistent |
+
+A clean ~7x separation in painted rows and windowCost driven to **zero**,
+reproduced identically in every single arm. The knob unambiguously moves the
+variable.
+
+**Rates, 12 arms, interleaved with rotating lead:**
+
+| condition | wedged |
+|---|---|
+| control (12000) | **0 / 6** |
+| budget 1300 | **1 / 6** |
+
+Not significant, and the one wedge is in the LOW-content arm -- the opposite
+direction to the retracted leak-era claim that cutting the budget cut wedges.
+
+**And the wedge reproduced at the LOW end, with the content removed.**
+`r1_budget1300` (`painted=7`, `windowCost=0`) wedged
+`HANG main unresponsive 5.5s pane=detail:Chat`, and its auto-captured sample
+carries the field profile:
+
+```
+1031 explicitAlignment   982 sizeThatFits   684 StackLayout
+ 112 LazyLayout            7 ScrollViewLayout   2 CoreText
+```
+
+`explicitAlignment` on top, exactly as in the field sample (1409) and the first
+soak reproduction (902). **A wedge that reproduces at full magnitude with
+essentially zero painted content cannot be driven by painted content.** This
+independently reproduces the campaign's earlier `e1300_r8` observation -- but
+that one was an AX-gate arm and therefore did not transfer; this one is the
+field phenomenon.
+
+**Verdict: painted content is NOT the driver, re-derived against the correct
+gate.** The `layoutBudget` lever is closed for real this time.
+
+### A power caveat that governs every rate-based lever test from here
+
+The reproducer fires **stochastically and not often**: 1 wedge in 12 arms
+(~8%), even though the very first `make soak` run reproduced on its first
+attempt. A gate with an ~8% base rate cannot separate two conditions at n=6 --
+at that rate a 6-arm condition shows ZERO wedges more than 60% of the time even
+if nothing changed, so "0/6 vs 0/6" is the expected result of a null test and
+carries almost no information. Distinguishing 15% from 5% needs tens of arms
+per condition.
+
+Stated plainly so the next reader does not over-read a flat table: **for the
+remaining levers, an equal-rate result at small n is NOT evidence of no
+effect.** The stronger instrument for those is the direct layout-cost probe
+(`HeaderAlignmentProbeTests` pattern -- microsecond re-proposal timings with
+tight reps), with the wedge rate reserved for confirming a candidate that the
+probe already shows moving. The one lever that did NOT need this caution is
+`layoutBudget`, because its refutation rests on a wedge reproducing at
+`windowCost=0` -- a mechanism-level fact, not a rate comparison.
 
 ## THE RANKED EDIT LIST, MEASURED -- and mostly REFUTED (2026-08-17)
 
