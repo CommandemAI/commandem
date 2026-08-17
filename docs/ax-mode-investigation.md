@@ -973,6 +973,53 @@ field phenomenon.
 **Verdict: painted content is NOT the driver, re-derived against the correct
 gate.** The `layoutBudget` lever is closed for real this time.
 
+### CONTENT IS CLOSED AS A CLASS, not one lever at a time
+
+**Load-bearing for anyone reading later.** The wedge reproduced at
+`painted=7 windowCost=0` with the field's exact frame profile. Verify the
+content really was gone rather than merely re-labelled: `visibleCount` bounds
+the painted window, `settledSplit = displayed.count - liveTailCount` splits
+that window into [settled doc | live rows], so at `displayed=7` the settled
+doc holds ONE message and the other ~206 of the arm's 213 sit in unrendered
+hidden history. The content was removed, not moved.
+
+Therefore **every content-shaped hypothesis is closed together**: painted rows,
+transcript size, per-row cost, `liveTailCount`, `layoutBudget`, row merging,
+message count. They are one class, and the class is dead. Do not re-open any
+member of it without evidence that defeats the `windowCost=0` wedge.
+
+This also weakens the per-row placement item (`LazyVStack` -> `ForEach`,
+formerly ranked #3 at "24 levels PER ROW"): with SEVEN rows there is almost no
+per-row placement left to do, and it wedged identically. It is demoted to a
+cheap leftover rather than a lead.
+
+### What survives the class closure: scroll-adjacent machinery
+
+Any surviving hypothesis must be **content-independent** and **scroll-driven**.
+That is a strong filter, and it points at the machinery that runs on a scroll
+tick regardless of what is painted. Enumerated from the transcript path:
+
+| # | mechanism | site | fires on |
+|---|---|---|---|
+| 1 | **`atBottom` sentinel** -- `Color.clear.frame(height: 12).id("chatBottom")` with `.onAppear`/`.onDisappear` driving `setAtBottom` -> `@State atBottom` | ChatTranscriptViews **1295-1298**, setter **1084-1109** | the sentinel entering/leaving the LAZY REALIZED WINDOW, i.e. scrolling |
+| 2 | `StreamScrollDriver` `.onChange(of: chat.messages)` (whole-array compare) + `.onChange(of: chat.streaming/.thinking)`; re-created with a new `atBottom` value whenever (1) flips | StreamingTail **45-74**, attached **1358** | transcript body re-eval, which (1) triggers |
+| 3 | forced `proxy.scrollTo("chatBottom")` on new content / busy / find-target | ChatTranscriptViews **1327/1334/1353/1381** | content + follow mode |
+| 4 | the settled-doc / live-tail seam -- a TextKit height query meeting a stack re-placement | `settledSplit` **1041** | crossing the seam while scrolling |
+
+**(1) is the strongest candidate on the required properties**: it is purely a
+function of scroll position, it is completely independent of what the rows
+contain, and it carries a documented history of exactly this kind of feedback
+(the 0.25s `atBottomDebounce` exists because a sentinel/button visibility loop
+once made `atBottom` oscillate, and a 1pt sentinel once silently killed follow
+mode). A `@State` write from a lazy-realization callback during scroll is the
+shape that produces layout work without body evals.
+
+**NOT YET PROBED -- stated as an enumeration, not a finding.** No microsecond
+delta has been measured for any of these, so none is a candidate yet. The
+standing method (adopted 2026-08-17) is: probe for a timing delta FIRST, and
+spend rate arms only to confirm something the probe already shows moving.
+Item (1)'s probe is a scroll pass with follow-mode active vs disabled.
+
 ### A power caveat that governs every rate-based lever test from here
 
 The reproducer fires **stochastically and not often**: 1 wedge in 12 arms
