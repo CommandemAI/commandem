@@ -829,6 +829,98 @@ field's live-row layout in the pane the companion mounts. The campaign doc had
 already flagged this and asked that it be seeded first -- now it is
 (`COMMANDEM_SOAK_ROADMAP_INTERACTIVE=0` restores the old shape for an A/B).
 
+## THE FIELD WEDGE IS REPRODUCED WITHOUT A WALKER (2026-08-17)
+
+**`make soak` with scroll driving reproduced the owner's field wedge.** This is
+the reproducer five weeks of work did not have -- and it needs no accessibility
+client at all.
+
+```
+STALL detected 1.1s ... pane=detail:Chat views=none ax=+0/s(total 4) load=7.27/16c
+HANG main unresponsive 5.5s ... pane=detail:Chat views=none
+                               lastReassign=second[companion] load=7.17/16c
+HANG auto-restart after 31s pane=detail:Chat
+```
+
+Signature match against the field, item by item:
+
+| | FIELD (2026-08-16) | SOAK + scroll | AX gate |
+|---|---|---|---|
+| pane | `detail:Chat` | **`detail:Chat`** | `detail:Diff` |
+| duration | 5.4-5.5s | **5.5s** | 5.5s |
+| `views=` | none | **none** | none |
+| AX requests | 17-102 | **4** | ~812 |
+| lastReassign | `second[companion]` | **`second[companion]`** | mixed |
+| graphs | all zero | **all zero** | -- |
+
+And the auto-captured sample carries the same frame profile as the field one,
+with `explicitAlignment` on top in BOTH:
+
+| family | field sample | soak sample |
+|---|---|---|
+| **explicitAlignment** | **1409** | **902** |
+| sizeThatFits | 1007 | 850 |
+| StackLayout | 1014 | 549 |
+| placeChildren | 266 | 139 |
+| LazyLayout | 91 | 156 |
+| AppKitPopUpAdaptor | 0 | 0 |
+| NSLayoutManager | 0 | 0 |
+
+So the AX client was never necessary -- it was an AMPLIFIER of a class the
+harness could not otherwise reach because **the harness never scrolled**.
+
+**Harness note:** the app auto-restarted at 31s, which killed the process
+before the soak's own verdict block ran, so `make soak` printed the generic
+"early exit 0" message. The Makefile now reads `render_storms.log` on that
+path and prints the actual wedge lines, because the misleading message would
+have cost the next reader a cycle.
+
+## THE RANKED EDIT LIST, MEASURED -- and mostly REFUTED (2026-08-17)
+
+The forensics produced a ranked list of structural edits. Measured against a
+purpose-built probe (`HeaderAlignmentProbeTests`, interleaved variants, 5 reps,
+15 width re-proposals each), **most of it does not survive.**
+
+`COMMANDEM_LAYOUT_BUDGET`-style content levers were already refuted; these are the
+STRUCTURAL ones, and the result is the same shape:
+
+| variant | relayout median | vs shipped |
+|---|---|---|
+| **V0 shipped `.leading` > `.center`** | **14363us / 14730us** | baseline (fastest) |
+| V1 matched `.leading` > `.leading` | 15206us / 15590us | **+5.9% / +5.8% WORSE** |
+| V2 collapsed (one VStack) | 15137us / 15475us | **+5.4% / +5.1% WORSE** |
+| V3 matched `.center` > `.center` | 14423us / 15168us | +0.4% / +3.0% |
+
+Two independent runs, tight reps. **The cross-axis-mismatch hypothesis is
+wrong**: matching the alignment or collapsing a level makes it WORSE. Ranked
+items #1, #4 and #5 are refuted and were NOT shipped.
+
+Precondition verified before measuring (per this campaign's rule): the header
+`HStack` carries a `Spacer()` and `ProjectDetailView`'s children carry
+Spacers, so every child fills the width and these alignments are visually
+no-ops. The hypothesis was testable; it simply failed.
+
+**What DID survive: the `Label`-in-`Button` leaf edit.**
+
+| buttons | `Label` | explicit `HStack` | delta |
+|---|---|---|---|
+| **1 (the real header)** | 5822us | 4769us | **-18%** |
+| 6 (probe's exaggeration) | 21253us | 14465us | -32% |
+
+Reported at BOTH scales on purpose: the shipped header carries ONE such button,
+so 6 overstates the benefit sixfold. The honest number is **18%**.
+
+**"Visually identical by construction" was a claim, and it was FALSE.** Measured
+fitting sizes at `.caption`: `Label` = 26.0x14.0, `HStack(spacing: 3)` =
+21.0x14.0 -- **5pt narrower**, a real change to visible chrome. A spacing sweep
+put 8 at exactly 26.0x14.0, so the shipped spacing is 8 and the equality is now
+pinned by an assertion rather than asserted in prose.
+
+Note the snapshot harness could NOT have caught this: the button is gated
+`if chat.filesTouchedCount > 0` and the fixture has 0, so it never renders.
+Snapshots were rendered and read (65 views); the header is correct, but this
+particular control is outside their reach -- stated rather than implied.
+
 ## LAYOUT-RECURSION FORENSICS: the recursion mapped to source (2026-08-16)
 
 Nobody had walked the wedge stack BACKWARDS onto our declared view tree. This

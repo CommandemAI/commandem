@@ -150,7 +150,12 @@ soak:
 	if [ $$st -eq 0 ] && grep -q "commandem-soak: PASS" $(SOAKDIR)/soak.log; then \
 		echo "commandem: soak PASS"; exit 0; \
 	else \
-		echo "commandem: soak FAIL (exit $$st; a pass REQUIRES the explicit PASS line -- an early exit 0 is not evidence)"; exit 1; \
+		if grep -qE "STALL detected|HANG main" $(SOAKDIR)/render_storms.log 2>/dev/null; then \
+			echo "commandem: soak FAIL -- reproduced main-thread trouble:"; \
+			grep -hE "STALL detected|HANG main|HANG auto-restart" $(SOAKDIR)/render_storms.log | tail -3; \
+		else \
+			echo "commandem: soak FAIL (exit $$st; a pass REQUIRES the explicit PASS line -- an early exit 0 is not evidence)"; \
+		fi; exit 1; \
 	fi
 # soak-ax: the soak under an ATTACHED ACCESSIBILITY CLIENT -- the composition
 # the OWNER actually runs (VS Code / Claude Code hold AX connections to every
