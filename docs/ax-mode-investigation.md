@@ -1014,11 +1014,51 @@ once made `atBottom` oscillate, and a 1pt sentinel once silently killed follow
 mode). A `@State` write from a lazy-realization callback during scroll is the
 shape that produces layout work without body evals.
 
-**NOT YET PROBED -- stated as an enumeration, not a finding.** No microsecond
-delta has been measured for any of these, so none is a candidate yet. The
-standing method (adopted 2026-08-17) is: probe for a timing delta FIRST, and
-spend rate arms only to confirm something the probe already shows moving.
-Item (1)'s probe is a scroll pass with follow-mode active vs disabled.
+### Suspect (1) PROBED: not material, and the probe cannot fully resolve it
+
+`FollowModeProbeTests` hosts a transcript-shaped scroll container
+(`ScrollView` > `LazyVStack` > rows + bottom sentinel + the atBottom-driven
+jump button, i.e. both halves of the documented oscillation loop) and drives a
+real programmatic clip-view scroll -- the same drive the reproducer uses, since
+SwiftUI's `ScrollView` refuses synthesized wheel events -- timing the layout
+each step. Three modes separate the sub-mechanisms whose fixes differ:
+
+| mode | layout-total median | reps | appearCalls | stateWrites |
+|---|---|---|---|---|
+| **A** follow ON (sentinel + `@State` write) | **23817us** | 22142-31071 | 4 | 4 |
+| **B** sentinel present, NO write | 21902us | 21225-24042 | 4 | 0 |
+| **C** no sentinel at all | 21540us | 20353-22854 | 0 | 0 |
+
+Nominal deltas: the `@State` write (a) **+8.7%**, the sentinel's mere
+participation in the lazy realized window (b) **+1.7%**, total **+10.6%**.
+
+**VERDICT: not material, and reported as a weak result rather than a finding,
+for two reasons stated before the number is quoted anywhere.**
+
+1. **The knob barely engaged.** `appearCalls = 4` across 80 scroll steps x 5
+   reps. `layoutSubtreeIfNeeded` does not run the full appearance cycle, so the
+   sentinel crossed the realization boundary four times rather than the
+   hundreds a real scroll produces. The probe therefore measures a mechanism
+   that fired ~4 times, which is not the mechanism as it runs in the field.
+2. **The distributions overlap.** Mode A's median is carried by two outliers
+   (27223, 31071); its two lowest reps (22142, 22236) sit inside mode B's
+   range. A 10% median gap with that spread and n=5 is not separation.
+
+So suspect (1) is **neither convicted nor cleared** -- the honest state is that
+this instrument cannot resolve it, because the thing that makes the sentinel
+interesting (high-frequency realization churn during real scrolling) is exactly
+what a layout-pass probe fails to reproduce. Resolving it needs either a
+render-loop-driven harness or an in-app counter of `setAtBottom` invocations
+during a scroll soak, to establish whether the field churn rate is 4-per-pass
+or 400.
+
+**It is NOT escalated to rate arms.** At the gate's ~8% base rate, a candidate
+this weak would consume tens of arms to produce a null nobody could interpret.
+Per the standing method, arms are spent only on something a probe already shows
+moving materially, and this does not.
+
+Remaining unprobed, in order: (2) geometry/preference plumbing, (4) the
+doc/tail seam, (3) forced `scrollTo`.
 
 ### A power caveat that governs every rate-based lever test from here
 
