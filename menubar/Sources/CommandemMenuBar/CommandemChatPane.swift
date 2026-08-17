@@ -419,49 +419,66 @@ struct ChatPaneView: View {
             // publishes (messages/streaming/...) reach it directly through
             // its own @ObservedObject subscription; the Equatable rows
             // inside then skip everything that didn't change.
-            ChatTranscriptView(project: project,
-                               chat: chat,
-                               bubbleColorName: bubbleColorName,
-                               fontDesignName: fontDesignName,
-                               fontSizeName: fontSizeName,
-                               densityName: ControlDensityPrefs.effective(controlDensityName),
-                               showAllHistory: showAllHistory,
-                               expandedTools: expandedTools,
-                               findScrollTarget: findScrollTarget,
-                               isResume: effectiveResume != nil,
-                               onShowAllHistory: { showAllHistory = true },
-                               actions: transcriptRowActions)
-                .equatable()
-                // Identity per project: WITHOUT this, a project switch reuses
-                // the transcript view instance, so its @State fastFirstPaint
-                // survives as FALSE (where the previous project's two-phase
-                // paint left it) and the switch frame lays out the full
-                // 60-row clamp -- the round-3 fix inverted into a triple
-                // paint. Fresh identity re-seeds fastFirstPaint=true, so the
-                // critical frame paints 12 rows and the rest lands +120ms
-                // (the 2026-07-26 hang capture's 5.8s beacon switch is this).
-                .id(project)
-                // The optional chat background sits BEHIND the transcript (a
-                // sibling layer, outside the Equatable boundary, so it never
-                // re-runs the rows). scrollContentBackground(.hidden) lets it
-                // show through the ScrollView.
-                .scrollContentBackground(.hidden)
-                .background(ChatBackgroundView(bg: ChatBackgroundCatalog.byID(chatBackground)))
-                // Right-click the transcript to change appearance in context --
-                // no trip to Settings. Same @AppStorage keys, so the change is
-                // global + persists (and mirrors Settings live).
-                .contextMenu { chatAppearanceMenu }
-                // GREEDY frame: storm-class-2 discipline applied to the pane
-                // stack. Without it, every composer height invalidation (each
-                // keystroke re-measures ComposerField) made the pane VStack's
-                // prioritize consult the transcript ScrollView's IDEAL length,
-                // which re-measures LazyVStack rows through their full padding
-                // depth -- the 2026-08-09 stall-detail:Chat capture's
-                // ScrollViewLayoutComputer chain (110 samples under
-                // RootGeometry). A greedy flex frame answers the stack's
-                // definite proposal directly and never consults the content;
-                // the transcript re-lays-out only when its bounds truly change.
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // STAGE 1 of the AppKit chat spike (phase 171). Branching HERE,
+            // at the call site, rather than inside ChatTranscriptView.body:
+            // wrapping that body in AnyView ERASED the view type and broke the
+            // .equatable() row-skip boundary (ChatMessageRowBodyEvalTests caught
+            // it -- the row body ran 2x instead of 1x on an unrelated parent
+            // change). An if/else in a ViewBuilder keeps concrete types via
+            // _ConditionalContent, so the shipped path is byte-identical.
+            if AppKitTranscriptView.enabled {
+                AppKitTranscriptView(
+                    messages: ChatTranscriptView.displayedMessages(
+                        messages: chat.messages, showAll: showAllHistory),
+                    fontSizeName: fontSizeName,
+                    fontDesignName: fontDesignName,
+                    newMarker: nil)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ChatTranscriptView(project: project,
+                                   chat: chat,
+                                   bubbleColorName: bubbleColorName,
+                                   fontDesignName: fontDesignName,
+                                   fontSizeName: fontSizeName,
+                                   densityName: ControlDensityPrefs.effective(controlDensityName),
+                                   showAllHistory: showAllHistory,
+                                   expandedTools: expandedTools,
+                                   findScrollTarget: findScrollTarget,
+                                   isResume: effectiveResume != nil,
+                                   onShowAllHistory: { showAllHistory = true },
+                                   actions: transcriptRowActions)
+                    .equatable()
+                    // Identity per project: WITHOUT this, a project switch reuses
+                    // the transcript view instance, so its @State fastFirstPaint
+                    // survives as FALSE (where the previous project's two-phase
+                    // paint left it) and the switch frame lays out the full
+                    // 60-row clamp -- the round-3 fix inverted into a triple
+                    // paint. Fresh identity re-seeds fastFirstPaint=true, so the
+                    // critical frame paints 12 rows and the rest lands +120ms
+                    // (the 2026-07-26 hang capture's 5.8s beacon switch is this).
+                    .id(project)
+                    // The optional chat background sits BEHIND the transcript (a
+                    // sibling layer, outside the Equatable boundary, so it never
+                    // re-runs the rows). scrollContentBackground(.hidden) lets it
+                    // show through the ScrollView.
+                    .scrollContentBackground(.hidden)
+                    .background(ChatBackgroundView(bg: ChatBackgroundCatalog.byID(chatBackground)))
+                    // Right-click the transcript to change appearance in context --
+                    // no trip to Settings. Same @AppStorage keys, so the change is
+                    // global + persists (and mirrors Settings live).
+                    .contextMenu { chatAppearanceMenu }
+                    // GREEDY frame: storm-class-2 discipline applied to the pane
+                    // stack. Without it, every composer height invalidation (each
+                    // keystroke re-measures ComposerField) made the pane VStack's
+                    // prioritize consult the transcript ScrollView's IDEAL length,
+                    // which re-measures LazyVStack rows through their full padding
+                    // depth -- the 2026-08-09 stall-detail:Chat capture's
+                    // ScrollViewLayoutComputer chain (110 samples under
+                    // RootGeometry). A greedy flex frame answers the stack's
+                    // definite proposal directly and never consults the content;
+                    // the transcript re-lays-out only when its bounds truly change.
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
 
             Divider()
             // Leafed (ChatGateLeaf): reading chat.pendingConfirm HERE

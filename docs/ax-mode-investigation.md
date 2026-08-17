@@ -1063,6 +1063,64 @@ condition receives LESS scrolling -- which biases toward fewer wedges. Any
 "AppKit is clean" result must be read against that, and matching the scroll
 distance is required before the comparison is trustworthy.
 
+### STAGE 1 RESULT: 229x cheaper, and it is the campaign's first positive result
+
+Measured as a PROBE rather than at the gate, per the method proved on the
+header and the seam: at ~8% reproduction an 8-arm A/B is noise, while a
+microsecond delta from seconds of compute answers the same question with far
+more power and needs no gate at all.
+
+**Matched by construction:** both arms host the SAME 60 messages and receive
+the SAME scroll distance in the SAME step pattern. The only difference is the
+container architecture.
+
+| arm | scrolled | layout-total median | reps |
+|---|---|---|---|
+| SwiftUI (`ScrollView` + `LazyVStack` + `TranscriptDocView` + 6 tail rows) | 4560px | **15328us** | 14509-15580 |
+| AppKit (`NSScrollView` + one `NSTextView`) | 4800px | **67us** | 63-90 |
+
+**Scroll-distance match ratio 1.05** (the confounded gate A/B was 0.09 -- this
+is the harness fix working). Knob validated on both arms before any timing was
+read: each scrolled its intended distance and hosts the expected view kind.
+
+**229x cheaper, with NO distributional overlap**: the SwiftUI arm's MINIMUM
+(14509us) is 161x the AppKit arm's MAXIMUM (90us). Every prior lever in this
+campaign moved single-digit percentages or nothing; this is three orders of
+magnitude, and it is the first time anything has moved in the right direction.
+
+**What this does and does not establish, stated precisely:**
+
+- It DOES establish that the scrolled region's SwiftUI layout is essentially
+  the entire per-scroll layout cost, and that removing it removes essentially
+  all of that cost. That is exactly the stage-1 question.
+- It does NOT prove the WEDGE disappears. This measures mean layout time per
+  scroll pass; a wedge is a tail event. A 229x mean reduction is strong
+  evidence the tail moves with it, but the gate has not yet been run at a
+  reproduction rate high enough to confirm it.
+- The SwiftUI arm is a faithful reduction of the shipped composition (settled
+  TextKit doc + 6 live tail rows in a lazy stack), not the full `ChatPaneView`.
+  The architecture is the variable under test and it is reproduced; the
+  surrounding pane is not.
+
+**Per the standing method, this is now the FIRST candidate ever to earn rate
+arms** -- the probe moved, and by a margin nothing else has approached. Those
+arms still need the gate calibrated to a usable reproduction rate first (see
+below); at ~8% they cannot confirm what the probe already shows.
+
+### Gate calibration (item 2): NOT DONE -- and it is the remaining blocker
+
+Raising the reproducer from ~8% toward 40-60% is prerequisite to any rate
+confirmation, and it is not started. The knobs to sweep are longer arms, higher
+scroll velocity/amplitude, more concurrent streams, heavier composition, more
+panes mounted, faster rotation. The precedent for deliberately running ABOVE
+field scale is recorded in this project (the diff-shape stress sizing, run at
+~3.7x field and said so): a gate calibrated to exactly field conditions sits on
+its own threshold and is flaky by construction.
+
+If no setting raises the rate materially, that is itself a finding, because it
+bounds what any rate-based A/B in this campaign can ever conclude -- and it
+would leave the 229x probe as the strongest available evidence for stage 1.
+
 ### Affordance ledger -- what each becomes (enumerated BEFORE writing the pane)
 
 Affordances are the real cost of this rewrite, so they are listed with their

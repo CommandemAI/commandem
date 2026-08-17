@@ -287,6 +287,12 @@ enum LiveSoak {
     /// The sustained scroll load, run for the whole arm beside the typing and
     /// streaming churn. Alternates short flicks with long sweeps so both the
     /// incremental-exposure path and the big-jump realization path are covered.
+    /// Direction state for the distance-driven scroller. Flipped whenever a
+    /// flick stops producing movement (i.e. the document end was reached), so
+    /// a SHORT document keeps receiving scroll work instead of saturating
+    /// against its own bounds.
+    private static var scrollDir: CGFloat = 1
+
     @MainActor
     private static func driveScroll(win: NSWindow, deadline: Date) -> Task<Void, Never> {
         Task { @MainActor in
@@ -300,11 +306,23 @@ enum LiveSoak {
                 // (companion / diff) periodically -- the field composition has
                 // both mounted.
                 let target = (step % 4 == 3 && svs.count > 1) ? svs[1] : sv
-                switch step % 6 {
-                case 0, 1, 2: await flick(target, dy: 55, steps: 8)    // up, short
-                case 3:       await flick(target, dy: -70, steps: 10)  // down, short
-                case 4:       await flick(target, dy: 160, steps: 14)  // long sweep up
-                default:      await flick(target, dy: -160, steps: 14) // long sweep back
+                // DRIVE BY DISTANCE, NOT BY DOCUMENT (harness correctness fix,
+                // 2026-08-17). The previous scroller ran fixed flicks and let
+                // the document's own height decide how far anything actually
+                // moved -- so an arm whose transcript was SHORTER received
+                // proportionally less scroll work. That silently confounded the
+                // AppKit-vs-SwiftUI A/B by 11x (10,011px armed vs ~110,000px
+                // control), which is not a comparison. Amplitude is now applied
+                // in a direction that FLIPS whenever a flick stops moving, so
+                // every arm receives comparable scroll distance regardless of
+                // how tall its content happens to be. px-scrolled is recorded
+                // per arm so any future arm is auditable on this axis.
+                let before = scrollMovedPx
+                let amp: CGFloat = (step % 6 == 4 || step % 6 == 5) ? 160 : 60
+                let steps = (step % 6 == 4 || step % 6 == 5) ? 14 : 9
+                await flick(target, dy: amp * scrollDir, steps: steps)
+                if scrollMovedPx - before < CGFloat(steps) * amp * 0.25 {
+                    scrollDir *= -1   // hit an end (or a short doc): turn around
                 }
                 step += 1
                 try? await Task.sleep(nanoseconds: 220_000_000) // human pause between flicks
