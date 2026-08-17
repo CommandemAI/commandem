@@ -33,6 +33,11 @@ set -uo pipefail
 
 LABEL="${1:?label}"; SCROLL="${2:?scroll 0|1}"; SECS="${3:?seconds}"
 SECOND="${4:-roadmap}"; OUTDIR="${5:?outdir}"
+# ARM_ENV carries the LEVER under test as "K=V K=V" (e.g.
+# ARM_ENV="COMMANDEM_LAYOUT_BUDGET=1300"). Recorded in the verdict so an arm
+# always says which condition it measured -- a condition that lives only in the
+# caller's shell is a condition nobody can audit later.
+ARM_ENV="${ARM_ENV:-}"
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$REPO/menubar/.build/debug/CommandemMenuBar"
@@ -86,7 +91,7 @@ COMMANDEM_SOAK_SESSIONS="${SOAKSESSIONS:-40}" \
 COMMANDEM_SUPPORT_DIR="$SUPPORT" \
 COMMANDEM_RENDER_NO_NOTIFY=1 \
 COMMANDEM_HANG_RECOVER_SECONDS=0 \
-"$APP" > "$ARMDIR/soak.log" 2>&1 &
+env $ARM_ENV "$APP" > "$ARMDIR/soak.log" 2>&1 &
 PID=$!
 
 # Wait generously; the app self-exits. A timeout is INVALID, never a clean.
@@ -157,12 +162,14 @@ TROUBLE=0
 { [ "$HANGS" -gt 0 ] || [ "$STALLS" -gt 0 ]; } && TROUBLE=1
 
 if [ "$SATWEDGE" -gt 0 ]; then
-  VERDICT="$LABEL scroll=$SCROLL second=$SECOND percore=$PERCORE INVALID=saturated-mid-arm (load $LOAD_PRE->$LOAD_POST = $LOADPOST_PC/core; $SATWEDGE wedge line(s) stamped SATURATED) hangs=$HANGS stalls=$STALLS panes=[$PANES]"
+  SHAPE=$(grep -o "shape@[0-9]*s: .*" "$ARMDIR/soak.log" 2>/dev/null | tail -1)
+VERDICT="$LABEL scroll=$SCROLL second=$SECOND env=[$ARM_ENV] percore=$PERCORE INVALID=saturated-mid-arm (load $LOAD_PRE->$LOAD_POST = $LOADPOST_PC/core; $SATWEDGE wedge line(s) stamped SATURATED) hangs=$HANGS stalls=$STALLS panes=[$PANES]"
   echo "$VERDICT"; echo "$VERDICT" > "$ARMDIR/verdict.txt"
   exit 8
 fi
 
-VERDICT="$LABEL scroll=$SCROLL second=$SECOND percore=$PERCORE exit=$ST wedged=$WEDGED trouble=$TROUBLE hangs=$HANGS stalls=$STALLS samples=$SAMPLES ax=$AXTOTAL load=$LOAD_PRE->$LOAD_POST panes=[$PANES] {$SCROLLLINE}"
+SHAPE=$(grep -o "shape@[0-9]*s: .*" "$ARMDIR/soak.log" 2>/dev/null | tail -1)
+VERDICT="$LABEL scroll=$SCROLL second=$SECOND env=[$ARM_ENV] percore=$PERCORE exit=$ST wedged=$WEDGED trouble=$TROUBLE hangs=$HANGS stalls=$STALLS samples=$SAMPLES ax=$AXTOTAL load=$LOAD_PRE->$LOAD_POST panes=[$PANES] shape={$SHAPE} {$SCROLLLINE}"
 echo "$VERDICT"
 echo "$VERDICT" > "$ARMDIR/verdict.txt"
 exit 0

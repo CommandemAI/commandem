@@ -1028,6 +1028,7 @@ enum LiveSoak {
             var lastPhase = 0.0
             var phaseStep = 0
             var lastEdit = 0.0
+            var lastShape = 0.0
             var editStep = 0
             // The projects a synthetic run is "executing" in: the streaming
             // set, which includes targets[0] -- the project the second pane is
@@ -1070,6 +1071,18 @@ enum LiveSoak {
                     editStep += 1
                     let s = editStep
                     Task.detached(priority: .utility) { editWorkRepo(s) }
+                }
+                // KNOB VALIDATION FEED. `wedgeShapeSummary` (painted= /
+                // windowCost=) is otherwise emitted ONLY on a wedge, so a
+                // CLEAN arm reports nothing about its painted window -- which
+                // makes a content-lever sweep unvalidatable exactly where it
+                // matters (the arms that did not wedge). Sampling it on a
+                // timer means every arm, wedged or not, carries evidence that
+                // its knob moved the variable. The seed-sweep lesson, wired in
+                // rather than remembered.
+                if elapsed - lastShape >= 20.0 {
+                    lastShape = elapsed
+                    log("shape@\(Int(elapsed))s: " + ChatRegistry.shared.wedgeShapeSummary())
                 }
                 if streamCount > 0, elapsed - lastSnap >= 1.0 {
                     lastSnap = elapsed
