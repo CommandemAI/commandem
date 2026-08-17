@@ -89,6 +89,10 @@ final class SeamCrossingProbeTests: XCTestCase {
         let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless],
                               backing: .buffered, defer: false)
         window.contentView = hosting
+        // Detach on exit: a leaked live hierarchy keeps rendering into later
+        // tests and corrupted the shared body-eval counter once. close() is
+        // NOT used -- it segfaulted (signal 11) in the test host.
+        defer { window.contentView = nil }
         hosting.layoutSubtreeIfNeeded()
         guard let cv = clipView(hosting) else { return (0, 0, 0, 0, 0) }
         let docH = cv.documentView?.bounds.height ?? 0
