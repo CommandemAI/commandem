@@ -167,6 +167,151 @@ enum LiveSoak {
         }
     }
 
+    // MARK: - SCROLLING: the load class this harness omitted for five weeks
+
+    // The owner's most reliable field trigger is SCROLLING A CHAT WINDOW
+    // ("it happens instantly when i do simple things in the app like simply
+    // scrolling a chat window"), and until 2026-08-16 this harness NEVER
+    // scrolled anything. It typed, streamed, edited a repo and switched
+    // projects -- every one of which leaves the visible row set alone.
+    //
+    // That matters mechanically, not just as coverage bookkeeping. Typing
+    // invalidates the composer; streaming appends at the tail; neither forces
+    // the transcript's LazyVStack to REALIZE AND MEASURE rows that were not
+    // already realized. Scrolling does exactly that, and the wedge samples are
+    // full of the machinery it drives: LazyStack.measureEstimates ->
+    // ForEachList.applyNodes under ScrollViewLayoutComputer.Engine.sizeThatFits.
+    //
+    // This is the sixth instance of the campaign's recurring lesson: the load a
+    // harness OMITS is the class it cannot gate.
+    //
+    // HONESTY ABOUT THE DRIVE (read before quoting any rate from it): we send
+    // REAL NSScrollView scroll-wheel events built from CGEvent, delivered to the
+    // scroll view's own `scrollWheel(with:)`. That is the same entry point a
+    // trackpad flick reaches, so incremental exposure and per-frame re-layout
+    // are genuine. What it does NOT reproduce is the window-server event stream
+    // itself (hit-testing, momentum physics, and the scroll phases AppKit
+    // synthesises for a real gesture); we set the phase fields but do not model
+    // momentum. If the event path fails to move the clip view we FALL BACK to a
+    // programmatic bounds scroll and SAY SO in the log -- a programmatic jump
+    // skips the incremental exposure a flick causes and is a WEAKER proxy, so a
+    // run that fell back must be labelled when its rate is reported.
+
+    /// Every NSScrollView in the window, largest first. The transcript is the
+    /// biggest scroller in the detail pane; the sidebar and companion are
+    /// smaller. Returned rather than picked so a caller can drive several.
+    @MainActor
+    private static func scrollViews(in win: NSWindow) -> [NSScrollView] {
+        var found: [NSScrollView] = []
+        func walk(_ v: NSView) {
+            if let sv = v as? NSScrollView { found.append(sv) }
+            for sub in v.subviews { walk(sub) }
+        }
+        if let root = win.contentView { walk(root) }
+        return found
+            .filter { $0.bounds.width > 150 && $0.bounds.height > 150 }
+            .sorted { ($0.bounds.width * $0.bounds.height) > ($1.bounds.width * $1.bounds.height) }
+    }
+
+    /// A scroll-wheel event with trackpad-ish phase, in PIXEL units so the
+    /// delta means what it says.
+    ///
+    /// The POINT-DELTA and IS-CONTINUOUS fields are set explicitly: an
+    /// NSScrollView reads `scrollingDeltaY` (and `hasPreciseScrollingDeltas`)
+    /// for a trackpad gesture, and a CGEvent that carries only the legacy
+    /// line-based `wheel1` is accepted but scrolls nothing. That was the first
+    /// validation run's failure mode -- 1274 events, zero clip-view movement
+    /// from the event path -- caught only because the knob was validated before
+    /// any outcome was read.
+    private static func wheelEvent(dy: Double, phase: CGScrollPhase?) -> NSEvent? {
+        guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
+                               wheelCount: 1, wheel1: Int32(dy), wheel2: 0, wheel3: 0)
+        else { return nil }
+        cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        cg.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: Int64(dy))
+        cg.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: Int64(dy / 10))
+        if let phase {
+            cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+        }
+        return NSEvent(cgEvent: cg)
+    }
+
+    /// True once a scroll actually moved a clip view -- the KNOB VALIDATION this
+    /// campaign requires before any outcome is read. Two invalid sweeps were
+    /// already banked from skipping it (a seed knob the display clamp overrode,
+    /// and an AX flag that moved the tree 0.8%), so a scroll arm that never
+    /// scrolled must fail loudly rather than report a clean rate.
+    private(set) static var scrollMovedPx: Double = 0
+    private(set) static var scrollEventsSent = 0
+    private(set) static var scrollUsedFallback = false
+
+    static var scrollEnabled: Bool {
+        (ProcessInfo.processInfo.commandemEnv("SOAK_SCROLL") ?? "1") != "0"
+    }
+
+    /// One "flick": a burst of wheel events in one direction. Amplitude and
+    /// direction vary so the run crosses the settled-doc / live-tail seam
+    /// rather than jiggling in one place.
+    @MainActor
+    private static func flick(_ sv: NSScrollView, dy: Double, steps: Int) async {
+        let start = sv.contentView.bounds.origin.y
+        for i in 0..<steps {
+            let phase: CGScrollPhase? = i == 0 ? .began : (i == steps - 1 ? .ended : .changed)
+            let before = sv.contentView.bounds.origin.y
+            if let ev = wheelEvent(dy: dy, phase: phase) {
+                sv.scrollWheel(with: ev)
+                scrollEventsSent += 1
+            }
+            var after = sv.contentView.bounds.origin.y
+            if abs(after - before) < 0.5 {
+                // The event path did not move this scroller THIS STEP. Step the
+                // clip view by the same delta instead, so exposure stays
+                // INCREMENTAL (one small step per gesture frame) rather than a
+                // single per-flick jump -- a jump would skip the progressive
+                // row realization a real flick causes, which is the entire
+                // reason this load class matters.
+                let docH = sv.documentView?.bounds.height ?? 0
+                let visH = sv.contentView.bounds.height
+                let target = max(0, min(before - dy, max(0, docH - visH)))
+                sv.contentView.scroll(to: NSPoint(x: 0, y: target))
+                sv.reflectScrolledClipView(sv.contentView)
+                after = sv.contentView.bounds.origin.y
+                scrollUsedFallback = true
+            }
+            scrollMovedPx += abs(after - before)
+            try? await Task.sleep(nanoseconds: 12_000_000) // ~80 frames/s of gesture
+        }
+        _ = start
+    }
+
+    /// The sustained scroll load, run for the whole arm beside the typing and
+    /// streaming churn. Alternates short flicks with long sweeps so both the
+    /// incremental-exposure path and the big-jump realization path are covered.
+    @MainActor
+    private static func driveScroll(win: NSWindow, deadline: Date) -> Task<Void, Never> {
+        Task { @MainActor in
+            var step = 0
+            while Date() < deadline {
+                let svs = scrollViews(in: win)
+                guard let sv = svs.first else {
+                    try? await Task.sleep(nanoseconds: 500_000_000); continue
+                }
+                // Drive the biggest scroller (transcript) most, and the second
+                // (companion / diff) periodically -- the field composition has
+                // both mounted.
+                let target = (step % 4 == 3 && svs.count > 1) ? svs[1] : sv
+                switch step % 6 {
+                case 0, 1, 2: await flick(target, dy: 55, steps: 8)    // up, short
+                case 3:       await flick(target, dy: -70, steps: 10)  // down, short
+                case 4:       await flick(target, dy: 160, steps: 14)  // long sweep up
+                default:      await flick(target, dy: -160, steps: 14) // long sweep back
+                }
+                step += 1
+                try? await Task.sleep(nanoseconds: 220_000_000) // human pause between flicks
+            }
+        }
+    }
+
     // MARK: - The harness's work repo (the pinned-Diff load class)
 
     /// Build a git repo with a realistically LARGE uncommitted diff, under the
@@ -241,8 +386,31 @@ enum LiveSoak {
         // with a handful of now/next, matching the field shape (active phases
         // expand their task lists; done ones collapse).
         var manifest = "mode = \"periodic\"\n\n"
+        // INTERACTIVE-ROW SHAPE (corrected 2026-08-16). The seed above produced
+        // 3 now + 5 next + 132 done = EIGHT interactive rows, while the owner's
+        // real roadmap is 180 phases / 130 done / FIFTY interactive (18 now +
+        // 26 next + 6 later). Only `done` phases render through the cheap
+        // `doneDocText` document; every interactive row lays out for real, with
+        // its note and (for now/next) its task checklist. So the gate was
+        // exercising ~1/6th of the field's live-row layout in the one pane the
+        // companion mounts. The campaign doc flagged this gap explicitly and
+        // asked that it be seeded first if the roadmap pane were investigated
+        // again -- the recurring omitted-load lesson, pre-registered.
+        // COMMANDEM_SOAK_ROADMAP_INTERACTIVE=0 restores the old 8-row shape for
+        // an A/B against it.
+        let fieldInteractive = (ProcessInfo.processInfo.commandemEnv("SOAK_ROADMAP_INTERACTIVE") ?? "1") != "0"
         for i in 0..<soakRoadmapPhases {
-            let status = i >= soakRoadmapPhases - 3 ? "now" : (i >= soakRoadmapPhases - 8 ? "next" : "done")
+            let status: String
+            if fieldInteractive {
+                // 130 done, then 18 now, 26 next, 6 later (the owner's census).
+                let doneCount = max(0, soakRoadmapPhases - 50)
+                if i < doneCount { status = "done" }
+                else if i < doneCount + 18 { status = "now" }
+                else if i < doneCount + 44 { status = "next" }
+                else { status = "later" }
+            } else {
+                status = i >= soakRoadmapPhases - 3 ? "now" : (i >= soakRoadmapPhases - 8 ? "next" : "done")
+            }
             manifest += "[[phase]]\n"
             // A subset of titles at FIELD scale: this repo's real roadmap has
             // twenty titles over 1KB (max 3,445 chars) -- the load behind the
@@ -316,7 +484,10 @@ enum LiveSoak {
     /// A CommandemProject VALUE for the work repo, decoded through the real
     /// Codable path so it is indistinguishable from a streamed one.
     /// Phases in the seeded manifest (field: commandem's roadmap is 142).
-    static let soakRoadmapPhases = 140
+    /// 180 = the owner's real phase count (was 140). See the interactive-row
+    /// shape note in prepareWorkRepo for why the census, not just the total,
+    /// is what the gate had wrong.
+    static let soakRoadmapPhases = 180
 
     /// Register soak-work in the THROWAWAY support dir's registry so the CLI
     /// (which the app shells for `roadmap --json`) can resolve it. The support
@@ -697,9 +868,22 @@ enum LiveSoak {
                 log("FAIL(harness): no main window appeared")
                 exit(2)
             }
+            // The project list arrives from the `commandem stream` subprocess.
+            // On a BUSY machine that subprocess can take well over the 3s
+            // settle above, and the harness used to exit(2) on the spot -- so a
+            // sweep run under load burned arms as "harness errors" rather than
+            // measuring anything. Wait for it instead, and only give up after a
+            // real deadline.
+            var waitedForProjects = 0.0
+            while model.projects.isEmpty, waitedForProjects < 30.0 {
+                await settle(1.0); waitedForProjects += 1.0
+            }
             guard !model.projects.isEmpty else {
-                log("FAIL(harness): no projects loaded (is the commandem CLI installed + registry populated?)")
+                log("FAIL(harness): no projects loaded after \(Int(waitedForProjects))s (is the commandem CLI installed + registry populated?)")
                 exit(2)
+            }
+            if waitedForProjects > 0 {
+                log("note: waited \(Int(waitedForProjects))s for the project stream (busy machine)")
             }
 
             // Baseline the verdict inputs BEFORE the stress starts.
@@ -820,6 +1004,18 @@ enum LiveSoak {
                 log("note: first responder is not a text view; typing will use the draft fallback")
             }
 
+            // SCROLL: the owner's most reliable field trigger, and the load
+            // this harness omitted for five weeks. Started here so it runs for
+            // the whole measured window beside the typing and streaming churn.
+            var scrollTask: Task<Void, Never>?
+            if scrollEnabled {
+                let svs = scrollViews(in: win)
+                log("scroll: driving \(svs.count) scroll view(s), largest \(Int(svs.first?.bounds.width ?? 0))x\(Int(svs.first?.bounds.height ?? 0))")
+                scrollTask = driveScroll(win: win, deadline: Date().addingTimeInterval(seconds))
+            } else {
+                log("scroll: DISABLED (COMMANDEM_SOAK_SCROLL=0) -- this arm omits the owner's primary trigger")
+            }
+
             let corpus = Array("the quick brown fox fixes layout depth over and over ")
             var ci = 0
             var elapsed = 0.0
@@ -917,6 +1113,20 @@ enum LiveSoak {
             }
 
             for s in streams { s.cancel() }
+            scrollTask?.cancel()
+
+            // KNOB VALIDATION, before any outcome is read. A scroll arm that
+            // never moved a clip view measured the NON-scroll composition under
+            // a scroll label, which is exactly how this campaign banked two
+            // invalid sweeps. Fail the arm rather than report its rate.
+            if scrollEnabled {
+                log("scroll: \(scrollEventsSent) events, \(Int(scrollMovedPx))px of clip-view movement"
+                    + (scrollUsedFallback ? " [FELL BACK to programmatic bounds scroll -- weaker proxy, incremental exposure NOT reproduced]" : " [real scroll-wheel event path]"))
+                if scrollMovedPx < 500 {
+                    log("FAIL(harness): scroll knob did not move the variable (\(Int(scrollMovedPx))px). Refusing to report this arm.")
+                    exit(3)
+                }
+            }
 
             // Let any in-flight wedge finish being serviced + logged (the
             // heartbeat logs a STALL only when main answers again).
