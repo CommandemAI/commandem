@@ -157,6 +157,10 @@ final class HeaderAlignmentProbeTests: XCTestCase {
         let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless],
                               backing: .buffered, defer: false)
         window.contentView = hosting
+        // Detach on exit: a leaked live hierarchy keeps rendering into later
+        // tests and corrupted the shared body-eval counter once. close() is
+        // NOT used -- it segfaulted (signal 11) in the test host.
+        defer { window.contentView = nil }
         let t0 = Date()
         hosting.layoutSubtreeIfNeeded()
         let cold = Date().timeIntervalSince(t0)
