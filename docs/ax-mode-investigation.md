@@ -1014,7 +1014,55 @@ once made `atBottom` oscillate, and a 1pt sentinel once silently killed follow
 mode). A `@State` write from a lazy-realization callback during scroll is the
 shape that produces layout work without body evals.
 
-### Suspect (1) PROBED: not material, and the probe cannot fully resolve it
+### Suspects (1) and (2): BOTH CLEARED (2026-08-17)
+
+**(1) atBottom sentinel -- CLEARED BY FREQUENCY.** The layout probe below
+measured the `@State` write at +8.7% but engaged the sentinel only 4 times, so
+the percentage was uninterpretable. `RenderWatch.FollowChurn` (shipped) counts
+the real thing. One 75s scroll soak at the owner's composition:
+
+```
+follow churn over 75s: app:44 dis:44 set:59 deb:14
+```
+
+- **88 realization events / 75s = ~1.2 per second**
+- **73 setAtBottom calls / 75s = ~1 per second**, against **1894 scroll events**
+  -- i.e. **0.04 writes per scroll tick**, not hundreds.
+- The debounce is working, not masking: 14 debounced vs 59 accepted is a normal
+  ratio, NOT the runaway oscillation the 0.25s guard was added for. Sub-mechanism
+  (c) is clear too.
+
+At ~1 write/second an +8.7% layout-pass cost cannot produce a 5.5s wedge. **The
+decision rule was set in advance** ("hundreds/s = serious mechanism; ~4 = cleared")
+and the number came back at the cleared end. The counter STAYS SHIPPED, so any
+future field wedge reports its own atBottom churn on the wedge line -- one more
+self-describing dimension at the cost of one increment.
+
+**(2) geometry / preference plumbing -- REFUTED BY ABSENCE.** There is nothing
+to probe: the transcript scroll subtree contains **zero** `GeometryReader`,
+`PreferenceKey`, `.preference()`, `onPreferenceChange`, `anchorPreference`,
+`.coordinateSpace`, or `scrollPosition` bindings. The only two matches in
+`ChatTranscriptViews.swift` (684, 687) are COMMENTS describing a historical
+GeometryReader wedge in a different pane. 15 `GeometryReader`s exist app-wide,
+none in this path -- consistent with the field samples, where
+`GeometryReaderLayout` appears **twice in 1090 frames**.
+
+So the mechanism that would have produced the observed profile most neatly
+(a preference propagating up the tree per scroll tick) **is not present in the
+code**. Recorded as a refutation by enumeration rather than measurement: you
+cannot disable what does not exist, and a probe here would have measured noise.
+
+**Our own instruments audited, as required.** `LayoutBeaconProbe` is an
+`NSViewRepresentable` platform leaf that ticks from its NSView's
+`sizeThatFits` -- it is NOT a GeometryReader and propagates no preference, so
+it adds a zero-size leaf rather than a measurement pass up the tree. It
+participates in layout (it must, to observe it) but carries none of the
+fan-out cost this suspect was about.
+
+**Remaining, in order: (4) the settled-doc / live-tail seam, (3) forced
+`scrollTo`.** Both are now the last unexamined scroll-adjacent items.
+
+### Suspect (1) layout-cost probe: not material, and the probe could not resolve it alone
 
 `FollowModeProbeTests` hosts a transcript-shaped scroll container
 (`ScrollView` > `LazyVStack` > rows + bottom sentinel + the atBottom-driven

@@ -1098,12 +1098,20 @@ struct ChatTranscriptView: View, Equatable {
         if v {
             atBottomChangedAt = Date()
             atBottom = true
+            RenderWatch.FollowChurn.noteAccepted()
             return
         }
         let now = Date()
-        if now.timeIntervalSince(atBottomChangedAt) < Self.atBottomDebounce { return }
+        if now.timeIntervalSince(atBottomChangedAt) < Self.atBottomDebounce {
+            // Counted, not silent: the debounce rate-limits the OBSERVABLE, it
+            // does not remove the oscillation underneath. A high debounced
+            // count next to a low accepted one is the churn-still-running case.
+            RenderWatch.FollowChurn.noteDebounced()
+            return
+        }
         atBottomChangedAt = now
         atBottom = false
+        RenderWatch.FollowChurn.noteAccepted()
     }
 
     static let atBottomDebounce: TimeInterval = 0.25
@@ -1294,8 +1302,14 @@ struct ChatTranscriptView: View, Equatable {
                     // 2026-07-28). A row-height sentinel realizes reliably.
                     Color.clear.frame(height: 12)
                         .id("chatBottom")
-                        .onAppear { setAtBottom(true); markRead() }
-                        .onDisappear { setAtBottom(false) }
+                        .onAppear {
+                            RenderWatch.FollowChurn.noteAppear()
+                            setAtBottom(true); markRead()
+                        }
+                        .onDisappear {
+                            RenderWatch.FollowChurn.noteDisappear()
+                            setAtBottom(false)
+                        }
                     // The in-list "thinking" indicator was moved
                     // out to the composer area (anchored below the
                     // ScrollView in ChatPaneView), where it's always
