@@ -1376,6 +1376,59 @@ action-bar storm, the typing-lag grind, the 199MB queue-parse):**
   per-row frames (DiffText.colorize), bounded by BYTES the way FilesPaneView
   bounds its preview. Selection improves as a side effect.
 
+- **THE RULE: A SCROLLED REGION RENDERS AS A DOCUMENT, NEVER AS A STACK OF
+  COMPOSED ROWS.** One `NSTextView` (or one `Text` over an `AttributedString`)
+  -- not a `ForEach` of composed rows inside a `ScrollView`/`LazyVStack`. This
+  is the most expensive lesson in the project's history (a five-week freeze
+  campaign, ~90 measured arms, eleven refuted levers) and it binds future work.
+  Full evidence: `docs/ax-mode-investigation.md`; the outward-facing story is in
+  the README.
+  - **MEASURED, matched scroll distance** (`AppKitTranscriptProbeTests`, ratio
+    1.05, 5 interleaved reps): SwiftUI `ScrollView`+`LazyVStack` **15328us**
+    vs one `NSScrollView`+`NSTextView` **67us** -- **229x**, with NO
+    distributional overlap (the SwiftUI minimum is 161x the AppKit maximum).
+    Independently on the roadmap (`RoadmapDocProbeTests`, match 1.00): 50
+    interactive rows **66401us** vs the same phases as one document **1518us**
+    -- **43.7x**.
+  - **CONFIRMED IN THE FIELD, pane-to-pane on the SAME build** (2026-08-17,
+    owner, unprompted): *"the roadmap froze while scrolling it but the chat
+    pane didn't."* Chat's scrolled region is one TextKit document + ~6 rows and
+    survived; the roadmap's is 50 composed SwiftUI rows and wedged 5.5s
+    (`pane=detail:Roadmap`). Both panes pure SwiftUI, so the variable is what
+    is IN the scrolled region.
+  - **THE MECHANISM, in brief.** SwiftUI resolves layout by NEGOTIATION, and
+    alignment guides make each level re-query its children -- resolving one
+    guide on a stack child runs that stack's entire `placeChildren`, which
+    re-queries its own children's guides. Cost compounds with nesting depth x
+    children, and a scroll view re-runs it per tick. In the wedge samples
+    `explicitAlignment` is the largest frame family (1409 occurrences, above
+    `StackLayout`'s 1014) with a ~38-level recursion tail. **What remains
+    unexplained: why an alignment-guide query triggers a full recursive
+    placement pass at all, and what composition avoids it.** We could not find
+    one; the question is written up for Apple in
+    `docs/apple-feedback-swiftui-layout-wedge.md`.
+  - **FAILED ALTERNATIVES -- do not re-try these, they are measured:** fixed
+    frames + `lineLimit(1)` made the diff pane **3x WORSE** (main-thread busy
+    16.7% -> 50.8%); flattening the stack chain measured **5-6% worse, twice**
+    (matched alignment +5.9%, collapsing a level +5.4%); hosting the CONTAINER
+    in AppKit while keeping SwiftUI content changed nothing (6/7 vs 6/8,
+    p=0.88); every content/element-count lever was null -- **a wedge reproduced
+    at `windowCost=0`, i.e. with the painted content removed**, which closes
+    row count, transcript size, row cost, tail count and `layoutBudget` as one
+    dead CLASS.
+  - **EXCEPTIONS, so this is a rule and not a ritual:** a SHORT, SHALLOW list
+    does not need converting -- the cost is rows x depth x re-proposal, so five
+    flat rows are fine. Churn has its own cost, and a conversion that trades a
+    real affordance for an unmeasured win is a regression. Convert where a
+    probe shows a real delta, and write the affordance ledger BEFORE the code
+    (what stays per row, what moves to link runs -- `DiffDoc`'s Stage/Discard
+    is the precedent -- and what is lost).
+  - **PORT THE CONTENT CAPS.** Any document builder that renders arbitrary
+    -length content needs the fold/cap class ported into it (chat's
+    `contentFoldThreshold`, the roadmap's 280-char title slice, FilesPane's
+    `previewDisplayCap`). A read cap is NOT a render cap, and one unbounded
+    string in a document re-creates the wedge inside the fix.
+
 Migration trigger: **OVERSHOT** (~24.5 kLOC, 89 files; CommandemChatPane.swift
 is now the largest at ~1,730 LOC, then CommandemWindow.swift ~1,300 -- the old
 PolarisDialogs monolith was already split per-dialog). SwiftPM still builds

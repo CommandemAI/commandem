@@ -127,6 +127,68 @@ commandem measure --execute        # the A/B, on your machine, your provider
 commandem measure --history --md   # your accumulated record, as this table
 ```
 
+## The freeze that took five weeks, and the rule that came out of it
+
+A real engineering story from this repo, kept here because the honest version
+is more useful than a clean one.
+
+**The symptom.** The macOS app would freeze its main thread for 5.5 seconds at
+a time. Not a spinner -- a hard wedge, mid-work, several times an hour.
+
+**Why it took five weeks.** We had good instrumentation: a render-storm
+watchdog, a main-thread heartbeat, wedges that auto-capture their own
+symbolicated stack. We built an interaction harness that types into the
+composer, streams tokens into several chats at once, edits a git repo to drive
+real filesystem events, and rotates between projects for 75 seconds a run. It
+passed. Repeatedly, honestly, while the app kept freezing.
+
+**The harness never scrolled.** Typing, streaming, file edits and project
+switches all leave the visible row set alone. Scrolling is the one common
+interaction that forces a lazy stack to realize and measure rows it had not
+already measured. The owner's one-line description of the trigger -- *"it
+happens instantly when i do simple things in the app like simply scrolling a
+chat window"* -- was what finally cracked it. Adding scroll driving to the
+harness reproduced the field freeze on the first run, with no accessibility
+client attached and a matching stack profile.
+
+The generalized lesson, which cost the most: **the load a harness omits is the
+class it cannot gate.** A passing gate is only evidence for the loads it
+actually applies.
+
+**The measurement.** With a reproducer in hand, the question became answerable
+by probe instead of by argument. Scrolling the same content the same distance,
+timing only layout:
+
+| scrolled region | layout per pass |
+|---|---|
+| SwiftUI `ScrollView` + `LazyVStack` of composed rows | **15,328 us** |
+| one `NSScrollView` + one `NSTextView` | **67 us** |
+
+229x, with no overlap between the two distributions. The app's own roadmap
+pane, measured the same way, was 43.7x cheaper as a document than as 50
+composed rows. Then the owner confirmed it by hand without being asked:
+scrolling the roadmap pane froze; scrolling the chat pane, whose content had
+already been converted to a text document, did not -- same build, same session.
+
+**The rule:** a scrolled region renders as a *document* -- one text view, or one
+`Text` over an attributed string -- never as a stack of composed rows. Short,
+shallow lists are exempt; the cost is rows x nesting depth x re-proposal.
+
+**What did NOT work**, recorded so nobody repeats it: giving rows fixed frames
+made a pane 3x worse; flattening the view hierarchy measured 5-6% worse, twice;
+swapping the container to AppKit while keeping SwiftUI content changed nothing;
+and every content-size lever was null -- the freeze reproduced with the painted
+content removed entirely, which is what closed content as a cause.
+
+**What is still unexplained:** why resolving one alignment guide triggers a full
+recursive placement pass in the first place. We never found a composition that
+avoids it, so that question is written up for Apple with the reproducer
+attached rather than quietly dropped.
+
+The rule is in [CLAUDE.md](CLAUDE.md) (render-performance doctrine) and the full
+evidence trail -- including the retractions, of which there are several -- is in
+[docs/ax-mode-investigation.md](docs/ax-mode-investigation.md).
+
 ## What it looks like
 
 | | |

@@ -31,6 +31,45 @@ lesson: the load a harness OMITS is the class it cannot gate.** The previous
 five were the Diff-pane edit churn, the send path, the fat titles, the AX
 client, and bundled-launch AX registration.
 
+### THE ANSWER (2026-08-17): scrolled regions must be DOCUMENTS
+
+With a reproducer in hand the question became measurable. Matched scroll
+distance, timing layout only:
+
+| scrolled region | layout per pass | ratio |
+|---|---|---|
+| SwiftUI `ScrollView` + `LazyVStack` of composed rows | **15328us** | -- |
+| one `NSScrollView` + one `NSTextView` | **67us** | **229x** |
+| roadmap: 50 interactive SwiftUI rows | **66401us** | -- |
+| roadmap: the same phases as ONE document | **1518us** | **43.7x** |
+
+No distributional overlap in either pair (the SwiftUI minimum is 161x the
+AppKit maximum). **Confirmed in the field by a pane-to-pane comparison on the
+SAME build** (owner, unprompted): the roadmap pane -- 50 composed rows -- froze
+while scrolling; the chat pane -- already a TextKit document -- did not.
+
+**The rule** now binds the repo (CLAUDE.md render-performance doctrine): a
+scrolled region renders as a DOCUMENT, never as a stack of composed rows;
+short shallow lists exempt. The outward-facing story is in the README.
+
+### THE AX THREAD IS A DEAD END -- do not restart it
+
+Most of this document is the accessibility investigation. **It was an
+AMPLIFIER, never the cause**, and the correction matters because the doc's
+chronology reads as if AX were the finding:
+
+- The field bug reproduces at **4 accessibility requests** (the AX gate ran
+  ~812), on an idle machine, with no client blocked in an AX call.
+- The AX gate reproduced `detail:Diff`; the field bug is `detail:Chat` /
+  `detail:Roadmap`. **They are different phenomena.**
+- Consequently **every refutation measured against the AX gate is unsafe**, and
+  the ones re-derived against the scroll reproducer are marked as such below.
+- "Reduce what we expose to AX" was found UNREACHABLE (0.8% tree change), and
+  the code was deleted rather than shipped.
+
+If you are picking this up cold: read this header, then the campaign close,
+then the scroll-reproducer sections. The AX chronology is history, not a lead.
+
 The operational consequence is stated plainly, because it governs how the
 rest of this document should be read: **every refutation recorded below was
 measured against a gate that reproduced a DIFFERENT phenomenon** (`detail:Diff`
