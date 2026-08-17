@@ -1014,6 +1014,103 @@ once made `atBottom` oscillate, and a 1pt sentinel once silently killed follow
 mode). A `@State` write from a lazy-realization callback during scroll is the
 shape that produces layout work without body evals.
 
+## CAMPAIGN CLOSE (2026-08-17): the view-level surface is exhausted
+
+This is the section to read if you are picking this up cold, or in six months.
+
+### What is KNOWN (measured, reproducible)
+
+- **The trigger is SCROLLING.** Not typing, not streaming, not project
+  switching, not pane mounting -- all of which the harness exercised for five
+  weeks while the owner kept freezing.
+- **A one-command reproducer exists and needs no accessibility client:**
+  `make soak SOAKSECOND=roadmap`. Rate ~8% of 75s runs (1 in 12 arms).
+- **The profile is stable across field and harness:** `pane=detail:Chat`,
+  5.4-5.5s, `views=none`, all per-graph layout counters zero, 4-102 AX
+  requests, machine idle (0.20/core in the field).
+- **The recursion is 164 levels**, dominated by `explicitAlignment` (1409
+  occurrences vs `StackLayout` 1014), ending in ~38 consecutive levels of
+  alignment-guide resolution. Resolving one guide on a stack child runs that
+  stack's whole `placeChildren`, which re-queries its children's guides.
+- **No app code runs during the wedge** -- zero body evals, our frames absent
+  apart from `main()`. SwiftUI lays out the tree as DECLARED.
+- **Text/glyph layout is not involved**: `NSLayoutManager` 0, `CoreText` 1-3.
+
+### What is REFUTED, and on what basis
+
+| hypothesis | verdict | basis |
+|---|---|---|
+| Content volume (budget / rows / tail / size / row cost) | **dead as a CLASS** | wedges at `painted=7 windowCost=0`, full magnitude, same profile |
+| Accessibility client required | **refuted** | reproduces at 4 AX requests, no client blocked |
+| Row element merging (`.combine`) | refuted | 3/3 vs 3/3 |
+| Element count | refuted by aiming | window is 208 elements; 668 are the menu bar |
+| Layout shape (simple vs full) | refuted | simple wedged 3/3 |
+| Churn rate (50 -> 4/s) | refuted | 3/3 vs 3/3 |
+| Wrapper depth (LazyVStack -> VStack) | refuted | 3/3 vs 3/3, reverted |
+| Second pane | refuted | wedges 2/4 with no second pane |
+| Remount -> render transaction | refuted | 166ms vs 1ms baseline, 0 of 139 reached 1s |
+| AX exposure (`children: .ignore`) | unreachable | moved the tree 0.8% |
+| AppKit container (`NSScrollView`) | refuted | 6/7 vs 6/8, p=0.88 |
+| Stack alignment match / level collapse | **worse** | +5.9% / +5.4%, two runs |
+| `Label` in `Button` (leaf depth) | **real but small** | -18% at real scale; shipped |
+| (1) atBottom / follow mode | **cleared** | ~1 state write/s vs 1894 scroll events |
+| (2) geometry / preference plumbing | **absent** | zero in the scroll subtree |
+| (5) content-size propagation | refuted, fix already shipped | 4.6-6.7% of samples; greedy frame in place since 2026-08-09 |
+| (4) doc/tail seam crossing | **refuted** | crossing 3627us vs not-crossing 9537us -- cheaper to cross |
+| (3) forced `scrollTo` | not probed | fails the entry requirement (content-triggered, not scroll-triggered) |
+
+### What SHIPPED, and what it does for a user
+
+- **Auto-restart at 31s with saturation deferral** -- a wedged app recovers
+  itself; a merely-starved app (load > 0.6/core) gets a 4x elevated bar so it
+  does not lose session state to a restart that cannot help.
+- **STALL / HANG / STORM / warn telemetry with auto-sampling** -- a wedge
+  records its own symbolicated stack, plus pane label, per-graph layout
+  counters, AX request mix, reassign history, and now atBottom churn. A freeze
+  at 2am is readable in the morning.
+- **`commandem pressure` accessibility-client diagnostic** -- names apps that
+  CAN read the UI (capability, never activity).
+- **`COMMANDEM_SIMPLE_LAYOUT` escape** -- honestly labelled: it is NOT relief,
+  it wedges as readily in a different pane.
+- **The scroll reproducer itself** (`make soak`), which is now the gate any
+  future UI-perf change is measured against.
+
+### What remains UNEXPLAINED
+
+Why an alignment-guide query triggers a full recursive placement pass, and
+what composition avoids it. Every view-level change we can make either does
+nothing or makes it worse. That question is written up for Apple in
+`docs/apple-feedback-swiftui-layout-wedge.md`, ready to file.
+
+**No recommendation is offered here.** The evidence is above; the next move --
+filing, an AppKit rewrite of the pane, a different UI shape, or something else
+entirely -- is a product decision for the owner to make with these facts in
+front of them.
+
+### Suspect (4) -- the doc/tail seam: REFUTED (crossing is CHEAPER)
+
+The last qualifying suspect. `SeamCrossingProbeTests` hosts the shipped split
+(one tall TextKit-backed document followed by live SwiftUI tail rows) and runs
+three arms over the SAME tree, differing only in WHERE they scroll.
+
+| arm | knob validation | layout-total median |
+|---|---|---|
+| **A crosses the seam** | VALID -- visited y=[1410, 8509], seam=8211 | **3627us** |
+| **B stays inside the doc** | VALID -- visited y=[0, 8131], never reaches seam | **9537us** |
+| C stays inside the tail | **INVALID** -- range collapsed onto A's | 1862us, **discarded** |
+
+**Crossing the seam is 2.6x CHEAPER than not crossing it.** If the crossing
+carried a penalty, arm A would exceed both others; it is instead the cheaper of
+the two valid arms. No crossing cost exists to fix.
+
+Two honest caveats. C's knob FAILED -- the viewport (400pt) is taller than the
+tail region (~298pt), so "stay inside the tail" is geometrically unreachable
+and its timing is discarded rather than reported (the validation step doing its
+job; two earlier sweeps in this campaign died for want of exactly this check).
+And the document stand-in is a single tall `Text`, not the real `TranscriptDoc`,
+so arm B's absolute cost is not a statement about the shipped doc -- only the
+A-vs-B ordering is load-bearing, and it is what answers the question.
+
 ### Suspect (5) -- content-size propagation: THE FIX IS ALREADY SHIPPED
 
 A late hypothesis, and a good one: scroll -> `LazyVStack` realizes rows -> the
