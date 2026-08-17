@@ -1170,7 +1170,24 @@ struct ChatTranscriptView: View, Equatable {
         // same values, computed once per change instead of once per frame.
         let canRegenerate = !busy && chat.hasUserMessage
         let userIdx = chat.userIndexByID
-        return ScrollViewReader { proxy in
+        // STAGE 1 of the AppKit chat spike (phase 171). Off by default; when
+        // armed, the ENTIRE scrolled region becomes one NSScrollView hosting
+        // one NSTextView, so no SwiftUI layout runs inside it at all. This is
+        // the decisive measurement -- see AppKitTranscriptView's header for
+        // why, and for the note that the earlier "convert the tail to TextKit"
+        // refutation was measured against the AX gate and is therefore unsafe.
+        if AppKitTranscriptView.enabled {
+            #if DEBUG
+            AppKitTranscriptView.mountCountForTesting += 1
+            #endif
+            return AnyView(
+                AppKitTranscriptView(messages: displayed,
+                                     fontSizeName: fontSizeName,
+                                     fontDesignName: fontDesignName,
+                                     newMarker: newMarkerTS)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity))
+        }
+        return AnyView(ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     // Earlier-history expander: rendering 150
@@ -1442,7 +1459,7 @@ struct ChatTranscriptView: View, Equatable {
                     .transition(.opacity)
                 }
             }
-        }
+        })
     }
 
 }
