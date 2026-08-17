@@ -645,7 +645,7 @@ enum RenderWatch {
             // switch_timings against launches; this puts the answer IN the line.
             persist("STALL detected \(s)s ax=\(axRateNote()) pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
                 + " graphs=[\(formatGraphDeltas(lastGraphDeltas))]"
-                + " sub=[\(formatSubDeltas(lastSubDeltas))] mode=\(layoutMode)"
+                + " sub=[\(formatSubDeltas(lastSubDeltas))] follow=[\(FollowChurn.line())] mode=\(layoutMode)"
                 + " lastReassign=\(HostReassignLog.describeRecent()) (mid-wedge)" + loadNote())
             // What was on screen ENTERING the wedge (the <=5s-stale cached
             // shape; safe to read here -- the fresh read needs main, which is
@@ -664,7 +664,7 @@ enum RenderWatch {
             log("HANG main thread unresponsive for \(s)s in pane '\(ctx)' (\(why))")
             persist("HANG main unresponsive \(s)s ax=\(axRateNote()) pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
                 + " graphs=[\(formatGraphDeltas(lastGraphDeltas))]"
-                + " sub=[\(formatSubDeltas(lastSubDeltas))] mode=\(layoutMode)"
+                + " sub=[\(formatSubDeltas(lastSubDeltas))] follow=[\(FollowChurn.line())] mode=\(layoutMode)"
                 + " lastReassign=\(HostReassignLog.describeRecent())" + loadNote())
             // Capture the wedged main-thread stack AUTOMATICALLY. The whole
             // reason a layout freeze took hours to diagnose (twice) is that the
@@ -979,6 +979,46 @@ enum RenderWatch {
         }
 
         static func snapshot() -> [UInt64] { counts }
+    }
+
+    /// FOLLOW-MODE CHURN: how often the transcript's bottom sentinel enters and
+    /// leaves the lazy realized window, and how many of those become @State
+    /// writes.
+    ///
+    /// WHY THIS COUNTER EXISTS (phase 171). The atBottom sentinel was the
+    /// strongest surviving wedge suspect on mechanism -- scroll-driven and
+    /// content-independent, the two properties required after the
+    /// windowCost=0 wedge closed the entire content class. A layout-pass probe
+    /// measured the @State write at +8.7%, but engaged the sentinel only FOUR
+    /// times across 400 scroll steps, because `layoutSubtreeIfNeeded` does not
+    /// run the full appearance cycle. So the probe's percentage was
+    /// uninterpretable: at 4 calls a pass it is irrelevant, at 400 it is a
+    /// serious mechanism, and nothing in the probe could distinguish those.
+    ///
+    /// This answers it with a FACT instead of an inference, and it costs one
+    /// increment per event. It also stays SHIPPED: a field wedge on the
+    /// owner's machine now reports its own atBottom churn next to every other
+    /// beacon, one more self-describing dimension for free.
+    ///
+    /// `accepted` vs `debounced` is the third sub-mechanism made visible: the
+    /// 0.25s debounce rate-limits the OBSERVABLE, it does not remove the
+    /// underlying oscillation, so a high `debounced` count with a low
+    /// `accepted` count is precisely the churn-still-running-underneath case.
+    enum FollowChurn {
+        nonisolated(unsafe) static var appear: UInt64 = 0
+        nonisolated(unsafe) static var disappear: UInt64 = 0
+        nonisolated(unsafe) static var accepted: UInt64 = 0
+        nonisolated(unsafe) static var debounced: UInt64 = 0
+
+        @inline(__always) static func noteAppear() { appear &+= 1 }
+        @inline(__always) static func noteDisappear() { disappear &+= 1 }
+        @inline(__always) static func noteAccepted() { accepted &+= 1 }
+        @inline(__always) static func noteDebounced() { debounced &+= 1 }
+
+        static func line() -> String {
+            "app:\(appear) dis:\(disappear) set:\(accepted) deb:\(debounced)"
+        }
+        static func reset() { appear = 0; disappear = 0; accepted = 0; debounced = 0 }
     }
 
     /// "tail:0@0.9s doc:0@18s composer:4@0.0s card:0@-" -- read exactly like

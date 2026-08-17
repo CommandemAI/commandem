@@ -1164,6 +1164,15 @@ enum LiveSoak {
                 failures.append("new hang sample: \(f) [\(SampleQuality.classify(text).label)]")
             }
 
+            // FOLLOW-MODE CHURN, printed on BOTH verdict paths (a wedged arm's
+            // number is the one that matters most, and the PASS-only census
+            // would have hidden exactly that). This is the measurement that
+            // decides whether the atBottom sentinel is a real mechanism: the
+            // layout probe measured its @State write at +8.7% but engaged it
+            // only 4 times, so the frequency here is what makes that
+            // percentage interpretable or irrelevant.
+            log("follow churn over \(Int(seconds))s: \(RenderWatch.FollowChurn.line())")
+
             if failures.isEmpty {
                 // The rate census: every soak doubles as a measurement of which
                 // views evaluate how often under field-shaped load (see evalReport).
