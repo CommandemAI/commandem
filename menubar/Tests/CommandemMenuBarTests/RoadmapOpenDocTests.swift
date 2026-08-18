@@ -73,6 +73,42 @@ final class RoadmapOpenDocTests: XCTestCase {
         }, "the phase number is the tap target that mounts the live row")
     }
 
+    func testTheWHOLETitleLineIsTheTapTargetNotJustTheNumber() {
+        // A link run is the only per-item targeting a SwiftUI Text has, so the
+        // run's size IS the target's size -- and "#12" is three characters.
+        let doc = RoadmapView.openDocText([phase("a findable title", "now")], order: [0])
+        let target = URL(string: "commandem://phase/0")
+        var linked = ""
+        for run in doc.runs where run.link == target {
+            linked += String(doc[run.range].characters)
+        }
+        XCTAssertTrue(linked.contains("a findable title"),
+                      "clicking the title selects the phase, not only the number")
+        XCTAssertTrue(linked.contains("#1"), "and the number still works")
+    }
+
+    func testWideningTheTargetDoesNotRecolourEveryTitle() {
+        // SwiftUI tints link runs with the accent by default; an explicit
+        // foregroundColor on the title keeps thirty phase lines from all
+        // turning blue, which would read as noise rather than affordance.
+        let doc = RoadmapView.openDocText([phase("a findable title", "now")], order: [0])
+        let titled = doc.runs.first {
+            String(doc[$0.range].characters).contains("a findable title")
+        }
+        XCTAssertEqual(titled?.foregroundColor, .primary,
+                       "the title stays primary; only the number carries the accent")
+    }
+
+    func testTheNOTEIsNotPartOfTheTapTarget() {
+        // Deliberate boundary: the note is prose you read and select, so a
+        // click there must not reshuffle the pane under you.
+        let doc = RoadmapView.openDocText([phase("t", "now", note: "readable prose")], order: [0])
+        let noteRun = doc.runs.first {
+            String(doc[$0.range].characters).contains("readable prose")
+        }
+        XCTAssertNil(noteRun?.link)
+    }
+
     func testNoteIsPreviewedNotDropped() {
         let doc = RoadmapView.openDocText(
             [phase("p", "later", note: String(repeating: "n", count: 900))], order: [0])

@@ -552,17 +552,29 @@ struct RoadmapView: View {
             glyph.foregroundColor = statusDocColor(ph.status)
             out += glyph
 
-            // Tappable phase number: keeps `--set N` addressing visible AND
-            // is the affordance that mounts the live row.
+            // THE WHOLE TITLE LINE IS THE TAP TARGET, not just the number.
+            // A link run is the only per-item targeting a SwiftUI Text has
+            // (there is no character hit-testing), so the size of the run IS
+            // the size of the target -- and "#12" is three characters. The
+            // number keeps its accent (it is the `--set N` addressing, and it
+            // reads as the affordance); the title keeps PRIMARY colour with an
+            // explicit foregroundColor, so widening the target does not turn
+            // thirty phase titles blue.
+            let target = URL(string: "commandem://phase/\(idx)")
             var num = AttributedString("#\(idx + 1)")
             num.foregroundColor = .accentColor
-            num.link = URL(string: "commandem://phase/\(idx)")
+            num.link = target
             out += num
-            out += AttributedString("  ")
+            var gap = AttributedString("  ")
+            gap.link = target
+            out += gap
 
             let title = ph.title
-            out += AttributedString(String(title.prefix(280))
-                                    + (title.count > 280 ? "\u{2026}" : ""))
+            var titleRun = AttributedString(String(title.prefix(280))
+                                            + (title.count > 280 ? "\u{2026}" : ""))
+            titleRun.foregroundColor = .primary
+            titleRun.link = target
+            out += titleRun
 
             if let note = ph.note, !note.isEmpty {
                 var n = AttributedString("\n    " + String(note.prefix(200))
