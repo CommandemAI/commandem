@@ -2001,3 +2001,47 @@ renderer-agnostic, container-agnostic, and now answer-agnostic.
 argument into a 60-second experiment, and it is the evidence an Apple bug
 report needs: a named client blocked in an AX call, a measured 280-450ms
 traversal, and proof that under 1% of it is the app's own answers.
+
+---
+
+## The document rule applied: three panes converted, and what the soak could
+## and could not gate (2026-08-18)
+
+The campaign's binding finding -- **a scrolled region renders as a document,
+never as a stack of composed rows** -- was measured on two panes (chat 229x,
+roadmap 40.5x). This wave applied it to three, and measured a third:
+
+| pane | before | after | matched-scroll delta |
+|---|---|---|---|
+| roadmap, open phases | 50 interactive rows | one `Text` + the selected row | **40.5x** (`RoadmapDocProbeTests`, match 1.00) |
+| log | one `Text` per line, up to 2000 | one `Text` | **22.7x** at the pane's DEFAULT 200 lines (`LogDocProbeTests`, match 1.00) |
+| History turns | `ForEach` over an unbounded turn list | one `AttributedString` | not probed separately -- same shape as the transcript (229x); the change also CLOSED a cap hole (per-turn fold bounded content, never count) |
+
+**The soak A/B: knob validated, wedge null -- both stated.** `COMMANDEM_SOAK_SECOND=roadmap`
+mounts the field composition (chat primary + the 140-phase roadmap companion).
+Four interleaved arms, alternating order, `COMMANDEM_ROADMAP_DOC=0` (rows) vs
+default (document):
+
+- **Knob VALID, and this is the check two earlier sweeps died for want of.**
+  The eval census names `PhaseRow x9` + `PhaseTitleField x8` in BOTH rows arms
+  and NEITHER doc arm. The flag provably removes the live rows; it is not a
+  no-op measured as one.
+- **Wedge reproduction: null. All four arms PASSED.** So this gate cannot
+  discriminate rows from document at its current load -- it never SCROLLS the
+  roadmap companion hard, and the field wedge was a scroll wedge. Recorded as a
+  harness limit, not as evidence the conversion is unnecessary: the 40.5x is a
+  matched-scroll layout measurement, and the field report ("the roadmap froze
+  while scrolling it but the chat pane didn't") is the reproduction the harness
+  is missing.
+- **Pre-registered for the next wave:** give the soak a scroll driver aimed at
+  the SECOND pane's own scroll view, so a converted pane can be gated rather
+  than only probed. This is the recurring omitted-load lesson for the sixth
+  time -- the load a harness omits is the class it cannot gate.
+
+**Unchanged, and not claimed as fixed:** `pane=detail:Diff` still wedges at the
+soak's deliberately-oversized fixture (2 of 3 runs this session, `views=none`,
+`ourTotal=0ms`, load ~6.6/16c). That pane's content and container are untouched
+by this wave -- it is already a document with link-run actions, and the AppKit
+container spike measured p=0.88 on it. It remains the residual framework-level
+cost the Apple write-up covers, and a single soak pass has never been evidence
+either way (the recorded pre-fix rate was ~2 failures in 7 at this size).
