@@ -261,15 +261,35 @@ struct LogPaneView: View {
                     systemImage: "doc.text.magnifyingglass",
                     description: "No log file found for \(project), or it's empty.")
             } else {
+                // THE RULE: a scrolled region renders as a DOCUMENT, never as
+                // a stack of composed rows. This pane was a per-LINE ForEach of
+                // up to 2000 monospaced Texts inside a LazyVStack inside a
+                // ScrollView, live-appended under --follow and force-laid-out
+                // top-to-bottom by the scroll-to-end below -- the exact shape
+                // measured at 229x (chat) and 40.5x (roadmap), and the pane the
+                // owner reported wedging on: "it just froze while i was
+                // scrolling a log and doing nothing else" (2026-08-16).
+                //
+                // A log line carries NO per-row affordance, so unlike the
+                // roadmap this conversion costs nothing and improves selection
+                // (a drag now spans lines; N separate Texts could not).
+                let doc = Self.logDocText(log.lines)
                 ScrollViewReader { proxy in
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(log.lines.enumerated()), id: \.offset) { _, ln in
-                                Text(ln.isEmpty ? " " : ln)
-                                    .font(.system(.caption, design: .monospaced))
-                                    .textSelection(.enabled)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 0) {
+                            if doc.hiddenLines > 0 {
+                                // Truncation visible, never silent -- and the
+                                // Copy button is unaffected, so the full tail
+                                // is always one click away.
+                                Text("\(doc.hiddenLines) earlier line\(doc.hiddenLines == 1 ? "" : "s") not shown (display cap). Copy takes the whole tail.")
+                                    .font(.caption2).foregroundStyle(.tertiary)
+                                    .padding(.bottom, 4)
                             }
+                            Text(doc.text)
+                                .font(.system(.caption, design: .monospaced))
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             Color.clear.frame(height: 1).id("logEnd")
                         }
                         .padding(Space.sm)
@@ -287,6 +307,25 @@ struct LogPaneView: View {
         }
         .task(id: "\(project)|\(lineCount)|\(follow)") { reload() }
         .onDisappear { log.stop() }
+    }
+
+    /// The log tail as ONE document, bounded by the same one-pass layout budget
+    /// every other text sink in this app uses (`DisplaySlice.cap`, 48KB, sliced
+    /// on a line boundary so nothing is cut mid-line).
+    ///
+    /// A READ cap is not a RENDER cap: `--lines 2000` bounds what the CLI
+    /// returns, and this bounds what a single Text lays out. One unbounded
+    /// string inside a document re-creates the wedge inside the fix, which is
+    /// why FilesPaneView, the chat fold and the diff doc all carry the same
+    /// class of cap. Pure, so the contract is testable without a view.
+    static func logDocText(_ lines: [String]) -> (text: String, hiddenLines: Int) {
+        let joined = lines.joined(separator: "\n")
+        let slice = DisplaySlice.tail(joined)
+        guard slice.hidden > 0 else { return (joined, 0) }
+        let shown = String(slice.shown)
+        let shownLines = shown.isEmpty ? 0
+            : shown.reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
+        return (shown, max(0, lines.count - shownLines))
     }
 
     private func reload() {
