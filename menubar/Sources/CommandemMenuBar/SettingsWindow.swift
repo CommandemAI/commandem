@@ -245,6 +245,18 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             }
+            if showsTab("chat-defaults") { Section("Chat rendering") {
+                // The escape hatch for the freeze class the campaign could not
+                // close at the view level. Named honestly, including what it
+                // costs, because an opt-in that hides its trade is a trap.
+                Toggle("Render the transcript as a document (faster, fewer per-message controls)",
+                       isOn: Binding(
+                        get: { UserDefaults.standard.bool(forKey: AppKitTranscriptView.defaultsKey) },
+                        set: { UserDefaults.standard.set($0, forKey: AppKitTranscriptView.defaultsKey) }))
+                Text("Draws the whole conversation as one text document instead of a stack of message views. Measured 229x cheaper to scroll on the same content, and the chat pane is where most freezes happen. The trade: no per-message action bar, tool expanders, or find-in-chat yet, and bubble colours and the chat background do not apply. Takes effect on the next launch.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            }
             if showsTab("layout") { Section("Layout") {
                 // Custom sidebar-row template (Row status -> Custom template
                 // in the sidebar options menu). Tokens substitute per row;

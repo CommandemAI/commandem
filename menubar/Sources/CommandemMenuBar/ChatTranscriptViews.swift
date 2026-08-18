@@ -1033,7 +1033,12 @@ struct ChatTranscriptView: View, Equatable {
     // newest message only (keeps its action bar / approval card), 0 = fully
     // doc-hosted. The affordance cost is per-row, so the measured answer sets
     // how much is actually at stake.
-    static let liveTailCount = Int(
+    // A settable static (not a `let`) ONLY so a probe can sweep it in one
+    // process: ProcessInfo.environment is a snapshot, so an env-only knob
+    // cannot be A/B'd within a run, and the question this knob exists to
+    // answer ("how much of the tail must convert?") is exactly an A/B. The
+    // env default is unchanged; nothing in the app ever writes it.
+    static var liveTailCount = Int(
         ProcessInfo.processInfo.environment["COMMANDEM_LIVE_TAIL"] ?? "") ?? 6
 
     /// The index splitting the displayed window into [settled doc | live
