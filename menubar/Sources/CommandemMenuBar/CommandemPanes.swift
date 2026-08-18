@@ -799,28 +799,29 @@ struct HistoryPaneView: View {
                             .font(.caption).foregroundStyle(.secondary).padding()
                         Spacer()
                     } else {
+                        // THE RULE: a scrolled region renders as a DOCUMENT.
+                        // This was a ForEach over an UNBOUNDED turn list (a
+                        // long session carries hundreds), each row a nested
+                        // VStack>HStack -- the same shape the chat transcript
+                        // was before it became a TextKit document and measured
+                        // 229x. The per-row fold below bounded each turn's
+                        // CONTENT but never the row COUNT, and a row count is
+                        // itself a cost.
+                        //
+                        // The turn rows carry no per-row action (read-only text
+                        // + selection), so nothing is traded: selection now
+                        // spans turns, which N separate Texts could not do.
+                        let doc = Self.historyDocText(filteredTurns, time: shortTurnTime)
                         ScrollView {
-                            LazyVStack(alignment: .leading, spacing: Space.sm) {
-                                ForEach(filteredTurns) { t in
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack {
-                                            Text(t.role.uppercased()).font(.caption2)
-                                                .foregroundStyle(t.role == "user" ? .blue : .secondary)
-                                            Spacer()
-                                            if !t.ts.isEmpty {
-                                                Text(shortTurnTime(t.ts))
-                                                    .font(.caption2)
-                                                    .foregroundStyle(.tertiary)
-                                            }
-                                        }
-                                        // Audit #5: a pasted-file-sized turn
-                                        // laid out in full per row. Row fold.
-                                        Text(String(DisplaySlice.head(t.text, cap: DisplaySlice.rowCap).shown)
-                                             + (t.text.count > DisplaySlice.rowCap ? "\n… (\(t.text.count) chars — resume in Chat for the full turn)" : ""))
-                                            .font(.callout).textSelection(.enabled)
-                                    }
-                                    .padding(.vertical, 2)
+                            VStack(alignment: .leading, spacing: Space.sm) {
+                                if doc.hiddenTurns > 0 {
+                                    Text("\(doc.hiddenTurns) earlier turn\(doc.hiddenTurns == 1 ? "" : "s") not shown (display cap). Resume in Chat for the full session.")
+                                        .font(.caption2).foregroundStyle(.tertiary)
                                 }
+                                Text(doc.text)
+                                    .textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .padding(10)
                         }
@@ -864,6 +865,61 @@ struct HistoryPaneView: View {
                 turnsLoading = false
             }
         }
+    }
+
+    /// A session's turns as ONE document, newest-anchored and bounded.
+    ///
+    /// Keeps every read-only affordance the rows carried: the role label in its
+    /// colour, the timestamp, and the per-turn fold (`DisplaySlice.rowCap`)
+    /// with the char count and the "resume in Chat" pointer. Per-run `font` and
+    /// `foregroundColor` on an AttributedString carry the two type sizes the
+    /// rows used, so the document reads identically.
+    ///
+    /// TWO caps, because either alone leaves a hole: the per-turn fold bounds
+    /// one pasted file, and the total budget (`DisplaySlice.cap`) bounds the
+    /// COUNT -- 500 folded turns would otherwise be 3MB in a single Text, which
+    /// is the wedge rebuilt inside the fix. The tail is what survives, matching
+    /// the chat transcript's clamp: a session is read from its newest end.
+    /// Pure, so both caps are testable without mounting a view.
+    static func historyDocText(_ turns: [CommandemSessions.Turn],
+                               time: (String) -> String)
+        -> (text: AttributedString, hiddenTurns: Int) {
+        var kept: [AttributedString] = []
+        var budget = DisplaySlice.cap
+        var shown = 0
+        for t in turns.reversed() {
+            var block = AttributedString()
+            var head = AttributedString(t.role.uppercased())
+            head.font = .caption2
+            head.foregroundColor = t.role == "user" ? .blue : .secondary
+            block += head
+            let stamp = t.ts.isEmpty ? "" : time(t.ts)
+            if !stamp.isEmpty {
+                var when = AttributedString("  " + stamp)
+                when.font = .caption2
+                when.foregroundColor = .secondary
+                block += when
+            }
+            let fold = DisplaySlice.head(t.text, cap: DisplaySlice.rowCap)
+            var body = AttributedString("\n" + String(fold.shown)
+                + (fold.hidden > 0
+                   ? "\n\u{2026} (\(t.text.count) chars \u{2014} resume in Chat for the full turn)"
+                   : ""))
+            body.font = .callout
+            block += body
+
+            let cost = block.characters.count
+            if shown > 0 && cost > budget { break }   // always paint one turn
+            budget -= cost
+            kept.append(block)
+            shown += 1
+        }
+        var out = AttributedString()
+        for (i, block) in kept.reversed().enumerated() {
+            if i > 0 { out += AttributedString("\n\n") }
+            out += block
+        }
+        return (out, max(0, turns.count - shown))
     }
 
     private var filteredTurns: [CommandemSessions.Turn] {
