@@ -147,7 +147,9 @@ enum TranscriptDoc {
     }
 
     private static func buildFragment(_ m: CommandemChat.ChatMessage,
-                                      style: Style) -> NSAttributedString {
+                                      style: Style,
+                                      expandedBody: Bool = false,
+                                      expandedTool: Bool = false) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let ts = ChatMessageRow.chatTimestamp(m.timestamp)
 
@@ -165,6 +167,23 @@ enum TranscriptDoc {
                 .foregroundColor: declined || !m.toolError || m.toolResult == nil
                     ? NSColor.secondaryLabelColor : NSColor.systemRed,
             ]))
+            // EXPANDED tool result: the affordance the settled document used to
+            // drop ("no in-place expansion in the settled region"). A link run
+            // gives it back, and the output is capped like every other text
+            // sink -- a 256KB tool dump is exactly the case a render cap exists
+            // for.
+            if expandedTool, let result = m.toolResult, !result.isEmpty {
+                let slice = DisplaySlice.head(result, cap: DisplaySlice.rowCap)
+                out.append(NSAttributedString(string: String(slice.shown) + "\n", attributes: [
+                    .font: NSFont.monospacedSystemFont(ofSize: max(style.bodySize - 2, 9),
+                                                       weight: .regular),
+                    .foregroundColor: NSColor.secondaryLabelColor,
+                ]))
+                if slice.hidden > 0 {
+                    out.append(chrome("… +\(slice.hidden) more chars (open the file or History for all)\n",
+                                      style: style, color: .tertiaryLabelColor))
+                }
+            }
 
         case "system":
             out.append(NSAttributedString(string: String(m.text.prefix(2000)) + "\n", attributes: [
@@ -201,11 +220,11 @@ enum TranscriptDoc {
             out.append(header)
             // contentFold contract: settled content past the fold renders the
             // folded preview plus a named elision (no expand affordance here).
-            let folded = ChatMessageRow.shouldFold(m.text)
+            let folded = ChatMessageRow.shouldFold(m.text) && !expandedBody
             let shown = folded ? ChatMessageRow.foldedPreview(m.text) : m.text
             appendMarkdown(shown, into: out, style: style)
             if folded {
-                out.append(chrome("… folded (\(m.text.count) chars). Select + copy gets the shown text; History has it all.\n",
+                out.append(chrome("… folded (\(m.text.count) chars).\n",
                                   style: style, color: .tertiaryLabelColor))
             }
         }
@@ -279,10 +298,122 @@ enum TranscriptDoc {
 
     // MARK: - Whole document
 
+    // MARK: - Per-message actions as LINK RUNS
+    //
+    // How a DOCUMENT keeps per-item actions -- the DiffDoc precedent, where
+    // Stage/Discard ride link runs per hunk. This is what closes the false
+    // choice the campaign had been stuck in: the 229x document path could not
+    // carry an action bar, so the fast renderer cost you every per-message
+    // control. It does not have to. A link run is a range of text with a URL,
+    // and NSTextView reports the click with the character index -- which is
+    // per-message targeting inside a single laid-out document, at zero layout
+    // cost (a link is an ATTRIBUTE, not a view).
+    //
+    // The affordances are DELIBERATELY the row's own vocabulary (Copy, Reply,
+    // Edit, Resend, Retry, Regenerate, tool expand, open file), so switching
+    // renderers is not a re-learn.
+
+    static func linkURL(action: String, message id: UUID) -> URL {
+        URL(string: "commandem-msg://\(action)/\(id.uuidString)")!
+    }
+
+    static func parseLink(_ url: URL) -> (action: String, id: UUID)? {
+        guard url.scheme == "commandem-msg", let action = url.host else { return nil }
+        let raw = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let id = UUID(uuidString: raw) else { return nil }
+        return (action, id)
+    }
+
+    /// What the document is allowed to offer. `nil` = no action runs at all,
+    /// which is the SETTLED-region contract the split path relies on (those
+    /// messages have live SwiftUI rows elsewhere, and two action bars for one
+    /// message would be worse than none).
+    struct ActionPolicy {
+        var canRetry: Bool
+        var canRegenerate: Bool
+        /// Messages whose folded body is currently expanded.
+        var expanded: Set<UUID>
+        /// Tool rows currently expanded.
+        var expandedTools: Set<UUID>
+    }
+
+    private static func actionRun(_ title: String, _ action: String, _ id: UUID,
+                                  style: Style) -> NSAttributedString {
+        NSAttributedString(string: title, attributes: [
+            .font: NSFont.systemFont(ofSize: max(style.bodySize - 3, 9)),
+            .link: linkURL(action: action, message: id),
+        ])
+    }
+
+    private static func actionSeparator(_ style: Style) -> NSAttributedString {
+        chrome("  \u{00B7}  ", style: style, color: .tertiaryLabelColor)
+    }
+
+    /// The action line under one message. Kept to ONE line so the document's
+    /// height cost per message is a single line fragment.
+    static func actionLine(_ m: CommandemChat.ChatMessage, style: Style,
+                           policy: ActionPolicy) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        var first = true
+        func add(_ title: String, _ action: String) {
+            if !first { out.append(actionSeparator(style)) }
+            first = false
+            out.append(actionRun(title, action, m.id, style: style))
+        }
+        add("Copy", "copy")
+        add("Reply", "reply")
+        if m.role == "user" {
+            add("Edit", "edit")
+            add("Resend", "resend")
+        } else {
+            if policy.canRetry { add("Retry", "retry") }
+            if policy.canRegenerate { add("Regenerate", "regenerate") }
+        }
+        if ChatMessageRow.shouldFold(m.text) {
+            add(policy.expanded.contains(m.id) ? "Fold" : "Show full message", "fold")
+        }
+        out.append(NSAttributedString(string: "\n"))
+        return out
+    }
+
+    /// Tool rows get their own, smaller set: expansion (the affordance the
+    /// settled document dropped) and open-the-file, which is the one the owner
+    /// values most ("view files mentioned in chat" -- the thing VS Code's
+    /// Claude chat does poorly).
+    static func toolActionLine(_ m: CommandemChat.ChatMessage, style: Style,
+                               policy: ActionPolicy) -> NSAttributedString? {
+        let hasResult = !(m.toolResult ?? "").isEmpty
+        let hasFile = !m.filePath.isEmpty
+        guard hasResult || hasFile else { return nil }
+        let out = NSMutableAttributedString()
+        var first = true
+        func add(_ title: String, _ action: String) {
+            if !first { out.append(actionSeparator(style)) }
+            first = false
+            out.append(actionRun(title, action, m.id, style: style))
+        }
+        if hasResult { add(policy.expandedTools.contains(m.id) ? "Collapse" : "Expand", "tool") }
+        if hasFile { add("Open file", "open") }
+        out.append(NSAttributedString(string: "\n"))
+        return out
+    }
+
     /// Divider runs for the "New" marker and the resumed-session boundary,
     /// placed by the SAME timestamp/flag logic the row path uses.
     static func build(_ messages: [CommandemChat.ChatMessage], style: Style,
-                      newMarker: Date?) -> NSAttributedString {
+                      newMarker: Date?, policy: ActionPolicy? = nil) -> NSAttributedString {
+        buildWithRanges(messages, style: style, newMarker: newMarker, policy: policy).text
+    }
+
+    /// The same document, plus WHERE each message landed in it. A document has
+    /// no per-message view to scroll to, so find/jump needs the character
+    /// range -- which the assembly already knows and would otherwise throw
+    /// away. Returning it here is what lets the fast renderer keep
+    /// find-in-chat instead of listing it as a casualty.
+    static func buildWithRanges(_ messages: [CommandemChat.ChatMessage], style: Style,
+                                newMarker: Date?, policy: ActionPolicy? = nil)
+        -> (text: NSAttributedString, ranges: [UUID: NSRange]) {
+        var ranges: [UUID: NSRange] = [:]
         let out = NSMutableAttributedString()
         let boundary = ChatTranscriptView.firstNewBoundary(messages, marker: newMarker)
         for (i, m) in messages.enumerated() {
@@ -292,12 +423,36 @@ enum TranscriptDoc {
                     .foregroundColor: NSColor.controlAccentColor,
                 ]))
             }
-            out.append(fragment(m, style: style))
+            // An EXPANDED message bypasses the fragment cache on purpose: the
+            // cache is keyed by content and style, expansion is neither, and
+            // an expansion is a rare user-initiated act. Keeping it out of the
+            // key keeps the common path's cache hit rate at 100%.
+            let start = out.length
+            let expandedBody = policy?.expanded.contains(m.id) ?? false
+            let expandedTool = policy?.expandedTools.contains(m.id) ?? false
+            if expandedBody || expandedTool {
+                out.append(buildFragment(m, style: style,
+                                         expandedBody: expandedBody,
+                                         expandedTool: expandedTool))
+            } else {
+                out.append(fragment(m, style: style))
+            }
+            if let policy {
+                switch m.role {
+                case "tool":
+                    if let line = toolActionLine(m, style: style, policy: policy) { out.append(line) }
+                case "user", "assistant":
+                    out.append(actionLine(m, style: style, policy: policy))
+                default:
+                    break
+                }
+            }
+            ranges[m.id] = NSRange(location: start, length: out.length - start)
             if m.historical, i + 1 < messages.count, !messages[i + 1].historical {
                 out.append(chrome("\u{21A9} resumed session - earlier messages above\n", style: style))
             }
         }
-        return out
+        return (out, ranges)
     }
 
     /// One stable key for the whole settled slice; the representable rebuilds
