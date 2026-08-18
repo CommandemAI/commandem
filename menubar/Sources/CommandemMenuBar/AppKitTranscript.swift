@@ -114,11 +114,28 @@ struct AppKitTranscriptView: NSViewRepresentable {
         }
     }
 
-    /// Whether the AppKit chat spike is armed. Default OFF: this is a
-    /// measurement spike, not a shipped surface, and the SwiftUI path stays
-    /// byte-identical while it is off.
+    /// Whether the AppKit chat transcript is armed.
+    ///
+    /// Still OFF by default -- stage 2's affordances (per-message action bar,
+    /// tool expanders, approval cards, find-in-chat, the show-earlier banner)
+    /// are NOT in this path yet, so it is a deliberate trade, not a silent
+    /// upgrade. But it is no longer env-only, and that mattered: the app is a
+    /// GUI process that inherits launchd's environment, never your shell's, so
+    /// an `export` was invisible to the running app and the only way to arm it
+    /// was launching the binary by hand from a terminal. The same lesson the
+    /// `model` pref learned.
+    ///
+    /// Precedence: an explicit env var still wins in BOTH directions (the
+    /// per-invocation hatch a probe or an arm needs), then the persisted
+    /// preference, then off.
+    static let defaultsKey = "commandem.appkitChat"
+
     static var enabled: Bool {
-        ProcessInfo.processInfo.commandemEnv("APPKIT_CHAT") == "1"
+        switch ProcessInfo.processInfo.commandemEnv("APPKIT_CHAT") {
+        case "1": return true
+        case "0": return false
+        default: return UserDefaults.standard.bool(forKey: defaultsKey)
+        }
     }
 
     #if DEBUG
