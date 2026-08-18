@@ -582,12 +582,23 @@ struct RoadmapView: View {
                 n.foregroundColor = .secondary
                 out += n
             }
-            for t in ph.tasks ?? [] {
+            for (ti, t) in (ph.tasks ?? []).enumerated() {
                 let g = taskStateGlyph(t.effectiveState)
-                var line = AttributedString("\n    " + docTaskGlyph(t.effectiveState) + " "
-                                            + String(t.title.prefix(120)))
-                line.foregroundColor = g.color == .secondary ? .secondary : g.color
-                out += line
+                // THE CHECKBOX IS ITS OWN TARGET. This is the affordance the
+                // document conversion first cost (toggle a task on a phase you
+                // have not selected) handed back WITHOUT a second interaction:
+                // the glyph carries its own link run, so one click cycles the
+                // task exactly like the live row's button does. The TITLE is
+                // deliberately not linked -- a checkbox-sized target is right
+                // for something that mutates polaris.toml, and it mirrors the
+                // real checkbox it replaces.
+                var box = AttributedString("\n    " + docTaskGlyph(t.effectiveState))
+                box.foregroundColor = g.color == .secondary ? .secondary : g.color
+                box.link = URL(string: "commandem://task/\(idx)/\(ti)")
+                out += box
+                var label = AttributedString(" " + String(t.title.prefix(120)))
+                label.foregroundColor = g.color == .secondary ? .secondary : g.color
+                out += label
             }
         }
         return out
@@ -775,10 +786,22 @@ struct RoadmapView: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.openURL, OpenURLAction { url in
-                guard url.scheme == "commandem", url.host == "phase",
-                      let i = Int(url.lastPathComponent) else { return .systemAction }
-                selectedOpen = (selectedOpen == i) ? nil : i
-                return .handled
+                guard url.scheme == "commandem" else { return .systemAction }
+                if url.host == "phase", let i = Int(url.lastPathComponent) {
+                    selectedOpen = (selectedOpen == i) ? nil : i
+                    return .handled
+                }
+                if url.host == "task" {
+                    // commandem://task/<phase>/<task> -- the same cycleTask the
+                    // live row's checkbox calls, so the two paths cannot drift
+                    // on what a click does or on the busy guard.
+                    let parts = url.pathComponents.filter { $0 != "/" }
+                    guard parts.count == 2, let pi = Int(parts[0]), let ti = Int(parts[1]),
+                          !busy else { return .handled }
+                    Task { await cycleTask(pi, ti) }
+                    return .handled
+                }
+                return .systemAction
             })
     }
 
