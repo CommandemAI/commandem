@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/Scarcrux/commandem/internal/agentcli"
@@ -146,15 +147,49 @@ func ClaudeAuthLogin() int {
 	return 0
 }
 
+// codePath resolves the `code` CLI without trusting the inherited PATH.
+//
+// Why this exists (the claudebin lesson, second occurrence): the menubar is a
+// GUI process, so it inherits launchd's PATH (/usr/bin:/bin:/usr/sbin:/sbin)
+// and NOT the user's shell PATH. `code` installs to /usr/local/bin (or
+// /opt/homebrew/bin), neither of which is on that PATH -- so a bare
+// exec.LookPath("code") succeeds in a terminal and fails from the tray menu,
+// which is exactly the field report ("open project in VS Code from the tray
+// did nothing"). Candidates are tried in order, then LookPath as the terminal
+// path, then VS Code's own bundled CLI, which needs no PATH at all.
+func codePath() string {
+	if p, err := exec.LookPath("code"); err == nil {
+		return p
+	}
+	cands := []string{
+		"/opt/homebrew/bin/code",
+		"/usr/local/bin/code",
+		"/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		cands = append(cands,
+			filepath.Join(home, ".local", "bin", "code"),
+			filepath.Join(home, "Applications", "Visual Studio Code.app",
+				"Contents", "Resources", "app", "bin", "code"))
+	}
+	for _, c := range cands {
+		if st, err := os.Stat(c); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
+			return c
+		}
+	}
+	return ""
+}
+
 // OpenCode opens workingDir in VS Code via the `code` CLI.
 func OpenCode(workingDir, name string) int {
-	if _, err := exec.LookPath("code"); err != nil {
+	bin := codePath()
+	if bin == "" {
 		fmt.Fprintln(os.Stderr,
-			"commandem: `code` CLI not on PATH. In VS Code, run the command "+
+			"commandem: `code` CLI not found. In VS Code, run the command "+
 				`'Shell Command: Install "code" command in PATH'.`)
 		return 1
 	}
-	cmd := exec.Command("code", workingDir)
+	cmd := exec.Command(bin, workingDir)
 	if err := cmd.Start(); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: failed to open VS Code: %v\n", err)
 		return 1
