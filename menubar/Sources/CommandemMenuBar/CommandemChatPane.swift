@@ -426,7 +426,30 @@ struct ChatPaneView: View {
             // it -- the row body ran 2x instead of 1x on an unrelated parent
             // change). An if/else in a ViewBuilder keeps concrete types via
             // _ConditionalContent, so the shipped path is byte-identical.
-            if AppKitTranscriptView.enabled {
+            if ChatListView.enabled {
+                // THE VIRTUALIZED LIST (the VS Code shape): real
+                // ChatMessageRows, each hosted in its own layout root, only the
+                // viewport's worth realized. 6.6x cheaper to scroll than the
+                // LazyVStack at 40 rows (ChatRowHostProbeTests) WITHOUT giving
+                // up the per-message controls the document path cannot carry.
+                ChatListView(project: project,
+                             messages: chat.messages,
+                             historyTruncated: chat.historyTruncated,
+                             userIndex: chat.userIndexByID,
+                             style: ChatListStyle(
+                                bubbleColorName: bubbleColorName,
+                                fontDesignName: fontDesignName,
+                                fontSizeName: fontSizeName,
+                                densityName: ControlDensityPrefs.effective(controlDensityName),
+                                busy: chat.busy,
+                                canRegenerate: !chat.busy && chat.hasUserMessage),
+                             expandedTools: expandedTools,
+                             showAllHistory: showAllHistory,
+                             findScrollTarget: findScrollTarget,
+                             onShowAllHistory: { showAllHistory = true },
+                             actions: transcriptRowActions)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if AppKitTranscriptView.enabled {
                 AppKitTranscriptView(
                     messages: ChatTranscriptView.displayedMessages(
                         messages: chat.messages, showAll: showAllHistory),
