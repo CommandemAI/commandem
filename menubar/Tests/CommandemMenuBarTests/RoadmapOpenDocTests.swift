@@ -1,0 +1,122 @@
+import XCTest
+import SwiftUI
+@testable import CommandemMenuBar
+
+/// Contracts for the OPEN-phase document path (phase 171), the second half of
+/// the settled-vs-live split. `doneDocText` already rendered the finished tail
+/// as one document; this extends the same treatment to the open phases, which
+/// is where the measured wedge lived: 50 interactive rows cost 66401us per
+/// scroll pass against 1518us for the same phases as one document
+/// (`RoadmapDocProbeTests`, matched scroll distance), and the owner reproduced
+/// it pane-to-pane on one build -- the roadmap froze while scrolling, the chat
+/// pane (already a TextKit document) did not.
+///
+/// What these pin is everything the conversion could silently LOSE: the stored
+/// phase number (CLI `--set N` addressing), the title cap, the per-task state
+/// glyphs, the status colour, the tap target that mounts a live row, and --
+/// the affordance a hoisted row would have broken -- the workflow ORDER.
+final class RoadmapOpenDocTests: XCTestCase {
+
+    private func phase(_ t: String, _ s: String,
+                       note: String? = nil,
+                       tasks: [RoadmapTask]? = nil) -> RoadmapPhase {
+        RoadmapPhase(title: t, status: s, note: note, milestone: nil, tasks: tasks)
+    }
+
+    func testNumbersUseStoredIndicesSoCLIAddressingSurvives() {
+        let phases = [phase("settled", "done"), phase("active", "now"),
+                      phase("queued", "next")]
+        let doc = RoadmapView.openDocText(phases, order: [1, 2])
+        let s = String(doc.characters)
+        XCTAssertTrue(s.contains("#2"), "the stored 1-based number is shown")
+        XCTAssertTrue(s.contains("#3"))
+        XCTAssertTrue(s.contains("active") && s.contains("queued"))
+        XCTAssertFalse(s.contains("settled"), "done phases belong to the done doc")
+    }
+
+    func testSelectedPhaseIsExcludedBecauseItsLiveRowRendersInstead() {
+        let phases = [phase("alpha", "now"), phase("beta", "next")]
+        let doc = RoadmapView.openDocText(phases, order: [0, 1], selected: 0)
+        let s = String(doc.characters)
+        XCTAssertFalse(s.contains("alpha"), "no double-render of the mounted row")
+        XCTAssertTrue(s.contains("beta"))
+    }
+
+    func testFatTitleIsCappedVisibly() {
+        let fat = String(repeating: "t", count: 3000)
+        let doc = RoadmapView.openDocText([phase(fat, "now")], order: [0])
+        let first = String(doc.characters).split(separator: "\n")[0]
+        XCTAssertLessThan(first.count, 300,
+                          "a read cap is not a render cap -- the 280-char slice bounds layout")
+        XCTAssertTrue(first.contains("\u{2026}"), "truncation visible, never silent")
+    }
+
+    func testTasksRenderPerStateAndAreCapped() {
+        let tasks = [RoadmapTask(title: "shipped", done: true),
+                     RoadmapTask(title: "open"),
+                     RoadmapTask(title: String(repeating: "x", count: 500), state: "skip")]
+        let doc = RoadmapView.openDocText([phase("p", "now", tasks: tasks)], order: [0])
+        let s = String(doc.characters)
+        XCTAssertTrue(s.contains("\u{2611} shipped"), "done tasks keep a checked box")
+        XCTAssertTrue(s.contains("\u{2610} open"), "open tasks keep an empty box")
+        XCTAssertTrue(s.contains("\u{229F}"), "skip has its own glyph")
+        XCTAssertFalse(s.contains(String(repeating: "x", count: 200)),
+                       "a fat task title is clamped like a fat phase title")
+    }
+
+    func testStatusGlyphCarriesItsColorAndPhaseNumberIsALink() {
+        let doc = RoadmapView.openDocText([phase("p", "now")], order: [0])
+        XCTAssertTrue(doc.runs.contains { $0.foregroundColor == .accentColor },
+                      "the now glyph/number carry the accent as attribute runs")
+        XCTAssertTrue(doc.runs.contains {
+            $0.link == URL(string: "commandem://phase/0")
+        }, "the phase number is the tap target that mounts the live row")
+    }
+
+    func testNoteIsPreviewedNotDropped() {
+        let doc = RoadmapView.openDocText(
+            [phase("p", "later", note: String(repeating: "n", count: 900))], order: [0])
+        let s = String(doc.characters)
+        XCTAssertTrue(s.contains("nnn"), "the note is still visible in the document")
+        XCTAssertTrue(s.contains("\u{2026}"), "and bounded, with the cut shown")
+    }
+
+    // MARK: - the ordering contract
+
+    func testSplitKeepsTheSelectedRowInPosition() {
+        let seg = RoadmapView.openDocSplit([4, 7, 2, 9], selected: 2)
+        XCTAssertEqual(seg.head, [4, 7])
+        XCTAssertEqual(seg.selected, 2)
+        XCTAssertEqual(seg.tail, [9],
+                       "workflow order is information -- selecting must not reorder it")
+    }
+
+    func testSplitWithNoSelectionIsOneDocument() {
+        let seg = RoadmapView.openDocSplit([4, 7, 2], selected: nil)
+        XCTAssertEqual(seg.head, [4, 7, 2])
+        XCTAssertNil(seg.selected)
+        XCTAssertTrue(seg.tail.isEmpty)
+    }
+
+    func testSelectionOutsideTheShownSliceDegradesToAllDocument() {
+        // The cap (or a "show all" collapse) can leave a stale selection that
+        // is no longer painted. It must not drop a phase.
+        let seg = RoadmapView.openDocSplit([4, 7], selected: 99)
+        XCTAssertEqual(seg.head, [4, 7])
+        XCTAssertNil(seg.selected)
+        XCTAssertTrue(seg.tail.isEmpty)
+    }
+
+    func testDocModeIsOnByDefault() {
+        // Default ON, deliberately: the owner is actively freezing on this
+        // pane, so a flag they would have to discover is not relief. The env
+        // opt-out stays an escape hatch, not the shipped path -- this pins the
+        // default so a future edit cannot quietly demote it back to opt-in.
+        // (The suite runs without COMMANDEM_ROADMAP_DOC set; asserting the
+        // "0" branch would require mutating process env mid-suite, which the
+        // ProcessInfo snapshot makes unreliable.)
+        XCTAssertNil(ProcessInfo.processInfo.commandemEnv("ROADMAP_DOC"),
+                     "the suite must run in the shipped configuration")
+        XCTAssertTrue(RoadmapView.docModeEnabled)
+    }
+}
