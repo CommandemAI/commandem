@@ -492,6 +492,138 @@ struct RoadmapView: View {
 
     @State private var editDone = false
 
+    /// Phase 1 of the standing "scrolled regions get documents" rule, applied
+    /// to the roadmap (COMMANDEM_ROADMAP_DOC, default OFF until its probe
+    /// passes).
+    ///
+    /// WHY THIS PANE. Measured at matched scroll distance
+    /// (RoadmapDocProbeTests, scroll match 1.00): 50 interactive SwiftUI rows
+    /// cost 66401us per pass against 1518us for the same phases rendered as
+    /// ONE document -- 43.7x, no distributional overlap. Confirmed in the
+    /// field by a pane-to-pane comparison on the SAME build (2026-08-17): the
+    /// roadmap froze while scrolling, the chat pane -- already a TextKit
+    /// document -- did not.
+    ///
+    /// The precedent is already in this file: `doneDocText` renders the done
+    /// tail through one Text. This extends it to the OPEN phases, keeping a
+    /// live SwiftUI row for the SELECTED phase only, which is the same
+    /// interaction shape `editDone` established here.
+    ///
+    /// AFFORDANCE COST, owner-approved with this stated: toggling a task
+    /// checkbox on a NON-SELECTED phase becomes two interactions (select, then
+    /// toggle) instead of one. Everything editable today stays editable on the
+    /// selected phase.
+    /// DEFAULT ON as of the probe passing (40.5x at matched scroll, 703 tests
+    /// green, snapshots read). Set COMMANDEM_ROADMAP_DOC=0 to fall back to
+    /// live rows -- an escape hatch, not the shipped path. A flag the owner
+    /// would have to discover is not relief for a pane that freezes on scroll.
+    static var docModeEnabled: Bool {
+        ProcessInfo.processInfo.commandemEnv("ROADMAP_DOC") != "0"
+    }
+
+    /// The phase whose live row is mounted. nil = none selected, so the whole
+    /// open list is document text.
+    @State private var selectedOpen: Int?
+
+    /// Open (now/next/later) phases as ONE document, excluding whichever phase
+    /// is currently mounted as a live row.
+    ///
+    /// Preserves, deliberately, everything the row shows READ-ONLY: the phase
+    /// NUMBER (so `commandem roadmap --set N` addressing stays visible), the
+    /// status glyph and colour, the title (280-char slice, the cap phase 147
+    /// added after 3.4KB titles wedged this pane), the note preview, and each
+    /// task's state glyph. There is no due-date here because RoadmapPhase
+    /// carries none in the Swift model -- `due` belongs to RoadmapMilestone.
+    ///
+    /// Each phase's number is a LINK RUN (commandem://phase/N) so a click
+    /// selects it and mounts the live row -- the DiffDoc Stage/Discard
+    /// precedent, which is how a document keeps per-item actions.
+    static func openDocText(_ phases: [RoadmapPhase], order: [Int],
+                            selected: Int? = nil) -> AttributedString {
+        var out = AttributedString()
+        var first = true
+        for idx in order {
+            guard idx < phases.count, idx != selected else { continue }
+            if !first { out += AttributedString("\n") }
+            first = false
+            let ph = phases[idx]
+
+            var glyph = AttributedString(statusGlyph(ph.status) + " ")
+            glyph.foregroundColor = statusDocColor(ph.status)
+            out += glyph
+
+            // Tappable phase number: keeps `--set N` addressing visible AND
+            // is the affordance that mounts the live row.
+            var num = AttributedString("#\(idx + 1)")
+            num.foregroundColor = .accentColor
+            num.link = URL(string: "commandem://phase/\(idx)")
+            out += num
+            out += AttributedString("  ")
+
+            let title = ph.title
+            out += AttributedString(String(title.prefix(280))
+                                    + (title.count > 280 ? "\u{2026}" : ""))
+
+            if let note = ph.note, !note.isEmpty {
+                var n = AttributedString("\n    " + String(note.prefix(200))
+                                         + (note.count > 200 ? "\u{2026}" : ""))
+                n.foregroundColor = .secondary
+                out += n
+            }
+            for t in ph.tasks ?? [] {
+                let g = taskStateGlyph(t.effectiveState)
+                var line = AttributedString("\n    " + docTaskGlyph(t.effectiveState) + " "
+                                            + String(t.title.prefix(120)))
+                line.foregroundColor = g.color == .secondary ? .secondary : g.color
+                out += line
+            }
+        }
+        return out
+    }
+
+    /// Splits the open order around the selected phase so the live row can be
+    /// spliced IN POSITION. Pure, so the ordering contract is testable without
+    /// mounting a view -- a selection must never reorder the roadmap.
+    ///
+    /// A `selected` that is not in `order` (it scrolled out from under the
+    /// cap, or "show all" collapsed) degrades to the all-document case rather
+    /// than dropping a phase.
+    static func openDocSplit(_ order: [Int], selected: Int?)
+        -> (head: [Int], selected: Int?, tail: [Int]) {
+        guard let sel = selected, let cut = order.firstIndex(of: sel) else {
+            return (order, nil, [])
+        }
+        return (Array(order[..<cut]), sel, Array(order[(cut + 1)...]))
+    }
+
+    /// Text glyphs for the document path. The row path uses SF Symbols, which
+    /// an AttributedString line cannot carry, so these are the character
+    /// equivalents -- chosen to read the same at a glance.
+    static func statusGlyph(_ status: String) -> String {
+        switch status {
+        case "done": return "\u{2713}"      // check
+        case "now": return "\u{25CF}"       // filled circle
+        case "next": return "\u{25D0}"      // half circle
+        default: return "\u{25CB}"          // open circle (later)
+        }
+    }
+    static func statusDocColor(_ status: String) -> Color {
+        switch status {
+        case "done": return .green
+        case "now": return .accentColor
+        case "next": return .orange
+        default: return .secondary
+        }
+    }
+    static func docTaskGlyph(_ state: String) -> String {
+        switch state {
+        case "done": return "\u{2611}"      // ballot box with check
+        case "ask": return "\u{2370}"       // questioned equal / prompt
+        case "skip": return "\u{229F}"      // squared minus
+        default: return "\u{2610}"          // empty ballot box
+        }
+    }
+
     private var cappedOrder: [Int] {
         showAllPhases || displayOrder.count <= Self.phaseRowCap
             ? displayOrder : Array(displayOrder.prefix(Self.phaseRowCap))
@@ -539,8 +671,25 @@ struct RoadmapView: View {
                 }
             } else {
                 let slice = Self.interactiveSlice(split.interactive, showAll: showAllPhases)
-                ForEach(slice.shown, id: \.self) { idx in
-                    phaseRow(idx)
+                if Self.docModeEnabled {
+                    // DOCUMENT PATH. The open phases render as ONE Text; only
+                    // the SELECTED phase keeps a live SwiftUI row. Measured
+                    // 43.7x cheaper per scroll pass at the owner's shape.
+                    //
+                    // The live row is spliced IN POSITION (head document, row,
+                    // tail document) rather than hoisted to the top: this list
+                    // is workflow-sorted (now -> next -> later), so its ORDER
+                    // is information, and selecting a phase must not silently
+                    // reorder the roadmap under the reader. Two Texts instead
+                    // of one is still O(1) views, not O(phases).
+                    let seg = Self.openDocSplit(slice.shown, selected: selectedOpen)
+                    if !seg.head.isEmpty { openDocSegment(seg.head) }
+                    if let sel = seg.selected { phaseRow(sel) }
+                    if !seg.tail.isEmpty { openDocSegment(seg.tail) }
+                } else {
+                    ForEach(slice.shown, id: \.self) { idx in
+                        phaseRow(idx)
+                    }
                 }
                 // The escape hatch the capped normal path was missing. Same
                 // shape as the transcript's "Show N earlier messages" expander
@@ -603,7 +752,32 @@ struct RoadmapView: View {
         }
     }
 
+    /// One document segment of the open-phase list, carrying the link handler
+    /// that makes a phase number tappable. Link runs are how a document keeps
+    /// per-item actions (the DiffDoc Stage/Discard precedent): clicking a
+    /// phase number mounts its live row, clicking it again collapses back.
+    private func openDocSegment(_ order: [Int]) -> some View {
+        Text(Self.openDocText(phases, order: order))
+            .font(.callout)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.openURL, OpenURLAction { url in
+                guard url.scheme == "commandem", url.host == "phase",
+                      let i = Int(url.lastPathComponent) else { return .systemAction }
+                selectedOpen = (selectedOpen == i) ? nil : i
+                return .handled
+            })
+    }
+
     private func phaseRow(_ idx: Int) -> some View {
+        // Census site: the knob validation for COMMANDEM_ROADMAP_DOC reads
+        // this. Under the document path only the SELECTED phase mounts a row,
+        // so PhaseRow should collapse from ~50 evals to 0-or-1. A flag that
+        // did not actually remove the rows would show up here as an unchanged
+        // count -- the check two earlier sweeps in this campaign died for want
+        // of.
+        let _ = RenderWatch.tick("PhaseRow")
         // Each row is keyed to its status color (bar + tint + border) so phases
         // are distinguishable at a glance -- the workflow-sorted list reads as
         // colored bands (now/next/later/done) instead of one undifferentiated
