@@ -1,8 +1,22 @@
 import AppKit
 import SwiftUI
 
-// AppKitTranscriptView -- STAGE 1 of the AppKit chat-pane spike (phase 171,
-// owner decision 2026-08-17). Behind COMMANDEM_APPKIT_CHAT=1, default OFF.
+// AppKitTranscriptView -- the DOCUMENT chat transcript. Behind
+// COMMANDEM_APPKIT_CHAT=1 or the `commandem.appkitChat` preference (Settings >
+// Chat > Chat rendering); default OFF.
+//
+// STAGE 2 SHIPPED (2026-08-18): the objection to this renderer was always
+// correct -- a document cannot hold an action bar, so 229x cost you every
+// per-message control. It does not have to. Actions ride LINK RUNS, the
+// DiffDoc precedent (per-hunk Stage/Discard): a link is an ATTRIBUTE on a
+// range of text, so per-message targeting costs NO layout, and NSTextView
+// hands back the click with its character index. Copy / Reply / Edit /
+// Resend / Retry / Regenerate / tool expand / open-file / show-earlier /
+// find-in-chat all work here now. A click rebuilds the text storage IN
+// PLACE, so expanding a message never re-renders the pane (which holds ~69
+// Pickers -- re-rendering it to open one disclosure would be the exact cost
+// this renderer exists to avoid). What is still absent, honestly: bubble
+// colours and the chat background, because a document has no bubbles.
 //
 // WHY. Field wedge distribution by pane: Chat 390 / Roadmap 231 / Diff 224 /
 // Files 8. Files is the one pane whose scrollable CONTENT is a real AppKit
@@ -43,14 +57,82 @@ struct AppKitTranscriptView: NSViewRepresentable {
     /// view's realization, so it costs nothing and cannot oscillate -- the
     /// atBottom sentinel and its 0.25s debounce simply do not exist here.
     var followBottom: Bool = true
+    /// STAGE 2: the per-message actions, carried as link runs. `nil` keeps the
+    /// stage-1 read-only document (what the flag shipped with).
+    var actions: ChatRowActions?
+    var canRetry: Bool = false
+    var canRegenerate: Bool = false
+    /// "Show N earlier messages" -- the escape hatch the clamp requires. nil
+    /// when there is nothing hidden.
+    var hiddenHistory: Int = 0
+    var onShowAllHistory: (() -> Void)?
+    /// Find-in-chat: scroll this message into view. A document has no per-row
+    /// view to target, so the assembly hands back character ranges instead.
+    var findScrollTarget: UUID?
 
     private var style: TranscriptDoc.Style {
         .init(bodySize: ChatAppearancePrefs.size(fontSizeName),
               designName: fontDesignName)
     }
 
-    final class Coordinator {
+    final class Coordinator: NSObject, NSTextViewDelegate {
         var key: Int = 0
+        /// Expansion state lives HERE, not in SwiftUI @State: it is per text
+        /// view, it must survive a content refresh, and routing it through a
+        /// SwiftUI binding would re-render the pane on every disclosure.
+        var expanded: Set<UUID> = []
+        var expandedTools: Set<UUID> = []
+        var actions: ChatRowActions?
+        var messages: [CommandemChat.ChatMessage] = []
+        var onShowAllHistory: (() -> Void)?
+    /// Find-in-chat: scroll this message into view. A document has no per-row
+    /// view to target, so the assembly hands back character ranges instead.
+    var findScrollTarget: UUID?
+        /// Set by the representable so a click can rebuild the document with
+        /// the new expansion state without waiting for a SwiftUI update.
+        var rebuild: (() -> Void)?
+        var ranges: [UUID: NSRange] = [:]
+        var lastFindTarget: UUID?
+
+        private func message(_ id: UUID) -> CommandemChat.ChatMessage? {
+            messages.first { $0.id == id }
+        }
+
+        func textView(_ textView: NSTextView, clickedOnLink link: Any,
+                      at charIndex: Int) -> Bool {
+            guard let url = link as? URL else { return false }
+            if url.scheme == "commandem-chat", url.host == "showall" {
+                onShowAllHistory?()
+                return true
+            }
+            guard let hit = TranscriptDoc.parseLink(url) else { return false }
+            // Expansion is OURS to handle; everything else is the pane's.
+            switch hit.action {
+            case "fold":
+                if expanded.contains(hit.id) { expanded.remove(hit.id) } else { expanded.insert(hit.id) }
+                rebuild?()
+                return true
+            case "tool":
+                if expandedTools.contains(hit.id) { expandedTools.remove(hit.id) }
+                else { expandedTools.insert(hit.id) }
+                rebuild?()
+                return true
+            default:
+                break
+            }
+            guard let a = actions, let m = message(hit.id) else { return false }
+            switch hit.action {
+            case "copy": a.copy(m.text)
+            case "reply": a.reply(m.text)
+            case "edit": a.editRewind(m)
+            case "resend": a.resend(m.text)
+            case "retry": a.retry()
+            case "regenerate": a.regenerate()
+            case "open": a.openFile(m.filePath)
+            default: return false
+            }
+            return true
+        }
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -74,6 +156,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
         tv.isVerticallyResizable = true
         tv.isHorizontallyResizable = false
         tv.autoresizingMask = NSView.AutoresizingMask.width
+        tv.delegate = context.coordinator
+        // Action runs read as controls, not as web links: accent colour, no
+        // underline, and the pointing hand on hover.
+        tv.linkTextAttributes = [
+            .foregroundColor: NSColor.controlAccentColor,
+            .cursor: NSCursor.pointingHand,
+        ]
 
         let scroll = NSScrollView()
         scroll.documentView = tv
@@ -84,12 +173,58 @@ struct AppKitTranscriptView: NSViewRepresentable {
         return scroll
     }
 
+    /// The document, built with whatever expansion state the coordinator holds.
+    /// One place, so a click-driven rebuild and a content-driven rebuild cannot
+    /// produce different documents.
+    private func document(_ c: Coordinator) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        var offset = 0
+        if hiddenHistory > 0 {
+            out.append(NSAttributedString(
+                string: "\u{2191} Show \(hiddenHistory) earlier message\(hiddenHistory == 1 ? "" : "s")\n\n",
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: max(style.bodySize - 2, 9)),
+                    .link: URL(string: "commandem-chat://showall")!,
+                ]))
+            offset = out.length
+        }
+        let policy = actions == nil ? nil : TranscriptDoc.ActionPolicy(
+            canRetry: canRetry, canRegenerate: canRegenerate,
+            expanded: c.expanded, expandedTools: c.expandedTools)
+        let built = TranscriptDoc.buildWithRanges(messages, style: style,
+                                                  newMarker: newMarker, policy: policy)
+        out.append(built.text)
+        // Shift by the banner, so a find target lands on the message and not
+        // on whatever the banner pushed into its place.
+        c.ranges = built.ranges.mapValues {
+            NSRange(location: $0.location + offset, length: $0.length)
+        }
+        return out
+    }
+
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let _ = RenderWatch.tick("AppKitTranscript")
         guard let tv = scroll.documentView as? NSTextView else { return }
-        let key = TranscriptDoc.docKey(messages, style: style, newMarker: newMarker)
-        guard context.coordinator.key != key else { return }
-        context.coordinator.key = key
+        let c = context.coordinator
+        c.actions = actions
+        c.messages = messages
+        c.onShowAllHistory = onShowAllHistory
+        // A click toggles expansion and rebuilds IN PLACE -- no SwiftUI round
+        // trip, so a disclosure never re-renders the pane (the pane holds ~69
+        // Pickers; re-rendering it to expand one message would be the exact
+        // cost this renderer exists to avoid).
+        c.rebuild = { [weak tv] in
+            guard let tv else { return }
+            let y = scroll.contentView.bounds.origin.y
+            tv.textStorage?.setAttributedString(self.document(c))
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
+        var key = TranscriptDoc.docKey(messages, style: style, newMarker: newMarker)
+        key ^= (hiddenHistory &* 31) ^ (canRetry ? 1 : 0) ^ (canRegenerate ? 2 : 0)
+        key ^= (actions == nil ? 0 : 4)
+        guard c.key != key else { return }
+        c.key = key
 
         // Was the user pinned to the bottom BEFORE this content landed? Read
         // from geometry, which is the authoritative answer and needs no state.
@@ -99,8 +234,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
             return visible.maxY >= doc.bounds.height - 24
         }()
 
-        tv.textStorage?.setAttributedString(
-            TranscriptDoc.build(messages, style: style, newMarker: newMarker))
+        tv.textStorage?.setAttributedString(document(c))
+
+        applyFindTarget(scroll, tv: tv, c: c)
 
         if followBottom, wasAtBottom {
             // Follow behaviour preserved: auto-scroll on new content when the
@@ -111,6 +247,25 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, doc.bounds.height - scroll.contentView.bounds.height)))
                 scroll.reflectScrolledClipView(scroll.contentView)
             }
+        }
+    }
+
+    /// Scroll a found message into view, once per target. Cheap and exact:
+    /// the range is already known, so there is no search and no per-row view
+    /// to hunt for.
+    private func applyFindTarget(_ scroll: NSScrollView, tv: NSTextView, c: Coordinator) {
+        guard let target = findScrollTarget, target != c.lastFindTarget else {
+            c.lastFindTarget = findScrollTarget
+            return
+        }
+        c.lastFindTarget = target
+        guard let range = c.ranges[target], let lm = tv.layoutManager,
+              let container = tv.textContainer else { return }
+        let glyphs = lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        let rect = lm.boundingRect(forGlyphRange: glyphs, in: container)
+        DispatchQueue.main.async {
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, rect.minY - 40)))
+            scroll.reflectScrolledClipView(scroll.contentView)
         }
     }
 
