@@ -99,6 +99,31 @@ final class RoadmapOpenDocTests: XCTestCase {
                        "the title stays primary; only the number carries the accent")
     }
 
+    func testEachTaskCheckboxIsItsOwnTarget() {
+        // The affordance the conversion first cost -- toggling a task on a
+        // phase you have NOT selected -- handed back without a second
+        // interaction: one click on the box cycles it, exactly like the live
+        // row's button.
+        let tasks = [RoadmapTask(title: "first"), RoadmapTask(title: "second", done: true)]
+        let doc = RoadmapView.openDocText([phase("p", "now", tasks: tasks)], order: [0])
+        for t in 0..<2 {
+            let want = URL(string: "commandem://task/0/\(t)")
+            XCTAssertTrue(doc.runs.contains { $0.link == want },
+                          "task \(t) carries its own cycle target")
+        }
+    }
+
+    func testATaskTITLEIsNotClickableOnlyItsBox() {
+        // A checkbox-sized target is right for something that mutates
+        // polaris.toml; linking the whole line would toggle on a stray click.
+        let doc = RoadmapView.openDocText(
+            [phase("p", "now", tasks: [RoadmapTask(title: "findable task")])], order: [0])
+        let titleRun = doc.runs.first {
+            String(doc[$0.range].characters).contains("findable task")
+        }
+        XCTAssertNil(titleRun?.link)
+    }
+
     func testTheNOTEIsNotPartOfTheTapTarget() {
         // Deliberate boundary: the note is prose you read and select, so a
         // click there must not reshuffle the pane under you.
