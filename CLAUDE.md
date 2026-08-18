@@ -1428,6 +1428,24 @@ action-bar storm, the typing-lag grind, the 199MB queue-parse):**
     `contentFoldThreshold`, the roadmap's 280-char title slice, FilesPane's
     `previewDisplayCap`). A read cap is NOT a render cap, and one unbounded
     string in a document re-creates the wedge inside the fix.
+  - **CONVERTED SO FAR** (each measured, matched-scroll, knob validated BEFORE
+    any timing was read; each with an affordance ledger written first): the
+    chat transcript (`TranscriptDoc`, 229x), the diff pane (`DiffDoc`/
+    `DiffText.colorize`), the roadmap's done tail (`doneDocText`) and its OPEN
+    phases (`openDocText`, 40.5x -- the live row for the SELECTED phase is
+    spliced IN POSITION, since a workflow-sorted order is information), the
+    LOG pane (`logDocText`, 22.7x at its default 200 lines -- the pane the
+    owner reported freezing on, and a conversion that cost nothing because a
+    log line has no per-row action), and the History turn list
+    (`historyDocText`, which also CLOSED a hole: a per-row fold bounded each
+    turn's content but never the row COUNT).
+  - **DELIBERATELY NOT CONVERTED:** the sidebar and the inbox. Both are
+    primary, keyboard-driven navigation where per-row identity IS the
+    affordance -- exactly the "a conversion that trades a real affordance for
+    an unmeasured win is a regression" case. Most of SettingsWindow's ForEach
+    count is short static lists (picker options), which the short-and-shallow
+    exception covers. Convert one of these only if a probe on THAT pane shows
+    a delta.
 
 Migration trigger: **OVERSHOT** (~24.5 kLOC, 89 files; CommandemChatPane.swift
 is now the largest at ~1,730 LOC, then CommandemWindow.swift ~1,300 -- the old
