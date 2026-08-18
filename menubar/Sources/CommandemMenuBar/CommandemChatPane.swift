@@ -450,12 +450,25 @@ struct ChatPaneView: View {
                              actions: transcriptRowActions)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if AppKitTranscriptView.enabled {
+                // STAGE 2: the document carries the per-message actions as
+                // LINK RUNS (the DiffDoc precedent). This is what makes the
+                // 229x renderer a real choice instead of a trade -- Copy,
+                // Reply, Edit, Resend, Retry, Regenerate, tool expansion and
+                // open-file all work, and a click rebuilds the text storage in
+                // place rather than re-rendering this pane.
                 AppKitTranscriptView(
                     messages: ChatTranscriptView.displayedMessages(
                         messages: chat.messages, showAll: showAllHistory),
                     fontSizeName: fontSizeName,
                     fontDesignName: fontDesignName,
-                    newMarker: nil)
+                    newMarker: nil,
+                    actions: transcriptRowActions,
+                    canRetry: !chat.busy,
+                    canRegenerate: !chat.busy && chat.hasUserMessage,
+                    hiddenHistory: ChatTranscriptView.hiddenHistoryCount(
+                        messages: chat.messages, showAll: showAllHistory),
+                    onShowAllHistory: { showAllHistory = true },
+                    findScrollTarget: findScrollTarget)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ChatTranscriptView(project: project,
