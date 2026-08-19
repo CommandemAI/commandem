@@ -12,6 +12,64 @@ import SwiftUI
 // It is featured two ways: as a primary detail Tab, and as the default companion
 // in the second pane when that pane is otherwise free (see CommandemWindow's
 // roadmapCompanion wiring).
+
+/// An "Add ..." affordance that mounts its TextField ONLY while in use.
+///
+/// WHY (2026-08-19, the third wedge sample in a row): a plain SwiftUI
+/// TextField is a PlatformTextFieldAdaptor whose updateNSView re-applies the
+/// font, and NSTextFieldCell's _invalidateEffectiveFont invalidates intrinsic
+/// size MID-LAYOUT-PASS -- re-entering layout (measured: 127 samples at
+/// 04:11Z, 24 at 10:11Z). This view -- the roadmap COMPANION -- is mounted
+/// beside EVERY chat, so its two resting add-fields put that machinery in the
+/// window's hottest composition 100% of the time, to serve an action used a
+/// few times a week. At rest this renders a borderless button (no text
+/// machinery at all); clicking mounts the real field, focused; submit or
+/// blur-with-empty collapses it back. One extra click to start adding,
+/// stated as the cost.
+struct ClickToAddField: View {
+    let placeholder: String
+    @Binding var text: String
+    let disabled: Bool
+    let submit: () -> Void
+
+    @State private var editing = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        if editing {
+            HStack(spacing: 6) {
+                TextField(placeholder, text: $text)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($focused)
+                    .onSubmit {
+                        submit()
+                        editing = false
+                    }
+                    .onChange(of: focused) { f in
+                        // Blur with nothing typed = never mind. Text typed
+                        // stays (the draft survives a stray click; the field
+                        // just collapses to the button until re-opened).
+                        if !f && text.trimmingCharacters(in: .whitespaces).isEmpty {
+                            editing = false
+                        }
+                    }
+                Button("Add") { submit(); editing = false }
+                    .disabled(disabled || text.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            .onAppear { focused = true }
+        } else {
+            Button {
+                editing = true
+            } label: {
+                Label(placeholder, systemImage: "plus")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+        }
+    }
+}
+
 struct RoadmapView: View {
     let project: String
     let model: CommandemModel
@@ -248,14 +306,9 @@ struct RoadmapView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 ForEach(milestoneDisplay, id: \.self) { mi in milestoneRow(mi) }
-                HStack(spacing: 6) {
-                    TextField("Add a milestone…", text: $newMilestone)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit { Task { await addMilestone() } }
-                    Button("Add") { Task { await addMilestone() } }
-                        .disabled(busy || newMilestone.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-                .padding(.top, 2)
+                ClickToAddField(placeholder: "Add a milestone…", text: $newMilestone,
+                                disabled: busy) { Task { await addMilestone() } }
+                    .padding(.top, 2)
             }
         }
     }
@@ -751,14 +804,9 @@ struct RoadmapView: View {
                     }
                 }
             }
-            HStack(spacing: 6) {
-                TextField("Add a phase…", text: $newTitle)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { Task { await addPhase() } }
-                Button("Add") { Task { await addPhase() } }
-                    .disabled(busy || newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            .padding(.top, 2)
+            ClickToAddField(placeholder: "Add a phase…", text: $newTitle,
+                            disabled: busy) { Task { await addPhase() } }
+                .padding(.top, 2)
         }
     }
 
@@ -1055,12 +1103,8 @@ struct RoadmapView: View {
                     .buttonStyle(.borderless).disabled(busy)
                 }
             }
-            HStack(spacing: 6) {
-                Image(systemName: "plus.circle").font(.caption2).foregroundStyle(.tertiary)
-                TextField("Add task…", text: taskDraftBinding(idx))
-                    .textFieldStyle(.plain).font(.caption)
-                    .onSubmit { Task { await addTask(idx) } }
-            }
+            ClickToAddField(placeholder: "Add task…", text: taskDraftBinding(idx),
+                            disabled: busy) { Task { await addTask(idx) } }
         }
         .padding(.leading, Space.xl)
         }
