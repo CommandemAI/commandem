@@ -70,6 +70,139 @@ struct ClickToAddField: View {
     }
 }
 
+
+/// The roadmap COMPANION as a GLANCE, not the full editor.
+///
+/// WHY THIS EXISTS -- causal, not correlative (2026-08-19, 10:55Z): deferring
+/// the companion mount by 4s moved the launch wedge by exactly that much
+/// (`lastReassign=second[companion] 7.7s ago (mid-wedge)` on a launch whose
+/// mount landed at +4.7s) -- the pre-registered falsifiable prediction from
+/// build 1220 confirmed. MOUNTING the full RoadmapView beside every chat --
+/// building + laying out its LazyVStack scaffold, milestone rows, and
+/// interactive machinery -- is what wedges main for 5.5s, probabilistically
+/// with load (a 3.8h-clean run mounted the same view without wedging once).
+/// Scroll conversions, selection removal, and click-to-add each removed a
+/// real mechanism and the MOUNT still wedged, because the mount pays for the
+/// whole tree regardless.
+///
+/// So the companion stops mounting that tree. A glance beside the chat needs
+/// glance content: the next action and the open phases, as DOCUMENTS -- a
+/// header row, one capped Text, one document Text, a done-count line. No
+/// LazyVStack, no ForEach, no milestones section, no TextFields, no
+/// interactive rows. Everything deeper is one click away: any phase link (or
+/// the expand button) opens the FULL RoadmapView in the primary pane's
+/// Roadmap tab -- which also auto-hides this companion (the existing
+/// tab != .roadmap guard), so glance -> editor is a single motion, and the
+/// heavy tree mounts only on an explicit user action, never at launch.
+struct RoadmapGlanceView: View {
+    let project: String
+    let model: CommandemModel
+    let onClose: () -> Void
+    /// Opens the full roadmap editor (the primary pane's Roadmap tab).
+    let onOpenFull: () -> Void
+    /// Hermetic snapshot seam, mirroring RoadmapView's.
+    var preview: RoadmapPreview? = nil
+
+    @State private var phases: [RoadmapPhase] = []
+    @State private var nextAction = ""
+    @State private var loading = true
+
+    var body: some View {
+        let _ = RenderWatch.tick("RoadmapGlance")
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(spacing: Space.sm) {
+                Image(systemName: "map")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Text("Roadmap").font(.headline)
+                Spacer()
+                Button { onOpenFull() } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                }
+                .buttonStyle(.borderless)
+                .help("Open the full roadmap (edit phases, milestones, tasks)")
+                Button { onClose() } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless)
+                    .help("Hide the roadmap panel")
+            }
+            if !nextAction.isEmpty {
+                Text("Next: " + String(DisplaySlice.head(nextAction, cap: 300).shown)
+                     + (nextAction.count > 300 ? "…" : ""))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+            }
+            if loading && phases.isEmpty {
+                ProgressView().controlSize(.small)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.top, Space.md)
+            } else if phases.isEmpty {
+                Text("No roadmap phases yet. Open the full roadmap to add one.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                let split = RoadmapView.workflowSplit(phases)
+                // A GLANCE shows the working set, not the roadmap: the first
+                // dozen open phases in workflow order (all of `now` plus the
+                // front of `next` at the owner's shape). The mount probe
+                // caught the first version showing 30 -- one eagerly-laid
+                // fixedSize Text of 30 noted phases cost MORE to mount than
+                // the LazyVStack it replaced (116ms vs 61ms), because lazy
+                // materializes a viewport and a document pays everything up
+                // front. The cap is what makes the glance actually cheap.
+                let shown = Array(split.interactive.prefix(12))
+                let hiddenOpen = split.interactive.count - shown.count
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Space.sm) {
+                        Text(RoadmapView.openDocText(phases, order: shown))
+                            .font(.callout)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .environment(\.openURL, OpenURLAction { url in
+                                // Every phase link opens the EDITOR -- the
+                                // glance never mounts live rows.
+                                if url.scheme == "commandem" { onOpenFull(); return .handled }
+                                return .systemAction
+                            })
+                        if hiddenOpen > 0 || !split.done.isEmpty {
+                            Text((hiddenOpen > 0 ? "+\(hiddenOpen) more open  ·  " : "")
+                                 + "✓ \(split.done.count) done")
+                                .font(.caption2).foregroundStyle(.tertiary)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(Space.md)
+        .task(id: project) {
+            if let preview {
+                phases = preview.phases
+                nextAction = preview.next
+                loading = false
+                return
+            }
+            if let hit = RoadmapView.roadmapCache.cached(project) {
+                phases = hit.value.phases
+                nextAction = (hit.value.next ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                loading = false
+                if hit.fresh { return }
+            }
+            let r = await CommandemExec.capture(commandemPath: model.commandemPath,
+                                                ["roadmap", project, "--json"])
+            loading = false
+            guard r.ok, let data = r.output.data(using: .utf8),
+                  let decoded = try? JSONDecoder().decode(RoadmapPayload.self, from: data)
+            else { return }   // glance: an error is an empty panel, the editor explains
+            RoadmapView.roadmapCache.set(project, decoded)
+            if phases != decoded.phases { phases = decoded.phases }
+            let next = (decoded.next ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if nextAction != next { nextAction = next }
+        }
+    }
+}
+
 struct RoadmapView: View {
     let project: String
     let model: CommandemModel
@@ -118,7 +251,7 @@ struct RoadmapView: View {
     // HEAVY `health --json` audit is served from a longer-TTL cache so switching
     // to this tab doesn't re-run the full engineering audit every time. Mutations
     // (add/set/move/remove) still fetch live via reload() and refresh the cache.
-    private static let roadmapCache = CommandemCache<RoadmapPayload>()
+    fileprivate static let roadmapCache = CommandemCache<RoadmapPayload>()
     private static let healthCache = CommandemCache<HealthSummary>(freshWindow: 120)
 
     private let statuses = ["now", "next", "later", "done"]
