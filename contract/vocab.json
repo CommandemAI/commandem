@@ -1,5 +1,5 @@
 {
-  "_comment": "Canonical wire-string vocabulary shared across the Go core, the Swift menubar, and MCP/JSON consumers. This file is the single source of truth. A Go test (cmd/commandem/contract_test.go) asserts the Go consts match it; a Swift test (WireVocabTests) asserts the menubar's WireVocab matches it. A rename on either side fails its test -- which is the point: these strings cross a build/install boundary and cannot drift silently. To change one, update this file AND both sides; the tests will tell you what you missed.",
+  "_comment": "Canonical wire-string vocabulary shared across the Go core, the Swift menubar, and MCP/JSON consumers. This file is the single source of truth. A Go test (cmd/commandem/contract_test.go) asserts the Go consts match it; a Swift test (WireVocabTests) asserts the menubar's WireVocab matches it. A rename on either side fails its test -- which is the point: these strings cross a build/install boundary and cannot drift silently. To change one, update this file AND both sides; the tests will tell you what you missed. hard_floor is the NON-LIFTABLE denylist catalog (policy.HardFloor); it crosses the boundary because the app names these entries when a run is refused, and it is asserted in lockstep with agents.denylistHardFloor.",
   "buckets": [
     "attention",
     "active",
@@ -73,5 +73,29 @@
       "commandem.lastSecondary",
       "commandem.lastSelection"
     ]
-  }
+  },
+  "hard_floor": [
+    "Bash(git reset:*)",
+    "Bash(git rebase:*)",
+    "Bash(git filter-repo:*)",
+    "Bash(git filter-branch:*)",
+    "Bash(git remote:*)",
+    "Bash(git tag:*)",
+    "Bash(ssh:*)",
+    "Bash(scp:*)",
+    "Bash(sftp:*)",
+    "Bash(rsync:*)",
+    "Bash(nc:*)",
+    "Bash(ncat:*)",
+    "Bash(telnet:*)",
+    "Bash(npm publish:*)",
+    "Bash(pnpm publish:*)",
+    "Bash(yarn publish:*)",
+    "Bash(twine:*)",
+    "Bash(cargo publish:*)",
+    "Bash(gem push:*)",
+    "Bash(aws:*)",
+    "Bash(gcloud:*)",
+    "Bash(az:*)"
+  ]
 }
