@@ -1300,7 +1300,7 @@ action-bar storm, the typing-lag grind, the 199MB queue-parse):**
 - EVERY @AppStorage IN A BODY IS A SUBSCRIPTION TO *ALL* DEFAULTS WRITES.
   `@AppStorage` observes UserDefaults' GLOBAL didChangeNotification, so a
   write to ANY key invalidates EVERY @AppStorage property in the view --
-  and CommandemWindowView holds eighteen of them while hosting the sidebar
+  and CommandemWindowView declares twenty-five of them while hosting the sidebar
   List, both pane hosts' key computations, ~6 Pickers and 7 Menus. In
   2026-08-19's soak a per-chat READ BOOKMARK (`commandem.chatLastRead.<p>`,
   restamped on every streamed message: 63 writes in 45s) was re-rendering
@@ -1312,8 +1312,8 @@ action-bar storm, the typing-lag grind, the 199MB queue-parse):**
   off by default -- COMMANDEM_TRACE_CHANGES=1 makes SwiftUI name the
   property that invalidated a body (`Self._printChanges()`), and it also
   arms `RenderWatch.startDefaultsTrace()`, which diffs the defaults suite
-  across notifications because the change log names all eighteen
-  @AppStorage properties at once and never says which one moved.
+  across notifications because the change log names every @AppStorage
+  property that moved together and never says which one actually moved.
 - AN INDEX-MATCHED INSTRUMENT MUST ASSERT ITS COUNT AGAINST THE THING IT
   NAMES, or it lies exactly when you need it (2026-08-19). `secondPaneKey`
   built SEVEN components against a SIX-entry names array: the project NAME
