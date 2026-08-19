@@ -476,6 +476,17 @@ struct ChatPaneView: View {
                     onShowAllHistory: { showAllHistory = true },
                     findScrollTarget: findScrollTarget)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // The live token stream. In the SwiftUI path this leaf lives
+                // INSIDE the transcript's LazyVStack; the document cannot host
+                // a SwiftUI view, so it anchors directly below instead --
+                // always visible, never scrolled away mid-turn (arguably the
+                // better placement; the in-list tail could park off-screen).
+                // Same leaf, same @Observable containment: only THIS view
+                // subscribes to the hot token-rate properties.
+                StreamingTail(chat: chat,
+                              fontDesignName: fontDesignName,
+                              fontSizeName: fontSizeName)
+                    .padding(.horizontal, Space.md)
             } else {
                 ChatTranscriptView(project: project,
                                    chat: chat,
