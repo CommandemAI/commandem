@@ -99,6 +99,46 @@ struct ComposerCommandMenu: View, Equatable {
             && a.efforts == b.efforts
     }
 
+    /// Group the slash commands claude advertises into labelled buckets.
+    ///
+    /// A flat sorted dump of every command claude advertises is the menu's
+    /// worst offender (dozens of entries, no structure). This is a PURE
+    /// transform of the live `slashCommands` list -- no hardcoded assumption
+    /// about which commands exist, since claude's set varies by version and
+    /// project:
+    ///
+    ///   - A namespaced command ("project:foo", "mcp__server__tool") groups
+    ///     under its leading namespace (the text before the first ':' or the
+    ///     "__" separator) -- so "project:build"/"project:test" land together.
+    ///   - Everything else falls into a single "General" bucket.
+    ///
+    /// Buckets sort alphabetically by name, commands sort within each bucket,
+    /// and "General" is pinned FIRST (the plain built-ins a user reaches for
+    /// most). A short list with no namespaces returns one "General" bucket, so
+    /// the caller can flatten it rather than nest a pointless submenu.
+    static func groupSlashCommands(_ names: [String]) -> [(group: String, commands: [String])] {
+        var buckets: [String: [String]] = [:]
+        for name in names {
+            let ns: String
+            if let r = name.range(of: "__"), r.lowerBound != name.startIndex {
+                ns = String(name[name.startIndex..<r.lowerBound])
+            } else if let i = name.firstIndex(of: ":"), i != name.startIndex {
+                ns = String(name[name.startIndex..<i])
+            } else {
+                ns = "General"
+            }
+            buckets[ns, default: []].append(name)
+        }
+        return buckets
+            .map { (group: $0.key, commands: $0.value.sorted()) }
+            .sorted { a, b in
+                // General first, then the namespaces alphabetically.
+                if a.group == "General" { return b.group != "General" }
+                if b.group == "General" { return false }
+                return a.group.localizedCaseInsensitiveCompare(b.group) == .orderedAscending
+            }
+    }
+
     /// A menu row that shows selection WITHOUT an SF Symbol.
     ///
     /// The obvious spelling -- Label(title, systemImage: "checkmark") -- costs
@@ -135,8 +175,15 @@ struct ComposerCommandMenu: View, Equatable {
         // construction: there is no SwiftUI Menu label to restyle at all.
         DeferredMenu(glyph: "/", accessibilityLabel: "Command menu",
                      tint: .secondaryLabelColor) {
+            // Sections are ordered by how often a chat user reaches for them:
+            // conversation actions first, then the slash-command palette, then
+            // the agent/model configuration, and finally the CLI project
+            // commands. Each section carries its own header + a separator so
+            // the menu scans as distinct blocks, never one flat list.
+
+            // 1. CONVERSATION -- the everyday actions on the current chat.
             var items: [DeferredMenu.Item] = [
-                .init(title: "Chat", isHeader: true),
+                .init(title: "Conversation", isHeader: true),
                 .init(title: "Attach image…") { attachImage() },
                 .init(title: "New conversation") { pick = .fresh },
                 // claude's /compact: condense the running conversation to
@@ -154,24 +201,51 @@ struct ComposerCommandMenu: View, Equatable {
                 .init(title: "End session",
                       disabled: !state.connected) { chat.stop() },
             ]
-            // The live slash commands claude advertises, in a submenu so the
-            // list doesn't crowd the menu.
+
+            // 2. SLASH COMMANDS -- the live palette claude advertises. Grouped
+            // by namespace (see groupSlashCommands) so a long list reads as
+            // labelled buckets, not an alphabetical dump. A short un-namespaced
+            // list is a single "General" bucket, which we flatten so the user
+            // isn't sent through a pointless submenu-of-one.
             if !state.slashCommands.isEmpty {
-                items.append(.init(title: "Slash commands",
-                                   submenu: state.slashCommands.map { cmd in
+                items.append(.separator)
+                items.append(.init(title: "Slash commands", isHeader: true))
+                let groups = Self.groupSlashCommands(state.slashCommands)
+                // A closure (not a local func) so it inherits the view body's
+                // @MainActor isolation -- chat.send is main-actor-isolated.
+                let cmdItem: (String) -> DeferredMenu.Item = { cmd in
                     .init(title: "/\(cmd)",
                           disabled: !state.connected || state.busy) { chat.send("/\(cmd)") }
-                }))
+                }
+                if groups.count == 1 {
+                    // One bucket: nest the whole list in a single submenu so the
+                    // top level stays compact.
+                    items.append(.init(title: "All commands",
+                                       submenu: groups[0].commands.map(cmdItem)))
+                } else {
+                    // Many buckets: one submenu per namespace, labelled + counted.
+                    for g in groups {
+                        items.append(.init(title: "\(g.group) (\(g.commands.count))",
+                                           submenu: g.commands.map(cmdItem)))
+                    }
+                }
             }
+
+            // 3. AGENT -- which engine drives this chat (claude/codex/gemini).
+            items.append(.separator)
             items.append(.init(title: "Agent", isHeader: true))
             for a in ChatAgentPrefs.all {
                 items.append(.init(title: ChatAgentPrefs.label(a),
                                    checked: a == chatAgent) { chatAgent = a })
             }
-            // Model / effort are claude-only (a claude model id is invalid
-            // for codex/gemini, which use their own default).
+
+            // 4. MODEL & EFFORT -- claude-only (a claude model id is invalid
+            // for codex/gemini, which use their own default). Model, effort,
+            // and the flagged-fallback behaviour all configure the same choice,
+            // so they live in one section separated by hairlines.
             if chatAgent == "claude" {
-                items.append(.init(title: "Model", isHeader: true))
+                items.append(.separator)
+                items.append(.init(title: "Model & effort", isHeader: true))
                 for m in models {
                     items.append(.init(title: ChatModelPrefs.label(m),
                                        checked: m == chatModel) { chatModel = m })
@@ -181,16 +255,23 @@ struct ComposerCommandMenu: View, Equatable {
                     items.append(.init(title: "Effort: \(e)",
                                        checked: e == chatEffort) { chatEffort = e })
                 }
+                // When a turn is flagged, optionally fall back to a heavier
+                // model. Kept beside model/effort (it configures the same
+                // choice) but under its own hairline + label.
+                items.append(.separator)
+                items.append(.init(title: "Switch model when flagged",
+                                   checked: switchOnFlag) { switchOnFlag.toggle() })
+                // "default" excluded: a flagged turn already ran on the
+                // session's model, so falling back to "default" is a no-op.
+                for m in models.filter({ $0 != "default" }) {
+                    items.append(.init(title: "Fallback: \(ChatModelPrefs.label(m))",
+                                       checked: m == flagFallbackModel) { flagFallbackModel = m })
+                }
             }
-            items.append(.init(title: "When flagged", isHeader: true))
-            items.append(.init(title: "Switch model when flagged",
-                               checked: switchOnFlag) { switchOnFlag.toggle() })
-            // "default" excluded: a flagged turn already ran on the session's
-            // model, so falling back to "default" is a no-op.
-            for m in models.filter({ $0 != "default" }) {
-                items.append(.init(title: "Fallback: \(ChatModelPrefs.label(m))",
-                                   checked: m == flagFallbackModel) { flagFallbackModel = m })
-            }
+
+            // 5. PROJECT COMMANDS -- the commandem CLI dispatch verbs. Least
+            // frequent from inside a chat, so last.
+            items.append(.separator)
             items.append(.init(title: "Project commands", isHeader: true))
             items.append(.init(title: "Open in VS Code") {
                 CommandemDispatch.openCode(commandemPath: model.commandemPath, project: project)
