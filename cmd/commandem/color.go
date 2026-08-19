@@ -66,6 +66,33 @@ func isTerminal(f *os.File) bool {
 	return info.Mode()&os.ModeCharDevice != 0
 }
 
+// stdinIsInteractive reports whether stdin can actually answer a prompt.
+//
+// isTerminal alone is NOT enough here, and the difference is load-bearing:
+// it stats for a character device, and /dev/null IS one -- so a redirected
+// or test-harness stdin looks like a terminal, the prompt fires, the read
+// hits EOF, and the answer counts as "no". That failure is silent and it
+// breaks automation rather than protecting anyone (it took out the e2e
+// harness the moment `add` grew a confirmation). A false positive is
+// harmless for colour, which is the only thing isTerminal guarded before.
+func stdinIsInteractive() bool {
+	info, err := os.Stdin.Stat()
+	if err != nil {
+		return false
+	}
+	if info.Mode()&os.ModeCharDevice == 0 {
+		return false // pipe or file
+	}
+	// /dev/null is a character device too, and it is what exec.Cmd hands a
+	// child with no Stdin -- so compare the DEVICE, not the mode. (FileInfo's
+	// Name() is the *os.File's name, "stdin", never the device, which is the
+	// trap this comment exists to save the next person from.)
+	if devNull, err := os.Stat(os.DevNull); err == nil && os.SameFile(info, devNull) {
+		return false
+	}
+	return true
+}
+
 // paint wraps s in the given ANSI code(s) when color is enabled, else returns
 // s untouched. Codes are concatenated (e.g. bold+red).
 func paint(s string, codes ...string) string {
