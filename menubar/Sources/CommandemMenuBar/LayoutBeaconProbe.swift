@@ -56,8 +56,19 @@ struct LayoutBeaconProbe: NSViewRepresentable {
     /// split = DraggableSplit's GeometryReader/HStack level, paneRoot = the
     /// chat pane's own VStack chain, scroll = the transcript's ScrollView
     /// container.
+    /// sidebar / home added 2026-08-19. The launch wedge that day put ALL 1307
+    /// samples under ONE NSHostingView transaction with `IsolatedHost` copied
+    /// inside it -- i.e. the recursion was in the WINDOW's own graph, the one
+    /// the per-pane isolation deliberately excludes -- and its hot chain was
+    /// ScrollViewLayoutComputer -> LazyLayoutComputer -> ForEachList.applyNodes.
+    /// The window graph has exactly two big scrolled row-stacks, the sidebar's
+    /// project List and the home super-pane, and NOTHING in the telemetry could
+    /// say which. A synthetic reproduction failed to discriminate them (the
+    /// greedy-frame probe came back 1.0x), so the honest move is the one this
+    /// campaign was built on: ship the instrument that names the region and let
+    /// the next wedge answer, rather than guess and call it a fix.
     enum SubRegion: String, CaseIterable {
-        case tail, doc, composer, card, split, paneRoot, scroll
+        case tail, doc, composer, card, split, paneRoot, scroll, sidebar, home
     }
     var counter: Counter = .content
 

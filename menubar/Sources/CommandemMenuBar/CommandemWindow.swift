@@ -1775,6 +1775,12 @@ struct CommandemWindowView: View {
             // window probe never sees a sidebar-only storm. Its own site
             // makes the wedge line say `side:` instead of guessing.
             .background(LayoutBeaconProbe(counter: .sidebar))
+            // WINDOW-GRAPH ATTRIBUTION (2026-08-19): the launch wedge lived in
+            // the window's own graph and the telemetry could not say whether
+            // the sidebar List or the home super-pane was the region being
+            // re-measured. This probe leaf is proposed whenever the List's
+            // content is, so the next wedge line's sub= field names it.
+            .background(LayoutBeaconProbe(counter: .sidebar, sub: .sidebar))
             // Drag a folder onto the sidebar to add it as a project (init if
             // needed + add). An accent ring confirms the drop target.
             .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
