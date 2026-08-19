@@ -70,19 +70,32 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
     /// Human names for keyComponents by index, for the reassign log line.
     let componentNames: [String]
     let content: Content
+    /// OPT-IN height reporting, for the one case the fill-only contract cannot
+    /// serve: a hosted subtree that must SIZE itself (the chat composer grows
+    /// as you type). The height is measured on the AppKit side from the
+    /// hosting view's own fittingSize and handed out as a NUMBER, so the outer
+    /// stack applies a definite frame instead of negotiating through the
+    /// boundary. Measured against the alternative (a GeometryReader +
+    /// preference inside the host), which gave back half the isolation win --
+    /// the plumbing is not free, and the cheaper plumbing is the AppKit one.
+    /// nil = the default fill-only behaviour, unchanged.
+    var onHeight: ((CGFloat) -> Void)?
 
     init(key: some Hashable, label: String = "", names: [String] = [],
+         onHeight: ((CGFloat) -> Void)? = nil,
          @ViewBuilder content: () -> Content) {
         self.key = AnyHashable(key)
         self.keyComponents = (key as? [AnyHashable]) ?? []
         self.label = label
         self.componentNames = names
+        self.onHeight = onHeight
         self.content = content()
     }
 
     final class Coordinator {
         var lastKey: AnyHashable?
         var lastComponents: [AnyHashable] = []
+        var lastHeight: CGFloat = 0
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -118,7 +131,9 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
         // options means the outer graph sees a fully flexible plain NSView:
         // it takes the frame the parent assigns and inner layout runs once
         // per real bounds change, never per estimate probe.
-        host.sizingOptions = []
+        // Height reporting needs the hosting view to compute an intrinsic
+        // height (and ONLY a height): the width still comes from the parent.
+        host.sizingOptions = onHeight == nil ? [] : [.intrinsicContentSize]
         // Fill the space the parent gives us rather than negotiating an ideal
         // size through the boundary — the parent already decided the geometry,
         // and re-deriving it here is what makes a hosted subtree size badly.
@@ -137,6 +152,18 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
         // inner reactivity flows through @Observable/@State inside the
         // host's own graph; only by-value captures need the reassignment,
         // and those are what the key covers.
+        // Height reporting runs on EVERY update, not only on a key change: the
+        // composer's height is content-driven (a wrapped line, an attached
+        // image) and has nothing to do with pane identity. It is one
+        // fittingSize read, and it publishes only on a real change, so it
+        // cannot feed itself.
+        if let onHeight {
+            let h = host.fittingSize.height
+            if h > 0, abs(h - context.coordinator.lastHeight) > 0.5 {
+                context.coordinator.lastHeight = h
+                DispatchQueue.main.async { onHeight(h) }
+            }
+        }
         guard context.coordinator.lastKey != key else {
             #if DEBUG
             IsolatedHostStats.skips += 1

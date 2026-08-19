@@ -164,6 +164,60 @@ final class ChatPaneProbeTests: XCTestCase {
         }
     }
 
+    /// ARM E: the SHIPPABLE shape. IsolatedHost is fill-only by contract (it
+    /// reports no intrinsic size), but the real composer GROWS as you type --
+    /// so the height has to travel out of the host as a NUMBER and back in as
+    /// a frame. That plumbing is the part that could give the win back (a
+    /// height change now costs an outer layout), and an unmeasured fix is how
+    /// this campaign lost weeks. So it is measured in the shape it would ship.
+    private struct WithReportedHeightChrome<Content: View>: View {
+        @ViewBuilder var content: Content
+        @State private var chromeHeight: CGFloat = 108
+        var body: some View {
+            VStack(spacing: 0) {
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                Divider()
+                IsolatedHost(key: "composer") {
+                    ComposerChrome()
+                        .background(GeometryReader { g in
+                            Color.clear.preference(key: ChromeHeightKey.self, value: g.size.height)
+                        })
+                }
+                .frame(height: chromeHeight)
+            }
+            .onPreferenceChange(ChromeHeightKey.self) { h in
+                // Assign ONLY on change: a self-feeding height loop is the
+                // classic way this pattern turns into a render storm.
+                if h > 0, abs(h - chromeHeight) > 0.5 { chromeHeight = h }
+            }
+        }
+    }
+
+    /// ARM F: the same dynamic height, reported from AppKit (the hosting
+    /// view's own fittingSize) instead of through a GeometryReader preference.
+    private struct WithAppKitHeightChrome<Content: View>: View {
+        @ViewBuilder var content: Content
+        @State private var chromeHeight: CGFloat = 108
+        var body: some View {
+            VStack(spacing: 0) {
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                Divider()
+                IsolatedHost(key: "composer",
+                             onHeight: { h in
+                                 if abs(h - chromeHeight) > 0.5 { chromeHeight = h }
+                             }) { ComposerChrome() }
+                    .frame(height: chromeHeight)
+            }
+        }
+    }
+
+    private struct ChromeHeightKey: PreferenceKey {
+        static var defaultValue: CGFloat = 0
+        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+            value = max(value, nextValue())
+        }
+    }
+
     private func clip(_ root: NSView) -> NSClipView? {
         var f: NSClipView?
         func walk(_ v: NSView) { if let c = v as? NSClipView, f == nil { f = c }; v.subviews.forEach(walk) }
@@ -204,7 +258,8 @@ final class ChatPaneProbeTests: XCTestCase {
         let steps = 120, delta: CGFloat = 40
         var bare: [TimeInterval] = [], chrome: [TimeInterval] = []
         var bareMoved: CGFloat = 0, chromeMoved: CGFloat = 0
-        var plain: [TimeInterval] = [], isolated: [TimeInterval] = []
+        var plain: [TimeInterval] = [], isolated: [TimeInterval] = [], reported: [TimeInterval] = []
+        var appkitH: [TimeInterval] = []
         for _ in 0..<5 {
             let a = scrollPass(Self.transcriptOnly(c), steps: steps, delta: delta)
             bare.append(a.total); bareMoved = a.moved
@@ -214,6 +269,10 @@ final class ChatPaneProbeTests: XCTestCase {
                                     steps: steps, delta: delta).total)
             isolated.append(scrollPass(WithIsolatedChrome { Self.transcriptOnly(c) },
                                        steps: steps, delta: delta).total)
+            reported.append(scrollPass(WithReportedHeightChrome { Self.transcriptOnly(c) },
+                                       steps: steps, delta: delta).total)
+            appkitH.append(scrollPass(WithAppKitHeightChrome { Self.transcriptOnly(c) },
+                                      steps: steps, delta: delta).total)
         }
         let valid = bareMoved > CGFloat(steps) * delta * 0.5
             && chromeMoved > CGFloat(steps) * delta * 0.5
@@ -234,6 +293,18 @@ final class ChatPaneProbeTests: XCTestCase {
             print("chatpane-probe: plain-chrome tax = \(Int(((pm - bm) / bm * 100).rounded()))% vs bare")
             print("chatpane-probe: isolated-chrome tax = \(Int(((im - bm) / bm * 100).rounded()))% vs bare "
                   + "(recovers \(Int(((cm - im) / max(0.000001, cm - bm) * 100).rounded()))% of the chrome tax)")
+        }
+        let rm = reported.sorted()[reported.count / 2]
+        print("chatpane-probe: chrome, ISOLATED + reported height median=\(us(rm))us reps=\(reported.sorted().map(us))")
+        if valid, bm > 0 {
+            print("chatpane-probe: reported-height tax = \(Int(((rm - bm) / bm * 100).rounded()))% vs bare "
+                  + "(recovers \(Int(((cm - rm) / max(0.000001, cm - bm) * 100).rounded()))% of the chrome tax)")
+        }
+        let am = appkitH.sorted()[appkitH.count / 2]
+        print("chatpane-probe: chrome, ISOLATED + AppKit height  median=\(us(am))us reps=\(appkitH.sorted().map(us))")
+        if valid, bm > 0 {
+            print("chatpane-probe: appkit-height tax = \(Int(((am - bm) / bm * 100).rounded()))% vs bare "
+                  + "(recovers \(Int(((cm - am) / max(0.000001, cm - bm) * 100).rounded()))% of the chrome tax)")
         }
         XCTAssertLessThan(bare.min()!, 30.0, "bare scroll pass ran away")
     }

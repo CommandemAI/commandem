@@ -49,6 +49,12 @@ struct ChatPaneView: View {
     // auto conversation (restart + resume), not just new ones.
     @AppStorage("commandem.chatAutonomy") var chatAutonomy = "standard"
 
+    /// Height of the isolated composer, reported from AppKit. Only used when
+    /// composer isolation is armed; the fill-only IsolatedHost contract cannot
+    /// serve a subtree that must size itself, so the height travels out as a
+    /// NUMBER and back in as a definite frame.
+    @State var composerHeight: CGFloat = 132
+
     @State var draft = ""
     @State var draftSaveTask: Task<Void, Never>?
     // Cheaper-model nudge (composer): a quiet, dismissible chip that appears
@@ -634,8 +640,38 @@ struct ChatPaneView: View {
             // Reactive smart-replies to the agent's last message, or (once you
             // type) draft-aware next-message suggestions. Extracted to a
             // property to keep the body's type-check tractable.
-            chipBar
-            composerBox
+            if ChatPaneView.isolateComposer {
+                // COMPOSER ISOLATION (measured: the chrome below the transcript
+                // taxes every transcript scroll pass 41-61%, because the pane's
+                // VStack re-proposes sizes to ALL its children on every tick and
+                // the composer answers again -- Pickers included, each an
+                // AppKit control doing constraint solving. A hosting boundary
+                // is the only lever measured to recover any of it (~20-50%);
+                // swapping the AppKit controls for plain text recovers less.
+                //
+                // WHY `draft` IS IN THE KEY, which looks wrong and is not: a
+                // hosted closure captures this view BY VALUE, so a stale
+                // rootView freezes every value-typed read -- and composerBox
+                // reads `draft` 40 times (canSend alone). The alternative is
+                // moving draft ownership into the composer, a real refactor of
+                // this file. Keying on draft reassigns the rootView per
+                // keystroke, which is what the pane body already does today, so
+                // it costs nothing new on the typing path while still cutting
+                // the SCROLL path -- the key does not change while scrolling.
+                IsolatedHost(key: composerIsolationKey,
+                             onHeight: { h in
+                                 if abs(h - composerHeight) > 0.5 { composerHeight = h }
+                             }) {
+                    VStack(spacing: 0) {
+                        chipBar
+                        composerBox
+                    }
+                }
+                .frame(height: composerHeight)
+            } else {
+                chipBar
+                composerBox
+            }
         }
         // Finder drag-drop: drop image files anywhere on the chat
         // pane -> attached (non-image files ignored). Uses AppKit
@@ -1007,3 +1043,60 @@ struct ConfirmCard: View {
     }
 }
 
+
+extension ChatPaneView {
+    /// Composer isolation: off by default until it is measured on BOTH hot
+    /// paths. Env wins either way (the per-invocation hatch a probe needs),
+    /// then the persisted preference.
+    static var isolateComposer: Bool {
+        switch ProcessInfo.processInfo.commandemEnv("ISOLATE_COMPOSER") {
+        case "1": return true
+        case "0": return false
+        default: return UserDefaults.standard.bool(forKey: "commandem.isolateComposer")
+        }
+    }
+
+    /// Everything the hosted composer reads BY VALUE from this view. A missing
+    /// entry is a silently STALE control, which is worse than a slow one -- so
+    /// this list IS the safety contract, and it is a pure function precisely so
+    /// the contract can be tested without mounting a pane.
+    ///
+    /// What is deliberately NOT here: anything reached through an @Observable
+    /// (chat, model) or a Binding, because those stay live inside the host's
+    /// own graph, and `projectWorkingDir`, which is derived from `project`.
+    static func composerKey(project: String, draft: String, mode: String,
+                            chatModel: String, chatEffort: String, chatAgent: String,
+                            sessionLabel: String, sessionIDs: [String],
+                            models: [String], efforts: [String],
+                            switchOnFlag: Bool, flagFallbackModel: String,
+                            modelNudgeEnabled: Bool, nudge: ChatModelNudge.Suggestion?,
+                            fontSizeName: String, controlDensityName: String,
+                            bubbleColorName: String, fontDesignName: String,
+                            chatAutonomy: String) -> [AnyHashable] {
+        [AnyHashable(project), AnyHashable(draft), AnyHashable(mode),
+         AnyHashable(chatModel), AnyHashable(chatEffort), AnyHashable(chatAgent),
+         AnyHashable(sessionLabel), AnyHashable(sessionIDs),
+         AnyHashable(models), AnyHashable(efforts),
+         AnyHashable(switchOnFlag), AnyHashable(flagFallbackModel),
+         AnyHashable(modelNudgeEnabled), AnyHashable(nudge?.tier ?? ""),
+         AnyHashable(nudge?.model ?? ""), AnyHashable(nudge?.effort ?? ""),
+         AnyHashable(fontSizeName), AnyHashable(controlDensityName),
+         AnyHashable(bubbleColorName), AnyHashable(fontDesignName),
+         AnyHashable(chatAutonomy)]
+    }
+
+    var composerIsolationKey: [AnyHashable] {
+        Self.composerKey(project: project, draft: draft, mode: mode,
+                         chatModel: chatModel, chatEffort: chatEffort,
+                         chatAgent: chatAgent, sessionLabel: sessionLabel,
+                         sessionIDs: sessions.map(\.id), models: models,
+                         efforts: efforts, switchOnFlag: switchOnFlag,
+                         flagFallbackModel: flagFallbackModel,
+                         modelNudgeEnabled: modelNudgeEnabled, nudge: modelNudge,
+                         fontSizeName: fontSizeName,
+                         controlDensityName: controlDensityName,
+                         bubbleColorName: bubbleColorName,
+                         fontDesignName: fontDesignName,
+                         chatAutonomy: chatAutonomy)
+    }
+}
