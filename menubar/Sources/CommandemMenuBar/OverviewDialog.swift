@@ -21,6 +21,14 @@ struct OverviewView: View {
 
     var body: some View {
         let _ = RenderWatch.mark("home")
+        // GREEDY FRAME (2026-08-19): see the modifier at the end of this
+        // ScrollView. Without it the parent consults this scroll view's IDEAL
+        // height, which walks the entire lazy child list -- the
+        // ScrollViewLayoutComputer -> LazyLayoutComputer -> ForEachList
+        // .applyNodes chain that the transcript's own greedy frame was added to
+        // stop in 2026-08. This view is a SUPER-PANE over the detail area, so
+        // the parent already decided the geometry; consulting the content was
+        // never needed.
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 10) {
@@ -214,6 +222,18 @@ struct OverviewView: View {
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        // The greedy frame itself: answer the parent's DEFINITE proposal
+        // directly and never let it consult this content's ideal height. Same
+        // idiom as ChatPaneView's transcript frame. HONESTY NOTE: the probe
+        // built for it (GreedyFrameProbeTests) measured 1.0x on a synthetic
+        // reproduction, so this ships as HYGIENE (the idiom every other
+        // scrolled surface here already carries), NOT as the launch-wedge fix.
+        // The sub-region beacon below is what will actually attribute the next
+        // wedge.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // WINDOW-GRAPH ATTRIBUTION (2026-08-19): pairs with the sidebar's
+        // probe; whichever region the wedge re-measures shows entries>exits.
+        .background(LayoutBeaconProbe(counter: .content, sub: .home))
         .task {
             // The overview is a glance; treat a fetch failure as empty here
             // (the dedicated Activity / Usage panes surface the error). The
