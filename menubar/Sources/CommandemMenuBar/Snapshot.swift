@@ -1069,7 +1069,6 @@ enum Snapshot {
                                         actions: noop,
                                         canRetry: true,
                                         canRegenerate: true,
-                                        hiddenHistory: 12,
                                         onShowAllHistory: {})
         }
 

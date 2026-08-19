@@ -64,13 +64,11 @@ struct AppKitTranscriptView: NSViewRepresentable {
     var canRegenerate: Bool = false
     /// "Show N earlier messages" -- the escape hatch the clamp requires. nil
     /// when there is nothing hidden.
-    var hiddenHistory: Int = 0
+    /// The BUDGETED window size: how many of `messages` to paint before the
+    /// reader asks for more. Growth beyond it is owned by the coordinator, not
+    /// by SwiftUI -- see maybeLoadMore.
+    var windowBase: Int = 0
     var onShowAllHistory: (() -> Void)?
-    /// INFINITE SCROLL: called when the reader reaches the top of the document
-    /// and older messages exist. The pane widens its window; the coordinator
-    /// pins the scroll offset so the content the reader was looking at does
-    /// not jump when the text above it grows.
-    var onLoadMoreHistory: (() -> Void)?
     /// Find-in-chat: scroll this message into view. A document has no per-row
     /// view to target, so the assembly hands back character ranges instead.
     var findScrollTarget: UUID?
@@ -95,21 +93,19 @@ struct AppKitTranscriptView: NSViewRepresentable {
         var actions: ChatRowActions?
         var messages: [CommandemChat.ChatMessage] = []
         var onShowAllHistory: (() -> Void)?
-        var onLoadMoreHistory: (() -> Void)?
-        /// Infinite scroll bookkeeping. `loading` de-bounces the request (a
-        /// scroll fires continuously, and one page per gesture is the point);
-        /// `pinHeight` is the document height captured at request time, so the
-        /// growth that lands one runloop later can be subtracted back out of
-        /// the offset.
+        /// INFINITE SCROLL, owned HERE rather than in SwiftUI state.
+        ///
+        /// The first version raised a @State counter on the pane, which
+        /// re-rendered the WHOLE chat pane on every page -- the pane holds
+        /// dozens of Pickers and Menus, and this file's own click handling
+        /// exists to avoid exactly that ("a disclosure never re-renders the
+        /// pane"). Doing it while the user is mid-scroll meant a full pane
+        /// re-render per page, which is how scrolling chat froze the app.
+        /// Growth is a property of THIS text view, like expansion state, so
+        /// it lives here and rebuilds the storage in place.
+        var extraPages = 0
+        var windowBase = 0
         var loadingMore = false
-        var pinHeight: CGFloat?
-        /// Mirrors the pane's hiddenHistory, so a request is never made when
-        /// there is nothing above to load.
-        var hasMoreHistory = false
-        /// Guards the latch: if a request lands no new messages (the pane is
-        /// already showing everything), the flag must clear or scrolling up
-        /// dies permanently.
-        var lastCount = 0
         var scrollObserver: NSObjectProtocol?
         /// Set by the representable so a click can rebuild the document with
         /// the new expansion state without waiting for a SwiftUI update.
@@ -122,23 +118,45 @@ struct AppKitTranscriptView: NSViewRepresentable {
         /// infinite scroll reads as a stutter rather than as continuity.
         static let loadMoreThreshold: CGFloat = 400
 
-        /// Ask for another page when the reader nears the top. Guarded by
-        /// `loadingMore` because a scroll gesture posts continuously and one
-        /// page per gesture is the whole contract; the flag clears when the
-        /// widened document lands (updateNSView).
+        /// Messages painted right now: the budgeted window plus whatever the
+        /// reader has pulled in, clamped to what exists.
+        func windowCount(_ total: Int) -> Int {
+            min(total, windowBase + extraPages * ChatTranscriptView.historyPageSize)
+        }
+
+        /// Grow the window and rebuild the storage IN PLACE, pinning the
+        /// reader's position.
+        ///
+        /// Nothing here touches SwiftUI: the pane is not re-rendered, no state
+        /// is published, and the only work is rebuilding one attributed string.
+        /// `loadingMore` also suppresses the re-entrancy that the offset
+        /// restore would otherwise cause -- scrolling programmatically posts a
+        /// bounds change, which would call straight back in here.
         func maybeLoadMore(_ scroll: NSScrollView) {
-            guard let onLoadMoreHistory, !loadingMore, hasMoreHistory,
-                  let doc = scroll.documentView else { return }
-            // Nothing above to load, or the document is shorter than the
-            // viewport (nothing to scroll at all).
+            guard !loadingMore, let doc = scroll.documentView, let tv = scroll.documentView as? NSTextView
+            else { return }
+            guard windowCount(messages.count) < messages.count else { return }   // nothing older
             guard doc.bounds.height > scroll.contentView.bounds.height else { return }
             guard scroll.documentVisibleRect.minY < Self.loadMoreThreshold else { return }
+
             loadingMore = true
-            // Pin the CURRENT height; the new content lands above the reader,
-            // so the offset must grow by exactly the height the document gained
-            // or the view jumps backwards through the conversation.
-            pinHeight = doc.bounds.height
-            onLoadMoreHistory()
+            defer { loadingMore = false }
+
+            let before = doc.bounds.height
+            let y = scroll.contentView.bounds.origin.y
+            extraPages += 1
+            rebuild?()
+            // The page landed ABOVE the reader, so the offset grows by exactly
+            // what the document gained -- otherwise widening throws them
+            // backwards through the conversation.
+            if let lm = tv.layoutManager, let container = tv.textContainer {
+                lm.ensureLayout(for: container)
+            }
+            let gained = doc.bounds.height - before
+            if gained > 0 {
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: y + gained))
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
         }
 
         private func message(_ id: UUID) -> CommandemChat.ChatMessage? {
@@ -265,6 +283,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
     private func document(_ c: Coordinator) -> NSAttributedString {
         let out = NSMutableAttributedString()
         var offset = 0
+        // The painted slice is decided HERE, from the coordinator's window, so
+        // pulling in older messages never involves SwiftUI.
+        c.windowBase = windowBase
+        let shownCount = c.windowCount(messages.count)
+        let painted = shownCount >= messages.count
+            ? messages : Array(messages.suffix(shownCount))
+        let hiddenHistory = messages.count - painted.count
         if hiddenHistory > 0 {
             out.append(NSAttributedString(
                 string: "\u{2191} Show \(hiddenHistory) earlier message\(hiddenHistory == 1 ? "" : "s")\n\n",
@@ -277,7 +302,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         let policy = actions == nil ? nil : TranscriptDoc.ActionPolicy(
             canRetry: canRetry, canRegenerate: canRegenerate,
             expanded: c.expanded, expandedTools: c.expandedTools)
-        let built = TranscriptDoc.buildWithRanges(messages, style: style,
+        let built = TranscriptDoc.buildWithRanges(painted, style: style,
                                                   newMarker: newMarker, policy: policy)
         out.append(built.text)
         // Shift by the banner, so a find target lands on the message and not
@@ -295,15 +320,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         c.actions = actions
         c.messages = messages
         c.onShowAllHistory = onShowAllHistory
-        c.onLoadMoreHistory = onLoadMoreHistory
-        c.hasMoreHistory = hiddenHistory > 0
-        // A request that widened nothing must not latch the flag: the pane is
-        // already showing everything it has.
-        if c.loadingMore, messages.count == c.lastCount {
-            c.loadingMore = false
-            c.pinHeight = nil
-        }
-        c.lastCount = messages.count
+        c.windowBase = windowBase
         // A click toggles expansion and rebuilds IN PLACE -- no SwiftUI round
         // trip, so a disclosure never re-renders the pane (the pane holds ~69
         // Pickers; re-rendering it to expand one message would be the exact
@@ -316,7 +333,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
             scroll.reflectScrolledClipView(scroll.contentView)
         }
         var key = TranscriptDoc.docKey(messages, style: style, newMarker: newMarker)
-        key ^= (hiddenHistory &* 31) ^ (canRetry ? 1 : 0) ^ (canRegenerate ? 2 : 0)
+        key ^= (windowBase &* 31) ^ (canRetry ? 1 : 0) ^ (canRegenerate ? 2 : 0)
         key ^= (actions == nil ? 0 : 4)
         key ^= (ChatAppearancePrefs.showSender ? 8 : 0)
         key ^= (ChatAppearancePrefs.showTimestamp ? 16 : 0)
@@ -332,28 +349,6 @@ struct AppKitTranscriptView: NSViewRepresentable {
         }()
 
         tv.textStorage?.setAttributedString(document(c))
-
-        // INFINITE SCROLL: restore the reader's place. The page that just
-        // landed sits ABOVE them, so the offset has to grow by exactly the
-        // height the document gained -- otherwise widening the window throws
-        // them backwards through the conversation, which is the failure mode
-        // that makes infinite scroll feel broken everywhere it is done badly.
-        if let pin = c.pinHeight {
-            c.pinHeight = nil
-            c.loadingMore = false
-            // Force layout so the new height is real before measuring it.
-            if let lm = tv.layoutManager, let container = tv.textContainer {
-                lm.ensureLayout(for: container)
-            }
-            if let doc = scroll.documentView {
-                let gained = doc.bounds.height - pin
-                if gained > 0 {
-                    let y = scroll.contentView.bounds.origin.y + gained
-                    scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
-                    scroll.reflectScrolledClipView(scroll.contentView)
-                }
-            }
-        }
 
         applyFindTarget(scroll, tv: tv, c: c)
 
