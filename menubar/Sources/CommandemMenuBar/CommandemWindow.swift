@@ -1055,8 +1055,12 @@ struct CommandemWindowView: View {
     /// Component names for the reassign log, index-matched to primaryPaneKey.
     static let primaryKeyNames = ["selection", "fields", "chatgen", "accent", "themegen"]
     /// Index-matched to secondPaneKey.
+    // MUST stay in lockstep with secondPaneKey's element order and COUNT: a
+    // mismatch makes the attribution line report "shape" instead of naming the
+    // component that flipped, which is the one thing this instrument exists
+    // for. PaneKeyNamesTests pins the count.
     static let secondKeyNames = ["content", "companion", "fields", "chatgen",
-                                 "names", "accent", "themegen"]
+                                 "accent", "themegen"]
 
     // The pane-identity SUBSET of a project's fields: IDENTITY ONLY, since
     // the field-day root cause (2026-08-13 16:39Z capture). The previous
