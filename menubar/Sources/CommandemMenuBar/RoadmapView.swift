@@ -299,6 +299,22 @@ struct RoadmapGlanceView: View {
     @State private var milestones: [RoadmapMilestone] = []
     @State private var nextAction = ""
     @State private var loading = true
+    @State private var newPhase = ""
+    @State private var adding = false
+
+    /// Add a phase from the glance. Lands as `next` -- a thought captured
+    /// beside the chat is queued work, not current work, and promoting it is
+    /// one tap on its pill.
+    private func addPhase() async {
+        let t = newPhase.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        adding = true
+        _ = await CommandemExec.capture(commandemPath: model.commandemPath,
+                                        ["roadmap", project, "--add", t, "--status", "next"])
+        newPhase = ""
+        adding = false
+        await refresh()
+    }
 
     /// Cycle one task's state. The SAME CLI verb the editor uses, so the two
     /// surfaces cannot drift on what a click means.
@@ -401,6 +417,16 @@ struct RoadmapGlanceView: View {
                     })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            // ADD FROM THE GLANCE. ClickToAddField renders a button at rest,
+            // so the glance keeps zero resting text machinery (the mount cost
+            // that made the companion the launch wedge) and still lets you
+            // capture a phase the moment you think of it -- which is the whole
+            // point of a roadmap panel sitting beside the chat.
+            ClickToAddField(placeholder: "Add a phase…", text: $newPhase,
+                            disabled: adding) {
+                Task { await addPhase() }
+            }
+            .padding(.top, 2)
             Spacer(minLength: 0)
         }
         .padding(Space.md)

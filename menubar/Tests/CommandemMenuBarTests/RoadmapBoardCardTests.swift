@@ -1,0 +1,37 @@
+import XCTest
+@testable import CommandemMenuBar
+
+/// Board-card formatting contracts. A card is ~200pt wide, so every chip on it
+/// is a width negotiation that SwiftUI resolves badly when left free: the first
+/// beautification pass shipped a project name wrapped character-by-character
+/// ("com-man-dem") and a due date broken across three lines. The layout fix
+/// (chips on their own row, fixedSize, a compact date) is pinned here on the
+/// one piece that is pure: the date shortener.
+final class RoadmapBoardCardTests: XCTestCase {
+
+    func testShortDueIsMonthAndDay() {
+        XCTAssertEqual(shortDue("2026-08-01"), "Aug 1")
+        XCTAssertEqual(shortDue("2026-12-25"), "Dec 25")
+        XCTAssertEqual(shortDue("2026-01-09"), "Jan 9",
+                       "a zero-padded day loses the pad -- the card has no room for it")
+    }
+
+    func testShortDueIsAlwaysShorterThanTheISOForm() {
+        for m in 1...12 {
+            for d in [1, 9, 10, 28] {
+                let iso = String(format: "2026-%02d-%02d", m, d)
+                XCTAssertLessThan(shortDue(iso).count, iso.count,
+                                  "\(iso) must compress -- the chip row is width-bound")
+            }
+        }
+    }
+
+    func testMalformedDatePassesThroughUnchanged() {
+        // The roadmap writer validates dates, but a hand-edited commandem.toml
+        // can carry anything. Rendering the raw string beats rendering nothing
+        // or crashing on an index.
+        for bad in ["", "soon", "2026-08", "2026-13-01", "2026-08-xx", "a-b-c"] {
+            XCTAssertEqual(shortDue(bad), bad, "\(bad.isEmpty ? "<empty>" : bad) round-trips")
+        }
+    }
+}
