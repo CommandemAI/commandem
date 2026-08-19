@@ -99,6 +99,10 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
     // reaps it. This is the deterministic teardown.
     func applicationWillTerminate(_ note: Notification) {
         MainActor.assumeIsolated {
+            // Coalesced read bookmarks reach disk here (see ChatLastRead):
+            // in-session they live in memory so a streaming chat cannot
+            // re-render the window on every message.
+            ChatLastRead.flushAll()
             ChatRegistry.shared.stopAll()
             TerminalRegistry.shared.stopAll()
             CommandemStream.active?.stop()
