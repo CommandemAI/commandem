@@ -407,12 +407,13 @@ private struct BoardCard: View {
             // and a bar is read at a glance where "3/7" has to be parsed.
             if let total = card.tasksTotal, total > 0 {
                 let frac = Double(card.tasksDone ?? 0) / Double(total)
-                GeometryReader { g in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.secondary.opacity(0.22))
-                        Capsule().fill(statusColor(card.status))
-                            .frame(width: max(4, g.size.width * frac))
-                    }
+                // Geometry-free, same reasoning as the pulse strip's bar: a
+                // GeometryReader per CARD would put N width-readers into one
+                // board's layout chain. scaleEffect draws it without asking.
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.secondary.opacity(0.22))
+                    Capsule().fill(statusColor(card.status))
+                        .scaleEffect(x: max(0.02, frac), y: 1, anchor: .leading)
                 }
                 .frame(height: 4)
                 .padding(.top, 2)
