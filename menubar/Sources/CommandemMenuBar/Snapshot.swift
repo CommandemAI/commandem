@@ -599,7 +599,7 @@ enum Snapshot {
                       status: "next", due: nil, phases_done: 1, phases_total: 2),
             ],
             next: "Finish \"Editable per-project roadmaps\" (supports \"Ship publicly\").")
-        shot("21-roadmap", into: dir, size: CGSize(width: 560, height: 620)) {
+        shot("21-roadmap", into: dir, size: CGSize(width: 560, height: 700)) {
             RoadmapView(project: "Commandem", model: m, preview: rmPreview)
         }
 
