@@ -171,3 +171,78 @@ struct DecoratedDocView: NSViewRepresentable {
         tv.textStorage?.setAttributedString(text)
     }
 }
+
+/// The INLINE decorated document: the same decorations and link runs, but no
+/// scroll view -- it reports its content height so it flows inside an existing
+/// ScrollView.
+///
+/// WHY BOTH EXIST. DecoratedDocView owns its scrolling and is right when the
+/// document IS the pane (the glance). An editor is a form -- health card,
+/// milestones, phases, add fields -- with ONE outer scroller, and nesting a
+/// second one inside it gives a clipped box with its own scrollbar (caught in
+/// the render). This variant answers a height instead, from a per-width cache
+/// over usedRect: the cheap sizeThatFits that made the settled transcript
+/// immune to the wedge class.
+struct DecoratedDocInlineView: NSViewRepresentable {
+    let text: NSAttributedString
+    var onLink: ((URL) -> Bool)?
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var key: Int = 0
+        var heights: [CGFloat: CGFloat] = [:]
+        var onLink: ((URL) -> Bool)?
+        func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+            guard let url = link as? URL else { return false }
+            return onLink?(url) ?? false
+        }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSTextView {
+        let storage = NSTextStorage()
+        let layout = DecoratedLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        container.lineFragmentPadding = 0
+        storage.addLayoutManager(layout)
+        layout.addTextContainer(container)
+        let tv = NSTextView(frame: .zero, textContainer: container)
+        tv.isEditable = false
+        tv.isSelectable = true
+        tv.drawsBackground = false
+        tv.textContainerInset = NSSize(width: 0, height: 0)
+        tv.isVerticallyResizable = true
+        tv.isHorizontallyResizable = false
+        tv.autoresizingMask = []
+        tv.delegate = context.coordinator
+        tv.linkTextAttributes = [
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .cursor: NSCursor.pointingHand,
+        ]
+        tv.selectedTextAttributes = [
+            .backgroundColor: NSColor.controlAccentColor.withAlphaComponent(0.30),
+        ]
+        return tv
+    }
+
+    func updateNSView(_ tv: NSTextView, context: Context) {
+        context.coordinator.onLink = onLink
+        let key = text.string.hashValue ^ text.length
+        guard context.coordinator.key != key else { return }
+        context.coordinator.key = key
+        context.coordinator.heights = [:]
+        tv.textStorage?.setAttributedString(text)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: NSTextView,
+                      context: Context) -> CGSize? {
+        guard let w = proposal.width, w > 0, w.isFinite else { return nil }
+        if let h = context.coordinator.heights[w] { return CGSize(width: w, height: h) }
+        guard let container = tv.textContainer, let lm = tv.layoutManager else { return nil }
+        container.size = NSSize(width: w, height: .greatestFiniteMagnitude)
+        lm.ensureLayout(for: container)
+        let h = ceil(lm.usedRect(for: container).height)
+        context.coordinator.heights[w] = h
+        return CGSize(width: w, height: h)
+    }
+}

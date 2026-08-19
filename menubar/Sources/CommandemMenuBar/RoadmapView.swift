@@ -162,6 +162,90 @@ extension RoadmapView {
         return out
     }
 
+    /// The EDITOR document: every open phase with a status pill, its note, its
+    /// tasks, and a per-item action vocabulary -- one NSTextView for a list
+    /// that runs to 190 entries.
+    ///
+    /// This is the surface whose MOUNT was the confirmed cause of the launch
+    /// freeze, so it can never go back to composed rows. Pills and actions are
+    /// attributes, so the editor gets richer WITHOUT getting heavier: the
+    /// inversion the chat renderer proved and the glance inherited.
+    static func editorDoc(phases: [RoadmapPhase], order: [Int], selected: Int?,
+                          style: EditorDocStyle = .init()) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        let body = NSFont.systemFont(ofSize: style.bodySize)
+        let small = NSFont.systemFont(ofSize: style.bodySize - 2)
+
+        func run(_ s: String, _ f: NSFont, _ c: NSColor, indent: CGFloat = 0,
+                 before: CGFloat = 0, after: CGFloat = 0, link: URL? = nil) -> NSAttributedString {
+            let ps = NSMutableParagraphStyle()
+            ps.paragraphSpacingBefore = before
+            ps.paragraphSpacing = after
+            ps.headIndent = indent
+            ps.firstLineHeadIndent = indent
+            var attrs: [NSAttributedString.Key: Any] = [
+                .font: f, .foregroundColor: c, .paragraphStyle: ps,
+            ]
+            if let link { attrs[.link] = link }
+            return NSAttributedString(string: s, attributes: attrs)
+        }
+
+        for idx in order {
+            guard idx < phases.count else { continue }
+            let ph = phases[idx]
+            let st = ph.status ?? "later"
+            let isSel = idx == selected
+
+            // Status pill -- tap cycles it.
+            let pill = NSMutableAttributedString(
+                attributedString: DocDecor.pill(st.uppercased(), fill: statusNSColor(st),
+                                                textColor: st == "later" ? .labelColor : .white))
+            pill.addAttribute(.link, value: glanceLink("status", idx),
+                              range: NSRange(location: 0, length: pill.length))
+            out.append(pill)
+
+            out.append(run("  #\(idx + 1)", .systemFont(ofSize: style.bodySize - 1, weight: .medium),
+                           .controlAccentColor, link: glanceLink("phase", idx)))
+            out.append(run("  " + String(ph.title.prefix(280))
+                           + (ph.title.count > 280 ? "\u{2026}" : ""),
+                           isSel ? .systemFont(ofSize: style.bodySize, weight: .semibold) : body,
+                           .labelColor, after: 3))
+            // Per-phase actions, quiet until you look for them.
+            out.append(run("   edit", small, .tertiaryLabelColor, link: glanceLink("phase", idx)))
+            out.append(run("  \u{2191}", small, .tertiaryLabelColor, link: glanceLink("up", idx)))
+            out.append(run("  \u{2193}", small, .tertiaryLabelColor, link: glanceLink("down", idx)))
+            out.append(run("  \u{00D7}", small, .tertiaryLabelColor, after: 3,
+                           link: glanceLink("rmphase", idx)))
+            out.append(NSAttributedString(string: "\n"))
+
+            if let note = ph.note, !note.isEmpty {
+                out.append(run(String(note.prefix(style.noteCap))
+                               + (note.count > style.noteCap ? "\u{2026}" : ""),
+                               small, .secondaryLabelColor, indent: 18, after: 4))
+                out.append(NSAttributedString(string: "\n"))
+            }
+
+            for (ti, t) in (ph.tasks ?? []).enumerated() {
+                let g = taskStateGlyph(t.effectiveState)
+                let color = g.color == .secondary ? NSColor.secondaryLabelColor : NSColor(g.color)
+                out.append(run("    " + docTaskGlyph(t.effectiveState), small, color,
+                               indent: 18, link: glanceLink("task", idx, ti)))
+                out.append(run(" " + String(t.title.prefix(160)), small, color, indent: 18))
+                out.append(run("  \u{00D7}", small, .tertiaryLabelColor, indent: 18, after: 2,
+                               link: glanceLink("rmtask", idx, ti)))
+                out.append(NSAttributedString(string: "\n"))
+            }
+            out.append(run("", small, .clear, after: 6))
+            out.append(NSAttributedString(string: "\n"))
+        }
+        return out
+    }
+
+    struct EditorDocStyle {
+        var bodySize: CGFloat = 13
+        var noteCap: Int = 400
+    }
+
     /// The glance's link vocabulary. Distinct hosts, so a future action cannot
     /// be silently swallowed by an existing branch (the DiffDoc/TranscriptDoc
     /// precedent: per-item actions ride link runs, which cost no layout).
@@ -858,6 +942,8 @@ struct RoadmapView: View {
     /// The phase whose live row is mounted. nil = none selected, so the whole
     /// open list is document text.
     @State private var selectedOpen: Int?
+    /// Phase awaiting delete confirmation from a document link.
+    @State private var pendingDeletePhase: Int?
 
     /// Open (now/next/later) phases as ONE document, excluding whichever phase
     /// is currently mounted as a live row.
@@ -1028,21 +1114,38 @@ struct RoadmapView: View {
                 }
             } else {
                 let slice = Self.interactiveSlice(split.interactive, showAll: showAllPhases)
+                if let del = pendingDeletePhase, del < phases.count {
+                    HStack(spacing: Space.sm) {
+                        Text("Delete phase #\(del + 1)?").font(.caption)
+                        Button("Delete", role: .destructive) {
+                            let i = del
+                            pendingDeletePhase = nil
+                            Task { await remove(i) }
+                        }
+                        .buttonStyle(.borderless).font(.caption)
+                        Button("Cancel") { pendingDeletePhase = nil }
+                            .buttonStyle(.borderless).font(.caption)
+                    }
+                    .padding(6)
+                    .background(RoundedRectangle(cornerRadius: Radius.sm)
+                        .fill(StatusPalette.bad.opacity(0.12)))
+                }
                 if Self.docModeEnabled {
-                    // DOCUMENT PATH. The open phases render as ONE Text; only
-                    // the SELECTED phase keeps a live SwiftUI row. Measured
-                    // 43.7x cheaper per scroll pass at the owner's shape.
+                    // DECORATED DOCUMENT PATH. The open phases render as ONE
+                    // NSTextView with status pills and a per-item action
+                    // vocabulary; only the SELECTED phase keeps a live SwiftUI
+                    // row, spliced IN POSITION because this list is
+                    // workflow-sorted (now -> next -> later) and selecting must
+                    // not silently reorder the roadmap under the reader.
                     //
-                    // The live row is spliced IN POSITION (head document, row,
-                    // tail document) rather than hoisted to the top: this list
-                    // is workflow-sorted (now -> next -> later), so its ORDER
-                    // is information, and selecting a phase must not silently
-                    // reorder the roadmap under the reader. Two Texts instead
-                    // of one is still O(1) views, not O(phases).
+                    // This pane's MOUNT was the confirmed cause of the launch
+                    // freeze, so it can never return to composed rows -- and it
+                    // does not have to: pills and per-item links are attributes,
+                    // so the editor gets richer without getting heavier.
                     let seg = Self.openDocSplit(slice.shown, selected: selectedOpen)
-                    if !seg.head.isEmpty { openDocSegment(seg.head) }
+                    if !seg.head.isEmpty { editorDocSegment(seg.head) }
                     if let sel = seg.selected { phaseRow(sel) }
-                    if !seg.tail.isEmpty { openDocSegment(seg.tail) }
+                    if !seg.tail.isEmpty { editorDocSegment(seg.tail) }
                 } else {
                     ForEach(slice.shown, id: \.self) { idx in
                         phaseRow(idx)
@@ -1109,6 +1212,50 @@ struct RoadmapView: View {
     /// that makes a phase number tappable. Link runs are how a document keeps
     /// per-item actions (the DiffDoc Stage/Discard precedent): clicking a
     /// phase number mounts its live row, clicking it again collapses back.
+    /// One segment of the editor's phase list, with every per-item action
+    /// routed. Same CLI verbs the row controls used, so the two paths cannot
+    /// drift on what a click does.
+    private func editorDocSegment(_ order: [Int]) -> some View {
+        DecoratedDocInlineView(
+            text: Self.editorDoc(phases: phases, order: order, selected: selectedOpen),
+            onLink: { url in
+                guard url.scheme == "commandem" else { return false }
+                let parts = url.pathComponents.filter { $0 != "/" }
+                guard let a = Int(parts.first ?? "") else { return true }
+                let b = parts.count > 1 ? Int(parts[1]) : nil
+                switch url.host {
+                case "phase":
+                    selectedOpen = (selectedOpen == a) ? nil : a
+                case "status":
+                    Task { await cycleStatusInEditor(a) }
+                case "task":
+                    if let b { Task { await cycleTask(a, b) } }
+                case "rmtask":
+                    if let b { Task { await removeTask(a, b) } }
+                case "up":
+                    Task { await move(a, max(0, a - 1)) }
+                case "down":
+                    Task { await move(a, min(phases.count - 1, a + 1)) }
+                case "rmphase":
+                    // Deletion CONFIRMS. The row control did, and a link run
+                    // must not become a quieter path to the same destruction.
+                    pendingDeletePhase = a
+                default:
+                    return false
+                }
+                return true
+            })
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// now -> next -> later -> done, the same one-tap cycle the glance uses.
+    private func cycleStatusInEditor(_ idx: Int) async {
+        guard idx < phases.count else { return }
+        let order = ["now", "next", "later", "done"]
+        let cur = phases[idx].status ?? "later"
+        await setStatus(idx, order[((order.firstIndex(of: cur) ?? 2) + 1) % order.count])
+    }
+
     private func openDocSegment(_ order: [Int]) -> some View {
         Text(Self.openDocText(phases, order: order))
             .font(.callout)

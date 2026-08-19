@@ -151,3 +151,57 @@ final class RoadmapGlanceDocTests: XCTestCase {
         XCTAssertEqual(BarDecoration(fraction: -1, tint: .systemBlue).fraction, 0)
     }
 }
+
+/// Contracts for the EDITOR document -- the surface whose MOUNT caused the
+/// launch freeze, so its action vocabulary must live in attributes forever.
+final class RoadmapEditorDocTests: XCTestCase {
+
+    private func phase(_ t: String, _ s: String, note: String? = nil,
+                       tasks: [RoadmapTask]? = nil) -> RoadmapPhase {
+        RoadmapPhase(title: t, status: s, note: note, milestone: nil, tasks: tasks)
+    }
+    private func links(_ a: NSAttributedString) -> [String] {
+        var out: [String] = []
+        a.enumerateAttribute(.link, in: NSRange(location: 0, length: a.length)) { v, _, _ in
+            if let u = v as? URL { out.append(u.absoluteString) }
+        }
+        return out
+    }
+
+    func testEveryPerPhaseActionIsReachableFromTheDocument() {
+        let doc = RoadmapView.editorDoc(
+            phases: [phase("p", "now", tasks: [RoadmapTask(title: "t")])],
+            order: [0], selected: nil)
+        let urls = Set(links(doc))
+        for expected in ["commandem://status/0", "commandem://phase/0", "commandem://up/0",
+                         "commandem://down/0", "commandem://rmphase/0",
+                         "commandem://task/0/0", "commandem://rmtask/0/0"] {
+            XCTAssertTrue(urls.contains(expected), "missing action: \(expected)")
+        }
+    }
+
+    func testTheEditorDocCapsNotesTheWayTheRowDid() {
+        let fat = String(repeating: "n", count: 4000)
+        let doc = RoadmapView.editorDoc(phases: [phase("p", "now", note: fat)],
+                                        order: [0], selected: nil)
+        XCTAssertLessThan(doc.string.count, 1000, "a read cap is not a render cap")
+        XCTAssertTrue(doc.string.contains("\u{2026}"), "truncation visible, never silent")
+    }
+
+    func testTheSelectedPhaseIsMarkedButStillListed() {
+        // The live row is spliced in position by the caller; the document still
+        // renders the entry so the list never develops a hole.
+        let ps = [phase("a", "now"), phase("b", "next")]
+        let doc = RoadmapView.editorDoc(phases: ps, order: [0, 1], selected: 0)
+        XCTAssertTrue(doc.string.contains("a") && doc.string.contains("b"))
+    }
+
+    func testStatusPillsCarryTheStatusColour() {
+        let doc = RoadmapView.editorDoc(phases: [phase("p", "now")], order: [0], selected: nil)
+        var found = false
+        doc.enumerateAttribute(DocDecor.pillAttr, in: NSRange(location: 0, length: doc.length)) { v, _, _ in
+            if let p = v as? PillDecoration, p.fill == NSColor.controlAccentColor { found = true }
+        }
+        XCTAssertTrue(found, "a 'now' phase's pill is the accent")
+    }
+}
