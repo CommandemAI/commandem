@@ -222,12 +222,21 @@ struct RoadmapPulseStrip: View {
     @ViewBuilder private var progress: some View {
         let total = pulse.shipped + pulse.openTotal
         if total > 0 {
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.secondary.opacity(0.20))
-                    Capsule().fill(StatusPalette.good.opacity(0.85))
-                        .frame(width: max(2, g.size.width * pulse.shippedFraction))
-                }
+            // NO GeometryReader. This bar is four pixels tall and it sat at the
+            // TOP of the roadmap pane -- the default second pane, mounted
+            // beside chat all day -- so it joined the layout chain of the
+            // busiest window in the app. Reading width through a
+            // GeometryReader is the documented cause of the detail pane's
+            // alignment recursion, and a decorative progress bar is nowhere
+            // near worth that risk.
+            //
+            // scaleEffect is a RENDER transform: it draws the capsule scaled
+            // from its leading edge and never asks the layout system how wide
+            // anything is. Same picture, no measurement.
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.secondary.opacity(0.20))
+                Capsule().fill(StatusPalette.good.opacity(0.85))
+                    .scaleEffect(x: max(0.01, pulse.shippedFraction), y: 1, anchor: .leading)
             }
             .frame(height: 4)
             .help("\(pulse.shipped) of \(total) phases shipped")
