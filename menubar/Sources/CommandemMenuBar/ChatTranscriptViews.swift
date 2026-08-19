@@ -869,6 +869,10 @@ struct ChatTranscriptView: View, Equatable {
     // densityName). Defaulted so non-pane call sites stay valid.
     var densityName: String = ControlDensityPrefs.defaultName
     let showAllHistory: Bool
+    /// Extra messages pulled in by scrolling up (infinite scroll). Owned by the
+    /// pane so it survives a transcript re-render; only ever grows.
+    var historyExtra: Int = 0
+    var onLoadMoreHistory: (() -> Void)?
     let expandedTools: Set<UUID>
     let findScrollTarget: UUID?
     // Whether the pane is resuming a prior session (drives the loading
@@ -885,6 +889,7 @@ struct ChatTranscriptView: View, Equatable {
             && l.fontSizeName == r.fontSizeName
             && l.densityName == r.densityName
             && l.showAllHistory == r.showAllHistory
+            && l.historyExtra == r.historyExtra
             && l.expandedTools == r.expandedTools
             && l.findScrollTarget == r.findScrollTarget
             && l.isResume == r.isResume
@@ -992,17 +997,38 @@ struct ChatTranscriptView: View, Equatable {
         return max(1, n)
     }
 
+    /// How many more messages one scroll-to-top pulls in.
+    ///
+    /// INFINITE SCROLL, and it is safe here for a reason that did not hold
+    /// before: the settled transcript is now ONE TextKit document, where more
+    /// content is linear typesetting, not another N nested SwiftUI rows
+    /// re-proposed by the layout system. The budget above exists for the row
+    /// world and still governs the FIRST window (and the live tail, which
+    /// stays SwiftUI). Growth on top of it is document-only -- older messages
+    /// are settled by definition -- which is why loadMore is wired to the
+    /// AppKit renderer and the SwiftUI path keeps the banner.
+    static let historyPageSize = 40
+
+    /// The painted window, widened by however many pages the reader has pulled
+    /// in. `extra` only ever grows, so a scroll-up can never repaint fewer
+    /// messages than are already on screen (which would yank the view).
+    static func windowCount(_ messages: [CommandemChat.ChatMessage],
+                            extra: Int) -> Int {
+        min(messages.count, visibleCount(messages) + max(0, extra))
+    }
+
     static func hiddenHistoryCount(messages: [CommandemChat.ChatMessage],
-                                   showAll: Bool) -> Int {
+                                   showAll: Bool, extra: Int = 0) -> Int {
         if showAll { return 0 }
-        return max(0, messages.count - visibleCount(messages))
+        return max(0, messages.count - windowCount(messages, extra: extra))
     }
 
     // displayedMessages is the slice actually painted: the last maxVisibleCount
     // messages by default (the banner shows the rest).
     static func displayedMessages(messages: [CommandemChat.ChatMessage],
-                                  showAll: Bool) -> [CommandemChat.ChatMessage] {
-        let hidden = hiddenHistoryCount(messages: messages, showAll: showAll)
+                                  showAll: Bool,
+                                  extra: Int = 0) -> [CommandemChat.ChatMessage] {
+        let hidden = hiddenHistoryCount(messages: messages, showAll: showAll, extra: extra)
         if hidden == 0 { return messages }
         return Array(messages.dropFirst(hidden))
     }
@@ -1163,12 +1189,14 @@ struct ChatTranscriptView: View, Equatable {
         let _ = RenderWatch.tick("ChatTranscript[\(project)]")
         let _ = SwitchProbe.markBody(project)
         var displayed = Self.displayedMessages(messages: chat.messages,
-                                               showAll: showAllHistory)
+                                               showAll: showAllHistory,
+                                               extra: historyExtra)
         if fastFirstPaint && displayed.count > Self.firstPaintCount {
             displayed = Array(displayed.suffix(Self.firstPaintCount))
         }
         let hiddenCount = Self.hiddenHistoryCount(messages: chat.messages,
-                                                  showAll: showAllHistory)
+                                                  showAll: showAllHistory,
+                                                  extra: historyExtra)
         let busy = chat.busy
         // Both were O(n) per render (userIndexByID also allocated a dict and
         // hashed every user message). They are now maintained on mutation --

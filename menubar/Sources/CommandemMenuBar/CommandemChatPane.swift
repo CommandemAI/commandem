@@ -115,6 +115,11 @@ struct ChatPaneView: View {
     // to expand. Resets per project visit -- "show all" is a
     // deliberate per-conversation action, not a global preference.
     @State var showAllHistory = false
+    /// INFINITE SCROLL: how many messages beyond the budgeted window the
+    /// reader has pulled in by scrolling up. Lives here (not in the transcript)
+    /// so it survives a transcript re-render, and only ever grows -- shrinking
+    /// it would repaint fewer messages than are on screen and yank the view.
+    @State var historyExtra = 0
     // displayedMessages mirrors ChatTranscriptView's painted slice for
     // findStep (which must know whether a match is clamped away).
     var displayedMessages: [CommandemChat.ChatMessage] {
@@ -464,7 +469,8 @@ struct ChatPaneView: View {
                 // place rather than re-rendering this pane.
                 AppKitTranscriptView(
                     messages: ChatTranscriptView.displayedMessages(
-                        messages: chat.messages, showAll: showAllHistory),
+                        messages: chat.messages, showAll: showAllHistory,
+                        extra: historyExtra),
                     fontSizeName: fontSizeName,
                     fontDesignName: fontDesignName,
                     newMarker: nil,
@@ -472,8 +478,15 @@ struct ChatPaneView: View {
                     canRetry: !chat.busy,
                     canRegenerate: !chat.busy && chat.hasUserMessage,
                     hiddenHistory: ChatTranscriptView.hiddenHistoryCount(
-                        messages: chat.messages, showAll: showAllHistory),
+                        messages: chat.messages, showAll: showAllHistory,
+                        extra: historyExtra),
                     onShowAllHistory: { showAllHistory = true },
+                    // Scrolling near the top pulls in another page instead of
+                    // dead-ending at a banner. The banner stays as the
+                    // deliberate "show me everything" escape hatch.
+                    onLoadMoreHistory: {
+                        historyExtra += ChatTranscriptView.historyPageSize
+                    },
                     findScrollTarget: findScrollTarget,
                     bubbleColorName: bubbleColorName)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
