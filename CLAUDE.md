@@ -2844,6 +2844,24 @@ comparing MAIN-THREAD BUSY between two builds is the finer instrument -- the
 STALL tier posts one heartbeat per second, so it structurally under-samples
 sub-second wedges and cannot serve as a continuous measure.
 
+**A SOAK RATE MEASURED ON A BUSY MACHINE IS NOT EVIDENCE (2026-08-19).** An
+entire session of rates -- broken-vs-healthy arms, a field-scale arm, ~30
+reps -- was thrown away because the machine had been running a game at ~141%
+CPU (plus WindowServer ~47%) the whole time, so ambient load sat at 6-7 on 16
+cores with NOTHING running. This harness measures main-thread wedges, which is
+exactly what ambient load induces, so the arms were measuring the machine. The
+tell was never care; it was a CONTRADICTION -- a batch reported 8/8 FAIL while
+a hand-run rep of the identical command passed minutes later. Three rules came
+out of it, the first two now ENFORCED by `soak-preflight` (which refuses over
+35% load/core and names the top consumers, and refuses beside another
+CommandemMenuBar since $(SOAKDIR) is one fixed path the target wipes on entry):
+quiet the machine; never run two soaks at once; and INTERLEAVE arms rep-by-rep
+rather than batching them, because sequential batches let load drift map onto
+the arm boundary. What survived the retraction is the useful lesson about
+WHICH findings are load-proof: samples and counts (the AttributeGraph leaf
+profile, per-view eval counts, remount tallies) held up, while everything
+timing-derived did not.
+
 ## Beacon-source retirement (EXECUTED 2026-05)
 
 **DONE.** `internal/sources/beacon` is deleted. Step 1 (registry-
