@@ -1163,6 +1163,17 @@ struct ChatTranscriptView: View, Equatable {
         }
     }
 
+    /// Scroll to the live bottom, then RE-ASSERT one runloop later. A message
+    /// settling into the settled NSTextView document (TranscriptDocView) reports
+    /// its new typeset height a frame AFTER this scroll, so a single scrollTo can
+    /// land short of the grown content -- the "chat stopped following the newest
+    /// message" report. The deferred second scroll catches the true bottom once
+    /// the host has re-measured. Two cheap scrollTo calls, not a loop.
+    private func reassertBottom(_ proxy: ScrollViewProxy) {
+        Task { @MainActor in proxy.scrollTo("chatBottom", anchor: .bottom) }
+        DispatchQueue.main.async { proxy.scrollTo("chatBottom", anchor: .bottom) }
+    }
+
     /// True when the "New" divider belongs directly above displayed[idx].
     /// Static + pure so the boundary contract is unit-testable: a divider
     /// appears exactly where the last-read timestamp splits the list, never
@@ -1372,14 +1383,14 @@ struct ChatTranscriptView: View, Equatable {
                 if let last = chat.messages.last, last.role == "user", !last.historical {
                     atBottom = true
                     markRead()
-                    Task { @MainActor in proxy.scrollTo("chatBottom", anchor: .bottom) }
+                    reassertBottom(proxy)
                     return
                 }
                 // Gated on the pin: a user reading history is never yanked.
                 guard atBottom else { return }
                 newMarkerTS = nil
                 markRead()
-                Task { @MainActor in proxy.scrollTo("chatBottom", anchor: .bottom) }
+                reassertBottom(proxy)
             }
             // Two-phase first paint (see fastFirstPaint): the id-keyed task
             // cancels on a project switch and re-arms for the new pane, so
