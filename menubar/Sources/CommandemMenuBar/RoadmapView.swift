@@ -741,7 +741,8 @@ struct RoadmapView: View {
                     .padding(.top, Space.xs)
                     Text(docPair.text)
                         .font(.callout)
-                        .textSelection(.enabled)
+                        // No .textSelection -- same SelectionOverlay mechanism
+                        // as openDocSegment above (the 04:11Z sample).
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if docPair.hidden > 0 {
@@ -782,7 +783,18 @@ struct RoadmapView: View {
     private func openDocSegment(_ order: [Int]) -> some View {
         Text(Self.openDocText(phases, order: order))
             .font(.callout)
-            .textSelection(.enabled)
+            // NO .textSelection here, and it is load-bearing (2026-08-19).
+            // The 04:11Z wedge sample -- the first with a mechanism our code
+            // controls -- shows SelectionOverlay.updateNSView (74 samples) ->
+            // FallbackAlignmentProvider -> NSControl.setFont ->
+            // invalidateIntrinsicContentSize INSIDE the layout pass: every
+            // selectable Text mounts a platform selection overlay whose update
+            // re-enters layout via a font-driven intrinsic-size invalidation.
+            // This view is the roadmap COMPANION mounted beside every chat, so
+            // its overlays were billed to pane=detail:Chat for weeks. The
+            // affordance loss (drag-select across the phase list) is real and
+            // accepted; tap a phase number for its live row when text must be
+            // copied.
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.openURL, OpenURLAction { url in
