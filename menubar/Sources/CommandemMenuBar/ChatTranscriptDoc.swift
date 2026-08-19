@@ -326,6 +326,13 @@ enum TranscriptDoc {
                     if isUser {
                         ps.headIndent = max(ps.headIndent, bubbleInset)
                         ps.firstLineHeadIndent = max(ps.firstLineHeadIndent, bubbleInset)
+                        // Stop the TEXT short of the container edge so the
+                        // BUBBLE (which is inset 9pt further out) still clears
+                        // the scroller. Without this the bubble sat flush
+                        // against the scrollbar at full pane width -- visible
+                        // only in a capture of the real window, never in the
+                        // 640pt fixture.
+                        ps.tailIndent = -12
                     } else {
                         ps.tailIndent = -bubbleInset
                     }
@@ -670,7 +677,7 @@ final class BubbleLayoutManager: NSLayoutManager {
                                            dx: -6, dy: -3) else { return }
                 switch deco.kind {
                 case .code:
-                    NSColor.textBackgroundColor.withAlphaComponent(0.55).setFill()
+                    NSColor.secondaryLabelColor.withAlphaComponent(0.13).setFill()
                     NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6).fill()
                     NSColor.controlAccentColor.withAlphaComponent(0.55).setFill()
                     NSBezierPath(roundedRect: NSRect(x: rect.minX, y: rect.minY,
@@ -729,16 +736,23 @@ final class BubbleLayoutManager: NSLayoutManager {
             // (16/22/34pt, all rendered and read). Shipping a flourish that
             // clips is worse than not shipping it, and the gradient + radius +
             // trailing alignment already read as a chat bubble.
-        } else {
-            NSColor.secondaryLabelColor.withAlphaComponent(hovered ? 0.13 : 0.09).setFill()
+        } else if hovered {
+            // ASSISTANT TURNS DRAW NOTHING AT REST -- corrected 2026-08-19
+            // against a capture of the REAL window (owner: "it looks weird").
+            // A card per assistant message hugs the union of its line extents,
+            // so paragraphs of differing length produced ragged rectangles of
+            // differing widths, stacked down the pane and colliding with the
+            // code cards nested inside them. The old renderer gave assistant
+            // turns plain text on the pane, and it was right: the reply IS the
+            // page, only YOUR messages are objects on it.
+            //
+            // The decoration is still attached (so hover works) -- it just
+            // paints on hover alone.
+            NSColor.secondaryLabelColor.withAlphaComponent(0.08).setFill()
             path.fill()
-            NSColor.separatorColor.withAlphaComponent(0.7).setStroke()
-            path.lineWidth = 1
-            path.stroke()
         }
-        if hovered {
-            // Hover reads as a lift on both roles: a hairline accent ring.
-            NSColor.controlAccentColor.withAlphaComponent(deco.isUser ? 0.5 : 0.35).setStroke()
+        if hovered && deco.isUser {
+            NSColor.controlAccentColor.withAlphaComponent(0.5).setStroke()
             path.lineWidth = 1.5
             path.stroke()
         }

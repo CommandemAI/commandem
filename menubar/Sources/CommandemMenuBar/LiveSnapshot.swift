@@ -187,6 +187,31 @@ enum LiveSnapshot {
             await settle(0.8)
             capture("live-01-window-default")
 
+            // THE CHAT PANE, on a project with a REAL transcript. Added
+            // 2026-08-19 after the owner reported the document renderer "looks
+            // weird" and asked for a live shot: every capture above is chrome
+            // or fixture data, so the renderer they actually stare at all day
+            // -- bubbles, cards, code blocks, wrapping, at the real pane width
+            // with their own messages -- had NO live coverage. The off-screen
+            // 34b case renders it in isolation at a fixed 640pt; only this one
+            // shows it assembled, beside the sidebar and companion, at the
+            // width the window really gives it.
+            //
+            // Pick the project with the most transcript, not the first: an
+            // empty chat proves nothing about how a transcript looks.
+            let chatty = model.projects
+                .map(\.name)
+                .max { a, b in
+                    ChatRegistry.shared.existingChat(for: a)?.messages.count ?? 0
+                        < (ChatRegistry.shared.existingChat(for: b)?.messages.count ?? 0)
+                }
+            if let chatty {
+                model.navigate(to: chatty)
+                ChatRegistry.shared.viewState(for: chatty).tab = .chat
+                await settle(2.0)   // transcript preload + document build
+                capture("live-07-chat-document")
+            }
+
             // Settings super-pane + each tab. Cycling the persisted tab key and
             // re-capturing is the direct verification of the filter that shipped
             // broken (scrollTo-in-Form): each capture must show a DIFFERENT
