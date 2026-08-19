@@ -10,6 +10,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/monitor"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/stream"
 )
@@ -124,8 +125,96 @@ func TestVocabCoversModesTiersAndFloorModes(t *testing.T) {
 			t.Errorf("vocab chat_modes has %q, not in agents.ModeNames", m)
 		}
 	}
-	if len(v.AutonomyTiers) != 4 || len(v.FloorModes) != 2 || len(v.PolicyTiers) != 4 {
-		t.Errorf("vocab sets wrong size: tiers=%v floors=%v policy=%v",
-			v.AutonomyTiers, v.FloorModes, v.PolicyTiers)
+	// AUTONOMY TIERS: round-trip through the real parser, not a count.
+	//
+	// A count check passes a RENAME, which is precisely the drift this
+	// contract exists to stop -- an "awaiting_approval"/"awaiting-approval"
+	// mismatch already shipped once and left a branch silently dead. Parsing
+	// is the strong direction (an unknown token silently degrades to
+	// Standard, so a typo in the vocab would otherwise look fine), and
+	// String() closes the other: every tier the code can produce must be
+	// named here.
+	for _, name := range v.AutonomyTiers {
+		if got := agents.ParseAutonomyTier(name).String(); got != name {
+			t.Errorf("vocab autonomy_tier %q parses to %q -- unknown tokens degrade to standard, so this is a typo or a rename", name, got)
+		}
+	}
+	seen := map[string]bool{}
+	for _, name := range v.AutonomyTiers {
+		seen[name] = true
+	}
+	for _, tier := range []agents.AutonomyTier{
+		agents.AutonomyStandard, agents.AutonomyGuarded,
+		agents.AutonomyGuardedWeb, agents.AutonomyFull,
+	} {
+		if !seen[tier.String()] {
+			t.Errorf("agents tier %q is missing from vocab autonomy_tiers", tier.String())
+		}
+	}
+
+	// FLOOR MODES + POLICY TIERS: exact values. These are TOML tokens a user
+	// types into policy.toml / a manifest, so a rename is a silent behaviour
+	// change on every existing config file -- worse than a compile error and
+	// invisible to a count.
+	assertSet(t, "floor_modes", v.FloorModes, []string{"hard", "disclosed"})
+	assertSet(t, "policy_tiers", v.PolicyTiers,
+		[]string{"deny", "ask", "allow", "unsafe_allow"})
+}
+
+func assertSet(t *testing.T, name string, got, want []string) {
+	t.Helper()
+	g := map[string]bool{}
+	for _, s := range got {
+		g[s] = true
+	}
+	for _, s := range want {
+		if !g[s] {
+			t.Errorf("vocab %s is missing %q (have %v)", name, s, got)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("vocab %s = %v, want exactly %v", name, got, want)
+	}
+}
+
+// THE FLOOR CATALOG (release gate H7). The hard floor is the one denylist
+// subset nothing lifts, and its entries are USER-FACING: a refused run names
+// the entry that refused it, and `commandem policy ls/test` prints them. Two
+// Go sources already had to stay in lockstep (policy.HardFloor and
+// agents.denylistHardFloor); pinning the catalog in the wire vocab makes that
+// lockstep explicit and survives the build/install boundary the rest of this
+// file exists for.
+func TestVocabPinsTheHardFloorCatalog(t *testing.T) {
+	var v struct {
+		HardFloor []string `json:"hard_floor"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	floor := policy.HardFloor()
+	if len(v.HardFloor) != len(floor) {
+		t.Fatalf("vocab hard_floor has %d entries, policy.HardFloor() has %d -- the floor changed without the contract",
+			len(v.HardFloor), len(floor))
+	}
+	inVocab := map[string]bool{}
+	for _, e := range v.HardFloor {
+		inVocab[e] = true
+	}
+	for _, e := range floor {
+		if !inVocab[e] {
+			t.Errorf("policy.HardFloor() entry %q is missing from vocab hard_floor", e)
+		}
+	}
+	// The floor is a SECURITY claim, so its shape is asserted too: a floor
+	// that quietly lost its egress or history-rewrite classes would still
+	// pass a pure set comparison after someone edited both sides together.
+	for _, must := range []string{"Bash(ssh:*)", "Bash(git reset:*)", "Bash(aws:*)"} {
+		if !inVocab[must] {
+			t.Errorf("hard_floor lost %q -- the floor's stated categories (egress, history rewrite, cloud CLIs) are part of the claim", must)
+		}
 	}
 }

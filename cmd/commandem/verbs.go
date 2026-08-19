@@ -941,10 +941,13 @@ func cmdInit(cmd *cobra.Command, args []string) int {
 // Idempotent - re-run to re-sync after editing the manifest.
 func cmdAdd(args []string) int {
 	flagSet := flag.NewFlagSet("add", flag.ContinueOnError)
+	yes := flagSet.Bool("yes", false, "skip the manifest-command confirmation")
 	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: commandem add <path>")
+		fmt.Fprintln(flagSet.Output(), "Usage: commandem add <path> [--yes]")
 		fmt.Fprintln(flagSet.Output(),
 			"  Reads <path>/polaris.toml, validates, registers it. Re-run to re-sync.")
+		fmt.Fprintln(flagSet.Output(),
+			"  A manifest that declares commands is confirmed first (--yes skips).")
 		flagSet.PrintDefaults()
 	}
 	if err := flagSet.Parse(args); err != nil {
@@ -971,6 +974,32 @@ func cmdAdd(args []string) int {
 		}
 		return 1
 	}
+	// AUDIT H3 (release gate): a manifest's command fields are SCHEDULED HOST
+	// EXECUTION -- checks run under the daemon, links under launchd, run and
+	// deploy on dispatch, all through `sh -c` and none of them policy-
+	// consulting. Registering a repo therefore grants recurring execution of
+	// whatever that repo's manifest happens to say, which is a real decision
+	// and was previously disclosed only AFTER it had been made.
+	//
+	// So the disclosure moves BEFORE the grant, where declining still means
+	// something. Interactive only: a non-TTY `add` (the scan path, CI, the
+	// e2e harness) proceeds and prints the same disclosure afterwards, since
+	// blocking there would break automation without protecting anyone -- the
+	// person who typed a script already made the decision.
+	cmds := manifestCommandSummary(cfg)
+	if len(cmds) > 0 && !*yes && stdinIsInteractive() {
+		fmt.Printf("commandem: %q declares commands commandem will RUN on your machine:\n", cfg.Name)
+		for _, c := range cmds {
+			fmt.Printf("  %s\n", c)
+		}
+		fmt.Println("commandem: they run via `sh -c` (checks on the daemon's schedule, others on dispatch).")
+		fmt.Print("Register this project? [y/N] ")
+		if !confirmYes() {
+			fmt.Println("commandem: not registered.")
+			return 1
+		}
+	}
+
 	out, err := registry.Register(cfg)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -995,7 +1024,7 @@ func cmdAdd(args []string) int {
 	// a repo therefore grants recurring execution of whatever that repo's
 	// manifest says. Show the commands at the moment of the grant instead
 	// of leaving it implicit.
-	if cmds := manifestCommandSummary(cfg); len(cmds) > 0 {
+	if len(cmds) > 0 && (*yes || !stdinIsInteractive()) {
 		fmt.Println("commandem: this project's manifest declares commands commandem will RUN on your machine:")
 		for _, c := range cmds {
 			fmt.Printf("  %s\n", c)
