@@ -1042,8 +1042,15 @@ enum Snapshot {
             }
             return RoadmapGlanceView(
                 project: "commandem", model: m, onClose: {}, onOpenFull: {},
-                preview: RoadmapPreview(phases: phases, passed: 8, total: 9, failing: [],
-                                        next: "Finish the field-wedge close-out."))
+                preview: RoadmapPreview(
+                    phases: phases, passed: 8, total: 9, failing: [],
+                    milestones: [
+                        RoadmapMilestone(title: "Ship publicly", why: nil, status: "now",
+                                         due: nil, phases_done: 3, phases_total: 5),
+                        RoadmapMilestone(title: "Prove the moat", why: nil, status: "next",
+                                         due: nil, phases_done: 1, phases_total: 4),
+                    ],
+                    next: "Finish the field-wedge close-out."))
         }
 
         // The TextKit hunk-staging document (phase 146 detail:Diff endgame):

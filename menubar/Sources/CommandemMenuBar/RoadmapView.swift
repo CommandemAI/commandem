@@ -71,6 +71,94 @@ struct ClickToAddField: View {
 }
 
 
+extension RoadmapView {
+    /// The GLANCE document: milestones with real progress bars, phases with
+    /// status pills, tasks as glyph lines -- one NSTextView, everything drawn
+    /// as an attribute (DecoratedDoc), so the pane that caused the launch
+    /// freeze can look good without ever going back to composed rows.
+    static func glanceDoc(phases: [RoadmapPhase], milestones: [RoadmapMilestone],
+                          order: [Int], hiddenOpen: Int, doneCount: Int) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        let body = NSFont.systemFont(ofSize: 12)
+        let small = NSFont.systemFont(ofSize: 10)
+
+        func line(_ s: String, _ f: NSFont, _ c: NSColor,
+                  before: CGFloat = 0, after: CGFloat = 0) -> NSAttributedString {
+            let ps = NSMutableParagraphStyle()
+            ps.paragraphSpacingBefore = before
+            ps.paragraphSpacing = after
+            ps.headIndent = 14
+            return NSAttributedString(string: s, attributes: [
+                .font: f, .foregroundColor: c, .paragraphStyle: ps,
+            ])
+        }
+
+        // MILESTONES -- the goals phases roll up to, each with its progress.
+        for m in milestones.prefix(3) {
+            let done = m.phases_done ?? 0, total = max(1, m.phases_total ?? 0)
+            let tint = statusNSColor(m.status ?? "")
+            out.append(DocDecor.pill((m.status ?? "now").uppercased(), fill: tint,
+                                     textColor: .white))
+            out.append(line("  " + String(m.title.prefix(60)), .systemFont(ofSize: 12, weight: .semibold),
+                            .labelColor))
+            out.append(NSAttributedString(string: "\n"))
+            out.append(DocDecor.bar(CGFloat(done) / CGFloat(total), tint: tint))
+            out.append(line("  \(done)/\(m.phases_total ?? 0)", small, .tertiaryLabelColor, after: 10))
+            out.append(NSAttributedString(string: "\n"))
+        }
+
+        if !milestones.isEmpty && !order.isEmpty {
+            out.append(line("PHASES", .systemFont(ofSize: 9, weight: .semibold),
+                            .tertiaryLabelColor, before: 6, after: 5))
+            out.append(NSAttributedString(string: "\n"))
+        }
+
+        // PHASES -- a status pill, the number as the tap target, the title.
+        for idx in order {
+            guard idx < phases.count else { continue }
+            let ph = phases[idx]
+            let st = ph.status ?? "later"
+            out.append(DocDecor.pill(st.uppercased(), fill: statusNSColor(st),
+                                     textColor: st == "later" ? .labelColor : .white))
+            let num = NSMutableAttributedString(string: "  #\(idx + 1)", attributes: [
+                .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+                .foregroundColor: NSColor.controlAccentColor,
+                .link: URL(string: "commandem://phase/\(idx)")!,
+            ])
+            out.append(num)
+            out.append(line("  " + String(ph.title.prefix(120)), body, .labelColor, after: 4))
+            out.append(NSAttributedString(string: "\n"))
+            for t in (ph.tasks ?? []).prefix(4) {
+                let g = taskStateGlyph(t.effectiveState)
+                out.append(line("      " + docTaskGlyph(t.effectiveState) + " "
+                                + String(t.title.prefix(80)), small,
+                                g.color == .secondary ? .secondaryLabelColor
+                                                      : NSColor(g.color), after: 2))
+                out.append(NSAttributedString(string: "\n"))
+            }
+        }
+
+        if hiddenOpen > 0 || doneCount > 0 {
+            var parts: [String] = []
+            if hiddenOpen > 0 { parts.append("+\(hiddenOpen) more open") }
+            if doneCount > 0 { parts.append("\u{2713} \(doneCount) done") }
+            out.append(line(parts.joined(separator: "   \u{00B7}   "), small,
+                            .tertiaryLabelColor, before: 8))
+            out.append(NSAttributedString(string: "\n"))
+        }
+        return out
+    }
+
+    static func statusNSColor(_ s: String) -> NSColor {
+        switch s {
+        case "done": return .systemGreen
+        case "now": return .controlAccentColor
+        case "next": return .systemOrange
+        default: return NSColor.secondaryLabelColor.withAlphaComponent(0.35)
+        }
+    }
+}
+
 /// The roadmap COMPANION as a GLANCE, not the full editor.
 ///
 /// WHY THIS EXISTS -- causal, not correlative (2026-08-19, 10:55Z): deferring
@@ -104,6 +192,7 @@ struct RoadmapGlanceView: View {
     var preview: RoadmapPreview? = nil
 
     @State private var phases: [RoadmapPhase] = []
+    @State private var milestones: [RoadmapMilestone] = []
     @State private var nextAction = ""
     @State private var loading = true
 
@@ -142,36 +231,23 @@ struct RoadmapGlanceView: View {
             } else {
                 let split = RoadmapView.workflowSplit(phases)
                 // A GLANCE shows the working set, not the roadmap: the first
-                // dozen open phases in workflow order (all of `now` plus the
-                // front of `next` at the owner's shape). The mount probe
-                // caught the first version showing 30 -- one eagerly-laid
-                // fixedSize Text of 30 noted phases cost MORE to mount than
-                // the LazyVStack it replaced (116ms vs 61ms), because lazy
-                // materializes a viewport and a document pays everything up
-                // front. The cap is what makes the glance actually cheap.
+                // dozen open phases in workflow order. The cap is what makes
+                // the glance cheap (an uncapped eager document once cost MORE
+                // to mount than the LazyVStack it replaced).
                 let shown = Array(split.interactive.prefix(12))
-                let hiddenOpen = split.interactive.count - shown.count
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Space.sm) {
-                        Text(RoadmapView.openDocText(phases, order: shown))
-                            .font(.callout)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .environment(\.openURL, OpenURLAction { url in
-                                // Every phase link opens the EDITOR -- the
-                                // glance never mounts live rows.
-                                if url.scheme == "commandem" { onOpenFull(); return .handled }
-                                return .systemAction
-                            })
-                        if hiddenOpen > 0 || !split.done.isEmpty {
-                            Text((hiddenOpen > 0 ? "+\(hiddenOpen) more open  ·  " : "")
-                                 + "✓ \(split.done.count) done")
-                                .font(.caption2).foregroundStyle(.tertiary)
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                DecoratedDocView(
+                    text: RoadmapView.glanceDoc(phases: phases, milestones: milestones,
+                                                order: shown,
+                                                hiddenOpen: split.interactive.count - shown.count,
+                                                doneCount: split.done.count),
+                    onLink: { url in
+                        // Every link opens the EDITOR: the glance never mounts
+                        // live rows, which is the whole reason it exists.
+                        guard url.scheme == "commandem" else { return false }
+                        onOpenFull()
+                        return true
+                    })
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             Spacer(minLength: 0)
         }
@@ -179,12 +255,14 @@ struct RoadmapGlanceView: View {
         .task(id: project) {
             if let preview {
                 phases = preview.phases
+                milestones = preview.milestones
                 nextAction = preview.next
                 loading = false
                 return
             }
             if let hit = RoadmapView.roadmapCache.cached(project) {
                 phases = hit.value.phases
+                milestones = hit.value.milestones ?? []
                 nextAction = (hit.value.next ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 loading = false
                 if hit.fresh { return }
@@ -197,6 +275,8 @@ struct RoadmapGlanceView: View {
             else { return }   // glance: an error is an empty panel, the editor explains
             RoadmapView.roadmapCache.set(project, decoded)
             if phases != decoded.phases { phases = decoded.phases }
+            let ms = decoded.milestones ?? []
+            if milestones != ms { milestones = ms }
             let next = (decoded.next ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if nextAction != next { nextAction = next }
         }
