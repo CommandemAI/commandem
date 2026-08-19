@@ -1190,6 +1190,11 @@ enum LiveSoak {
             // only 4 times, so the frequency here is what makes that
             // percentage interpretable or irrelevant.
             log("follow churn over \(Int(seconds))s: \(RenderWatch.FollowChurn.line())")
+            // Pane REMOUNTS over the run. A keyed host is supposed to reassign
+            // rarely; a rate here IS the finding, and it is the one number that
+            // separates "a remount happened to precede the wedge" from "this
+            // pane is remounting constantly".
+            log("host reassigns over \(Int(seconds))s: \(HostReassignLog.tallyReport())")
 
             if failures.isEmpty {
                 // The rate census: every soak doubles as a measurement of which
