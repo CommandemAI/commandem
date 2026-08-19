@@ -1023,6 +1023,29 @@ enum Snapshot {
                                         onShowAllHistory: {})
         }
 
+        // The roadmap GLANCE -- the companion's replacement for the full
+        // RoadmapView (2026-08-19 causal readout: the full view's MOUNT wedged
+        // launches). Fixture at the owner's shape so the cap + done-count
+        // rendering is reviewable.
+        trace("21e-roadmap-glance")
+        shot("21e-roadmap-glance", into: dir, size: CGSize(width: 420, height: 560)) {
+            var phases: [RoadmapPhase] = []
+            for i in 0..<40 {
+                let status = i < 20 ? "done" : (i < 28 ? "now" : (i < 36 ? "next" : "later"))
+                phases.append(RoadmapPhase(
+                    title: "Phase \(i): the honest one-line record of what landed",
+                    status: status,
+                    note: "decision history: what the sample showed and what was traded",
+                    milestone: nil,
+                    tasks: status == "now" ? [RoadmapTask(title: "first task", done: true),
+                                              RoadmapTask(title: "second task")] : nil))
+            }
+            return RoadmapGlanceView(
+                project: "commandem", model: m, onClose: {}, onOpenFull: {},
+                preview: RoadmapPreview(phases: phases, passed: 8, total: 9, failing: [],
+                                        next: "Finish the field-wedge close-out."))
+        }
+
         // The TextKit hunk-staging document (phase 146 detail:Diff endgame):
         // per-hunk header lines with [Stage]/[Discard] link runs + colored
         // diff lines, ONE view for the whole budgeted list.

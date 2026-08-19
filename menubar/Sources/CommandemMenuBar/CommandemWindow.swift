@@ -1135,8 +1135,13 @@ struct CommandemWindowView: View {
             // and reloads via its own .task(id: project) instead of a full
             // teardown/rebuild -- a profiled switch-lag cost. (RoadmapView
             // resets its transient drafts on the project change.)
-            RoadmapView(project: name, model: model,
-                        onClose: { roadmapCompanionHidden = true })
+            // The GLANCE, not the full editor (2026-08-19, causal readout):
+            // mounting the full RoadmapView here is what wedged launches --
+            // the deferral experiment moved the wedge with the mount. The
+            // glance mounts two Texts; the editor mounts on explicit request.
+            RoadmapGlanceView(project: name, model: model,
+                              onClose: { roadmapCompanionHidden = true },
+                              onOpenFull: { chatRegistry.viewState(for: name).tab = .roadmap })
                 // COMPANION ATTRIBUTION (2026-08-19): the 04:11Z wedge finally
                 // put OUR code in the recursion -- RoadmapView value copies,
                 // SelectionOverlay updates, TextField adaptors -- and this
