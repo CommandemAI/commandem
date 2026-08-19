@@ -44,8 +44,48 @@ final class TranscriptDocTests: XCTestCase {
     }
 
     func testRoleHeadersPresent() {
-        XCTAssertTrue(TranscriptDoc.fragment(msg("user", "hi"), style: style).string.hasPrefix("You"))
-        XCTAssertTrue(TranscriptDoc.fragment(msg("assistant", "yo"), style: style).string.hasPrefix("Claude"))
+        // The header now OPENS with a tinted role dot (the avatar the rows
+        // never had), so the assertion is "dot then name", not hasPrefix.
+        let u = TranscriptDoc.fragment(msg("user", "hi"), style: style).string
+        let a = TranscriptDoc.fragment(msg("assistant", "yo"), style: style).string
+        XCTAssertTrue(u.hasPrefix("\u{25CF} You"), "user header: role dot then name, got \(u.prefix(12))")
+        XCTAssertTrue(a.hasPrefix("\u{25CF} Claude"), "assistant header: role dot then name")
+    }
+
+    func testUserTurnsCarryABubbleAndAssistantTurnsACard() {
+        // The decoration contract: every user/assistant body range is tagged,
+        // and the two roles are distinguishable -- a bubble that silently
+        // stopped being tagged would render as bare text with no test failing.
+        func deco(_ role: String) -> BubbleDecoration? {
+            let f = TranscriptDoc.fragment(msg(role, "some body text"), style: style)
+            var found: BubbleDecoration?
+            f.enumerateAttribute(TranscriptDoc.bubbleAttr,
+                                 in: NSRange(location: 0, length: f.length)) { v, _, _ in
+                if let d = v as? BubbleDecoration { found = d }
+            }
+            return found
+        }
+        XCTAssertEqual(deco("user")?.isUser, true, "a user turn is tagged as a bubble")
+        XCTAssertEqual(deco("assistant")?.isUser, false, "an assistant turn is tagged as a card")
+    }
+
+    func testCodeFencesGetTheirOwnBlockDecorationInsideTheBubble() {
+        // A separate key on purpose: sharing bubbleAttr would split the message
+        // run and shatter one bubble into three.
+        let f = TranscriptDoc.fragment(msg("assistant", "text\n\n```swift\nlet x = 1\n```\n"),
+                                       style: style)
+        var blocks = 0
+        f.enumerateAttribute(TranscriptDoc.blockAttr,
+                             in: NSRange(location: 0, length: f.length)) { v, _, _ in
+            if v is BlockDecoration { blocks += 1 }
+        }
+        XCTAssertEqual(blocks, 1, "the fence is one drawn card")
+        var bubbles = 0
+        f.enumerateAttribute(TranscriptDoc.bubbleAttr,
+                             in: NSRange(location: 0, length: f.length)) { v, _, _ in
+            if v is BubbleDecoration { bubbles += 1 }
+        }
+        XCTAssertEqual(bubbles, 1, "and the message is still ONE bubble around it")
     }
 
     func testNewDividerPlacedByMarker() {
