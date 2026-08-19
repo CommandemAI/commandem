@@ -153,11 +153,11 @@ struct AppKitTranscriptView: NSViewRepresentable {
         storage.addLayoutManager(layout)
         layout.addTextContainer(container)
 
-        let tv = NSTextView(frame: .zero, textContainer: container)
+        let tv = HoverTextView(frame: .zero, textContainer: container)
         tv.isEditable = false
         tv.isSelectable = true          // native selection + copy, free
         tv.drawsBackground = false
-        tv.textContainerInset = NSSize(width: 8, height: 8)
+        tv.textContainerInset = NSSize(width: 22, height: 10)  // breathing room for the bubble padding
         tv.isVerticallyResizable = true
         tv.isHorizontallyResizable = false
         // THE SCROLL FIX (owner report 2026-08-19: "how can we get scrollable
@@ -180,6 +180,11 @@ struct AppKitTranscriptView: NSViewRepresentable {
         tv.linkTextAttributes = [
             .foregroundColor: NSColor.secondaryLabelColor,
             .cursor: NSCursor.pointingHand,
+        ]
+        // Selection in the app's accent rather than the system default -- the
+        // themed-surface standard SwiftTerm and the source editor already hold.
+        tv.selectedTextAttributes = [
+            .backgroundColor: NSColor.controlAccentColor.withAlphaComponent(0.30),
         ]
 
         let scroll = NSScrollView()
@@ -284,6 +289,17 @@ struct AppKitTranscriptView: NSViewRepresentable {
         DispatchQueue.main.async {
             scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, rect.minY - 40)))
             scroll.reflectScrolledClipView(scroll.contentView)
+            // Pulse the message you jumped to, then clear -- landing somewhere
+            // in a wall of text with no confirmation is the thing find-in-chat
+            // gets wrong everywhere. Paint-only; the storage is never touched.
+            guard let blm = lm as? BubbleLayoutManager else { return }
+            blm.flashRange = range
+            blm.invalidateDisplay(forCharacterRange: range)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+                guard blm.flashRange == range else { return }
+                blm.flashRange = nil
+                blm.invalidateDisplay(forCharacterRange: range)
+            }
         }
     }
 

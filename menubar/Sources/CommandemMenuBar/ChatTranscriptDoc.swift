@@ -37,10 +37,20 @@ enum TranscriptDoc {
 
     // MARK: - Style
 
-    /// Marks a range as sitting inside a chat bubble; the value is the fill
-    /// NSColor. Drawn by BubbleLayoutManager -- an ATTRIBUTE costs no layout,
-    /// which is the whole doctrine of this renderer.
+    /// Marks a range as sitting inside a chat bubble; the value is a
+    /// `BubbleDecoration`. Drawn by BubbleLayoutManager -- an ATTRIBUTE costs
+    /// no layout, which is the whole doctrine of this renderer.
     static let bubbleAttr = NSAttributedString.Key("commandemBubble")
+
+    /// Inner block decoration (code / quote), a SEPARATE key on purpose: a
+    /// second value on `bubbleAttr` would split the message run and shatter one
+    /// bubble into three. Different keys nest cleanly.
+    static let blockAttr = NSAttributedString.Key("commandemBlock")
+
+    /// How wide a bubble may get, as an inset from the opposite edge -- the
+    /// old row layout's `Spacer(minLength: 48)`, expressed as a paragraph
+    /// indent (free) instead of a view (not free).
+    static let bubbleInset: CGFloat = 76
 
     /// The pref palette, mirrored from ChatAppearancePrefs.color (SwiftUI
     /// side). Kept in the same order so the Settings picker maps 1:1.
@@ -166,13 +176,14 @@ enum TranscriptDoc {
     /// the inter-message gap (on the header line), `spacing` the intra-block
     /// gap, `indent` a body inset so a turn reads as a block, not a wall.
     static func para(before: CGFloat = 0, spacing: CGFloat = 0,
-                     indent: CGFloat = 0,
+                     indent: CGFloat = 0, tail: CGFloat = 0,
                      align: NSTextAlignment = .natural) -> NSParagraphStyle {
         let ps = NSMutableParagraphStyle()
         ps.paragraphSpacingBefore = before
         ps.paragraphSpacing = spacing
         ps.headIndent = indent
         ps.firstLineHeadIndent = indent
+        ps.tailIndent = tail
         ps.alignment = align
         return ps
     }
@@ -257,6 +268,14 @@ enum TranscriptDoc {
             // neither costs layout.
             let align: NSTextAlignment = isUser ? .right : .natural
             let header = NSMutableAttributedString()
+            // A tinted dot as the role marker -- the avatar the old rows never
+            // had, at the cost of one glyph.
+            header.append(NSAttributedString(string: "\u{25CF} ", attributes: [
+                .font: NSFont.systemFont(ofSize: max(style.bodySize - 5, 7)),
+                .foregroundColor: isUser ? bubbleNSColor(style.bubbleName)
+                                         : NSColor.systemGray,
+                .paragraphStyle: para(before: 14, spacing: 3, align: align),
+            ]))
             header.append(NSAttributedString(string: name, attributes: [
                 .font: NSFont.systemFont(ofSize: max(style.bodySize - 2, 10), weight: .semibold),
                 .foregroundColor: nameColor,
@@ -286,21 +305,30 @@ enum TranscriptDoc {
             if bodyBuf.string.hasSuffix("\n") { bodyRange.length -= 1 }
             if bodyRange.length > 0 {
                 if isUser {
-                    let fill = bubbleNSColor(style.bubbleName)
-                    bodyBuf.addAttributes([bubbleAttr: fill,
-                                           .foregroundColor: NSColor.white],
-                                          range: bodyRange)
+                    bodyBuf.addAttributes([
+                        bubbleAttr: BubbleDecoration(fill: bubbleNSColor(style.bubbleName),
+                                                     isUser: true),
+                        .foregroundColor: NSColor.white,
+                    ], range: bodyRange)
                 } else {
                     bodyBuf.addAttribute(bubbleAttr,
-                                         value: NSColor.secondaryLabelColor.withAlphaComponent(0.08),
+                                         value: BubbleDecoration(fill: .clear, isUser: false),
                                          range: bodyRange)
                 }
-                // Re-align every paragraph in the body without discarding the
-                // spacing each run already carries.
+                // Re-align every paragraph AND constrain the bubble's width to
+                // the opposite edge -- the old layout's Spacer(48), as a
+                // paragraph indent. Existing indents (a code block's 8pt) are
+                // preserved by taking the max rather than overwriting.
                 bodyBuf.enumerateAttribute(.paragraphStyle, in: bodyRange) { v, r, _ in
                     let ps = ((v as? NSParagraphStyle) ?? NSParagraphStyle.default)
                         .mutableCopy() as! NSMutableParagraphStyle
                     ps.alignment = align
+                    if isUser {
+                        ps.headIndent = max(ps.headIndent, bubbleInset)
+                        ps.firstLineHeadIndent = max(ps.firstLineHeadIndent, bubbleInset)
+                    } else {
+                        ps.tailIndent = -bubbleInset
+                    }
                     bodyBuf.addAttribute(.paragraphStyle, value: ps, range: r)
                 }
             }
@@ -343,18 +371,28 @@ enum TranscriptDoc {
                     out.append(NSAttributedString(string: "\n"))
                 }
             case .quote(let s):
-                out.append(NSAttributedString(string: "\u{258D} ", attributes: [
-                    .font: style.body, .foregroundColor: NSColor.secondaryLabelColor,
-                ]))
-                out.append(resolveInline(MarkdownText.inlineMarkdown(s), base: style.body,
-                                         color: .secondaryLabelColor))
+                let quote = NSMutableAttributedString(
+                    attributedString: resolveInline(MarkdownText.inlineMarkdown(s),
+                                                    base: style.body,
+                                                    color: .secondaryLabelColor))
+                quote.addAttributes([
+                    blockAttr: BlockDecoration(kind: .quote),
+                    .paragraphStyle: para(spacing: 2, indent: 12),
+                ], range: NSRange(location: 0, length: quote.length))
+                out.append(quote)
                 out.append(NSAttributedString(string: "\n"))
             case .rule:
                 out.append(chrome("\u{2500}\u{2500}\u{2500}\n", style: style,
                                   color: .tertiaryLabelColor))
             case .code(let s, let lang):
-                if let lang { out.append(chrome(lang.uppercased() + "\n", style: style,
-                                                color: .tertiaryLabelColor)) }
+                var langChip: NSAttributedString?
+                if let lang {
+                    langChip = NSAttributedString(string: lang.uppercased() + "\n", attributes: [
+                        .font: NSFont.systemFont(ofSize: 9, weight: .semibold),
+                        .foregroundColor: NSColor.controlAccentColor.withAlphaComponent(0.8),
+                        .paragraphStyle: para(indent: 14),
+                    ])
+                }
                 // The isDark overload, guarded: xctest has no NSApplication
                 // (the documented reason SyntaxHighlightTests use it too).
                 let isDark = (NSApp as NSApplication?)?.effectiveAppearance
@@ -363,11 +401,16 @@ enum TranscriptDoc {
                     attributedString: resolveInline(SyntaxHighlight.highlight(code: s, language: lang,
                                                                               isDark: isDark),
                                                     base: style.mono))
-                code.addAttributes([
-                    .backgroundColor: NSColor.secondaryLabelColor.withAlphaComponent(0.08),
-                    .paragraphStyle: para(spacing: 1, indent: 8),
-                ], range: NSRange(location: 0, length: code.length))
-                out.append(code)
+                code.addAttribute(.paragraphStyle, value: para(spacing: 1, indent: 14),
+                                  range: NSRange(location: 0, length: code.length))
+                // The chip and the code share ONE decoration range, so the card
+                // is drawn around both -- the label reads as part of the block.
+                let card = NSMutableAttributedString()
+                if let langChip { card.append(langChip) }
+                card.append(code)
+                card.addAttribute(blockAttr, value: BlockDecoration(kind: .code),
+                                  range: NSRange(location: 0, length: card.length))
+                out.append(card)
                 out.append(NSAttributedString(string: "\n"))
             case .table(let tbl):
                 let grid = MarkdownText.TableBlockView.monoGrid(tbl)
@@ -567,28 +610,186 @@ enum TranscriptDoc {
     }
 }
 
-/// Draws rounded chat bubbles behind ranges tagged with
-/// `TranscriptDoc.bubbleAttr` -- TextKit's own extension point for exactly
-/// this (`drawBackground` runs per damaged glyph range during drawing, not
-/// during layout, so bubbles cost paint, never layout). This is the AppKit
-/// capability SwiftUI never exposes: the old renderer needed a view per
-/// bubble; this one needs an attribute.
+/// One message's bubble treatment. An NSObject so it can ride as an attribute
+/// value; identity comparison is DESIRED -- two adjacent user messages hold
+/// distinct instances, so they stay distinct runs and draw as two bubbles.
+final class BubbleDecoration: NSObject {
+    let fill: NSColor
+    let isUser: Bool
+    init(fill: NSColor, isUser: Bool) { self.fill = fill; self.isUser = isUser }
+}
+
+/// An inner block (code fence, block quote) drawn INSIDE a message bubble.
+final class BlockDecoration: NSObject {
+    enum Kind { case code, quote }
+    let kind: Kind
+    init(kind: Kind) { self.kind = kind }
+}
+
+/// Draws the chat's chrome -- bubbles, code cards, quote bars, hover and
+/// find-flash highlights -- behind ranges tagged with decoration attributes.
+///
+/// WHY THIS IS THE FANCY PATH, not the compromise: `drawBackground` runs
+/// during DRAWING, over the damaged glyph range only, and never during layout.
+/// So gradients, rounded cards, tails, borders and accent bars cost PAINT on a
+/// viewport-sized region -- while the SwiftUI equivalent needed a composed view
+/// per bubble, which is precisely the cost that wedged this app for five weeks.
+/// Decoration is free here and expensive there; that inversion is why the
+/// AppKit renderer can be both faster AND richer.
+///
+/// DELIBERATELY NOT DRAWN: shadows. NSShadow under a scroll view re-blurs every
+/// bubble on every tick and is the classic AppKit scroll-perf killer -- exactly
+/// the trade this campaign exists to refuse. Gradient + hairline border reads
+/// as depth at a fraction of the cost.
 final class BubbleLayoutManager: NSLayoutManager {
+    /// Character range of the message under the cursor (hover highlight).
+    var hoveredRange: NSRange?
+    /// Character range to flash after a find/jump lands.
+    var flashRange: NSRange?
+
     override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
         if let ts = textStorage, let tc = textContainers.first {
             let chars = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+
+            // Pass 1: message bubbles.
             ts.enumerateAttribute(TranscriptDoc.bubbleAttr, in: chars) { value, range, _ in
-                guard let fill = value as? NSColor else { return }
-                let glyphs = glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-                guard glyphs.length > 0 else { return }
-                var rect = boundingRect(forGlyphRange: glyphs, in: tc)
-                rect = rect.offsetBy(dx: origin.x, dy: origin.y)
-                    .insetBy(dx: -7, dy: -4)
-                fill.setFill()
-                NSBezierPath(roundedRect: rect, xRadius: 9, yRadius: 9).fill()
+                guard let deco = value as? BubbleDecoration else { return }
+                guard let rect = self.rect(for: range, in: tc, origin: origin,
+                                           dx: -9, dy: -5) else { return }
+                let hovered = self.hoveredRange.map {
+                    NSIntersectionRange($0, range).length > 0
+                } ?? false
+                self.drawBubble(rect, deco: deco, hovered: hovered)
+            }
+
+            // Pass 2: inner blocks (a SEPARATE key, so a code fence inside a
+            // message does not shatter that message's bubble into three runs).
+            ts.enumerateAttribute(TranscriptDoc.blockAttr, in: chars) { value, range, _ in
+                guard let deco = value as? BlockDecoration else { return }
+                guard let rect = self.rect(for: range, in: tc, origin: origin,
+                                           dx: -6, dy: -3) else { return }
+                switch deco.kind {
+                case .code:
+                    NSColor.textBackgroundColor.withAlphaComponent(0.55).setFill()
+                    NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6).fill()
+                    NSColor.controlAccentColor.withAlphaComponent(0.55).setFill()
+                    NSBezierPath(roundedRect: NSRect(x: rect.minX, y: rect.minY,
+                                                     width: 3, height: rect.height),
+                                 xRadius: 1.5, yRadius: 1.5).fill()
+                case .quote:
+                    NSColor.secondaryLabelColor.withAlphaComponent(0.45).setFill()
+                    NSBezierPath(roundedRect: NSRect(x: rect.minX, y: rect.minY,
+                                                     width: 2, height: rect.height),
+                                 xRadius: 1, yRadius: 1).fill()
+                }
+            }
+
+            // Pass 3: the find flash, over everything.
+            if let f = flashRange, NSIntersectionRange(f, chars).length > 0,
+               let rect = rect(for: f, in: tc, origin: origin, dx: -9, dy: -5) {
+                NSColor.controlAccentColor.withAlphaComponent(0.22).setFill()
+                NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10).fill()
             }
         }
         super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
+    }
+
+    /// The TIGHT rect around a range's glyphs.
+    ///
+    /// NOT `boundingRect(forGlyphRange:in:)`: for a multi-line range that
+    /// returns the union of LINE FRAGMENT rects, and a fragment always spans
+    /// the full container width -- so every multi-line bubble drew edge to
+    /// edge regardless of its text (caught in the rendered snapshot, not in
+    /// review). The union of each fragment's USED rect is the actual extent,
+    /// which is what a bubble must hug.
+    private func rect(for charRange: NSRange, in tc: NSTextContainer,
+                      origin: NSPoint, dx: CGFloat, dy: CGFloat) -> NSRect? {
+        let glyphs = glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
+        guard glyphs.length > 0 else { return nil }
+        var union = NSRect.zero
+        enumerateLineFragments(forGlyphRange: glyphs) { _, usedRect, _, _, _ in
+            union = union.isEmpty ? usedRect : union.union(usedRect)
+        }
+        guard union.width > 1, union.height > 1 else { return nil }
+        return union.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: dx, dy: dy)
+    }
+
+    private func drawBubble(_ rect: NSRect, deco: BubbleDecoration, hovered: Bool) {
+        // (see the no-tail note below)
+        let path = NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12)
+        if deco.isUser {
+            // A vertical gradient reads as depth without a shadow's cost.
+            let top = deco.fill.blended(withFraction: 0.12, of: .white) ?? deco.fill
+            let bottom = deco.fill.blended(withFraction: 0.16, of: .black) ?? deco.fill
+            NSGradient(starting: top, ending: bottom)?.draw(in: path, angle: -90)
+            // NO TAIL, and that is a measured-against-pixels decision, not an
+            // omission: TextKit clips background drawing to the text
+            // container, and a right-aligned bubble's text runs flush to that
+            // edge -- so a wedge past it is invisible at every inset tried
+            // (16/22/34pt, all rendered and read). Shipping a flourish that
+            // clips is worse than not shipping it, and the gradient + radius +
+            // trailing alignment already read as a chat bubble.
+        } else {
+            NSColor.secondaryLabelColor.withAlphaComponent(hovered ? 0.13 : 0.09).setFill()
+            path.fill()
+            NSColor.separatorColor.withAlphaComponent(0.7).setStroke()
+            path.lineWidth = 1
+            path.stroke()
+        }
+        if hovered {
+            // Hover reads as a lift on both roles: a hairline accent ring.
+            NSColor.controlAccentColor.withAlphaComponent(deco.isUser ? 0.5 : 0.35).setStroke()
+            path.lineWidth = 1.5
+            path.stroke()
+        }
+    }
+}
+
+/// An NSTextView that reports which message the cursor is over, so the layout
+/// manager can lift that bubble. Hover is PAINT-ONLY: it never touches the text
+/// storage, so it cannot invalidate layout -- it invalidates DISPLAY for two
+/// ranges and nothing else.
+final class HoverTextView: NSTextView {
+    private var tracking: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let t = tracking { removeTrackingArea(t) }
+        let t = NSTrackingArea(rect: bounds,
+                               options: [.mouseMoved, .mouseEnteredAndExited,
+                                         .activeInKeyWindow, .inVisibleRect],
+                               owner: self, userInfo: nil)
+        addTrackingArea(t)
+        tracking = t
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        guard let lm = layoutManager as? BubbleLayoutManager,
+              let ts = textStorage else { return }
+        let p = convert(event.locationInWindow, from: nil)
+        let idx = characterIndexForInsertion(at: p)
+        var found: NSRange?
+        if idx >= 0 && idx < ts.length {
+            var eff = NSRange(location: 0, length: 0)
+            if ts.attribute(TranscriptDoc.bubbleAttr, at: idx, effectiveRange: &eff) != nil {
+                found = eff
+            }
+        }
+        guard found != lm.hoveredRange else { return }
+        let old = lm.hoveredRange
+        lm.hoveredRange = found
+        for r in [old, found].compactMap({ $0 }) {
+            lm.invalidateDisplay(forCharacterRange: r)
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        guard let lm = layoutManager as? BubbleLayoutManager,
+              let old = lm.hoveredRange else { return }
+        lm.hoveredRange = nil
+        lm.invalidateDisplay(forCharacterRange: old)
     }
 }
 
