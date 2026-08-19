@@ -139,7 +139,48 @@ SOAKSESSIONS ?= 40
 # Second-pane composition: diff (the original gate) or roadmap (the field
 # composition of the 2026-08-11/12 wedges: streaming chat + 140-phase companion).
 SOAKSECOND ?= diff
-soak:
+# soak-preflight: refuse to produce numbers nobody can trust.
+#
+# Written 2026-08-19 after a whole session of soak rates was thrown away. The
+# machine had been running a game at ~141% CPU (plus WindowServer ~47%) the
+# entire time, so ambient load sat at 6-7 on 16 cores with NOTHING running --
+# and this harness measures main-thread wedges, which is exactly what ambient
+# load induces. The tell was a contradiction, not care: a batch reported 8/8
+# FAIL while a hand-run rep of the identical command passed minutes later.
+#
+# Two guards, because two things went wrong:
+#   1. LOAD. A busy machine makes the gate fail for reasons that have nothing
+#      to do with the code under test. 0.35 load/core is well under the 0.6
+#      saturation calibration, so this refuses only when the machine is
+#      genuinely contended -- and it NAMES the top consumers, since "close
+#      whatever that is" is the actual fix.
+#   2. CONCURRENCY. $(SOAKDIR) is a single fixed path that the target wipes on
+#      entry, so two soaks silently trample each other's storm log -- and the
+#      trampled log is what PASS/FAIL is read from.
+# COMMANDEM_SOAK_ALLOW_BUSY=1 overrides the load guard, loudly. The
+# concurrency guard has no override: two runs sharing one support dir is not a
+# trade-off, it is a broken measurement.
+soak-preflight:
+	@if pgrep -f "CommandemMenuBar" >/dev/null 2>&1; then \
+		echo "commandem: soak REFUSED -- another CommandemMenuBar is running."; \
+		echo "  Two soaks share $(SOAKDIR) and overwrite each other's render_storms.log,"; \
+		echo "  which is the file PASS/FAIL is read from. Wait for it, or pkill it."; \
+		exit 1; \
+	fi
+	@cores=$$(sysctl -n hw.ncpu); \
+	load=$$(sysctl -n vm.loadavg | awk '{print $$2}'); \
+	busy=$$(echo "$$load $$cores" | awk '{printf "%d", ($$1 / $$2) * 100}'); \
+	if [ "$$busy" -ge 35 ] && [ -z "$$COMMANDEM_SOAK_ALLOW_BUSY" ]; then \
+		echo "commandem: soak REFUSED -- machine is busy ($$load load / $$cores cores = $$busy%)."; \
+		echo "  This harness measures MAIN-THREAD wedges, which ambient load induces on its"; \
+		echo "  own, so a rate measured here is not evidence about the code. Top consumers:"; \
+		ps aux | sort -rk3 | head -4 | awk '{printf "    %6s%%  %s\n", $$3, $$11}'; \
+		echo "  Quiet the machine and re-run, or set COMMANDEM_SOAK_ALLOW_BUSY=1 to proceed"; \
+		echo "  knowing the result is not trustworthy."; \
+		exit 1; \
+	fi
+
+soak: soak-preflight
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all swift build -c debug
 	rm -rf $(SOAKDIR) && mkdir -p $(SOAKDIR)
 	@COMMANDEM_SOAK=1 COMMANDEM_SOAK_SECONDS=$(SOAKSECS) \
