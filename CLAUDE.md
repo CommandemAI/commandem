@@ -1297,6 +1297,18 @@ action-bar storm, the typing-lag grind, the 199MB queue-parse):**
   Motion.animation (Reduce Motion + storm safety in one gate).
 - A new row/pane gets a probe test (PaneRowBoundaryTests /
   ChatMessageRowTests pattern) the way a new verb gets an e2e case.
+- AN INDEX-MATCHED INSTRUMENT MUST ASSERT ITS COUNT AGAINST THE THING IT
+  NAMES, or it lies exactly when you need it (2026-08-19). `secondPaneKey`
+  built SEVEN components against a SIX-entry names array: the project NAME
+  LIST had been dropped from the names array -- with a test written to keep
+  it out -- while the key kept building it. A half-applied fix, so the pane
+  still remounted on every project-list change AND every reassign
+  attribution past index 3 was off by one (a names flip logged itself as
+  "accent"), on the exact surface the freeze campaign reads to find wedges.
+  The old test could not see it because it asserted the NAMES array, which
+  was the half that was correct. Build the key as a PURE function of its
+  inputs and assert `key.count == names.count`, then verify the guard FAILS
+  on the reintroduced drift -- a guard never seen red is not known to work.
 - A render path (body, a computed var body reads, a Binding get -- and
   remember a Menu builds its content EAGERLY, so a menu body IS a render
   path) must never block: no XPC (SMAppService.status cost 127 main-thread
