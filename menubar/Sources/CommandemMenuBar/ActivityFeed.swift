@@ -13,16 +13,46 @@ import SwiftUI
 // gray text. Events are grouped under day separators (Today / Yesterday / date).
 struct ActivityFeedView: View {
     let model: CommandemModel
+    /// Snapshot/preview seed. The harness previously hand-built feed ROWS,
+    /// which meant the real view -- its chips, its curation fold, its empty
+    /// states -- appeared in no snapshot at all and could regress unseen.
+    var fixture: [CommandemActivity.Event]? = nil
     @State private var events: [CommandemActivity.Event] = []
     @State private var loading = true
     // Exactly one event's inline composer is open at a time (feed-level state),
     // so we never mount N live text fields.
     @State private var commentingOn: String?
-    @State private var kindFilter: String?               // nil = all kinds
     @State private var detailEvent: CommandemActivity.Event? // tapped item -> detail sheet
-    @State private var showAll = false                   // false = signal only
 
-    private static let kindOrder = ["commit", "run", "check", "deploy"]
+    // CUSTOMIZATION, and it PERSISTS. This was a transient single-select
+    // filter: you could look at one kind at a time and the choice reset the
+    // moment the view remounted. A preference that forgets is not a
+    // preference -- if you never want check noise in your feed, you had to
+    // re-say so every time you opened it.
+    //
+    // Two independent knobs, because they answer different questions.
+    // hiddenKinds is "never show me these" (durable taste). signalOnly is
+    // "curate the kinds I do want down to what matters" (a per-session
+    // reading mode that still persists, since it is also taste).
+    @AppStorage("commandem.feed.hiddenKinds") private var hiddenKindsRaw = ""
+    @AppStorage("commandem.feed.signalOnly") private var signalOnly = true
+
+    private var hiddenKinds: Set<String> {
+        Set(hiddenKindsRaw.split(separator: ",").map(String.init)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty })
+    }
+
+    private func toggleKind(_ k: String) {
+        var h = hiddenKinds
+        if h.contains(k) { h.remove(k) } else { h.insert(k) }
+        hiddenKindsRaw = h.sorted().joined(separator: ",")
+    }
+
+    /// Every kind the feed can render. Not private: the chip row is built from
+    /// it, and a test pins that a hidden kind always has a chip to come back
+    /// through -- a preference you cannot reach is a trap.
+    static let kindOrder = ["commit", "run", "check", "deploy"]
 
     // Curate to the signal. A feed spanning many repos is mostly routine check
     // polling (a check that merely started, or is still passing) -- noise. What
@@ -42,11 +72,24 @@ struct ActivityFeedView: View {
         }
     }
 
+    /// The visible feed, as a PURE function of the events and the two prefs --
+    /// so the customization has a contract a test can hold, rather than only a
+    /// look someone eyeballs once.
+    static func visible(_ events: [CommandemActivity.Event],
+                        hidden: Set<String>, signalOnly: Bool,
+                        significant: (CommandemActivity.Event) -> Bool)
+        -> (shown: [CommandemActivity.Event], curated: Int) {
+        let byKind = events.filter { !hidden.contains($0.kind) }
+        guard signalOnly else { return (byKind, 0) }
+        let shown = byKind.filter(significant)
+        return (shown, byKind.count - shown.count)
+    }
+
     var body: some View {
-        let byKind = kindFilter == nil ? events : events.filter { $0.kind == kindFilter }
-        let curating = kindFilter == nil && !showAll
-        let shown = curating ? byKind.filter(isSignificant) : byKind
-        let hiddenCount = curating ? byKind.count - shown.count : 0
+        let split = Self.visible(events, hidden: hiddenKinds,
+                                 signalOnly: signalOnly, significant: isSignificant)
+        let shown = split.shown
+        let hiddenCount = split.curated
         return VStack(alignment: .leading, spacing: Space.sm) {
             HStack {
                 SectionHeader("Feed")
@@ -66,13 +109,14 @@ struct ActivityFeedView: View {
                 Text("No recent activity across your projects yet.")
                     .foregroundStyle(.secondary).font(.callout)
             } else if shown.isEmpty {
-                if curating {
+                if signalOnly {
                     // Events exist, but they're all routine -- a calm day.
                     Text("Nothing notable right now.")
                         .foregroundStyle(.secondary).font(.callout)
                     if hiddenCount > 0 { showAllButton(hiddenCount) }
                 } else {
-                    Text("No \(kindFilter ?? "") events in the feed.")
+                    Text(hiddenKinds.isEmpty ? "No events in the feed."
+                         : "No events — \(hiddenKinds.count) event type(s) are hidden.")
                         .foregroundStyle(.secondary).font(.callout)
                 }
             } else {
@@ -99,10 +143,10 @@ struct ActivityFeedView: View {
                         .equatable()
                 }
                 // Fold routine updates away by default; let the user expand them.
-                if curating, hiddenCount > 0 {
+                if signalOnly, hiddenCount > 0 {
                     showAllButton(hiddenCount)
-                } else if kindFilter == nil, showAll {
-                    Button { showAll = false } label: {
+                } else if !signalOnly {
+                    Button { signalOnly = true } label: {
                         Label("Show less", systemImage: "chevron.up").font(.caption2)
                     }
                     .buttonStyle(.borderless).foregroundStyle(.secondary)
@@ -117,34 +161,57 @@ struct ActivityFeedView: View {
         }
     }
 
-    // Filter chips for the kinds actually present, "All" first.
+    // Chips are SHOW/HIDE toggles now, not a single-select filter, and every
+    // chip shows its COUNT. Two changes in one: you can build the feed you
+    // actually want (hide check noise, keep deploys) instead of narrowing to
+    // one kind at a time, and the counts make the chips informative on their
+    // own -- "3 deploys today" is worth knowing before you click anything.
+    // Every known kind is listed even at zero, so hiding a kind does not make
+    // its chip vanish and strand the preference somewhere unreachable.
     private var filterChips: some View {
-        let present = ActivityFeedView.kindOrder.filter { k in events.contains { $0.kind == k } }
-        return HStack(spacing: 6) {
-            chip("All", nil)
-            ForEach(present, id: \.self) { chip($0.capitalized, $0) }
+        HStack(spacing: 6) {
+            ForEach(ActivityFeedView.kindOrder, id: \.self) { k in
+                chip(k, events.filter { $0.kind == k }.count)
+            }
+            Spacer(minLength: 0)
+            Button { signalOnly.toggle() } label: {
+                Label(signalOnly ? "Signal" : "Everything",
+                      systemImage: signalOnly ? "line.3.horizontal.decrease.circle.fill"
+                                              : "line.3.horizontal.circle")
+                    .font(.caption2)
+            }
+            .buttonStyle(.plain).foregroundStyle(.secondary)
+            .help(signalOnly
+                  ? "Showing failures, recoveries, deploys, runs and commits. Click for everything."
+                  : "Showing every event. Click to curate down to the significant ones.")
         }
     }
 
-    private func chip(_ label: String, _ kind: String?) -> some View {
-        let on = kindFilter == kind
-        let tint = kind.map(ActivityKind.color(for:)) ?? Color.accentColor
-        return Button { kindFilter = kind } label: {
+    private func chip(_ kind: String, _ count: Int) -> some View {
+        let on = !hiddenKinds.contains(kind)
+        let tint = ActivityKind.color(for: kind)
+        return Button { toggleKind(kind) } label: {
             HStack(spacing: 4) {
-                if let kind { Image(systemName: ActivityKind.glyph(for: kind)).font(.system(size: 8)) }
-                Text(label).font(.caption2)
+                Image(systemName: ActivityKind.glyph(for: kind)).font(.system(size: 8))
+                Text(kind.capitalized).font(.caption2)
+                if count > 0 {
+                    Text("\(count)").font(.caption2.monospacedDigit())
+                        .opacity(on ? 0.85 : 0.5)
+                }
             }
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(on ? tint : Color.secondary.opacity(0.15), in: Capsule())
+            .background(on ? tint : Color.secondary.opacity(0.12), in: Capsule())
             .foregroundStyle(on ? Color.white : .secondary)
+            .opacity(on ? 1 : 0.6)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? [.isSelected] : [])
+        .help(on ? "Hide \(kind) events" : "Show \(kind) events")
     }
 
     // The reveal-the-routine-updates affordance, shown when curation hid some.
     private func showAllButton(_ hidden: Int) -> some View {
-        Button { showAll = true } label: {
+        Button { signalOnly = false } label: {
             Label("Show \(hidden) routine update\(hidden == 1 ? "" : "s")",
                   systemImage: "chevron.down").font(.caption2)
         }
@@ -168,6 +235,11 @@ struct ActivityFeedView: View {
     }
 
     private func reload() async {
+        if let fixture {
+            events = fixture
+            loading = false
+            return
+        }
         if events.isEmpty { loading = true }
         // Fetch a wider window than we paint: the default view curates down to
         // the signal, so a larger pull keeps enough notable events on screen.
