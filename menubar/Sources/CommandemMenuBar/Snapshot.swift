@@ -977,6 +977,52 @@ enum Snapshot {
             }
         }
 
+        // The FULL document chat renderer (stage 2, with the per-message
+        // action link runs) -- the branch that shipped default-ON for four
+        // hours on 2026-08-19 without ANYONE reading a render of it ("everything
+        // is messed up and looks terrible" -- the owner, correctly). This case
+        // exists so that can never happen again: the doc renderer's actual
+        // pixels, actions included, in the snapshot set.
+        trace("34b-chat-doc-renderer")
+        shot("34b-chat-doc-renderer", into: dir, size: CGSize(width: 640, height: 700)) {
+            let noop = ChatRowActions(
+                copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+                copyToComposer: { _ in }, resend: { _ in }, retry: {},
+                regenerate: {}, toggleTool: { _ in }, openFile: { _ in })
+            var old = CommandemChat.ChatMessage(role: "user",
+                text: "why is the parser flaky on CI but not locally?")
+            old.timestamp = Date(timeIntervalSinceNow: -3900)
+            var tool = CommandemChat.ChatMessage(role: "tool", text: "",
+                                                 toolID: "t1", toolName: "Read")
+            tool.toolInput = "internal/parser/retry.go"
+            tool.toolResult = "func retry(n int) { /* ... */ }"
+            tool.filePath = "internal/parser/retry.go"
+            let reply = CommandemChat.ChatMessage(role: "assistant", text: """
+            The CI runner sets `GOMAXPROCS=2`, and the retry loop's backoff is
+            wall-clock based, so under contention the third attempt lands after
+            the test's 5s deadline.
+
+            - pin the backoff to a fake clock in tests
+            - drop the deadline to what the test actually needs
+
+            ```go
+            clock := clockwork.NewFakeClock()
+            r := retryWithClock(3, clock)
+            ```
+            """)
+            let fresh = CommandemChat.ChatMessage(role: "user",
+                text: "ok do the fake clock version")
+            return AppKitTranscriptView(messages: [old, tool, reply, fresh],
+                                        fontSizeName: "100",
+                                        fontDesignName: "System",
+                                        newMarker: Date(timeIntervalSinceNow: -60),
+                                        actions: noop,
+                                        canRetry: true,
+                                        canRegenerate: true,
+                                        hiddenHistory: 12,
+                                        onShowAllHistory: {})
+        }
+
         // The TextKit hunk-staging document (phase 146 detail:Diff endgame):
         // per-hunk header lines with [Stage]/[Discard] link runs + colored
         // diff lines, ONE view for the whole budgeted list.

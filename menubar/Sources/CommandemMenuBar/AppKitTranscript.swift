@@ -159,8 +159,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
         tv.delegate = context.coordinator
         // Action runs read as controls, not as web links: accent colour, no
         // underline, and the pointing hand on hover.
+        // QUIET controls (the 2026-08-19 visual pass, against the rendered
+        // snapshot): accent-blue link runs under every message read as a link
+        // farm -- the single loudest thing the owner called "messed up".
+        // Secondary gray + the pointing hand keeps them discoverable without
+        // shouting; the role headers carry the color now.
         tv.linkTextAttributes = [
-            .foregroundColor: NSColor.controlAccentColor,
+            .foregroundColor: NSColor.secondaryLabelColor,
             .cursor: NSCursor.pointingHand,
         ]
 
