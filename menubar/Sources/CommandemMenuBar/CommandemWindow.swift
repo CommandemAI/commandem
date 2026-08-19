@@ -1759,6 +1759,19 @@ struct CommandemWindowView: View {
 
     var body: some View {
         let _ = RenderWatch.tick("CommandemWindow")
+        // COMMANDEM_TRACE_CHANGES=1 makes SwiftUI NAME the property that
+        // invalidated this body ("@self, @identity, _selection changed").
+        //
+        // It exists because the window body is the app's most expensive one
+        // (it hosts the sidebar List, both pane hosts' key computations, and
+        // every menu/sheet modifier), and the wedges that profile as almost
+        // pure AttributeGraph invalidation are ALWAYS some hot read
+        // subscribing a big body -- the exact shape ConnectionStatusBar was
+        // extracted to fix. A count tells you the body ran 393 times; only
+        // this tells you WHAT ran it, which is the difference between a named
+        // fix and the unnamed kind this campaign has twice regressed on.
+        // Off by default: _printChanges is itself expensive.
+        if RenderWatch.traceChanges { Self._printChanges() }
         return NavigationSplitView(columnVisibility: $columnVisibility) {
             Group {
             if sidebarFiles, let fsel = selection,

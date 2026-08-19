@@ -37,6 +37,44 @@ enum RenderWatch {
         return true
     }() || CommandemExec.perfEnabled
 
+    /// COMMANDEM_TRACE_CHANGES=1: make SwiftUI print WHICH property
+    /// invalidated an instrumented body (`Self._printChanges()`). A render
+    /// COUNT says a body ran; this says what ran it, which is what separates
+    /// a named fix from the unnamed kind. Off by default -- _printChanges is
+    /// expensive enough to distort the thing it measures.
+    static let traceChanges: Bool =
+        ProcessInfo.processInfo.commandemEnv("TRACE_CHANGES") == "1"
+
+    /// Under COMMANDEM_TRACE_CHANGES, name the UserDefaults KEYS that changed.
+    ///
+    /// @AppStorage observes UserDefaults' GLOBAL change notification, so every
+    /// @AppStorage property in a view invalidates together on ANY defaults
+    /// write -- which is why the window body's change log names all eighteen
+    /// of them at once and never says which one moved. This diffs the suite
+    /// across notifications so the actual writer can be named and stopped.
+    static func startDefaultsTrace() {
+        guard traceChanges else { return }
+        var prev = UserDefaults.standard.dictionaryRepresentation()
+        NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: nil, queue: .main) { _ in
+            let now = UserDefaults.standard.dictionaryRepresentation()
+            var changed: [String] = []
+            for (k, v) in now where !k.hasPrefix("Apple") && !k.hasPrefix("NS") {
+                let before = prev[k]
+                if before == nil || String(describing: before!) != String(describing: v) {
+                    changed.append(k)
+                }
+            }
+            prev = now
+            if !changed.isEmpty {
+                FileHandle.standardError.write(
+                    ("commandem-defaults-change: " + changed.sorted().joined(separator: ",") + "\n")
+                        .data(using: .utf8)!)
+            }
+        }
+    }
+
     /// Renders/sec above which a view is a "storm". Default 120: a healthy
     /// view re-renders single digits/sec even under active chat streaming
     /// (the 2ms coalescing floor caps that well below this), while the freeze

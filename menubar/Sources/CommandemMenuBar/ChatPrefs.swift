@@ -533,13 +533,59 @@ enum ChatTabPrefs {
 // divider survives restarts. Backs the Slack-style new-messages marker.
 enum ChatLastRead {
     private static func key(_ p: String) -> String { "commandem.chatLastRead.\(p)" }
+
+    // COALESCED, and this is a render fix rather than an I/O one.
+    //
+    // markRead() runs on every message that arrives while you sit at the
+    // transcript bottom, and it used to write UserDefaults each time: 63
+    // writes in a 45s soak across four streaming chats. @AppStorage observes
+    // UserDefaults' GLOBAL change notification, so EVERY such write
+    // invalidated all eighteen @AppStorage properties in CommandemWindowView
+    // -- the app's most expensive body (sidebar List, both pane hosts' key
+    // computations, ~6 Pickers and 7 Menus). A per-chat read bookmark was
+    // re-rendering the whole window at ~1.4/s.
+    //
+    // The bookmark only has to survive a relaunch, so sub-second precision
+    // buys nothing. Latest value lives in memory (reads prefer it, so
+    // behaviour is unchanged within a session) and reaches disk at most once
+    // per flushInterval per project, plus a flushAll() at terminate.
+    private static var pending: [String: Date] = [:]
+    private static var lastWrite: [String: Date] = [:]
+    static let flushInterval: TimeInterval = 5
+
     static func get(_ project: String) -> Date? {
+        if let p = pending[project] { return p }
         let t = UserDefaults.standard.double(forKey: key(project))
         return t > 0 ? Date(timeIntervalSince1970: t) : nil
     }
+
     static func set(_ project: String, _ d: Date) {
-        UserDefaults.standard.set(d.timeIntervalSince1970, forKey: key(project))
+        pending[project] = d
+        let now = Date()
+        if let w = lastWrite[project], now.timeIntervalSince(w) < flushInterval { return }
+        writeThrough(project, d, at: now)
     }
+
+    /// Force the pending value to disk (pane teardown, app terminate).
+    static func flush(_ project: String) {
+        guard let d = pending[project] else { return }
+        writeThrough(project, d, at: Date())
+    }
+
+    static func flushAll() {
+        let now = Date()
+        for (proj, d) in pending { writeThrough(proj, d, at: now) }
+    }
+
+    private static func writeThrough(_ project: String, _ d: Date, at now: Date) {
+        UserDefaults.standard.set(d.timeIntervalSince1970, forKey: key(project))
+        lastWrite[project] = now
+    }
+
+    #if DEBUG
+    static func resetForTesting() { pending.removeAll(); lastWrite.removeAll() }
+    static func pendingForTesting(_ p: String) -> Date? { pending[p] }
+    #endif
 }
 
 // Per-project DEFAULT landing view (right-click a project row > Default
