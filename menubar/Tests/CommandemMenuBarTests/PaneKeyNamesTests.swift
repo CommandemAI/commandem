@@ -17,9 +17,28 @@ import XCTest
 /// interpret.
 final class PaneKeyNamesTests: XCTestCase {
 
+    /// The REAL contract: the key the window builds and the names array must
+    /// have the same element count.
+    ///
+    /// The older version of this test asserted only that the names array had 6
+    /// entries, and that was not enough -- the project NAME LIST was dropped
+    /// from the names array (with a test written to keep it out) while
+    /// `secondPaneKey` kept BUILDING it, so the key carried 7 elements against
+    /// 6 names. For that whole period the pinned pane still remounted on every
+    /// project-list change, and every reassign attribution past index 3 was off
+    /// by one -- a silently lying instrument, on the exact surface the freeze
+    /// campaign was reading to find its wedges. Asserting against the built key
+    /// is what makes the drift visible.
+    func testSecondPaneKeyComponentCountMatchesItsNames() {
+        let key = CommandemWindowView.secondKeyComponents(
+            content: nil, companion: "", fields: AnyHashable(["p", "/dir"]),
+            chatGen: AnyHashable(0), accent: "system", themeGen: 0)
+        XCTAssertEqual(key.count, CommandemWindowView.secondKeyNames.count,
+                       "the key and its index-matched names drifted -- the reassign log "
+                       + "will misname whichever component flipped")
+    }
+
     func testSecondPaneKeyNamesMatchTheKeysComponentCount() {
-        // The key is built from view state, so the count is asserted against
-        // the documented composition rather than a constructed pane:
         // content, companion, fields, chatgen, accent, themegen.
         XCTAssertEqual(CommandemWindowView.secondKeyNames.count, 6)
         XCTAssertFalse(CommandemWindowView.secondKeyNames.contains("names"),

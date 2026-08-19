@@ -998,8 +998,6 @@ struct CommandemWindowView: View {
             IsolatedHost(key: primaryPaneKey, label: "primary",
                          names: Self.primaryKeyNames) { primaryPane.tint(hostAccent) }
         } second: {
-            // Also keyed on the projects' NAME LIST: the pinned pane's
-            // accessory picker menus over all project names by value.
             IsolatedHost(key: secondPaneKey(companion), label: "second",
                          names: Self.secondKeyNames) {
                 secondPaneContent(companion).tint(hostAccent)
@@ -1103,10 +1101,28 @@ struct CommandemWindowView: View {
         // Replacement generation, not the raw id -- the same creation-echo
         // de-remount as primaryPaneKey (see ChatIdentityMemo).
         let chatGen = secondChatMemo.component(project: resolved?.name, id: chatID)
-        return [AnyHashable(secondaryContent), AnyHashable(companion ?? ""),
-                AnyHashable(paneKeyFields(resolved)), AnyHashable(chatGen),
-                AnyHashable(model.projects.map(\.name)),
-                AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
+        return Self.secondKeyComponents(
+            content: secondaryContent, companion: companion ?? "",
+            fields: AnyHashable(paneKeyFields(resolved)), chatGen: AnyHashable(chatGen),
+            accent: hostAccentName, themeGen: hostThemeGen)
+    }
+
+    /// The second pane's key, as a PURE function of its inputs.
+    ///
+    /// It exists so the count can be asserted. The names array is
+    /// INDEX-MATCHED to this key, and when the two drift the reassign log
+    /// misnames the component that flipped -- the one thing the instrument is
+    /// for. That drift is not hypothetical: the project NAME LIST was removed
+    /// from the names array (and a test written to keep it out) while the key
+    /// itself kept building it, so for that period the pinned pane still
+    /// remounted on every project-list change AND every attribution past index
+    /// 3 was off by one. A test over the names array alone could not see it;
+    /// a test over THIS can.
+    static func secondKeyComponents(content: PaneContent?, companion: String,
+                                    fields: AnyHashable, chatGen: AnyHashable,
+                                    accent: String, themeGen: Int) -> [AnyHashable] {
+        [AnyHashable(content), AnyHashable(companion), fields, chatGen,
+         AnyHashable(accent), AnyHashable(themeGen)]
     }
 
     // Tell the registry which projects' chats are ON SCREEN (primary selection
