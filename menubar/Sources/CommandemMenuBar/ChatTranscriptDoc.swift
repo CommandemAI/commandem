@@ -139,6 +139,19 @@ enum TranscriptDoc {
         return built
     }
 
+    /// Real paragraph spacing instead of tiny-font blank lines. `before` is
+    /// the inter-message gap (on the header line), `spacing` the intra-block
+    /// gap, `indent` a body inset so a turn reads as a block, not a wall.
+    static func para(before: CGFloat = 0, spacing: CGFloat = 0,
+                     indent: CGFloat = 0) -> NSParagraphStyle {
+        let ps = NSMutableParagraphStyle()
+        ps.paragraphSpacingBefore = before
+        ps.paragraphSpacing = spacing
+        ps.headIndent = indent
+        ps.firstLineHeadIndent = indent
+        return ps
+    }
+
     private static func chrome(_ s: String, style: Style,
                                color: NSColor = .secondaryLabelColor) -> NSAttributedString {
         NSAttributedString(string: s, attributes: [
@@ -166,6 +179,7 @@ enum TranscriptDoc {
                 .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .regular),
                 .foregroundColor: declined || !m.toolError || m.toolResult == nil
                     ? NSColor.secondaryLabelColor : NSColor.systemRed,
+                .paragraphStyle: para(before: 8, spacing: 2),
             ]))
             // EXPANDED tool result: the affordance the settled document used to
             // drop ("no in-place expansion in the settled region"). A link run
@@ -210,10 +224,18 @@ enum TranscriptDoc {
         default: // user / assistant bubbles -> role-labeled document turns
             let isUser = m.role == "user"
             let name = isUser ? "You" : "Claude"
-            let nameColor: NSColor = isUser ? .controlAccentColor : .secondaryLabelColor
+            let nameColor: NSColor = isUser ? .controlAccentColor : .labelColor
             let header = NSMutableAttributedString()
-            header.append(chrome("\(name)  ", style: style, color: nameColor))
-            header.append(chrome(ts, style: style))
+            header.append(NSAttributedString(string: name, attributes: [
+                .font: NSFont.systemFont(ofSize: max(style.bodySize - 2, 10), weight: .semibold),
+                .foregroundColor: nameColor,
+                .paragraphStyle: para(before: 14, spacing: 3),
+            ]))
+            header.append(NSAttributedString(string: "  " + ts, attributes: [
+                .font: NSFont.systemFont(ofSize: max(style.bodySize - 3, 9)),
+                .foregroundColor: NSColor.tertiaryLabelColor,
+                .paragraphStyle: para(before: 14, spacing: 3),
+            ]))
             if m.steering { header.append(chrome("  ⌁ steering", style: style, color: .controlAccentColor)) }
             else if m.queued { header.append(chrome("  queued", style: style)) }
             header.append(NSAttributedString(string: "\n"))
@@ -228,10 +250,6 @@ enum TranscriptDoc {
                                   style: style, color: .tertiaryLabelColor))
             }
         }
-        // Paragraph gap after each message.
-        out.append(NSAttributedString(string: "\n", attributes: [
-            .font: NSFont.systemFont(ofSize: 4),
-        ]))
         return out
     }
 
@@ -276,9 +294,15 @@ enum TranscriptDoc {
                 // (the documented reason SyntaxHighlightTests use it too).
                 let isDark = (NSApp as NSApplication?)?.effectiveAppearance
                     .bestMatch(from: [.darkAqua, .aqua]) != .aqua
-                out.append(resolveInline(SyntaxHighlight.highlight(code: s, language: lang,
-                                                                   isDark: isDark),
-                                         base: style.mono))
+                let code = NSMutableAttributedString(
+                    attributedString: resolveInline(SyntaxHighlight.highlight(code: s, language: lang,
+                                                                              isDark: isDark),
+                                                    base: style.mono))
+                code.addAttributes([
+                    .backgroundColor: NSColor.secondaryLabelColor.withAlphaComponent(0.08),
+                    .paragraphStyle: para(spacing: 1, indent: 8),
+                ], range: NSRange(location: 0, length: code.length))
+                out.append(code)
                 out.append(NSAttributedString(string: "\n"))
             case .table(let tbl):
                 let grid = MarkdownText.TableBlockView.monoGrid(tbl)
@@ -340,8 +364,9 @@ enum TranscriptDoc {
     private static func actionRun(_ title: String, _ action: String, _ id: UUID,
                                   style: Style) -> NSAttributedString {
         NSAttributedString(string: title, attributes: [
-            .font: NSFont.systemFont(ofSize: max(style.bodySize - 3, 9)),
+            .font: NSFont.systemFont(ofSize: max(style.bodySize - 4, 9)),
             .link: linkURL(action: action, message: id),
+            .paragraphStyle: para(before: 2, spacing: 4),
         ])
     }
 
@@ -421,6 +446,7 @@ enum TranscriptDoc {
                 out.append(NSAttributedString(string: "\u{2500}\u{2500} New \u{2500}\u{2500}\n", attributes: [
                     .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
                     .foregroundColor: NSColor.controlAccentColor,
+                    .paragraphStyle: para(before: 10, spacing: 6),
                 ]))
             }
             // An EXPANDED message bypasses the fragment cache on purpose: the
