@@ -210,8 +210,11 @@ extension RoadmapView {
                            + (ph.title.count > 280 ? "\u{2026}" : ""),
                            isSel ? .systemFont(ofSize: style.bodySize, weight: .semibold) : body,
                            .labelColor, after: 3))
-            // Per-phase actions, quiet until you look for them.
-            out.append(run("   edit", small, .tertiaryLabelColor, link: glanceLink("phase", idx)))
+            // Per-phase actions, quiet until you look for them. All four read
+            // as ONE cluster of glyphs rather than a word followed by three
+            // symbols -- "edit ↑ ↓ ×" made the busiest line on the page look
+            // like debug output.
+            out.append(run("   \u{270E}", small, .tertiaryLabelColor, link: glanceLink("phase", idx)))
             out.append(run("  \u{2191}", small, .tertiaryLabelColor, link: glanceLink("up", idx)))
             out.append(run("  \u{2193}", small, .tertiaryLabelColor, link: glanceLink("down", idx)))
             out.append(run("  \u{00D7}", small, .tertiaryLabelColor, after: 3,
@@ -636,6 +639,13 @@ struct RoadmapView: View {
         // container is not a bound unless the whole chain above it is lazy
         // too. Check the ancestors, not just the list.
         LazyVStack(alignment: .leading, spacing: Space.md) {
+            // The PM read of the page, above everything: in flight / queued /
+            // at risk / shipped, and one sentence when something needs saying.
+            // It sits ABOVE the suggested next action on purpose -- "what
+            // should I do next" is only answerable once you know what is
+            // already open.
+            RoadmapPulseStrip(pulse: RoadmapPulse.compute(phases: phases,
+                                                          milestones: milestones))
             nextActionBanner
             if let health { healthStrip(health) }
             suggestionPanel
@@ -762,9 +772,52 @@ struct RoadmapView: View {
                 Text(why).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            milestoneWork(m.title)
         }
         .padding(Space.sm)
         .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+    }
+
+    /// The work actually moving under this milestone.
+    ///
+    /// The roadmap stored `phase.milestone` from the beginning and never
+    /// showed it, so goals and work sat in two disconnected lists: a milestone
+    /// said "1/2" and you had to scan the phase list to learn WHICH one. A PM
+    /// reads a roadmap as goal then supporting work, so the in-flight phases
+    /// are named right here, and the queued count follows as a number (naming
+    /// everything would just rebuild the flat list inside each card).
+    ///
+    /// Silent when a milestone has nothing open -- an empty "0 in flight" line
+    /// on every card is noise, and the progress bar already says done.
+    @ViewBuilder private func milestoneWork(_ title: String) -> some View {
+        let mine = phases.enumerated().filter {
+            ($0.element.milestone ?? "") == title && $0.element.status != "done"
+        }
+        let now = mine.filter { $0.element.status == "now" }
+        let queued = mine.count - now.count
+        if !mine.isEmpty {
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(now, id: \.offset) { item in
+                    Button { selectedOpen = item.offset } label: {
+                        HStack(spacing: 5) {
+                            Circle().fill(StatusPalette.info).frame(width: 5, height: 5)
+                            Text(item.element.title)
+                                .font(.caption).lineLimit(1)
+                                .foregroundStyle(.primary)
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("In flight — click to edit this phase")
+                }
+                if queued > 0 {
+                    Text("\(queued) queued")
+                        .font(.caption2).foregroundStyle(.tertiary)
+                }
+            }
+            .padding(.top, 2)
+        }
     }
 
     // docCompanion renders the project's ROADMAP.md read-only, collapsed by
