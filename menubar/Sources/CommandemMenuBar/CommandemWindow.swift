@@ -1137,6 +1137,14 @@ struct CommandemWindowView: View {
             // resets its transient drafts on the project change.)
             RoadmapView(project: name, model: model,
                         onClose: { roadmapCompanionHidden = true })
+                // COMPANION ATTRIBUTION (2026-08-19): the 04:11Z wedge finally
+                // put OUR code in the recursion -- RoadmapView value copies,
+                // SelectionOverlay updates, TextField adaptors -- and this
+                // companion mounts beside EVERY chat, so its cost has been
+                // billed to pane=detail:Chat all along. This beacon makes the
+                // next wedge line say `companion` instead of leaving the pane
+                // label to lie.
+                .background(LayoutBeaconProbe(counter: .content, sub: .companion))
         }
     }
 

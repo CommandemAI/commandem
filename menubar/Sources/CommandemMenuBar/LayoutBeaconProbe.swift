@@ -68,7 +68,7 @@ struct LayoutBeaconProbe: NSViewRepresentable {
     /// campaign was built on: ship the instrument that names the region and let
     /// the next wedge answer, rather than guess and call it a fix.
     enum SubRegion: String, CaseIterable {
-        case tail, doc, composer, card, split, paneRoot, scroll, sidebar, home
+        case tail, doc, composer, card, split, paneRoot, scroll, sidebar, home, companion
     }
     var counter: Counter = .content
 

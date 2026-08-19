@@ -285,24 +285,25 @@ struct AppKitTranscriptView: NSViewRepresentable {
     /// preference, then off.
     static let defaultsKey = "commandem.appkitChat"
 
-    /// DEFAULT ON as of 2026-08-19 (owner: "we're still having these freeze
-    /// issues after weeks that are making the app unusable"). The wedge
-    /// histogram names Chat as the most-wedged pane (390 episodes), this
-    /// renderer is the only measured escape from the class (215x with the
-    /// controls kept), and the roadmap conversion set the doctrine: a flag the
-    /// owner would have to discover is not relief for a pane that freezes.
-    /// An explicit Settings toggle (stored false) or COMMANDEM_APPKIT_CHAT=0
-    /// reverts to the SwiftUI transcript -- object(forKey:) not bool(forKey:),
-    /// so a deliberately stored `false` actually wins over the new default.
+    /// DEFAULTED ON for four hours on 2026-08-19 and REVERTED the same night,
+    /// recorded so the reason survives: the owner's first look was "everything
+    /// is messed up and looks terrible", and they were right to say so -- the
+    /// flip shipped after a perf soak and a green suite but WITHOUT anyone
+    /// reading a single render of the document path (the off-screen chat
+    /// snapshots exercise the SwiftUI rows, not this branch). That violates
+    /// this project's own verify-visually doctrine, and the perf number does
+    /// not buy it back: a renderer earns default by looking right AND being
+    /// fast. It returns to default only after a real visual pass with fixture
+    /// snapshots of THIS branch, eyeballed. The controls (stage 2) and the
+    /// 215x measurement stand; opt in via Settings > Chat or
+    /// COMMANDEM_APPKIT_CHAT=1.
     static var enabled: Bool {
         switch ProcessInfo.processInfo.commandemEnv("APPKIT_CHAT") {
         case "1": return true
         case "0": return false
         default:
-            if let stored = UserDefaults.standard.object(forKey: defaultsKey) as? NSNumber {
-                return stored.boolValue
-            }
-            return true
+            return (UserDefaults.standard.object(forKey: defaultsKey) as? NSNumber)?.boolValue
+                ?? false
         }
     }
 

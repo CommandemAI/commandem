@@ -935,10 +935,10 @@ enum RenderWatch {
     /// card) instead of only the graph. Fed by LayoutBeaconProbe(sub:) and
     /// by the two real representables that already sit in those regions.
     enum SubBeacons {
-        nonisolated(unsafe) static var counts: [UInt64] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
-        nonisolated(unsafe) static var lastTick: [Double] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+        nonisolated(unsafe) static var counts: [UInt64] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        nonisolated(unsafe) static var lastTick: [Double] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         static let names = ["tail", "doc", "composer", "card", "split", "paneRoot", "scroll",
-                            "sidebar", "home"]
+                            "sidebar", "home", "companion"]
 
         /// EXIT counts, paired with `counts` (entries). The composer probe
         /// (ComposerLayoutProbeTests) proved why this is needed: a fresh age
@@ -949,7 +949,7 @@ enum RenderWatch {
         /// entries > exits is the unambiguous "inside a pass right now"
         /// signal; the age rule stays valid for GRAPH roots (whose tick IS
         /// the pass) and is now disambiguated for leaves.
-        nonisolated(unsafe) static var exits: [UInt64] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+        nonisolated(unsafe) static var exits: [UInt64] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
         @inline(__always) static func index(_ r: LayoutBeaconProbe.SubRegion) -> Int {
             switch r {
@@ -962,6 +962,7 @@ enum RenderWatch {
             case .scroll: return 6
             case .sidebar: return 7
             case .home: return 8
+            case .companion: return 9
             }
         }
 
