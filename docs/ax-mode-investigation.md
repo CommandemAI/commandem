@@ -2045,3 +2045,48 @@ by this wave -- it is already a document with link-run actions, and the AppKit
 container spike measured p=0.88 on it. It remains the residual framework-level
 cost the Apple write-up covers, and a single soak pass has never been evidence
 either way (the recorded pre-fix rate was ~2 failures in 7 at this size).
+
+---
+
+## 2026-08-19, 04:30Z: the instrument's blind spot, named — and the campaign's
+## app-level ceiling reached
+
+The 04:30Z wedge (build 1215, 7s after launch, `msgs=0 windowCost=0`) settles
+two things:
+
+**1. The SelectionOverlay mechanism is REFUTED as the driver.** Removing
+`.textSelection` from the companion docs cut its samples 74 -> 17 — the removal
+worked — and the wedge was unchanged (959 `explicitAlignment`, same duration).
+It was a passenger. The 04:11Z re-attribution to the companion is retracted as
+a *driver* claim; the companion remains one more exonerated region.
+
+**2. The beacons cannot see this wedge class, and every "exonerated by silent
+beacons" conclusion must be re-graded.** `LayoutBeaconProbe` fires on SIZE
+PROPOSALS (`sizeThatFits`). An `explicitAlignment` storm re-queries alignment
+GUIDES without proposing sizes — which is precisely why every wedge reads
+`views=none`, `ourTotal=0ms`, and (tonight, with ten beacons planted across
+every suspect region) every single probe silent while main sat wedged for
+5.4s. Silence is not exoneration under an alignment-only pass; it is the
+expected signature. Region attribution from inside the process is exhausted.
+
+**What the VALID evidence base now supports.** The wedge is an
+alignment-resolution storm inside the OS layout engine (samples bottom out in
+SwiftUICore + JetUI — Apple's private layer on macOS 26 — with zero app
+frames), it fires over near-empty content, it is AX-amplified (5/6 vs 1/6,
+p=0.04) but not AX-caused, and it has survived every content, structure,
+container, renderer and region edit measured across five weeks — while every
+AppKit/TextKit surface in the app stays quiet (Files: 8 lifetime wedges vs
+Chat's 390). The machine runs macOS 26.6.1 with 26.6.2 PENDING — the OS
+variable has never been tested.
+
+**The plan, in order of expected value per hour:**
+1. **Install macOS 26.6.2** and watch the field rate. One variable, twenty
+   minutes, the first OS-side test of the campaign.
+2. **If it persists: the structural exit** — migrate the window CHROME off
+   SwiftUI (AppKit window frame + NSSplitView, NSTableView sidebar; the panes
+   are already documents/TextKit where it matters). This removes the substrate
+   the storm runs on, the same way each converted pane went quiet. Scoped as
+   roadmap phases; not started until the OS test reads out.
+3. **File the Apple report regardless** — `make soak-ax` plus tonight's
+   empty-content samples (a 5.5s alignment storm over `msgs=0`) are a clean
+   reproduction artifact.
