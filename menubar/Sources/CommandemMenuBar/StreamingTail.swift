@@ -76,6 +76,15 @@ struct StreamScrollDriver: View {
         guard now.timeIntervalSince(throttle.last) >= 0.25 else { return }
         throttle.last = now
         proxy.scrollTo(id, anchor: .bottom)
+        // Re-assert one runloop later. When a message settles into the settled
+        // NSTextView document (TranscriptDocView), the document's NEW typeset
+        // height propagates to the enclosing ScrollView a frame AFTER this
+        // scroll, so the first scrollTo can land short of the grown content and
+        // the transcript appears to stop following. A single deferred re-scroll
+        // catches the true bottom once the host has re-measured. Bounded: this
+        // path is already throttled to <=4x/s, so it is one extra scrollTo per
+        // accepted follow, not per token.
+        DispatchQueue.main.async { proxy.scrollTo(id, anchor: .bottom) }
     }
 }
 
