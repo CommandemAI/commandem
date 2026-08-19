@@ -1221,7 +1221,8 @@ struct ChatTranscriptView: View, Equatable {
                         TranscriptDocView(messages: Array(displayed.prefix(split)),
                                           fontSizeName: fontSizeName,
                                           fontDesignName: fontDesignName,
-                                          newMarker: newMarkerTS)
+                                          newMarker: newMarkerTS,
+                                          bubbleColorName: bubbleColorName)
                             .id("settledDoc")
                         // The seam between the doc's last message and the
                         // first SwiftUI row (the doc can only check seams
