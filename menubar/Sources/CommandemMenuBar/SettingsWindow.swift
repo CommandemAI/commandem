@@ -33,6 +33,8 @@ struct SettingsWindowView: View {
     @AppStorage(ChatAppearancePrefs.designKey) private var chatFontDesign = "System"
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "100"
     @AppStorage(ChatAppearancePrefs.speedKey) private var chatAnimationSpeed = "Normal"
+    @AppStorage(ChatAppearancePrefs.senderKey) private var chatShowSender = true
+    @AppStorage(ChatAppearancePrefs.stampKey) private var chatShowTimestamp = true
     // Customizable flavor text (CustomMessages). Empty => the built-in defaults.
     @AppStorage(CustomMessages.thinkingWordsKey) private var thinkingWords = ""
     @AppStorage(CustomMessages.replyingLabelKey) private var replyingLabel = ""
@@ -201,6 +203,10 @@ struct SettingsWindowView: View {
             }
             }
             if showsTab("chat-defaults") { Section("Chat appearance") {
+                Toggle("Show sender name", isOn: $chatShowSender)
+                Toggle("Show timestamps", isOn: $chatShowTimestamp)
+                Text("Independent: turn either off and the other still shows. Consecutive messages from the same sender are already grouped under one header, so turning both off leaves a clean run of messages.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Picker("Bubble color", selection: $bubbleColor) {
                     ForEach(ChatAppearancePrefs.bubbleColors, id: \.self) { Text($0).tag($0) }
                 }

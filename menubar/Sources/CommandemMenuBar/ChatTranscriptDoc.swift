@@ -73,6 +73,10 @@ enum TranscriptDoc {
         var designName: String
         /// The user's bubble-color pref (ChatAppearancePrefs vocabulary).
         var bubbleName: String = "Blue"
+        /// Header prefs: either half can be turned off independently, and with
+        /// both off a turn carries no header line at all.
+        var showSender: Bool = true
+        var showStamp: Bool = true
 
         var body: NSFont { TranscriptDoc.nsFont(size: bodySize, designName: designName) }
         var mono: NSFont { NSFont.monospacedSystemFont(ofSize: max(bodySize - 1, 9), weight: .regular) }
@@ -152,16 +156,18 @@ enum TranscriptDoc {
     private static let fragLock = NSLock()
     private static let fragLimit = 2000
 
-    static func fragmentKey(_ m: CommandemChat.ChatMessage, style: Style) -> String {
-        "\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.bubbleName)"
+    static func fragmentKey(_ m: CommandemChat.ChatMessage, style: Style,
+                            grouped: Bool = false) -> String {
+        "\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(grouped)"
     }
 
-    static func fragment(_ m: CommandemChat.ChatMessage, style: Style) -> NSAttributedString {
-        let key = fragmentKey(m, style: style)
+    static func fragment(_ m: CommandemChat.ChatMessage, style: Style,
+                         grouped: Bool = false) -> NSAttributedString {
+        let key = fragmentKey(m, style: style, grouped: grouped)
         fragLock.lock()
         if let hit = fragCache[key] { fragLock.unlock(); return hit }
         fragLock.unlock()
-        let built = buildFragment(m, style: style)
+        let built = buildFragment(m, style: style, grouped: grouped)
         fragLock.lock()
         fragCache[key] = built
         fragOrder.append(key)
@@ -198,7 +204,8 @@ enum TranscriptDoc {
     private static func buildFragment(_ m: CommandemChat.ChatMessage,
                                       style: Style,
                                       expandedBody: Bool = false,
-                                      expandedTool: Bool = false) -> NSAttributedString {
+                                      expandedTool: Bool = false,
+                                      grouped: Bool = false) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let ts = ChatMessageRow.chatTimestamp(m.timestamp)
 
@@ -267,29 +274,56 @@ enum TranscriptDoc {
             // paragraph attribute and the bubble is a drawing attribute --
             // neither costs layout.
             let align: NSTextAlignment = isUser ? .right : .natural
+            // THE HEADER, and when there ISN'T one (owner 2026-08-19: "weird
+            // how it says who sent the message repeatedly"). Three rules:
+            //   - GROUPED turns (same speaker, inside the window) carry NO
+            //     header -- standard chat behaviour, and the direct answer to
+            //     the repetition;
+            //   - sender name and timestamp are INDEPENDENT prefs;
+            //   - with everything suppressed the line is dropped entirely
+            //     rather than left as an empty row.
+            let headerPara = para(before: grouped ? 6 : 14, spacing: 3, align: align)
             let header = NSMutableAttributedString()
-            // A tinted dot as the role marker -- the avatar the old rows never
-            // had, at the cost of one glyph.
-            header.append(NSAttributedString(string: "\u{25CF} ", attributes: [
-                .font: NSFont.systemFont(ofSize: max(style.bodySize - 5, 7)),
-                .foregroundColor: isUser ? bubbleNSColor(style.bubbleName)
-                                         : NSColor.systemGray,
-                .paragraphStyle: para(before: 14, spacing: 3, align: align),
-            ]))
-            header.append(NSAttributedString(string: name, attributes: [
-                .font: NSFont.systemFont(ofSize: max(style.bodySize - 2, 10), weight: .semibold),
-                .foregroundColor: nameColor,
-                .paragraphStyle: para(before: 14, spacing: 3, align: align),
-            ]))
-            header.append(NSAttributedString(string: "  " + ts, attributes: [
-                .font: NSFont.systemFont(ofSize: max(style.bodySize - 3, 9)),
-                .foregroundColor: NSColor.tertiaryLabelColor,
-                .paragraphStyle: para(before: 14, spacing: 3, align: align),
-            ]))
-            if m.steering { header.append(chrome("  ⌁ steering", style: style, color: .controlAccentColor)) }
-            else if m.queued { header.append(chrome("  queued", style: style)) }
-            header.append(NSAttributedString(string: "\n"))
-            out.append(header)
+            if !grouped {
+                if style.showSender {
+                    // A tinted dot as the role marker -- the avatar the old
+                    // rows never had, at the cost of one glyph.
+                    header.append(NSAttributedString(string: "\u{25CF} ", attributes: [
+                        .font: NSFont.systemFont(ofSize: max(style.bodySize - 5, 7)),
+                        .foregroundColor: isUser ? bubbleNSColor(style.bubbleName)
+                                                 : NSColor.systemGray,
+                        .paragraphStyle: headerPara,
+                    ]))
+                    header.append(NSAttributedString(string: name, attributes: [
+                        .font: NSFont.systemFont(ofSize: max(style.bodySize - 2, 10), weight: .semibold),
+                        .foregroundColor: nameColor,
+                        .paragraphStyle: headerPara,
+                    ]))
+                }
+                if style.showStamp, !ts.isEmpty {
+                    header.append(NSAttributedString(string: style.showSender ? "  " + ts : ts,
+                                                     attributes: [
+                        .font: NSFont.systemFont(ofSize: max(style.bodySize - 3, 9)),
+                        .foregroundColor: NSColor.tertiaryLabelColor,
+                        .paragraphStyle: headerPara,
+                    ]))
+                }
+            }
+            if m.steering {
+                header.append(NSAttributedString(
+                    string: header.length == 0 ? "⌁ steering" : "  ⌁ steering",
+                    attributes: [
+                        .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
+                        .foregroundColor: NSColor.controlAccentColor,
+                        .paragraphStyle: headerPara,
+                    ]))
+            } else if m.queued, header.length > 0 {
+                header.append(chrome("  queued", style: style))
+            }
+            if header.length > 0 {
+                header.append(NSAttributedString(string: "\n"))
+                out.append(header)
+            }
             // contentFold contract: settled content past the fold renders the
             // folded preview plus a named elision (no expand affordance here).
             let folded = ChatMessageRow.shouldFold(m.text) && !expandedBody
@@ -299,10 +333,10 @@ enum TranscriptDoc {
             // stay outside the bubble, like the old row).
             let bodyBuf = NSMutableAttributedString()
             appendMarkdown(shown, into: bodyBuf, style: style)
-            var bodyRange = NSRange(location: 0, length: bodyBuf.length)
-            // Exclude the trailing newline so the bubble hugs the last line
-            // instead of stretching a full-width empty fragment.
-            if bodyBuf.string.hasSuffix("\n") { bodyRange.length -= 1 }
+            // Exclude trailing newlines so the bubble hugs its last line
+            // instead of stretching into the next fragment.
+            let bodyRange = trimmedTrailingNewlines(
+                bodyBuf.string, NSRange(location: 0, length: bodyBuf.length))
             if bodyRange.length > 0 {
                 if isUser {
                     bodyBuf.addAttributes([
@@ -361,20 +395,45 @@ enum TranscriptDoc {
         for blk in MarkdownText.cachedBlocks(text) {
             switch blk {
             case .prose(let s):
-                out.append(resolveInline(MarkdownText.inlineMarkdown(s), base: style.body))
+                let pr = NSMutableAttributedString(
+                    attributedString: resolveInline(MarkdownText.inlineMarkdown(s), base: style.body))
+                pr.addAttribute(.paragraphStyle, value: para(spacing: 7),
+                                range: NSRange(location: 0, length: pr.length))
+                out.append(pr)
                 out.append(NSAttributedString(string: "\n"))
             case .heading(let level, let s):
                 let f = nsFont(size: MarkdownText.headingSize(level, scale: 1),
                                designName: style.designName, weight: .bold)
-                out.append(resolveInline(MarkdownText.inlineMarkdown(s), base: f))
+                let hd = NSMutableAttributedString(
+                    attributedString: resolveInline(MarkdownText.inlineMarkdown(s), base: f))
+                // A heading needs air ABOVE it (it opens a section) and less
+                // below (it belongs to what follows).
+                hd.addAttribute(.paragraphStyle, value: para(before: 10, spacing: 4),
+                                range: NSRange(location: 0, length: hd.length))
+                out.append(hd)
                 out.append(NSAttributedString(string: "\n"))
             case .list(let items):
-                for it in items {
-                    let indent = String(repeating: "    ", count: it.indent)
-                    out.append(NSAttributedString(string: indent + it.marker + " ", attributes: [
+                for (li, it) in items.enumerated() {
+                    // Items sit TIGHT to each other and the list as a whole
+                    // gets air, so a list reads as one object rather than as
+                    // loose lines. The hanging indent keeps wrapped text
+                    // aligned under the item, not under the bullet.
+                    let depth = CGFloat(it.indent) * 16
+                    let ps = para(before: li == 0 ? 5 : 0,
+                                  spacing: li == items.count - 1 ? 7 : 2,
+                                  indent: depth + 16)
+                    let mps = (ps.mutableCopy() as! NSMutableParagraphStyle)
+                    mps.firstLineHeadIndent = depth
+                    out.append(NSAttributedString(string: it.marker + " ", attributes: [
                         .font: style.body, .foregroundColor: NSColor.secondaryLabelColor,
+                        .paragraphStyle: mps,
                     ]))
-                    out.append(resolveInline(MarkdownText.inlineMarkdown(it.body), base: style.body))
+                    let body = NSMutableAttributedString(
+                        attributedString: resolveInline(MarkdownText.inlineMarkdown(it.body),
+                                                        base: style.body))
+                    body.addAttribute(.paragraphStyle, value: mps,
+                                      range: NSRange(location: 0, length: body.length))
+                    out.append(body)
                     out.append(NSAttributedString(string: "\n"))
                 }
             case .quote(let s):
@@ -384,8 +443,9 @@ enum TranscriptDoc {
                                                     color: .secondaryLabelColor))
                 quote.addAttributes([
                     blockAttr: BlockDecoration(kind: .quote),
-                    .paragraphStyle: para(spacing: 2, indent: 12),
-                ], range: NSRange(location: 0, length: quote.length))
+                    .paragraphStyle: para(before: 6, spacing: 8, indent: 12),
+                ], range: trimmedTrailingNewlines(
+                    quote.string, NSRange(location: 0, length: quote.length)))
                 out.append(quote)
                 out.append(NSAttributedString(string: "\n"))
             case .rule:
@@ -397,7 +457,7 @@ enum TranscriptDoc {
                     langChip = NSAttributedString(string: lang.uppercased() + "\n", attributes: [
                         .font: NSFont.systemFont(ofSize: 9, weight: .semibold),
                         .foregroundColor: NSColor.controlAccentColor.withAlphaComponent(0.8),
-                        .paragraphStyle: para(indent: 14),
+                        .paragraphStyle: para(before: 8, indent: 14),
                     ])
                 }
                 // The isDark overload, guarded: xctest has no NSApplication
@@ -408,7 +468,7 @@ enum TranscriptDoc {
                     attributedString: resolveInline(SyntaxHighlight.highlight(code: s, language: lang,
                                                                               isDark: isDark),
                                                     base: style.mono))
-                code.addAttribute(.paragraphStyle, value: para(spacing: 1, indent: 14),
+                code.addAttribute(.paragraphStyle, value: para(spacing: 2, indent: 14),
                                   range: NSRange(location: 0, length: code.length))
                 // The chip and the code share ONE decoration range, so the card
                 // is drawn around both -- the label reads as part of the block.
@@ -416,7 +476,8 @@ enum TranscriptDoc {
                 if let langChip { card.append(langChip) }
                 card.append(code)
                 card.addAttribute(blockAttr, value: BlockDecoration(kind: .code),
-                                  range: NSRange(location: 0, length: card.length))
+                                  range: trimmedTrailingNewlines(
+                                      card.string, NSRange(location: 0, length: card.length)))
                 out.append(card)
                 out.append(NSAttributedString(string: "\n"))
             case .table(let tbl):
@@ -474,6 +535,22 @@ enum TranscriptDoc {
         var expanded: Set<UUID>
         /// Tool rows currently expanded.
         var expandedTools: Set<UUID>
+    }
+
+    /// A decoration range with trailing newlines removed.
+    ///
+    /// WHY (caught in a real-window capture, 2026-08-19): a card drawn over a
+    /// range that ENDS in a newline unions in the NEXT line fragment's used
+    /// rect, so every code card bled a gray band across the paragraph beneath
+    /// it. The glyph for a trailing newline lives on the following line.
+    static func trimmedTrailingNewlines(_ text: String, _ range: NSRange) -> NSRange {
+        var r = range
+        let ns = text as NSString
+        while r.length > 0,
+              ns.substring(with: NSRange(location: r.location + r.length - 1, length: 1)) == "\n" {
+            r.length -= 1
+        }
+        return r
     }
 
     private static func actionRun(_ title: String, _ action: String, _ id: UUID,
@@ -551,6 +628,17 @@ enum TranscriptDoc {
     /// range -- which the assembly already knows and would otherwise throw
     /// away. Returning it here is what lets the fast renderer keep
     /// find-in-chat instead of listing it as a casualty.
+    /// Grouping window: same speaker, within five minutes, both real turns (a
+    /// tool or system row between them breaks the group, because the
+    /// conversation visibly changed hands).
+    static func continuesPrevious(_ prev: CommandemChat.ChatMessage,
+                                  _ m: CommandemChat.ChatMessage) -> Bool {
+        let roles: Set<String> = ["user", "assistant"]
+        guard roles.contains(prev.role), roles.contains(m.role),
+              prev.role == m.role, !m.steering, !prev.steering else { return false }
+        return m.timestamp.timeIntervalSince(prev.timestamp) < 300
+    }
+
     static func buildWithRanges(_ messages: [CommandemChat.ChatMessage], style: Style,
                                 newMarker: Date?, policy: ActionPolicy? = nil)
         -> (text: NSAttributedString, ranges: [UUID: NSRange]) {
@@ -572,12 +660,18 @@ enum TranscriptDoc {
             let start = out.length
             let expandedBody = policy?.expanded.contains(m.id) ?? false
             let expandedTool = policy?.expandedTools.contains(m.id) ?? false
+            // Consecutive turns from the same speaker, close in time, form ONE
+            // block with ONE header -- what every chat client does, and what
+            // the per-message header was failing to do.
+            let grouped = i > 0 && i != boundary
+                && continuesPrevious(messages[i - 1], m)
             if expandedBody || expandedTool {
                 out.append(buildFragment(m, style: style,
                                          expandedBody: expandedBody,
-                                         expandedTool: expandedTool))
+                                         expandedTool: expandedTool,
+                                         grouped: grouped))
             } else {
-                out.append(fragment(m, style: style))
+                out.append(fragment(m, style: style, grouped: grouped))
             }
             if let policy {
                 switch m.role {
@@ -823,7 +917,9 @@ struct TranscriptDocView: NSViewRepresentable {
     private var style: TranscriptDoc.Style {
         .init(bodySize: ChatAppearancePrefs.size(fontSizeName),
               designName: fontDesignName,
-              bubbleName: bubbleColorName)
+              bubbleName: bubbleColorName,
+              showSender: ChatAppearancePrefs.showSender,
+              showStamp: ChatAppearancePrefs.showTimestamp)
     }
 
     final class Coordinator {

@@ -75,7 +75,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
     private var style: TranscriptDoc.Style {
         .init(bodySize: ChatAppearancePrefs.size(fontSizeName),
               designName: fontDesignName,
-              bubbleName: bubbleColorName)
+              bubbleName: bubbleColorName,
+              showSender: ChatAppearancePrefs.showSender,
+              showStamp: ChatAppearancePrefs.showTimestamp)
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
@@ -246,6 +248,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
         var key = TranscriptDoc.docKey(messages, style: style, newMarker: newMarker)
         key ^= (hiddenHistory &* 31) ^ (canRetry ? 1 : 0) ^ (canRegenerate ? 2 : 0)
         key ^= (actions == nil ? 0 : 4)
+        key ^= (ChatAppearancePrefs.showSender ? 8 : 0)
+        key ^= (ChatAppearancePrefs.showTimestamp ? 16 : 0)
         guard c.key != key else { return }
         c.key = key
 
