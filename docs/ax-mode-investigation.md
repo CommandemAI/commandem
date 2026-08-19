@@ -2090,3 +2090,34 @@ variable has never been tested.
 3. **File the Apple report regardless** — `make soak-ax` plus tonight's
    empty-content samples (a 5.5s alignment storm over `msgs=0`) are a clean
    reproduction artifact.
+
+---
+
+## 2026-08-19, 06:06Z: the OS test READS OUT — FAILED — and the companion-mount
+## experiment is armed
+
+The load watcher caught what it was armed for: a STALL→HANG at
+`load=6.76/16c` — clean, unsaturated — on macOS 26.6.2. **The OS update did
+not fix the class.** The structural exit (chrome off SwiftUI) remains the
+committed path.
+
+Two qualifications, recorded so the readout is used correctly:
+
+1. **The 06:06Z wedge predates the doc-renderer configuration.** The user's
+   next relaunch carries build 1219 with the document chat renderer enabled
+   (post visual pass) — chat, roadmap, log and History all off SwiftUI's
+   scroll path. That configuration has no field data yet; the chrome
+   migration's go/no-go should read against it, not against 06:06Z.
+2. **`lastReassign=second[companion] (mid-wedge)` has now appeared at wedge
+   onset in FOUR separate launch wedges tonight** (01:37, 04:30, 05:14,
+   06:06) — always ~5–10s post-launch, exactly when the first snapshot lands.
+   The beacons cannot attribute an alignment pass (their recorded blind
+   spot), so this stays correlation — but it is now the strongest one left.
+
+**The experiment (shipped, default-on):** the companion mount is gated behind
+a launch-settle latch — first snapshot plus 4 seconds — so the full-pane
+remount no longer coincides with the first-snapshot layout storm. This
+converts the correlation into a testable prediction: if the launch wedge
+MOVES ~4s later, the companion mount is causal; if it keeps firing at
+snapshot-time with no companion mounted, the companion is exonerated for
+real. Either outcome is information; a silent tweak would have been neither.

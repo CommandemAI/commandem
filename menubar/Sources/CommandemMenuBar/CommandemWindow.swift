@@ -1166,8 +1166,27 @@ struct CommandemWindowView: View {
 
     // The project whose roadmap should fill the free second pane, or nil when the
     // companion shouldn't show (no selection, dismissed, or no polaris.toml).
+    /// Gate the companion behind launch settling. TRIGGER DE-OVERLAP, and an
+    /// EXPERIMENT, both stated plainly (2026-08-19): the companion's mount is
+    /// a full second-pane remount (a HOST reassign), and tonight it landed at
+    /// wedge ONSET in four separate launch wedges (`lastReassign=
+    /// second[companion] ... (mid-wedge)` at 01:37, 04:30, 05:14, 06:06) --
+    /// always ~5-10s after launch, exactly when the first stream snapshot
+    /// lands and the window does its biggest layout. Correlation, not proven
+    /// cause; the beacons cannot attribute an alignment pass (their recorded
+    /// blind spot). So this delays the companion mount ~4s past first
+    /// snapshot, which converts the correlation into a TESTABLE prediction:
+    /// if the launch wedge MOVES to ~4s later, the companion mount is causal
+    /// (fix confirmed as more than palliative); if the wedge keeps firing at
+    /// snapshot-time WITHOUT the companion mounted, the companion is
+    /// exonerated for real -- either outcome is information the next session
+    /// can act on, unlike another silent tweak. Cost: the roadmap sidebar
+    /// appears ~4s after launch instead of immediately. It re-runs on every
+    /// later evaluation instantly (settled latches true once).
+    @State private var launchSettled = false
+
     private var roadmapCompanionProject: String? {
-        guard !roadmapCompanionHidden, let name = selection,
+        guard launchSettled, !roadmapCompanionHidden, let name = selection,
               let p = model.projects.first(where: { $0.name == name }),
               !p.workingDir.isEmpty,
               hasCommandemToml(name, p.workingDir),
@@ -2267,6 +2286,18 @@ struct CommandemWindowView: View {
         .onChange(of: model.groupOverrides) { _ in recomputeGroups() }
         .onAppear { recomputeGroups() }
         .task { await refreshThemeList() }
+        // The launch-settle latch for the companion gate (see
+        // roadmapCompanionProject). Waits for the FIRST snapshot (projects
+        // non-empty) plus a 4s quiet margin, so the companion's full-pane
+        // mount never coincides with the first-snapshot layout storm. Latches
+        // once; never re-fires.
+        .task {
+            while model.projects.isEmpty && !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if !Task.isCancelled { launchSettled = true }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .commandemCloseTab)) { _ in
             // Cmd-W: close the second pane first (the "tab" a user means),
             // else hide the window -- the app lives in the tray either way.
