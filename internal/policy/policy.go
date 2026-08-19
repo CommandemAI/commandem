@@ -31,10 +31,12 @@
 package policy
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/BurntSushi/toml"
 
@@ -223,7 +225,76 @@ func FriendlyName(entry string) string {
 // EffectiveFor merges floor + global + project for one project. workingDir may
 // be "" (no project context: global-only).
 func EffectiveFor(workingDir string) Effective {
-	return effective(LoadGlobal(), LoadProject(workingDir))
+	return effective(pinnedGlobal(), LoadProject(workingDir))
+}
+
+// AUTHORIZATION PIN (release gate H2).
+//
+// The global policy.toml is the OWNER's posture, and floor_mode="disclosed"
+// there is a sanctioned way to lift the hard floor -- unlike a repo manifest,
+// which is refused because the repo is agent-writable (audit C2, 2026-07-24).
+//
+// The gap that leaves: claudeArgs calls EffectiveFor on EVERY turn, re-reading
+// that file, and an unattended agent holds ordinary write tools with absolute
+// paths. Nothing denies writing the support dir -- deliberately, since local
+// writes are reversible. So the C2 escalation was reachable through the other
+// file: rewrite policy.toml on turn N, run ssh on turn N+1, with only a stderr
+// disclosure nobody reads.
+//
+// The fix is not to distrust the owner. It is to fix WHEN the posture is read:
+// a run operates under the policy that was in force when it was AUTHORIZED,
+// and a mid-flight edit of that file does not reach the run that made it. So
+// PinGlobal captures the bytes at run start; while pinned, a global file whose
+// content has CHANGED is not honored for hard-floor lifts.
+//
+// Honest scope, in the denylist's own class: this stops the run from editing
+// its own permissions underneath itself. It does not stop a user (or a second
+// process) from legitimately changing policy between runs, which is the point.
+var pinned struct {
+	sync.RWMutex
+	active bool
+	sum    [32]byte
+}
+
+// PinGlobal freezes the global policy as it stands right now. Called where a
+// run is authorized (autopilot, the runner), never on an interactive path.
+func PinGlobal() {
+	b, _ := os.ReadFile(GlobalPath())
+	pinned.Lock()
+	pinned.active = true
+	pinned.sum = sha256.Sum256(b)
+	pinned.Unlock()
+}
+
+// UnpinGlobal releases the pin (run finished, or a test).
+func UnpinGlobal() {
+	pinned.Lock()
+	pinned.active = false
+	pinned.Unlock()
+}
+
+// pinnedGlobal returns the global policy for evaluation. While pinned, a
+// global file that no longer matches what the run was authorized under loses
+// its floor-lifting power -- the rest of the file still applies, since a
+// DENY-tightening edit is never an escalation and there is no reason to ignore
+// one.
+func pinnedGlobal() Policy {
+	g := LoadGlobal()
+	pinned.RLock()
+	active, want := pinned.active, pinned.sum
+	pinned.RUnlock()
+	if !active {
+		return g
+	}
+	b, _ := os.ReadFile(GlobalPath())
+	if sha256.Sum256(b) == want {
+		return g
+	}
+	// Changed under a live run: keep the file's rules, drop its authority to
+	// lift the floor. effective() then records the attempt in RefusedLifts,
+	// so the refusal is visible rather than silent.
+	g.FloorMode = "hard"
+	return g
 }
 
 // EffectiveMerge merges two explicit tiers -- the exported form of the merge
