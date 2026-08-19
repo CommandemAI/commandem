@@ -69,10 +69,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
     /// Find-in-chat: scroll this message into view. A document has no per-row
     /// view to target, so the assembly hands back character ranges instead.
     var findScrollTarget: UUID?
+    /// The bubble-color pref, so the document matches the old renderer's look.
+    var bubbleColorName: String = "Blue"
 
     private var style: TranscriptDoc.Style {
         .init(bodySize: ChatAppearancePrefs.size(fontSizeName),
-              designName: fontDesignName)
+              designName: fontDesignName,
+              bubbleName: bubbleColorName)
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
@@ -88,6 +91,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
     /// Find-in-chat: scroll this message into view. A document has no per-row
     /// view to target, so the assembly hands back character ranges instead.
     var findScrollTarget: UUID?
+    /// The bubble-color pref, so the document matches the old renderer's look.
+    var bubbleColorName: String = "Blue"
         /// Set by the representable so a click can rebuild the document with
         /// the new expansion state without waiting for a SwiftUI update.
         var rebuild: (() -> Void)?
@@ -141,7 +146,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         // measurement, and touching .layoutManager would flip a default view
         // out of TextKit 2 anyway, so being explicit keeps the intent readable.
         let storage = NSTextStorage()
-        let layout = NSLayoutManager()
+        let layout = BubbleLayoutManager()   // rounded bubbles as a DRAWING attribute
         let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
         container.lineFragmentPadding = 0
@@ -155,6 +160,14 @@ struct AppKitTranscriptView: NSViewRepresentable {
         tv.textContainerInset = NSSize(width: 8, height: 8)
         tv.isVerticallyResizable = true
         tv.isHorizontallyResizable = false
+        // THE SCROLL FIX (owner report 2026-08-19: "how can we get scrollable
+        // chat back?"): NSTextView clamps its growth to maxSize, and maxSize
+        // DEFAULTS TO THE INITIAL FRAME -- which is .zero here. The view could
+        // never grow to its content height, so the scroll view had nothing to
+        // scroll. The classic NSTextView-in-NSScrollView setup, now explicit.
+        tv.minSize = NSSize(width: 0, height: 0)
+        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude,
+                            height: CGFloat.greatestFiniteMagnitude)
         tv.autoresizingMask = NSView.AutoresizingMask.width
         tv.delegate = context.coordinator
         // Action runs read as controls, not as web links: accent colour, no

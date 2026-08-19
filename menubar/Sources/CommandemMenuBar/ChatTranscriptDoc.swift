@@ -37,9 +37,32 @@ enum TranscriptDoc {
 
     // MARK: - Style
 
+    /// Marks a range as sitting inside a chat bubble; the value is the fill
+    /// NSColor. Drawn by BubbleLayoutManager -- an ATTRIBUTE costs no layout,
+    /// which is the whole doctrine of this renderer.
+    static let bubbleAttr = NSAttributedString.Key("commandemBubble")
+
+    /// The pref palette, mirrored from ChatAppearancePrefs.color (SwiftUI
+    /// side). Kept in the same order so the Settings picker maps 1:1.
+    static func bubbleNSColor(_ name: String) -> NSColor {
+        switch name {
+        case "Green": return .systemGreen
+        case "Indigo": return .systemIndigo
+        case "Purple": return .systemPurple
+        case "Pink": return .systemPink
+        case "Teal": return .systemTeal
+        case "Orange": return .systemOrange
+        case "Gray": return .systemGray
+        case "Accent": return .controlAccentColor
+        default: return .systemBlue
+        }
+    }
+
     struct Style: Hashable {
         var bodySize: CGFloat
         var designName: String
+        /// The user's bubble-color pref (ChatAppearancePrefs vocabulary).
+        var bubbleName: String = "Blue"
 
         var body: NSFont { TranscriptDoc.nsFont(size: bodySize, designName: designName) }
         var mono: NSFont { NSFont.monospacedSystemFont(ofSize: max(bodySize - 1, 9), weight: .regular) }
@@ -120,7 +143,7 @@ enum TranscriptDoc {
     private static let fragLimit = 2000
 
     static func fragmentKey(_ m: CommandemChat.ChatMessage, style: Style) -> String {
-        "\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName)"
+        "\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.bubbleName)"
     }
 
     static func fragment(_ m: CommandemChat.ChatMessage, style: Style) -> NSAttributedString {
@@ -143,12 +166,14 @@ enum TranscriptDoc {
     /// the inter-message gap (on the header line), `spacing` the intra-block
     /// gap, `indent` a body inset so a turn reads as a block, not a wall.
     static func para(before: CGFloat = 0, spacing: CGFloat = 0,
-                     indent: CGFloat = 0) -> NSParagraphStyle {
+                     indent: CGFloat = 0,
+                     align: NSTextAlignment = .natural) -> NSParagraphStyle {
         let ps = NSMutableParagraphStyle()
         ps.paragraphSpacingBefore = before
         ps.paragraphSpacing = spacing
         ps.headIndent = indent
         ps.firstLineHeadIndent = indent
+        ps.alignment = align
         return ps
     }
 
@@ -225,16 +250,22 @@ enum TranscriptDoc {
             let isUser = m.role == "user"
             let name = isUser ? "You" : "Claude"
             let nameColor: NSColor = isUser ? .controlAccentColor : .labelColor
+            // Parity with ChatMessageRow: user turns sit on the TRAILING edge
+            // in a solid pref-colored bubble with white text; assistant turns
+            // on the leading edge in a quiet neutral bubble. Alignment is a
+            // paragraph attribute and the bubble is a drawing attribute --
+            // neither costs layout.
+            let align: NSTextAlignment = isUser ? .right : .natural
             let header = NSMutableAttributedString()
             header.append(NSAttributedString(string: name, attributes: [
                 .font: NSFont.systemFont(ofSize: max(style.bodySize - 2, 10), weight: .semibold),
                 .foregroundColor: nameColor,
-                .paragraphStyle: para(before: 14, spacing: 3),
+                .paragraphStyle: para(before: 14, spacing: 3, align: align),
             ]))
             header.append(NSAttributedString(string: "  " + ts, attributes: [
                 .font: NSFont.systemFont(ofSize: max(style.bodySize - 3, 9)),
                 .foregroundColor: NSColor.tertiaryLabelColor,
-                .paragraphStyle: para(before: 14, spacing: 3),
+                .paragraphStyle: para(before: 14, spacing: 3, align: align),
             ]))
             if m.steering { header.append(chrome("  ⌁ steering", style: style, color: .controlAccentColor)) }
             else if m.queued { header.append(chrome("  queued", style: style)) }
@@ -244,10 +275,44 @@ enum TranscriptDoc {
             // folded preview plus a named elision (no expand affordance here).
             let folded = ChatMessageRow.shouldFold(m.text) && !expandedBody
             let shown = folded ? ChatMessageRow.foldedPreview(m.text) : m.text
-            appendMarkdown(shown, into: out, style: style)
+            // Build the body separately so the bubble + alignment can be
+            // applied to exactly the body range (the header and action line
+            // stay outside the bubble, like the old row).
+            let bodyBuf = NSMutableAttributedString()
+            appendMarkdown(shown, into: bodyBuf, style: style)
+            var bodyRange = NSRange(location: 0, length: bodyBuf.length)
+            // Exclude the trailing newline so the bubble hugs the last line
+            // instead of stretching a full-width empty fragment.
+            if bodyBuf.string.hasSuffix("\n") { bodyRange.length -= 1 }
+            if bodyRange.length > 0 {
+                if isUser {
+                    let fill = bubbleNSColor(style.bubbleName)
+                    bodyBuf.addAttributes([bubbleAttr: fill,
+                                           .foregroundColor: NSColor.white],
+                                          range: bodyRange)
+                } else {
+                    bodyBuf.addAttribute(bubbleAttr,
+                                         value: NSColor.secondaryLabelColor.withAlphaComponent(0.08),
+                                         range: bodyRange)
+                }
+                // Re-align every paragraph in the body without discarding the
+                // spacing each run already carries.
+                bodyBuf.enumerateAttribute(.paragraphStyle, in: bodyRange) { v, r, _ in
+                    let ps = ((v as? NSParagraphStyle) ?? NSParagraphStyle.default)
+                        .mutableCopy() as! NSMutableParagraphStyle
+                    ps.alignment = align
+                    bodyBuf.addAttribute(.paragraphStyle, value: ps, range: r)
+                }
+            }
+            out.append(bodyBuf)
             if folded {
-                out.append(chrome("… folded (\(m.text.count) chars).\n",
-                                  style: style, color: .tertiaryLabelColor))
+                out.append(NSAttributedString(
+                    string: "… folded (\(m.text.count) chars).\n",
+                    attributes: [
+                        .font: NSFont.systemFont(ofSize: 10),
+                        .foregroundColor: NSColor.tertiaryLabelColor,
+                        .paragraphStyle: para(align: align),
+                    ]))
             }
         }
         return out
@@ -362,11 +427,11 @@ enum TranscriptDoc {
     }
 
     private static func actionRun(_ title: String, _ action: String, _ id: UUID,
-                                  style: Style) -> NSAttributedString {
+                                  style: Style, align: NSTextAlignment) -> NSAttributedString {
         NSAttributedString(string: title, attributes: [
             .font: NSFont.systemFont(ofSize: max(style.bodySize - 4, 9)),
             .link: linkURL(action: action, message: id),
-            .paragraphStyle: para(before: 2, spacing: 4),
+            .paragraphStyle: para(before: 2, spacing: 4, align: align),
         ])
     }
 
@@ -379,11 +444,12 @@ enum TranscriptDoc {
     static func actionLine(_ m: CommandemChat.ChatMessage, style: Style,
                            policy: ActionPolicy) -> NSAttributedString {
         let out = NSMutableAttributedString()
+        let align: NSTextAlignment = m.role == "user" ? .right : .natural
         var first = true
         func add(_ title: String, _ action: String) {
             if !first { out.append(actionSeparator(style)) }
             first = false
-            out.append(actionRun(title, action, m.id, style: style))
+            out.append(actionRun(title, action, m.id, style: style, align: align))
         }
         add("Copy", "copy")
         add("Reply", "reply")
@@ -412,13 +478,13 @@ enum TranscriptDoc {
         guard hasResult || hasFile else { return nil }
         let out = NSMutableAttributedString()
         var first = true
-        func add(_ title: String, _ action: String) {
+        func add2(_ title: String, _ action: String) {
             if !first { out.append(actionSeparator(style)) }
             first = false
-            out.append(actionRun(title, action, m.id, style: style))
+            out.append(actionRun(title, action, m.id, style: style, align: .natural))
         }
-        if hasResult { add(policy.expandedTools.contains(m.id) ? "Collapse" : "Expand", "tool") }
-        if hasFile { add("Open file", "open") }
+        if hasResult { add2(policy.expandedTools.contains(m.id) ? "Collapse" : "Expand", "tool") }
+        if hasFile { add2("Open file", "open") }
         out.append(NSAttributedString(string: "\n"))
         return out
     }
@@ -501,6 +567,31 @@ enum TranscriptDoc {
     }
 }
 
+/// Draws rounded chat bubbles behind ranges tagged with
+/// `TranscriptDoc.bubbleAttr` -- TextKit's own extension point for exactly
+/// this (`drawBackground` runs per damaged glyph range during drawing, not
+/// during layout, so bubbles cost paint, never layout). This is the AppKit
+/// capability SwiftUI never exposes: the old renderer needed a view per
+/// bubble; this one needs an attribute.
+final class BubbleLayoutManager: NSLayoutManager {
+    override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
+        if let ts = textStorage, let tc = textContainers.first {
+            let chars = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+            ts.enumerateAttribute(TranscriptDoc.bubbleAttr, in: chars) { value, range, _ in
+                guard let fill = value as? NSColor else { return }
+                let glyphs = glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                guard glyphs.length > 0 else { return }
+                var rect = boundingRect(forGlyphRange: glyphs, in: tc)
+                rect = rect.offsetBy(dx: origin.x, dy: origin.y)
+                    .insetBy(dx: -7, dy: -4)
+                fill.setFill()
+                NSBezierPath(roundedRect: rect, xRadius: 9, yRadius: 9).fill()
+            }
+        }
+        super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
+    }
+}
+
 // MARK: - The representable
 
 /// ONE NSTextView hosting the settled document. Selection + copy are native;
@@ -512,10 +603,12 @@ struct TranscriptDocView: NSViewRepresentable {
     let fontSizeName: String
     let fontDesignName: String
     let newMarker: Date?
+    var bubbleColorName: String = "Blue"
 
     private var style: TranscriptDoc.Style {
         .init(bodySize: ChatAppearancePrefs.size(fontSizeName),
-              designName: fontDesignName)
+              designName: fontDesignName,
+              bubbleName: bubbleColorName)
     }
 
     final class Coordinator {
@@ -536,7 +629,7 @@ struct TranscriptDocView: NSViewRepresentable {
         // view would flip it out of TextKit 2 anyway; being explicit keeps
         // the intent readable).
         let storage = NSTextStorage()
-        let layout = NSLayoutManager()
+        let layout = BubbleLayoutManager()
         let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
         container.lineFragmentPadding = 0

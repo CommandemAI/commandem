@@ -474,8 +474,14 @@ struct ChatPaneView: View {
                     hiddenHistory: ChatTranscriptView.hiddenHistoryCount(
                         messages: chat.messages, showAll: showAllHistory),
                     onShowAllHistory: { showAllHistory = true },
-                    findScrollTarget: findScrollTarget)
+                    findScrollTarget: findScrollTarget,
+                    bubbleColorName: bubbleColorName)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // Parity with the SwiftUI path: the optional chat
+                    // background shows through (the scroll view draws none),
+                    // and right-click changes appearance in context.
+                    .background(ChatBackgroundView(bg: ChatBackgroundCatalog.byID(chatBackground)))
+                    .contextMenu { chatAppearanceMenu }
                 // The live token stream. In the SwiftUI path this leaf lives
                 // INSIDE the transcript's LazyVStack; the document cannot host
                 // a SwiftUI view, so it anchors directly below instead --
