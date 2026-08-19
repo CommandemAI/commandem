@@ -808,8 +808,10 @@ final class BubbleLayoutManager: NSLayoutManager {
         let glyphs = glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
         guard glyphs.length > 0 else { return nil }
         var union = NSRect.zero
-        enumerateLineFragments(forGlyphRange: glyphs) { _, usedRect, _, _, _ in
-            union = union.isEmpty ? usedRect : union.union(usedRect)
+        enumerateEnclosingRects(forGlyphRange: glyphs,
+                                withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                                in: tc) { r, _ in
+            union = union.isEmpty ? r : union.union(r)
         }
         guard union.width > 1, union.height > 1 else { return nil }
         return union.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: dx, dy: dy)

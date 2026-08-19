@@ -1,0 +1,173 @@
+import AppKit
+import SwiftUI
+
+// A REUSABLE decorated document: any AttributedString rendered by one
+// NSTextView, with rounded pills and progress bars painted behind tagged
+// ranges, and link runs for per-item actions.
+//
+// WHY THIS EXISTS AS ITS OWN TYPE (2026-08-19). The chat transcript proved the
+// pattern twice over: a scrolled region renders as ONE document (229x cheaper
+// than composed rows), and decoration is an ATTRIBUTE drawn at paint time, so
+// richness costs nothing the layout engine can turn into a wedge. The roadmap
+// is the next surface that needs exactly that -- it is the pane whose MOUNT was
+// the confirmed cause of the launch freeze, so it cannot go back to composed
+// rows, and it is also the pane the owner most wants to look good. This type is
+// the seam that lets any surface have both.
+
+/// A rounded status pill drawn behind a range.
+final class PillDecoration: NSObject {
+    let fill: NSColor
+    init(fill: NSColor) { self.fill = fill }
+}
+
+/// A horizontal progress bar drawn behind a (usually blank) range.
+final class BarDecoration: NSObject {
+    let fraction: CGFloat
+    let tint: NSColor
+    init(fraction: CGFloat, tint: NSColor) {
+        self.fraction = max(0, min(1, fraction)); self.tint = tint
+    }
+}
+
+enum DocDecor {
+    static let pillAttr = NSAttributedString.Key("commandemPill")
+    static let barAttr = NSAttributedString.Key("commandemBar")
+
+    /// Tag `text` as a pill and return it -- the builders' convenience.
+    static func pill(_ text: String, fill: NSColor, textColor: NSColor,
+                     size: CGFloat = 9) -> NSAttributedString {
+        NSAttributedString(string: text, attributes: [
+            .font: NSFont.systemFont(ofSize: size, weight: .semibold),
+            .foregroundColor: textColor,
+            pillAttr: PillDecoration(fill: fill),
+        ])
+    }
+
+    /// A blank run that paints as a progress bar. Uses figure-space glyphs so
+    /// the bar has width without carrying visible text.
+    static func bar(_ fraction: CGFloat, tint: NSColor, width: Int = 22) -> NSAttributedString {
+        NSAttributedString(string: String(repeating: "\u{2007}", count: width), attributes: [
+            .font: NSFont.systemFont(ofSize: 9),
+            .foregroundColor: NSColor.clear,
+            barAttr: BarDecoration(fraction: fraction, tint: tint),
+        ])
+    }
+}
+
+/// The layout manager that paints pills and bars. Same contract as the chat's:
+/// drawBackground runs during DRAWING over the damaged range, never during
+/// layout, so none of this can cost a re-measure.
+final class DecoratedLayoutManager: NSLayoutManager {
+    override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
+        if let ts = textStorage, let tc = textContainers.first {
+            let chars = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+
+            ts.enumerateAttribute(DocDecor.pillAttr, in: chars) { value, range, _ in
+                guard let deco = value as? PillDecoration,
+                      let r = self.rect(range, tc, origin, dx: -5, dy: -1.5) else { return }
+                deco.fill.setFill()
+                NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2).fill()
+            }
+
+            ts.enumerateAttribute(DocDecor.barAttr, in: chars) { value, range, _ in
+                guard let deco = value as? BarDecoration,
+                      let r = self.rect(range, tc, origin, dx: 0, dy: -1) else { return }
+                let track = NSRect(x: r.minX, y: r.midY - 2.5, width: r.width, height: 5)
+                NSColor.secondaryLabelColor.withAlphaComponent(0.22).setFill()
+                NSBezierPath(roundedRect: track, xRadius: 2.5, yRadius: 2.5).fill()
+                guard deco.fraction > 0 else { return }
+                let filled = NSRect(x: track.minX, y: track.minY,
+                                    width: max(5, track.width * deco.fraction), height: track.height)
+                deco.tint.setFill()
+                NSBezierPath(roundedRect: filled, xRadius: 2.5, yRadius: 2.5).fill()
+            }
+        }
+        super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
+    }
+
+    /// Tight extent, per line.
+    ///
+    /// NOT boundingRect (returns full-width LINE FRAGMENTS for a multi-line
+    /// range) and NOT the union of usedRects either (a fragment's used rect
+    /// covers the WHOLE line, so a pill behind three words painted behind the
+    /// entire row -- caught in the render). enumerateEnclosingRects is the API
+    /// that answers exactly this: tight rects, per line, for a glyph range.
+    private func rect(_ charRange: NSRange, _ tc: NSTextContainer, _ origin: NSPoint,
+                      dx: CGFloat, dy: CGFloat) -> NSRect? {
+        let glyphs = glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
+        guard glyphs.length > 0 else { return nil }
+        var union = NSRect.zero
+        enumerateEnclosingRects(forGlyphRange: glyphs,
+                                withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                                in: tc) { r, _ in
+            union = union.isEmpty ? r : union.union(r)
+        }
+        guard union.width > 1, union.height > 1 else { return nil }
+        return union.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: dx, dy: dy)
+    }
+}
+
+/// One scrolling decorated document. Read-only, selectable, link-driven.
+struct DecoratedDocView: NSViewRepresentable {
+    let text: NSAttributedString
+    /// Called with a clicked link URL; return true if handled.
+    var onLink: ((URL) -> Bool)?
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var key: Int = 0
+        var onLink: ((URL) -> Bool)?
+        func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+            guard let url = link as? URL else { return false }
+            return onLink?(url) ?? false
+        }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let storage = NSTextStorage()
+        let layout = DecoratedLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        container.lineFragmentPadding = 0
+        storage.addLayoutManager(layout)
+        layout.addTextContainer(container)
+
+        let tv = NSTextView(frame: .zero, textContainer: container)
+        tv.isEditable = false
+        tv.isSelectable = true
+        tv.drawsBackground = false
+        tv.textContainerInset = NSSize(width: 12, height: 8)
+        tv.isVerticallyResizable = true
+        tv.isHorizontallyResizable = false
+        // maxSize defaults to the INITIAL frame (.zero here), which silently
+        // caps growth and kills scrolling -- the chat renderer's own bug.
+        tv.minSize = NSSize(width: 0, height: 0)
+        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude,
+                            height: CGFloat.greatestFiniteMagnitude)
+        tv.autoresizingMask = NSView.AutoresizingMask.width
+        tv.delegate = context.coordinator
+        tv.linkTextAttributes = [
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .cursor: NSCursor.pointingHand,
+        ]
+        tv.selectedTextAttributes = [
+            .backgroundColor: NSColor.controlAccentColor.withAlphaComponent(0.30),
+        ]
+
+        let scroll = NSScrollView()
+        scroll.documentView = tv
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.autohidesScrollers = true
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let tv = scroll.documentView as? NSTextView else { return }
+        context.coordinator.onLink = onLink
+        let key = text.string.hashValue ^ text.length
+        guard context.coordinator.key != key else { return }
+        context.coordinator.key = key
+        tv.textStorage?.setAttributedString(text)
+    }
+}
