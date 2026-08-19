@@ -249,9 +249,15 @@ struct SettingsWindowView: View {
                 // The escape hatch for the freeze class the campaign could not
                 // close at the view level. Named honestly, including what it
                 // costs, because an opt-in that hides its trade is a trap.
-                Toggle("Render the transcript as a document (faster, fewer per-message controls)",
+                Toggle("Render the transcript as a document (the fast renderer, now the default)",
                        isOn: Binding(
-                        get: { UserDefaults.standard.bool(forKey: AppKitTranscriptView.defaultsKey) },
+                        get: {
+                            // Effective value, not the raw key: the default is
+                            // ON, so an unset key must read as on here or the
+                            // toggle would lie about what the app is doing.
+                            (UserDefaults.standard.object(
+                                forKey: AppKitTranscriptView.defaultsKey) as? NSNumber)?.boolValue ?? true
+                        },
                         set: { UserDefaults.standard.set($0, forKey: AppKitTranscriptView.defaultsKey) }))
                 Text("Draws the whole conversation as one text document instead of a stack of message views. Measured 229x cheaper to scroll on the same content, and the chat pane is where most freezes happen. Copy, Reply, Edit, Resend, Retry, Regenerate, tool expansion, open-file, show-earlier and find all work here. What it does NOT have: bubble colours and the chat background, because a document has no bubbles. Takes effect on the next launch.")
                     .font(.caption).foregroundStyle(.secondary)

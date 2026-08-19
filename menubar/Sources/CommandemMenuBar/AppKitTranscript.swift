@@ -285,11 +285,24 @@ struct AppKitTranscriptView: NSViewRepresentable {
     /// preference, then off.
     static let defaultsKey = "commandem.appkitChat"
 
+    /// DEFAULT ON as of 2026-08-19 (owner: "we're still having these freeze
+    /// issues after weeks that are making the app unusable"). The wedge
+    /// histogram names Chat as the most-wedged pane (390 episodes), this
+    /// renderer is the only measured escape from the class (215x with the
+    /// controls kept), and the roadmap conversion set the doctrine: a flag the
+    /// owner would have to discover is not relief for a pane that freezes.
+    /// An explicit Settings toggle (stored false) or COMMANDEM_APPKIT_CHAT=0
+    /// reverts to the SwiftUI transcript -- object(forKey:) not bool(forKey:),
+    /// so a deliberately stored `false` actually wins over the new default.
     static var enabled: Bool {
         switch ProcessInfo.processInfo.commandemEnv("APPKIT_CHAT") {
         case "1": return true
         case "0": return false
-        default: return UserDefaults.standard.bool(forKey: defaultsKey)
+        default:
+            if let stored = UserDefaults.standard.object(forKey: defaultsKey) as? NSNumber {
+                return stored.boolValue
+            }
+            return true
         }
     }
 
