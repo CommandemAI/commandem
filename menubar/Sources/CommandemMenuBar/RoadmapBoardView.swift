@@ -356,31 +356,66 @@ private struct BoardCard: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(card.title).font(.callout).fontWeight(.medium)
                 .fixedSize(horizontal: false, vertical: true)
+            // A card is NARROW, so every chip declares lineLimit(1) + fixedSize
+            // and the project name is the one element allowed to truncate. Left
+            // to negotiate freely, SwiftUI wraps a name character-by-character
+            // ("com-man-dem") and a date across three lines -- which is exactly
+            // what shipped before this pass.
             HStack(spacing: 6) {
                 Text(card.project).font(.caption2).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.tail)
                 // The stored phase index -- the address `roadmap --set N` (and
                 // "phase N" in conversation) refers to. An address, not a rank.
                 Text("#\(card.index)").font(.caption2.monospacedDigit())
                     .foregroundStyle(.tertiary)
+                    .lineLimit(1).fixedSize()
+                Spacer(minLength: 0)
+            }
+            // The chips ride their OWN row. Four of them plus a project name
+            // exceed a ~200pt card, and one row means either a name truncated
+            // to "c…" or a date wrapped across three lines -- both shipped
+            // before this pass. A card has vertical room; it has no horizontal
+            // room.
+            HStack(spacing: 6) {
                 if let total = card.tasksTotal, total > 0 {
                     Label("\(card.tasksDone ?? 0)/\(total)", systemImage: "checklist")
                         .font(.caption2).foregroundStyle(.secondary)
+                        .lineLimit(1).fixedSize()
                         .help("\(card.tasksDone ?? 0) of \(total) tasks done")
                 }
                 if let issue = card.issue, issue > 0 {
                     Label("#\(issue)", systemImage: "link")
                         .font(.caption2).foregroundStyle(StatusPalette.info)
+                        .lineLimit(1).fixedSize()
                         .help("Linked to GitHub issue #\(issue)")
                 }
                 if let due = card.due, !due.isEmpty {
-                    Label(due, systemImage: "calendar")
+                    // Month-day only on the card; the tooltip carries the year,
+                    // so nothing is lost by the compact form.
+                    Label(shortDue(due), systemImage: "calendar")
                         .font(.caption2)
                         .foregroundStyle(dueIsOverdue(due) ? StatusPalette.bad : .secondary)
-                        .help(dueIsOverdue(due) ? "Overdue" : "Due \(due)")
+                        .lineLimit(1).fixedSize()
+                        .help(dueIsOverdue(due) ? "Overdue (due \(due))" : "Due \(due)")
                 }
+                Spacer(minLength: 0)
             }
             if let note = card.note, !note.isEmpty {
                 Text(note).font(.caption2).foregroundStyle(.tertiary).lineLimit(2)
+            }
+            // Task progress as a BAR, not just a fraction: a board is scanned,
+            // and a bar is read at a glance where "3/7" has to be parsed.
+            if let total = card.tasksTotal, total > 0 {
+                let frac = Double(card.tasksDone ?? 0) / Double(total)
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.secondary.opacity(0.22))
+                        Capsule().fill(statusColor(card.status))
+                            .frame(width: max(4, g.size.width * frac))
+                    }
+                }
+                .frame(height: 4)
+                .padding(.top, 2)
             }
             if !tasks.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
@@ -405,10 +440,22 @@ private struct BoardCard: View {
             }
         }
         .padding(Space.sm)
+        .padding(.leading, 4)   // clears the status stripe
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: Radius.sm)
-                .fill(Color(nsColor: .textBackgroundColor).opacity(0.5))
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: Radius.sm)
+                    .fill(Color(nsColor: .textBackgroundColor).opacity(0.5))
+                // A status stripe on the leading edge: the column already says
+                // the status, but a board is read in diagonal sweeps and colour
+                // survives that where a column header does not.
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(statusColor(card.status))
+                    .frame(width: 3)
+                    .padding(.vertical, 4)
+                RoundedRectangle(cornerRadius: Radius.sm)
+                    .strokeBorder(Color.secondary.opacity(0.18), lineWidth: 1)
+            }
         )
         .overlay(
             RoundedRectangle(cornerRadius: Radius.sm)
@@ -426,6 +473,17 @@ private func boardLabel(_ status: String) -> String {
     case "done": return "Done"
     default: return status.capitalized
     }
+}
+
+/// "2026-08-01" -> "Aug 1". A board card has ~200pt of width and the year is
+/// almost always the current one; the full date stays in the tooltip.
+func shortDue(_ due: String) -> String {
+    let parts = due.split(separator: "-")
+    guard parts.count == 3, let m = Int(parts[1]), let d = Int(parts[2]),
+          (1...12).contains(m) else { return due }
+    let names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                 "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    return "\(names[m - 1]) \(d)"
 }
 
 private func statusColor(_ status: String) -> Color {
