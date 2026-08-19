@@ -81,3 +81,73 @@ final class RoadmapGlanceProbeTests: XCTestCase {
         XCTAssertLessThan(full.min()!, 30.0, "full mount ran away")
     }
 }
+
+/// Contracts for the ACTIONABLE glance (2026-08-19). The glance became a
+/// control surface without mounting a single view: pills and task glyphs are
+/// link runs, which are attributes and therefore free.
+final class RoadmapGlanceDocTests: XCTestCase {
+
+    private func phase(_ t: String, _ s: String, tasks: [RoadmapTask]? = nil) -> RoadmapPhase {
+        RoadmapPhase(title: t, status: s, note: nil, milestone: nil, tasks: tasks)
+    }
+
+    private func links(_ a: NSAttributedString) -> [URL] {
+        var out: [URL] = []
+        a.enumerateAttribute(.link, in: NSRange(location: 0, length: a.length)) { v, _, _ in
+            if let u = v as? URL { out.append(u) }
+        }
+        return out
+    }
+
+    func testEveryPhasePillAndTaskGlyphIsATapTarget() {
+        let ps = [phase("first", "now", tasks: [RoadmapTask(title: "a"), RoadmapTask(title: "b")]),
+                  phase("second", "next")]
+        let doc = RoadmapView.glanceDoc(phases: ps, milestones: [], order: [0, 1],
+                                        hiddenOpen: 0, doneCount: 0)
+        let urls = links(doc).map(\.absoluteString)
+        XCTAssertTrue(urls.contains("commandem://status/0"), "phase 0's pill cycles its status")
+        XCTAssertTrue(urls.contains("commandem://status/1"))
+        XCTAssertTrue(urls.contains("commandem://task/0/0"), "each task glyph cycles that task")
+        XCTAssertTrue(urls.contains("commandem://task/0/1"))
+        XCTAssertTrue(urls.contains("commandem://phase/0"), "the number still opens the editor")
+    }
+
+    func testTheTaskTITLEIsNotATargetOnlyItsGlyph() {
+        // A checkbox-sized target is right for something that writes
+        // commandem.toml; linking the whole line would fire on a stray click.
+        let doc = RoadmapView.glanceDoc(
+            phases: [phase("p", "now", tasks: [RoadmapTask(title: "findable task")])],
+            milestones: [], order: [0], hiddenOpen: 0, doneCount: 0)
+        var titleLinked = false
+        doc.enumerateAttribute(.link, in: NSRange(location: 0, length: doc.length)) { v, r, _ in
+            if v != nil, doc.attributedSubstring(from: r).string.contains("findable task") {
+                titleLinked = true
+            }
+        }
+        XCTAssertFalse(titleLinked)
+    }
+
+    func testMilestonesRenderPillsAndProgressBars() {
+        let doc = RoadmapView.glanceDoc(
+            phases: [phase("p", "now")],
+            milestones: [RoadmapMilestone(title: "Ship publicly", why: nil, status: "now",
+                                          due: nil, phases_done: 3, phases_total: 5)],
+            order: [0], hiddenOpen: 2, doneCount: 7)
+        var pills = 0, bars = 0
+        doc.enumerateAttribute(DocDecor.pillAttr, in: NSRange(location: 0, length: doc.length)) { v, _, _ in
+            if v is PillDecoration { pills += 1 }
+        }
+        doc.enumerateAttribute(DocDecor.barAttr, in: NSRange(location: 0, length: doc.length)) { v, _, _ in
+            if let b = v as? BarDecoration { bars += 1; XCTAssertEqual(b.fraction, 0.6, accuracy: 0.001) }
+        }
+        XCTAssertEqual(bars, 1, "one drawn progress bar per milestone")
+        XCTAssertGreaterThanOrEqual(pills, 2, "a pill for the milestone and one per phase")
+        XCTAssertTrue(doc.string.contains("+2 more open"), "the cap names what it hid")
+        XCTAssertTrue(doc.string.contains("7 done"))
+    }
+
+    func testABarFractionIsAlwaysClamped() {
+        XCTAssertEqual(BarDecoration(fraction: 5, tint: .systemBlue).fraction, 1)
+        XCTAssertEqual(BarDecoration(fraction: -1, tint: .systemBlue).fraction, 0)
+    }
+}
