@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -39,6 +40,11 @@ const maxFanout = 6
 // -- NOT a daemon, NOT a persistent swarm. Dry-run by default; --execute runs it
 // after a single confirmation.
 func cmdOrchestrate(cmd *cobra.Command, args []string) int {
+	// AUTHORIZATION PIN (release gate H2): freeze the owner's global policy as
+	// it stands NOW, so a run cannot rewrite policy.toml mid-flight and lift
+	// the hard floor on itself next turn. See policy.PinGlobal.
+	policy.PinGlobal()
+
 	taskList, _ := cmd.Flags().GetStringArray("task")
 	fanout, _ := cmd.Flags().GetInt("fanout")
 	execute, _ := cmd.Flags().GetBool("execute")

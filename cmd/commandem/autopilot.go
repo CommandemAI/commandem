@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/policy"
+
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
@@ -28,6 +30,11 @@ import (
 // doctrine hardest: explicit opt-in confirmation, always-on turn + budget
 // backstops, honors `commandem kill`, and logs every turn (no silent run).
 func cmdAutopilot(cmd *cobra.Command, args []string) int {
+	// AUTHORIZATION PIN (release gate H2): freeze the owner's global policy as
+	// it stands NOW, so a run cannot rewrite policy.toml mid-flight and lift
+	// the hard floor on itself next turn. See policy.PinGlobal.
+	policy.PinGlobal()
+
 	untilStr, _ := cmd.Flags().GetString("until")
 	// max-turns / max-budget-usd are registered as pflag Int/Float64 (not
 	// String), so read them with the typed getters.

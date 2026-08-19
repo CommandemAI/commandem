@@ -16,6 +16,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"os"
 	"os/signal"
 	"sort"
@@ -33,6 +34,11 @@ import (
 )
 
 func cmdConduct(cmd *cobra.Command, args []string) int {
+	// AUTHORIZATION PIN (release gate H2): freeze the owner's global policy as
+	// it stands NOW, so a run cannot rewrite policy.toml mid-flight and lift
+	// the hard floor on itself next turn. See policy.PinGlobal.
+	policy.PinGlobal()
+
 	all, _ := cmd.Flags().GetBool("all")
 	group, _ := cmd.Flags().GetString("group")
 	tag, _ := cmd.Flags().GetString("tag")

@@ -28,6 +28,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"net/http"
 	"os"
 	"os/exec"
@@ -45,6 +46,11 @@ import (
 )
 
 func cmdNode(cmd *cobra.Command, _ []string) int {
+	// AUTHORIZATION PIN (release gate H2): freeze the owner's global policy as
+	// it stands NOW, so a run cannot rewrite policy.toml mid-flight and lift
+	// the hard floor on itself next turn. See policy.PinGlobal.
+	policy.PinGlobal()
+
 	reposFlag, _ := cmd.Flags().GetString("repos")
 	workspace, _ := cmd.Flags().GetString("workspace")
 	tokenFile, _ := cmd.Flags().GetString("token-file")

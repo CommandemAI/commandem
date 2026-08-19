@@ -589,7 +589,24 @@ section above or in `commandem <verb> -h`.
   the 2026-07-24 hole, test-pinned), or a live human gate under
   `chat --allow-override`. Inside an unattended run the policy-writing verbs
   (policy/prefs/persona/env) and `exec` are refused outright (agentSelfGate),
-  so a run can never widen its own permissions mid-flight. What was once
+  so a run can never widen its own permissions mid-flight. The VERB gate is
+  not the whole story, though, and the gap is closed by an AUTHORIZATION PIN
+  (`policy.PinGlobal`, release gate H2): claudeArgs re-reads policy.toml every
+  turn and an agent holds ordinary write tools with absolute paths, so a run
+  could bypass the verbs entirely by writing the OWNER's global policy.toml
+  (`floor_mode = "disclosed"` + `unsafe_allow`) and lifting the hard floor on
+  itself next turn -- the 2026-07-24 self-escalation reopened through the
+  global file rather than the repo manifest. The fix is WHEN the posture is
+  read, not distrust of the owner: the global policy is frozen at run
+  authorization (autopilot / runner / orchestrate / conduct / node), and while
+  pinned a global file whose CONTENT changed keeps its rules but loses its
+  floor-lifting authority, the attempt landing in RefusedLifts so the refusal
+  is visible. A posture set BEFORE the run still applies; interactive paths
+  are unpinned and live as before. Honest remainder, trusted-by-design and
+  stated rather than implied: the support-dir `.env` and `settings.toml` are
+  still agent-writable env channels (they can redirect provider URLs or seed
+  prefs). They do not lift the floor, and a process that can write your
+  support dir already runs as you. What was once
   stated as "NEVER liftable, by any source" is now precise: never on the
   AGENT's say-so. An
   `unsafe_allow` naming one is IGNORED and recorded as a refused lift.

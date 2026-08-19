@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -49,6 +50,11 @@ const runnerRunRetention = 7 * 24 * time.Hour
 //     discipline): a crash abandons one run in a non-terminal phase
 //     for the reconciler, never double-runs.
 func cmdRunner(cmd *cobra.Command, _ []string) int {
+	// AUTHORIZATION PIN (release gate H2): freeze the owner's global policy as
+	// it stands NOW, so a run cannot rewrite policy.toml mid-flight and lift
+	// the hard floor on itself next turn. See policy.PinGlobal.
+	policy.PinGlobal()
+
 	intervalStr, _ := cmd.Flags().GetString("interval")
 	budgetRunsStr, _ := cmd.Flags().GetString("budget-runs")
 	autoExec, _ := cmd.Flags().GetBool("auto-execute")
