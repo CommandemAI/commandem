@@ -325,8 +325,17 @@ struct ComposerField: NSViewRepresentable {
             }
             if partial.hasPrefix("/") {
                 let q = String(partial.dropFirst()).lowercased()
-                return slashCommands.filter { q.isEmpty || $0.lowercased().contains(q) }
-                    .sorted().prefix(25).map { "/\($0)" }
+                // Rank prefix matches ("/co" -> "/compact") ahead of mid-string
+                // matches ("/mcp__co…"), alphabetical within each group, so the
+                // command the user is spelling out surfaces first. Empty query
+                // is a plain sorted list.
+                let matched = slashCommands.filter { q.isEmpty || $0.lowercased().contains(q) }
+                let ranked = matched.sorted { a, b in
+                    let ap = a.lowercased().hasPrefix(q), bp = b.lowercased().hasPrefix(q)
+                    if ap != bp { return ap }
+                    return a.localizedCaseInsensitiveCompare(b) == .orderedAscending
+                }
+                return ranked.prefix(25).map { "/\($0)" }
             }
             return []
         }
