@@ -120,6 +120,18 @@ enum ChatAppearancePrefs {
     static let designKey = "commandem.chatFontDesign"
     static let sizeKey = "commandem.chatFontSize"
     static let speedKey = "commandem.chatAnimationSpeed"
+    /// Show the sender name on each turn. Off collapses the header to the
+    /// timestamp (or removes it entirely when timestamps are off too).
+    static let senderKey = "commandem.chatShowSender"
+    /// Show the per-turn timestamp.
+    static let stampKey = "commandem.chatShowTimestamp"
+
+    static var showSender: Bool {
+        (UserDefaults.standard.object(forKey: senderKey) as? NSNumber)?.boolValue ?? true
+    }
+    static var showTimestamp: Bool {
+        (UserDefaults.standard.object(forKey: stampKey) as? NSNumber)?.boolValue ?? true
+    }
 
     static let animationSpeeds = ["Instant", "Fast", "Normal", "Slow"]
 
