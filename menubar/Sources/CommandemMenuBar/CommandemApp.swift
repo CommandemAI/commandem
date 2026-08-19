@@ -608,6 +608,7 @@ struct CommandemApp: App {
                     // otherwise). Real-time surface is a background osascript
                     // notification (fires even while main is pegged); the flash
                     // is the in-app echo, shown once the main thread frees.
+                    RenderWatch.startDefaultsTrace()
                     RenderWatch.start { view, rate in
                         model.flash("\u{26A0} \(view) render storm (\(rate)x/s). See Console.")
                     }
