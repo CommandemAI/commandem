@@ -217,6 +217,10 @@ extension RoadmapView {
             out.append(run("   \u{270E}", small, .tertiaryLabelColor, link: glanceLink("phase", idx)))
             out.append(run("  \u{2191}", small, .tertiaryLabelColor, link: glanceLink("up", idx)))
             out.append(run("  \u{2193}", small, .tertiaryLabelColor, link: glanceLink("down", idx)))
+            out.append(run("  \u{1F4AC}", small, .tertiaryLabelColor,
+                           link: glanceLink("chat", idx)))
+            out.append(run("  \u{2197}", small, .tertiaryLabelColor,
+                           link: glanceLink("promote", idx)))
             out.append(run("  \u{00D7}", small, .tertiaryLabelColor, after: 3,
                            link: glanceLink("rmphase", idx)))
             out.append(NSAttributedString(string: "\n"))
@@ -1023,6 +1027,13 @@ struct RoadmapView: View {
     @State private var selectedOpen: Int?
     /// Phase awaiting delete confirmation from a document link.
     @State private var pendingDeletePhase: Int?
+    @State private var pendingPromotePhase: Int?
+    enum PhaseView: String { case list, board }
+    @AppStorage("commandem.roadmapPhaseView") private var phaseViewRaw = PhaseView.list.rawValue
+    private var phaseView: PhaseView {
+        get { PhaseView(rawValue: phaseViewRaw) ?? .list }
+        nonmutating set { phaseViewRaw = newValue.rawValue }
+    }
 
     /// Open (now/next/later) phases as ONE document, excluding whichever phase
     /// is currently mounted as a live row.
@@ -1162,8 +1173,32 @@ struct RoadmapView: View {
         // cost scales with the viewport instead of with roadmap size (which
         // grows without bound as phases are recorded).
         LazyVStack(alignment: .leading, spacing: Space.sm) {
-            Text("Phases").font(.headline)
-            if phases.isEmpty {
+            HStack(spacing: Space.sm) {
+                Text("Phases").font(.headline)
+                Spacer(minLength: Space.sm)
+                // VIEW SWITCHER. The kanban existed only as a cross-project
+                // overlay reached from the palette, so a project's own roadmap
+                // had exactly one view and no way to see its work as lanes --
+                // which is what a board is FOR (where is everything piling
+                // up). List stays the default because it is the editable
+                // surface; the board is the read-and-restatus one.
+                Picker("", selection: Binding(get: { phaseView },
+                                              set: { phaseView = $0 })) {
+                    Image(systemName: "list.bullet").tag(PhaseView.list)
+                    Image(systemName: "square.grid.3x1.below.line.grid.1x2").tag(PhaseView.board)
+                }
+                .pickerStyle(.segmented).labelsHidden()
+                .frame(width: 88)
+                .help("List edits phases; Board shows them as status lanes")
+            }
+            if phaseView == .board {
+                RoadmapLanes(phases: phases,
+                             onCycle: { i in Task { await cycleStatusInEditor(i) } },
+                             onOpen: { i in
+                                 phaseView = .list
+                                 selectedOpen = i
+                             })
+            } else if phases.isEmpty {
                 Text("No phases yet — add the first one below.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -1208,6 +1243,22 @@ struct RoadmapView: View {
                     .padding(6)
                     .background(RoundedRectangle(cornerRadius: Radius.sm)
                         .fill(StatusPalette.bad.opacity(0.12)))
+                }
+                if let pro = pendingPromotePhase, pro < phases.count {
+                    HStack(spacing: Space.sm) {
+                        Text("Create a GitHub issue for #\(pro + 1)?").font(.caption)
+                        Button("Create issue") {
+                            let i = pro
+                            pendingPromotePhase = nil
+                            Task { await promote(i) }
+                        }
+                        .buttonStyle(.borderless).font(.caption)
+                        Button("Cancel") { pendingPromotePhase = nil }
+                            .buttonStyle(.borderless).font(.caption)
+                    }
+                    .padding(6)
+                    .background(RoundedRectangle(cornerRadius: Radius.sm)
+                        .fill(StatusPalette.info.opacity(0.12)))
                 }
                 if Self.docModeEnabled {
                     // DECORATED DOCUMENT PATH. The open phases render as ONE
@@ -1315,6 +1366,20 @@ struct RoadmapView: View {
                     Task { await move(a, max(0, a - 1)) }
                 case "down":
                     Task { await move(a, min(phases.count - 1, a + 1)) }
+                case "chat":
+                    // The row control had this and the document did not, which
+                    // is most of what "the features we had before" meant: the
+                    // per-phase actions moved BEHIND selection when the list
+                    // became a document, so at a glance every phase looked
+                    // like it had lost them. Link runs are attributes, so
+                    // putting them back costs no layout at all.
+                    sendToChat(phasePrompt(a))
+                case "promote":
+                    // `roadmap --promote N` exists in the CLI and had no UI at
+                    // all -- an adversarial-audit gap, not a regression.
+                    // Outward-facing (it creates a GitHub issue), so it
+                    // confirms rather than firing on a stray click.
+                    pendingPromotePhase = a
                 case "rmphase":
                     // Deletion CONFIRMS. The row control did, and a link run
                     // must not become a quieter path to the same destruction.
@@ -1325,6 +1390,17 @@ struct RoadmapView: View {
                 return true
             })
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// `roadmap --promote N`: create a GitHub issue from the phase and link it,
+    /// with its checklist rendered as a task list. Outward-facing, so the
+    /// caller confirms first and --yes is passed only after that confirmation.
+    private func promote(_ idx: Int) async {
+        guard idx < phases.count else { return }
+        busy = true
+        _ = await run(["roadmap", project, "--promote", "\(idx + 1)", "--yes"])
+        busy = false
+        await reload()
     }
 
     /// now -> next -> later -> done, the same one-tap cycle the glance uses.

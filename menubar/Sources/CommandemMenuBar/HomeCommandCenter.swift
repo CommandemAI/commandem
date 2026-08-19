@@ -561,10 +561,37 @@ struct HomeFleetFeed: View {
         let _ = RenderWatch.tick("HomeFleetFeed")
         VStack(alignment: .leading, spacing: Space.md) {
             atAGlance          // always visible -> reads as a command center even when idle
-            ForEach(orderedVisibleSections, id: \.self) { id in
-                homeSection(id)
+            // COLUMNS, not full-width rows (owner: "so much wasted space with
+            // those rows extending across the whole pane").
+            //
+            // Every home section was a full-width row, so on a wide window a
+            // two-word status like "1 running" sat alone in 1200pt with its
+            // action stranded at the far right -- the eye travels the whole
+            // pane to pair a label with its button, and the fold arrives much
+            // sooner than it needs to. An adaptive grid flows them into as
+            // many columns as the width honestly affords and collapses to one
+            // when narrow.
+            //
+            // LazyVGrid rather than a GeometryReader on purpose: reading width
+            // through a GeometryReader is what put the detail pane's split
+            // into a layout recursion, and a grid resolves the same question
+            // inside one container with no nested measurement chain. The
+            // maximum bounds column width so a very wide window gives more
+            // columns instead of ever-wider ones.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 420, maximum: 700),
+                                         spacing: Space.md, alignment: .leading)],
+                      alignment: .leading, spacing: Space.md) {
+                ForEach(orderedVisibleSections, id: \.self) { id in
+                    homeSection(id)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
+        // Fill the pane. Without this the whole feed sizes to its IDEAL width
+        // and the grid never sees how much room it actually has, so it renders
+        // one column no matter how wide the window is -- which is exactly the
+        // "rows across the whole pane" complaint from the other direction.
+        .frame(maxWidth: .infinity, alignment: .leading)
         // Keyboard approvals (review S3): cmd-shift-A focuses the newest
         // pending card; cmd-return allows / cmd-delete denies the focused
         // (else newest) one. Hidden zero-frame buttons carry the shortcuts;

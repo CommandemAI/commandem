@@ -657,6 +657,53 @@ enum Snapshot {
             HelpView()
         }
 
+        // The IN-PANE lanes (distinct from 23-roadmap-board, which is the
+        // cross-project overlay): a project's own phases as status columns.
+        // The REAL feed view (chips, counts, curation fold), not hand-built
+        // rows: the customization surface appeared in no snapshot before.
+        trace("36b-feed-customizable")
+        shot("36b-feed-customizable", into: dir, size: CGSize(width: 620, height: 420)) {
+            ActivityFeedView(model: m, fixture: [
+                .init(id: "commit:commandem:1", kind: "commit", project: "Commandem",
+                      ts: "2026-08-19T16:40:00Z", title: "close release gates H2 and M1",
+                      detail: "cbe5a49", ok: nil, url: nil, comments: nil),
+                .init(id: "run:leakcheck:2", kind: "run", project: "leakcheck",
+                      ts: "2026-08-19T15:10:00Z", title: "autopilot done",
+                      detail: "fix the flaky etl test", ok: true, url: nil, comments: nil),
+                .init(id: "check:beacon:3", kind: "check", project: "beacon",
+                      ts: "2026-08-19T14:10:00Z", title: "check failed",
+                      detail: nil, ok: false, url: nil, comments: nil),
+                .init(id: "check:beacon:4", kind: "check", project: "beacon",
+                      ts: "2026-08-19T13:10:00Z", title: "still passing",
+                      detail: nil, ok: true, url: nil, comments: nil),
+                .init(id: "deploy:claimer:5", kind: "deploy", project: "claimer",
+                      ts: "2026-08-19T12:00:00Z", title: "deployed v0.3.1",
+                      detail: nil, ok: true, url: nil, comments: nil),
+            ])
+            .padding()
+        }
+
+        trace("21f-roadmap-lanes")
+        shot("21f-roadmap-lanes", into: dir, size: CGSize(width: 900, height: 420)) {
+            RoadmapLanes(phases: [
+                RoadmapPhase(title: "Editable per-project roadmaps", status: "now",
+                             note: nil, milestone: "Ship publicly",
+                             tasks: [RoadmapTask(title: "a", done: true, state: nil),
+                                     RoadmapTask(title: "b", done: false, state: nil)]),
+                RoadmapPhase(title: "Persona-scoped floor hardness", status: "now", note: nil),
+                RoadmapPhase(title: "v1.0 release gates", status: "now", note: nil),
+                RoadmapPhase(title: "Skills pillar", status: "now", note: nil),
+                RoadmapPhase(title: "Minor-edit parity", status: "now", note: nil),
+                RoadmapPhase(title: "Residual soak wedge at detail:Diff", status: "now", note: nil),
+                RoadmapPhase(title: "Group phases under their milestone", status: "next", note: nil),
+                RoadmapPhase(title: "Roadmap milestones in digest", status: "next", note: nil),
+                RoadmapPhase(title: "Cross-project roadmap rollup", status: "later", note: nil),
+                RoadmapPhase(title: "Core CLI + status/dispatch", status: "done", note: nil),
+                RoadmapPhase(title: "Agent runtime (conductor v2)", status: "done", note: nil),
+            ])
+            .padding()
+        }
+
         trace("23-roadmap-board")
         let boardCards: [CommandemRoadmapBoard.Card] = [
             .init(project: "commandem", workingDir: "", index: 3, title: "Roadmap PM board", status: "now", note: "kanban + list", issue: 142, tasksDone: 2, tasksTotal: 3, due: "2026-08-01"),
@@ -770,7 +817,7 @@ enum Snapshot {
         // the command-center home (conductor stage rows + inline approvals),
         // fixture-seeded so it renders without shelling commandem.
         trace("32-home-fleet")
-        shot("32-home-fleet", into: dir, size: CGSize(width: 600, height: 520)) {
+        shot("32-home-fleet", into: dir, size: CGSize(width: 1280, height: 640)) {
             HomeFleetFeed(model: m, fixture: HomeFleetFixture(
                 runs: [
                     AgentRunJSON(run_id: "r1", project: "API Server",
@@ -796,7 +843,6 @@ enum Snapshot {
                 git: ReposSummary(total: 6, git: 6, dirty: 2, ahead: 1, behind: 0, extra_branches: 1),
                 posture: PostureInfo(persona: "balanced", floorMode: "", lifts: 0)))
             .padding()
-            .frame(width: 600)
         }
 
         // Home live flow: the merged cross-chat timeline + composer, fixture-
