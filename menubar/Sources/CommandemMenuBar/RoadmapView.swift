@@ -113,13 +113,20 @@ extension RoadmapView {
             out.append(NSAttributedString(string: "\n"))
         }
 
-        // PHASES -- a status pill, the number as the tap target, the title.
+        // PHASES. Every glyph here is a CONTROL: the pill cycles the status,
+        // the number opens the editor, a task glyph cycles that task. The
+        // glance stopped being read-only without mounting a single view --
+        // link runs are attributes, so functionality is as free as decoration.
         for idx in order {
             guard idx < phases.count else { continue }
             let ph = phases[idx]
             let st = ph.status ?? "later"
-            out.append(DocDecor.pill(st.uppercased(), fill: statusNSColor(st),
-                                     textColor: st == "later" ? .labelColor : .white))
+            let pillRun = NSMutableAttributedString(
+                attributedString: DocDecor.pill(st.uppercased(), fill: statusNSColor(st),
+                                                textColor: st == "later" ? .labelColor : .white))
+            pillRun.addAttribute(.link, value: glanceLink("status", idx),
+                                 range: NSRange(location: 0, length: pillRun.length))
+            out.append(pillRun)
             let num = NSMutableAttributedString(string: "  #\(idx + 1)", attributes: [
                 .font: NSFont.systemFont(ofSize: 11, weight: .medium),
                 .foregroundColor: NSColor.controlAccentColor,
@@ -128,12 +135,18 @@ extension RoadmapView {
             out.append(num)
             out.append(line("  " + String(ph.title.prefix(120)), body, .labelColor, after: 4))
             out.append(NSAttributedString(string: "\n"))
-            for t in (ph.tasks ?? []).prefix(4) {
+            for (ti, t) in (ph.tasks ?? []).prefix(4).enumerated() {
                 let g = taskStateGlyph(t.effectiveState)
-                out.append(line("      " + docTaskGlyph(t.effectiveState) + " "
-                                + String(t.title.prefix(80)), small,
-                                g.color == .secondary ? .secondaryLabelColor
-                                                      : NSColor(g.color), after: 2))
+                let color = g.color == .secondary ? NSColor.secondaryLabelColor : NSColor(g.color)
+                // The GLYPH is the tap target, not the title: a checkbox-sized
+                // target is right for something that writes commandem.toml, and
+                // it mirrors the real checkbox in the editor.
+                let box = NSMutableAttributedString(
+                    attributedString: line("      " + docTaskGlyph(t.effectiveState), small, color))
+                box.addAttribute(.link, value: glanceLink("task", idx, ti),
+                                 range: NSRange(location: 0, length: box.length))
+                out.append(box)
+                out.append(line(" " + String(t.title.prefix(80)), small, color, after: 2))
                 out.append(NSAttributedString(string: "\n"))
             }
         }
@@ -147,6 +160,13 @@ extension RoadmapView {
             out.append(NSAttributedString(string: "\n"))
         }
         return out
+    }
+
+    /// The glance's link vocabulary. Distinct hosts, so a future action cannot
+    /// be silently swallowed by an existing branch (the DiffDoc/TranscriptDoc
+    /// precedent: per-item actions ride link runs, which cost no layout).
+    static func glanceLink(_ action: String, _ a: Int, _ b: Int = -1) -> URL {
+        URL(string: b < 0 ? "commandem://\(action)/\(a)" : "commandem://\(action)/\(a)/\(b)")!
     }
 
     static func statusNSColor(_ s: String) -> NSColor {
@@ -196,6 +216,43 @@ struct RoadmapGlanceView: View {
     @State private var nextAction = ""
     @State private var loading = true
 
+    /// Cycle one task's state. The SAME CLI verb the editor uses, so the two
+    /// surfaces cannot drift on what a click means.
+    private func cycleTask(_ idx: Int, _ t: Int) async {
+        _ = await CommandemExec.capture(
+            commandemPath: model.commandemPath,
+            ["roadmap", project, "--set", "\(idx + 1)", "--cycle-task", "\(t + 1)"])
+        await refresh()
+    }
+
+    /// Cycle a phase now -> next -> later -> done -> now. The editor offers a
+    /// picker; a glance wants one tap, and this order is how work moves.
+    private func cycleStatus(_ idx: Int) async {
+        guard idx < phases.count else { return }
+        let order = ["now", "next", "later", "done"]
+        let cur = phases[idx].status ?? "later"
+        let nextStatus = order[((order.firstIndex(of: cur) ?? 2) + 1) % order.count]
+        _ = await CommandemExec.capture(
+            commandemPath: model.commandemPath,
+            ["roadmap", project, "--set", "\(idx + 1)", "--status", nextStatus])
+        await refresh()
+    }
+
+    /// Re-read after a mutation, invalidating the shared cache so the full
+    /// editor sees the change if it is opened next.
+    private func refresh() async {
+        RoadmapView.roadmapCache.invalidate(project)
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath,
+                                            ["roadmap", project, "--json"])
+        guard r.ok, let data = r.output.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(RoadmapPayload.self, from: data)
+        else { return }
+        RoadmapView.roadmapCache.set(project, decoded)
+        if phases != decoded.phases { phases = decoded.phases }
+        let ms = decoded.milestones ?? []
+        if milestones != ms { milestones = ms }
+    }
+
     var body: some View {
         let _ = RenderWatch.tick("RoadmapGlance")
         VStack(alignment: .leading, spacing: Space.sm) {
@@ -241,10 +298,21 @@ struct RoadmapGlanceView: View {
                                                 hiddenOpen: split.interactive.count - shown.count,
                                                 doneCount: split.done.count),
                     onLink: { url in
-                        // Every link opens the EDITOR: the glance never mounts
-                        // live rows, which is the whole reason it exists.
                         guard url.scheme == "commandem" else { return false }
-                        onOpenFull()
+                        let parts = url.pathComponents.filter { $0 != "/" }
+                        switch url.host {
+                        case "task":
+                            guard parts.count == 2, let pi = Int(parts[0]),
+                                  let ti = Int(parts[1]) else { return true }
+                            Task { await cycleTask(pi, ti) }
+                        case "status":
+                            guard let pi = Int(parts.first ?? "") else { return true }
+                            Task { await cycleStatus(pi) }
+                        default:
+                            // Anything else (a phase number, a milestone) is a
+                            // request for the full editor.
+                            onOpenFull()
+                        }
                         return true
                     })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
