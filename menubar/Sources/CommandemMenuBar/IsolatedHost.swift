@@ -201,14 +201,33 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
 enum HostReassignLog {
     private static let lock = NSLock()
     private static var last: (date: Date, desc: String)?
+    /// Per-descriptor tally. The wedge line names the MOST RECENT reassign,
+    /// which answers "did a remount precede this wedge?" but not "how often is
+    /// this pane remounting at all?" -- and a remount rate is the thing that
+    /// separates a coincidental neighbour from a driver. Read by the soak
+    /// summary, where an A/B over a knob can put a number on it.
+    private static var tally: [String: Int] = [:]
 
     static func note(label: String, changed: [String]) {
         let desc = "\(label)[\(changed.joined(separator: ","))]"
         lock.lock()
         last = (Date(), desc)
+        tally[desc, default: 0] += 1
         lock.unlock()
         RenderWatch.noteHostReassign(desc)
     }
+
+    /// "second[content,fields] x14, primary[selection,fields] x4" (busiest
+    /// first), or "none". Safe from any thread.
+    static func tallyReport() -> String {
+        lock.lock(); defer { lock.unlock() }
+        guard !tally.isEmpty else { return "none" }
+        return tally.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
+            .map { "\($0.key) x\($0.value)" }
+            .joined(separator: ", ")
+    }
+
+    static func resetTally() { lock.lock(); tally.removeAll(); lock.unlock() }
 
     /// "primary[chatgen] 3.2s ago" or "none". Safe from any thread.
     static func describeRecent() -> String {
