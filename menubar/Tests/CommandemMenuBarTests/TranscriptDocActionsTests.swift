@@ -138,3 +138,69 @@ final class TranscriptDocActionsTests: XCTestCase {
                       "unhandled action(s): \(emitted.subtracting(handled).sorted())")
     }
 }
+
+/// Contracts for the chat header: grouping, the two independent prefs, and the
+/// decoration-bleed fix -- all from owner reports on 2026-08-19.
+final class TranscriptHeaderTests: XCTestCase {
+
+    private func msg(_ role: String, _ text: String, at t: TimeInterval) -> CommandemChat.ChatMessage {
+        var m = CommandemChat.ChatMessage(role: role, text: text)
+        m.timestamp = Date(timeIntervalSince1970: t)
+        return m
+    }
+    private let style = TranscriptDoc.Style(bodySize: 13, designName: "System")
+
+    func testConsecutiveSameSpeakerTurnsGroup() {
+        // "weird how it says who sent the message repeatedly" -- the fix.
+        let a = msg("assistant", "one", at: 1000)
+        let b = msg("assistant", "two", at: 1100)      // +100s, same speaker
+        XCTAssertTrue(TranscriptDoc.continuesPrevious(a, b))
+    }
+
+    func testGroupingBreaksOnSpeakerChangeAndOnTime() {
+        XCTAssertFalse(TranscriptDoc.continuesPrevious(msg("user", "q", at: 1000),
+                                                       msg("assistant", "a", at: 1010)),
+                       "a change of speaker always starts a new block")
+        XCTAssertFalse(TranscriptDoc.continuesPrevious(msg("assistant", "one", at: 1000),
+                                                       msg("assistant", "later", at: 1000 + 600)),
+                       "a ten-minute gap is a new block, not a continuation")
+        XCTAssertFalse(TranscriptDoc.continuesPrevious(msg("tool", "", at: 1000),
+                                                       msg("tool", "", at: 1010)),
+                       "tool rows are not conversational turns")
+    }
+
+    func testSenderAndTimestampAreIndependentlySuppressible() {
+        let m = msg("assistant", "body", at: 1000)
+        func header(sender: Bool, stamp: Bool) -> String {
+            var st = style; st.showSender = sender; st.showStamp = stamp
+            let full = TranscriptDoc.fragment(m, style: st).string
+            return String(full.prefix(while: { $0 != "\n" }))
+        }
+        XCTAssertTrue(header(sender: true, stamp: true).contains("Claude"))
+        XCTAssertFalse(header(sender: false, stamp: true).contains("Claude"),
+                       "sender off removes the name but keeps the stamp line")
+        XCTAssertTrue(header(sender: true, stamp: false).contains("Claude"))
+        // Both off: no header line at all -- the body starts the fragment.
+        XCTAssertEqual(header(sender: false, stamp: false), "body",
+                       "with both suppressed the turn opens with its content")
+    }
+
+    func testGroupedTurnsCarryNoHeaderEvenWithPrefsOn() {
+        let a = msg("assistant", "one", at: 1000)
+        let b = msg("assistant", "two", at: 1050)
+        let doc = TranscriptDoc.build([a, b], style: style, newMarker: nil).string
+        XCTAssertEqual(doc.components(separatedBy: "Claude").count - 1, 1,
+                       "one header for the block, not one per message")
+    }
+
+    func testADecorationNeverIncludesItsTrailingNewline() {
+        // The bleed that painted a gray band across the paragraph BELOW every
+        // code card: a trailing newline's glyph lives on the next line, so its
+        // used rect joins the union.
+        let text = "abc\n\n"
+        let r = TranscriptDoc.trimmedTrailingNewlines(text, NSRange(location: 0, length: 5))
+        XCTAssertEqual(r, NSRange(location: 0, length: 3))
+        XCTAssertEqual(TranscriptDoc.trimmedTrailingNewlines("\n", NSRange(location: 0, length: 1)),
+                       NSRange(location: 0, length: 0), "an all-newline range decorates nothing")
+    }
+}
