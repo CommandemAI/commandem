@@ -93,6 +93,49 @@ extension RoadmapView {
             ])
         }
 
+        // THE PULSE LINE, first (owner: the companion "looks like the ugly
+        // version"). The full pane leads with in-flight / queued / at-risk /
+        // shipped because that is what a PM reads before any phase title, and
+        // the companion is the surface actually mounted beside chat all day --
+        // so it needed the same answer, not a stripped one.
+        //
+        // Costs nothing to add here: this is a DOCUMENT, pills are drawn
+        // attributes, and the whole line is one paragraph. The glance was made
+        // minimal because mounting the full RoadmapView beside chat caused the
+        // launch wedge -- the fix was removing hundreds of VIEWS, not removing
+        // design. Decoration was never the expensive part; that is the cost
+        // inversion this renderer is built on.
+        let pulse = RoadmapPulse.compute(phases: phases, milestones: milestones)
+        do {
+            func stat(_ n: Int, _ label: String, _ c: NSColor) {
+                out.append(line("\(n) ", .systemFont(ofSize: 13, weight: .semibold), c))
+                out.append(line(label + "   ", small, .tertiaryLabelColor))
+            }
+            stat(pulse.inFlight, "in flight",
+                 pulse.wipOver ? .systemOrange : .labelColor)
+            stat(pulse.queued, "queued", .labelColor)
+            stat(pulse.atRisk, "at risk", pulse.atRisk > 0 ? .systemRed : .labelColor)
+            stat(pulse.shipped, "shipped", .labelColor)
+            out.append(NSAttributedString(string: "\n"))
+            if pulse.shipped + pulse.openTotal > 0 {
+                out.append(DocDecor.bar(CGFloat(pulse.shippedFraction), tint: .systemGreen))
+                out.append(NSAttributedString(string: "\n"))
+            }
+            // The one sentence, only when there is something to say -- same
+            // rule as the strip: a banner that sometimes says nothing gets
+            // ignored when it finally does.
+            if let h = pulse.headline {
+                out.append(line(h, small,
+                                pulse.overdue.isEmpty && !pulse.wipOver
+                                    ? .secondaryLabelColor : .systemOrange,
+                                after: 10))
+                out.append(NSAttributedString(string: "\n"))
+            } else {
+                out.append(line("", small, .secondaryLabelColor, after: 8))
+                out.append(NSAttributedString(string: "\n"))
+            }
+        }
+
         // MILESTONES -- the goals phases roll up to, each with its progress.
         for m in milestones.prefix(3) {
             let done = m.phases_done ?? 0, total = max(1, m.phases_total ?? 0)
