@@ -136,4 +136,99 @@ final class TickCostProbeTests: XCTestCase {
         XCTAssertGreaterThan(d, 0)
         XCTAssertGreaterThan(s, 0)
     }
+
+    /// THE ROADMAP PANE, per published change.
+    ///
+    /// Apple's hang report (2026-08-20, 43.9s, main 91% BUSY -- compute-bound,
+    /// not blocked) bottoms out in LazyStack.measureEstimates /
+    /// placeSubviews / applyNodes over a DynamicViewList. That is lazy-stack
+    /// machinery walking a ForEach list, and the roadmap pane mounted beside
+    /// chat is the composition that reintroduced lazy stacks to that graph.
+    ///
+    /// MOUNT cost is the wrong lens for it: the hang happens on re-layout
+    /// after a publish, not on first appearance, and the mount probe duly
+    /// showed no improvement when the outer container was made non-lazy (that
+    /// change was reverted rather than shipped on a hope). This measures what
+    /// the report actually points at.
+    func testWhatATickCostsForTheRoadmapPaneVersusTheGlance() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
+                          "set COMMANDEM_PROBES=1 to run the tick-cost probe")
+        let phases: [RoadmapPhase] = (0..<40).map { i in
+            RoadmapPhase(title: "Phase \(i): a realistic roadmap title of the length these run to",
+                         status: ["now", "next", "later", "done"][i % 4], note: nil,
+                         milestone: i % 2 == 0 ? "Ship publicly" : nil,
+                         tasks: [RoadmapTask(title: "a", done: true, state: nil),
+                                 RoadmapTask(title: "b", done: false, state: nil)])
+        }
+        let milestones = [RoadmapMilestone(title: "Ship publicly", why: "the growth channel",
+                                           status: "now", due: nil,
+                                           phases_done: 3, phases_total: 5)]
+        let order = Array(phases.indices.filter { phases[$0].status != "done" })
+        let ticks = 30
+
+        var docArm: [TimeInterval] = [], glanceArm: [TimeInterval] = []
+        for _ in 0..<3 {
+            // The pane's own documents, which is what it now renders.
+            docArm.append(tickPass({ i in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        DecoratedDocInlineView(
+                            text: RoadmapView.milestonesDoc(milestones: milestones,
+                                                            display: [0], phases: phases))
+                        DecoratedDocInlineView(
+                            text: RoadmapView.editorDoc(phases: phases, order: order,
+                                                        selected: nil))
+                    }
+                }
+                .opacity(i % 2 == 0 ? 1.0 : 0.999)
+            }, ticks: ticks))
+
+            glanceArm.append(tickPass({ i in
+                ScrollView {
+                    DecoratedDocInlineView(
+                        text: RoadmapView.glanceDoc(phases: phases, milestones: milestones,
+                                                    order: Array(order.prefix(12)),
+                                                    hiddenOpen: max(0, order.count - 12),
+                                                    doneCount: 10))
+                }
+                .opacity(i % 2 == 0 ? 1.0 : 0.999)
+            }, ticks: ticks))
+        }
+        let d = docArm.min() ?? 0, g = glanceArm.min() ?? 0
+        print("tick-probe-roadmap: pane-docs=\(us(d))us glance=\(us(g))us over \(ticks) ticks "
+              + "ratio=\(String(format: "%.1f", g > 0 ? d / g : 0))x")
+        XCTAssertGreaterThan(d, 0)
+    }
+
+    /// THE REAL PANE, per published change -- the decisive arm.
+    ///
+    /// The documents-only arm above showed the roadmap's CONTENT is cheap
+    /// (303us/tick against the glance's 100us), which rules the documents out
+    /// as a ~300ms transaction and leaves the pane's own SwiftUI chrome and
+    /// its lazy containers as the suspects. This mounts the REAL RoadmapView
+    /// and the REAL glance, so the arms include everything the app builds.
+    func testWhatATickCostsForTheREALRoadmapPane() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
+                          "set COMMANDEM_PROBES=1 to run the tick-cost probe")
+        let fx = RoadmapGlanceProbeTests.fixture()
+        let m = CommandemModel()
+        let ticks = 20
+        var full: [TimeInterval] = [], glance: [TimeInterval] = []
+        for _ in 0..<3 {
+            full.append(tickPass({ i in
+                RoadmapView(project: "probe", model: m, onClose: {}, preview: fx)
+                    .opacity(i % 2 == 0 ? 1.0 : 0.999)
+            }, ticks: ticks))
+            glance.append(tickPass({ i in
+                RoadmapGlanceView(project: "probe", model: m, onClose: {},
+                                  onOpenFull: {}, preview: fx)
+                    .opacity(i % 2 == 0 ? 1.0 : 0.999)
+            }, ticks: ticks))
+        }
+        let f = full.min() ?? 0, g = glance.min() ?? 0
+        print("tick-probe-real: full=\(us(f))us glance=\(us(g))us over \(ticks) ticks "
+              + "per-tick full=\(us(f) / ticks)us glance=\(us(g) / ticks)us "
+              + "ratio=\(String(format: "%.1f", g > 0 ? f / g : 0))x")
+        XCTAssertGreaterThan(f, 0)
+    }
 }

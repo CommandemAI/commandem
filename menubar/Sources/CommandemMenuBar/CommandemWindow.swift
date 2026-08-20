@@ -1173,14 +1173,24 @@ struct CommandemWindowView: View {
             // which is what the owner asked for; the ~45ms mount difference the
             // probe measures is lost against everything else a launch does.
             //
-            // CAVEATS the flag exists for: the reps ran on a QUIET machine
-            // (~0.2 load/core) and this wedge class is load-amplified, and the
-            // launch wedge that created the glance predates the phase list AND
-            // milestones becoming documents -- the pane is materially cheaper
-            // now (2.8x -> 1.6x). COMMANDEM_COMPANION_FULL=0 restores the
-            // glance in one relaunch if freezes return.
+            // AND THE FIELD REFUTED THE DEFAULT WITHIN THE HOUR (2026-08-20
+            // 10:18Z). The owner froze again with the full pane mounted. The
+            // honest reading is NOT that the pane is convicted -- the machine
+            // was at load 118 on 16 cores, 7.4x saturation, with Spotlight,
+            // Mail and a game piling on, and at that load everything freezes.
+            // What IS convicted is the decision: the A/B ran at ~0.2 load/core
+            // and its own write-up called that "the favourable case, not the
+            // worst one", and then the default was flipped anyway. A test that
+            // cannot see the failure mode is not permission to ship past it.
+            //
+            // So the DEFAULT is the glance again, and the full pane is opt-in
+            // via COMMANDEM_COMPANION_FULL=1. That is the right way round: the
+            // owner prefers the full pane and can have it with one env var,
+            // while the surface that mounts beside every chat by default is
+            // the one measured cheapest (72ms vs 116ms). Re-flipping the
+            // default needs an A/B run UNDER LOAD, not another quiet one.
             Group {
-                if ProcessInfo.processInfo.commandemEnv("COMPANION_FULL") != "0" {
+                if ProcessInfo.processInfo.commandemEnv("COMPANION_FULL") == "1" {
                     RoadmapView(project: name, model: model)
                 } else {
                     RoadmapGlanceView(project: name, model: model,

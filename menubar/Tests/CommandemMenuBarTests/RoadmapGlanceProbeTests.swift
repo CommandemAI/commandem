@@ -10,7 +10,7 @@ import XCTest
 @MainActor
 final class RoadmapGlanceProbeTests: XCTestCase {
 
-    private static func fixture() -> RoadmapPreview {
+    static func fixture() -> RoadmapPreview {
         var phases: [RoadmapPhase] = []
         for i in 0..<190 {
             let status = i < 140 ? "done" : (i < 158 ? "now" : (i < 184 ? "next" : "later"))
