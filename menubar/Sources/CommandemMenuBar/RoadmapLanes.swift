@@ -18,6 +18,12 @@ struct RoadmapLanes: View {
     let phases: [RoadmapPhase]
     var onCycle: (Int) -> Void = { _ in }
     var onOpen: (Int) -> Void = { _ in }
+    /// Set a phase's status DIRECTLY -- what a drop means, as distinct from
+    /// onCycle's step-through-the-cycle.
+    var onSetStatus: (Int, String) -> Void = { _, _ in }
+
+    /// Which lane is under a drag right now, for the drop highlight.
+    @State private var targeted: String?
 
     /// Done grows without bound (154 on this repo) and is the one lane nobody
     /// scans, so it shows the most recent few and says how many it hid. The
@@ -72,9 +78,31 @@ struct RoadmapLanes: View {
     }
 
     private func laneColumn(_ id: String, _ title: String) -> some View {
+        // DRAG TO RESTATUS. The cross-project board already worked this way;
+        // these lanes did not, which made them look like a board and behave
+        // like a table. The drag payload is the phase's STORED INDEX as a
+        // string -- the same address `roadmap --set N` uses -- so a drop is
+        // one CLI call and no new identifier had to be invented.
+        laneBody(id, title)
+            .dropDestination(for: String.self) { items, _ in
+                guard let raw = items.first, let idx = Int(raw),
+                      idx >= 0, idx < phases.count else { return false }
+                // Dropping into the lane a card already sits in is a no-op
+                // rather than a write: it would spend a CLI call and a reload
+                // to change nothing, and the reload is visible.
+                guard Self.laneOf(phases[idx].status) != id else { return false }
+                onSetStatus(idx, id)
+                return true
+            } isTargeted: { hit in
+                if hit { targeted = id } else if targeted == id { targeted = nil }
+            }
+    }
+
+    @ViewBuilder
+    private func laneBody(_ id: String, _ title: String) -> some View {
         let items = inLane(id)
         let total = phases.filter { normalized($0.status) == id }.count
-        return VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Circle().fill(laneColor(id)).frame(width: 7, height: 7)
                 Text(title).font(.caption.bold())
@@ -98,6 +126,7 @@ struct RoadmapLanes: View {
                          tint: laneColor(id),
                          onCycle: { onCycle(item.idx) },
                          onOpen: { onOpen(item.idx) })
+                    .draggable(String(item.idx))
             }
             if id == "done", hiddenDone() > 0 {
                 Text("+\(hiddenDone()) earlier").font(.caption2).foregroundStyle(.tertiary)
@@ -106,7 +135,9 @@ struct RoadmapLanes: View {
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Radius.sm)
-            .fill(Color.secondary.opacity(0.06)))
+            .fill(Color.secondary.opacity(targeted == id ? 0.16 : 0.06)))
+        .overlay(RoundedRectangle(cornerRadius: Radius.sm)
+            .strokeBorder(laneColor(id).opacity(targeted == id ? 0.65 : 0), lineWidth: 1.5))
     }
 
     private func laneColor(_ id: String) -> Color {
