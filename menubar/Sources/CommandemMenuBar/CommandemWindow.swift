@@ -1064,17 +1064,26 @@ struct CommandemWindowView: View {
     /// the local-model setting hit. Settings > General exposes it; the env var
     /// still wins as a per-launch override for probes and A/Bs.
     ///
-    /// Default is the GLANCE, and that is a measured position rather than
-    /// timidity: the full pane costs ~3.0ms per published change against the
-    /// glance's ~19us, and it mounts beside every chat. It is 5.8x cheaper
-    /// than the build that froze (17.5ms), so turning it on is now reasonable
-    /// -- but it is the owner's call to make, not a default to flip under them
-    /// a second time.
+    /// DEFAULT IS THE FULL PANE, and the number that earned it is not the
+    /// ratio against the glance but the SCALING. The build that froze rebuilt
+    /// the pane's whole attributed string every render: ~4.1ms fixed plus
+    /// ~71us per phase per tick, so cost grew with the roadmap and a big
+    /// roadmap wedged. Memoized (DocMemo), per-tick cost is FLAT -- measured
+    /// 2427us at 0 phases against 2685us at 120, and 17.5ms -> 2.77ms overall.
+    /// A pane that no longer degrades with the thing it displays is a pane
+    /// that can be the default; the glance stays one toggle away.
+    ///
+    /// The flatness is gated two ways, because it is load-bearing: DocMemoTests
+    /// pins the memo deterministically (hit, invalidation, site collision, and
+    /// that every rendered field changes the key), and the tick-scale probe
+    /// asserts the per-tick cost does not grow with phase count.
     static var companionUsesFullPane: Bool {
         switch ProcessInfo.processInfo.commandemEnv("COMPANION_FULL") {
         case "1": return true
         case "0": return false
-        default: return UserDefaults.standard.bool(forKey: "commandem.companionFullPane")
+        default:
+            let d = UserDefaults.standard
+            return d.object(forKey: "commandem.companionFullPane") as? Bool ?? true
         }
     }
 
