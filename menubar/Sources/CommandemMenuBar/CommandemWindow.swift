@@ -1057,6 +1057,27 @@ struct CommandemWindowView: View {
     // mismatch makes the attribution line report "shape" instead of naming the
     // component that flipped, which is the one thing this instrument exists
     // for. PaneKeyNamesTests pins the count.
+    /// Which roadmap the COMPANION shows: the full RoadmapView or the glance.
+    ///
+    /// A persisted preference, not just an env var, because a GUI process
+    /// inherits launchd's environment and never the shell's -- the same trap
+    /// the local-model setting hit. Settings > General exposes it; the env var
+    /// still wins as a per-launch override for probes and A/Bs.
+    ///
+    /// Default is the GLANCE, and that is a measured position rather than
+    /// timidity: the full pane costs ~3.0ms per published change against the
+    /// glance's ~19us, and it mounts beside every chat. It is 5.8x cheaper
+    /// than the build that froze (17.5ms), so turning it on is now reasonable
+    /// -- but it is the owner's call to make, not a default to flip under them
+    /// a second time.
+    static var companionUsesFullPane: Bool {
+        switch ProcessInfo.processInfo.commandemEnv("COMPANION_FULL") {
+        case "1": return true
+        case "0": return false
+        default: return UserDefaults.standard.bool(forKey: "commandem.companionFullPane")
+        }
+    }
+
     static let secondKeyNames = ["content", "companion", "fields", "chatgen",
                                  "accent", "themegen"]
 
@@ -1190,7 +1211,7 @@ struct CommandemWindowView: View {
             // the one measured cheapest (72ms vs 116ms). Re-flipping the
             // default needs an A/B run UNDER LOAD, not another quiet one.
             Group {
-                if ProcessInfo.processInfo.commandemEnv("COMPANION_FULL") == "1" {
+                if Self.companionUsesFullPane {
                     RoadmapView(project: name, model: model)
                 } else {
                     RoadmapGlanceView(project: name, model: model,
