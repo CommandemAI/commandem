@@ -1155,9 +1155,39 @@ struct CommandemWindowView: View {
             // mounting the full RoadmapView here is what wedged launches --
             // the deferral experiment moved the wedge with the mount. The
             // glance mounts two Texts; the editor mounts on explicit request.
-            RoadmapGlanceView(project: name, model: model,
-                              onClose: { roadmapCompanionHidden = true },
-                              onOpenFull: { chatRegistry.viewState(for: name).tab = .roadmap })
+            // COMPANION A/B (2026-08-20). The glance exists because mounting
+            // the FULL RoadmapView here wedged launches -- proven causally by
+            // the deferral experiment, which moved the wedge with the mount.
+            // Since then the pane's phase list AND its milestones became
+            // documents and its mount fell 2.8x -> 1.6x against the glance, so
+            // the question "can the companion just BE the full pane?" is now
+            // an empirical one, and it was answered.
+            //
+            // A/B RESULT (2026-08-20, 3 reps per arm, knob validated by a
+            // `second[companion]` reassign in EVERY rep -- two earlier attempts
+            // measured nothing because an empty support dir meant no projects
+            // and no companion at all): the full pane showed NO wedge and NO
+            // first-frame penalty. Glance 198/200/132ms against full
+            // 141/191/131ms, distributions fully overlapping, zero STALL/HANG
+            // in either arm. So the full pane is the DEFAULT companion again,
+            // which is what the owner asked for; the ~45ms mount difference the
+            // probe measures is lost against everything else a launch does.
+            //
+            // CAVEATS the flag exists for: the reps ran on a QUIET machine
+            // (~0.2 load/core) and this wedge class is load-amplified, and the
+            // launch wedge that created the glance predates the phase list AND
+            // milestones becoming documents -- the pane is materially cheaper
+            // now (2.8x -> 1.6x). COMMANDEM_COMPANION_FULL=0 restores the
+            // glance in one relaunch if freezes return.
+            Group {
+                if ProcessInfo.processInfo.commandemEnv("COMPANION_FULL") != "0" {
+                    RoadmapView(project: name, model: model)
+                } else {
+                    RoadmapGlanceView(project: name, model: model,
+                                      onClose: { roadmapCompanionHidden = true },
+                                      onOpenFull: { chatRegistry.viewState(for: name).tab = .roadmap })
+                }
+            }
                 // COMPANION ATTRIBUTION (2026-08-19): the 04:11Z wedge finally
                 // put OUR code in the recursion -- RoadmapView value copies,
                 // SelectionOverlay updates, TextField adaptors -- and this
