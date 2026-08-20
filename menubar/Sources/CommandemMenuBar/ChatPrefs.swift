@@ -126,6 +126,18 @@ enum ChatAppearancePrefs {
     /// Show the per-turn timestamp.
     static let stampKey = "commandem.chatShowTimestamp"
 
+    /// Show claude's live reasoning block (the dimmed tail while it thinks).
+    ///
+    /// Default ON: the thinking state is the difference between a silent turn
+    /// and a dead-looking window, so it stays visible unless you opt out.
+    /// Ported from the perf branch rather than cherry-picked -- that commit
+    /// also carried a timestamp toggle this tree already has, so taking it
+    /// whole would have meant resolving five conflicts for half its value.
+    static let showThinkingKey = "commandem.chatShowThinking"
+    static var showThinking: Bool {
+        UserDefaults.standard.object(forKey: showThinkingKey) as? Bool ?? true
+    }
+
     static var showSender: Bool {
         (UserDefaults.standard.object(forKey: senderKey) as? NSNumber)?.boolValue ?? true
     }
