@@ -22,7 +22,7 @@ struct StreamingTail: View {
 
     var body: some View {
         let _ = RenderWatch.tick("ChatStreamingTail")
-        if !chat.thinking.isEmpty {
+        if !chat.thinking.isEmpty, ChatAppearancePrefs.showThinking {
             ChatThinkingIndicator(text: chat.thinking)
                 .equatable()
                 .id("thinking")
