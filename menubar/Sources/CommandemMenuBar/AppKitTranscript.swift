@@ -159,6 +159,15 @@ struct AppKitTranscriptView: NSViewRepresentable {
             }
         }
 
+        /// Briefly show that a copy landed. Paint-only: it toggles a flag the
+        /// representable reads, never touching the text storage.
+        var copiedAt: Date?
+        private func flashCopied() {
+            copiedAt = Date()
+            onCopyFlash?()
+        }
+        var onCopyFlash: (() -> Void)?
+
         private func message(_ id: UUID) -> CommandemChat.ChatMessage? {
             messages.first { $0.id == id }
         }
@@ -168,6 +177,21 @@ struct AppKitTranscriptView: NSViewRepresentable {
             guard let url = link as? URL else { return false }
             if url.scheme == "commandem-chat", url.host == "showall" {
                 onShowAllHistory?()
+                return true
+            }
+            // PER-BLOCK COPY: the fence's own control. Handled HERE rather
+            // than routed to the pane, because copying is this view's business
+            // and a pane round trip would re-render it (the same reasoning the
+            // expansion toggles are handled locally).
+            if url.scheme == "commandem-chat", url.host == "copyblock",
+               let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? ""),
+               let payload = TranscriptDoc.copyPayload(i) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(payload, forType: .string)
+                // Confirm it, briefly: a copy with no feedback leaves you
+                // wondering whether the click registered, which is the thing
+                // that makes people click twice and paste twice.
+                flashCopied()
                 return true
             }
             guard let hit = TranscriptDoc.parseLink(url) else { return false }

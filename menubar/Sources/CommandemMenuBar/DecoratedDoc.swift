@@ -102,9 +102,23 @@ final class DecoratedLayoutManager: NSLayoutManager {
 
             ts.enumerateAttribute(DocDecor.pillAttr, in: chars) { value, range, _ in
                 guard let deco = value as? PillDecoration,
-                      let r = self.rect(range, tc, origin, dx: -5, dy: -1.5) else { return }
+                      let box = self.rect(range, tc, origin, dx: -5, dy: 0) else { return }
+                // HUG THE TEXT, not the line.
+                //
+                // The enclosing rect is a LINE rect, and its height includes
+                // whatever paragraph spacing the line carries. Once cards added
+                // spacing to these lines, drawing the pill at line height (and
+                // then expanding it) turned every capsule into a tall filled
+                // box -- the owner's "rectangular boxes that were circular
+                // before". A pill's height is a property of its TYPE, so take
+                // it from the font and centre it in the line.
+                let font = (ts.attribute(.font, at: range.location, effectiveRange: nil)
+                            as? NSFont) ?? NSFont.systemFont(ofSize: 9)
+                let textHeight = ceil(font.ascender - font.descender)
+                let h = min(box.height, textHeight + 3)
+                let r = NSRect(x: box.minX, y: box.midY - h / 2, width: box.width, height: h)
                 deco.fill.setFill()
-                NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2).fill()
+                NSBezierPath(roundedRect: r, xRadius: h / 2, yRadius: h / 2).fill()
             }
 
             ts.enumerateAttribute(DocDecor.barAttr, in: chars) { value, range, _ in
