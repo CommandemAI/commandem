@@ -133,14 +133,24 @@ final class RoadmapGlanceDocTests: XCTestCase {
             milestones: [RoadmapMilestone(title: "Ship publicly", why: nil, status: "now",
                                           due: nil, phases_done: 3, phases_total: 5)],
             order: [0], hiddenOpen: 2, doneCount: 7)
-        var pills = 0, bars = 0
+        var pills = 0
+        var fractions: [CGFloat] = []
         doc.enumerateAttribute(DocDecor.pillAttr, in: NSRange(location: 0, length: doc.length)) { v, _, _ in
             if v is PillDecoration { pills += 1 }
         }
         doc.enumerateAttribute(DocDecor.barAttr, in: NSRange(location: 0, length: doc.length)) { v, _, _ in
-            if let b = v as? BarDecoration { bars += 1; XCTAssertEqual(b.fraction, 0.6, accuracy: 0.001) }
+            if let b = v as? BarDecoration { fractions.append(b.fraction) }
         }
-        XCTAssertEqual(bars, 1, "one drawn progress bar per milestone")
+        // The glance now LEADS with the pulse bar (shipped vs everything), so
+        // the milestone bars follow it. This assertion was written when the
+        // first bar was the first milestone's, and it correctly caught the
+        // change rather than passing blindly -- so it is updated to keep
+        // guarding the thing that matters (one bar per milestone, carrying the
+        // milestone's own fraction) instead of the position it used to imply.
+        XCTAssertEqual(fractions.count, 2,
+                       "the leading pulse bar plus one per milestone")
+        XCTAssertEqual(fractions.last ?? 0, 0.6, accuracy: 0.001,
+                       "the milestone bar still carries 3/5")
         XCTAssertGreaterThanOrEqual(pills, 2, "a pill for the milestone and one per phase")
         XCTAssertTrue(doc.string.contains("+2 more open"), "the cap names what it hid")
         XCTAssertTrue(doc.string.contains("7 done"))
