@@ -56,6 +56,9 @@ struct ComposerChatState: Equatable {
     var hasSession = false
     var hasMessages = false
     var slashCommands: [String] = []
+    // The model claude resolved for the session, so the menu can show what
+    // "Default" actually is. Empty until the session lands.
+    var sessionModel = ""
 
     init() {}
     @MainActor init(_ chat: CommandemChat) {
@@ -66,6 +69,7 @@ struct ComposerChatState: Equatable {
         // Sorted HERE, not in the menu body: the body ran at storm rate, so
         // the sort ran with it.
         slashCommands = chat.slashCommands.sorted()
+        sessionModel = chat.sessionModel
     }
 }
 
@@ -246,6 +250,12 @@ struct ComposerCommandMenu: View, Equatable {
             if chatAgent == "claude" {
                 items.append(.separator)
                 items.append(.init(title: "Model & effort", isHeader: true))
+                // What claude actually RESOLVED this session to -- so "Default"
+                // isn't a mystery (which exact version am I on?). Disabled info.
+                if !state.sessionModel.isEmpty {
+                    items.append(.init(title: "Running on: \(state.sessionModel)",
+                                       disabled: true) {})
+                }
                 for m in models {
                     items.append(.init(title: ChatModelPrefs.label(m),
                                        checked: m == chatModel) { chatModel = m })
