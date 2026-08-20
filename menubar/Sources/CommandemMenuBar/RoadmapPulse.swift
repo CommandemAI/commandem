@@ -106,6 +106,21 @@ struct RoadmapPulse: Equatable {
                 p.unanchored += 1
             }
         }
+        // PHASE due dates count too. This was milestone-only, which made the
+        // at-risk number quietly narrower than it looked: a phase can carry
+        // `roadmap --set N --due` and RoadmapPhase has always decoded it, so a
+        // roadmap could have overdue WORK while the strip read "0 at risk".
+        // Phases are named as "#N title" so the headline can point at one.
+        for (i, ph) in phases.enumerated() {
+            guard ph.status != "done", let due = ph.due, !due.isEmpty,
+                  let d = isoDay(due) else { continue }
+            let days = Calendar.current.dateComponents([.day],
+                                                       from: startOfDay(today),
+                                                       to: startOfDay(d)).day ?? 0
+            let label = "#\(i + 1) " + String(ph.title.prefix(40))
+            if days < 0 { p.overdue.append(label) }
+            else if days <= dueSoonDays { p.dueSoon.append(label) }
+        }
         for m in milestones {
             guard (m.status ?? "") != "done",
                   let due = m.due, !due.isEmpty,

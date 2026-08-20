@@ -337,6 +337,12 @@ extension RoadmapView {
             // as ONE cluster of glyphs rather than a word followed by three
             // symbols -- "edit ↑ ↓ ×" made the busiest line on the page look
             // like debug output.
+            //
+            // The DUE CHIP sits before them: it is information, not an action,
+            // and it reads with the title rather than with the controls.
+            if let due = ph.due, let chip = dueChip(due) {
+                out.append(run("  " + chip.text, small, chip.color))
+            }
             out.append(run("   \u{270E}", small, .tertiaryLabelColor, link: glanceLink("phase", idx)))
             out.append(run("  \u{2191}", small, .tertiaryLabelColor, link: glanceLink("up", idx)))
             out.append(run("  \u{2193}", small, .tertiaryLabelColor, link: glanceLink("down", idx)))
@@ -398,6 +404,30 @@ extension RoadmapView {
     /// precedent: per-item actions ride link runs, which cost no layout).
     static func glanceLink(_ action: String, _ a: Int, _ b: Int = -1) -> URL {
         URL(string: b < 0 ? "commandem://\(action)/\(a)" : "commandem://\(action)/\(a)/\(b)")!
+    }
+
+    /// A phase's due date as a short chip plus its urgency colour.
+    ///
+    /// The CLI has always accepted `roadmap --set N --due`; the app never
+    /// showed it, so a dated phase looked identical to an undated one and the
+    /// at-risk count could read zero while work was overdue. Colour follows
+    /// the same three bands the board uses: overdue, due soon, and neither.
+    static func dueChip(_ due: String, today: Date = Date()) -> (text: String, color: NSColor)? {
+        guard !due.isEmpty, let d = RoadmapPulse.isoDay(due) else { return nil }
+        let cal = Calendar.current
+        let days = cal.dateComponents([.day], from: cal.startOfDay(for: today),
+                                      to: cal.startOfDay(for: d)).day ?? 0
+        let parts = due.split(separator: "-")
+        let names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        var label = due
+        if parts.count == 3, let m = Int(parts[1]), let dd = Int(parts[2]),
+           (1...12).contains(m) {
+            label = "\(names[m - 1]) \(dd)"
+        }
+        if days < 0 { return ("\u{26A0} " + label, .systemRed) }
+        if days <= 3 { return (label, .systemOrange) }
+        return (label, .tertiaryLabelColor)
     }
 
     static func statusNSColor(_ s: String) -> NSColor {
@@ -2363,6 +2393,11 @@ struct RoadmapPhase: Codable, Hashable {
     var note: String?
     var milestone: String?
     var tasks: [RoadmapTask]?
+    /// Optional target date (YYYY-MM-DD). Additive decode: the CLI has always
+    /// emitted registry.Phase's `due` (omitempty) and this model never read it,
+    /// so `roadmap --set N --due` was writable from the CLI and invisible in
+    /// the app -- the gap the 2026-08-20 audit found and mis-reported as fixed.
+    var due: String?
 }
 
 struct RoadmapTask: Codable, Hashable {
