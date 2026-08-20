@@ -1561,6 +1561,9 @@ struct RoadmapView: View {
                              onOpen: { i in
                                  phaseView = .list
                                  selectedOpen = i
+                             },
+                             onSetStatus: { i, status in
+                                 Task { await setStatus(i, status) }
                              })
             } else if phases.isEmpty {
                 Text("No phases yet — add the first one below.")
