@@ -314,3 +314,72 @@ struct DecoratedDocInlineView: NSViewRepresentable {
         return CGSize(width: w, height: h)
     }
 }
+
+/// A one-entry-per-site memo for built documents.
+///
+/// The roadmap rebuilt its ENTIRE attributed string on every body evaluation:
+/// editorDoc, milestonesDoc and glanceDoc were all called inline in the view.
+/// Measured cost of that (2026-08-20 bisection): ~71us per phase per tick, so
+/// ~13.5ms on a 190-phase roadmap, EVERY re-render -- scrolling included.
+///
+/// A roadmap is not chat. It changes when you edit it, a couple of times an
+/// hour, and is otherwise fixed; paying to rebuild it continuously is pure
+/// waste, and worse, it scales without bound as the roadmap grows. The chat
+/// transcript solved exactly this with TranscriptDoc.docKey, which rebuilds
+/// only when content changes; this is that pattern, generalised so any
+/// document surface can use it.
+///
+/// Keys must cover everything that affects OUTPUT (content, ordering,
+/// selection, style). A missed input shows up as a stale document, so build
+/// keys from the same values the builder reads.
+enum DocMemo {
+    private static let lock = NSLock()
+    private static var cache: [String: (key: Int, doc: NSAttributedString)] = [:]
+
+    static func doc(_ site: String, key: Int,
+                    build: () -> NSAttributedString) -> NSAttributedString {
+        lock.lock()
+        if let hit = cache[site], hit.key == key {
+            lock.unlock()
+            return hit.doc
+        }
+        lock.unlock()
+        // Build OUTSIDE the lock: building is the expensive part, and holding
+        // a lock across it would serialise unrelated surfaces.
+        let doc = build()
+        lock.lock()
+        cache[site] = (key, doc)
+        lock.unlock()
+        return doc
+    }
+
+    /// The two-value variant, for builders that return a document plus a
+    /// derived count (the done tail returns both).
+    private static var pairCache: [String: (key: Int, value: (text: AttributedString, hidden: Int))] = [:]
+
+    static func pair(_ site: String, key: Int,
+                     build: () -> (text: AttributedString, hidden: Int))
+        -> (text: AttributedString, hidden: Int) {
+        lock.lock()
+        if let hit = pairCache[site], hit.key == key {
+            lock.unlock()
+            return hit.value
+        }
+        lock.unlock()
+        let v = build()
+        lock.lock()
+        pairCache[site] = (key, v)
+        lock.unlock()
+        return v
+    }
+
+    #if DEBUG
+    static func resetForTesting() {
+        lock.lock(); cache.removeAll(); pairCache.removeAll(); lock.unlock()
+    }
+    static func isCached(_ site: String, key: Int) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return cache[site]?.key == key
+    }
+    #endif
+}

@@ -10,10 +10,14 @@ import XCTest
 @MainActor
 final class RoadmapGlanceProbeTests: XCTestCase {
 
-    static func fixture() -> RoadmapPreview {
+    /// `phaseCount` lets a probe SCALE the fixture: whether a cost grows with
+    /// phase count or stays flat is the difference between a per-item fix and
+    /// a fixed-chrome fix, and guessing between those is expensive.
+    static func fixture(phaseCount: Int = 190) -> RoadmapPreview {
         var phases: [RoadmapPhase] = []
-        for i in 0..<190 {
-            let status = i < 140 ? "done" : (i < 158 ? "now" : (i < 184 ? "next" : "later"))
+        for i in 0..<phaseCount {
+            let f = phaseCount == 0 ? 0.0 : Double(i) / Double(phaseCount)
+            let status = f < 0.74 ? "done" : (f < 0.83 ? "now" : (f < 0.97 ? "next" : "later"))
             let tasks = status == "now" || status == "next"
                 ? (0..<4).map { RoadmapTask(title: "task \($0) with a clause that wraps",
                                             done: $0 % 2 == 0) } : nil

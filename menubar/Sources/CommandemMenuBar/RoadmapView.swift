@@ -788,8 +788,10 @@ struct RoadmapView: View {
             // It sits ABOVE the suggested next action on purpose -- "what
             // should I do next" is only answerable once you know what is
             // already open.
-            RoadmapPulseStrip(pulse: RoadmapPulse.compute(phases: phases,
-                                                          milestones: milestones))
+            // Also memoized: compute() walks every phase and milestone, and it
+            // ran on every body evaluation for a number that changes only when
+            // the roadmap does.
+            RoadmapPulseStrip(pulse: Self.memoPulse(phases: phases, milestones: milestones))
             nextActionBanner
             if let health { healthStrip(health) }
             suggestionPanel
@@ -853,9 +855,13 @@ struct RoadmapView: View {
                 // ONE document instead of N cards (see milestonesDoc). The
                 // add-field below stays a view because you type into it.
                 DecoratedDocInlineView(
-                    text: Self.milestonesDoc(milestones: milestones,
-                                             display: milestoneDisplay,
-                                             phases: phases),
+                    text: DocMemo.doc("roadmap.milestones",
+                                      key: Self.docKey(phases: phases, milestones: milestones,
+                                                       order: milestoneDisplay, selected: nil)) {
+                        Self.milestonesDoc(milestones: milestones,
+                                           display: milestoneDisplay,
+                                           phases: phases)
+                    },
                     onLink: { url in
                         guard url.scheme == "commandem" else { return false }
                         let parts = url.pathComponents.filter { $0 != "/" }
@@ -898,6 +904,44 @@ struct RoadmapView: View {
                     .padding(.top, 2)
             }
         }
+    }
+
+    /// Memoized RoadmapPulse. Same reasoning as the documents: derived from
+    /// the whole roadmap, changes only when the roadmap does.
+    static func memoPulse(phases: [RoadmapPhase],
+                          milestones: [RoadmapMilestone]) -> RoadmapPulse {
+        let key = docKey(phases: phases, milestones: milestones, order: [], selected: nil)
+        lockPulse.lock(); defer { lockPulse.unlock() }
+        if cachedPulseKey == key, let p = cachedPulse { return p }
+        let p = RoadmapPulse.compute(phases: phases, milestones: milestones)
+        cachedPulseKey = key; cachedPulse = p
+        return p
+    }
+    private static let lockPulse = NSLock()
+    private static var cachedPulseKey: Int?
+    private static var cachedPulse: RoadmapPulse?
+
+    /// A content key for the document memos.
+    ///
+    /// Covers everything the builders READ, because a missed input shows up as
+    /// a stale document rather than a crash: each phase's identity fields, its
+    /// tasks' states, the ordering, the selection, and the milestone fields.
+    static func docKey(phases: [RoadmapPhase], milestones: [RoadmapMilestone],
+                       order: [Int], selected: Int?, extra: Int = 0) -> Int {
+        var h = Hasher()
+        h.combine(extra)
+        h.combine(selected ?? -1)
+        h.combine(order)
+        for p in phases {
+            h.combine(p.title); h.combine(p.status)
+            h.combine(p.note ?? ""); h.combine(p.milestone ?? "")
+            for t in p.tasks ?? [] { h.combine(t.title); h.combine(t.effectiveState) }
+        }
+        for m in milestones {
+            h.combine(m.title); h.combine(m.status ?? ""); h.combine(m.why ?? "")
+            h.combine(m.due ?? ""); h.combine(m.phases_done ?? -1); h.combine(m.phases_total ?? -1)
+        }
+        return h.finalize()
     }
 
     /// The milestones, as ONE decorated document instead of N SwiftUI cards.
@@ -1580,7 +1624,15 @@ struct RoadmapView: View {
                     .help("Painting \(Self.phaseRowCap) of \(split.interactive.count) open phases. Showing all is per-view and resets when the pane reloads.")
                 }
                 if !split.done.isEmpty {
-                    let docPair = Self.doneDocText(phases, order: split.done)
+                    // Memoized like the others. The DONE tail is the fastest
+                    // growing part of a roadmap (163 entries here) and the
+                    // least likely to change, so rebuilding it per render was
+                    // the worst ratio of cost to churn on the page.
+                    let docPair = DocMemo.pair("roadmap.done",
+                                               key: Self.docKey(phases: phases, milestones: [],
+                                                                order: split.done, selected: nil)) {
+                        Self.doneDocText(phases, order: split.done)
+                    }
                     HStack(spacing: Space.sm) {
                         Text("Done (\(split.done.count))").font(.headline)
                         Spacer()
@@ -1630,7 +1682,11 @@ struct RoadmapView: View {
     /// drift on what a click does.
     private func editorDocSegment(_ order: [Int]) -> some View {
         DecoratedDocInlineView(
-            text: Self.editorDoc(phases: phases, order: order, selected: selectedOpen),
+            text: DocMemo.doc("roadmap.editor",
+                              key: Self.docKey(phases: phases, milestones: [],
+                                               order: order, selected: selectedOpen)) {
+                Self.editorDoc(phases: phases, order: order, selected: selectedOpen)
+            },
             onLink: { url in
                 guard url.scheme == "commandem" else { return false }
                 let parts = url.pathComponents.filter { $0 != "/" }

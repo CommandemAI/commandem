@@ -231,4 +231,28 @@ final class TickCostProbeTests: XCTestCase {
               + "ratio=\(String(format: "%.1f", g > 0 ? f / g : 0))x")
         XCTAssertGreaterThan(f, 0)
     }
+
+    /// WHERE does the pane's 17.5ms/tick go? First cut: does it SCALE with
+    /// phase count (per-item work -- documents, lazy lists) or stay FLAT
+    /// (fixed chrome -- the Picker, the banners, the panels)? Those are two
+    /// very different fixes, and guessing between them is how this session
+    /// already lost an evening to the mount probe.
+    func testRoadmapTickCostVersusPhaseCount() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
+                          "set COMMANDEM_PROBES=1 to run the tick-cost probe")
+        let m = CommandemModel()
+        let ticks = 20
+        for n in [0, 10, 40, 120] {
+            let fx = RoadmapGlanceProbeTests.fixture(phaseCount: n)
+            var reps: [TimeInterval] = []
+            for _ in 0..<3 {
+                reps.append(tickPass({ i in
+                    RoadmapView(project: "probe", model: m, onClose: {}, preview: fx)
+                        .opacity(i % 2 == 0 ? 1.0 : 0.999)
+                }, ticks: ticks))
+            }
+            let t = reps.min() ?? 0
+            print("tick-scale: phases=\(n) per-tick=\(us(t) / ticks)us total=\(us(t))us")
+        }
+    }
 }
