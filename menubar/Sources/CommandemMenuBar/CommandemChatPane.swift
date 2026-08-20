@@ -245,73 +245,23 @@ struct ChatPaneView: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.tail)
                 Spacer()
-                if chat.contextWindow > 0 {
-                    let pct = Int((Double(chat.promptTokens) / Double(chat.contextWindow) * 100).rounded())
-                    Text("\(fmtTokens(chat.promptTokens))/\(fmtTokens(chat.contextWindow)) · \(pct)%")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(pct >= 80 ? .orange : .secondary)
-                        .help("Context: \(chat.promptTokens) of \(chat.contextWindow) tokens used. Last turn ↑\(chat.promptTokens) in, ↓\(chat.outputTokens) out.\nCondense it via the / menu → Compact conversation (or send /compact).")
-                }
-                if chat.costUSD > 0 {
-                    Text(String(format: "$%.4f", chat.costUSD))
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
-                // Files touched this session: a one-click index of every file
-                // Claude read or edited, opening each in the editor. This is
-                // the "view files mentioned in chat" surface -- what VS Code's
-                // Claude chat does poorly. Hidden until a file is touched.
-                if chat.filesTouchedCount > 0 {
-                    Button {
-                        showFiles.toggle()
-                    } label: {
-                        // HStack, not Label: a SwiftUI `Label` in a `Button`
-                        // adds two unary layout wrappers whose alignment guides
-                        // resolve through the header's whole placement pass --
-                        // ~20 recursion levels x3 per pass, measured as the
-                        // largest single contributor in the 2026-08-16
-                        // symbolized wedge forensics (explicitAlignment was the
-                        // top frame family at 1409 samples, above StackLayout).
-                        // An explicit HStack of the same two leaves flattens
-                        // that chain.
-                        //
-                        // SPACING 8 IS MEASURED, NOT CHOSEN. "Visually
-                        // identical by construction" was a claim, so it was
-                        // checked: at .caption a `Label` fits 26.0x14.0 while
-                        // HStack(spacing: 3) fits 21.0x14.0 -- 5pt NARROWER,
-                        // a real (if small) change to visible chrome. A
-                        // spacing sweep (HeaderAlignmentProbeTests
-                        // .testLabelVersusHStackFittingSize) puts 8 at exactly
-                        // 26.0x14.0, so this is now pixel-identical rather
-                        // than approximately so.
-                        HStack(spacing: 8) {
-                            Image(systemName: "doc.text.magnifyingglass")
-                            Text("\(chat.filesTouchedCount)")
-                        }
-                        .font(.caption)
-                    }
-                    .help("Files touched this session — click to open")
-                    .popover(isPresented: $showFiles, arrowEdge: .bottom) {
-                        filesTouchedPopover
-                    }
-                }
-                Button {
-                    showFind.toggle()
-                    if !showFind { findQuery = "" }
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                }
-                // ⌘F toggles find; only registered while the chat pane is on
-                // screen, so it doesn't clash with the source editor's own find.
-                .keyboardShortcut("f", modifiers: .command)
-                .help("Find in conversation (⌘F)")
-                // "End session" moved off the header into the / menu (Chat
-                // section): it's a niche teardown (the session also tears down
-                // on window/app close) and was crowding the header. Stop-while-
-                // busy still lives on the composer's send/stop square.
-                // The live resolved Claude session id (authoritative for
-                // --resume), selectable/copyable. sessionLabel reflects the
-                // *pick* (e.g. "Most recent"), not the actual running id, so
-                // without this the default @latest case showed no real id.
+                // LIVE TELEMETRY LIVES IN A LEAF (2026-08-19 consult).
+                //
+                // These reads -- promptTokens, contextWindow, costUSD,
+                // filesTouchedCount, connected -- are the fastest-changing
+                // properties the pane shows, and under @Observable a body READ
+                // is a subscription. Read here, a single token update dirtied
+                // the pane ROOT: the whole header VStack, its siblings, and
+                // every platform child in them, all re-entering layout.
+                //
+                // That is the same extraction StreamingTail and
+                // ConnectionStatusBar already are, applied to the last place in
+                // this pane that still subscribed the root to streaming state.
+                // It shrinks the DIRTY SET per publish, which is what makes a
+                // pass cheap -- and pass cost, not publish frequency, is what
+                // the samples say a wedge is made of (one transaction measured
+                // ~300ms; at that unit cost no frequency reduction can win).
+                ChatHeaderTelemetry(chat: chat)
                 if let sid = chat.sessionID, !sid.isEmpty {
                     Text(sid.prefix(8))
                         .font(.caption.monospaced())
@@ -319,10 +269,6 @@ struct ChatPaneView: View {
                         .textSelection(.enabled)
                         .help("Claude session \(sid)")
                 }
-                Circle()
-                    .fill(chat.connected ? StatusPalette.good : Color.secondary)
-                    .frame(width: 8, height: 8)
-                    .accessibilityLabel(chat.connected ? "Chat connected" : "Chat disconnected")
             }
             .padding(Space.sm)
 
