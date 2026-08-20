@@ -155,7 +155,7 @@ extension RoadmapView {
                                 stroke: NSColor.separatorColor.withAlphaComponent(0.45)),
                              range: NSRange(location: msStart, length: out.length - msStart))
             out.append(NSAttributedString(string: "\n", attributes: [
-                .font: NSFont.systemFont(ofSize: 3),
+                .font: NSFont.systemFont(ofSize: 7),
             ]))
         }
 
@@ -269,7 +269,7 @@ extension RoadmapView {
             // spacing cannot do this: the trailing space lands inside the last
             // line fragment, so it grows the card rather than the gap.
             out.append(NSAttributedString(string: "\n", attributes: [
-                .font: NSFont.systemFont(ofSize: 3),
+                .font: NSFont.systemFont(ofSize: 7),
             ]))
         }
 
@@ -382,7 +382,7 @@ extension RoadmapView {
             // The gap lives OUTSIDE the card range: paragraph spacing lands
             // inside the last line fragment and would grow the card instead.
             out.append(NSAttributedString(string: "\n", attributes: [
-                .font: NSFont.systemFont(ofSize: 3),
+                .font: NSFont.systemFont(ofSize: 7),
             ]))
         }
         return out
@@ -1061,7 +1061,7 @@ struct RoadmapView: View {
                                 edge: tint),
                              range: NSRange(location: cardStart, length: out.length - cardStart))
             out.append(NSAttributedString(string: "\n", attributes: [
-                .font: NSFont.systemFont(ofSize: 3),
+                .font: NSFont.systemFont(ofSize: 7),
             ]))
         }
         return out

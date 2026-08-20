@@ -45,6 +45,29 @@ enum TranscriptDoc {
     /// Inner block decoration (code / quote), a SEPARATE key on purpose: a
     /// second value on `bubbleAttr` would split the message run and shatter one
     /// bubble into three. Different keys nest cleanly.
+    /// Code-fence payloads for the per-block copy control, addressed by index.
+    ///
+    /// The document is rebuilt whenever content changes, so this is reset at
+    /// the start of each build: an index only ever refers to the document
+    /// currently on screen. Bounded by construction for the same reason.
+    private static let copyLock = NSLock()
+    private static var copyPayloads: [String] = []
+
+    static func resetCopyPayloads() {
+        copyLock.lock(); copyPayloads.removeAll(); copyLock.unlock()
+    }
+
+    static func registerCopyPayload(_ s: String) -> Int {
+        copyLock.lock(); defer { copyLock.unlock() }
+        copyPayloads.append(s)
+        return copyPayloads.count - 1
+    }
+
+    static func copyPayload(_ i: Int) -> String? {
+        copyLock.lock(); defer { copyLock.unlock() }
+        return i >= 0 && i < copyPayloads.count ? copyPayloads[i] : nil
+    }
+
     static let blockAttr = NSAttributedString.Key("commandemBlock")
 
     /// How wide a bubble may get, as an inset from the opposite edge -- the
@@ -452,14 +475,40 @@ enum TranscriptDoc {
                 out.append(chrome("\u{2500}\u{2500}\u{2500}\n", style: style,
                                   color: .tertiaryLabelColor))
             case .code(let s, let lang):
+                // PER-BLOCK COPY (owner: "better parsing of chat sessions like
+                // when there's a message that's supposed to be copied").
+                //
+                // A code fence is the one thing in a transcript that exists to
+                // be taken somewhere else, and selecting it by hand is the
+                // worst way to do that -- drag-select in a scrolling document
+                // is fiddly and easy to get wrong at the edges. A copy control
+                // ON the block is the pattern every editor and chat UI has
+                // converged on for good reason.
+                //
+                // It costs nothing here: the fence already renders a header
+                // line for its language, and a copy control is a LINK RUN in
+                // that line. Registering the payload by index keeps the URL
+                // short and avoids escaping a whole code block into it.
+                let copyIndex = TranscriptDoc.registerCopyPayload(s)
                 var langChip: NSAttributedString?
+                let header = NSMutableAttributedString()
                 if let lang {
-                    langChip = NSAttributedString(string: lang.uppercased() + "\n", attributes: [
+                    header.append(NSAttributedString(string: lang.uppercased(), attributes: [
                         .font: NSFont.systemFont(ofSize: 9, weight: .semibold),
                         .foregroundColor: NSColor.controlAccentColor.withAlphaComponent(0.8),
-                        .paragraphStyle: para(before: 8, indent: 14),
-                    ])
+                    ]))
                 }
+                header.append(NSAttributedString(
+                    string: (lang == nil ? "" : "   ") + "\u{29C9} copy",
+                    attributes: [
+                        .font: NSFont.systemFont(ofSize: 9, weight: .semibold),
+                        .foregroundColor: NSColor.secondaryLabelColor,
+                        .link: URL(string: "commandem-chat://copyblock/\(copyIndex)")!,
+                    ]))
+                header.append(NSAttributedString(string: "\n"))
+                header.addAttribute(.paragraphStyle, value: para(before: 8, indent: 14),
+                                    range: NSRange(location: 0, length: header.length))
+                langChip = header
                 // The isDark overload, guarded: xctest has no NSApplication
                 // (the documented reason SyntaxHighlightTests use it too).
                 let isDark = (NSApp as NSApplication?)?.effectiveAppearance
@@ -642,6 +691,8 @@ enum TranscriptDoc {
     static func buildWithRanges(_ messages: [CommandemChat.ChatMessage], style: Style,
                                 newMarker: Date?, policy: ActionPolicy? = nil)
         -> (text: NSAttributedString, ranges: [UUID: NSRange]) {
+        // Indices are only valid for the document being built right now.
+        resetCopyPayloads()
         var ranges: [UUID: NSRange] = [:]
         let out = NSMutableAttributedString()
         let boundary = ChatTranscriptView.firstNewBoundary(messages, marker: newMarker)
