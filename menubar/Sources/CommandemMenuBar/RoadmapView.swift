@@ -446,6 +446,10 @@ struct RoadmapGlanceView: View {
     @State private var milestones: [RoadmapMilestone] = []
     @State private var nextAction = ""
     @State private var loading = true
+    /// Same maintained index as the full pane: bumped where data is ASSIGNED,
+    /// so the document memo is keyed in O(1) rather than by re-hashing every
+    /// phase on every render.
+    @State private var dataGen = 0
     @State private var newPhase = ""
     @State private var adding = false
 
@@ -495,9 +499,9 @@ struct RoadmapGlanceView: View {
               let decoded = try? JSONDecoder().decode(RoadmapPayload.self, from: data)
         else { return }
         RoadmapView.roadmapCache.set(project, decoded)
-        if phases != decoded.phases { phases = decoded.phases }
+        if phases != decoded.phases { phases = decoded.phases; dataGen &+= 1 }
         let ms = decoded.milestones ?? []
-        if milestones != ms { milestones = ms }
+        if milestones != ms { milestones = ms; dataGen &+= 1 }
     }
 
     var body: some View {
@@ -540,10 +544,16 @@ struct RoadmapGlanceView: View {
                 // to mount than the LazyVStack it replaced).
                 let shown = Array(split.interactive.prefix(12))
                 DecoratedDocView(
-                    text: RoadmapView.glanceDoc(phases: phases, milestones: milestones,
-                                                order: shown,
-                                                hiddenOpen: split.interactive.count - shown.count,
-                                                doneCount: split.done.count),
+                    // Memoized on the maintained generation, like the full
+                    // pane: the glance is mounted beside every chat, so a
+                    // rebuild here is paid on every publish in the app.
+                    text: DocMemo.doc("roadmap.glance",
+                                      key: RoadmapView.genKey(dataGen, 4, shown.count)) {
+                        RoadmapView.glanceDoc(phases: phases, milestones: milestones,
+                                              order: shown,
+                                              hiddenOpen: split.interactive.count - shown.count,
+                                              doneCount: split.done.count)
+                    },
                     onLink: { url in
                         guard url.scheme == "commandem" else { return false }
                         let parts = url.pathComponents.filter { $0 != "/" }
@@ -581,6 +591,7 @@ struct RoadmapGlanceView: View {
             if let preview {
                 phases = preview.phases
                 milestones = preview.milestones
+                dataGen &+= 1
                 nextAction = preview.next
                 loading = false
                 return
@@ -588,6 +599,7 @@ struct RoadmapGlanceView: View {
             if let hit = RoadmapView.roadmapCache.cached(project) {
                 phases = hit.value.phases
                 milestones = hit.value.milestones ?? []
+                dataGen &+= 1
                 nextAction = (hit.value.next ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 loading = false
                 if hit.fresh { return }
@@ -856,8 +868,7 @@ struct RoadmapView: View {
                 // add-field below stays a view because you type into it.
                 DecoratedDocInlineView(
                     text: DocMemo.doc("roadmap.milestones",
-                                      key: Self.docKey(phases: phases, milestones: milestones,
-                                                       order: milestoneDisplay, selected: nil)) {
+                                      key: Self.genKey(dataGen, 1, 0)) {
                         Self.milestonesDoc(milestones: milestones,
                                            display: milestoneDisplay,
                                            phases: phases)
@@ -920,6 +931,18 @@ struct RoadmapView: View {
     private static let lockPulse = NSLock()
     private static var cachedPulseKey: Int?
     private static var cachedPulse: RoadmapPulse?
+
+    /// The O(1) memo key: data generation + a site tag + one variant input.
+    ///
+    /// Cheaper than hashing content, and correct for the same reason a
+    /// database index is: the writer maintains it. `variant` carries anything
+    /// that changes the OUTPUT without changing the DATA (the selected phase,
+    /// which splices a live row into the document).
+    static func genKey(_ generation: Int, _ site: Int, _ variant: Int) -> Int {
+        var h = Hasher()
+        h.combine(generation); h.combine(site); h.combine(variant)
+        return h.finalize()
+    }
 
     /// A content key for the document memos.
     ///
@@ -1355,6 +1378,20 @@ struct RoadmapView: View {
     @State private var pendingDeletePhase: Int?
     @State private var pendingPromotePhase: Int?
     @State private var pendingDeleteMilestone: Int?
+    /// DATA GENERATION -- bumped wherever phases/milestones are ASSIGNED, and
+    /// used as the document memo's key.
+    ///
+    /// The first memo hashed content on every render to decide whether to
+    /// rebuild. That is far cheaper than rebuilding, but it still walks every
+    /// phase, every note and every task on every render -- O(n) work to answer
+    /// a question the app already knows the answer to. The owner put it
+    /// plainly: keep an index and update it when something changes.
+    ///
+    /// So the cache is TOLD instead of asked. Every assignment site bumps this
+    /// counter (there are only four, all in this file), and the key becomes
+    /// O(1). The safety property to preserve when adding a fifth: assign and
+    /// bump together, or the pane shows a stale document.
+    @State private var dataGen = 0
     enum PhaseView: String { case list, board }
     @AppStorage("commandem.roadmapPhaseView") private var phaseViewRaw = PhaseView.list.rawValue
     private var phaseView: PhaseView {
@@ -1629,8 +1666,7 @@ struct RoadmapView: View {
                     // least likely to change, so rebuilding it per render was
                     // the worst ratio of cost to churn on the page.
                     let docPair = DocMemo.pair("roadmap.done",
-                                               key: Self.docKey(phases: phases, milestones: [],
-                                                                order: split.done, selected: nil)) {
+                                               key: Self.genKey(dataGen, 3, 0)) {
                         Self.doneDocText(phases, order: split.done)
                     }
                     HStack(spacing: Space.sm) {
@@ -1683,8 +1719,7 @@ struct RoadmapView: View {
     private func editorDocSegment(_ order: [Int]) -> some View {
         DecoratedDocInlineView(
             text: DocMemo.doc("roadmap.editor",
-                              key: Self.docKey(phases: phases, milestones: [],
-                                               order: order, selected: selectedOpen)) {
+                              key: Self.genKey(dataGen, 2, selectedOpen ?? -1)) {
                 Self.editorDoc(phases: phases, order: order, selected: selectedOpen)
             },
             onLink: { url in
