@@ -272,7 +272,13 @@ struct DecoratedDocInlineView: NSViewRepresentable {
         tv.isEditable = false
         tv.isSelectable = true
         tv.drawsBackground = false
-        tv.textContainerInset = NSSize(width: 0, height: 0)
+        // Room for CARD decorations. A card is drawn from the line-fragment
+        // rect and insets outward for its leading status stripe, so a
+        // zero-inset container clipped the stripe and jammed the text against
+        // it -- visible the moment milestones became a document. The height
+        // inset stays small; this is an INLINE document inside a pane that
+        // already pads.
+        tv.textContainerInset = NSSize(width: 8, height: 2)
         tv.isVerticallyResizable = true
         tv.isHorizontallyResizable = false
         tv.autoresizingMask = []

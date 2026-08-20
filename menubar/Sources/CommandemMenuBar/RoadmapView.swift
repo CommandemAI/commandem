@@ -850,12 +850,154 @@ struct RoadmapView: View {
                     Text("No milestones yet — the goals your phases roll up to. Add one to give the roadmap a backbone.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                ForEach(milestoneDisplay, id: \.self) { mi in milestoneRow(mi) }
+                // ONE document instead of N cards (see milestonesDoc). The
+                // add-field below stays a view because you type into it.
+                DecoratedDocInlineView(
+                    text: Self.milestonesDoc(milestones: milestones,
+                                             display: milestoneDisplay,
+                                             phases: phases),
+                    onLink: { url in
+                        guard url.scheme == "commandem" else { return false }
+                        let parts = url.pathComponents.filter { $0 != "/" }
+                        guard let a = Int(parts.first ?? "") else { return true }
+                        switch url.host {
+                        case "mstatus":
+                            if a < milestones.count {
+                                Task { await setMilestoneStatus(a, nextStatus(after: milestones[a].status ?? "next")) }
+                            }
+                        case "mchat":
+                            if a < milestones.count { sendToChat(milestonePrompt(milestones[a])) }
+                        case "mrm":
+                            pendingDeleteMilestone = a
+                        case "phase":
+                            selectedOpen = a
+                        default:
+                            return false
+                        }
+                        return true
+                    })
+                if let del = pendingDeleteMilestone, del < milestones.count {
+                    HStack(spacing: Space.sm) {
+                        Text("Remove milestone M\(del + 1)? Its phases become unaligned, not deleted.")
+                            .font(.caption)
+                        Button("Remove", role: .destructive) {
+                            let i = del
+                            pendingDeleteMilestone = nil
+                            Task { await removeMilestone(i) }
+                        }
+                        .buttonStyle(.borderless).font(.caption)
+                        Button("Cancel") { pendingDeleteMilestone = nil }
+                            .buttonStyle(.borderless).font(.caption)
+                    }
+                    .padding(6)
+                    .background(RoundedRectangle(cornerRadius: Radius.sm)
+                        .fill(StatusPalette.bad.opacity(0.12)))
+                }
                 ClickToAddField(placeholder: "Add a milestone…", text: $newMilestone,
                                 disabled: busy) { Task { await addMilestone() } }
                     .padding(.top, 2)
             }
         }
+    }
+
+    /// The milestones, as ONE decorated document instead of N SwiftUI cards.
+    ///
+    /// The phase LIST became a document long ago (40.5x); this is the biggest
+    /// remaining piece of chrome around it, and it was already card-shaped --
+    /// a status pill, a title, a progress bar, a note, and two per-row
+    /// buttons. Every one of those has a document equivalent that costs
+    /// nothing to lay out: pills, bars and cards are painted in
+    /// drawBackground, and buttons become link runs, exactly as the phase
+    /// actions did.
+    ///
+    /// What stays a VIEW is what genuinely needs to be one: the "Add a
+    /// milestone" field, because you type into it.
+    static func milestonesDoc(milestones: [RoadmapMilestone], display: [Int],
+                              phases: [RoadmapPhase]) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        let small = NSFont.systemFont(ofSize: 10)
+
+        func run(_ s: String, _ f: NSFont, _ c: NSColor, link: URL? = nil) -> NSAttributedString {
+            var a: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: c]
+            if let link { a[.link] = link }
+            return NSAttributedString(string: s, attributes: a)
+        }
+
+        for mi in display {
+            guard mi >= 0, mi < milestones.count else { continue }
+            let m = milestones[mi]
+            let st = m.status ?? "next"
+            let tint = statusNSColor(st)
+            let done = m.phases_done ?? 0, total = m.phases_total ?? 0
+            let cardStart = out.length
+
+            let pill = NSMutableAttributedString(
+                attributedString: DocDecor.pill(st.uppercased(), fill: tint,
+                                                textColor: st == "later" ? .labelColor : .white))
+            pill.addAttribute(.link, value: glanceLink("mstatus", mi),
+                              range: NSRange(location: 0, length: pill.length))
+            out.append(pill)
+            out.append(run("  M\(mi + 1)", .systemFont(ofSize: 10, weight: .bold),
+                           .controlAccentColor))
+            out.append(run("  " + String(m.title.prefix(90))
+                           + (m.title.count > 90 ? "\u{2026}" : ""),
+                           .systemFont(ofSize: 12, weight: .semibold), .labelColor))
+            if total > 0 {
+                out.append(run("   \(done)/\(total)", small, .tertiaryLabelColor))
+            }
+            out.append(run("  \u{1F4AC}", small, .tertiaryLabelColor,
+                           link: glanceLink("mchat", mi)))
+            out.append(run("  \u{00D7}", small, .tertiaryLabelColor,
+                           link: glanceLink("mrm", mi)))
+            out.append(NSAttributedString(string: "\n"))
+
+            if total > 0 {
+                out.append(DocDecor.bar(CGFloat(done) / CGFloat(max(1, total)), tint: tint, width: 30))
+                out.append(NSAttributedString(string: "\n"))
+            }
+            if let why = m.why, !why.isEmpty {
+                out.append(run(String(why.prefix(160)) + (why.count > 160 ? "\u{2026}" : ""),
+                               small, .secondaryLabelColor))
+                out.append(NSAttributedString(string: "\n"))
+            }
+            let mine = phases.enumerated().filter {
+                ($0.element.milestone ?? "") == m.title && $0.element.status != "done"
+            }
+            let now = mine.filter { $0.element.status == "now" }
+            for item in now.prefix(3) {
+                out.append(run("   \u{25CF} " + String(item.element.title.prefix(70))
+                               + (item.element.title.count > 70 ? "\u{2026}" : ""),
+                               small, .secondaryLabelColor,
+                               link: URL(string: "commandem://phase/\(item.offset)")!))
+                out.append(NSAttributedString(string: "\n"))
+            }
+            if mine.count > now.count {
+                out.append(run("   \(mine.count - now.count) queued", small, .tertiaryLabelColor))
+                out.append(NSAttributedString(string: "\n"))
+            }
+
+            // Indent the card's CONTENT clear of its leading stripe, applied
+            // across the whole card range because a paragraph takes its style
+            // from its first character (the pill) -- the same TextKit fact the
+            // glance's wrapped titles taught, applied before it could bite
+            // twice.
+            let cardPara = NSMutableParagraphStyle()
+            cardPara.firstLineHeadIndent = 8
+            cardPara.headIndent = 8
+            cardPara.paragraphSpacing = 2
+            out.addAttribute(.paragraphStyle, value: cardPara,
+                             range: NSRange(location: cardStart, length: out.length - cardStart))
+            out.addAttribute(DocDecor.cardAttr,
+                             value: CardDecoration(
+                                fill: NSColor.textBackgroundColor.withAlphaComponent(0.45),
+                                stroke: NSColor.separatorColor.withAlphaComponent(0.5),
+                                edge: tint),
+                             range: NSRange(location: cardStart, length: out.length - cardStart))
+            out.append(NSAttributedString(string: "\n", attributes: [
+                .font: NSFont.systemFont(ofSize: 3),
+            ]))
+        }
+        return out
     }
 
     // milestoneDisplay orders milestone indices by workflow status (now -> next
@@ -1168,6 +1310,7 @@ struct RoadmapView: View {
     /// Phase awaiting delete confirmation from a document link.
     @State private var pendingDeletePhase: Int?
     @State private var pendingPromotePhase: Int?
+    @State private var pendingDeleteMilestone: Int?
     enum PhaseView: String { case list, board }
     @AppStorage("commandem.roadmapPhaseView") private var phaseViewRaw = PhaseView.list.rawValue
     private var phaseView: PhaseView {
