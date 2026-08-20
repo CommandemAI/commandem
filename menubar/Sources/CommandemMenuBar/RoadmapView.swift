@@ -138,6 +138,7 @@ extension RoadmapView {
 
         // MILESTONES -- the goals phases roll up to, each with its progress.
         for m in milestones.prefix(3) {
+            let msStart = out.length
             let done = m.phases_done ?? 0, total = max(1, m.phases_total ?? 0)
             let tint = statusNSColor(m.status ?? "")
             out.append(DocDecor.pill((m.status ?? "now").uppercased(), fill: tint,
@@ -148,6 +149,14 @@ extension RoadmapView {
             out.append(DocDecor.bar(CGFloat(done) / CGFloat(total), tint: tint))
             out.append(line("  \(done)/\(m.phases_total ?? 0)", small, .tertiaryLabelColor, after: 10))
             out.append(NSAttributedString(string: "\n"))
+            out.addAttribute(DocDecor.cardAttr,
+                             value: CardDecoration(
+                                fill: NSColor.textBackgroundColor.withAlphaComponent(0.35),
+                                stroke: NSColor.separatorColor.withAlphaComponent(0.45)),
+                             range: NSRange(location: msStart, length: out.length - msStart))
+            out.append(NSAttributedString(string: "\n", attributes: [
+                .font: NSFont.systemFont(ofSize: 3),
+            ]))
         }
 
         if !milestones.isEmpty && !order.isEmpty {
@@ -202,6 +211,7 @@ extension RoadmapView {
             let titlePara = NSMutableParagraphStyle()
             titlePara.headIndent = 62          // clears pill + number
             titlePara.paragraphSpacing = 5
+            titlePara.firstLineHeadIndent = 4
             out.addAttribute(.paragraphStyle, value: titlePara,
                              range: NSRange(location: lineStart, length: out.length - lineStart))
             for (ti, t) in (ph.tasks ?? []).prefix(4).enumerated() {
@@ -242,6 +252,25 @@ extension RoadmapView {
                                  range: NSRange(location: taskStart,
                                                 length: out.length - taskStart))
             }
+            // CARD the whole phase -- title plus its tasks -- with a status
+            // stripe down the leading edge. This is the difference the owner
+            // named between "modern" and "amateurish": cards and hierarchy,
+            // not more views. It is drawn in drawBackground over the damaged
+            // range, so it costs nothing to lay out; the chat transcript's
+            // message bubbles are the same mechanism.
+            out.addAttribute(DocDecor.cardAttr,
+                             value: CardDecoration(
+                                fill: NSColor.textBackgroundColor.withAlphaComponent(0.45),
+                                stroke: NSColor.separatorColor.withAlphaComponent(0.5),
+                                edge: statusNSColor(st)),
+                             range: NSRange(location: lineStart, length: out.length - lineStart))
+            // A blank line OUTSIDE the card range, so consecutive cards are
+            // separated instead of fusing into one ruled column. Paragraph
+            // spacing cannot do this: the trailing space lands inside the last
+            // line fragment, so it grows the card rather than the gap.
+            out.append(NSAttributedString(string: "\n", attributes: [
+                .font: NSFont.systemFont(ofSize: 3),
+            ]))
         }
 
         if hiddenOpen > 0 || doneCount > 0 {

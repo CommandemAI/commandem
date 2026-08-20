@@ -29,9 +29,27 @@ final class BarDecoration: NSObject {
     }
 }
 
+/// A CARD: a rounded, filled panel drawn behind a whole phase or milestone.
+///
+/// This is what makes a document look like a designed list rather than a text
+/// dump, and it costs nothing to lay out -- exactly the chat transcript's
+/// message bubbles, which are also just rounded rects painted behind a range.
+/// The owner's read of the stripped glance ("amateurish") was about missing
+/// CARDS and hierarchy, not about missing views, and cards are drawable.
+final class CardDecoration: NSObject {
+    let fill: NSColor
+    let stroke: NSColor?
+    /// A colour stripe down the leading edge, for status at a glance.
+    let edge: NSColor?
+    init(fill: NSColor, stroke: NSColor? = nil, edge: NSColor? = nil) {
+        self.fill = fill; self.stroke = stroke; self.edge = edge
+    }
+}
+
 enum DocDecor {
     static let pillAttr = NSAttributedString.Key("commandemPill")
     static let barAttr = NSAttributedString.Key("commandemBar")
+    static let cardAttr = NSAttributedString.Key("commandemCard")
 
     /// Tag `text` as a pill and return it -- the builders' convenience.
     static func pill(_ text: String, fill: NSColor, textColor: NSColor,
@@ -61,6 +79,26 @@ final class DecoratedLayoutManager: NSLayoutManager {
     override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
         if let ts = textStorage, let tc = textContainers.first {
             let chars = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+
+            // Cards paint FIRST -- pills, bars and text sit on top of them.
+            ts.enumerateAttribute(DocDecor.cardAttr, in: chars) { value, range, _ in
+                guard let deco = value as? CardDecoration else { return }
+                // A card spans MULTIPLE lines (title + its tasks), so the tight
+                // per-line rects are unioned into one panel rather than drawn
+                // per line, which would look like stacked stripes.
+                guard let box = self.unionRect(range, tc, origin) else { return }
+                let r = box.insetBy(dx: 2, dy: -1)
+                let path = NSBezierPath(roundedRect: r, xRadius: 6, yRadius: 6)
+                deco.fill.setFill(); path.fill()
+                if let stroke = deco.stroke {
+                    stroke.setStroke(); path.lineWidth = 1; path.stroke()
+                }
+                if let edge = deco.edge {
+                    let stripe = NSRect(x: r.minX, y: r.minY + 2, width: 2.5, height: r.height - 4)
+                    edge.setFill()
+                    NSBezierPath(roundedRect: stripe, xRadius: 1.25, yRadius: 1.25).fill()
+                }
+            }
 
             ts.enumerateAttribute(DocDecor.pillAttr, in: chars) { value, range, _ in
                 guard let deco = value as? PillDecoration,
@@ -104,6 +142,30 @@ final class DecoratedLayoutManager: NSLayoutManager {
         }
         guard union.width > 1, union.height > 1 else { return nil }
         return union.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: dx, dy: dy)
+    }
+
+    /// A card's panel: the FULL-WIDTH union across every line of the range.
+    ///
+    /// Deliberately not the tight per-line rects `rect` returns. A card spans a
+    /// title plus its tasks, and tight rects would paint a ragged stripe per
+    /// line instead of one panel -- the same rect-choice mistake this codebase
+    /// has now made three times in the other direction (boundingRect's
+    /// full-width fragments where tight was wanted). Here full width IS wanted,
+    /// so the line fragments are the right source.
+    fileprivate func unionRect(_ charRange: NSRange, _ tc: NSTextContainer,
+                               _ origin: NSPoint) -> NSRect? {
+        let glyphs = glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
+        guard glyphs.length > 0 else { return nil }
+        // The LINE FRAGMENT rect, not the used rect: fragments span the
+        // container, so every card is the same width and they stack as a
+        // column. Used rects hug the text, which drew milestone cards narrow
+        // and phase cards ragged -- visibly wrong the moment it rendered.
+        var union = NSRect.zero
+        enumerateLineFragments(forGlyphRange: glyphs) { frag, _, _, _, _ in
+            union = union.isEmpty ? frag : union.union(frag)
+        }
+        guard union.width > 1, union.height > 1 else { return nil }
+        return union.offsetBy(dx: origin.x, dy: origin.y)
     }
 }
 
