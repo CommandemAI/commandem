@@ -317,6 +317,7 @@ extension RoadmapView {
             let ph = phases[idx]
             let st = ph.status ?? "later"
             let isSel = idx == selected
+            let cardStart = out.length
 
             // Status pill -- tap cycles it.
             let pill = NSMutableAttributedString(
@@ -364,8 +365,25 @@ extension RoadmapView {
                                link: glanceLink("rmtask", idx, ti)))
                 out.append(NSAttributedString(string: "\n"))
             }
-            out.append(run("", small, .clear, after: 6))
-            out.append(NSAttributedString(string: "\n"))
+            // CARD the phase, same decoration the glance uses, so the two
+            // roadmap surfaces stop being two visual languages over the same
+            // data -- which was the owner's original complaint about this pane
+            // and became sharper once the glance got cards first. A SELECTED
+            // phase reads as raised rather than as a different kind of object.
+            out.addAttribute(DocDecor.cardAttr,
+                             value: CardDecoration(
+                                fill: NSColor.textBackgroundColor
+                                    .withAlphaComponent(isSel ? 0.75 : 0.45),
+                                stroke: isSel
+                                    ? NSColor.controlAccentColor.withAlphaComponent(0.55)
+                                    : NSColor.separatorColor.withAlphaComponent(0.5),
+                                edge: statusNSColor(st)),
+                             range: NSRange(location: cardStart, length: out.length - cardStart))
+            // The gap lives OUTSIDE the card range: paragraph spacing lands
+            // inside the last line fragment and would grow the card instead.
+            out.append(NSAttributedString(string: "\n", attributes: [
+                .font: NSFont.systemFont(ofSize: 3),
+            ]))
         }
         return out
     }
