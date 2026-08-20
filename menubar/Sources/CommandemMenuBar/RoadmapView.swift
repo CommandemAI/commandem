@@ -164,6 +164,9 @@ extension RoadmapView {
             guard idx < phases.count else { continue }
             let ph = phases[idx]
             let st = ph.status ?? "later"
+            // Where this phase's line starts, so the paragraph style can be
+            // applied across the WHOLE line below.
+            let lineStart = out.length
             let pillRun = NSMutableAttributedString(
                 attributedString: DocDecor.pill(st.uppercased(), fill: statusNSColor(st),
                                                 textColor: st == "later" ? .labelColor : .white))
@@ -176,21 +179,68 @@ extension RoadmapView {
                 .link: URL(string: "commandem://phase/\(idx)")!,
             ])
             out.append(num)
-            out.append(line("  " + String(ph.title.prefix(120)), body, .labelColor, after: 4))
+            // ONE LINE, with a HANGING INDENT for the rare title that still
+            // wraps. Before this a long title wrapped back to column zero,
+            // under the status pill, so a three-line title looked like three
+            // unrelated rows and the list read as a wall (the owner's
+            // screenshot: "#142 Field wedge 13 ... not the transcript -- The
+            // owner" spilling across the pill column). The glance is a
+            // GLANCE: 96 chars is what a scannable row affords, and the full
+            // title is one tap away in the editor.
+            out.append(NSAttributedString(
+                string: "  " + String(ph.title.prefix(96))
+                    + (ph.title.count > 96 ? "\u{2026}" : ""),
+                attributes: [.font: body, .foregroundColor: NSColor.labelColor]))
             out.append(NSAttributedString(string: "\n"))
+            // The paragraph style must cover the WHOLE line, not just the
+            // title run: TextKit takes a paragraph's style from its FIRST
+            // character, which here is the status pill. Setting headIndent on
+            // the title alone did nothing, and a long title kept wrapping back
+            // to column zero under the pill -- which is exactly what the
+            // owner's screenshot showed and what a short-title fixture could
+            // never reproduce.
+            let titlePara = NSMutableParagraphStyle()
+            titlePara.headIndent = 62          // clears pill + number
+            titlePara.paragraphSpacing = 5
+            out.addAttribute(.paragraphStyle, value: titlePara,
+                             range: NSRange(location: lineStart, length: out.length - lineStart))
             for (ti, t) in (ph.tasks ?? []).prefix(4).enumerated() {
                 let g = taskStateGlyph(t.effectiveState)
                 let color = g.color == .secondary ? NSColor.secondaryLabelColor : NSColor(g.color)
                 // The GLYPH is the tap target, not the title: a checkbox-sized
                 // target is right for something that writes commandem.toml, and
                 // it mirrors the real checkbox in the editor.
+                let taskStart = out.length
                 let box = NSMutableAttributedString(
                     attributedString: line("      " + docTaskGlyph(t.effectiveState), small, color))
                 box.addAttribute(.link, value: glanceLink("task", idx, ti),
                                  range: NSRange(location: 0, length: box.length))
                 out.append(box)
-                out.append(line(" " + String(t.title.prefix(80)), small, color, after: 2))
+                // The TITLE stays neutral; only the GLYPH carries status
+                // colour. Colouring every task sentence turned the list into
+                // bands of green and orange text with no hierarchy -- the
+                // status is a one-glyph fact, not a reason to repaint a
+                // sentence. Done titles dim and strike; the rest read as body.
+                let taskPara = NSMutableParagraphStyle()
+                taskPara.headIndent = 74
+                taskPara.paragraphSpacing = 2
+                taskPara.lineBreakMode = .byTruncatingTail
+                var attrs: [NSAttributedString.Key: Any] = [
+                    .font: small, .paragraphStyle: taskPara,
+                    .foregroundColor: t.effectiveState == "done"
+                        ? NSColor.tertiaryLabelColor : NSColor.secondaryLabelColor,
+                ]
+                if t.effectiveState == "done" {
+                    attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
+                }
+                out.append(NSAttributedString(
+                    string: " " + String(t.title.prefix(72))
+                        + (t.title.count > 72 ? "\u{2026}" : ""),
+                    attributes: attrs))
                 out.append(NSAttributedString(string: "\n"))
+                out.addAttribute(.paragraphStyle, value: taskPara,
+                                 range: NSRange(location: taskStart,
+                                                length: out.length - taskStart))
             }
         }
 

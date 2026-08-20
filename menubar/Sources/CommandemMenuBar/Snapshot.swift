@@ -1082,7 +1082,15 @@ enum Snapshot {
             for i in 0..<40 {
                 let status = i < 20 ? "done" : (i < 28 ? "now" : (i < 36 ? "next" : "later"))
                 phases.append(RoadmapPhase(
-                    title: "Phase \(i): the honest one-line record of what landed",
+                    // Every third title runs LONG, because the owner's real
+                    // roadmap does and the short-title fixture hid a wrapping
+                    // bug for weeks: a long title wrapped back to column zero
+                    // under the status pill, so one phase read as three
+                    // unrelated rows. A fixture that cannot produce the field's
+                    // shape cannot gate it.
+                    title: i % 3 == 0
+                        ? "Phase \(i): field wedge 13 -- the @latest freeze was an EAGER MENU resolving 82 accessibility labels, not the transcript, and the owner saw it as a scroll stall"
+                        : "Phase \(i): the honest one-line record of what landed",
                     status: status,
                     note: "decision history: what the sample showed and what was traded",
                     milestone: nil,
