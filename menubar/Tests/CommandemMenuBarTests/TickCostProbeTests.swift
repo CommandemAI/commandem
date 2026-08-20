@@ -242,6 +242,7 @@ final class TickCostProbeTests: XCTestCase {
                           "set COMMANDEM_PROBES=1 to run the tick-cost probe")
         let m = CommandemModel()
         let ticks = 20
+        var perTick: [Int: Double] = [:]
         for n in [0, 10, 40, 120] {
             let fx = RoadmapGlanceProbeTests.fixture(phaseCount: n)
             var reps: [TimeInterval] = []
@@ -252,7 +253,27 @@ final class TickCostProbeTests: XCTestCase {
                 }, ticks: ticks))
             }
             let t = reps.min() ?? 0
+            perTick[n] = Double(us(t)) / Double(ticks)
             print("tick-scale: phases=\(n) per-tick=\(us(t) / ticks)us total=\(us(t))us")
         }
+
+        // THE PROPERTY THAT MAKES THE FULL PANE THE DEFAULT, asserted rather
+        // than admired. Before DocMemo the pane rebuilt its whole attributed
+        // string every render: ~4.1ms fixed plus ~71us PER PHASE PER TICK, so
+        // the cost grew with the roadmap and a big roadmap wedged. Memoized,
+        // the per-tick cost is flat -- measured 2427us at 0 phases and 2685us
+        // at 120.
+        //
+        // A ratio, not an absolute: this runs on whatever machine and load is
+        // going, and the question is not "is it fast" but "does it SCALE".
+        // A regression that reintroduces per-phase work (a new un-memoized doc
+        // site, most likely) shows up here as growth even when the box is slow.
+        let base = perTick[0] ?? 0, big = perTick[120] ?? 0
+        XCTAssertGreaterThan(base, 0, "probe measured nothing")
+        XCTAssertLessThan(big / max(base, 0.001), 2.0,
+                          "roadmap per-tick cost must stay FLAT with phase count "
+                          + "(0 phases \(Int(base))us -> 120 phases \(Int(big))us). Growth here "
+                          + "means a doc site stopped going through DocMemo, which is what made "
+                          + "the full pane cheap enough to be the default.")
     }
 }
