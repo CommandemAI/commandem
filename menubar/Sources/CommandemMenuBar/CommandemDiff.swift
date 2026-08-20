@@ -1288,6 +1288,33 @@ struct SplitDiffView: View {
         return out
     }
 
+    /// The column's ideal width, in closed form.
+    ///
+    /// A monospaced, no-wrap column's width is just its longest line times one
+    /// advance -- there is nothing CoreText can discover by typesetting all 400
+    /// lines that counting characters does not already know. Asking the Text
+    /// for its ideal width (`.fixedSize(horizontal: true)` under a nil-width
+    /// proposal from the dual-axis ScrollView) makes it do that full pass on
+    /// EVERY layout pass, for a number that only changes when the text does.
+    ///
+    /// So compute it once beside the parse and pin it with `.frame(width:)`:
+    /// same layout, but the width becomes a fixed answer the child is never
+    /// measured for. Measured by SplitPanelWidthProbeTests, which validates
+    /// this against what CoreText actually reports before trusting a timing.
+    static func monospacedIdealWidth(_ text: AttributedString) -> CGFloat {
+        let s = String(text.characters)
+        var longest = 0
+        for line in s.split(separator: "\n", omittingEmptySubsequences: false) {
+            longest = max(longest, line.count)
+        }
+        let advance = NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize,
+                                                  weight: .regular)
+            .advancement(forGlyph: NSGlyph(UInt32(("0" as UnicodeScalar).value))).width
+        // A hair of slack: the advance query is per-glyph and a stray wide
+        // glyph (a tab, a box-drawing char) must not clip the line.
+        return ceil(CGFloat(longest) * advance) + 8
+    }
+
     static func cellForeground(_ kind: SplitDiffCell.Kind) -> Color {
         switch kind {
         case .removed: return StatusPalette.bad
@@ -1328,48 +1355,36 @@ struct SplitDiffView: View {
 
     @ViewBuilder
     private func splitDiffContent(rows: [SplitDiffRow]) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            // Left panel (old / removed)
-            splitPanel(rows: rows, side: .left)
-
-            Divider()
-
-            // Right panel (new / added)
-            splitPanel(rows: rows, side: .right)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 0) {
+                columnHeader("Old")
+                Divider()
+                columnHeader("New")
+            }
+            // The columns as AppKit documents. A SwiftUI Text does not
+            // virtualize -- it typesets every line it holds to answer ANY size
+            // question, measured at ~520us per line, so the shipped 400-row cap
+            // cost ~207ms PER PANEL PER PASS (SplitPanelWidthProbeTests) and
+            // pinning the width did not help. An NSTextView lays out lazily in
+            // its own scroll view and never joins SwiftUI's size negotiation.
+            // See SplitDiffDoc.swift.
+            SplitDiffDocView(rows: rows)
+                .frame(maxWidth: .infinity, minHeight: 240)
         }
+    }
+
+    private func columnHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.caption).bold()
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, Space.sm)
+            .padding(.vertical, Space.xs)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.secondary.opacity(0.08))
     }
 
     enum Side { case left, right }
 
-    // ONE Text per side (was: VStack + LazyVStack + ForEach(<=400) x an
-    // HStack + gutter frame + content frame per cell -- ~800 layout nodes
-    // per panel, the alignment-recursion class). The column string is
-    // prebuilt in .task; this body holds seven views total.
-    private func splitPanel(rows: [SplitDiffRow], side: Side) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Column header
-            Text(side == .left ? "Old" : "New")
-                .font(.caption).bold()
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, Space.sm)
-                .padding(.vertical, Space.xs)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.secondary.opacity(0.08))
-
-            Text(side == .left ? leftText : rightText)
-                .font(.system(.body, design: .monospaced))
-                // NO WRAP: a wrapped line would break the one-text-line-per-
-                // row invariant that keeps the two columns aligned (caught by
-                // the first 10b snapshot render: one long line wrapped and
-                // shifted every row below it). The outer ScrollView is
-                // dual-axis, so true width just scrolls; maxLineChars bounds
-                // what one line can typeset.
-                .fixedSize(horizontal: true, vertical: false)
-                .textSelection(.enabled)
-                .padding(.horizontal, Space.xs)
-        }
-        .frame(minWidth: 300, alignment: .leading)
-    }
 }
 
 // MARK: - Shared coloring
