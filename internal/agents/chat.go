@@ -333,6 +333,11 @@ type ChatEvent struct {
 	// + project custom commands from .claude/commands). Lets the window
 	// surface the live set instead of a hard-coded guess.
 	SlashCommands []string `json:"slash_commands,omitempty"`
+	// session: the model claude's system/init RESOLVED for this session. When
+	// the user picks "default" (no --model), commandem passes nothing and claude
+	// chooses -- so this is the only place the actual model is known. Surfacing
+	// it fixes the "the picker says Default but what IS that?" confusion. Additive.
+	Model string `json:"model,omitempty"`
 }
 
 // ChatOpts configures one proxy session.
@@ -905,10 +910,11 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 			// project custom), so the window can offer the live set.
 			var sc struct {
 				SlashCommands []string `json:"slash_commands"`
+				Model         string   `json:"model"`
 			}
 			_ = json.Unmarshal(raw, &sc)
 			return []ChatEvent{{Event: "session", Ts: ts, Session: head.Session,
-				SlashCommands: sc.SlashCommands}}
+				SlashCommands: sc.SlashCommands, Model: sc.Model}}
 		}
 		// compact_boundary: claude (auto-)compacted the conversation to free
 		// context. Surface it as an inline system note so the user SEES it

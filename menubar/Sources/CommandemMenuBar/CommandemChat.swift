@@ -205,6 +205,9 @@ final class CommandemChat {
     // Slash commands claude's system/init advertises (built-in + the
     // project's custom .claude/commands), surfaced in the / menu.
     var slashCommands: [String] = []
+    // The model claude resolved for this session (from system/init). Lets the
+    // model menu show what "Default" actually is; empty until the session lands.
+    var sessionModel: String = ""
     private(set) var sessionID: String? = nil
     // A gated tool is awaiting the user's Allow/Deny. Non-nil drives
     // the inline approval card; cleared the instant a decision is sent
@@ -1428,6 +1431,9 @@ final class CommandemChat {
                 }
             }
             if let sc = ev.slashCommands, !sc.isEmpty { slashCommands = sc }
+            // The model claude RESOLVED for this session. Surfaced so the model
+            // menu can show what "Default" actually is (the #50364 confusion).
+            if let m = ev.model, !m.isEmpty { sessionModel = m }
             timingLogger?("received session id")
         case "ready":
             loading = false  // initial load done (deterministic boundary)
@@ -2029,6 +2035,7 @@ struct ChatEvent: Decodable {
     let refusalPath: String?
     let seedInjected: Bool?
     let slashCommands: [String]?  // session: claude's advertised slash commands
+    let model: String?       // session: the model claude resolved for the session
     let pending: Int?        // queued/accepted_mid_turn: turns still ahead
     let sidecarID: String?   // sidecar_start/result/error: correlation id
 
@@ -2056,6 +2063,7 @@ struct ChatEvent: Decodable {
         case refusalPath = "refusal_path"
         case seedInjected = "seed_injected"
         case slashCommands = "slash_commands"
+        case model
         // sidecar correlation id. The event's own "id" key (distinct from
         // session_id / tool_id / confirm_id), so it gets its own case.
         case sidecarID = "id"
