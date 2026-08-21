@@ -1,0 +1,60 @@
+import XCTest
+@testable import CommandemMenuBar
+
+/// The open-phase editor renders as up to THREE pieces -- a document for the
+/// phases above the selection, the live row for the selection, a document for
+/// the phases below -- and both documents went through `DocMemo` under the
+/// SAME site with a key that did not distinguish them.
+///
+/// DocMemo holds ONE entry per site by design, so a same-key hit is a hit
+/// regardless of what was asked for. Head therefore builds and caches, and
+/// tail then "hits" and gets HEAD'S DOCUMENT back: the phases above the
+/// selection render twice and the ones below vanish. Silent, and invisible to
+/// every existing test because DocMemoTests proves the memo does exactly what
+/// it says (same key -> cached value) -- the defect is in the KEY, not the memo.
+@MainActor
+final class EditorSegmentMemoTests: XCTestCase {
+
+    private func phases(_ n: Int) -> [RoadmapPhase] {
+        (0..<n).map { RoadmapPhase(title: "phase \($0)", status: $0 < 3 ? "now" : "next") }
+    }
+
+    /// The two segments must not collide, whatever the memo does internally.
+    func testHeadAndTailSegmentsDoNotShareAMemoEntry() {
+        let ps = phases(9)
+        let selected = 4
+        let seg = RoadmapView.openDocSplit(Array(0..<9), selected: selected)
+        XCTAssertFalse(seg.head.isEmpty, "fixture must produce a head segment")
+        XCTAssertFalse(seg.tail.isEmpty, "fixture must produce a tail segment")
+
+        let head = RoadmapView.editorDoc(phases: ps, order: seg.head, selected: selected)
+        let tail = RoadmapView.editorDoc(phases: ps, order: seg.tail, selected: selected)
+        XCTAssertNotEqual(head.string, tail.string,
+                          "fixture is degenerate: the two segments must differ for this to test "
+                          + "anything")
+
+        // Now through the memo, exactly as the view does it.
+        let hDoc = DocMemo.doc(RoadmapView.editorSite(slot: .head),
+                               key: RoadmapView.editorKey(generation: 1, selected: selected,
+                                                          slot: .head)) { head }
+        let tDoc = DocMemo.doc(RoadmapView.editorSite(slot: .tail),
+                               key: RoadmapView.editorKey(generation: 1, selected: selected,
+                                                          slot: .tail)) { tail }
+
+        XCTAssertEqual(hDoc.string, head.string, "head segment must render head's phases")
+        XCTAssertEqual(tDoc.string, tail.string,
+                       "tail segment rendered the HEAD document: the phases above the selected "
+                       + "one appear twice and the phases below it disappear")
+    }
+
+    /// And the key must still invalidate on the things that change the output.
+    func testEditorKeyInvalidatesOnGenerationAndSelection() {
+        let a = RoadmapView.editorKey(generation: 1, selected: 4, slot: .head)
+        XCTAssertNotEqual(a, RoadmapView.editorKey(generation: 2, selected: 4, slot: .head),
+                          "a roadmap edit must invalidate the segment")
+        XCTAssertNotEqual(a, RoadmapView.editorKey(generation: 1, selected: 5, slot: .head),
+                          "moving the selection re-splits the segments")
+        XCTAssertNotEqual(a, RoadmapView.editorKey(generation: 1, selected: 4, slot: .tail),
+                          "head and tail must never share a key")
+    }
+}

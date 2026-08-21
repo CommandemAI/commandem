@@ -89,18 +89,21 @@ final class CompanionSlotProbeTests: XCTestCase {
                    "phases+phases.open+phases.open.row"]
         defer { RoadmapView.sectionMaskForTesting = nil }
 
-        var rows: [(String, Int)] = []
-        for name in all {
-            RoadmapView.sectionMaskForTesting = Set(name.split(separator: "+").map(String.init))
-            var reps: [TimeInterval] = []
-            for _ in 0..<3 {
-                reps.append(tickPass({ i in
+        // INTERLEAVED, not batched. Running each arm's three reps back to back
+        // lets machine load drift map onto the arm boundary, which is how this
+        // project once threw away a whole session of soak rates. Rotating
+        // through every arm each rep spreads drift across all of them.
+        var samples: [String: [TimeInterval]] = [:]
+        for _ in 0..<3 {
+            for name in all {
+                RoadmapView.sectionMaskForTesting = Set(name.split(separator: "+").map(String.init))
+                samples[name, default: []].append(tickPass({ i in
                     Slot { RoadmapView(project: "probe", model: m, onClose: {}, preview: fx)
                             .opacity(i % 2 == 0 ? 1.0 : 0.999) }
                 }, ticks: 12))
             }
-            rows.append((name, us(reps.min() ?? 0)))
         }
+        let rows: [(String, Int)] = all.map { ($0, us(samples[$0]?.min() ?? 0)) }
         RoadmapView.sectionMaskForTesting = []
         var bare: [TimeInterval] = []
         for _ in 0..<3 {
@@ -143,6 +146,88 @@ final class CompanionSlotProbeTests: XCTestCase {
                           "the harness rebuilt a document view \(makes) times over 12 ticks, so it "
                           + "is destroying view identity and the doc-cost arms are measuring a "
                           + "harness artifact rather than anything a user pays for")
+    }
+
+    /// Does the document cost scale with DOCUMENT SIZE?
+    ///
+    /// The height cache measurably works (26 hits, 2 misses over 12 ticks) and
+    /// identity is preserved, so sizeThatFits is a dictionary lookup and not a
+    /// TextKit pass. If cost is nonetheless proportional to the document, then
+    /// something IS re-laying out the text every pass -- most likely the
+    /// NSTextView participating in AppKit layout when the host lays out -- and
+    /// the fix is structural. If it is FLAT, the cost is fixed
+    /// SwiftUI<->AppKit bridging per representable and the fix is to have
+    /// FEWER of them, not smaller ones. Two different fixes, so measure first.
+    func testDocumentCostVersusDocumentSize() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
+                          "set COMMANDEM_PROBES=1 to run the companion-slot probe")
+        let m = CommandemModel()
+        defer { RoadmapView.sectionMaskForTesting = nil }
+        RoadmapView.sectionMaskForTesting = ["phases", "phases.open", "phases.open.docs"]
+
+        var out: [(Int, Int)] = []
+        for n in [20, 180] {
+            let fx = Self.fixture(phases: n)
+            var reps: [TimeInterval] = []
+            for _ in 0..<3 {
+                reps.append(tickPass({ i in
+                    Slot { RoadmapView(project: "probe", model: m, onClose: {}, preview: fx)
+                            .opacity(i % 2 == 0 ? 1.0 : 0.999) }
+                }, ticks: 12))
+            }
+            out.append((n, us(reps.min() ?? 0)))
+        }
+        let small = out[0].1, big = out[1].1
+        print("doc-scaling: 20 phases=\(small)us  180 phases=\(big)us  "
+              + "ratio=\(String(format: "%.2f", Double(big) / Double(max(small, 1))))x")
+        XCTAssertGreaterThan(small, 0, "probe measured nothing")
+    }
+
+    /// Is the bridging cost PER REPRESENTABLE?
+    ///
+    /// The size arm says doc cost is ~flat with document length (1.26x for 9x
+    /// the content), which points at fixed per-view overhead rather than
+    /// TextKit. If that is right, cost rises with the NUMBER of document views
+    /// in the slot, and merging documents is the lever. If it is flat in count
+    /// too, the overhead is somewhere else entirely and merging would be
+    /// pointless churn -- which is exactly the kind of unmeasured "fix" this
+    /// campaign keeps having to undo.
+    func testBridgingCostVersusDocumentCount() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
+                          "set COMMANDEM_PROBES=1 to run the companion-slot probe")
+        // One realistic document, repeated N times in the same slot.
+        let doc = DocMemo.doc("probe.count", key: 1) {
+            let s = NSMutableAttributedString()
+            for i in 0..<120 {
+                s.append(NSAttributedString(
+                    string: "phase \(i): a line of roadmap text that wraps at pane width\n",
+                    attributes: [.font: NSFont.systemFont(ofSize: 12)]))
+            }
+            return s
+        }
+        var out: [(Int, Int)] = []
+        for n in [1, 2, 4] {
+            var reps: [TimeInterval] = []
+            for _ in 0..<3 {
+                reps.append(tickPass({ i in
+                    Slot {
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 8) {
+                                ForEach(0..<n, id: \.self) { _ in
+                                    DecoratedDocInlineView(text: doc, onLink: { _ in false })
+                                }
+                            }
+                        }
+                        .opacity(i % 2 == 0 ? 1.0 : 0.999)
+                    }
+                }, ticks: 12))
+            }
+            out.append((n, us(reps.min() ?? 0)))
+        }
+        for (n, v) in out { print("doc-count: n=\(n) cost=\(v)us") }
+        let one = out[0].1, four = out[2].1
+        print("doc-count: marginal per extra document = \((four - one) / 3)us")
+        XCTAssertGreaterThan(one, 0, "probe measured nothing")
     }
 
     func testFullCompanionCostInTheRealSlot() throws {
