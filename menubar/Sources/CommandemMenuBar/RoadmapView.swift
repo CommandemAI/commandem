@@ -678,6 +678,10 @@ struct RoadmapView: View {
         if equatableSectionsForTesting { v.equatable() } else { v }
     }
 
+    /// A/B seam for the expanding-frame fix (CompanionSlotProbeTests).
+    /// Ships true; the probe flips it to measure the un-fixed arm.
+    nonisolated(unsafe) static var expandScrollForTesting = true
+
     /// Per-section bisect switch for CompanionSlotProbeTests.
     ///
     /// The full pane was defaulted on twice off a probe that could not see the
@@ -851,7 +855,34 @@ struct RoadmapView: View {
             // spike, whose documentView is a bare NSTextView with no SwiftUI
             // inside and therefore no layout to force -- that one is still
             // unmeasured.
-            ScrollView { body_ }
+            // THE EXPANDING FRAME IS THE FIX FOR THE MOUNT WEDGE -- do not
+            // remove it as "redundant". The 2026-08-21 08:19:50Z mid-wedge
+            // sample (1,299 samples, one flushTransactions transaction) walks
+            //
+            //   StackLayout.prioritize -> lengthThatFits
+            //     -> ScrollViewLayoutComputer.Engine.sizeThatFits
+            //     -> ScrollViewUtilities.sizeThatFits(contentComputer:)
+            //     -> _PaddingLayout -> LazyVStackLayout -> measureEstimates
+            //
+            // i.e. the outer VStack (header / Divider / content) asking THIS
+            // ScrollView for its ideal length, which a ScrollView can only
+            // answer by measuring its ENTIRE lazy content -- both nested
+            // LazyVStacks, every section, every document -- on every layout
+            // pass of every transaction. Laziness defeated at mount; wedges
+            // 6-11s after every companion mount at 0.25/core machine load.
+            //
+            // An expanding frame answers lengthThatFits with the proposal
+            // itself, no child measurement ("a fixed answer never needs the
+            // child measured", the DiffPreview idiom). The loading and error
+            // branches of this same `content` already carried it; the one
+            // branch with something expensive to measure was the one branch
+            // missing it.
+            if Self.expandScrollForTesting {
+                ScrollView { body_ }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView { body_ }
+            }
         }
     }
 

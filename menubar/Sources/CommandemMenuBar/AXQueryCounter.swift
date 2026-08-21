@@ -182,6 +182,75 @@ enum AXQueryCounter {
 /// Every override times `super` and defers to it, so BEHAVIOR IS UNCHANGED.
 final class CountingHostingView<Content: View>: NSHostingView<Content> {
 
+    /// THE CONSTRAINT-QUIET CUT (2026-08-21). The launch wedge's loop, from
+    /// the 08:04/08:19 mid-wedge samples + the 04:04 crash stack:
+    ///
+    ///   inner graph invalidation (chat replay, ~100+/s at launch)
+    ///     -> NSHostingView.setNeedsUpdate -> needsUpdateConstraints = true
+    ///     -> propagates to the WINDOW (the exact chain that crashed at 04:04)
+    ///     -> window constraint+layout cycle -> outer pass re-sizes the panes
+    ///     -> AppKitPlatformViewHost.coreLayoutTraits -> a FULL Auto Layout
+    ///        sweep over both hosted subtrees (NSButton metrics, autoresizing
+    ///        constraint rebuilds -- all in the sample)
+    ///
+    /// Cheap with the glance companion (one NSTextView), ~10ms with the full
+    /// roadmap's constraint-heavy subtree -- at replay rate, main saturates.
+    ///
+    /// A fill-only host (sizingOptions == []) has NOTHING to tell the window's
+    /// constraint system: it publishes no intrinsic size, so its own
+    /// updateConstraints pass is contractually empty. Swallowing the flag
+    /// breaks the loop at the boundary. Subview-driven constraint updates
+    /// (an NSViewRepresentable INSIDE the hosted tree) propagate through the
+    /// subviews' OWN flags and are untouched; inner RENDERING still runs via
+    /// needsLayout. Kill switch: COMMANDEM_HOST_CONSTRAINT_QUIET=0.
+    ///
+    /// Counted, not assumed: RenderWatch prints swallowed/passed rates in the
+    /// wedge line, so the owner's next launch VERIFIES the mechanism -- if a
+    /// wedge still fires with sets swallowed at replay rate, the mechanism
+    /// was wrong and the counter says what to chase next.
+    static var constraintQuiet: Bool {
+        ProcessInfo.processInfo.commandemEnv("HOST_CONSTRAINT_QUIET") != "0"
+    }
+
+    /// The mount handshake needs the real path: the host lives at
+    /// translatesAutoresizingMaskIntoConstraints = false, so its FRAME comes
+    /// from the container's constraints, and the first constraint pass is
+    /// what establishes it. Swallowing from birth rendered the panes BLANK
+    /// (caught by the assembled-window harness, twice). The cut therefore
+    /// arms only after the first real constraint pass has run in a window --
+    /// the storm it exists to stop is a steady-state phenomenon (replay-rate
+    /// invalidations at launch+6-11s), well after mount.
+    private var constraintPassCount = 0
+
+    override func updateConstraints() {
+        constraintPassCount += 1
+        super.updateConstraints()
+    }
+
+    override var needsUpdateConstraints: Bool {
+        get { super.needsUpdateConstraints }
+        set {
+            if newValue && Self.constraintQuiet && sizingOptions.isEmpty
+                && window != nil && constraintPassCount > 0 {
+                // Swallow the WALK, keep the UPDATE. The first version of this
+                // cut returned bare, and the assembled-window harness caught
+                // the panes rendering BLANK: NSHostingView schedules its graph
+                // flush through this very path, so severing it severed
+                // rendering. needsLayout reaches the same layout() ->
+                // flushTransactions render pass through the display cycle --
+                // but as a per-frame boolean, so replay-rate invalidations
+                // coalesce to one inner layout per frame, and the window's
+                // constraint machinery (the sweep that saturated main) never
+                // hears about any of it.
+                HostConstraintStats.swallowed()
+                super.needsLayout = true
+                return
+            }
+            if newValue { HostConstraintStats.passed() }
+            super.needsUpdateConstraints = newValue
+        }
+    }
+
     @inline(__always)
     private func measured<T>(_ m: AXMethod, _ body: () -> T) -> T {
         let t0 = DispatchTime.now().uptimeNanoseconds
@@ -213,5 +282,19 @@ final class CountingHostingView<Content: View>: NSHostingView<Content> {
     }
     override func isAccessibilityElement() -> Bool {
         measured(.isElement) { super.isAccessibilityElement() }
+    }
+}
+
+
+/// Rates for the constraint-quiet cut, read by RenderWatch's wedge lines.
+enum HostConstraintStats {
+    nonisolated(unsafe) private static var _swallowed: UInt64 = 0
+    nonisolated(unsafe) private static var _passed: UInt64 = 0
+    private static let lock = NSLock()
+    static func swallowed() { lock.lock(); _swallowed &+= 1; lock.unlock() }
+    static func passed() { lock.lock(); _passed &+= 1; lock.unlock() }
+    static func snapshot() -> (swallowed: UInt64, passed: UInt64) {
+        lock.lock(); defer { lock.unlock() }
+        return (_swallowed, _passed)
     }
 }

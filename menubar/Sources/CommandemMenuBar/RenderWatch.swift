@@ -667,8 +667,13 @@ enum RenderWatch {
         #else
         let tag = ""
         #endif
-        persist(String(format: "WATCH alive (stall %.0fs, hang %.0fs, restart %.0fs)%@%@",
-                       stallThreshold, hangThreshold, recoverThreshold, loadNote(), tag))
+        // hostconstraints rides the heartbeat too, not only wedge lines: a
+        // HEALTHY launch after the constraint-quiet cut must still report the
+        // swallow rate, or a fixed wedge leaves no evidence it was the cut
+        // that fixed it.
+        persist(String(format: "WATCH alive (stall %.0fs, hang %.0fs, restart %.0fs) hostconstraints=%@%@%@",
+                       stallThreshold, hangThreshold, recoverThreshold,
+                       formatHostConstraints(), loadNote(), tag))
     }
 
     /// The busiest instrumented views in the CURRENT 1s window, formatted
@@ -807,6 +812,7 @@ enum RenderWatch {
             // switch_timings against launches; this puts the answer IN the line.
             persist("STALL detected \(s)s ax=\(axRateNote()) pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
                 + " graphs=[\(formatGraphDeltas(lastGraphDeltas))]"
+                + " hostconstraints=\(formatHostConstraints())"
                 + " sub=[\(formatSubDeltas(lastSubDeltas))] follow=[\(FollowChurn.line())] mode=\(layoutMode)"
                 + " lastReassign=\(HostReassignLog.describeRecent()) (mid-wedge)" + loadNote())
             // What was on screen ENTERING the wedge (the <=5s-stale cached
@@ -836,6 +842,7 @@ enum RenderWatch {
             log("HANG main thread unresponsive for \(s)s in pane '\(ctx)' (\(why))")
             persist("HANG main unresponsive \(s)s ax=\(axRateNote()) pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
                 + " graphs=[\(formatGraphDeltas(lastGraphDeltas))]"
+                + " hostconstraints=\(formatHostConstraints())"
                 + " sub=[\(formatSubDeltas(lastSubDeltas))] follow=[\(FollowChurn.line())] mode=\(layoutMode)"
                 + " lastReassign=\(HostReassignLog.describeRecent())" + loadNote())
             // Capture the wedged main-thread stack AUTOMATICALLY. The whole
@@ -1228,6 +1235,15 @@ enum RenderWatch {
     /// with a FRESH age (< the wedge duration) = that graph entered a pass
     /// and is still inside it (the wedging graph); a zero count with a stale
     /// or absent age = genuinely idle, the only case where zero exonerates.
+    /// Cumulative swallowed/passed needsUpdateConstraints sets on the pane
+    /// hosts (the constraint-quiet cut). Cumulative, not a rate: the wedge
+    /// line is emitted seconds apart and what matters is whether swallowed is
+    /// CLIMBING at replay rate while a wedge fires.
+    private static func formatHostConstraints() -> String {
+        let s = HostConstraintStats.snapshot()
+        return "swallowed:\(s.swallowed) passed:\(s.passed)"
+    }
+
     static func formatGraphDeltas(_ deltas: [UInt64],
                                   ages: [Double]? = nil) -> String {
         let ages = ages ?? GraphBeacons.lastTick.map { t -> Double in
