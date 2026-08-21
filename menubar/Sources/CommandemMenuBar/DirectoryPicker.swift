@@ -19,16 +19,29 @@ func chooseDirectory(message: String, prompt: String = "Choose",
     panel.allowsMultipleSelection = false
     panel.prompt = prompt
     panel.message = message
-    // The app may not be frontmost (tray-invoked flows); without this the
-    // panel can appear behind everything.
-    NSApp.activate(ignoringOtherApps: true)
     let handle: (NSApplication.ModalResponse) -> Void = { resp in
         guard resp == .OK, let url = panel.url else { return }
         completion(url.path)
     }
+    // PRESENT FIRST, ACTIVATE AFTER.
+    //
+    // `NSApp.activate(ignoringOtherApps:)` ran BEFORE presenting, and it is a
+    // synchronous round-trip to the window server -- deprecated since macOS
+    // 14 precisely because it blocks and can be denied. On 2026-08-21 the
+    // owner reported Add Project "hanging when I click Choose but not
+    // freezing", and the watchdog logged two 5.5s hangs that RECOVERED, with
+    // every SwiftUI graph stale for hours and ourTotal=0ms -- main blocked,
+    // not laying out, while two openAndSavePanelService XPC processes were
+    // alive. Presenting is what starts that service; activating first just
+    // adds a second blocking hop in front of it.
+    //
+    // Ordering it after presentation keeps the reason the call was here (a
+    // tray-invoked flow can leave us not frontmost, and the panel would open
+    // behind everything) while taking it off the path to first paint.
     if let win = NSApp.keyWindow ?? NSApp.mainWindow {
         panel.beginSheetModal(for: win, completionHandler: handle)
     } else {
         panel.begin(completionHandler: handle)
     }
+    NSApp.activate(ignoringOtherApps: true)
 }

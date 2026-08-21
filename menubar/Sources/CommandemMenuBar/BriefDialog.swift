@@ -26,8 +26,9 @@ struct BriefEditorView: View {
             }
             .padding()
 
-            Text("Edited here, propagated by `commandem brief --apply` into every project's CLAUDE.md.")
+            Text("Your standing directives for every project. Save & Apply writes them as a text block into each project's CLAUDE.md; your own notes in those files are preserved and nothing is run. Dry-run previews first.")
                 .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal)
 
             Divider().padding(.top, Space.sm)
