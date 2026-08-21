@@ -978,6 +978,29 @@ struct RoadmapView: View {
     private static var cachedPulseKey: Int?
     private static var cachedPulse: RoadmapPulse?
 
+    /// Which piece of the open-phase editor a document belongs to.
+    ///
+    /// The editor renders as up to three pieces -- a document for the phases
+    /// ABOVE the selected one, the live editable row, a document for the ones
+    /// BELOW -- and both documents used to go through DocMemo under the SAME
+    /// site with a key that did not distinguish them. DocMemo holds one entry
+    /// per site by design, so head cached and tail then "hit" and got HEAD'S
+    /// document back: the phases above the selection rendered twice and the
+    /// ones below vanished. Invisible to DocMemoTests, which correctly proves
+    /// the memo does what it says -- the defect was in the KEY.
+    enum EditorSlot: Int { case head = 0, tail = 1 }
+
+    static func editorSite(slot: EditorSlot) -> String {
+        slot == .head ? "roadmap.editor.head" : "roadmap.editor.tail"
+    }
+
+    static func editorKey(generation: Int, selected: Int?, slot: EditorSlot) -> Int {
+        // The slot rides in the variant as well as the site, so a future
+        // refactor that unifies the sites cannot silently re-introduce the
+        // collision.
+        genKey(generation, 2 + slot.rawValue, (selected ?? -1) &* 2 &+ slot.rawValue)
+    }
+
     /// Memoized workflowSplit.
     ///
     /// It walks EVERY phase to bucket interactive-vs-done, and it was being
@@ -1731,13 +1754,13 @@ struct RoadmapView: View {
                     let seg = Self.openDocSplit(slice.shown, selected: selectedOpen)
                     if Self.section("phases.open") {
                         if Self.section("phases.open.docs") {
-                            if !seg.head.isEmpty { editorDocSegment(seg.head) }
+                            if !seg.head.isEmpty { editorDocSegment(seg.head, slot: .head) }
                         }
                         if Self.section("phases.open.row"), let sel = seg.selected {
                             phaseRow(sel)
                         }
                         if Self.section("phases.open.docs") {
-                            if !seg.tail.isEmpty { editorDocSegment(seg.tail) }
+                            if !seg.tail.isEmpty { editorDocSegment(seg.tail, slot: .tail) }
                         }
                     }
                 } else {
@@ -1816,10 +1839,11 @@ struct RoadmapView: View {
     /// One segment of the editor's phase list, with every per-item action
     /// routed. Same CLI verbs the row controls used, so the two paths cannot
     /// drift on what a click does.
-    private func editorDocSegment(_ order: [Int]) -> some View {
+    private func editorDocSegment(_ order: [Int], slot: Self.EditorSlot) -> some View {
         DecoratedDocInlineView(
-            text: DocMemo.doc("roadmap.editor",
-                              key: Self.genKey(dataGen, 2, selectedOpen ?? -1)) {
+            text: DocMemo.doc(Self.editorSite(slot: slot),
+                              key: Self.editorKey(generation: dataGen,
+                                                  selected: selectedOpen, slot: slot)) {
                 Self.editorDoc(phases: phases, order: order, selected: selectedOpen)
             },
             onLink: { url in
