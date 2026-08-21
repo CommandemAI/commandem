@@ -2489,12 +2489,24 @@ struct RoadmapView: View {
     // PhaseTitleField x23 in the census was this reload's re-render). An
     // unchanged roadmap must cost nothing.
     private func applyPayload(_ p: RoadmapPayload) {
-        if phases != p.phases { phases = p.phases }
+        // BUMP THE GENERATION, or nothing you fetched reaches the screen.
+        //
+        // `dataGen` is the document memo's key (genKey/editorKey). This
+        // function updated the DATA and left the generation alone, so every
+        // memoized document -- milestones, the open-phase editor, the done
+        // tail -- kept serving its previous build. The visible result is that
+        // a refetch appears to do nothing, which is exactly the two reports
+        // that led here: "the reload button doesn't seem to be working", and
+        // phases completed by an agent never moving to done. The glance's
+        // loader has always bumped it (see refresh()); this one never did.
+        var changed = false
+        if phases != p.phases { phases = p.phases; changed = true }
         let ms = p.milestones ?? []
-        if milestones != ms { milestones = ms }
+        if milestones != ms { milestones = ms; changed = true }
         let next = (p.next ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if nextAction != next { nextAction = next }
-        if doc != p.doc { doc = p.doc }
+        if nextAction != next { nextAction = next; changed = true }
+        if doc != p.doc { doc = p.doc; changed = true }
+        if changed { dataGen &+= 1 }
     }
 
     private func loadHealth() async {

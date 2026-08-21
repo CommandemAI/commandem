@@ -241,7 +241,21 @@ struct DecoratedDocView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let tv = scroll.documentView as? NSTextView else { return }
         context.coordinator.onLink = onLink
-        let key = text.string.hashValue ^ text.length
+        // IDENTITY, not a content hash.
+        //
+        // This was `text.string.hashValue ^ text.length`, which materialises
+        // a String copy of the WHOLE document and hashes it with Unicode
+        // normalisation -- on every representable update. The 2026-08-21
+        // 14:35Z wedge sample put 115 samples in Character.hashValue /
+        // _StringGutsSlice._normalizedHash under this exact line, i.e. the
+        // staleness check cost more than the work it was avoiding.
+        //
+        // Every caller gets its document from DocMemo, which returns the SAME
+        // instance while the content is unchanged, so pointer identity answers
+        // the same question in O(1). A caller that builds a fresh string each
+        // time simply rebuilds -- correct, just uncached, which is what it
+        // would have got anyway.
+        let key = ObjectIdentifier(text).hashValue ^ text.length
         guard context.coordinator.key != key else { return }
         context.coordinator.key = key
         tv.textStorage?.setAttributedString(text)
@@ -335,7 +349,21 @@ struct DecoratedDocInlineView: NSViewRepresentable {
 
     func updateNSView(_ tv: NSTextView, context: Context) {
         context.coordinator.onLink = onLink
-        let key = text.string.hashValue ^ text.length
+        // IDENTITY, not a content hash.
+        //
+        // This was `text.string.hashValue ^ text.length`, which materialises
+        // a String copy of the WHOLE document and hashes it with Unicode
+        // normalisation -- on every representable update. The 2026-08-21
+        // 14:35Z wedge sample put 115 samples in Character.hashValue /
+        // _StringGutsSlice._normalizedHash under this exact line, i.e. the
+        // staleness check cost more than the work it was avoiding.
+        //
+        // Every caller gets its document from DocMemo, which returns the SAME
+        // instance while the content is unchanged, so pointer identity answers
+        // the same question in O(1). A caller that builds a fresh string each
+        // time simply rebuilds -- correct, just uncached, which is what it
+        // would have got anyway.
+        let key = ObjectIdentifier(text).hashValue ^ text.length
         guard context.coordinator.key != key else { return }
         context.coordinator.key = key
         context.coordinator.heights = [:]
