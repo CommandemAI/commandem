@@ -1039,42 +1039,97 @@ struct HoverBarSpec {
 }
 
 /// The mouseover action menu -- the affordance the hover highlight was always
-/// meant to anchor (VS Code's copy-on-hover, generalized). Plain AppKit: a
-/// rounded chrome bar of template-image buttons, added as a SUBVIEW of the
-/// text view at the hovered bubble's top-trailing corner, so it scrolls with
-/// the content and costs nothing when no one is pointing at anything.
+/// meant to anchor (VS Code's copy-on-hover, generalized).
+///
+/// DESIGN (revised 2026-08-21 after the owner saw v1: "it's working but needs
+/// to be formatted and designed better"). v1 was a flat rounded rect of
+/// borderless buttons -- functional, and it read as a debug affordance rather
+/// than a control. What a floating macOS control actually needs, and now has:
+///
+///  - VIBRANCY, not a flat fill. NSVisualEffectView in the `.popover` material
+///    is what every floating chrome in the OS uses, and it keeps the bar
+///    legible over both a coloured user bubble and bare page.
+///  - A SHADOW, so it reads as floating ABOVE the text rather than as a box
+///    drawn into it. This is the single change that makes it look intentional.
+///  - PER-BUTTON HOVER. A control that doesn't respond to the pointer feels
+///    dead; each button now lights its own rounded cell, so the target you
+///    are about to hit is unambiguous before you click.
+///  - CONSISTENT ICONS at a real size (13pt, medium) in secondary ink that
+///    goes full-strength on hover -- quiet at rest, definite under the mouse.
+///  - A SEPARATOR before destructive-ish/rewind actions (Edit onward), so
+///    "copy this" and "rewrite history" are not adjacent identical buttons.
 final class HoverActionBar: NSView {
     private let spec: HoverBarSpec
     private let onAction: (String, UUID) -> Void
+
+    /// Visual constants, named so the bar is tunable in one place.
+    private enum Metrics {
+        static let corner: CGFloat = 8
+        static let cell: CGFloat = 24        // button hit box (square)
+        static let icon: CGFloat = 13
+        static let inset: CGFloat = 4
+        static let gap: CGFloat = 1
+    }
 
     init(spec: HoverBarSpec, onAction: @escaping (String, UUID) -> Void) {
         self.spec = spec
         self.onAction = onAction
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 7
-        layer?.borderWidth = 1
+
+        // Vibrancy backing. Clipped to the corner radius by the effect view
+        // itself (maskImage would cost a redraw per resize; the layer mask is
+        // free and this view never animates its bounds).
+        let blur = NSVisualEffectView()
+        blur.material = .popover
+        blur.blendingMode = .withinWindow
+        blur.state = .active
+        blur.wantsLayer = true
+        blur.layer?.cornerRadius = Metrics.corner
+        blur.layer?.borderWidth = 1
+        blur.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.6).cgColor
+        blur.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(blur)
+
+        // The shadow lives on the CONTAINER, not the blur: a shadow on a
+        // masked layer is clipped away by its own mask.
+        shadow = NSShadow()
+        layer?.shadowColor = NSColor.black.cgColor
+        layer?.shadowOpacity = 0.22
+        layer?.shadowRadius = 6
+        layer?.shadowOffset = NSSize(width: 0, height: -1)
 
         let stack = NSStackView()
         stack.orientation = .horizontal
-        stack.spacing = 2
-        stack.edgeInsets = NSEdgeInsets(top: 3, left: 5, bottom: 3, right: 5)
+        stack.spacing = Metrics.gap
+        stack.edgeInsets = NSEdgeInsets(top: Metrics.inset, left: Metrics.inset,
+                                        bottom: Metrics.inset, right: Metrics.inset)
         stack.translatesAutoresizingMaskIntoConstraints = false
+
         for (i, item) in spec.items.enumerated() {
-            let b = NSButton()
-            b.bezelStyle = .accessoryBarAction
-            b.isBordered = false
-            b.image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: item.title)
-            b.imageScaling = .scaleProportionallyDown
-            b.toolTip = item.title
-            b.tag = i
-            b.target = self
-            b.action = #selector(tapped(_:))
-            b.setContentHuggingPriority(.required, for: .horizontal)
+            // A hairline before the rewind/destructive group, so Copy and Edit
+            // are not two identical adjacent squares.
+            if item.action == "edit" || item.action == "regenerate" {
+                let sep = NSBox()
+                sep.boxType = .separator
+                sep.translatesAutoresizingMaskIntoConstraints = false
+                sep.heightAnchor.constraint(equalToConstant: Metrics.cell - 8).isActive = true
+                stack.addArrangedSubview(sep)
+            }
+            let b = HoverBarButton(item: item, index: i, size: Metrics.cell,
+                                   iconSize: Metrics.icon) { [weak self] idx in
+                guard let self, idx < self.spec.items.count else { return }
+                self.onAction(self.spec.items[idx].action, self.spec.id)
+            }
             stack.addArrangedSubview(b)
         }
         addSubview(stack)
+
         NSLayoutConstraint.activate([
+            blur.leadingAnchor.constraint(equalTo: leadingAnchor),
+            blur.trailingAnchor.constraint(equalTo: trailingAnchor),
+            blur.topAnchor.constraint(equalTo: topAnchor),
+            blur.bottomAnchor.constraint(equalTo: bottomAnchor),
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
             stack.topAnchor.constraint(equalTo: topAnchor),
@@ -1084,16 +1139,104 @@ final class HoverActionBar: NSView {
 
     required init?(coder: NSCoder) { nil }
 
-    override func updateLayer() {
-        // Dynamic colors resolve here so the bar follows the theme.
-        layer?.backgroundColor = NSColor.controlBackgroundColor
-            .withAlphaComponent(0.96).cgColor
-        layer?.borderColor = NSColor.separatorColor.cgColor
+    // MARK: Dragging
+    //
+    // The bar is a floating control, so it moves like one: press anywhere on
+    // its CHROME (not on a button -- those handle their own clicks) and drag.
+    // The position persists, because a control you placed once should stay
+    // placed. `onMoved` reports the new offset from the pane's top-right.
+    var onMoved: ((CGPoint) -> Void)?
+    private var dragOrigin: NSPoint?
+
+    override func mouseDown(with event: NSEvent) {
+        dragOrigin = convert(event.locationInWindow, from: nil)
     }
 
-    @objc private func tapped(_ sender: NSButton) {
-        guard sender.tag < spec.items.count else { return }
-        onAction(spec.items[sender.tag].action, spec.id)
+    override func mouseDragged(with event: NSEvent) {
+        guard let dragOrigin, let parent = superview else { return }
+        let p = parent.convert(event.locationInWindow, from: nil)
+        var f = frame
+        f.origin = NSPoint(x: p.x - dragOrigin.x, y: p.y - dragOrigin.y)
+        // Clamp inside the pane: a bar dragged off the edge is a bar you
+        // cannot get back without editing defaults by hand.
+        f.origin.x = min(max(0, f.origin.x), max(0, parent.bounds.width - f.width))
+        f.origin.y = min(max(0, f.origin.y), max(0, parent.bounds.height - f.height))
+        frame = f
+        // Report as an offset from the TOP-RIGHT corner, which is the anchor
+        // the default is expressed in -- so a resized pane keeps the bar in
+        // the same relationship to the corner rather than drifting.
+        onMoved?(CGPoint(x: parent.bounds.width - f.maxX,
+                         y: parent.bounds.height - f.maxY))
+    }
+
+    override func mouseUp(with event: NSEvent) { dragOrigin = nil }
+}
+
+/// One button in the hover bar: an icon cell that lights up under the pointer.
+///
+/// A plain NSButton gives no hover feedback when borderless, which is what
+/// made v1 feel dead. This tracks the pointer itself and paints a rounded
+/// cell -- the same affordance every macOS toolbar popover uses.
+final class HoverBarButton: NSView {
+    private let item: HoverBarSpec.Item
+    private let index: Int
+    private let iconSize: CGFloat
+    private let onTap: (Int) -> Void
+    private var hot = false { didSet { if hot != oldValue { needsDisplay = true } } }
+    private var tracking: NSTrackingArea?
+
+    init(item: HoverBarSpec.Item, index: Int, size: CGFloat, iconSize: CGFloat,
+         onTap: @escaping (Int) -> Void) {
+        self.item = item
+        self.index = index
+        self.iconSize = iconSize
+        self.onTap = onTap
+        super.init(frame: NSRect(x: 0, y: 0, width: size, height: size))
+        translatesAutoresizingMaskIntoConstraints = false
+        widthAnchor.constraint(equalToConstant: size).isActive = true
+        heightAnchor.constraint(equalToConstant: size).isActive = true
+        toolTip = item.title
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(item.title)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let t = tracking { removeTrackingArea(t) }
+        let t = NSTrackingArea(rect: bounds,
+                               options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                               owner: self, userInfo: nil)
+        addTrackingArea(t)
+        tracking = t
+    }
+
+    override func mouseEntered(with event: NSEvent) { hot = true }
+    override func mouseExited(with event: NSEvent) { hot = false }
+    override func mouseUp(with event: NSEvent) {
+        guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        onTap(index)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        if hot {
+            NSColor.controlAccentColor.withAlphaComponent(0.22).setFill()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1),
+                         xRadius: 5, yRadius: 5).fill()
+        }
+        let cfg = NSImage.SymbolConfiguration(pointSize: iconSize, weight: .medium)
+        guard let img = NSImage(systemSymbolName: item.symbol,
+                                accessibilityDescription: item.title)?
+            .withSymbolConfiguration(cfg) else { return }
+        let tint: NSColor = hot ? .controlAccentColor : .secondaryLabelColor
+        let box = NSRect(x: (bounds.width - img.size.width) / 2,
+                         y: (bounds.height - img.size.height) / 2,
+                         width: img.size.width, height: img.size.height)
+        img.isTemplate = true
+        tint.set()
+        img.draw(in: box)
+        box.fill(using: .sourceAtop)
     }
 }
 
@@ -1141,36 +1284,58 @@ final class HoverTextView: NSTextView {
     private var bar: HoverActionBar?
     private var barID: UUID?
 
-    /// Show (or move) the bar for the hovered bubble. The bar anchors to the
-    /// bubble's top-trailing corner, nudged above it so it covers chrome, not
-    /// words.
+    /// Show the bar for the hovered message, at its FIXED pane position.
+    ///
+    /// POSITION MODEL (owner, 2026-08-21: "change its default location and
+    /// make the location customizable by dragging... make the default the top
+    /// right corner"). v1 anchored to each hovered bubble, which meant the
+    /// control jumped around the pane as the pointer moved and could land
+    /// under the pointer's own path. It now floats at ONE place -- top-right
+    /// by default, wherever you dragged it after that -- and simply changes
+    /// which message it acts on as you hover.
+    ///
+    /// It is hosted in the SCROLL VIEW, not the text view, so it stays put
+    /// while the transcript scrolls underneath. A bar parented to scrolling
+    /// content would slide off the top the moment you moved the wheel.
     private func updateBar(range: NSRange?) {
-        guard let lm = layoutManager as? BubbleLayoutManager,
-              let ts = textStorage, let tc = textContainer else { return }
+        guard let ts = textStorage else { return }
         guard let range, range.location < ts.length,
               let deco = ts.attribute(TranscriptDoc.bubbleAttr, at: range.location,
                                       effectiveRange: nil) as? BubbleDecoration,
               let id = deco.messageID,
-              let spec = barSpecProvider?(id) else {
+              let spec = barSpecProvider?(id),
+              let host = enclosingScrollView else {
             bar?.removeFromSuperview(); bar = nil; barID = nil
             return
         }
         guard id != barID else { return }   // already showing this message's bar
         bar?.removeFromSuperview()
-        let glyphs = lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-        let rect = lm.boundingRect(forGlyphRange: glyphs, in: tc)
         let b = HoverActionBar(spec: spec) { [weak self] action, id in
             self?.onBarAction?(action, id)
         }
+        b.onMoved = { ChatAppearancePrefs.setHoverBarOffset($0) }
         let size = b.fittingSize
-        // Top-trailing, floating just above the bubble's top edge; clamped to
-        // the view so a first-line bubble does not clip.
-        let x = min(rect.maxX - size.width + 4, bounds.width - size.width - 4)
-        let y = max(rect.minY - size.height + 6, 0)
-        b.frame = NSRect(x: max(x, 4), y: y, width: size.width, height: size.height)
-        addSubview(b)
+        b.frame = Self.barFrame(size: size, in: host.bounds,
+                                offset: ChatAppearancePrefs.hoverBarOffset)
+        host.addSubview(b)
         bar = b
         barID = id
+    }
+
+    /// Where the bar goes: `offset` points in from the TOP-RIGHT corner, with
+    /// a default margin when unset. Pure, so the placement is unit-pinned
+    /// rather than eyeballed -- including the clamp that keeps a bar dragged
+    /// toward an edge from leaving the pane.
+    static func barFrame(size: NSSize, in bounds: NSRect, offset: CGPoint,
+                         margin: CGFloat = 10) -> NSRect {
+        let dx = offset == .zero ? margin : offset.x
+        let dy = offset == .zero ? margin : offset.y
+        // AppKit origin is bottom-left; "top-right" is max-x, max-y.
+        var x = bounds.width - size.width - dx
+        var y = bounds.height - size.height - dy
+        x = min(max(0, x), max(0, bounds.width - size.width))
+        y = min(max(0, y), max(0, bounds.height - size.height))
+        return NSRect(x: x, y: y, width: size.width, height: size.height)
     }
 
     override func updateTrackingAreas() {

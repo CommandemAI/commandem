@@ -1072,6 +1072,44 @@ enum Snapshot {
                                         onShowAllHistory: {})
         }
 
+        // THE WIDTH-BLOWOUT FIXTURE (field bug, 2026-08-21). A long Bash
+        // one-liner with NO filePath, so the live row renders toolInput
+        // directly. Uncapped, its Text reported the whole string's ideal width
+        // -- `lineLimit(1)` bounds drawn LINES, never WIDTH -- so the row ran
+        // past the pane, across the roadmap companion beside it, and left the
+        // composer unusable because the pane's width had been pushed out from
+        // under it. The narrow frame here is the point: if this row ever
+        // reaches the right edge again, the cap is gone.
+        trace("30c-tool-row-wide-input")
+        shot("30c-tool-row-wide-input", into: dir, size: CGSize(width: 420, height: 200)) {
+            let noop = ChatRowActions(
+                copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+                copyToComposer: { _ in }, resend: { _ in }, retry: {},
+                regenerate: {}, toggleTool: { _ in }, openFile: { _ in })
+            var wide = CommandemChat.ChatMessage(role: "tool", text: "",
+                                                 toolID: "t2", toolName: "Bash")
+            wide.toolInput = "echo \"=== ingest handler: what fields does the companion POST? ===\"; "
+                + "grep -n \"json:|deckstring|rank|mmr|mode|struct \" "
+                + "$(rg -l ingest internal/ | head -20) | sed -n '1,200p'"
+            wide.toolResult = "ok"
+            var short = CommandemChat.ChatMessage(role: "tool", text: "",
+                                                 toolID: "t3", toolName: "Bash")
+            short.toolInput = "go test ./..."
+            short.toolResult = "ok"
+            return VStack(alignment: .leading, spacing: 8) {
+                ForEach([wide, short]) { m in
+                    ChatMessageRow(message: m, bubbleColorName: "Blue",
+                                   fontDesignName: "System", fontSizeName: "100",
+                                   densityName: "Regular",
+                                   busy: false, toolExpanded: false,
+                                   userIndex: nil,
+                                   canRegenerate: false, actions: noop)
+                        .equatable()
+                }
+            }
+            .padding(Space.md)
+        }
+
         // The roadmap GLANCE -- the companion's replacement for the full
         // RoadmapView (2026-08-19 causal readout: the full view's MOUNT wedged
         // launches). Fixture at the owner's shape so the cap + done-count

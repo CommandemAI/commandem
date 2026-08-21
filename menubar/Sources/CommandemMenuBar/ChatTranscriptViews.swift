@@ -143,6 +143,29 @@ struct ChatMessageRow: View, Equatable {
         return utf8.count + 40 * lines
     }
 
+    /// A tool call's input, bounded for DISPLAY.
+    ///
+    /// A render cap, not a data cap: the full input stays on the message and
+    /// the expanded view still shows it. This exists because `lineLimit(1)`
+    /// bounds drawn LINES, never the Text's ideal WIDTH -- so an uncapped
+    /// 500-character command asked the layout for 500 characters of room,
+    /// which is how a grep one-liner blew the chat pane's width open and left
+    /// the composer unusable (field report 2026-08-21).
+    ///
+    /// Middle-truncated: the head of a command names the program and the tail
+    /// names the target, and both matter more than the middle. Newlines are
+    /// flattened first -- a multi-line heredoc in a one-line row would
+    /// otherwise render its first line only and hide that it was multi-line.
+    static let toolInputPreviewCap = 120
+
+    static func toolInputPreview(_ s: String, cap: Int = toolInputPreviewCap) -> String {
+        let flat = s.replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\t", with: " ")
+        guard flat.count > cap else { return flat }
+        let side = max(8, (cap - 1) / 2)
+        return String(flat.prefix(side)) + "\u{2026}" + String(flat.suffix(side))
+    }
+
     static func shouldFold(_ s: String) -> Bool {
         if s.count > contentFoldThreshold { return true }
         if rowFoldCost(s) > contentFoldThreshold { return true }
@@ -354,10 +377,31 @@ struct ChatMessageRow: View, Equatable {
                         .help("Open \(message.filePath) in your editor")
                         .accessibilityLabel("Open file \((message.filePath as NSString).lastPathComponent)")
                     } else if !message.toolInput.isEmpty {
-                        Text(message.toolInput)
+                        // CAP THE STRING, not just the lines.
+                        //
+                        // `lineLimit(1)` bounds how many lines are DRAWN; it
+                        // does not bound the Text's ideal WIDTH, which stays
+                        // the full string's. A long Bash command therefore
+                        // demanded hundreds of points of width, pushed the row
+                        // past the pane, and corrupted the pane's own width --
+                        // the field bug (2026-08-21 screenshot) where a grep
+                        // one-liner ran across the roadmap companion AND the
+                        // composer stopped accepting input, because the
+                        // composer had been pushed out of the usable area.
+                        //
+                        // The settled document has always capped this at 80
+                        // chars (buildFragment); the LIVE row never did, which
+                        // is why the bug only appeared mid-turn. Same idea, a
+                        // little more generous, and middle-truncated in the
+                        // STRING so the tail of a command stays readable.
+                        Text(ChatMessageRow.toolInputPreview(message.toolInput))
                             .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
                             .foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle)
+                            // Belt and braces: even the capped string must not
+                            // dictate the row's width on a narrow pane.
+                            .frame(maxWidth: 320, alignment: .leading)
+                            .layoutPriority(-1)
                     }
                     Spacer()
                     if hasResult {

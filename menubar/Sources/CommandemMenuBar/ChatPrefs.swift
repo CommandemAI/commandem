@@ -170,6 +170,22 @@ enum ChatAppearancePrefs {
         UserDefaults.standard.string(forKey: thinkingIconKey) ?? ""
     }
 
+    /// Where the hover action bar sits, as an offset in points from the chat
+    /// pane's TOP-RIGHT corner (owner's chosen default, 2026-08-21). Persisted
+    /// because a floating control you positioned once should stay where you
+    /// put it -- dragging it is the customization.
+    static let hoverBarDXKey = "commandem.chatHoverBarDX"
+    static let hoverBarDYKey = "commandem.chatHoverBarDY"
+    static var hoverBarOffset: CGPoint {
+        let d = UserDefaults.standard
+        return CGPoint(x: d.double(forKey: hoverBarDXKey), y: d.double(forKey: hoverBarDYKey))
+    }
+    static func setHoverBarOffset(_ p: CGPoint) {
+        let d = UserDefaults.standard
+        d.set(Double(p.x), forKey: hoverBarDXKey)
+        d.set(Double(p.y), forKey: hoverBarDYKey)
+    }
+
     static let animationSpeeds = ["Instant", "Fast", "Normal", "Slow"]
 
     static func renderNanos(_ name: String) -> UInt64 {
