@@ -1381,19 +1381,17 @@ final class HoverTextView: NSTextView {
     private var bar: HoverActionBar?
     private var barID: UUID?
 
-    /// Show the bar for the hovered message, at its FIXED pane position.
+    /// Show the bar for the hovered message, anchored to THAT message.
     ///
-    /// POSITION MODEL (owner, 2026-08-21: "change its default location and
-    /// make the location customizable by dragging... make the default the top
-    /// right corner"). v1 anchored to each hovered bubble, which meant the
-    /// control jumped around the pane as the pointer moved and could land
-    /// under the pointer's own path. It now floats at ONE place -- top-right
-    /// by default, wherever you dragged it after that -- and simply changes
-    /// which message it acts on as you hover.
-    ///
-    /// It is hosted in the SCROLL VIEW, not the text view, so it stays put
-    /// while the transcript scrolls underneath. A bar parented to scrolling
-    /// content would slide off the top the moment you moved the wheel.
+    /// POSITION MODEL (owner, 2026-08-21: "I meant for it to display relative
+    /// to each chat message"). It anchors just above the hovered bubble's
+    /// top-right and is hosted in the TEXT VIEW, so it points at the message it
+    /// acts on and tracks that message as the transcript scrolls. The earlier
+    /// top-right-corner model's two gripes are handled: it no longer "lands
+    /// under the pointer" (it sits above the bubble's top edge, clear of the
+    /// pointer over the body), and it only moves when you hover a DIFFERENT
+    /// message, not as the pointer wanders within one. The stored offset stays
+    /// a draggable global fine-tune.
     private func updateBar(range: NSRange?) {
         guard let ts = textStorage else { return }
         guard let range, range.location < ts.length,
@@ -1412,11 +1410,53 @@ final class HoverTextView: NSTextView {
         }
         b.onMoved = { ChatAppearancePrefs.setHoverBarOffset($0) }
         let size = b.fittingSize
-        b.frame = Self.barFrame(size: size, in: host.bounds,
-                                offset: ChatAppearancePrefs.hoverBarOffset)
-        host.addSubview(b)
+        let off = ChatAppearancePrefs.hoverBarOffset
+        // PER-MESSAGE anchor (owner, 2026-08-21: "I meant for it to display
+        // relative to each chat message"): float the bar just ABOVE the hovered
+        // bubble's top-right so it points AT the message it acts on, instead of
+        // a fixed pane corner. Hosted in the TEXT VIEW (not the scroll view) so
+        // it tracks its message as the transcript scrolls. The v1 "lands under
+        // the pointer" gripe is avoided by sitting above the bubble's top edge,
+        // clear of the pointer (which is over the bubble body). The stored
+        // offset stays a draggable global fine-tune.
+        var full = NSRange(location: range.location, length: 1)
+        _ = ts.attribute(TranscriptDoc.bubbleAttr, at: range.location,
+                         longestEffectiveRange: &full,
+                         in: NSRange(location: 0, length: ts.length))
+        if let bubble = bubbleTightRect(for: full) {
+            let gap: CGFloat = 4
+            var x = bubble.maxX - size.width + off.x
+            var y = bubble.minY - size.height - gap + off.y  // flipped: above the top edge
+            x = min(max(0, x), max(0, bounds.width - size.width))
+            y = min(max(0, y), max(0, bounds.height - size.height))
+            b.frame = NSRect(x: x, y: y, width: size.width, height: size.height)
+            addSubview(b)
+        } else {
+            // Rect unavailable (rare): fall back to the pane-corner placement.
+            b.frame = Self.barFrame(size: size, in: host.bounds, offset: off)
+            host.addSubview(b)
+        }
         bar = b
         barID = id
+    }
+
+    /// The TIGHT rect (text-view coords) hugging a bubble's glyphs, so the
+    /// hover bar can anchor to the message's real top-right edge rather than the
+    /// full container width. Same union-of-enclosing-rects basis the bubble fill
+    /// uses (BubbleLayoutManager.rect), plus the container origin.
+    private func bubbleTightRect(for charRange: NSRange) -> NSRect? {
+        guard let lm = layoutManager, let tc = textContainer, charRange.length > 0 else { return nil }
+        let glyphs = lm.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
+        guard glyphs.length > 0 else { return nil }
+        var union = NSRect.zero
+        lm.enumerateEnclosingRects(forGlyphRange: glyphs,
+                                   withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                                   in: tc) { r, _ in
+            union = union.isEmpty ? r : union.union(r)
+        }
+        guard union.width > 1, union.height > 1 else { return nil }
+        let o = textContainerOrigin
+        return union.offsetBy(dx: o.x, dy: o.y)
     }
 
     /// Where the bar goes: `offset` points in from the TOP-RIGHT corner, with
