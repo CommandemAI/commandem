@@ -663,6 +663,20 @@ struct RoadmapView: View {
     @State private var showAllPhases = false
 
     @State private var phases: [RoadmapPhase] = []
+    /// Per-section bisect switch for CompanionSlotProbeTests.
+    ///
+    /// The full pane was defaulted on twice off a probe that could not see the
+    /// slot it runs in, and both times the follow-up was a guess about WHICH
+    /// part was expensive. This makes that attribution measurable instead:
+    /// the probe disables one section at a time and reads the delta. Ships
+    /// inert -- nil mask means every section renders, which is the only
+    /// behavior any non-test caller ever sees.
+    nonisolated(unsafe) static var sectionMaskForTesting: Set<String>?
+    static func section(_ name: String) -> Bool {
+        guard let m = sectionMaskForTesting else { return true }
+        return m.contains(name)
+    }
+
     /// Which phase title is currently an editable TextField (nil = none).
     /// See PhaseTitleField: idle rows must stay plain Text so the pane does
     /// not host one AppKit representable per phase.
@@ -833,13 +847,15 @@ struct RoadmapView: View {
             // Also memoized: compute() walks every phase and milestone, and it
             // ran on every body evaluation for a number that changes only when
             // the roadmap does.
-            RoadmapPulseStrip(pulse: Self.memoPulse(phases: phases, milestones: milestones))
-            nextActionBanner
-            if let health { healthStrip(health) }
-            suggestionPanel
-            milestonesSection
-            phaseList
-            docCompanion
+            if Self.section("pulse") {
+                RoadmapPulseStrip(pulse: Self.memoPulse(phases: phases, milestones: milestones))
+            }
+            if Self.section("banner") { nextActionBanner }
+            if Self.section("health"), let health { healthStrip(health) }
+            if Self.section("suggest") { suggestionPanel }
+            if Self.section("milestones") { milestonesSection }
+            if Self.section("phases") { phaseList }
+            if Self.section("doc") { docCompanion }
         }
         .padding(14)
         // In-content layout-pass beacon (the 08:10Z coverage gap): the
@@ -961,6 +977,27 @@ struct RoadmapView: View {
     private static let lockPulse = NSLock()
     private static var cachedPulseKey: Int?
     private static var cachedPulse: RoadmapPulse?
+
+    /// Memoized workflowSplit.
+    ///
+    /// It walks EVERY phase to bucket interactive-vs-done, and it was being
+    /// called from the body on every published change -- 180 phases of work
+    /// for a partition that only moves when the roadmap does. Measured in the
+    /// companion slot, the `phases` section cost ~896us with its header and
+    /// open segment masked off, and this was the walk inside it. Same
+    /// reasoning as memoPulse and the document memos: derived from the whole
+    /// roadmap, so it is maintained on write rather than recomputed on read.
+    static func memoSplit(_ phases: [RoadmapPhase]) -> (interactive: [Int], done: [Int]) {
+        let key = docKey(phases: phases, milestones: [], order: [], selected: nil)
+        lockSplit.lock(); defer { lockSplit.unlock() }
+        if cachedSplitKey == key, let v = cachedSplit { return v }
+        let v = workflowSplit(phases)
+        cachedSplitKey = key; cachedSplit = v
+        return v
+    }
+    private static let lockSplit = NSLock()
+    private static var cachedSplitKey: Int?
+    private static var cachedSplit: (interactive: [Int], done: [Int])?
 
     /// The O(1) memo key: data generation + a site tag + one variant input.
     ///
@@ -1567,6 +1604,7 @@ struct RoadmapView: View {
         // cost scales with the viewport instead of with roadmap size (which
         // grows without bound as phases are recorded).
         LazyVStack(alignment: .leading, spacing: Space.sm) {
+            if Self.section("phases.header") {
             HStack(spacing: Space.sm) {
                 Text("Phases").font(.headline)
                 Spacer(minLength: Space.sm)
@@ -1576,14 +1614,35 @@ struct RoadmapView: View {
                 // which is what a board is FOR (where is everything piling
                 // up). List stays the default because it is the editable
                 // surface; the board is the read-and-restatus one.
-                Picker("", selection: Binding(get: { phaseView },
-                                              set: { phaseView = $0 })) {
-                    Image(systemName: "list.bullet").tag(PhaseView.list)
-                    Image(systemName: "square.grid.3x1.below.line.grid.1x2").tag(PhaseView.board)
+                // TWO BUTTONS, NOT A SEGMENTED PICKER. Measured in the
+                // companion slot (CompanionSlotProbeTests): this header cost
+                // ~1582us per published change -- more than every phase row,
+                // document and milestone in the pane COMBINED -- because a
+                // Picker is an AppKitPopUpAdaptor doing uncached CFBundle
+                // localized/AX-label lookups on each pass, the cost this
+                // project has bottomed out in before. The affordance is
+                // identical (two icons, one selected, same help); only the
+                // adaptor is gone.
+                HStack(spacing: 2) {
+                    ForEach([PhaseView.list, PhaseView.board], id: \.self) { v in
+                        Button { phaseView = v } label: {
+                            Image(systemName: v == .list
+                                  ? "list.bullet"
+                                  : "square.grid.3x1.below.line.grid.1x2")
+                                .frame(width: 34, height: 18)
+                                .background(RoundedRectangle(cornerRadius: Radius.sm)
+                                    .fill(phaseView == v
+                                          ? Color.secondary.opacity(0.22)
+                                          : Color.clear))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(v == .list ? "List view" : "Board view")
+                        .accessibilityAddTraits(phaseView == v ? [.isSelected] : [])
+                    }
                 }
-                .pickerStyle(.segmented).labelsHidden()
-                .frame(width: 88)
                 .help("List edits phases; Board shows them as status lanes")
+            }
             }
             if phaseView == .board {
                 RoadmapLanes(phases: phases,
@@ -1603,7 +1662,7 @@ struct RoadmapView: View {
             // the interactive handful, ONE document for the done tail. The
             // row cap still bounds the row path (relevant mostly under the
             // "Edit done phases" toggle, which restores rows for everything).
-            let split = Self.workflowSplit(phases)
+            let split = Self.memoSplit(phases)
             if editDone {
                 if displayOrder.count > Self.phaseRowCap && !showAllPhases {
                     Button {
@@ -1670,9 +1729,17 @@ struct RoadmapView: View {
                     // does not have to: pills and per-item links are attributes,
                     // so the editor gets richer without getting heavier.
                     let seg = Self.openDocSplit(slice.shown, selected: selectedOpen)
-                    if !seg.head.isEmpty { editorDocSegment(seg.head) }
-                    if let sel = seg.selected { phaseRow(sel) }
-                    if !seg.tail.isEmpty { editorDocSegment(seg.tail) }
+                    if Self.section("phases.open") {
+                        if Self.section("phases.open.docs") {
+                            if !seg.head.isEmpty { editorDocSegment(seg.head) }
+                        }
+                        if Self.section("phases.open.row"), let sel = seg.selected {
+                            phaseRow(sel)
+                        }
+                        if Self.section("phases.open.docs") {
+                            if !seg.tail.isEmpty { editorDocSegment(seg.tail) }
+                        }
+                    }
                 } else {
                     ForEach(slice.shown, id: \.self) { idx in
                         phaseRow(idx)

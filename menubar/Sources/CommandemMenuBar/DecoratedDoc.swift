@@ -304,8 +304,27 @@ struct DecoratedDocInlineView: NSViewRepresentable {
         tv.selectedTextAttributes = [
             .backgroundColor: NSColor.controlAccentColor.withAlphaComponent(0.30),
         ]
+        #if DEBUG
+        Self.makeCountForTesting += 1
+        #endif
         return tv
     }
+
+    #if DEBUG
+    /// Probe knob: how many times a doc view was CONSTRUCTED (not updated).
+    ///
+    /// A representable that keeps its identity makes its NSView once and
+    /// reuses the coordinator's height cache; one that loses identity rebuilds
+    /// both every pass. A harness that reassigns rootView through AnyView can
+    /// destroy identity and thereby measure a cost no user pays, so any arm
+    /// quoting doc cost has to check this first.
+    nonisolated(unsafe) static var makeCountForTesting = 0
+    /// Height-cache hits and MISSES. A miss is a full TextKit layout of the
+    /// whole document; a hit is a dictionary lookup. Which one dominates
+    /// decides whether the fix is caching or something structural.
+    nonisolated(unsafe) static var sizeHitsForTesting = 0
+    nonisolated(unsafe) static var sizeMissesForTesting = 0
+    #endif
 
     func updateNSView(_ tv: NSTextView, context: Context) {
         context.coordinator.onLink = onLink
@@ -319,7 +338,15 @@ struct DecoratedDocInlineView: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: NSTextView,
                       context: Context) -> CGSize? {
         guard let w = proposal.width, w > 0, w.isFinite else { return nil }
-        if let h = context.coordinator.heights[w] { return CGSize(width: w, height: h) }
+        if let h = context.coordinator.heights[w] {
+            #if DEBUG
+            Self.sizeHitsForTesting += 1
+            #endif
+            return CGSize(width: w, height: h)
+        }
+        #if DEBUG
+        Self.sizeMissesForTesting += 1
+        #endif
         guard let container = tv.textContainer, let lm = tv.layoutManager else { return nil }
         container.size = NSSize(width: w, height: .greatestFiniteMagnitude)
         lm.ensureLayout(for: container)

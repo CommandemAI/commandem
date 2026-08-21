@@ -1231,8 +1231,10 @@ struct CommandemWindowView: View {
             // default needs an A/B run UNDER LOAD, not another quiet one.
             Group {
                 if Self.companionUsesFullPane {
+                    let _ = CompanionRenderer.note(full: true)
                     RoadmapView(project: name, model: model)
                 } else {
+                    let _ = CompanionRenderer.note(full: false)
                     RoadmapGlanceView(project: name, model: model,
                                       onClose: { roadmapCompanionHidden = true },
                                       onOpenFull: { chatRegistry.viewState(for: name).tab = .roadmap })
@@ -3637,5 +3639,31 @@ struct ConnectionStatusBar: View {
         // connection strip is the bottom of the SIDEBAR column, so it
         // takes the sidebar skin, not the generic surface one.
         .themedSurface(.sidebar, fallback: .bar)
+    }
+}
+
+/// Which companion renderer actually mounted.
+///
+/// KNOB VALIDATION for the soak's roadmap arm, and it exists because this
+/// campaign has twice read outcomes off a knob that never engaged. An arm that
+/// asks for the full companion and silently gets the glance reports a
+/// beautiful pass and proves nothing -- the same failure mode as the
+/// `sizeThatFits`-less probe and the fixture-width home columns.
+enum CompanionRenderer {
+    nonisolated(unsafe) private static let lock = NSLock()
+    nonisolated(unsafe) private static var _full = false
+    nonisolated(unsafe) private static var _mounts = 0
+
+    static func note(full: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        _full = full
+        _mounts += 1
+    }
+
+    /// nil when no companion has mounted at all -- distinct from "mounted as
+    /// the glance", which an arm must be able to tell apart.
+    static var mountedFull: Bool? {
+        lock.lock(); defer { lock.unlock() }
+        return _mounts == 0 ? nil : _full
     }
 }
