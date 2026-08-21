@@ -5,6 +5,7 @@ Usage:
 
 Flags:
       --apply          Write the changes (default: dry run, writes nothing).
+      --edit           Open the directives source (directives.md) in $EDITOR, then exit.
       --group string   Scope to one group's projects, and append that group's directives.
   -h, --help           help for brief
       --mirrors        Also write AGENTS.md + GEMINI.md mirrors (non-claude models load the same directives).
