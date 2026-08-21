@@ -226,10 +226,25 @@ struct SplitDiffDocView: NSViewRepresentable {
             // reconciles them.
             tv.sizeToFit()
         }
-        // Lay out now: the columns' frames come from `layout()`, and the
-        // text has only just arrived.
+        // Mark, do not FORCE.
+        //
+        // `updateNSView` runs inside SwiftUI's update pass, and forcing
+        // `layoutSubtreeIfNeeded()` there drives an AppKit layout that walks
+        // `_informContainerThatSubviewsNeedUpdateConstraints` up to the
+        // NSWindow. If the window is already inside its constraint-update
+        // pass, that posts a needs-update-constraints request DURING one and
+        // AppKit raises -- which `NSApplication _crashOnException:` turns into
+        // a hard crash, not a logged complaint. Exactly the shape of the
+        // 2026-08-21 04:04 report.
+        //
+        // Marking is sufficient in a real window: the next layout pass calls
+        // our `layout()`, which is where the column frames are computed. The
+        // one case that genuinely needs a synchronous pass is an OFF-SCREEN
+        // host (the snapshot harness), which never runs a layout cycle of its
+        // own -- and there is no window there to be mid-pass, so forcing is
+        // safe precisely where it is needed.
         view.needsLayout = true
-        view.layoutSubtreeIfNeeded()
+        if view.window == nil { view.layoutSubtreeIfNeeded() }
     }
 
     static func dismantleNSView(_ view: SplitColumnsView, coordinator: Coordinator) {
