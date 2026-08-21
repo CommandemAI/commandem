@@ -262,6 +262,7 @@ func subcommands() []*cobra.Command {
 		leafCobra("brief", "Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Write the changes (default: dry run, writes nothing).")
+				fs.Bool("edit", false, "Open the directives source (directives.md) in $EDITOR, then exit.")
 				fs.String("group", "", "Scope to one group's projects, and append that group's directives.")
 				fs.Bool("mirrors", false, "Also write AGENTS.md + GEMINI.md mirrors (non-claude models load the same directives).")
 			}, cmdBrief),
