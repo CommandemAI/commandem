@@ -221,6 +221,11 @@ enum RenderWatch {
     /// every single second against a perfectly healthy app. A pending beat is
     /// the only honest evidence of a wedge; no pending beat means no stall.
     private static var beatSentAt: Date?
+
+    /// Our CPU seconds when the outstanding beat was armed, so the wedge-vs
+    /// -starvation question can be answered with our OWN consumption rather
+    /// than a machine-wide loadavg proxy.
+    private static var beatCPUAt: Double = 0
     /// True once the CURRENT hang episode has been reported (report once per
     /// episode, then again on recovery -- not every second for a 10-minute freeze).
     private static var hangReported = false
@@ -288,7 +293,31 @@ enum RenderWatch {
 
     static func shouldRecover(since: TimeInterval, threshold: TimeInterval,
                               alreadyRecovering: Bool, saturated: Bool) -> Bool {
+        shouldRecover(since: since, threshold: threshold,
+                      alreadyRecovering: alreadyRecovering, saturated: saturated,
+                      starved: false)
+    }
+
+    /// The restart decision, with STARVATION as a suppressor rather than a
+    /// deferral.
+    ///
+    /// Saturation DEFERS (4x the bar) because a loaded machine might still be
+    /// hiding a real wedge. Starvation is stronger evidence and gets a
+    /// stronger response: it is measured from OUR OWN CPU, and a process
+    /// consuming no CPU is not wedged -- it is descheduled. Restarting it
+    /// cannot help (the machine, not the app, is the constraint), costs CPU
+    /// the machine does not have, and destroys the session -- which is how the
+    /// freeze-restart loop got fed, each restart emptying the ChatRegistry.
+    ///
+    /// Suppression is SELF-LIMITING, which is what makes it safe: starvation
+    /// is recomputed every tick, so the moment the app actually starts burning
+    /// CPU this returns false and the ordinary (or saturation-deferred) bar
+    /// applies. A genuinely wedged app under load still recovers.
+    static func shouldRecover(since: TimeInterval, threshold: TimeInterval,
+                              alreadyRecovering: Bool, saturated: Bool,
+                              starved: Bool) -> Bool {
         guard threshold > 0, !alreadyRecovering else { return false }
+        if starved { return false }
         let bar = saturated ? threshold * saturatedRecoverMultiplier : threshold
         return since >= bar
     }
@@ -303,6 +332,42 @@ enum RenderWatch {
         if armingNow { return tickSaturated }
         if beatOutstanding { return current || tickSaturated }
         return current
+    }
+
+    /// OUR OWN CPU consumption, in seconds (user + system, whole process).
+    ///
+    /// The direct evidence the loadavg proxy could only infer. A main thread
+    /// genuinely wedged is BURNING CPU -- spinning in layout, typesetting,
+    /// whatever -- so the process consumes roughly a core-second per wall
+    /// second. A main thread that is merely STARVED consumes almost nothing:
+    /// it is parked in mach_msg waiting for a scheduler slot that a saturated
+    /// machine will not give it.
+    static func processCPUSeconds() -> Double {
+        var u = rusage()
+        guard getrusage(RUSAGE_SELF, &u) == 0 else { return 0 }
+        func secs(_ t: timeval) -> Double { Double(t.tv_sec) + Double(t.tv_usec) / 1e6 }
+        return secs(u.ru_utime) + secs(u.ru_stime)
+    }
+
+    /// Were we WEDGED (spinning) or STARVED (descheduled) during this window?
+    ///
+    /// Pure, so the policy is testable without a real freeze or a loaded box.
+    /// Below this ratio of CPU-seconds to wall-seconds the process was not
+    /// doing work, and the whole diagnostic response is wrong for it: the
+    /// stack will show main idle in mach_msg (four consecutive field captures
+    /// on 2026-08-21 were exactly that, ~900KB of nothing), and `sample`
+    /// itself costs CPU on a machine that is already 4x oversubscribed -- so
+    /// capturing makes the actual problem worse while learning nothing.
+    ///
+    /// 0.20 is deliberately generous. A real wedge on one core reads ~1.0; a
+    /// starved process reads near 0. Anything in between is treated as a
+    /// genuine wedge, because the cost of a wrong SKIP (missing a real freeze
+    /// capture) is much higher than the cost of a wrong capture.
+    static let starvedCPURatio: Double = 0.20
+
+    static func isStarved(cpuDelta: Double, wallDelta: Double) -> Bool {
+        guard wallDelta > 0.5 else { return false }   // too short to judge
+        return cpuDelta / wallDelta < starvedCPURatio
     }
 
     /// True when 1-minute loadavg exceeds 0.6/core -- the SAME threshold the
@@ -642,19 +707,27 @@ enum RenderWatch {
                                                  beatOutstanding: beatSentAt != nil,
                                                  tickSaturated: tickSaturated)
         let saturated = episodeSaturated
+        // STARVED vs WEDGED, from our own CPU rather than the machine's load.
+        let starved = beatSentAt.map {
+            isStarved(cpuDelta: processCPUSeconds() - beatCPUAt,
+                      wallDelta: now.timeIntervalSince($0))
+        } ?? false
         let recover = !recoveryDisabledThisSession &&
             shouldRecover(since: since, threshold: recoverThreshold,
                           alreadyRecovering: recovering, saturated: saturated)
         let deferRestart = !recover && saturated && !restartDeferLogged &&
             !recoveryDisabledThisSession &&
             shouldRecover(since: since, threshold: recoverThreshold,
-                          alreadyRecovering: recovering, saturated: false)
+                          alreadyRecovering: recovering, saturated: false,
+                          starved: starved)
         if deferRestart { restartDeferLogged = true }
         if recover { recovering = true }
         let ctxForRecover = lastContext
+        let episodeStarved = starved
         let arm = beatSentAt == nil
         if arm {
             beatSentAt = now
+            beatCPUAt = processCPUSeconds()
             // New episode: seed with the ENTRY load state, so a wedge that
             // starts saturated carries the elevated bar from its first tick.
             episodeSaturated = foldEpisodeSaturation(current: episodeSaturated,
@@ -690,7 +763,17 @@ enum RenderWatch {
             // the thing that's wedged). Survives the auto-restart.
             lock.lock(); let shape = lastShape; lock.unlock()
             if !shape.isEmpty { persist("WEDGE shape(pre): " + shape) }
-            captureSelfSample(context: "stall-" + ctx)
+            // Capture only if we were actually BURNING CPU. A starved process
+            // yields a stack of main parked in mach_msg -- four consecutive
+            // field captures on 2026-08-21 were precisely that -- and running
+            // `sample` steals CPU from an already-oversubscribed machine,
+            // worsening the real problem while learning nothing.
+            if episodeStarved {
+                persist("STARVED skipping stall capture (main descheduled, not wedged)"
+                        + loadNote())
+            } else {
+                captureSelfSample(context: "stall-" + ctx)
+            }
         }
 
         if report {
@@ -719,7 +802,14 @@ enum RenderWatch {
             let alreadySampled = episodeSampled
             episodeSampled = true
             lock.unlock()
-            if !alreadySampled { captureSelfSample(context: ctx) }
+            if !alreadySampled {
+                if episodeStarved {
+                    persist("STARVED skipping hang capture (main descheduled, not wedged)"
+                            + loadNote())
+                } else {
+                    captureSelfSample(context: ctx)
+                }
+            }
             // Attribute the CALLER while we are still wedged -- a client waiting
             // on us is parked in its own AX call right now, and that window
             // closes the moment main frees. Deliberately NOT gated on
