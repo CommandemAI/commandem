@@ -164,6 +164,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         /// Briefly show that a copy landed. Paint-only: it toggles a flag the
         /// representable reads, never touching the text storage.
         var copiedAt: Date?
+        func flashCopiedPublic() { flashCopied() }
         private func flashCopied() {
             copiedAt = Date()
             onCopyFlash?()
@@ -390,6 +391,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
         if let htv = tv as? HoverTextView {
             htv.barSpecProvider = { [weak c] id in c?.barSpec(for: id) }
             htv.onBarAction = { [weak c] action, id in _ = c?.dispatch(action, id: id) }
+            // ⌘C with no selection copies the newest message. Tool rows are
+            // skipped -- "the latest message" means something you would quote,
+            // not a Bash invocation.
+            htv.latestMessageText = { [weak c] in
+                c?.messages.last(where: { $0.role == "user" || $0.role == "assistant" })?.text
+            }
+            htv.onEmptyCopy = { [weak c] in c?.flashCopiedPublic() }
         }
         (tv.layoutManager as? BubbleLayoutManager)?.bubbleRadius = ChatAppearancePrefs.bubbleRadius
         c.onShowAllHistory = onShowAllHistory

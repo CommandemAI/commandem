@@ -480,6 +480,9 @@ struct RoadmapGlanceView: View {
     /// so the document memo is keyed in O(1) rather than by re-hashing every
     /// phase on every render.
     @State private var dataGen = 0
+    /// mtime of the manifest we last reloaded for (the live-update watch).
+    @State private var manifestStamp: Date?
+
     @State private var newPhase = ""
     @State private var adding = false
 
@@ -617,6 +620,42 @@ struct RoadmapGlanceView: View {
             Spacer(minLength: 0)
         }
         .padding(Space.md)
+        // The manifest watcher (see RoadmapManifestWatch). Keyed on project so
+        // it restarts on switch and cancels with the view.
+        .task(id: project) {
+            guard preview == nil else { return }   // fixtures never change
+            manifestStamp = RoadmapManifestWatch.modified(project: project, model: model)
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: RoadmapManifestWatch.interval)
+                if Task.isCancelled { break }
+                let now = RoadmapManifestWatch.modified(project: project, model: model)
+                guard let now, now != manifestStamp else { continue }
+                manifestStamp = now
+                // Someone else wrote the roadmap -- an agent finishing a
+                // phase, a CLI edit, a sync. Drop the cache (keyed by project,
+                // not content) and reload.
+                RoadmapView.roadmapCache.invalidate(project)
+                await refresh()
+            }
+        }
+        // The manifest watcher (see RoadmapManifestWatch). Keyed on project so
+        // it restarts on switch and cancels with the view.
+        .task(id: project) {
+            guard preview == nil else { return }   // fixtures never change
+            manifestStamp = RoadmapManifestWatch.modified(project: project, model: model)
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: RoadmapManifestWatch.interval)
+                if Task.isCancelled { break }
+                let now = RoadmapManifestWatch.modified(project: project, model: model)
+                guard let now, now != manifestStamp else { continue }
+                manifestStamp = now
+                // Someone else wrote the roadmap -- an agent finishing a
+                // phase, a CLI edit, a sync. Drop the cache (keyed by project,
+                // not content) and reload.
+                RoadmapView.roadmapCache.invalidate(project)
+                await refresh()
+            }
+        }
         .task(id: project) {
             if let preview {
                 phases = preview.phases
@@ -695,6 +734,70 @@ struct RoadmapView: View {
         guard let m = sectionMaskForTesting else { return true }
         return m.contains(name)
     }
+
+    /// mtime of the manifest we last reloaded for (the live-update watch).
+    @State private var manifestStamp: Date?
+
+    /// The roadmap's own scroll proxy, for the pulse strip's jumps.
+    @State private var scrollProxy: ScrollViewProxy?
+
+    /// Anchor id for a phase row/segment, so a jump can target one phase.
+    static func anchorID(_ idx: Int) -> String { "phase-\(idx)" }
+
+    /// Jump to what a pulse stat counts.
+    ///
+    /// Keys come from RoadmapPulseStrip: now / next / risk / done. Three are
+    /// plain status matches. "risk" is NOT a status -- RoadmapPulse.compute
+    /// derives it from DUE DATES across BOTH phases and milestones, so the
+    /// jump resolves through the same predicate rather than a status match.
+    /// Getting that wrong would land the reader somewhere unrelated to the
+    /// number they clicked, which is worse than not being clickable.
+    private func jump(to key: String) {
+        switch key {
+        case "risk":
+            // Prefer an overdue/at-risk PHASE (there is a row to land on);
+            // milestone-only risk scrolls to the milestones section instead.
+            if let idx = Self.firstAtRiskPhase(phases) {
+                select(idx)
+            } else {
+                withAnimation(Motion.animation(.easeOut(duration: 0.22))) {
+                    scrollProxy?.scrollTo(Self.milestonesAnchor, anchor: .top)
+                }
+            }
+        case "done":
+            // The done tail is a document, not rows -- scroll to its heading.
+            withAnimation(Motion.animation(.easeOut(duration: 0.22))) {
+                scrollProxy?.scrollTo(Self.doneAnchor, anchor: .top)
+            }
+        default:
+            if let idx = phases.firstIndex(where: { $0.status == key }) { select(idx) }
+        }
+    }
+
+    private func select(_ idx: Int) {
+        selectedOpen = idx
+        withAnimation(Motion.animation(.easeOut(duration: 0.22))) {
+            scrollProxy?.scrollTo(Self.anchorID(idx), anchor: .center)
+        }
+    }
+
+    /// The first phase RoadmapPulse would count as at-risk: same rule
+    /// (not done, has a due date, due today-or-past or inside dueSoonDays),
+    /// so the stat and the jump can never disagree. Pure + unit-pinned.
+    static func firstAtRiskPhase(_ phases: [RoadmapPhase],
+                                 today: Date = Date()) -> Int? {
+        phases.firstIndex { ph in
+            guard ph.status != "done", let due = ph.due, !due.isEmpty,
+                  let d = RoadmapPulse.isoDayForJump(due) else { return false }
+            let days = Calendar.current.dateComponents(
+                [.day], from: Calendar.current.startOfDay(for: today),
+                to: Calendar.current.startOfDay(for: d)).day ?? 0
+            return days <= RoadmapPulse.dueSoonDays
+        }
+    }
+
+    static let milestonesAnchor = "roadmap-milestones"
+    static let doneAnchor = "roadmap-done"
 
     /// Which phase title is currently an editable TextField (nil = none).
     /// See PhaseTitleField: idle rows must stay plain Text so the pane does
@@ -878,8 +981,11 @@ struct RoadmapView: View {
             // branch with something expensive to measure was the one branch
             // missing it.
             if Self.expandScrollForTesting {
+                ScrollViewReader { proxy in
                 ScrollView { body_ }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .onAppear { scrollProxy = proxy }
+            }
             } else {
                 ScrollView { body_ }
             }
@@ -920,14 +1026,24 @@ struct RoadmapView: View {
             // ran on every body evaluation for a number that changes only when
             // the roadmap does.
             if Self.section("pulse") {
+                // CLICKABLE STATS (owner: "why can't each stat be clicked and
+                // jump to the associated section"). The strip was already
+                // built with an onFilter hook and nothing ever passed one, so
+                // four obvious affordances sat inert. Each stat now scrolls to
+                // the first phase of that status, or to the section that holds
+                // it. NOTE the strip is Equatable on `pulse` alone, which is
+                // what makes passing a fresh closure here safe -- the closure
+                // is excluded from == by design (a capturing closure would
+                // make equality always false and the conformance decorative).
                 Self.maybeEquatable(
                     RoadmapPulseStrip(pulse: Self.memoPulse(phases: phases,
-                                                            milestones: milestones)))
+                                                            milestones: milestones),
+                                      onFilter: { key in jump(to: key) }))
             }
             if Self.section("banner") { nextActionBanner }
             if Self.section("health"), let health { healthStrip(health) }
             if Self.section("suggest") { suggestionPanel }
-            if Self.section("milestones") { milestonesSection }
+            if Self.section("milestones") { milestonesSection.id(Self.milestonesAnchor) }
             if Self.section("phases") { phaseList }
             if Self.section("doc") { docCompanion }
         }
@@ -1803,10 +1919,19 @@ struct RoadmapView: View {
                     let seg = Self.openDocSplit(slice.shown, selected: selectedOpen)
                     if Self.section("phases.open") {
                         if Self.section("phases.open.docs") {
-                            if !seg.head.isEmpty { editorDocSegment(seg.head, slot: .head) }
+                            if !seg.head.isEmpty {
+                                // The segment is ONE document, so it carries
+                                // the anchor of every phase inside it via its
+                                // first index -- a jump to any of them lands
+                                // on the segment, which is as precise as a
+                                // document can be without splitting it back
+                                // into rows (the thing that wedged).
+                                editorDocSegment(seg.head, slot: .head)
+                                    .id(seg.head.first.map(Self.anchorID) ?? "seg-head")
+                            }
                         }
                         if Self.section("phases.open.row"), let sel = seg.selected {
-                            phaseRow(sel)
+                            phaseRow(sel).id(Self.anchorID(sel))
                         }
                         if Self.section("phases.open.docs") {
                             if !seg.tail.isEmpty { editorDocSegment(seg.tail, slot: .tail) }
@@ -1843,6 +1968,7 @@ struct RoadmapView: View {
                     }
                     HStack(spacing: Space.sm) {
                         Text("Done (\(split.done.count))").font(.headline)
+                            .id(Self.doneAnchor)
                         Spacer()
                         Button("Edit done phases") { editDone = true }
                             .buttonStyle(.borderless).font(.caption)
@@ -2823,5 +2949,44 @@ struct RoadmapNextActionRow: View, Equatable {
         .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: Radius.md))
         .overlay(RoundedRectangle(cornerRadius: Radius.md)
             .strokeBorder(Color.accentColor.opacity(0.25), lineWidth: 1))
+    }
+}
+
+
+/// Watching the manifest, so a phase completed by someone else appears.
+///
+/// OWNER REPORT (2026-08-21): "when a project completes phases in real-time,
+/// why aren't they updated in the roadmap and moved to completed?" Because
+/// nothing was watching. The pane loaded on mount and on YOUR edits; an AGENT
+/// writing the manifest from a chat turn -- which is how phases actually get
+/// completed here, given the standing directive to keep the roadmap current --
+/// left a stale page until a manual Reload or a project switch. The reported
+/// symptom is the exact one: a phase flips to done in the file and stays in
+/// the open list on screen.
+///
+/// A single stat() per tick is what the render doctrine explicitly tolerates,
+/// and this one runs OFF the render path in a .task that dies with the view.
+/// Only an mtime CHANGE costs anything, and then only the same reload the
+/// Reload button runs.
+@MainActor
+enum RoadmapManifestWatch {
+    static let interval: UInt64 = 2_000_000_000
+
+    /// Both manifest names, because the rename is mid-flight in the wild: a
+    /// repo may carry either, and watching only one silently never fires.
+    static func url(project: String, model: CommandemModel) -> URL? {
+        guard let dir = model.projects.first(where: { $0.name == project })?.workingDir,
+              !dir.isEmpty else { return nil }
+        let base = URL(fileURLWithPath: (dir as NSString).expandingTildeInPath)
+        for name in ["commandem.toml", "polaris.toml"] {
+            let u = base.appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: u.path) { return u }
+        }
+        return nil
+    }
+
+    static func modified(project: String, model: CommandemModel) -> Date? {
+        guard let u = url(project: project, model: model) else { return nil }
+        return (try? FileManager.default.attributesOfItem(atPath: u.path))?[.modificationDate] as? Date
     }
 }

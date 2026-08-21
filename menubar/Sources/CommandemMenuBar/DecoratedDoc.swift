@@ -289,10 +289,17 @@ struct DecoratedDocInlineView: NSViewRepresentable {
         // Room for CARD decorations. A card is drawn from the line-fragment
         // rect and insets outward for its leading status stripe, so a
         // zero-inset container clipped the stripe and jammed the text against
-        // it -- visible the moment milestones became a document. The height
-        // inset stays small; this is an INLINE document inside a pane that
-        // already pads.
-        tv.textContainerInset = NSSize(width: 8, height: 2)
+        // it -- visible the moment milestones became a document.
+        //
+        // THE TOP INSET IS NOT COSMETIC (owner, 2026-08-21: "the top row of
+        // the first milestone is clipped... same for the first phase in list
+        // view"). A card insets OUTWARD by 1pt and strokes 1pt centred on that
+        // path, so it paints ~1.5pt above the first line fragment -- and the
+        // first fragment starts at y=0, so with a 2pt inset the card's top
+        // edge and stroke landed in the clip region. Only the FIRST card could
+        // show it: every later one has the preceding paragraph's spacing to
+        // bleed into. 6pt clears the inflation with room for the stroke.
+        tv.textContainerInset = NSSize(width: 8, height: 6)
         tv.isVerticallyResizable = true
         tv.isHorizontallyResizable = false
         tv.autoresizingMask = []

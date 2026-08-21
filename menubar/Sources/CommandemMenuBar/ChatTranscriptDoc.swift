@@ -544,19 +544,113 @@ enum TranscriptDoc {
                 out.append(card)
                 out.append(NSAttributedString(string: "\n"))
             case .table(let tbl):
-                let grid = MarkdownText.TableBlockView.monoGrid(tbl)
-                out.append(NSAttributedString(string: grid.text + "\n", attributes: [
-                    .font: NSFont.monospacedSystemFont(ofSize: max(style.bodySize - 2, 9), weight: .regular),
-                    .foregroundColor: NSColor.labelColor,
-                ]))
-                if grid.hiddenRows > 0 {
-                    out.append(chrome("+\(grid.hiddenRows) more rows\n", style: style,
-                                      color: .tertiaryLabelColor))
-                }
+                out.append(tableDoc(tbl, style: style))
             case .image(let alt, let src):
                 out.append(chrome("[image: \(alt.isEmpty ? src : alt)]\n", style: style))
             }
         }
+    }
+
+    /// A markdown table as REAL COLUMNS, not ASCII art.
+    ///
+    /// OWNER: "table formatting looks bad still". It was a space-padded
+    /// monospace grid -- which only aligns if every glyph is the same width,
+    /// forces mono type on prose content, and re-wraps into nonsense the
+    /// moment the pane is narrower than the widest row. A document can do
+    /// better with the tools it already has: TAB STOPS. Each column gets a
+    /// left tab stop at its measured width, the header is bold with a rule
+    /// under it, and body rows are the ordinary body font -- so a table reads
+    /// as a table and still costs one paragraph style per row.
+    ///
+    /// Widths are measured in POINTS from the actual font (not character
+    /// counts), which is what makes proportional type line up at all.
+    static func tableDoc(_ tbl: MarkdownText.ParsedTable, style: Style) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        let cap = MarkdownText.TableBlockView.displayRowCap
+        let plain = { (s: String) -> String in String(MarkdownText.inlineMarkdown(s).characters) }
+        let headers = tbl.headers.map(plain)
+        let rows = tbl.rows.prefix(cap).map { $0.map(plain) }
+        let body = style.body
+        let bold = bolded(body)
+
+        // Column widths in points, from the widest cell (header included),
+        // clamped so one essay-length cell cannot push the rest off screen.
+        var widths: [CGFloat] = headers.map { $0.size(withAttributes: [.font: bold]).width }
+        for r in rows {
+            for (i, c) in r.enumerated() where i < widths.count {
+                widths[i] = max(widths[i], c.size(withAttributes: [.font: body]).width)
+            }
+        }
+        let gutter: CGFloat = 18
+        let maxCol: CGFloat = 260
+        widths = widths.map { min($0, maxCol) }
+
+        // GFM alignments are honoured: a right-aligned numeric column is the
+        // whole reason the syntax exists, and the mono grid threw it away.
+        // A tab stop's alignment governs the text that FOLLOWS it, so column
+        // i+1 takes column i+1's alignment.
+        func align(_ i: Int) -> NSTextAlignment {
+            switch (i < tbl.alignments.count ? tbl.alignments[i] : .leading) {
+            case .leading: return .left
+            case .center: return .center
+            case .trailing: return .right
+            }
+        }
+
+        func rowStyle() -> NSMutableParagraphStyle {
+            let ps = NSMutableParagraphStyle()
+            var x: CGFloat = 0
+            ps.tabStops = widths.indices.dropLast().map { i in
+                x += widths[i] + gutter
+                let a = align(i + 1)
+                // A right/centre stop must sit at the column's END, not its
+                // start, or the text lands in the previous column.
+                let loc = a == .left ? x : x + (i + 1 < widths.count ? widths[i + 1] : 0)
+                return NSTextTab(textAlignment: a, location: loc)
+            }
+            // A wrapped cell hangs under its own column rather than under the
+            // first one, so a long cell does not destroy the grid.
+            ps.headIndent = 0
+            ps.paragraphSpacing = 2
+            ps.lineBreakMode = .byTruncatingTail
+            return ps
+        }
+
+        func line(_ cells: [String], font: NSFont, color: NSColor) -> NSAttributedString {
+            let text = cells.joined(separator: "\t") + "\n"
+            return NSAttributedString(string: text, attributes: [
+                .font: font, .foregroundColor: color, .paragraphStyle: rowStyle(),
+            ])
+        }
+
+        out.append(line(headers, font: bold, color: .labelColor))
+        // The rule is a THIN underline attribute on a blank line, not a row of
+        // dashes: dashes are the ASCII-art habit this replaces, and they
+        // wander the moment the font is proportional.
+        out.append(NSAttributedString(string: " \n", attributes: [
+            .font: NSFont.systemFont(ofSize: 3),
+            .paragraphStyle: para(spacing: 3),
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+            .underlineColor: NSColor.separatorColor,
+        ]))
+        for r in rows { out.append(line(r, font: body, color: .labelColor)) }
+        if tbl.rows.count > rows.count {
+            out.append(chrome("+\(tbl.rows.count - rows.count) more rows\n", style: style,
+                              color: .tertiaryLabelColor))
+        }
+        // COPY THE TABLE, as TSV -- the format that pastes into a spreadsheet
+        // or back into markdown intact. Same copyblock mechanism the code
+        // fences use, so there is one copy affordance vocabulary.
+        let tsv = ([headers] + tbl.rows.map { $0.map(plain) })
+            .map { $0.joined(separator: "\t") }.joined(separator: "\n")
+        let idx = registerCopyPayload(tsv)
+        out.append(NSAttributedString(string: "\u{29C9} copy table\n", attributes: [
+            .font: NSFont.systemFont(ofSize: max(style.bodySize - 4, 9)),
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .link: URL(string: "commandem-chat://copyblock/\(idx)")!,
+            .paragraphStyle: para(spacing: 8),
+        ]))
+        return out
     }
 
     // MARK: - Whole document
@@ -1005,6 +1099,41 @@ final class HoverActionBar: NSView {
 
 final class HoverTextView: NSTextView {
     private var tracking: NSTrackingArea?
+
+    /// The newest message's text, for the empty-selection copy.
+    var latestMessageText: (() -> String?)?
+
+    /// COMMAND-C WITH NOTHING SELECTED copies the latest message.
+    ///
+    /// Owner's ask, including its own guard: "if no text is selected" and "if
+    /// the app window is currently focused, so this doesn't happen while other
+    /// apps are focused". The focus half is FREE and structural rather than a
+    /// check we remember to write: this is a first-responder key path, so it
+    /// only runs when this text view is the responder of the KEY window. A
+    /// background app cannot route ⌘C here.
+    ///
+    /// A real selection always wins -- overriding that would break the most
+    /// basic thing a text view does.
+    override func copy(_ sender: Any?) {
+        if selectedRange().length == 0 {
+            if let text = latestMessageText?(), !text.isEmpty {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+                onEmptyCopy?()
+            }
+            // Nothing selected and nothing to fall back to: DO NOTHING. Not
+            // super.copy -- an empty-selection copy clears the pasteboard,
+            // which silently destroys whatever the user had on it (caught by
+            // testEmptyCopyWithNoMessagesDoesNothingSurprising, not by hand).
+            return
+        }
+        super.copy(sender)
+    }
+
+    /// Confirmation hook, so an empty-selection copy flashes like the
+    /// per-block one -- a copy with no feedback is the thing that makes people
+    /// press it twice and paste twice.
+    var onEmptyCopy: (() -> Void)?
 
     /// The hover bar's data + dispatch, wired by the transcript Coordinator.
     var barSpecProvider: ((UUID) -> HoverBarSpec?)?

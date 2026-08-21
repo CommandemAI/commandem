@@ -136,6 +136,10 @@ struct RoadmapPulse: Equatable {
 
     private static func startOfDay(_ d: Date) -> Date { Calendar.current.startOfDay(for: d) }
 
+    /// The same day parser the at-risk tally uses, exposed so the pulse
+    /// strip's JUMP resolves risk identically to the number it shows.
+    static func isoDayForJump(_ s: String) -> Date? { isoDay(s) }
+
     /// "2026-08-01" -> Date. Hand-parsed rather than DateFormatter: the format
     /// is fixed by the manifest, and a formatter would drag locale and time
     /// zone into a pure date comparison.

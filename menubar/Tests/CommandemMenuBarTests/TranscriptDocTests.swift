@@ -138,7 +138,14 @@ final class TranscriptDocTests: XCTestCase {
         XCTAssertTrue(sawMono, "code intent must resolve to a mono NSFont")
     }
 
-    func testMarkdownTableRendersAsMonoGrid() {
+    /// Tables render as REAL COLUMNS now, not as an ASCII grid.
+    ///
+    /// This test previously asserted the mono grid's dashed rule, and it was
+    /// right to fail when that grid was replaced (owner: "table formatting
+    /// looks bad still" -- space padding only aligns in monospace and re-wraps
+    /// into nonsense at narrow widths). Updated to pin the NEW contract rather
+    /// than deleted, so the coverage survives the redesign.
+    func testMarkdownTableRendersAsAlignedColumns() {
         let text = """
         | file | status |
         | --- | --- |
@@ -147,8 +154,16 @@ final class TranscriptDocTests: XCTestCase {
         let out = NSMutableAttributedString()
         TranscriptDoc.appendMarkdown(text, into: out, style: style)
         XCTAssertTrue(out.string.contains("a.swift"), "table content renders")
-        XCTAssertTrue(out.string.contains("----"),
-                      "the mono grid's header rule is present")
+        XCTAssertTrue(out.string.contains("file\tstatus"),
+                      "cells are tab-separated so tab stops align them")
+        XCTAssertFalse(out.string.contains("----"),
+                       "the dashed ASCII rule is gone -- the rule is an underline attribute")
+        var sawStops = false
+        out.enumerateAttribute(.paragraphStyle,
+                               in: NSRange(location: 0, length: out.length)) { v, _, _ in
+            if let ps = v as? NSParagraphStyle, !ps.tabStops.isEmpty { sawStops = true }
+        }
+        XCTAssertTrue(sawStops, "columns come from tab stops")
     }
 
     func testCodeBlockGetsSyntaxColorRuns() {
