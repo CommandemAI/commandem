@@ -157,9 +157,28 @@ struct RoadmapPulse: Equatable {
 /// title. Attention is spent, not sprayed: exactly one stat can be tinted at
 /// a time (the one that needs you), and the headline appears only when there
 /// is genuinely something to say.
-struct RoadmapPulseStrip: View {
+/// EQUATABLE: its only input is a value-type RoadmapPulse, so SwiftUI can skip
+/// it outright when the roadmap has not moved. Without the conformance it
+/// re-laid out on every published change to the pane that hosts it.
+struct RoadmapPulseStrip: View, Equatable {
     let pulse: RoadmapPulse
     var onFilter: ((String) -> Void)?
+
+    /// Compares the VALUE only. `onFilter` is a fresh capturing closure on
+    /// every parent body evaluation, so including it would make equality
+    /// always false and the conformance decorative -- the exact way this
+    /// optimization fails silently. The closure is a dispatch channel, not
+    /// state: a stale one still calls the same handler.
+    #if DEBUG
+    nonisolated(unsafe) static var eqCallsForTesting = 0
+    #endif
+
+    static func == (a: Self, b: Self) -> Bool {
+        #if DEBUG
+        eqCallsForTesting += 1
+        #endif
+        return a.pulse == b.pulse
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {

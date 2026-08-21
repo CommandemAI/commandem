@@ -65,6 +65,15 @@ final class CompanionSlotProbeTests: XCTestCase {
 
     private func us(_ t: TimeInterval) -> Int { Int(t * 1e6) }
 
+    /// Load is REPORTED, not waited for. A number measured at 0.4/core and one
+    /// measured at 0.1/core are both real; printing it keeps a reader from
+    /// comparing two runs that were not comparable.
+    static func loadPerCore() -> Double {
+        var avg = [Double](repeating: 0, count: 3)
+        guard getloadavg(&avg, 3) > 0 else { return 0 }
+        return avg[0] / Double(max(ProcessInfo.processInfo.activeProcessorCount, 1))
+    }
+
     /// The field composition: a big roadmap with many INTERACTIVE rows. Only
     /// `done` phases go through the cheap document; now/next/later rows lay
     /// out for real, which is the load the soak's own seeder calls out.
@@ -230,6 +239,38 @@ final class CompanionSlotProbeTests: XCTestCase {
         XCTAssertGreaterThan(one, 0, "probe measured nothing")
     }
 
+    /// Did making the sections Equatable actually help?
+    ///
+    /// Measured as a PAIRED A/B in one process, because the machine this app
+    /// runs on is never idle and absolute timings drift between runs. Both
+    /// arms alternate rep by rep, so load hits each equally; the reported
+    /// number is the median paired ratio, and the raw medians are printed so a
+    /// reader can see the scale as well as the relationship.
+    func testEquatableSectionsPairedAB() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
+                          "set COMMANDEM_PROBES=1 to run the companion-slot probe")
+        let m = CommandemModel()
+        let fx = Self.fixture(phases: 180)
+        defer { RoadmapView.equatableSectionsForTesting = true }
+
+        var on: [TimeInterval] = [], off: [TimeInterval] = []
+        for _ in 0..<7 {
+            for equatable in [true, false] {
+                RoadmapView.equatableSectionsForTesting = equatable
+                let t = tickPass({ i in
+                    Slot { RoadmapView(project: "probe", model: m, onClose: {}, preview: fx)
+                            .opacity(i % 2 == 0 ? 1.0 : 0.999) }
+                }, ticks: 12)
+                if equatable { on.append(t) } else { off.append(t) }
+            }
+        }
+        let onMed = on.sorted()[on.count / 2], offMed = off.sorted()[off.count / 2]
+        print("equatable-ab: on=\(us(onMed))us off=\(us(offMed))us "
+              + "delta=\(us(offMed - onMed))us "
+              + "load=\(String(format: "%.2f", Self.loadPerCore()))/core")
+        XCTAssertGreaterThan(us(onMed), 0, "probe measured nothing")
+    }
+
     func testFullCompanionCostInTheRealSlot() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
                           "set COMMANDEM_PROBES=1 to run the companion-slot probe")
@@ -237,8 +278,19 @@ final class CompanionSlotProbeTests: XCTestCase {
         let fx = Self.fixture(phases: 180)
         let ticks = 12
 
+        // PAIRED reps, and deliberately NOT waiting for a quiet machine.
+        //
+        // The owner's point, and it is the right one: the app runs on a loaded
+        // machine, that is when it freezes, and macOS has no benchmark mode to
+        // wait for. So measure under whatever load exists and make the METHOD
+        // robust instead -- both arms inside the same rep, so drift hits both
+        // and cancels in the comparison, and medians over reps rather than a
+        // single reading. Absolute numbers still move with load; the paired
+        // relationship does not.
+        RoadmapNextActionRow.eqCallsForTesting = 0
+        RoadmapPulseStrip.eqCallsForTesting = 0
         var full: [TimeInterval] = [], glance: [TimeInterval] = []
-        for _ in 0..<3 {                      // interleaved, never batched
+        for _ in 0..<5 {                      // paired, never batched
             full.append(tickPass({ i in
                 Slot { RoadmapView(project: "probe", model: m, onClose: {}, preview: fx)
                         .opacity(i % 2 == 0 ? 1.0 : 0.999) }
@@ -249,8 +301,13 @@ final class CompanionSlotProbeTests: XCTestCase {
                         .opacity(i % 2 == 0 ? 1.0 : 0.999) }
             }, ticks: ticks))
         }
-        let f = full.min() ?? 0, g = glance.min() ?? 0
-        print("companion-slot: full=\(us(f))us glance=\(us(g))us ratio=\(String(format: "%.1f", f / max(g, 1e-9)))x")
+        let f = full.sorted()[full.count / 2], g = glance.sorted()[glance.count / 2]
+        let spread = (full.max() ?? 0) - (full.min() ?? 0)
+        print("companion-slot: full=\(us(f))us glance=\(us(g))us "
+              + "ratio=\(String(format: "%.1f", f / max(g, 1e-9)))x "
+              + "spread=\(us(spread))us load=\(String(format: "%.2f", Self.loadPerCore()))/core")
+        print("companion-slot: equatable == calls: banner=\(RoadmapNextActionRow.eqCallsForTesting) "
+              + "pulse=\(RoadmapPulseStrip.eqCallsForTesting)")
 
         XCTAssertGreaterThan(us(g), 0, "probe measured nothing")
 
