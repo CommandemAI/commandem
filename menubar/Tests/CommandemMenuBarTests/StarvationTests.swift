@@ -18,23 +18,43 @@ final class StarvationTests: XCTestCase {
 
     func testSpinningIsNotStarved() {
         // A real wedge: one core fully busy for the whole window.
-        XCTAssertFalse(RenderWatch.isStarved(cpuDelta: 5.4, wallDelta: 5.5))
+        XCTAssertFalse(RenderWatch.isStarved(cpuDelta: 5.4, wallDelta: 5.5, saturated: true))
         // Even a partly-busy wedge stays a wedge: the bar is deliberately
         // generous because missing a real freeze capture costs more than
         // taking an unnecessary one.
-        XCTAssertFalse(RenderWatch.isStarved(cpuDelta: 2.0, wallDelta: 5.5))
+        XCTAssertFalse(RenderWatch.isStarved(cpuDelta: 2.0, wallDelta: 5.5, saturated: true))
     }
 
     func testDescheduledIsStarved() {
-        // The field shape: 5.5s of wall time, almost no CPU consumed.
-        XCTAssertTrue(RenderWatch.isStarved(cpuDelta: 0.05, wallDelta: 5.5))
-        XCTAssertTrue(RenderWatch.isStarved(cpuDelta: 0.0, wallDelta: 31.0))
+        // The field shape: 5.5s of wall time, almost no CPU consumed, on a
+        // machine that has none to give.
+        XCTAssertTrue(RenderWatch.isStarved(cpuDelta: 0.05, wallDelta: 5.5, saturated: true))
+        XCTAssertTrue(RenderWatch.isStarved(cpuDelta: 0.0, wallDelta: 31.0, saturated: true))
+    }
+
+    /// BLOCKED IS NOT STARVED, and conflating them cost real evidence.
+    ///
+    /// A main thread waiting on IPC -- an XPC round-trip to the open/save
+    /// panel service, a lock, a synchronous read -- burns no CPU either. The
+    /// first version of this test's subject tested CPU alone, so on
+    /// 2026-08-21 a multi-second hang clicking "Choose…" in Add Project at
+    /// load 4.7/16c (29%) was classified STARVED and its sample SKIPPED: the
+    /// one capture that would have named the blocking call was suppressed by
+    /// the guard meant to avoid useless captures.
+    ///
+    /// Load is what separates them. On an idle machine, consuming no CPU
+    /// means BLOCKED -- which is precisely what a stack sample explains best.
+    func testBlockedOnAnIdleMachineIsNotStarved() {
+        XCTAssertFalse(RenderWatch.isStarved(cpuDelta: 0.0, wallDelta: 5.5, saturated: false),
+                       "an idle machine has CPU to give, so zero consumption means main is "
+                       + "BLOCKED (XPC, a lock, a sync read) -- the case most worth sampling")
+        XCTAssertFalse(RenderWatch.isStarved(cpuDelta: 0.01, wallDelta: 31.0, saturated: false))
     }
 
     func testTooShortAWindowIsNeverJudged() {
         // Below half a second the ratio is noise; refuse to classify rather
         // than risk suppressing a real recovery on a bad sample.
-        XCTAssertFalse(RenderWatch.isStarved(cpuDelta: 0.0, wallDelta: 0.2))
+        XCTAssertFalse(RenderWatch.isStarved(cpuDelta: 0.0, wallDelta: 0.2, saturated: true))
     }
 
     /// Starvation SUPPRESSES the restart; saturation only DEFERS it.

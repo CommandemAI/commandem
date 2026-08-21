@@ -366,7 +366,29 @@ enum RenderWatch {
     static let starvedCPURatio: Double = 0.20
 
     static func isStarved(cpuDelta: Double, wallDelta: Double) -> Bool {
+        isStarved(cpuDelta: cpuDelta, wallDelta: wallDelta, saturated: true)
+    }
+
+    /// STARVED needs BOTH: no CPU consumed AND a machine with none to give.
+    ///
+    /// The first version tested CPU alone, and that was wrong in a way that
+    /// cost real evidence. A main thread BLOCKED on IPC -- an XPC round-trip
+    /// to the open/save panel service, a lock, a synchronous read -- burns no
+    /// CPU either, so it is indistinguishable from descheduling on that
+    /// signal. On 2026-08-21 the owner hit a multi-second hang clicking
+    /// "Choose…" in Add Project at load 4.7/16c (29%), and this returned true
+    /// and SKIPPED THE SAMPLE: the one capture that would have named the
+    /// blocking call was suppressed by the guard meant to avoid useless ones.
+    ///
+    /// Load disambiguates them. At 29% the machine has CPU to spare, so a
+    /// process consuming none is BLOCKED, not descheduled -- and a blocked
+    /// main is exactly what a stack sample explains best. Starvation only
+    /// makes sense when the machine is genuinely oversubscribed, which is the
+    /// condition the four 2026-08-21 morning captures all shared (22-67 on 16
+    /// cores) and this one does not.
+    static func isStarved(cpuDelta: Double, wallDelta: Double, saturated: Bool) -> Bool {
         guard wallDelta > 0.5 else { return false }   // too short to judge
+        guard saturated else { return false }         // idle machine => blocked, not starved
         return cpuDelta / wallDelta < starvedCPURatio
     }
 
@@ -766,7 +788,8 @@ enum RenderWatch {
         // STARVED vs WEDGED, from our own CPU rather than the machine's load.
         let starved = beatSentAt.map {
             isStarved(cpuDelta: processCPUSeconds() - beatCPUAt,
-                      wallDelta: now.timeIntervalSince($0))
+                      wallDelta: now.timeIntervalSince($0),
+                      saturated: episodeSaturated || tickSaturated)
         } ?? false
         let recover = !recoveryDisabledThisSession &&
             shouldRecover(since: since, threshold: recoverThreshold,
