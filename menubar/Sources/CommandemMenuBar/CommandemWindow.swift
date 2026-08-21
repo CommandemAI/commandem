@@ -1091,8 +1091,17 @@ struct CommandemWindowView: View {
     ///
     /// The glance stays one toggle away. If this regresses, the fast signal is
     /// the slot probe's absolute bound; the honest signal is a soak.
+    /// The ENV half is read ONCE (see CountingHostingView.constraintQuiet for
+    /// the incident): this is consulted from the companion's body, i.e. a
+    /// render path, and ProcessInfo.environment materialises the whole
+    /// environment dictionary on every read. The DEFAULTS half stays live, so
+    /// the Settings toggle still takes effect without a relaunch -- a defaults
+    /// read is cheap, an environment read is not.
+    private static let companionFullEnv: String? =
+        ProcessInfo.processInfo.commandemEnv("COMPANION_FULL")
+
     static var companionUsesFullPane: Bool {
-        switch ProcessInfo.processInfo.commandemEnv("COMPANION_FULL") {
+        switch companionFullEnv {
         case "1": return true
         case "0": return false
         default:

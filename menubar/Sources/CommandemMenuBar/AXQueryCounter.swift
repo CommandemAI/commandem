@@ -208,18 +208,14 @@ final class CountingHostingView<Content: View>: NSHostingView<Content> {
     /// wedge line, so the owner's next launch VERIFIES the mechanism -- if a
     /// wedge still fires with sets swallowed at replay rate, the mechanism
     /// was wrong and the counter says what to chase next.
-    static var constraintQuiet: Bool {
-        ProcessInfo.processInfo.commandemEnv("HOST_CONSTRAINT_QUIET") != "0"
-    }
-
     /// The mount handshake needs the real path: the host lives at
     /// translatesAutoresizingMaskIntoConstraints = false, so its FRAME comes
     /// from the container's constraints, and the first constraint pass is
     /// what establishes it. Swallowing from birth rendered the panes BLANK
     /// (caught by the assembled-window harness, twice). The cut therefore
     /// arms only after the first real constraint pass has run in a window --
-    /// the storm it exists to stop is a steady-state phenomenon (replay-rate
-    /// invalidations at launch+6-11s), well after mount.
+    /// the storm it exists to stop is a steady-state phenomenon, well after
+    /// mount.
     private var constraintPassCount = 0
 
     override func updateConstraints() {
@@ -230,7 +226,7 @@ final class CountingHostingView<Content: View>: NSHostingView<Content> {
     override var needsUpdateConstraints: Bool {
         get { super.needsUpdateConstraints }
         set {
-            if newValue && Self.constraintQuiet && sizingOptions.isEmpty
+            if newValue && HostConstraintStats.quiet && sizingOptions.isEmpty
                 && window != nil && constraintPassCount > 0 {
                 // Swallow the WALK, keep the UPDATE. The first version of this
                 // cut returned bare, and the assembled-window harness caught
@@ -288,6 +284,24 @@ final class CountingHostingView<Content: View>: NSHostingView<Content> {
 
 /// Rates for the constraint-quiet cut, read by RenderWatch's wedge lines.
 enum HostConstraintStats {
+    /// READ ONCE. This is a `let`, and that is load-bearing.
+    ///
+    /// It shipped as a COMPUTED static on CountingHostingView reading
+    /// ProcessInfo.environment, and the 2026-08-21 15:30Z wedge sample shows
+    /// what that cost: 248 samples in the getter -> commandemEnv ->
+    /// `_NSSwiftProcessInfo.environment.getter`, which MATERIALISES THE WHOLE
+    /// ENVIRONMENT DICTIONARY -- on every needsUpdateConstraints set, a path
+    /// measured at ~480/s. The fix for a hot-path storm had itself put an
+    /// allocation on the hot path: the render doctrine's own rule ("a render
+    /// path must never block... a single stat() is tolerated; anything heavier
+    /// moves to a cache") broken by the person who wrote it down.
+    ///
+    /// It also could not live on CountingHostingView at all -- that type is
+    /// generic, and Swift has no static stored properties on generics, which
+    /// is exactly how it ended up computed in the first place.
+    static let quiet: Bool =
+        ProcessInfo.processInfo.commandemEnv("HOST_CONSTRAINT_QUIET") != "0"
+
     nonisolated(unsafe) private static var _swallowed: UInt64 = 0
     nonisolated(unsafe) private static var _passed: UInt64 = 0
     private static let lock = NSLock()

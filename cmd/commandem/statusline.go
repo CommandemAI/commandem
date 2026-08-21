@@ -95,12 +95,67 @@ func cmdStatusline(args []string) int {
 
 	// Cache the real usage when present (only subscribers, after the first
 	// API response, get rate_limits).
-	if len(in.RateLimits) > 0 && string(in.RateLimits) != "null" {
+	hasRL := len(in.RateLimits) > 0 && string(in.RateLimits) != "null"
+	if hasRL {
 		_ = writeClaudeUsageCache(in)
 	}
+	// ALWAYS record that we were CALLED, separately from whether usage was
+	// in the payload.
+	//
+	// Without this the two failure modes are indistinguishable: a missing
+	// claude_usage.json means either "claude never invoked the status line"
+	// or "it did, and the payload carried no rate_limits" -- and those have
+	// completely different fixes (wire up the provider vs. wait for an API
+	// response / not a subscriber). Diagnosing the owner's stale-usage
+	// question, that was exactly the fork we could not resolve from disk.
+	// One tiny file, no secrets, best-effort.
+	_ = writeStatusLineSeen(in, hasRL)
 
 	fmt.Println(formatStatusLine(in))
 	return 0
+}
+
+// statusLineSeen is the invocation trace: proof of life for the provider,
+// independent of whether the payload carried usage.
+type statusLineSeen struct {
+	SchemaVersion int    `json:"schema_version"`
+	LastSeen      string `json:"last_seen"`      // RFC3339 UTC
+	Count         int    `json:"count"`          // invocations since first trace
+	HadRateLimits bool   `json:"had_rate_limits"`// on the LAST call
+	RLCount       int    `json:"rl_count"`       // calls that carried usage
+	Model         string `json:"model,omitempty"`
+}
+
+func statusLineSeenPath() string {
+	return filepath.Join(support.Dir(), "claude_statusline_seen.json")
+}
+
+// writeStatusLineSeen bumps the trace. Read-modify-write on a tiny file, and
+// deliberately NOT flock-guarded: several claude windows can render at once,
+// a lost increment costs nothing, and blocking a status-line render to take a
+// lock would be the wrong trade in the one code path that must never be slow.
+func writeStatusLineSeen(in statusLineInput, hadRL bool) error {
+	var s statusLineSeen
+	if b, err := os.ReadFile(statusLineSeenPath()); err == nil {
+		_ = json.Unmarshal(b, &s)
+	}
+	s.SchemaVersion = 1
+	s.LastSeen = time.Now().UTC().Format(time.RFC3339)
+	s.Count++
+	s.HadRateLimits = hadRL
+	if hadRL {
+		s.RLCount++
+	}
+	if m := in.Model.DisplayName; m != "" {
+		s.Model = m
+	} else if in.Model.ID != "" {
+		s.Model = in.Model.ID
+	}
+	b, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	return store.WriteAtomic(statusLineSeenPath(), b, 0o644)
 }
 
 // writeClaudeUsageCache persists the real usage atomically. Errors are
