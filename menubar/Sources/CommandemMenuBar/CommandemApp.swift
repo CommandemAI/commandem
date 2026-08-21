@@ -608,6 +608,10 @@ struct CommandemApp: App {
                     // otherwise). Real-time surface is a background osascript
                     // notification (fires even while main is pegged); the flash
                     // is the in-app echo, shown once the main thread frees.
+                    // Before anything else: a crash during AppKit layout
+                    // otherwise reports only AppKit frames, naming no pane and
+                    // no mode (the 2026-08-21 04:04 report).
+                    RenderWatch.installExceptionLogger()
                     RenderWatch.startDefaultsTrace()
                     RenderWatch.start { view, rate in
                         model.flash("\u{26A0} \(view) render storm (\(rate)x/s). See Console.")
