@@ -87,3 +87,47 @@ final class HoverBarTests: XCTestCase {
         XCTAssertNil(c.barSpec(for: user.id), "no wired actions, no bar")
     }
 }
+
+/// Where the hover bar sits. Pure, so placement is pinned rather than
+/// eyeballed -- including the clamp that keeps a dragged bar inside the pane.
+@MainActor
+final class HoverBarPlacementTests: XCTestCase {
+    private let size = NSSize(width: 120, height: 32)
+    private let pane = NSRect(x: 0, y: 0, width: 600, height: 400)
+
+    /// Default is the TOP-RIGHT corner (owner's choice), with a margin.
+    func testDefaultIsTopRight() {
+        let f = HoverTextView.barFrame(size: size, in: pane, offset: .zero, margin: 10)
+        XCTAssertEqual(f.maxX, pane.width - 10, accuracy: 0.5, "10pt in from the right edge")
+        XCTAssertEqual(f.maxY, pane.height - 10, accuracy: 0.5,
+                       "10pt down from the top (AppKit origin is bottom-left, so top is maxY)")
+    }
+
+    /// A dragged offset is honoured, still measured from the top-right.
+    func testCustomOffsetIsFromTopRight() {
+        let f = HoverTextView.barFrame(size: size, in: pane,
+                                       offset: CGPoint(x: 40, y: 60))
+        XCTAssertEqual(f.maxX, pane.width - 40, accuracy: 0.5)
+        XCTAssertEqual(f.maxY, pane.height - 60, accuracy: 0.5)
+    }
+
+    /// And an offset that would push it out is clamped back in -- a bar
+    /// dragged off the edge is one you cannot retrieve without editing
+    /// defaults by hand.
+    func testOffsetIsClampedIntoThePane() {
+        let f = HoverTextView.barFrame(size: size, in: pane,
+                                       offset: CGPoint(x: 5000, y: 5000))
+        XCTAssertGreaterThanOrEqual(f.minX, 0)
+        XCTAssertGreaterThanOrEqual(f.minY, 0)
+        XCTAssertLessThanOrEqual(f.maxX, pane.width)
+        XCTAssertLessThanOrEqual(f.maxY, pane.height)
+    }
+
+    /// A pane narrower than the bar must not produce a negative origin.
+    func testTinyPaneDegradesGracefully() {
+        let f = HoverTextView.barFrame(size: size, in: NSRect(x: 0, y: 0, width: 40, height: 20),
+                                       offset: .zero)
+        XCTAssertEqual(f.minX, 0, accuracy: 0.5)
+        XCTAssertEqual(f.minY, 0, accuracy: 0.5)
+    }
+}
