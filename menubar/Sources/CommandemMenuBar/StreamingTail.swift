@@ -126,7 +126,14 @@ struct ReplyingIndicatorBar: View {
             // Mount the spinner ONLY while shown -- an unmounted ProgressView
             // doesn't animate. A same-size placeholder holds the row height.
             if show {
-                ProgressView().controlSize(.small)
+                // The user's chosen glyph, or the system spinner. A custom
+                // icon pulses gently so the row still reads as "in progress".
+                let icon = ChatAppearancePrefs.thinkingIcon
+                if icon.isEmpty {
+                    ProgressView().controlSize(.small)
+                } else {
+                    ThinkingGlyph(icon: icon)
+                }
             } else {
                 Color.clear.frame(width: 16, height: 16)
             }
@@ -218,5 +225,24 @@ struct TranscriptEmptyOverlay: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(isResume ? "No messages to show yet" : "Chat with Claude about \(project)")
         }
+    }
+}
+
+
+/// A custom thinking glyph with a slow opacity pulse -- the motion that says
+/// "working" without a spinner. Isolated leaf; the animation re-renders only
+/// this ~nothing view (the ReplyingIndicatorBar discipline).
+struct ThinkingGlyph: View {
+    let icon: String
+    @State private var dim = false
+    var body: some View {
+        Text(icon)
+            .font(.system(size: 13))
+            .frame(width: 16, height: 16)
+            .opacity(dim ? 0.35 : 1)
+            .animation(Motion.animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)),
+                       value: dim)
+            .onAppear { dim = true }
+            .accessibilityHidden(true)
     }
 }

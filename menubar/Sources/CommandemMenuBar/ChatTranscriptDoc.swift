@@ -100,6 +100,17 @@ enum TranscriptDoc {
         /// both off a turn carries no header line at all.
         var showSender: Bool = true
         var showStamp: Bool = true
+        /// Bubble corner radius (the "rectangular boxes" complaint made a
+        /// preference): one number for BOTH renderers, so the settled document
+        /// and the live SwiftUI tail stop disagreeing (doc drew 12 beside the
+        /// tail's 16, and the seam read as boxy).
+        var bubbleRadius: CGFloat = 14
+        /// The old always-visible action line under each message. OFF by
+        /// default since the hover bar landed -- the owner's ask verbatim: "a
+        /// menu that appears on mouseover instead of the row of text below
+        /// each message". The row survives as an opt-in for anyone who wants
+        /// tap targets without hovering.
+        var inlineActions: Bool = false
 
         var body: NSFont { TranscriptDoc.nsFont(size: bodySize, designName: designName) }
         var mono: NSFont { NSFont.monospacedSystemFont(ofSize: max(bodySize - 1, 9), weight: .regular) }
@@ -181,7 +192,7 @@ enum TranscriptDoc {
 
     static func fragmentKey(_ m: CommandemChat.ChatMessage, style: Style,
                             grouped: Bool = false) -> String {
-        "\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(grouped)"
+        "\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(grouped)"
     }
 
     static func fragment(_ m: CommandemChat.ChatMessage, style: Style,
@@ -364,12 +375,15 @@ enum TranscriptDoc {
                 if isUser {
                     bodyBuf.addAttributes([
                         bubbleAttr: BubbleDecoration(fill: bubbleNSColor(style.bubbleName),
-                                                     isUser: true),
+                                                     isUser: true, messageID: m.id,
+                                                     foldable: ChatMessageRow.shouldFold(m.text)),
                         .foregroundColor: NSColor.white,
                     ], range: bodyRange)
                 } else {
                     bodyBuf.addAttribute(bubbleAttr,
-                                         value: BubbleDecoration(fill: .clear, isUser: false),
+                                         value: BubbleDecoration(fill: .clear, isUser: false,
+                                                                 messageID: m.id,
+                                                                 foldable: ChatMessageRow.shouldFold(m.text)),
                                          range: bodyRange)
                 }
                 // Re-align every paragraph AND constrain the bubble's width to
@@ -729,7 +743,11 @@ enum TranscriptDoc {
                 case "tool":
                     if let line = toolActionLine(m, style: style, policy: policy) { out.append(line) }
                 case "user", "assistant":
-                    out.append(actionLine(m, style: style, policy: policy))
+                    // The hover bar carries these actions now; the inline row
+                    // is the opt-in fallback (Settings > Chat).
+                    if style.inlineActions {
+                        out.append(actionLine(m, style: style, policy: policy))
+                    }
                 default:
                     break
                 }
@@ -768,7 +786,20 @@ enum TranscriptDoc {
 final class BubbleDecoration: NSObject {
     let fill: NSColor
     let isUser: Bool
-    init(fill: NSColor, isUser: Bool) { self.fill = fill; self.isUser = isUser }
+    /// Which message this bubble belongs to -- the hover action bar's target.
+    /// REQUIRES the fragment cache to key on m.id (it now does): a cached
+    /// fragment shared between two identical-text messages would hand the
+    /// second message the FIRST one's id, and the bar would copy/edit the
+    /// wrong turn -- the same key-collision class as the roadmap editor's
+    /// head/tail memo bug.
+    let messageID: UUID?
+    let foldable: Bool
+    init(fill: NSColor, isUser: Bool, messageID: UUID? = nil, foldable: Bool = false) {
+        self.fill = fill
+        self.isUser = isUser
+        self.messageID = messageID
+        self.foldable = foldable
+    }
 }
 
 /// An inner block (code fence, block quote) drawn INSIDE a message bubble.
@@ -794,8 +825,14 @@ final class BlockDecoration: NSObject {
 /// the trade this campaign exists to refuse. Gradient + hairline border reads
 /// as depth at a fraction of the cost.
 final class BubbleLayoutManager: NSLayoutManager {
-    /// Character range of the message under the cursor (hover highlight).
+    /// Character range of the message under the cursor. Kept for the hover
+    /// BAR's anchoring; it no longer paints anything -- the fill/stroke that
+    /// used to appear on hover was an affordance that led nowhere (the menu
+    /// it was meant to anchor had not been built), and the owner called it
+    /// out as weird. The bar is the affordance now.
     var hoveredRange: NSRange?
+    /// One radius for every bubble, from the ChatAppearancePrefs slider.
+    var bubbleRadius: CGFloat = 14
     /// Character range to flash after a find/jump lands.
     var flashRange: NSRange?
 
@@ -808,10 +845,7 @@ final class BubbleLayoutManager: NSLayoutManager {
                 guard let deco = value as? BubbleDecoration else { return }
                 guard let rect = self.rect(for: range, in: tc, origin: origin,
                                            dx: -9, dy: -5) else { return }
-                let hovered = self.hoveredRange.map {
-                    NSIntersectionRange($0, range).length > 0
-                } ?? false
-                self.drawBubble(rect, deco: deco, hovered: hovered)
+                self.drawBubble(rect, deco: deco)
             }
 
             // Pass 2: inner blocks (a SEPARATE key, so a code fence inside a
@@ -868,9 +902,9 @@ final class BubbleLayoutManager: NSLayoutManager {
         return union.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: dx, dy: dy)
     }
 
-    private func drawBubble(_ rect: NSRect, deco: BubbleDecoration, hovered: Bool) {
+    private func drawBubble(_ rect: NSRect, deco: BubbleDecoration) {
         // (see the no-tail note below)
-        let path = NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12)
+        let path = NSBezierPath(roundedRect: rect, xRadius: bubbleRadius, yRadius: bubbleRadius)
         if deco.isUser {
             // A vertical gradient reads as depth without a shadow's cost.
             let top = deco.fill.blended(withFraction: 0.12, of: .white) ?? deco.fill
@@ -883,26 +917,12 @@ final class BubbleLayoutManager: NSLayoutManager {
             // (16/22/34pt, all rendered and read). Shipping a flourish that
             // clips is worse than not shipping it, and the gradient + radius +
             // trailing alignment already read as a chat bubble.
-        } else if hovered {
-            // ASSISTANT TURNS DRAW NOTHING AT REST -- corrected 2026-08-19
-            // against a capture of the REAL window (owner: "it looks weird").
-            // A card per assistant message hugs the union of its line extents,
-            // so paragraphs of differing length produced ragged rectangles of
-            // differing widths, stacked down the pane and colliding with the
-            // code cards nested inside them. The old renderer gave assistant
-            // turns plain text on the pane, and it was right: the reply IS the
-            // page, only YOUR messages are objects on it.
-            //
-            // The decoration is still attached (so hover works) -- it just
-            // paints on hover alone.
-            NSColor.secondaryLabelColor.withAlphaComponent(0.08).setFill()
-            path.fill()
         }
-        if hovered && deco.isUser {
-            NSColor.controlAccentColor.withAlphaComponent(0.5).setStroke()
-            path.lineWidth = 1.5
-            path.stroke()
-        }
+        // ASSISTANT TURNS DRAW NOTHING, hover included -- the reply IS the
+        // page, only YOUR messages are objects on it (2026-08-19, corrected
+        // against a real-window capture). The hover paints that briefly lived
+        // here are gone with the hover BAR's arrival: a highlight that leads
+        // nowhere reads as broken, and the bar itself now marks the target.
     }
 }
 
@@ -910,8 +930,119 @@ final class BubbleLayoutManager: NSLayoutManager {
 /// manager can lift that bubble. Hover is PAINT-ONLY: it never touches the text
 /// storage, so it cannot invalidate layout -- it invalidates DISPLAY for two
 /// ranges and nothing else.
+/// What the hover bar offers for one message. Built by the transcript's
+/// Coordinator (it owns the policy + expansion state); rendered by
+/// HoverActionBar; dispatched through the SAME path as the document's link
+/// runs, so the two affordances can never drift apart in behavior.
+struct HoverBarSpec {
+    struct Item {
+        let symbol: String   // SF Symbol
+        let title: String    // tooltip; also the accessibility label
+        let action: String   // the commandem-msg action verb
+    }
+    let id: UUID
+    let items: [Item]
+}
+
+/// The mouseover action menu -- the affordance the hover highlight was always
+/// meant to anchor (VS Code's copy-on-hover, generalized). Plain AppKit: a
+/// rounded chrome bar of template-image buttons, added as a SUBVIEW of the
+/// text view at the hovered bubble's top-trailing corner, so it scrolls with
+/// the content and costs nothing when no one is pointing at anything.
+final class HoverActionBar: NSView {
+    private let spec: HoverBarSpec
+    private let onAction: (String, UUID) -> Void
+
+    init(spec: HoverBarSpec, onAction: @escaping (String, UUID) -> Void) {
+        self.spec = spec
+        self.onAction = onAction
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 7
+        layer?.borderWidth = 1
+
+        let stack = NSStackView()
+        stack.orientation = .horizontal
+        stack.spacing = 2
+        stack.edgeInsets = NSEdgeInsets(top: 3, left: 5, bottom: 3, right: 5)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        for (i, item) in spec.items.enumerated() {
+            let b = NSButton()
+            b.bezelStyle = .accessoryBarAction
+            b.isBordered = false
+            b.image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: item.title)
+            b.imageScaling = .scaleProportionallyDown
+            b.toolTip = item.title
+            b.tag = i
+            b.target = self
+            b.action = #selector(tapped(_:))
+            b.setContentHuggingPriority(.required, for: .horizontal)
+            stack.addArrangedSubview(b)
+        }
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func updateLayer() {
+        // Dynamic colors resolve here so the bar follows the theme.
+        layer?.backgroundColor = NSColor.controlBackgroundColor
+            .withAlphaComponent(0.96).cgColor
+        layer?.borderColor = NSColor.separatorColor.cgColor
+    }
+
+    @objc private func tapped(_ sender: NSButton) {
+        guard sender.tag < spec.items.count else { return }
+        onAction(spec.items[sender.tag].action, spec.id)
+    }
+}
+
 final class HoverTextView: NSTextView {
     private var tracking: NSTrackingArea?
+
+    /// The hover bar's data + dispatch, wired by the transcript Coordinator.
+    var barSpecProvider: ((UUID) -> HoverBarSpec?)?
+    var onBarAction: ((String, UUID) -> Void)?
+    private var bar: HoverActionBar?
+    private var barID: UUID?
+
+    /// Show (or move) the bar for the hovered bubble. The bar anchors to the
+    /// bubble's top-trailing corner, nudged above it so it covers chrome, not
+    /// words.
+    private func updateBar(range: NSRange?) {
+        guard let lm = layoutManager as? BubbleLayoutManager,
+              let ts = textStorage, let tc = textContainer else { return }
+        guard let range, range.location < ts.length,
+              let deco = ts.attribute(TranscriptDoc.bubbleAttr, at: range.location,
+                                      effectiveRange: nil) as? BubbleDecoration,
+              let id = deco.messageID,
+              let spec = barSpecProvider?(id) else {
+            bar?.removeFromSuperview(); bar = nil; barID = nil
+            return
+        }
+        guard id != barID else { return }   // already showing this message's bar
+        bar?.removeFromSuperview()
+        let glyphs = lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        let rect = lm.boundingRect(forGlyphRange: glyphs, in: tc)
+        let b = HoverActionBar(spec: spec) { [weak self] action, id in
+            self?.onBarAction?(action, id)
+        }
+        let size = b.fittingSize
+        // Top-trailing, floating just above the bubble's top edge; clamped to
+        // the view so a first-line bubble does not clip.
+        let x = min(rect.maxX - size.width + 4, bounds.width - size.width - 4)
+        let y = max(rect.minY - size.height + 6, 0)
+        b.frame = NSRect(x: max(x, 4), y: y, width: size.width, height: size.height)
+        addSubview(b)
+        bar = b
+        barID = id
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -929,6 +1060,10 @@ final class HoverTextView: NSTextView {
         guard let lm = layoutManager as? BubbleLayoutManager,
               let ts = textStorage else { return }
         let p = convert(event.locationInWindow, from: nil)
+        // Pointing at the bar itself must not re-derive the hover from the
+        // TEXT under the bar -- that text may belong to a different bubble
+        // (or none), and swapping the bar away mid-reach makes it unclickable.
+        if let bar, bar.frame.insetBy(dx: -6, dy: -6).contains(p) { return }
         let idx = characterIndexForInsertion(at: p)
         var found: NSRange?
         if idx >= 0 && idx < ts.length {
@@ -938,19 +1073,17 @@ final class HoverTextView: NSTextView {
             }
         }
         guard found != lm.hoveredRange else { return }
-        let old = lm.hoveredRange
         lm.hoveredRange = found
-        for r in [old, found].compactMap({ $0 }) {
-            lm.invalidateDisplay(forCharacterRange: r)
-        }
+        // No display invalidation: hover no longer PAINTS anything (the
+        // dead-end highlight is gone); it only anchors the bar.
+        updateBar(range: found)
     }
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
-        guard let lm = layoutManager as? BubbleLayoutManager,
-              let old = lm.hoveredRange else { return }
+        guard let lm = layoutManager as? BubbleLayoutManager else { return }
         lm.hoveredRange = nil
-        lm.invalidateDisplay(forCharacterRange: old)
+        updateBar(range: nil)
     }
 }
 
@@ -972,7 +1105,8 @@ struct TranscriptDocView: NSViewRepresentable {
               designName: fontDesignName,
               bubbleName: bubbleColorName,
               showSender: ChatAppearancePrefs.showSender,
-              showStamp: ChatAppearancePrefs.showTimestamp)
+              showStamp: ChatAppearancePrefs.showTimestamp,
+              bubbleRadius: ChatAppearancePrefs.bubbleRadius)
     }
 
     final class Coordinator {
@@ -994,6 +1128,7 @@ struct TranscriptDocView: NSViewRepresentable {
         // the intent readable).
         let storage = NSTextStorage()
         let layout = BubbleLayoutManager()
+        layout.bubbleRadius = ChatAppearancePrefs.bubbleRadius
         let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
         container.lineFragmentPadding = 0

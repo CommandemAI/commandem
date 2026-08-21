@@ -35,6 +35,9 @@ struct SettingsWindowView: View {
     @AppStorage(ChatAppearancePrefs.speedKey) private var chatAnimationSpeed = "Normal"
     @AppStorage(ChatAppearancePrefs.senderKey) private var chatShowSender = true
     @AppStorage("commandem.companionFullPane") private var companionFullPane = true
+    @AppStorage(ChatAppearancePrefs.thinkingIconKey) private var thinkingIcon = ""
+    @AppStorage(ChatAppearancePrefs.bubbleRadiusKey) private var bubbleRadius = 14.0
+    @AppStorage(ChatAppearancePrefs.inlineActionsKey) private var inlineActions = false
     @AppStorage(ChatAppearancePrefs.showThinkingKey) private var chatShowThinking = true
     @AppStorage(ChatAppearancePrefs.stampKey) private var chatShowTimestamp = true
     // Customizable flavor text (CustomMessages). Empty => the built-in defaults.
@@ -212,6 +215,50 @@ struct SettingsWindowView: View {
                 Toggle("Show sender name", isOn: $chatShowSender)
                 Toggle("Show timestamps", isOn: $chatShowTimestamp)
                 Toggle("Show thinking", isOn: $chatShowThinking)
+                HStack {
+                    Text("Thinking icon")
+                    Spacer()
+                    ForEach(ChatAppearancePrefs.thinkingIcons, id: \.self) { icon in
+                        Button {
+                            thinkingIcon = icon
+                        } label: {
+                            Group {
+                                if icon.isEmpty {
+                                    ProgressView().controlSize(.small)
+                                        .frame(width: 18, height: 18)
+                                } else {
+                                    Text(icon).font(.system(size: 14))
+                                        .frame(width: 18, height: 18)
+                                }
+                            }
+                            .padding(4)
+                            .background(RoundedRectangle(cornerRadius: Radius.sm)
+                                .fill(thinkingIcon == icon
+                                      ? Color.accentColor.opacity(0.25) : Color.clear))
+                        }
+                        .buttonStyle(.plain)
+                        .help(icon.isEmpty ? "System spinner" : icon)
+                    }
+                    TextField("Custom", text: $thinkingIcon)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 64)
+                        .help("Any emoji or short text; empty = the system spinner")
+                }
+                HStack {
+                    Text("Bubble corners")
+                    Slider(value: $bubbleRadius, in: 2...24, step: 1)
+                    Text(bubbleRadius <= 4 ? "Square" : (bubbleRadius >= 18 ? "Round" : "\(Int(bubbleRadius))"))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .trailing)
+                        .monospacedDigit()
+                }
+                Text("One radius for every bubble, in both renderers — the settled document and the live tail used to disagree (12 vs 16), which read as boxy.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Toggle("Show actions under each message", isOn: $inlineActions)
+                Text("Off: actions appear as a small bar when you hover a message (Copy, Reply, Edit\u{2026}). On: the old always-visible text row returns as well.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text("Independent: turn either off and the other still shows. Consecutive messages from the same sender are already grouped under one header, so turning both off leaves a clean run of messages.")
                     .font(.caption).foregroundStyle(.secondary)
                 Picker("Bubble color", selection: $bubbleColor) {

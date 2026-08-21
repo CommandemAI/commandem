@@ -282,7 +282,7 @@ struct ChatMessageRow: View, Equatable {
             .padding(Space.md)
             .background(
                 Color.gray.opacity(0.14),
-                in: RoundedRectangle(cornerRadius: 16))
+                in: RoundedRectangle(cornerRadius: ChatAppearancePrefs.bubbleRadius))
             Spacer(minLength: 48)
         }
         .accessibilityElement(children: .combine)
@@ -440,7 +440,7 @@ struct ChatMessageRow: View, Equatable {
                             .padding(EdgeInsets(top: Space.sm, leading: Space.md,
                                                 bottom: Space.sm, trailing: Space.md))
                             .background(sentColor,
-                                        in: RoundedRectangle(cornerRadius: 16))
+                                        in: RoundedRectangle(cornerRadius: ChatAppearancePrefs.bubbleRadius))
                     } else {
                         MarkdownText(text: shown, scale: ChatAppearancePrefs.chromeScale,
                                      menu: { AnyView(self.menuItems) })
@@ -448,7 +448,7 @@ struct ChatMessageRow: View, Equatable {
                             .padding(EdgeInsets(top: Space.sm, leading: Space.md,
                                                 bottom: Space.sm, trailing: Space.md))
                             .background(Color.gray.opacity(0.22),
-                                        in: RoundedRectangle(cornerRadius: 16))
+                                        in: RoundedRectangle(cornerRadius: ChatAppearancePrefs.bubbleRadius))
                     }
                 }
                 .contextMenu {
@@ -756,7 +756,7 @@ struct ChatStreamingBubble: View, Equatable {
                 .padding(EdgeInsets(top: Space.sm, leading: Space.md,
                                     bottom: Space.sm, trailing: Space.md))
                 .background(Color.gray.opacity(0.22),
-                            in: RoundedRectangle(cornerRadius: 16))
+                            in: RoundedRectangle(cornerRadius: ChatAppearancePrefs.bubbleRadius))
                 // Match the finalized assistant bubble's width cap so the
                 // text doesn't reflow/"snap" narrower when streaming ends.
                 .frame(maxWidth: ChatMessageRow.bubbleMaxWidth, alignment: .leading)

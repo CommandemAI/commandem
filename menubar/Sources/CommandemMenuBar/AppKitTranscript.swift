@@ -80,7 +80,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
               designName: fontDesignName,
               bubbleName: bubbleColorName,
               showSender: ChatAppearancePrefs.showSender,
-              showStamp: ChatAppearancePrefs.showTimestamp)
+              showStamp: ChatAppearancePrefs.showTimestamp,
+              bubbleRadius: ChatAppearancePrefs.bubbleRadius,
+              inlineActions: ChatAppearancePrefs.inlineActions)
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
@@ -172,6 +174,71 @@ struct AppKitTranscriptView: NSViewRepresentable {
             messages.first { $0.id == id }
         }
 
+        var canRetry = false
+        var canRegenerate = false
+
+        /// ONE dispatch for both affordances. The hover bar and the (opt-in)
+        /// inline link runs route through this same switch, so the two can
+        /// never drift apart in behavior -- the reason the bar synthesizes
+        /// the document's own action vocabulary instead of growing its own.
+        func dispatch(_ action: String, id: UUID) -> Bool {
+            switch action {
+            case "fold":
+                if expanded.contains(id) { expanded.remove(id) } else { expanded.insert(id) }
+                rebuild?()
+                return true
+            case "tool":
+                if expandedTools.contains(id) { expandedTools.remove(id) }
+                else { expandedTools.insert(id) }
+                rebuild?()
+                return true
+            default:
+                break
+            }
+            guard let a = actions, let m = message(id) else { return false }
+            switch action {
+            case "copy":
+                a.copy(m.text)
+                flashCopied()
+            case "reply": a.reply(m.text)
+            case "edit": a.editRewind(m)
+            case "resend": a.resend(m.text)
+            case "retry": a.retry()
+            case "regenerate": a.regenerate()
+            case "open": a.openFile(m.filePath)
+            default: return false
+            }
+            return true
+        }
+
+        /// The hover bar's contents for one message: the same vocabulary as
+        /// actionLine, as icons. nil (no actions wired) hides the bar.
+        func barSpec(for id: UUID) -> HoverBarSpec? {
+            guard actions != nil, let m = message(id) else { return nil }
+            var items: [HoverBarSpec.Item] = [
+                .init(symbol: "doc.on.doc", title: "Copy", action: "copy"),
+                .init(symbol: "arrowshape.turn.up.left", title: "Reply", action: "reply"),
+            ]
+            if m.role == "user" {
+                items.append(.init(symbol: "pencil", title: "Edit and rewind", action: "edit"))
+                items.append(.init(symbol: "arrow.up.circle", title: "Resend", action: "resend"))
+            } else {
+                if canRetry {
+                    items.append(.init(symbol: "arrow.clockwise", title: "Retry", action: "retry"))
+                }
+                if canRegenerate {
+                    items.append(.init(symbol: "arrow.triangle.2.circlepath",
+                                       title: "Regenerate", action: "regenerate"))
+                }
+            }
+            if ChatMessageRow.shouldFold(m.text) {
+                items.append(.init(symbol: expanded.contains(id) ? "chevron.up" : "chevron.down",
+                                   title: expanded.contains(id) ? "Fold" : "Show full message",
+                                   action: "fold"))
+            }
+            return HoverBarSpec(id: id, items: items)
+        }
+
         func textView(_ textView: NSTextView, clickedOnLink link: Any,
                       at charIndex: Int) -> Bool {
             guard let url = link as? URL else { return false }
@@ -195,32 +262,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 return true
             }
             guard let hit = TranscriptDoc.parseLink(url) else { return false }
-            // Expansion is OURS to handle; everything else is the pane's.
-            switch hit.action {
-            case "fold":
-                if expanded.contains(hit.id) { expanded.remove(hit.id) } else { expanded.insert(hit.id) }
-                rebuild?()
-                return true
-            case "tool":
-                if expandedTools.contains(hit.id) { expandedTools.remove(hit.id) }
-                else { expandedTools.insert(hit.id) }
-                rebuild?()
-                return true
-            default:
-                break
-            }
-            guard let a = actions, let m = message(hit.id) else { return false }
-            switch hit.action {
-            case "copy": a.copy(m.text)
-            case "reply": a.reply(m.text)
-            case "edit": a.editRewind(m)
-            case "resend": a.resend(m.text)
-            case "retry": a.retry()
-            case "regenerate": a.regenerate()
-            case "open": a.openFile(m.filePath)
-            default: return false
-            }
-            return true
+            return dispatch(hit.action, id: hit.id)
         }
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -343,6 +385,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
         let c = context.coordinator
         c.actions = actions
         c.messages = messages
+        c.canRetry = canRetry
+        c.canRegenerate = canRegenerate
+        if let htv = tv as? HoverTextView {
+            htv.barSpecProvider = { [weak c] id in c?.barSpec(for: id) }
+            htv.onBarAction = { [weak c] action, id in _ = c?.dispatch(action, id: id) }
+        }
+        (tv.layoutManager as? BubbleLayoutManager)?.bubbleRadius = ChatAppearancePrefs.bubbleRadius
         c.onShowAllHistory = onShowAllHistory
         c.windowBase = windowBase
         // A click toggles expansion and rebuilds IN PLACE -- no SwiftUI round
@@ -380,10 +429,35 @@ struct AppKitTranscriptView: NSViewRepresentable {
             // Follow behaviour preserved: auto-scroll on new content when the
             // user is at the bottom, and NOT when they have scrolled up. Same
             // contract as the SwiftUI path, without the sentinel.
+            //
+            // TWO FIXES from the owner's "scrolls awkwardly" report:
+            // - ensureLayout BEFORE reading the height: the async hop runs a
+            //   runloop later, but TextKit may still be mid-layout, so the
+            //   old target could undershoot and leave the view a line short
+            //   of the bottom until the next message shoved it again -- the
+            //   stutter you feel as "awkward".
+            // - a short GLIDE instead of a teleport: an instant jump per
+            //   settled message reads as twitching. 0.18s is motion, not
+            //   animation for its own sake, and Reduce Motion collapses it
+            //   back to the jump.
             DispatchQueue.main.async {
                 guard let doc = scroll.documentView else { return }
-                scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, doc.bounds.height - scroll.contentView.bounds.height)))
-                scroll.reflectScrolledClipView(scroll.contentView)
+                if let tv2 = doc as? NSTextView, let lm = tv2.layoutManager,
+                   let tc = tv2.textContainer {
+                    lm.ensureLayout(for: tc)
+                }
+                let target = NSPoint(x: 0, y: max(0, doc.bounds.height - scroll.contentView.bounds.height))
+                if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                    scroll.contentView.scroll(to: target)
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                } else {
+                    NSAnimationContext.runAnimationGroup { ctx in
+                        ctx.duration = 0.18
+                        ctx.allowsImplicitAnimation = true
+                        scroll.contentView.animator().setBoundsOrigin(target)
+                    }
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                }
             }
         }
     }

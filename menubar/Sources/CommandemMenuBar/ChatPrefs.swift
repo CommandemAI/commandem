@@ -145,6 +145,31 @@ enum ChatAppearancePrefs {
         (UserDefaults.standard.object(forKey: stampKey) as? NSNumber)?.boolValue ?? true
     }
 
+    /// Bubble corner radius, ONE number for both renderers (the settled
+    /// document drew 12 beside the live tail's 16, and the seam read as
+    /// boxy -- the "rectangular chat boxes" report). Slider in Settings.
+    static let bubbleRadiusKey = "commandem.chatBubbleRadius"
+    static var bubbleRadius: CGFloat {
+        let v = UserDefaults.standard.double(forKey: bubbleRadiusKey)
+        return v > 0 ? CGFloat(min(max(v, 2), 24)) : 14
+    }
+
+    /// The old always-visible action line under each message. OFF by default
+    /// since the hover bar landed (the owner's ask verbatim: "a menu that
+    /// appears on mouseover instead of the row of text below each message").
+    static let inlineActionsKey = "commandem.chatInlineActions"
+    static var inlineActions: Bool {
+        UserDefaults.standard.object(forKey: inlineActionsKey) as? Bool ?? false
+    }
+
+    /// The thinking/replying indicator's glyph. Empty = the system spinner;
+    /// anything else renders as text (an emoji, a symbol, a word).
+    static let thinkingIconKey = "commandem.chatThinkingIcon"
+    static let thinkingIcons = ["", "\u{2726}", "\u{1F9E0}", "\u{1F914}", "\u{26A1}", "\u{25D0}"]
+    static var thinkingIcon: String {
+        UserDefaults.standard.string(forKey: thinkingIconKey) ?? ""
+    }
+
     static let animationSpeeds = ["Instant", "Fast", "Normal", "Slow"]
 
     static func renderNanos(_ name: String) -> UInt64 {

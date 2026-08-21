@@ -1,0 +1,89 @@
+import AppKit
+import XCTest
+@testable import CommandemMenuBar
+
+/// The hover action bar and the document changes that carry it.
+@MainActor
+final class HoverBarTests: XCTestCase {
+
+    private func msg(_ role: String, _ text: String) -> CommandemChat.ChatMessage {
+        CommandemChat.ChatMessage(role: role, text: text)
+    }
+
+    private var style: TranscriptDoc.Style {
+        .init(bodySize: 14, designName: "System")
+    }
+
+    /// THE CACHE-COLLISION REGRESSION TEST. Bubble decorations carry the
+    /// message id for the hover bar, and the fragment cache used to key on
+    /// content WITHOUT the id -- so two identical-text messages would share a
+    /// cached fragment and the second one's bubble would carry the FIRST
+    /// message's id: Copy copies the right text (identical), but Edit rewinds
+    /// the WRONG TURN. The same key-collision class as the roadmap editor's
+    /// head/tail memo bug, caught at design time instead of in the field.
+    func testIdenticalMessagesKeepDistinctBubbleIdentity() {
+        let a = msg("user", "same text")
+        let b = msg("user", "same text")
+        let doc = TranscriptDoc.buildWithRanges([a, b], style: style, newMarker: nil,
+                                                policy: nil).text
+        var ids: [UUID] = []
+        doc.enumerateAttribute(TranscriptDoc.bubbleAttr,
+                               in: NSRange(location: 0, length: doc.length)) { v, _, _ in
+            if let d = v as? BubbleDecoration, let id = d.messageID { ids.append(id) }
+        }
+        XCTAssertEqual(Set(ids).count, 2,
+                       "two identical-text messages must carry DISTINCT ids on their bubbles; "
+                       + "a shared cached fragment would make the hover bar edit the wrong turn")
+        XCTAssertEqual(Set(ids), Set([a.id, b.id]))
+    }
+
+    /// The inline action row is opt-in now; the default document carries no
+    /// per-message action links (the hover bar replaced "the row of text
+    /// below each message", the owner's words).
+    func testInlineActionRowIsOptIn() {
+        let m = msg("user", "hello")
+        let policy = TranscriptDoc.ActionPolicy(canRetry: true, canRegenerate: true,
+                                                expanded: [], expandedTools: [])
+        var off = style; off.inlineActions = false
+        let quiet = TranscriptDoc.buildWithRanges([m], style: off, newMarker: nil,
+                                                  policy: policy).text.string
+        XCTAssertFalse(quiet.contains("Resend"),
+                       "with inlineActions off the action row must not render")
+        var on = style; on.inlineActions = true
+        let loud = TranscriptDoc.buildWithRanges([m], style: on, newMarker: nil,
+                                                 policy: policy).text.string
+        XCTAssertTrue(loud.contains("Resend"), "the opt-in restores the old row")
+    }
+
+    /// A style radius change must invalidate the doc key, or the slider moves
+    /// and the screen does not.
+    func testRadiusChangesTheDocKey() {
+        let m = [msg("user", "hi")]
+        var a = style; a.bubbleRadius = 12
+        var b = style; b.bubbleRadius = 18
+        XCTAssertNotEqual(TranscriptDoc.docKey(m, style: a, newMarker: nil),
+                          TranscriptDoc.docKey(m, style: b, newMarker: nil))
+    }
+
+    /// The bar builds the role-correct vocabulary.
+    func testBarSpecVocabulary() {
+        let user = msg("user", "hi")
+        let long = msg("assistant", String(repeating: "long text ", count: 2000))
+        let c = AppKitTranscriptView.Coordinator()
+        c.messages = [user, long]
+        c.actions = ChatRowActions(copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+                                   copyToComposer: { _ in }, resend: { _ in },
+                                   retry: {}, regenerate: {}, toggleTool: { _ in },
+                                   openFile: { _ in })
+        c.canRetry = true
+        let u = c.barSpec(for: user.id)
+        XCTAssertEqual(u?.items.map(\.action), ["copy", "reply", "edit", "resend"])
+        let a = c.barSpec(for: long.id)
+        XCTAssertEqual(a?.items.first?.action, "copy")
+        XCTAssertTrue(a?.items.contains { $0.action == "retry" } ?? false)
+        XCTAssertTrue(a?.items.contains { $0.action == "fold" } ?? false,
+                      "a foldable message offers fold from the bar")
+        c.actions = nil
+        XCTAssertNil(c.barSpec(for: user.id), "no wired actions, no bar")
+    }
+}
