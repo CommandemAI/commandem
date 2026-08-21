@@ -161,7 +161,12 @@ SOAKSECOND ?= diff
 # concurrency guard has no override: two runs sharing one support dir is not a
 # trade-off, it is a broken measurement.
 soak-preflight:
-	@if pgrep -f "CommandemMenuBar" >/dev/null 2>&1; then \
+	@# Match the EXECUTABLE, not any command line mentioning the module. A bare
+	@# -f "CommandemMenuBar" also matches swift-frontend's `-module-name
+	@# CommandemMenuBar`, so the guard refused every soak while a build (or the
+	@# post-commit hook) was running -- a false refusal on the gate that is
+	@# supposed to make soaking trustworthy.
+	@if pgrep -f "/(debug|release)/CommandemMenuBar$$|CommandemMenuBar\.app/Contents/MacOS/" >/dev/null 2>&1; then \
 		echo "commandem: soak REFUSED -- another CommandemMenuBar is running."; \
 		echo "  Two soaks share $(SOAKDIR) and overwrite each other's render_storms.log,"; \
 		echo "  which is the file PASS/FAIL is read from. Wait for it, or pkill it."; \

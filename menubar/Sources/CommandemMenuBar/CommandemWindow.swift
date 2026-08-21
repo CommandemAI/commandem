@@ -1064,36 +1064,40 @@ struct CommandemWindowView: View {
     /// the local-model setting hit. Settings > General exposes it; the env var
     /// still wins as a per-launch override.
     ///
-    /// DEFAULT IS THE GLANCE, and this is the SECOND revert of that default.
-    /// Both flips were argued from a per-tick measurement, and the measurement
-    /// was not wrong -- it was measuring the wrong thing. `DocMemo` really did
-    /// make RoadmapView's per-tick cost flat with phase count (2427us at 0
-    /// phases, 2685us at 120) and really did take it 17.5ms -> 2.77ms. But
-    /// that probe hosts RoadmapView ALONE in one NSHostingView, and the
-    /// companion does not live alone: it sits in the second slot of
-    /// DraggableSplit, under a GeometryReader, inside the nested split chain,
-    /// where SwiftUI's layout negotiation multiplies with depth x children.
-    /// An isolated tick probe is structurally incapable of seeing that cost.
+    /// DEFAULT IS THE FULL PANE, on the evidence that was missing the first
+    /// two times it was defaulted on (and reverted after freezing the owner).
     ///
-    /// The evidence, from two auto-captured samples 36 minutes apart on one
-    /// machine with the same pane=detail:Chat label, differing only in which
-    /// roadmap the companion held:
+    /// What was wrong before was not the numbers but the HARNESS: both flips
+    /// were argued from `TickCostProbeTests`, which hosts RoadmapView ALONE in
+    /// one NSHostingView. The companion never lives alone -- it is `second()`
+    /// inside DraggableSplit, under a GeometryReader, where layout negotiation
+    /// multiplies with depth x children. An isolated probe cannot see that,
+    /// and the field said so: with the glance companion a wedge sample held
+    /// ZERO StackLayout and ZERO explicitAlignment frames; with the full one,
+    /// 213 and 196.
     ///
-    ///     glance:  224KB sample,   0 StackLayout,   0 explicitAlignment
-    ///     full:  1,000KB (capped), 213 StackLayout, 196 explicitAlignment
+    /// What changed, in order:
+    ///  - CompanionSlotProbeTests measures the pane IN THIS SLOT (the real
+    ///    DraggableSplit), reproducing in 0.755s what needed a 90s soak.
+    ///  - A per-section bisect put 90% of the cost in `phases`, and +1582us of
+    ///    that in its HEADER -- the segmented Picker, an AppKitPopUpAdaptor
+    ///    doing uncached CFBundle lookups every pass. Two plain Buttons: ~59us.
+    ///  - workflowSplit walked every phase from the body each change; memoized.
+    ///  - 3238us -> 1463us per published change.
+    ///  - THE SOAK, which is what actually licenses this:
+    ///    COMMANDEM_SOAK_SECOND=roadmap COMMANDEM_COMPANION_FULL=1, the
+    ///    assembled window under real typing/churn load, 3/3 clean, with
+    ///    RoadmapView in every run's eval census proving the knob engaged.
     ///
-    /// The alignment-recursion signature is ABSENT with the glance and
-    /// saturating with the full pane, and the owner froze 46s after the
-    /// companion mounted it. So the honest reading is that per-tick cost was
-    /// never the binding constraint for this slot -- LAYOUT DEPTH is -- and
-    /// the number that would justify defaulting this on has to come from the
-    /// assembled window (a soak with the companion in full mode), not from
-    /// `tickPass`. Until such a measurement exists, this stays opt-in.
+    /// The glance stays one toggle away. If this regresses, the fast signal is
+    /// the slot probe's absolute bound; the honest signal is a soak.
     static var companionUsesFullPane: Bool {
         switch ProcessInfo.processInfo.commandemEnv("COMPANION_FULL") {
         case "1": return true
         case "0": return false
-        default: return UserDefaults.standard.bool(forKey: "commandem.companionFullPane")
+        default:
+            let d = UserDefaults.standard
+            return d.object(forKey: "commandem.companionFullPane") as? Bool ?? true
         }
     }
 

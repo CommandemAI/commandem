@@ -34,7 +34,7 @@ struct SettingsWindowView: View {
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "100"
     @AppStorage(ChatAppearancePrefs.speedKey) private var chatAnimationSpeed = "Normal"
     @AppStorage(ChatAppearancePrefs.senderKey) private var chatShowSender = true
-    @AppStorage("commandem.companionFullPane") private var companionFullPane = false
+    @AppStorage("commandem.companionFullPane") private var companionFullPane = true
     @AppStorage(ChatAppearancePrefs.showThinkingKey) private var chatShowThinking = true
     @AppStorage(ChatAppearancePrefs.stampKey) private var chatShowTimestamp = true
     // Customizable flavor text (CustomMessages). Empty => the built-in defaults.
@@ -206,7 +206,7 @@ struct SettingsWindowView: View {
             }
             if showsTab("chat-defaults") { Section("Chat appearance") {
                 Toggle("Full roadmap in the side pane", isOn: $companionFullPane)
-                Text("The full pane adds milestone rows, the health strip and the next-action banner. It is heavier beside a busy chat — it has caused main-thread stalls in the side slot — so the compact glance is the default.")
+                Text("The full pane adds milestone rows, the health strip and the next-action banner. Turn this off for the compact glance, which draws less beside a busy chat.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Toggle("Show sender name", isOn: $chatShowSender)

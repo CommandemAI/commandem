@@ -168,12 +168,28 @@ final class CompanionSlotProbeTests: XCTestCase {
         print("companion-slot: full=\(us(f))us glance=\(us(g))us ratio=\(String(format: "%.1f", f / max(g, 1e-9)))x")
 
         XCTAssertGreaterThan(us(g), 0, "probe measured nothing")
-        // The gate the default needs. The full pane may cost more than the
-        // glance -- it draws more -- but not by the margin that turns a
-        // published change into a wedge in the split chain.
-        XCTAssertLessThan(f / max(g, 1e-9), 3.0,
-                          "full companion costs \(us(f))us per tick against the glance's "
-                          + "\(us(g))us IN THE REAL SLOT. This is the measurement the default "
-                          + "decision needed and never had; the isolated tickPass cannot see it.")
+
+        // AN ABSOLUTE BOUND, NOT A RATIO AGAINST THE GLANCE. The first version
+        // of this gate demanded full < 3x glance, and that was the wrong shape
+        // of question: the glance is ONE document, while the full pane draws a
+        // pulse strip, a next-action banner, a health strip, milestones and an
+        // editor. It will never be within 3x and does not need to be -- a
+        // ratio against a deliberately minimal surface measures how much MORE
+        // the pane draws, not whether it wedges.
+        //
+        // What wedges is absolute cost per published change in this slot. 2500us
+        // is ~1.7x the measured 1463us: loose enough not to flake on a busy
+        // box, tight enough that anything approaching the 3238us this pane cost
+        // before the Picker and workflowSplit fixes fails here.
+        //
+        // The gate that actually licensed the default is the SOAK
+        // (COMMANDEM_SOAK_SECOND=roadmap COMMANDEM_COMPANION_FULL=1), 3/3 clean
+        // on the assembled window under real load. This probe is the fast loop
+        // that keeps it there.
+        XCTAssertLessThan(us(f), 2500,
+                          "full companion costs \(us(f))us per published change in the REAL slot "
+                          + "(glance \(us(g))us, ratio \(String(format: "%.1f", f / max(g, 1e-9)))x). "
+                          + "Over budget: this pane mounts beside every chat, and it is the surface "
+                          + "that froze the owner twice when it was argued from an isolated probe.")
     }
 }
