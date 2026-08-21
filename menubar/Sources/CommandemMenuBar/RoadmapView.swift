@@ -226,6 +226,14 @@ extension RoadmapView {
                 box.addAttribute(.link, value: glanceLink("task", idx, ti),
                                  range: NSRange(location: 0, length: box.length))
                 out.append(box)
+                // The task's address, right after the checkbox. Tertiary and
+                // tabular so a column of them lines up and none of them
+                // compete with the task text.
+                out.append(NSAttributedString(
+                    string: " " + Self.taskNumber(phase: idx, task: ti),
+                    attributes: [.font: NSFont.monospacedDigitSystemFont(
+                                    ofSize: small.pointSize - 1, weight: .regular),
+                                 .foregroundColor: NSColor.tertiaryLabelColor]))
                 // The TITLE stays neutral; only the GLYPH carries status
                 // colour. Colouring every task sentence turned the list into
                 // bands of green and orange text with no hierarchy -- the
@@ -366,6 +374,10 @@ extension RoadmapView {
                 let color = g.color == .secondary ? NSColor.secondaryLabelColor : NSColor(g.color)
                 out.append(run("    " + docTaskGlyph(t.effectiveState), small, color,
                                indent: 18, link: glanceLink("task", idx, ti)))
+                out.append(run(" " + Self.taskNumber(phase: idx, task: ti),
+                               NSFont.monospacedDigitSystemFont(ofSize: small.pointSize - 1,
+                                                                weight: .regular),
+                               .tertiaryLabelColor, indent: 18))
                 out.append(run(" " + String(t.title.prefix(160)), small, color, indent: 18))
                 out.append(run("  \u{00D7}", small, .tertiaryLabelColor, indent: 18, after: 2,
                                link: glanceLink("rmtask", idx, ti)))
@@ -638,24 +650,6 @@ struct RoadmapGlanceView: View {
                 await refresh()
             }
         }
-        // The manifest watcher (see RoadmapManifestWatch). Keyed on project so
-        // it restarts on switch and cancels with the view.
-        .task(id: project) {
-            guard preview == nil else { return }   // fixtures never change
-            manifestStamp = RoadmapManifestWatch.modified(project: project, model: model)
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: RoadmapManifestWatch.interval)
-                if Task.isCancelled { break }
-                let now = RoadmapManifestWatch.modified(project: project, model: model)
-                guard let now, now != manifestStamp else { continue }
-                manifestStamp = now
-                // Someone else wrote the roadmap -- an agent finishing a
-                // phase, a CLI edit, a sync. Drop the cache (keyed by project,
-                // not content) and reload.
-                RoadmapView.roadmapCache.invalidate(project)
-                await refresh()
-            }
-        }
         .task(id: project) {
             if let preview {
                 phases = preview.phases
@@ -774,6 +768,30 @@ struct RoadmapView: View {
         }
     }
 
+    /// Focus a roadmap reference tapped in chat ("phase 4", "#4.2", "M2").
+    ///
+    /// References are 1-BASED, matching both the pane's own "#4" labels and
+    /// the CLI's addressing (`--set 4 --toggle-task 2`), so they convert with
+    /// a -1. An out-of-range reference is IGNORED rather than clamped: an
+    /// agent citing "#99" of a 20-phase roadmap is mistaken, and silently
+    /// selecting the last phase would look like agreement.
+    ///
+    /// A TASK reference resolves to its PHASE, because selecting the phase is
+    /// how its checklist becomes visible -- "4.2" opens phase 4, where task 2
+    /// is. Pinpointing one checkbox would mean splitting the document back
+    /// into rows, which is the thing that wedged.
+    func focus(_ ref: TranscriptDoc.RoadmapRef) {
+        if let m = ref.milestone {
+            guard m >= 1, m <= milestones.count else { return }
+            withAnimation(Motion.animation(.easeOut(duration: 0.22))) {
+                scrollProxy?.scrollTo(Self.milestonesAnchor, anchor: .top)
+            }
+            return
+        }
+        guard let p = ref.phase, p >= 1, p <= phases.count else { return }
+        select(p - 1)
+    }
+
     private func select(_ idx: Int) {
         selectedOpen = idx
         withAnimation(Motion.animation(.easeOut(duration: 0.22))) {
@@ -872,6 +890,38 @@ struct RoadmapView: View {
             header
             Divider()
             content
+        }
+        // The manifest watcher (see RoadmapManifestWatch), and the chat
+        // reference mailbox.
+        //
+        // BOTH copies of this loop had landed in the GLANCE, so the live
+        // update shipped in phase 241 never ran in the pane that is actually
+        // the default companion -- the reports it was meant to fix would have
+        // persisted here regardless of the memo-generation bug fixed beside
+        // it. Found by checking which struct each site was in rather than
+        // trusting the edit.
+        .task(id: project) {
+            guard preview == nil else { return }   // fixtures never change
+            manifestStamp = RoadmapManifestWatch.modified(project: project, model: model)
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: RoadmapManifestWatch.interval)
+                if Task.isCancelled { break }
+                // A reference tapped in chat ("phase 4", "#4.2", "M2") lands
+                // in the shared view state. Picked up HERE rather than through
+                // @ObservedObject: this loop already ticks, and observing
+                // ProjectViewState from this view would mean threading it in
+                // just to receive one occasional message.
+                let vs = ChatRegistry.shared.viewState(for: project)
+                if let ref = vs.roadmapFocus {
+                    vs.roadmapFocus = nil       // consume: fire once, not per tick
+                    focus(ref)
+                }
+                let now = RoadmapManifestWatch.modified(project: project, model: model)
+                guard let now, now != manifestStamp else { continue }
+                manifestStamp = now
+                RoadmapView.roadmapCache.invalidate(project)
+                await reload()
+            }
         }
         .task(id: project) {
             if let preview {
@@ -1725,12 +1775,34 @@ struct RoadmapView: View {
                 box.foregroundColor = g.color == .secondary ? .secondary : g.color
                 box.link = URL(string: "commandem://task/\(idx)/\(ti)")
                 out += box
+                var num = AttributedString(" " + Self.taskNumber(phase: idx, task: ti))
+                num.foregroundColor = Color.secondary.opacity(0.75)
+                out += num
                 var label = AttributedString(" " + String(t.title.prefix(120)))
                 label.foregroundColor = g.color == .secondary ? .secondary : g.color
                 out += label
             }
         }
         return out
+    }
+
+    /// A task's address, exactly as the CLI and an agent name it: `4.2` is
+    /// phase 4, task 2.
+    ///
+    /// OWNER (2026-08-21): "if claude is referring to phases by numbers like
+    /// 4.1 4.2 etc should we have the number indicated right after the
+    /// checkboxes?" -- yes, and the reason it is worth doing is that the
+    /// numbers are not decorative. `commandem roadmap <p> --set 4
+    /// --toggle-task 2` is BOTH 1-based (roadmap.go: `tIdx > 0`, then
+    /// `Tasks[tIdx-1]`), so a label built the same way is the literal command
+    /// argument. An agent that writes "4.2" and a person reading the pane are
+    /// then talking about the same row, and the row says how to address it.
+    ///
+    /// Both indices arrive 0-based from `enumerated()`, hence the +1s; getting
+    /// that wrong would produce a label that looks authoritative and points at
+    /// the neighbouring task.
+    static func taskNumber(phase idx: Int, task ti: Int) -> String {
+        "\(idx + 1).\(ti + 1)"
     }
 
     /// Splits the open order around the selected phase so the live row can be

@@ -47,6 +47,15 @@ struct ChatRowActions {
     // read live at tap time. This is the click-to-open half of "view files
     // mentioned in chat" -- the thing VS Code's Claude chat does poorly.
     let openFile: (String) -> Void
+    /// A roadmap reference in prose ("phase 4", "#4.2", "M2") was clicked.
+    ///
+    /// Carried on ChatRowActions rather than as another init parameter on the
+    /// transcript view: the chat pane's body is a single enormous expression
+    /// that adding one more argument tipped past the type checker's budget
+    /// ("unable to type-check this expression in reasonable time"). This
+    /// struct is ALREADY passed, and it is built in a computed property, so
+    /// the complexity lives outside the body where it costs nothing.
+    var openRoadmapRef: ((TranscriptDoc.RoadmapRef) -> Void)?
 }
 
 // ChatMessageRow renders ONE transcript row -- a user/assistant/system
@@ -1571,6 +1580,15 @@ extension ChatPaneView {
             },
             openFile: { path in
                 FileLinkOpen.open(absPath: path, project: project, model: model)
+            },
+            // A roadmap reference in prose was clicked: show the Roadmap tab
+            // and hand it the row to focus. The roadmap owns the scroll and
+            // selection (it already does for the pulse stats), so this only
+            // names the target.
+            openRoadmapRef: { ref in
+                let vs = ChatRegistry.shared.viewState(for: project)
+                vs.roadmapFocus = ref
+                vs.tab = .roadmap
             })
     }
 

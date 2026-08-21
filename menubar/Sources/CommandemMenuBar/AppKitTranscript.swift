@@ -95,6 +95,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         var actions: ChatRowActions?
         var messages: [CommandemChat.ChatMessage] = []
         var onShowAllHistory: (() -> Void)?
+        /// Tapped a roadmap reference in prose (phase / task / milestone).
         /// INFINITE SCROLL, owned HERE rather than in SwiftUI state.
         ///
         /// The first version raised a @State counter on the pane, which
@@ -260,6 +261,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 // wondering whether the click registered, which is the thing
                 // that makes people click twice and paste twice.
                 flashCopied()
+                return true
+            }
+            // ROADMAP REFERENCES: "phase 4", "#4.2", "M2" in prose. Routed to
+            // the pane rather than handled here, because opening a tab and
+            // selecting a row is the window's business, not the text view's.
+            if let ref = TranscriptDoc.parseRoadmapRef(url) {
+                actions?.openRoadmapRef?(ref)
                 return true
             }
             guard let hit = TranscriptDoc.parseLink(url) else { return false }

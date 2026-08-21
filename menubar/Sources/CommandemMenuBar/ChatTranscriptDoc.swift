@@ -434,6 +434,9 @@ enum TranscriptDoc {
             case .prose(let s):
                 let pr = NSMutableAttributedString(
                     attributedString: resolveInline(MarkdownText.inlineMarkdown(s), base: style.body))
+                // PROSE ONLY: a "#4" inside a code fence or a table cell is
+                // far more likely to be a literal than a roadmap reference.
+                linkRoadmapRefs(pr)
                 pr.addAttribute(.paragraphStyle, value: para(spacing: 7),
                                 range: NSRange(location: 0, length: pr.length))
                 out.append(pr)
@@ -654,6 +657,93 @@ enum TranscriptDoc {
     }
 
     // MARK: - Whole document
+
+    // MARK: - Roadmap references as LINK RUNS
+    //
+    // OWNER (2026-08-21): "can we make it so that when phases and sub-phases
+    // and milestones are mentioned in chat that they can be clicked to access
+    // their roadmap views?"
+    //
+    // This is the cheapest kind of feature to add to a DOCUMENT and would have
+    // been genuinely awkward as views: a reference is just a range of text
+    // with a URL, so it costs one attribute and zero layout. Same mechanism
+    // the per-message actions and the diff's Stage/Discard already ride.
+    //
+    // WHAT COUNTS AS A REFERENCE, deliberately narrow. An agent writing about
+    // this roadmap says "phase 4", "#4", "4.2", or "M2" -- so those are the
+    // forms matched, and ONLY when they read as a reference:
+    //   - "phase 4" / "Phase 4.2"  (the word, then the number)
+    //   - "#4" / "#4.2"            (the hash form the pane itself prints)
+    //   - "M2"                     (milestone, the pane's own badge)
+    // A bare "4.2" is NOT matched: version numbers, ratios, timings and
+    // measurements all look like that, and turning "0.18s" or "4.2x" into a
+    // link would be worse than the feature is worth. False links in prose are
+    // more annoying than missing ones.
+    static let roadmapRefPattern = try? NSRegularExpression(
+        pattern: #"(?<![\w#])(?:[Pp]hases?\s+#?(\d{1,3})(?:\.(\d{1,3}))?|#(\d{1,3})(?:\.(\d{1,3}))?|\bM(\d{1,2})\b)"#)
+
+    /// A parsed reference. `task` nil = the phase itself; `milestone` set =
+    /// a milestone badge rather than a phase.
+    struct RoadmapRef: Equatable {
+        var phase: Int?
+        var task: Int?
+        var milestone: Int?
+    }
+
+    static func roadmapRefURL(_ r: RoadmapRef) -> URL? {
+        if let m = r.milestone { return URL(string: "commandem-roadmap://milestone/\(m)") }
+        guard let p = r.phase else { return nil }
+        if let t = r.task { return URL(string: "commandem-roadmap://task/\(p)/\(t)") }
+        return URL(string: "commandem-roadmap://phase/\(p)")
+    }
+
+    static func parseRoadmapRef(_ url: URL) -> RoadmapRef? {
+        guard url.scheme == "commandem-roadmap" else { return nil }
+        let parts = url.pathComponents.filter { $0 != "/" }
+        switch url.host {
+        case "milestone": return parts.first.flatMap(Int.init).map { RoadmapRef(milestone: $0) }
+        case "phase":     return parts.first.flatMap(Int.init).map { RoadmapRef(phase: $0) }
+        case "task":
+            guard parts.count >= 2, let p = Int(parts[0]), let t = Int(parts[1]) else { return nil }
+            return RoadmapRef(phase: p, task: t)
+        default: return nil
+        }
+    }
+
+    /// Link every roadmap reference in `out`, in place.
+    ///
+    /// Skips ranges that already carry a link -- a reference inside a code
+    /// fence or an action run must not be hijacked, and a fence is exactly
+    /// where "#4" is likely to mean something else entirely.
+    static func linkRoadmapRefs(_ out: NSMutableAttributedString) {
+        guard let re = roadmapRefPattern else { return }
+        let full = NSRange(location: 0, length: out.length)
+        let text = out.string
+        // Collect first, mutate after: editing attributes while enumerating
+        // matches over the same string is asking for trouble.
+        var hits: [(NSRange, RoadmapRef)] = []
+        re.enumerateMatches(in: text, range: full) { m, _, _ in
+            guard let m else { return }
+            if out.attribute(.link, at: m.range.location, effectiveRange: nil) != nil { return }
+            func grp(_ i: Int) -> Int? {
+                let r = m.range(at: i)
+                guard r.location != NSNotFound, let rr = Range(r, in: text) else { return nil }
+                return Int(text[rr])
+            }
+            var ref = RoadmapRef()
+            if let ms = grp(5) { ref.milestone = ms }
+            else if let p = grp(1) { ref.phase = p; ref.task = grp(2) }
+            else if let p = grp(3) { ref.phase = p; ref.task = grp(4) }
+            guard ref != RoadmapRef() else { return }
+            hits.append((m.range, ref))
+        }
+        for (range, ref) in hits {
+            guard let url = roadmapRefURL(ref) else { continue }
+            out.addAttributes([.link: url,
+                               .underlineStyle: NSUnderlineStyle.single.rawValue,
+                               .underlineColor: NSColor.tertiaryLabelColor], range: range)
+        }
+    }
 
     // MARK: - Per-message actions as LINK RUNS
     //
@@ -935,8 +1025,14 @@ final class BubbleLayoutManager: NSLayoutManager {
             let chars = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
 
             // Pass 1: message bubbles.
-            ts.enumerateAttribute(TranscriptDoc.bubbleAttr, in: chars) { value, range, _ in
+            // Expand to the FULL bubble range: drawBackground is called per
+            // draw BATCH and enumerateAttribute clips to what you pass, so a
+            // bubble straddling a batch boundary was painted as two partial
+            // rounded rects -- the stray block beside a long message in the
+            // owner's 2026-08-21 screenshot. See fullAttributeRange.
+            ts.enumerateAttribute(TranscriptDoc.bubbleAttr, in: chars) { value, clipped, _ in
                 guard let deco = value as? BubbleDecoration else { return }
+                let range = fullAttributeRange(ts, TranscriptDoc.bubbleAttr, clipped)
                 guard let rect = self.rect(for: range, in: tc, origin: origin,
                                            dx: -9, dy: -5) else { return }
                 self.drawBubble(rect, deco: deco)
@@ -944,8 +1040,9 @@ final class BubbleLayoutManager: NSLayoutManager {
 
             // Pass 2: inner blocks (a SEPARATE key, so a code fence inside a
             // message does not shatter that message's bubble into three runs).
-            ts.enumerateAttribute(TranscriptDoc.blockAttr, in: chars) { value, range, _ in
+            ts.enumerateAttribute(TranscriptDoc.blockAttr, in: chars) { value, clipped, _ in
                 guard let deco = value as? BlockDecoration else { return }
+                let range = fullAttributeRange(ts, TranscriptDoc.blockAttr, clipped)
                 guard let rect = self.rect(for: range, in: tc, origin: origin,
                                            dx: -6, dy: -3) else { return }
                 switch deco.kind {
