@@ -1062,28 +1062,38 @@ struct CommandemWindowView: View {
     /// A persisted preference, not just an env var, because a GUI process
     /// inherits launchd's environment and never the shell's -- the same trap
     /// the local-model setting hit. Settings > General exposes it; the env var
-    /// still wins as a per-launch override for probes and A/Bs.
+    /// still wins as a per-launch override.
     ///
-    /// DEFAULT IS THE FULL PANE, and the number that earned it is not the
-    /// ratio against the glance but the SCALING. The build that froze rebuilt
-    /// the pane's whole attributed string every render: ~4.1ms fixed plus
-    /// ~71us per phase per tick, so cost grew with the roadmap and a big
-    /// roadmap wedged. Memoized (DocMemo), per-tick cost is FLAT -- measured
-    /// 2427us at 0 phases against 2685us at 120, and 17.5ms -> 2.77ms overall.
-    /// A pane that no longer degrades with the thing it displays is a pane
-    /// that can be the default; the glance stays one toggle away.
+    /// DEFAULT IS THE GLANCE, and this is the SECOND revert of that default.
+    /// Both flips were argued from a per-tick measurement, and the measurement
+    /// was not wrong -- it was measuring the wrong thing. `DocMemo` really did
+    /// make RoadmapView's per-tick cost flat with phase count (2427us at 0
+    /// phases, 2685us at 120) and really did take it 17.5ms -> 2.77ms. But
+    /// that probe hosts RoadmapView ALONE in one NSHostingView, and the
+    /// companion does not live alone: it sits in the second slot of
+    /// DraggableSplit, under a GeometryReader, inside the nested split chain,
+    /// where SwiftUI's layout negotiation multiplies with depth x children.
+    /// An isolated tick probe is structurally incapable of seeing that cost.
     ///
-    /// The flatness is gated two ways, because it is load-bearing: DocMemoTests
-    /// pins the memo deterministically (hit, invalidation, site collision, and
-    /// that every rendered field changes the key), and the tick-scale probe
-    /// asserts the per-tick cost does not grow with phase count.
+    /// The evidence, from two auto-captured samples 36 minutes apart on one
+    /// machine with the same pane=detail:Chat label, differing only in which
+    /// roadmap the companion held:
+    ///
+    ///     glance:  224KB sample,   0 StackLayout,   0 explicitAlignment
+    ///     full:  1,000KB (capped), 213 StackLayout, 196 explicitAlignment
+    ///
+    /// The alignment-recursion signature is ABSENT with the glance and
+    /// saturating with the full pane, and the owner froze 46s after the
+    /// companion mounted it. So the honest reading is that per-tick cost was
+    /// never the binding constraint for this slot -- LAYOUT DEPTH is -- and
+    /// the number that would justify defaulting this on has to come from the
+    /// assembled window (a soak with the companion in full mode), not from
+    /// `tickPass`. Until such a measurement exists, this stays opt-in.
     static var companionUsesFullPane: Bool {
         switch ProcessInfo.processInfo.commandemEnv("COMPANION_FULL") {
         case "1": return true
         case "0": return false
-        default:
-            let d = UserDefaults.standard
-            return d.object(forKey: "commandem.companionFullPane") as? Bool ?? true
+        default: return UserDefaults.standard.bool(forKey: "commandem.companionFullPane")
         }
     }
 
