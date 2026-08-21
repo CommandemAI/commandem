@@ -430,6 +430,57 @@ enum RenderWatch {
 
     /// start begins the background sampler (idempotent). `onStorm`, if given,
     /// is invoked on the main actor with (view, rate) for the in-app surface.
+    /// Record an ObjC exception before AppKit kills us for it.
+    ///
+    /// THE GAP THIS CLOSES. On 2026-08-21 04:04 the app died with
+    /// EXC_BREAKPOINT via `+[NSApplication _crashOnException:]`: AppKit raised
+    /// inside `-[NSWindow _postWindowNeedsUpdateConstraints]`, reached from
+    /// `GraphHost.graphInvalidation -> NSHostingView.requestUpdate ->
+    /// setNeedsUpdateConstraints`, i.e. a SwiftUI graph invalidation fired
+    /// DURING the window's constraint-update pass. The .ips report names the
+    /// AppKit frames and nothing of ours -- no pane, no mode, no idea which
+    /// surface was on screen -- which is the same blindness the hang pipeline
+    /// was built to remove, still open for crashes.
+    ///
+    /// So the crash now writes one line to the SAME durable log the wedges use,
+    /// carrying the context the report lacks: exception name, reason, and our
+    /// pane/mode. The handler runs on the crashing thread with the process
+    /// already doomed, so it does the least possible work -- format a string,
+    /// append it -- and never allocates a sample or touches main.
+    ///
+    /// This does NOT stop the crash, deliberately. Suppressing AppKit's
+    /// reentrancy exception (via NSApplicationCrashOnExceptions) would leave
+    /// the view tree in the inconsistent state the guard exists to catch. The
+    /// aim is a diagnosable crash, not a hidden one.
+    static func installExceptionLogger() {
+        NSSetUncaughtExceptionHandler { ex in
+            let ctx = RenderWatch.contextForCrash()
+            let reason = (ex.reason ?? "").prefix(400)
+            RenderWatch.persistFromAnyThread(
+                "CRASH exception \(ex.name.rawValue): \(reason) pane=\(ctx)")
+        }
+    }
+
+    /// The on-screen context, read without blocking: a crash handler that
+    /// deadlocks on a held lock reports nothing at all.
+    static func contextForCrash() -> String {
+        guard lock.try() else { return "unknown(lock held)" }
+        defer { lock.unlock() }
+        return lastContext.isEmpty ? "unknown" : lastContext
+    }
+
+    /// persist() is private and main-agnostic; the crash path needs the same
+    /// file from an arbitrary thread.
+    static func persistFromAnyThread(_ line: String) { persist(line) }
+
+    #if DEBUG
+    /// Test seam: hold the same lock the crash path contends on.
+    static func withLockHeldForTesting(_ body: () -> Void) {
+        lock.lock(); defer { lock.unlock() }
+        body()
+    }
+    #endif
+
     static func start(onStorm: (@MainActor (String, Int) -> Void)? = nil) {
         guard enabled else { return }
         lock.lock()
