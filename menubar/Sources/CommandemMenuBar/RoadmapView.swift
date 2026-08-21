@@ -663,6 +663,21 @@ struct RoadmapView: View {
     @State private var showAllPhases = false
 
     @State private var phases: [RoadmapPhase] = []
+    /// Runtime switch for the equatable-sections A/B.
+    ///
+    /// Absolute timings are not comparable across runs on a machine that is
+    /// never idle -- which is the machine this app actually runs on. So the
+    /// only honest way to judge an optimization is to measure BOTH arms in the
+    /// same process, interleaved, and read the paired difference. This exists
+    /// so the equatable wrapper can be switched off at runtime for that.
+    /// Ships on: production never flips it.
+    nonisolated(unsafe) static var equatableSectionsForTesting = true
+
+    @ViewBuilder
+    static func maybeEquatable<V: View & Equatable>(_ v: V) -> some View {
+        if equatableSectionsForTesting { v.equatable() } else { v }
+    }
+
     /// Per-section bisect switch for CompanionSlotProbeTests.
     ///
     /// The full pane was defaulted on twice off a probe that could not see the
@@ -810,6 +825,32 @@ struct RoadmapView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).padding()
         } else {
+            // MEASURED ALTERNATIVE, REFUTED -- do not re-try this one.
+            //
+            // Hosting this region in an AppKit NSScrollView (documentView = an
+            // NSHostingView of the same content) was the last standing
+            // structural hypothesis after the content-level fixes stopped
+            // paying: the Picker went 1582us -> 59us, workflowSplit was
+            // memoized, and making the sections equatable then bought only 3%
+            // (66us of ~2100us) even with == demonstrably called 426 times --
+            // bodies skipped, cost unchanged, therefore layout.
+            //
+            // Paired A/B in one process, alternating rep by rep:
+            //
+            //     appkit 13484us   swiftui 2650us    5.1x WORSE
+            //
+            // The reason is structural, not a detail of that attempt: to
+            // scroll SwiftUI content, AppKit must know its height, so
+            // updateNSView has to force a full synchronous layout
+            // (fittingSize) every pass. SwiftUI's own ScrollView does that
+            // lazily and incrementally. Eager loses, and no tuning of the
+            // wrapper changes who has to compute the height.
+            //
+            // NOTE the scope precisely: this refutes hosting SWIFTUI content
+            // in an AppKit scroller. It says nothing about DiffAppKitPane's
+            // spike, whose documentView is a bare NSTextView with no SwiftUI
+            // inside and therefore no layout to force -- that one is still
+            // unmeasured.
             ScrollView { body_ }
         }
     }
@@ -848,7 +889,9 @@ struct RoadmapView: View {
             // ran on every body evaluation for a number that changes only when
             // the roadmap does.
             if Self.section("pulse") {
-                RoadmapPulseStrip(pulse: Self.memoPulse(phases: phases, milestones: milestones))
+                Self.maybeEquatable(
+                    RoadmapPulseStrip(pulse: Self.memoPulse(phases: phases,
+                                                            milestones: milestones)))
             }
             if Self.section("banner") { nextActionBanner }
             if Self.section("health"), let health { healthStrip(health) }
@@ -870,33 +913,8 @@ struct RoadmapView: View {
 
     @ViewBuilder private var nextActionBanner: some View {
         if !nextAction.isEmpty {
-            HStack(alignment: .top, spacing: Space.sm) {
-                Image(systemName: "arrow.right.circle.fill").foregroundStyle(Color.accentColor)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Next").font(.caption2.bold()).foregroundStyle(.secondary)
-                    // CAPPED (phase 147): `next` embeds a phase title VERBATIM
-                    // (the Go side's `Finish "%s"`), so a multi-KB title made
-                    // this the one render of phases[].title that bypassed
-                    // PhaseTitleField's 280-char cap -- always mounted, at the
-                    // top of the default companion pane, with fixedSize
-                    // typesetting it in full each pass. Display-only: the
-                    // "Work on it" button still sends the full text to chat.
-                    Text(String(DisplaySlice.head(nextAction, cap: 400).shown)
-                         + (nextAction.count > 400 ? "…" : ""))
-                        .font(.callout).lineLimit(4)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: Space.sm)
-                Button { sendToChat(nextAction) } label: {
-                    Label("Work on it", systemImage: "bubble.left.and.text.bubble.right")
-                }
-                .buttonStyle(.borderedProminent).controlSize(.small)
-                .help("Tee this up in \(project)'s chat composer to review and send")
-            }
-            .padding(10)
-            .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: Radius.md))
-            .overlay(RoundedRectangle(cornerRadius: Radius.md)
-                .strokeBorder(Color.accentColor.opacity(0.25), lineWidth: 1))
+            Self.maybeEquatable(RoadmapNextActionRow(nextAction: nextAction, project: project,
+                                                     onWork: { sendToChat($0) }))
         }
     }
 
@@ -2711,5 +2729,68 @@ private struct PhaseTitleField: View {
                             + (title.count > Self.titleTooltipCap ? " …" : ""))
             }
         }
+    }
+}
+
+
+/// The "Next" banner, as an EQUATABLE CHILD STRUCT rather than a computed var
+/// on the pane.
+///
+/// This pane's own doctrine, applied where it had not been: a section built as
+/// a method on the view inherits the view's EVERY invalidation, so the banner
+/// re-laid out on each published change even though its only inputs are two
+/// strings that change when the roadmap does. Same reasoning that made
+/// ChatMessageRow and MissionStageRow structs.
+///
+/// `==` deliberately ignores the closure -- a fresh capturing closure on every
+/// parent body evaluation would make equality always false and the conformance
+/// decorative, which is precisely how this optimization fails silently
+/// elsewhere in this project. The closure is a dispatch channel, not state.
+struct RoadmapNextActionRow: View, Equatable {
+    let nextAction: String
+    let project: String
+    let onWork: (String) -> Void
+
+    #if DEBUG
+    /// Knob check: this project has OBSERVED EquatableView's == not being
+    /// called, so an Equatable conformance can be pure decoration. An arm that
+    /// credits a win to equatability has to show this moved.
+    nonisolated(unsafe) static var eqCallsForTesting = 0
+    #endif
+
+    static func == (a: Self, b: Self) -> Bool {
+        #if DEBUG
+        eqCallsForTesting += 1
+        #endif
+        return a.nextAction == b.nextAction && a.project == b.project
+    }
+
+    var body: some View {
+        let _ = RenderWatch.tick("RoadmapNextActionRow")
+        HStack(alignment: .top, spacing: Space.sm) {
+            Image(systemName: "arrow.right.circle.fill").foregroundStyle(Color.accentColor)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Next").font(.caption2.bold()).foregroundStyle(.secondary)
+                // CAPPED (phase 147): `next` embeds a phase title VERBATIM, so
+                // a multi-KB title would otherwise bypass PhaseTitleField's
+                // 280-char cap here -- always mounted, at the top of the
+                // companion, typeset in full each pass. Display-only: the
+                // button still sends the full text to chat.
+                Text(String(DisplaySlice.head(nextAction, cap: 400).shown)
+                     + (nextAction.count > 400 ? "\u{2026}" : ""))
+                    .font(.callout).lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: Space.sm)
+            Button { onWork(nextAction) } label: {
+                Label("Work on it", systemImage: "bubble.left.and.text.bubble.right")
+            }
+            .buttonStyle(.borderedProminent).controlSize(.small)
+            .help("Tee this up in \(project)'s chat composer to review and send")
+        }
+        .padding(10)
+        .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: Radius.md))
+        .overlay(RoundedRectangle(cornerRadius: Radius.md)
+            .strokeBorder(Color.accentColor.opacity(0.25), lineWidth: 1))
     }
 }
