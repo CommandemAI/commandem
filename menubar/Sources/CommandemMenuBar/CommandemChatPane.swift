@@ -11,6 +11,32 @@ import UniformTypeIdentifiers
 
 struct ChatPaneView: View {
     let project: String
+
+    /// The rate-limit banner's icon/label/colour.
+    ///
+    /// EXTRACTED, not restyled: this was an inline tuple-returning closure
+    /// inside an already-enormous view body, and the file sat close enough to
+    /// the type checker's budget that one more argument at the transcript call
+    /// site tipped it into "unable to type-check this expression in reasonable
+    /// time". Pulling the string/branch work out of the body restores the
+    /// headroom -- and makes the wording testable, which it was not before.
+    static func rateLimitBanner(severity: CommandemChat.RateLimit.Severity,
+                                pctPrefix: String, hasPct: Bool,
+                                window: String, resetStr: String)
+        -> (icon: String, label: String, color: Color) {
+        switch severity {
+        case .blocked:
+            return ("exclamationmark.triangle.fill",
+                    "rate limited · \(pctPrefix)\(window)\(resetStr)", .red)
+        case .warning:
+            // "76% of weekly limit · resets in 1d 4h (Sun 8:00 AM)"
+            let base = hasPct ? "\(pctPrefix)\(window)" : "approaching \(window)"
+            return ("exclamationmark.circle", "\(base)\(resetStr)", .orange)
+        default: // .overage
+            return ("bolt.fill", "on overage · \(pctPrefix)\(window)\(resetStr)", .orange)
+        }
+    }
+
     let model: CommandemModel
     // chat is owned by ProjectDetailView (persists across tab
     // switches); the view is recreated on every tab toggle but the
@@ -316,19 +342,15 @@ struct ChatPaneView: View {
                     }
                     return up.map { Int($0.rounded()) }
                 }()
-                let pctPrefix = pct.map { "\($0)% of " } ?? ""
-                let (icon, label, color): (String, String, Color) = {
-                    switch rl.severity {
-                    case .blocked:
-                        return ("exclamationmark.triangle.fill", "rate limited · \(pctPrefix)\(window)\(resetStr)", .red)
-                    case .warning:
-                        // "76% of weekly limit · resets in 1d 4h (Sun 8:00 AM)"
-                        let base = pct != nil ? "\(pctPrefix)\(window)" : "approaching \(window)"
-                        return ("exclamationmark.circle", "\(base)\(resetStr)", .orange)
-                    default: // .overage
-                        return ("bolt.fill", "on overage · \(pctPrefix)\(window)\(resetStr)", .orange)
-                    }
-                }()
+                let pctPrefix: String = pct.map { "\($0)% of " } ?? ""
+                let banner = Self.rateLimitBanner(severity: rl.severity,
+                                                  pctPrefix: pctPrefix,
+                                                  hasPct: pct != nil,
+                                                  window: window,
+                                                  resetStr: resetStr)
+                let icon: String = banner.icon
+                let label: String = banner.label
+                let color: Color = banner.color
                 HStack(spacing: 6) {
                     Image(systemName: icon)
                         .accessibilityHidden(true)
@@ -399,6 +421,10 @@ struct ChatPaneView: View {
                              showAllHistory: showAllHistory,
                              findScrollTarget: findScrollTarget,
                              onShowAllHistory: { showAllHistory = true },
+                    // A roadmap reference in prose: show the Roadmap tab and
+                    // hand it the row to focus. The roadmap owns the scroll +
+                    // selection (it already does that for the pulse stats), so
+                    // this only has to name the target.
                              actions: transcriptRowActions)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if AppKitTranscriptView.enabled {
