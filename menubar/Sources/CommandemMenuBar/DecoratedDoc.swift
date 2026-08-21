@@ -75,14 +75,43 @@ enum DocDecor {
 /// The layout manager that paints pills and bars. Same contract as the chat's:
 /// drawBackground runs during DRAWING over the damaged range, never during
 /// layout, so none of this can cost a re-measure.
+/// Expand an attribute run to its FULL extent in the storage.
+///
+/// THE ARTIFACT THIS FIXES (owner screenshots, 2026-08-21: a roadmap phase
+/// card whose border stopped partway down while its note kept going, and a
+/// stray rounded block beside a chat bubble).
+///
+/// `drawBackground(forGlyphRange:)` is called PER DRAW BATCH -- TextKit splits
+/// a document into chunks and asks for each -- and `enumerateAttribute(in:)`
+/// returns ranges CLIPPED TO THE RANGE YOU PASS. So a decoration spanning a
+/// batch boundary was drawn twice, each time over a partial rect: one card
+/// ending mid-phase, one orphan block. It only shows on decorations tall
+/// enough to straddle a batch, which is why long notes and long messages
+/// produced it and short ones never did.
+///
+/// Expanding to the attribute's own longest effective range makes the drawn
+/// rect the WHOLE decoration regardless of which slice we were asked to
+/// paint. Drawing the same card twice is harmless (identical rect, opaque
+/// fill); drawing half of it is not.
+func fullAttributeRange(_ ts: NSTextStorage, _ key: NSAttributedString.Key,
+                        _ clipped: NSRange) -> NSRange {
+    guard clipped.location < ts.length else { return clipped }
+    var full = NSRange(location: 0, length: 0)
+    _ = ts.attribute(key, at: clipped.location,
+                     longestEffectiveRange: &full,
+                     in: NSRange(location: 0, length: ts.length))
+    return full.length > 0 ? full : clipped
+}
+
 final class DecoratedLayoutManager: NSLayoutManager {
     override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
         if let ts = textStorage, let tc = textContainers.first {
             let chars = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
 
             // Cards paint FIRST -- pills, bars and text sit on top of them.
-            ts.enumerateAttribute(DocDecor.cardAttr, in: chars) { value, range, _ in
+            ts.enumerateAttribute(DocDecor.cardAttr, in: chars) { value, clipped, _ in
                 guard let deco = value as? CardDecoration else { return }
+                let range = fullAttributeRange(ts, DocDecor.cardAttr, clipped)
                 // A card spans MULTIPLE lines (title + its tasks), so the tight
                 // per-line rects are unioned into one panel rather than drawn
                 // per line, which would look like stacked stripes.

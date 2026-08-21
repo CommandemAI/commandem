@@ -57,8 +57,15 @@ final class RoadmapOpenDocTests: XCTestCase {
                      RoadmapTask(title: String(repeating: "x", count: 500), state: "skip")]
         let doc = RoadmapView.openDocText([phase("p", "now", tasks: tasks)], order: [0])
         let s = String(doc.characters)
-        XCTAssertTrue(s.contains("\u{2611} shipped"), "done tasks keep a checked box")
-        XCTAssertTrue(s.contains("\u{2610} open"), "open tasks keep an empty box")
+        // The task NUMBER now sits between the checkbox and the title, so an
+        // agent writing "1.2" and a person reading the pane name the same row
+        // -- and it is the CLI's own addressing (`--set 1 --toggle-task 2`).
+        // These assertions previously pinned glyph-then-title adjacency; they
+        // pin the new order rather than being deleted.
+        XCTAssertTrue(s.contains("\u{2611} 1.1 shipped"),
+                      "done tasks keep a checked box, now followed by their number")
+        XCTAssertTrue(s.contains("\u{2610} 1.2 open"),
+                      "open tasks keep an empty box, now followed by their number")
         XCTAssertTrue(s.contains("\u{229F}"), "skip has its own glyph")
         XCTAssertFalse(s.contains(String(repeating: "x", count: 200)),
                        "a fat task title is clamped like a fat phase title")
