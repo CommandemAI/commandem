@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 
 	"github.com/spf13/cobra"
@@ -12,6 +13,35 @@ import (
 	"github.com/Scarcrux/commandem/internal/lowpri"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
+
+// briefEdit opens the directives SOURCE (directives.md) in $VISUAL/$EDITOR
+// (falling back to vi), scaffolding it first so a first-time editor sees the
+// seeded format. This is the "where are directives even edited?" answer, the
+// same one-command affordance `prefs --edit` gives settings.toml. It touches
+// only the single user-owned source file, never a project's CLAUDE.md.
+func briefEdit() int {
+	if _, _, err := brief.LoadOrScaffoldDirectives(); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	path := brief.DirectivesPath()
+	if path == "" {
+		fmt.Fprintln(os.Stderr, "commandem: could not determine the directives path.")
+		return 1
+	}
+	editor := firstNonEmpty(os.Getenv("VISUAL"), os.Getenv("EDITOR"), "vi")
+	// Route through the shell so an editor with args ("code -w") works; quote
+	// the path because the macOS support dir contains a space.
+	c := exec.Command("/bin/sh", "-c", fmt.Sprintf(`%s "%s"`, editor, path))
+	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := c.Run(); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: editor exited: %v\n", err)
+		return 1
+	}
+	fmt.Printf("commandem: saved %s\n", path)
+	fmt.Println("commandem: run `commandem brief` to preview, then `commandem brief --apply` to write it into your projects.")
+	return 0
+}
 
 // cmdBrief propagates commandem-awareness + the standing directives into
 // each registered project's CLAUDE.md, inside a delimited managed
@@ -57,6 +87,14 @@ func cmdBrief(cmd *cobra.Command, _ []string) int {
 	apply, _ := cmd.Flags().GetBool("apply")
 	group, _ := cmd.Flags().GetString("group")
 	mirrors, _ := cmd.Flags().GetBool("mirrors")
+
+	// --edit opens the directives SOURCE in $EDITOR (the "where do I even edit
+	// these?" answer), the same affordance `prefs --edit` gives settings.toml.
+	// It only touches the single user-owned source file; it never writes a
+	// project's CLAUDE.md (that stays the explicit `--apply`).
+	if edit, _ := cmd.Flags().GetBool("edit"); edit {
+		return briefEdit()
+	}
 
 	directives, scaffolded, err := brief.LoadOrScaffoldDirectives()
 	if err != nil {
