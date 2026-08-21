@@ -271,6 +271,136 @@ final class CompanionSlotProbeTests: XCTestCase {
         XCTAssertGreaterThan(us(onMed), 0, "probe measured nothing")
     }
 
+    /// The expanding-frame fix, paired A/B.
+    ///
+    /// The 08:19:50Z field sample walks StackLayout.prioritize asking the
+    /// roadmap ScrollView for its ideal length, which forces measureEstimates
+    /// over the entire lazy content per layout pass. An expanding frame
+    /// answers with the proposal itself, so the ask never reaches the content.
+    /// Both arms in one process, alternating, per the loaded-machine method.
+    func testExpandingFramePairedAB() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
+                          "set COMMANDEM_PROBES=1 to run the companion-slot probe")
+        let m = CommandemModel()
+        let fx = Self.fixture(phases: 180)
+        defer { RoadmapView.expandScrollForTesting = true }
+
+        var fixed: [TimeInterval] = [], bare: [TimeInterval] = []
+        var fixedMount: [TimeInterval] = [], bareMount: [TimeInterval] = []
+        for _ in 0..<7 {
+            for expand in [true, false] {
+                RoadmapView.expandScrollForTesting = expand
+                // MOUNT: fresh host, first layout -- the field wedge follows
+                // the companion mount, so mount is measured alongside ticks.
+                let t0 = CFAbsoluteTimeGetCurrent()
+                let h = NSHostingView(rootView: AnyView(
+                    Slot { RoadmapView(project: "probe", model: m, onClose: {}, preview: fx) }))
+                h.frame = NSRect(x: 0, y: 0, width: 1400, height: 900)
+                h.layoutSubtreeIfNeeded()
+                let mount = CFAbsoluteTimeGetCurrent() - t0
+                let t = tickPass({ i in
+                    Slot { RoadmapView(project: "probe", model: m, onClose: {}, preview: fx)
+                            .opacity(i % 2 == 0 ? 1.0 : 0.999) }
+                }, ticks: 12)
+                if expand { fixed.append(t); fixedMount.append(mount) }
+                else { bare.append(t); bareMount.append(mount) }
+            }
+        }
+        // KNOB VALIDATION: does either arm actually measure the lazy content
+        // per tick? The doc views inside it count their sizeThatFits calls.
+        // If both arms show the same near-zero rate, the probe is NOT
+        // reproducing the field's measureEstimates chain and a null here is
+        // evidence about the probe, not the fix.
+        for expand in [true, false] {
+            RoadmapView.expandScrollForTesting = expand
+            DecoratedDocInlineView.sizeHitsForTesting = 0
+            DecoratedDocInlineView.sizeMissesForTesting = 0
+            _ = tickPass({ i in
+                Slot { RoadmapView(project: "probe", model: m, onClose: {}, preview: fx)
+                        .opacity(i % 2 == 0 ? 1.0 : 0.999) }
+            }, ticks: 12)
+            print("expand-ab knob: expand=\(expand) docSizeCalls="
+                  + "\(DecoratedDocInlineView.sizeHitsForTesting + DecoratedDocInlineView.sizeMissesForTesting) over 12 ticks")
+        }
+
+        func med(_ a: [TimeInterval]) -> Int { us(a.sorted()[a.count / 2]) }
+        print("expand-ab: tick fixed=\(med(fixed))us bare=\(med(bare))us | "
+              + "mount fixed=\(med(fixedMount))us bare=\(med(bareMount))us "
+              + "load=\(String(format: "%.2f", Self.loadPerCore()))/core")
+        XCTAssertGreaterThan(med(fixed), 0, "probe measured nothing")
+    }
+
+    /// The FIELD-CENSUS fixture: the shape of the roadmap the owner actually
+    /// freezes on, not the shape the harnesses had been seeding.
+    ///
+    /// Every prior fixture was ~180 phases with 130+ done -- and `done` phases
+    /// render as ONE cheap document, so those fixtures exercised the pane's
+    /// cheapest path at scale while the field runs its most expensive path at
+    /// small scale. MIDS Capstone (census 2026-08-21, the roadmap on screen in
+    /// every wedge): 19 phases of which SEVENTEEN are interactive (3 now,
+    /// 8 next, 6 later, 2 done), 71 tasks across the now/next checklists,
+    /// 7 milestones, fat notes (max 1127 chars, ~5.9KB total), a 137-char
+    /// next-action, and a 28KB ROADMAP.md (inert while collapsed).
+    static func fieldFixture() -> RoadmapPreview {
+        var phases: [RoadmapPhase] = []
+        let note = String(repeating: "a clause of decision history and incident references; ", count: 20) // ~1.1KB
+        let statuses = Array(repeating: "now", count: 3) + Array(repeating: "next", count: 8)
+                     + Array(repeating: "later", count: 6) + Array(repeating: "done", count: 2)
+        var taskLeft = 71
+        for (i, st) in statuses.enumerated() {
+            let tn = (st == "now" || st == "next") ? min(7, taskLeft) : 0
+            taskLeft -= tn
+            phases.append(RoadmapPhase(
+                title: "Phase \(i): a realistically wordy title naming the deliverable and its gate",
+                status: st,
+                note: i < 5 ? note : String(note.prefix(300)),
+                milestone: "Milestone \(i % 7 + 1) with a real title",
+                tasks: tn > 0 ? (0..<tn).map { RoadmapTask(title: "task \($0) with a wrapping clause", done: $0 % 3 == 0, state: nil) } : nil,
+                due: i % 4 == 0 ? "2026-09-0\(i % 9 + 1)" : nil))
+        }
+        let ms = (1...7).map { RoadmapMilestone(title: "Milestone \($0) with a real title",
+                                                why: "because it gates the release",
+                                                status: $0 <= 2 ? "done" : ($0 == 3 ? "now" : "next"),
+                                                due: $0 == 3 ? "2026-09-08" : nil,
+                                                phases_done: 1, phases_total: 3) }
+        return RoadmapPreview(phases: phases, passed: 7, total: 9,
+                              failing: [.init(name: "trunk_based", label: "trunk based",
+                                              message: "long-lived branch detected", warn: true),
+                                        .init(name: "coverage", label: "coverage",
+                                              message: "no coverage config", warn: true)],
+                              docContent: String(repeating: "## a heading\nroadmap prose that never renders while collapsed\n", count: 470),
+                              milestones: ms,
+                              next: "Finish \"Editable per-project roadmaps\" (supports \"Ship publicly\") and verify the app-first sync gate")
+    }
+
+    /// The probe, re-run on the field shape. If THIS explodes where the
+    /// 180-phase fixture idles, the harness gap is named: composition, not
+    /// scale.
+    func testFieldShapeCostInTheRealSlot() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
+                          "set COMMANDEM_PROBES=1 to run the companion-slot probe")
+        let m = CommandemModel()
+        let fx = Self.fieldFixture()
+        let old = Self.fixture(phases: 180)
+
+        var field: [TimeInterval] = [], synth: [TimeInterval] = []
+        for _ in 0..<5 {
+            field.append(tickPass({ i in
+                Slot { RoadmapView(project: "probe", model: m, onClose: {}, preview: fx)
+                        .opacity(i % 2 == 0 ? 1.0 : 0.999) }
+            }, ticks: 12))
+            synth.append(tickPass({ i in
+                Slot { RoadmapView(project: "probe", model: m, onClose: {}, preview: old)
+                        .opacity(i % 2 == 0 ? 1.0 : 0.999) }
+            }, ticks: 12))
+        }
+        let f = us(field.sorted()[field.count / 2]), sy = us(synth.sorted()[synth.count / 2])
+        print("field-shape: field-census=\(f)us  180-phase-synth=\(sy)us  "
+              + "ratio=\(String(format: "%.1f", Double(f) / Double(max(sy, 1))))x "
+              + "load=\(String(format: "%.2f", Self.loadPerCore()))/core")
+        XCTAssertGreaterThan(f, 0)
+    }
+
     func testFullCompanionCostInTheRealSlot() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
                           "set COMMANDEM_PROBES=1 to run the companion-slot probe")

@@ -510,6 +510,25 @@ enum LiveSoak {
     /// Register soak-work in the THROWAWAY support dir's registry so the CLI
     /// (which the app shells for `roadmap --json`) can resolve it. The support
     /// dir is the harness's own; the user's registry is never touched.
+    static func registerNamedProject(name: String, dir: String) -> Bool {
+        guard let support = ProcessInfo.processInfo.environment["COMMANDEM_SUPPORT_DIR"] else { return false }
+        let projects = URL(fileURLWithPath: support).appendingPathComponent("projects", isDirectory: true)
+        try? FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
+        let slug = name.lowercased().replacingOccurrences(of: " ", with: "-")
+        let entry = "name = \"\(name)\"\nworking_dir = \"\(dir)\"\n"
+        return (try? entry.write(to: projects.appendingPathComponent("\(slug).toml"),
+                                 atomically: true, encoding: .utf8)) != nil
+    }
+
+    static func namedProject(name: String, dir: String) -> CommandemProject? {
+        let obj: [String: Any] = [
+            "name": name, "working_dir": dir, "bucket": "active", "check_ok": true,
+            "git": ["branch": "master", "dirty": false, "last_commit_subject": "field"],
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: obj) else { return nil }
+        return try? JSONDecoder().decode(CommandemProject.self, from: data)
+    }
+
     private static func registerWorkProject(dir: URL) -> Bool {
         guard let support = ProcessInfo.processInfo.environment["COMMANDEM_SUPPORT_DIR"] else { return false }
         let projects = URL(fileURLWithPath: support).appendingPathComponent("projects", isDirectory: true)
@@ -938,6 +957,32 @@ enum LiveSoak {
             //     REPLACED the companion (secondaryContent wins over it), which
             //     is why the soak had never laid out a big roadmap at all.
             let secondMode = ProcessInfo.processInfo.environment["COMMANDEM_SOAK_SECOND"] ?? "diff"
+
+            // FIELD ARM (COMMANDEM_SOAK_FIELD_DIR=/path, optional _NAME): soak
+            // against a REAL project instead of the seeded fixture. Exists
+            // because the fixture arms have now missed the same wedge twice:
+            // the 180-phase seed passed 3/3 on 2026-08-21 while the owner's
+            // actual roadmap froze the app 6-11s after every companion mount.
+            // The throwaway support dir scopes the REGISTRY but not ~/.claude,
+            // so navigating to the real project loads its real roadmap, real
+            // ROADMAP.md, real milestones/dues, AND its real chat transcript
+            // -- the composition no fixture has managed to fake. Chat spawn is
+            // still suppressed under soak: zero cloud spend, read-only replay.
+            let fieldDir = ProcessInfo.processInfo.environment["COMMANDEM_SOAK_FIELD_DIR"]
+            let fieldName = ProcessInfo.processInfo.environment["COMMANDEM_SOAK_FIELD_NAME"] ?? "field-project"
+            if let fieldDir {
+                guard registerNamedProject(name: fieldName, dir: fieldDir) else {
+                    log("FAIL(harness): could not register field project \(fieldName)")
+                    exit(2)
+                }
+                if let fp = namedProject(name: fieldName, dir: fieldDir) {
+                    model.projects.append(fp)
+                    ownsProjects = true
+                }
+                model.navigate(to: fieldName)
+                await settle(3.0) // companion mount + REAL roadmap/health/transcript load
+                log("field mode: \(fieldName) (\(fieldDir)) selected; companion + real data loading")
+            }
             if editSeconds > 0, let dir = prepareWorkRepo(), let wp = workProject(dir: dir) {
                 workRepo = dir
                 model.projects.append(wp)
@@ -972,7 +1017,8 @@ enum LiveSoak {
             // In roadmap mode soak-work IS the primary: its chat streams and
             // receives the typing, with the 140-phase companion laying out
             // beside it -- the field composition, not an approximation of it.
-            let primary = secondMode == "roadmap" ? workProjectName : targets[0]
+            let primary = fieldDir != nil ? fieldName
+                        : (secondMode == "roadmap" ? workProjectName : targets[0])
             if secondMode == "roadmap" {
                 preloadHeavyTranscript(ChatRegistry.shared.chat(for: workProjectName),
                                        rows: Int(ProcessInfo.processInfo.environment["COMMANDEM_SOAK_SEED_ROWS"] ?? "") ?? 60)
@@ -989,9 +1035,11 @@ enum LiveSoak {
                 // Roadmap mode: the MOUNTED chat must be one of the streams --
                 // an idle user with a streaming mounted pane is the exact field
                 // state the 2026-08-12 wedges happened in.
-                let streaming = secondMode == "roadmap"
-                    ? [workProjectName] + Array(targets.prefix(streamCount - 1))
-                    : Array(targets.prefix(streamCount))
+                let streaming = fieldDir != nil
+                    ? [fieldName] + Array(targets.prefix(streamCount - 1))
+                    : (secondMode == "roadmap"
+                       ? [workProjectName] + Array(targets.prefix(streamCount - 1))
+                       : Array(targets.prefix(streamCount)))
                 for name in streaming {
                     seedTranscript(ChatRegistry.shared.chat(for: name), rows: 60)
                 }
