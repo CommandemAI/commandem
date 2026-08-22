@@ -164,6 +164,10 @@ struct AddProjectView: View {
             return
         }
         model.flash("Registered project at \(dir)")
+        // Show it NOW rather than waiting on the next stream tick -- a brand-new
+        // project's dir isn't in the stream's connect-time FS-watch set, so
+        // without this pull it could sit invisible until the app relaunched.
+        model.refreshProjectsFromStatus()
         dismiss()
     }
 }
