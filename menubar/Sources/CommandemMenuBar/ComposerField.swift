@@ -48,6 +48,15 @@ struct ComposerField: NSViewRepresentable {
         tv.textContainerInset = NSSize(width: 4, height: 5)
         tv.isAutomaticQuoteSubstitutionEnabled = false
         tv.isAutomaticDashSubstitutionEnabled = false
+        // macOS auto-completion defaults ON and pops the panel on ANY word
+        // boundary -- including a bare '@' -- BYPASSING the r.length >= 2 guard
+        // in textDidChange (that guard only governs our own complete(nil)). Left
+        // on, typing '@' auto-shows the file list ('.claude/settings.json' first,
+        // the empty-query rank) and Return/Space accepts it instead of inserting
+        // a literal '@'. Disable it so ONLY our gated path opens the picker: a
+        // bare '@' stays literal, the completer appears only once you name a file
+        // ('@sr'). Completes the b9ced36b fix, which missed this second path.
+        tv.isAutomaticTextCompletionEnabled = false
 
         // Required NSTextView-in-NSScrollView geometry: without these the
         // view can fail to lay out / crash. Mirrors what
