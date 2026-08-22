@@ -708,10 +708,19 @@ struct ChatPaneView: View {
             // Re-check the reattach guard after the wait -- state may have moved.
             if chat.controlKey == chatKey && chat.everStarted
                 && chat.isRunning { return }
+            // On a restart of an ALREADY-ESTABLISHED conversation (a mode or
+            // autonomy flip changes chatKey), resume the LIVE session id so the
+            // conversation survives. effectiveResume is only the PICKER's choice
+            // -- nil for a fresh chat -- so without this, changing the mode
+            // spawned a brand-new session and the current one "disappeared"
+            // (field report 2026-08-22). Captured BEFORE stop() in case teardown
+            // clears it; a fresh chat with no turn yet has no id and falls back.
+            let liveSession = chat.sessionID
             chat.stop()
             chat.controlKey = chatKey
+            let resumeTarget = (liveSession?.isEmpty == false) ? liveSession : effectiveResume
             chat.start(commandemPath: model.commandemPath, project: project,
-                       mode: mode, resume: effectiveResume,
+                       mode: mode, resume: resumeTarget,
                        model: chatModel, effort: chatEffort, agent: chatAgent)
         }
         // COLD-START RESUME RETRY: at app launch the chat pane can appear
