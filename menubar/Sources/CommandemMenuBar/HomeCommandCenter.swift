@@ -30,8 +30,17 @@ struct HomeCommandBar: View {
     // ONE scope vocabulary, one order, everywhere (review C3: All|Group vs
     // Group|All projects vs a Tag that existed in one surface only).
     enum Scope: String, CaseIterable, Identifiable {
-        case all = "All", group = "Group", tag = "Tag"
+        case all = "All", group = "Group", tag = "Tag", pinned = "Pinned"
         var id: String { rawValue }
+    }
+
+    // The sidebar's pinned set (a menubar pref the CLI can't see) -- passed to
+    // the fan-out verbs via --projects for the "Pinned" broadcast scope.
+    @AppStorage("commandem.pinnedProjects") private var pinnedRaw = ""
+    private var pinnedProjects: [String] {
+        pinnedRaw.split(whereSeparator: { $0 == "\n" || $0 == "," })
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
     }
 
     // The user-input fields are @SceneStorage, NOT @State: the home command
@@ -66,6 +75,7 @@ struct HomeCommandBar: View {
         case .all: return mode != .queue
         case .group: return !scopeGroup.trimmingCharacters(in: .whitespaces).isEmpty
         case .tag: return !scopeTag.trimmingCharacters(in: .whitespaces).isEmpty
+        case .pinned: return !pinnedProjects.isEmpty
         }
     }
     private var ready: Bool {
@@ -122,6 +132,12 @@ struct HomeCommandBar: View {
         // consolidation replacing the separate Broadcast dialog.
         .onAppear { consumePendingInletMode() }
         .onChange(of: model.pendingInletMode) { _ in consumePendingInletMode() }
+        .onChange(of: mode) { _ in
+            // Queue mode has no --all/--pinned rung; clamp scope into the set
+            // that mode actually offers so the segmented picker never holds a
+            // selection it doesn't show.
+            if !availableScopes.contains(scope) { scope = availableScopes.first ?? .group }
+        }
         .padding(Space.md)
         .background(StatusPalette.info.opacity(0.06),
                     in: RoundedRectangle(cornerRadius: Radius.md))
@@ -313,6 +329,7 @@ struct HomeCommandBar: View {
         case .all: return ["--all"]
         case .group: return ["--group", scopeGroup.trimmingCharacters(in: .whitespaces)]
         case .tag: return ["--tag", scopeTag.trimmingCharacters(in: .whitespaces)]
+        case .pinned: return ["--projects", pinnedProjects.joined(separator: ",")]
         }
     }
     private func conductArgs(execute: Bool, assigns: [ConductPlanItem] = []) -> [String] {
