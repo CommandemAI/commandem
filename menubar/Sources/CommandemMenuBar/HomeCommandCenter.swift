@@ -34,12 +34,19 @@ struct HomeCommandBar: View {
         var id: String { rawValue }
     }
 
-    @State private var mode: Mode = .goal
-    @State private var target = ""           // message mode: the project
-    @State private var scope: Scope = .all    // broadcast modes
-    @State private var scopeGroup = ""
-    @State private var scopeTag = ""
-    @State private var text = ""
+    // The user-input fields are @SceneStorage, NOT @State: the home command
+    // center is an overlay gated on `homeActive`, so switching to a project /
+    // tab / window tears it down and a plain @State draft died with it ("my
+    // edits are gone before I could submit"). @SceneStorage lives with the
+    // window scene, so an in-progress broadcast survives the pane being
+    // destroyed and restored. (Mode/Scope are String-backed, so they persist
+    // directly.) The transient result state below stays @State.
+    @SceneStorage("commandem.inlet.mode") private var mode: Mode = .goal
+    @SceneStorage("commandem.inlet.target") private var target = ""     // message mode: the project
+    @SceneStorage("commandem.inlet.scope") private var scope: Scope = .all // broadcast modes
+    @SceneStorage("commandem.inlet.scopeGroup") private var scopeGroup = ""
+    @SceneStorage("commandem.inlet.scopeTag") private var scopeTag = ""
+    @SceneStorage("commandem.inlet.text") private var text = ""
     @State private var busy = false
     @State private var error = ""
     @State private var plan: [ConductPlanItem] = []
