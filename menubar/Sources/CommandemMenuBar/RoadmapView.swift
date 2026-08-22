@@ -1896,44 +1896,15 @@ struct RoadmapView: View {
         // grows without bound as phases are recorded).
         Self.phaseStack {
             if Self.section("phases.header") {
-            HStack(spacing: Space.sm) {
-                Text("Phases").font(.headline)
-                Spacer(minLength: Space.sm)
-                // VIEW SWITCHER. The kanban existed only as a cross-project
-                // overlay reached from the palette, so a project's own roadmap
-                // had exactly one view and no way to see its work as lanes --
-                // which is what a board is FOR (where is everything piling
-                // up). List stays the default because it is the editable
-                // surface; the board is the read-and-restatus one.
-                // TWO BUTTONS, NOT A SEGMENTED PICKER. Measured in the
-                // companion slot (CompanionSlotProbeTests): this header cost
-                // ~1582us per published change -- more than every phase row,
-                // document and milestone in the pane COMBINED -- because a
-                // Picker is an AppKitPopUpAdaptor doing uncached CFBundle
-                // localized/AX-label lookups on each pass, the cost this
-                // project has bottomed out in before. The affordance is
-                // identical (two icons, one selected, same help); only the
-                // adaptor is gone.
-                HStack(spacing: 2) {
-                    ForEach([PhaseView.list, PhaseView.board], id: \.self) { v in
-                        Button { phaseView = v } label: {
-                            Image(systemName: v == .list
-                                  ? "list.bullet"
-                                  : "square.grid.3x1.below.line.grid.1x2")
-                                .frame(width: 34, height: 18)
-                                .background(RoundedRectangle(cornerRadius: Radius.sm)
-                                    .fill(phaseView == v
-                                          ? Color.secondary.opacity(0.22)
-                                          : Color.clear))
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(v == .list ? "List view" : "Board view")
-                        .accessibilityAddTraits(phaseView == v ? [.isSelected] : [])
-                    }
-                }
-                .help("List edits phases; Board shows them as status lanes")
-            }
+                // Equatable LEAF (== on phaseView): the header was rebuilt
+                // inline on EVERY model publish -- ~230us/tick in the companion
+                // slot (CompanionSlotProbeTests) even after the Picker->buttons
+                // cut, because a body-inline HStack re-lays each tick. Wrapped
+                // like pulse/banner, it re-renders only when the selected view
+                // changes, not on a token/data tick.
+                Self.maybeEquatable(
+                    RoadmapPhaseHeader(phaseView: phaseView,
+                                       onSelect: { phaseView = $0 }))
             }
             if phaseView == .board {
                 RoadmapLanes(phases: phases,
@@ -3018,6 +2989,46 @@ private struct PhaseTitleField: View {
 /// parent body evaluation would make equality always false and the conformance
 /// decorative, which is precisely how this optimization fails silently
 /// elsewhere in this project. The closure is a dispatch channel, not state.
+// RoadmapPhaseHeader: the "Phases" title + list/board switcher as an Equatable
+// LEAF (== on phaseView) so a model publish that doesn't change the selected
+// view skips it -- the header was ~230us/tick when rebuilt inline in the body
+// (phases.header in CompanionSlotProbeTests), even after the Picker->buttons
+// cut, because a body-inline HStack re-lays every tick. Two buttons, NOT a
+// segmented Picker: a Picker is an AppKitPopUpAdaptor doing uncached CFBundle
+// label lookups on each pass, the cost this pane has bottomed out in before.
+struct RoadmapPhaseHeader: View, Equatable {
+    let phaseView: RoadmapView.PhaseView
+    var onSelect: (RoadmapView.PhaseView) -> Void
+
+    static func == (a: Self, b: Self) -> Bool { a.phaseView == b.phaseView }
+
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            Text("Phases").font(.headline)
+            Spacer(minLength: Space.sm)
+            HStack(spacing: 2) {
+                ForEach([RoadmapView.PhaseView.list, .board], id: \.self) { v in
+                    Button { onSelect(v) } label: {
+                        Image(systemName: v == .list
+                              ? "list.bullet"
+                              : "square.grid.3x1.below.line.grid.1x2")
+                            .frame(width: 34, height: 18)
+                            .background(RoundedRectangle(cornerRadius: Radius.sm)
+                                .fill(phaseView == v
+                                      ? Color.secondary.opacity(0.22)
+                                      : Color.clear))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(v == .list ? "List view" : "Board view")
+                    .accessibilityAddTraits(phaseView == v ? [.isSelected] : [])
+                }
+            }
+            .help("List edits phases; Board shows them as status lanes")
+        }
+    }
+}
+
 struct RoadmapNextActionRow: View, Equatable {
     let nextAction: String
     let project: String
