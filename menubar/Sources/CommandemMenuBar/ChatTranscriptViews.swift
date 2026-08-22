@@ -986,6 +986,12 @@ struct ChatTranscriptView: View, Equatable {
     // server-side context; this is display-only.
     static let maxVisibleCount = 60
 
+    // At/above this displayed-message count the jump-to-latest pill is shown
+    // unconditionally (the atBottom sentinel is unreliable under the forced
+    // full layout -- see the overlay). ~a screenful, so short chats that
+    // don't scroll don't get a redundant button.
+    static let jumpButtonMinMessages = 12
+
     /// Layout budget for the painted window, in the cost units rowCost returns.
     ///
     /// maxVisibleCount alone counts ROWS, and a row is not a fixed cost: 60
@@ -1554,9 +1560,17 @@ struct ChatTranscriptView: View, Equatable {
                                        project: project)
             }
             .overlay(alignment: .bottom) {
-                // Floating re-pin: visible only while reading history. One
-                // click returns to the latest message and re-arms follow.
-                if !atBottom {
+                // Floating jump-to-latest. Shown when scrolled up (!atBottom)
+                // OR whenever the conversation is long enough to be scrollable
+                // -- because the atBottom sentinel is UNRELIABLE here: the
+                // transcript force-scrolls to the bottom on load, which makes
+                // the LazyVStack lay out top-to-bottom and realize every item,
+                // so the bottom sentinel's onDisappear never fires and atBottom
+                // latches true. Relying on it alone hid the button entirely
+                // ("where's the jump to bottom button???"). The length gate
+                // makes it reliably findable; at the bottom it's a harmless
+                // re-pin.
+                if !atBottom || displayed.count >= Self.jumpButtonMinMessages {
                     Button {
                         withAnimation(Motion.animation(.default)) {
                             proxy.scrollTo("chatBottom", anchor: .bottom)
