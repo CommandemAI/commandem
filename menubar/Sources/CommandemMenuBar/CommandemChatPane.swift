@@ -708,6 +708,21 @@ struct ChatPaneView: View {
             // Re-check the reattach guard after the wait -- state may have moved.
             if chat.controlKey == chatKey && chat.everStarted
                 && chat.isRunning { return }
+            // Don't tear down a turn that's IN FLIGHT: changing mode while a
+            // message is being processed would kill claude before its reply
+            // lands, and the message you just sent would be lost ("send a
+            // message then change mode -> my message is no longer processed",
+            // 2026-08-22). Wait for the turn to finish, then restart with the
+            // new mode (the in-flight message completes and persists to the
+            // session first). Another mode change cancels this task via
+            // chatKey, so we never wait on a stale target; a ~30s cap keeps a
+            // wedged turn from stranding the mode change forever.
+            var waited = 0
+            while chat.busy && !Task.isCancelled && waited < 150 {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                waited += 1
+            }
+            guard !Task.isCancelled else { return }
             // On a restart of an ALREADY-ESTABLISHED conversation (a mode or
             // autonomy flip changes chatKey), resume the LIVE session id so the
             // conversation survives. effectiveResume is only the PICKER's choice
