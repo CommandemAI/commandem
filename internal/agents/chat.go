@@ -1980,6 +1980,20 @@ func pumpOutput(stdout io.Reader, workingDir, project string, emit func(ChatEven
 			if e.Event == "session" && e.Session != "" {
 				liveSessionID = e.Session
 				rec.noteSession(e.Session)
+				// Record the last-chat session EARLY -- as soon as the id is
+				// known, not only on proxy exit (below). An abrupt restart (a
+				// version-update relaunch mid-session, a crash) never reaches the
+				// exit-time write, so without this @latest step 1 finds no
+				// recorded id, falls to the on-disk guess, and that skips the
+				// just-written session as "hot" (foreignHotWindow) -- landing on
+				// an older session or nothing ("chat sessions don't auto-resume
+				// after restart"). Recording here makes step 1 resume it directly.
+				// Idempotent (one session event per run); a never-used session
+				// that gets pruned on exit simply dangles and step 1's exists
+				// check falls through harmlessly.
+				if agentStore != nil {
+					_ = agentStore.SetLastChatSession(project, e.Session)
+				}
 			}
 			// Refusal diagnostics: claude DECLINED this turn, either as a
 			// flagged result (stop_reason "refusal") or as an error whose
