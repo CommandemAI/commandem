@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/appprefs"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
@@ -86,6 +87,16 @@ func cmdRename(args []string) int {
 		}
 		return nil
 	})
+
+	// Carry the recorded last-chat session id (agents store, keyed by name) to
+	// the new name so `@latest` resolves the SAME conversation under it -- else
+	// step 1 misses and only the on-disk-by-cwd guess catches it. Best-effort;
+	// the stale old entry is harmless (its name no longer resolves).
+	if as, aerr := agents.LoadStore(); aerr == nil {
+		if id, ok := as.LastChatSession(oldName); ok && id != "" {
+			_ = as.SetLastChatSession(newName, id)
+		}
+	}
 
 	fmt.Printf("Renamed %q to %q.\n", oldName, newName)
 	// Carry the menubar's name-keyed defaults across too (pin, hide, home
