@@ -400,11 +400,34 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		}
 		writeDecision(conn, d)
 	case <-ctx.Done():
+		// Same fail-toward-intent as the timeout: a full-auto tier must not
+		// deny a SAFE call because the chat ended before a (never-needed) human
+		// answer. Floor/elevated/ask still fail closed.
+		if g.tier.isBypassTier() && !isFloor && !isElevated && !isPolicyAsk {
+			appendAudit(auditEntry{Project: g.project, Tool: p.ToolName,
+				Preview: preview, Kind: auditKind, Decision: "allow",
+				Reason: "auto (bypass tier; chat ended, safe call)"})
+			writeDecision(conn, permDecision{Decision: "allow"})
+			return
+		}
 		appendAudit(auditEntry{Project: g.project, Tool: p.ToolName,
 			Preview: preview, Kind: auditKind, Decision: "deny", Reason: "chat ended"})
 		writeDecision(conn, permDecision{Decision: "deny",
 			Reason: "commandem: chat ended before you decided"})
 	case <-time.After(permTimeout):
+		// In a full-auto (bypass) tier a SAFE call (not floor/elevated/ask)
+		// must not be DENIED just because no live pane answered: a
+		// backgrounded/torn-down chat would otherwise fail safe work closed
+		// ("override issues" on Edit/grep/Write across projects, 2026-08-22).
+		// Fail toward the tier's intent -- allow. Floor/elevated/ask still fail
+		// closed; those need a real human decision by design.
+		if g.tier.isBypassTier() && !isFloor && !isElevated && !isPolicyAsk {
+			appendAudit(auditEntry{Project: g.project, Tool: p.ToolName,
+				Preview: preview, Kind: auditKind, Decision: "allow",
+				Reason: "auto (bypass tier; timed out, safe call)"})
+			writeDecision(conn, permDecision{Decision: "allow"})
+			return
+		}
 		g.emit(ChatEvent{
 			Event: "message", Role: "system",
 			Ts:   time.Now().UTC().Format(time.RFC3339),
