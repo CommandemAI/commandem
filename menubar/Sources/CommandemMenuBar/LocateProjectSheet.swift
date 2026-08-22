@@ -83,7 +83,8 @@ struct LocateProjectSheet: View {
         }
         model.runCaptured(["add", p], path: model.commandemPath,
                           success: "Repointed \(projectName) → \(p)",
-                          failure: "Repoint failed")
+                          failure: "Repoint failed",
+                          refreshOnSuccess: true)
         onDone()
     }
 }

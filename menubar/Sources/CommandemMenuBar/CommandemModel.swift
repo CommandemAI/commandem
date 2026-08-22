@@ -191,16 +191,42 @@ final class CommandemModel {
     // command actually failed. (open/ack/snooze stay fire-and-forget:
     // the stream reflects those, and they rarely fail.)
     func runCaptured(_ args: [String], path: String?,
-                     success: String, failure: String) {
+                     success: String, failure: String,
+                     refreshOnSuccess: Bool = false) {
         Task {
             let r = await CommandemExec.capture(commandemPath: path, args)
             if r.ok {
                 flash(success)
+                // A verb that mutates the registry (add / rename / repoint /
+                // remove) must not wait on the ~3s stream tick to show -- and
+                // the stream's FS watcher only watches the CONNECT-TIME project
+                // set, so a brand-new project's dir isn't watched at all. Pull a
+                // fresh list immediately so the change appears at once.
+                if refreshOnSuccess { refreshProjectsFromStatus() }
             } else {
                 let line = r.combined.split(separator: "\n").first
                     .map(String.init) ?? "failed"
                 flash("\(failure): \(line.prefix(90))")
             }
+        }
+    }
+
+    /// Force an immediate project-list refresh from `commandem status --json`,
+    /// bypassing the ~3s stream tick. Called right after a registry mutation so
+    /// a just-added/renamed/repointed project appears at once instead of
+    /// sitting invisible until the next tick (or, for a new dir the connect-time
+    /// FS watcher never watches, until the app relaunched -- field report
+    /// 2026-08-21). The stream stays the source of truth; this only closes the
+    /// latency gap for a mutation the user just performed.
+    func refreshProjectsFromStatus() {
+        guard !LiveSoak.ownsProjects else { return } // the soak owns the list
+        let path = commandemPath
+        Task { [weak self] in
+            let r = await CommandemExec.capture(commandemPath: path, ["status", "--json"])
+            guard let self, r.ok, let data = r.output.data(using: .utf8),
+                  let env = try? JSONDecoder().decode(StatusProjectsEnvelope.self, from: data)
+            else { return }
+            if self.projects != env.projects { self.projects = env.projects }
         }
     }
 
@@ -238,13 +264,14 @@ final class CommandemModel {
             let add = await CommandemExec.capture(commandemPath: p, ["add", path])
             if add.ok {
                 flash("Added \(name)")
-                // Open what was just added (sticky: consumed once the next
-                // snapshot carries the project). The sidebar drop used to
-                // register WITHOUT navigating, which read as "nothing
-                // happened" until the row eventually appeared.
-                // Lands seconds later (next snapshot tick), long after the
-                // "Added" flash faded -- the reason names the move when it
-                // actually happens.
+                // Pull the new project in NOW instead of waiting on the next
+                // snapshot tick (its dir isn't in the stream's connect-time
+                // FS-watch set, so the wait could be indefinite). This makes
+                // the navigate below land immediately rather than seconds later.
+                refreshProjectsFromStatus()
+                // Open what was just added (sticky: consumed once the project
+                // is present). The sidebar drop used to register WITHOUT
+                // navigating, which read as "nothing happened".
                 navigate(to: name, reason: "just added")
             } else {
                 flash("Couldn't add \(name): \(add.combined.prefix(90))")
@@ -386,6 +413,22 @@ struct CommandemProject: Codable, Identifiable, Hashable {
         case lastAction = "last_action"
         case lastActionTime = "last_action_time"
         case lastActionSummary = "last_action_summary"
+    }
+}
+
+// StatusProjectsEnvelope decodes `commandem status --json`, whose projects
+// live under `sources.polaris` (unlike the stream's flat `projects`). Used by
+// refreshProjectsFromStatus for the immediate post-mutation pull; lossy per
+// project so one drifted entry can't blank the whole refresh.
+struct StatusProjectsEnvelope: Decodable {
+    let projects: [CommandemProject]
+    private enum K: String, CodingKey { case sources }
+    private enum SK: String, CodingKey { case polaris }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: K.self)
+        let s = try c.nestedContainer(keyedBy: SK.self, forKey: .sources)
+        var arr = try s.nestedUnkeyedContainer(forKey: .polaris)
+        projects = try decodeLossyArray(CommandemProject.self, from: &arr).items
     }
 }
 

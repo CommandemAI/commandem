@@ -2179,7 +2179,8 @@ struct CommandemWindowView: View {
                         let wasSelected = selection == old
                         model.runCaptured(["rename", old, newName], path: model.commandemPath,
                                           success: "Renamed to \(newName)",
-                                          failure: "Rename failed")
+                                          failure: "Rename failed",
+                                          refreshOnSuccess: true)
                         // Carry the app-side, name-keyed prefs across with it --
                         // pin, hide, home order, last selection. Without this the
                         // project comes back unpinned.
