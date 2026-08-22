@@ -56,6 +56,36 @@ func TestPolicyChatWallHonorsLifts(t *testing.T) {
 	}
 }
 
+// A CONFIGURED allow of a liftable floor command lifts it from the wall in a
+// normal (non-elevated) chat, so it reaches the gate; the hard floor never
+// lifts this way, and without a live gate the wall stays.
+func TestPolicyChatWallConfiguredAllowLiftsLiftableFloor(t *testing.T) {
+	eff := effWith(t, policy.Policy{Allow: []string{"git push"}})
+	wall := strings.Join(policyChatWall(eff, false, false, true), " ")
+	if strings.Contains(wall, "Bash(git push:*)") {
+		t.Fatal("a configured allow of git push must lift it from the wall (non-elevated)")
+	}
+	if !strings.Contains(wall, "Bash(gh:*)") {
+		t.Fatal("the rest of the floor stays walled")
+	}
+	// The HARD floor never lifts via a plain allow.
+	effHard := effWith(t, policy.Policy{Allow: []string{"ssh"}})
+	hardWall := strings.Join(policyChatWall(effHard, false, false, true), " ")
+	if !strings.Contains(hardWall, "Bash(ssh:*)") {
+		t.Fatal("a plain allow of ssh (hard floor) must NEVER lift it from the wall")
+	}
+	// Without a live gate there is nothing to auto-approve, so the wall stays.
+	noGate := strings.Join(policyChatWall(eff, false, false, false), " ")
+	if !strings.Contains(noGate, "Bash(git push:*)") {
+		t.Fatal("gate-less session must keep the liftable floor walled")
+	}
+	// An empty allow list is unchanged (no default loosening).
+	effNone := effWith(t, policy.Policy{})
+	if !strings.Contains(strings.Join(policyChatWall(effNone, false, false, true), " "), "Bash(git push:*)") {
+		t.Fatal("empty allow list must wall the liftable floor exactly as before")
+	}
+}
+
 // Tier walls: user policy outranks tier permissiveness -- a user deny stays
 // walled even under Full; lifts apply to the Guarded hard-floor wall.
 func TestPolicyTierWallOverlay(t *testing.T) {

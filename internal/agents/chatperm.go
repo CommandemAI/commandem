@@ -754,10 +754,33 @@ func policyChatWall(eff policy.Effective, allowElevated, allowOverride, gatePres
 	for _, e := range policy.DefaultFloor() {
 		floorSet[e] = true
 	}
+	// Commands the owner explicitly configured as `allow` (not the default
+	// fallthrough, Entry == ""). Used to lift the LIFTABLE floor from the wall
+	// below so a configured allow takes effect in a normal (non-elevated) chat,
+	// not only under --allow-elevated.
+	allowSet := map[string]bool{}
+	for _, r := range eff.Allow {
+		if r.Entry != "" {
+			allowSet[r.Entry] = true
+		}
+	}
 	var out []string
 	for _, r := range eff.Deny {
 		if allowElevated && floorSet[r.Entry] && !denylistHardFloor[r.Entry] {
 			continue // liftable floor remainder: gate prompts it instead
+		}
+		// A configured `allow` of a LIFTABLE floor command (git push / gh /
+		// curl / wget -- never the hard floor) lifts it from the wall in EVERY
+		// chat mode, so the command reaches the gate where policyAllowMatch
+		// auto-approves it (owner decision 2026-08-22: "default posture should
+		// be more permissive"). Guarded on gatePresent: without a live gate to
+		// auto-approve, we keep it walled rather than let it run silently. This
+		// is the owner's explicit, greppable posture (policy.toml, shown by
+		// `policy ls/test`), not a shipped-default loosening -- an empty allow
+		// list walls the liftable floor exactly as before. The HARD floor is
+		// never lifted here (that still needs unsafe_allow + floor_mode).
+		if gatePresent && allowSet[r.Entry] && floorSet[r.Entry] && !denylistHardFloor[r.Entry] {
+			continue
 		}
 		// ONE-TIME OVERRIDES (owner decision 2026-07-26): with overrides armed
 		// (which callers pass ONLY alongside a live gate), the ENTIRE default
