@@ -520,6 +520,7 @@ struct MarkdownText: View {
         let code: String
         let language: String?
         @State private var copied = false
+        @State private var copyFailed = false
         @State private var expanded = false
 
         private var lineCount: Int { code.split(separator: "\n", omittingEmptySubsequences: false).count }
@@ -553,12 +554,13 @@ struct MarkdownText: View {
                     Button {
                         copyCode()
                     } label: {
-                        Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                        Image(systemName: copyFailed ? "xmark" : (copied ? "checkmark" : "doc.on.doc"))
                             .font(.caption2)
-                            .foregroundStyle(copied ? StatusPalette.good : Color.secondary)
+                            .foregroundStyle(copyFailed ? StatusPalette.warn
+                                             : (copied ? StatusPalette.good : Color.secondary))
                     }
                     .buttonStyle(.plain)
-                    .help("Copy code")
+                    .help(copyFailed ? "Copy failed" : "Copy code")
                 }
                 .padding(.horizontal, Space.sm)
                 .frame(height: Self.headerHeight - 1)
@@ -587,7 +589,8 @@ struct MarkdownText: View {
                             .font(.caption).fontWeight(.medium).foregroundStyle(.secondary).kerning(0.6)
                         Spacer()
                         Button { copyCode() } label: {
-                            Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                            Label(copyFailed ? "Copy failed" : (copied ? "Copied" : "Copy"),
+                                  systemImage: copyFailed ? "xmark" : (copied ? "checkmark" : "doc.on.doc"))
                         }
                         Button("Done") { expanded = false }.keyboardShortcut(.cancelAction)
                     }
@@ -603,9 +606,14 @@ struct MarkdownText: View {
 
         private func copyCode() {
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(code, forType: .string)
-            copied = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+            // setString returns false when the write fails -- honor it so the
+            // control shows an error mark instead of a checkmark it didn't earn.
+            let ok = NSPasteboard.general.setString(code, forType: .string)
+            copied = ok
+            copyFailed = !ok
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                copied = false; copyFailed = false
+            }
         }
 
         // codeBody renders the syntax-highlighted code with an optional pinned
