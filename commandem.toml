@@ -1822,4 +1822,9 @@ check_interval_minutes = 15
   title = "Fix: renaming a project now carries its chat state -- per-project chat prefs (mode/model/pick/draft/last-read/default-view) via ProjectPrefs.rename + the recorded last-chat session id via cmdRename -- so the renamed project's chat keeps its config + resumes"
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "Fix: chat per-block copy no longer shows the OS 'no application set to open commandem-chat://' prompt -- registered the commandem-chat URL scheme + app-level handler as a belt over the weak text-view delegate"
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<
