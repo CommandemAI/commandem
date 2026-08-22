@@ -1807,4 +1807,9 @@ check_interval_minutes = 15
   title = "Fix: home command-center inlet edits survive a tab/window switch (@SceneStorage instead of @State, since the overlay is torn down on switch)"
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "Feat: Pinned broadcast -- conduct/exec/orchestrate --projects + a 'Pinned' scope in the Command Center inlet (passes commandem.pinnedProjects). Fix: jump-to-latest pill findability"
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<
