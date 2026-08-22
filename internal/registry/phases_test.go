@@ -203,6 +203,132 @@ func TestWritePhasesEmptyIsByteClean(t *testing.T) {
 	}
 }
 
+// TestWriteRoadmapHealsDuplicatedBlock: a manifest whose single managed block
+// already holds N copies of each phase (the state the legacy-marker bug left
+// committed files in) collapses to one copy each on the next write, order
+// preserved, and stays stable across further writes. This is the data-level
+// backstop stripManagedBlock alone can't provide (it de-dups blocks, not the
+// phases inside one block).
+func TestWriteRoadmapHealsDuplicatedBlock(t *testing.T) {
+	dir := t.TempDir()
+	// Build a block with 9 copies of 3 distinct phases (mirrors the observed
+	// 9x corruption), interleaved so a naive "collapse consecutive" wouldn't
+	// suffice.
+	var body strings.Builder
+	body.WriteString("name = \"demo\"\nworking_dir = \"~/Code/demo\"\n\n" + phaseBlockStart + "\n")
+	for i := 0; i < 9; i++ {
+		body.WriteString("[[phase]]\ntitle = \"A\"\nstatus = \"done\"\n\n")
+		body.WriteString("[[phase]]\ntitle = \"B\"\nstatus = \"now\"\nnote = \"real work\"\n\n")
+		body.WriteString("[[phase]]\ntitle = \"C\"\nstatus = \"next\"\n\n")
+	}
+	body.WriteString(phaseBlockEnd + "\n")
+	if err := os.WriteFile(filepath.Join(dir, ManifestName), []byte(body.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The corrupted file reads back as 27 phases.
+	cfg, err := LoadManifest(dir)
+	if err != nil || len(cfg.Phases) != 27 {
+		t.Fatalf("pre-heal load: err=%v phases=%d want 27", err, len(cfg.Phases))
+	}
+	// Any write heals it: round-trip the phases it just read.
+	if err := WritePhases(dir, cfg.Phases); err != nil {
+		t.Fatal(err)
+	}
+	healed, _ := LoadManifest(dir)
+	if len(healed.Phases) != 3 {
+		t.Fatalf("post-heal = %d phases, want 3 (dedup failed)", len(healed.Phases))
+	}
+	// Order + content preserved (first occurrence of each).
+	want := []struct{ title, status string }{{"A", "done"}, {"B", "now"}, {"C", "next"}}
+	for i, w := range want {
+		if healed.Phases[i].Title != w.title || healed.Phases[i].Status != w.status {
+			t.Errorf("phase %d = %q/%q, want %q/%q", i, healed.Phases[i].Title, healed.Phases[i].Status, w.title, w.status)
+		}
+	}
+	// Idempotent: writing the healed set again keeps it at 3.
+	if err := WritePhases(dir, healed.Phases); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := LoadManifest(dir); len(again.Phases) != 3 {
+		t.Fatalf("second write = %d phases, want 3", len(again.Phases))
+	}
+}
+
+// TestWriteRoadmapStripsStraysOutsideBlock: [[phase]]/[[milestone]] that leaked
+// OUTSIDE the managed markers (the deeper legacy-marker corruption) are removed
+// on the next write, while non-roadmap tables ([attention], [[check]]) survive
+// byte-for-byte. Without this, LoadManifest re-reads the strays every edit.
+func TestWriteRoadmapStripsStraysOutsideBlock(t *testing.T) {
+	dir := t.TempDir()
+	// A manifest with 2 stray phases + a stray milestone BEFORE a valid managed
+	// block, plus a user table that must survive, and a [[check]] after.
+	fixture := "name = \"demo\"\nworking_dir = \"~/Code/demo\"\n\n" +
+		"[[phase]]\ntitle = \"Stray A\"\nstatus = \"done\"\n\n" +
+		"[[milestone]]\ntitle = \"Stray goal\"\nstatus = \"now\"\n\n" +
+		"[[phase]]\ntitle = \"Stray B\"\nstatus = \"now\"\n[[phase.task]]\ntitle = \"sub\"\ndone = true\n\n" +
+		"[attention]\nstale_branch_days = 30\n\n" +
+		"[[check]]\nname = \"reg\"\nurl = \"https://x/y\"\n\n" +
+		phaseBlockStart + "\n[[phase]]\ntitle = \"Real\"\nstatus = \"next\"\n" + phaseBlockEnd + "\n"
+	if err := os.WriteFile(filepath.Join(dir, ManifestName), []byte(fixture), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Pre-heal: LoadManifest sees strays + the real one = 3 phases, 1 milestone.
+	cfg, err := LoadManifest(dir)
+	if err != nil || len(cfg.Phases) != 3 {
+		t.Fatalf("pre-heal: err=%v phases=%d want 3", err, len(cfg.Phases))
+	}
+	// A write of the real-only set heals the body.
+	if err := WriteRoadmap(dir, Roadmap{Phases: []Phase{{Title: "Real", Status: "next"}}}); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, ManifestName))
+	s := string(raw)
+	for _, stray := range []string{"Stray A", "Stray B", "Stray goal", "\"sub\""} {
+		if strings.Contains(s, stray) {
+			t.Errorf("stray %q survived the write:\n%s", stray, s)
+		}
+	}
+	// Non-roadmap tables preserved.
+	if !strings.Contains(s, "[attention]") || !strings.Contains(s, "stale_branch_days = 30") {
+		t.Errorf("[attention] table was clobbered:\n%s", s)
+	}
+	if !strings.Contains(s, "[[check]]") || !strings.Contains(s, "name = \"reg\"") {
+		t.Errorf("[[check]] table was clobbered:\n%s", s)
+	}
+	// Post-heal load: exactly the one real phase, no strays, no stray milestone.
+	healed, _ := LoadManifest(dir)
+	if len(healed.Phases) != 1 || healed.Phases[0].Title != "Real" {
+		t.Fatalf("post-heal phases = %+v, want [Real]", healed.Phases)
+	}
+	if len(healed.Milestones) != 0 {
+		t.Fatalf("post-heal milestones = %+v, want none", healed.Milestones)
+	}
+}
+
+// TestDedupePhasesKeepsDistinct: phases that share a title but differ in any
+// authored field are NOT merged -- only byte-identical duplicates collapse.
+func TestDedupePhasesKeepsDistinct(t *testing.T) {
+	in := []Phase{
+		{Title: "Polish", Status: "done", Note: "round 1"},
+		{Title: "Polish", Status: "done", Note: "round 1"}, // exact dup -> dropped
+		{Title: "Polish", Status: "next", Note: "round 2"}, // same title, distinct -> kept
+		{Title: "Polish", Status: "done", Note: "round 1", Tasks: []PhaseTask{{Title: "t"}}}, // distinct via task
+	}
+	got := dedupePhases(in)
+	if len(got) != 3 {
+		t.Fatalf("dedupePhases kept %d, want 3: %+v", len(got), got)
+	}
+	// Sync stamps are excluded from identity: two otherwise-identical phases
+	// differing only in stamp collapse to one.
+	stamped := []Phase{
+		{Title: "X", Status: "now", SyncHash: "a", SyncedAt: "t1"},
+		{Title: "X", Status: "now", SyncHash: "b", SyncedAt: "t2"},
+	}
+	if got := dedupePhases(stamped); len(got) != 1 {
+		t.Fatalf("stamp-only diff kept %d, want 1", len(got))
+	}
+}
+
 func TestStripManagedBlock(t *testing.T) {
 	body := "name = \"x\"\n"
 	withBlock := body + "\n" + phaseBlockStart + "\n[[phase]]\n" + phaseBlockEnd + "\n"
