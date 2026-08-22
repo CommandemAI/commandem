@@ -54,6 +54,17 @@ enum ProjectPrefs {
     /// Keys whose entire value is a single project name.
     static let scalarKeys = ["commandem.lastProject", "commandem.lastSecondary",
                              "commandem.lastSelection"]
+    /// Per-project pref namespaces keyed `<prefix><project>`. A rename must
+    /// carry these to the new name or the renamed project's chat comes up
+    /// UNCONFIGURED -- default mode/model/session-pick/draft, no last-read
+    /// marker, default view (owner report 2026-08-22: owner decision). Kept in sync with the key(_:)
+    /// helpers in ChatPrefs.swift.
+    static let perProjectPrefixes = [
+        "commandem.chatMode.", "commandem.chatModel.", "commandem.chatEffort.",
+        "commandem.chatAgent.", "commandem.chatPick.", "commandem.chatDraft.",
+        "commandem.chatLastRead.", "commandem.chatAutoContinue.",
+        "commandem.defaultView.",
+    ]
 
     static func rename(from old: String, to new: String,
                        in defaults: UserDefaults = .standard) {
@@ -68,6 +79,16 @@ enum ProjectPrefs {
         }
         for key in scalarKeys where defaults.string(forKey: key) == old {
             defaults.set(new, forKey: key)
+        }
+        // Move each per-project pref from <prefix>old to <prefix>new. object(_:)
+        // preserves the value's type (String/Int/Bool/Data); a value already at
+        // the new key (a re-created project) is overwritten by the carried one.
+        for prefix in perProjectPrefixes {
+            let oldKey = prefix + old, newKey = prefix + new
+            if let v = defaults.object(forKey: oldKey) {
+                defaults.set(v, forKey: newKey)
+                defaults.removeObject(forKey: oldKey)
+            }
         }
     }
 }
