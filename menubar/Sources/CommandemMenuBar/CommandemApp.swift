@@ -718,6 +718,24 @@ struct CommandemApp: App {
     }()
 
     private func handleCommandemURL(_ url: URL) {
+        // BELT for the chat copy control: the per-block copy link is
+        // commandem-chat://copyblock/N, handled in the transcript's text-view
+        // delegate -- but NSTextView.delegate is WEAK, so an occasional miss
+        // let the click reach the OS, which has no app for the (until now
+        // UNREGISTERED) commandem-chat scheme -> "There is no application set
+        // to open the URL commandem-chat://copyblock/0" (field report
+        // 2026-08-22). Registering the scheme (Info.plist) routes those misses
+        // here instead; copy the payload so it Just Works, no OS prompt.
+        if url.scheme == "commandem-chat" {
+            if url.host == "copyblock",
+               let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? ""),
+               let payload = TranscriptDoc.copyPayload(i) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(payload, forType: .string)
+                model.flash("Copied")
+            }
+            return // never let a commandem-chat link fall through to the OS
+        }
         guard url.scheme == "commandem", url.host == "open" else { return }
         let project = url.pathComponents.dropFirst().joined(separator: "/")
         guard !project.isEmpty else { return }
