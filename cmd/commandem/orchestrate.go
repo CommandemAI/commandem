@@ -68,6 +68,8 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	all, _ := cmd.Flags().GetBool("all")
 	group, _ := cmd.Flags().GetString("group")
 	tag, _ := cmd.Flags().GetString("tag")
+	projectsCSV, _ := cmd.Flags().GetString("projects")
+	explicitProjects := splitProjectsList(projectsCSV)
 	// Background the whole fan-out if asked (only meaningful when executing).
 	// Placed before the mode split so both cross-project and per-project runs
 	// detach uniformly; the re-exec'd child re-enters and runs its mode.
@@ -76,9 +78,9 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			return code
 		}
 	}
-	if all || group != "" || tag != "" || goal != "" {
+	if all || group != "" || tag != "" || goal != "" || len(explicitProjects) > 0 {
 		return orchestrateAcross(orchestrateAcrossOpts{
-			all: all, group: group, tag: tag, goal: goal,
+			all: all, group: group, tag: tag, projects: explicitProjects, goal: goal,
 			fanout: fanout, execute: execute, maxTurns: maxTurns, maxBudget: maxBudget,
 			model: model, effort: effort, verifyCmd: verifyCmd, allowWeb: allowWeb, allow: allowList,
 			yes: yes, force: force, jsonOut: jsonOut,
@@ -382,6 +384,7 @@ func truncTask(s string, n int) string {
 type orchestrateAcrossOpts struct {
 	all              bool
 	group, tag, goal string
+	projects         []string // explicit name list (the app's "Pinned" set)
 	fanout           int
 	execute          bool
 	maxTurns         int
@@ -432,11 +435,11 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 		fmt.Fprintln(os.Stderr, "commandem: orchestrate --execute --json needs --yes (JSON mode has no interactive confirm).")
 		return 2
 	}
-	if !o.all && o.group == "" && o.tag == "" {
-		fmt.Fprintln(os.Stderr, "commandem: --goal needs a target: --all, --group <g>, or --tag <t>.")
+	if !o.all && o.group == "" && o.tag == "" && len(o.projects) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: --goal needs a target: --all, --group <g>, --tag <t>, or --projects a,b,c.")
 		return 2
 	}
-	projects, err := selectExecProjects(o.all, o.tag, o.group, "")
+	projects, err := selectExecProjectsList(o.all, o.tag, o.group, "", o.projects)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
