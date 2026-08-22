@@ -42,6 +42,8 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	all, _ := cmd.Flags().GetBool("all")
 	group, _ := cmd.Flags().GetString("group")
 	tag, _ := cmd.Flags().GetString("tag")
+	projectsCSV, _ := cmd.Flags().GetString("projects")
+	explicitProjects := splitProjectsList(projectsCSV)
 	fanout, _ := cmd.Flags().GetInt("fanout")
 	execute, _ := cmd.Flags().GetBool("execute")
 	maxTurns, _ := cmd.Flags().GetInt("max-turns")
@@ -89,8 +91,8 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	// goal actually touches, so the default is a candidate pool, not a
 	// broadcast). Resolved BEFORE the provider so a no-project invocation
 	// never reaches (or spends) the model.
-	selAll := all || (group == "" && tag == "")
-	projects, err := selectExecProjects(selAll, tag, group, "")
+	selAll := all || (group == "" && tag == "" && len(explicitProjects) == 0)
+	projects, err := selectExecProjectsList(selAll, tag, group, "", explicitProjects)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
