@@ -91,6 +91,22 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	if p == nil {
 		return code
 	}
+	// Group-shared roadmap: if this project belongs to a group with a
+	// roadmap_source, the whole group shares that source project's roadmap.
+	// Re-resolve to the source so BOTH reading and editing operate on the one
+	// source of truth (the source itself is never redirected -- no cycle).
+	sharedVia := ""
+	if src, shared, serr := registry.RoadmapSourceFor(p.Name); serr == nil && shared {
+		if sp, _ := resolveProject(src); sp != nil {
+			sharedVia = p.Name
+			p = sp
+		}
+	}
+	if sharedVia != "" {
+		if jsonOut, _ := cmd.Flags().GetBool("json"); !jsonOut {
+			fmt.Printf("commandem: %s shares a group roadmap; source: %s\n", sharedVia, p.Name)
+		}
+	}
 	wd := p.WorkingDir
 	cfg, err := registry.LoadManifest(wd)
 	if err != nil {
@@ -763,6 +779,11 @@ func roadmapMemoryQuery(project string, phases []registry.Phase) string {
 // in internal/roadmap (shared with digest, the web endpoint, and the MCP tool).
 func roadmapRollup(jsonOut bool) int {
 	rows, totalDone, totalPhases, active := roadmap.Rollup()
+	// Group-shared roadmaps: a member that shares a group source's roadmap
+	// still carries a (forked) copy in its own manifest, so Rollup lists it as
+	// a duplicate row. Collapse those out -- a group shows ONE roadmap, under
+	// the source -- and recompute the totals from what remains.
+	rows, totalDone, totalPhases, active = dedupSharedRoadmaps(rows)
 
 	if jsonOut {
 		return emitJSON(map[string]any{
@@ -796,6 +817,48 @@ func roadmapRollup(jsonOut bool) int {
 	}
 	fmt.Printf("\n%d project(s) with active work; %d/%d phases done overall.\n", active, totalDone, totalPhases)
 	return 0
+}
+
+// dedupSharedRoadmaps drops rollup rows for projects whose roadmap is shared
+// FROM a group source (non-source members), so a group contributes one
+// roadmap, and recomputes done/total/active over the kept rows.
+func dedupSharedRoadmaps(in []roadmap.RollupRow) (out []roadmap.RollupRow, done, total, active int) {
+	shared := sharedRoadmapMembers()
+	for _, r := range in {
+		if shared[strings.ToLower(r.Project)] {
+			continue
+		}
+		out = append(out, r)
+		done += r.Done
+		total += r.Total
+		if r.Now != "" {
+			active++
+		}
+	}
+	return
+}
+
+// sharedRoadmapMembers returns the lowercased names of projects whose roadmap
+// is shared from a group's roadmap_source (i.e. every member except the
+// source itself). Loaded once so the rollup doesn't re-read the group dir per
+// row.
+func sharedRoadmapMembers() map[string]bool {
+	m := map[string]bool{}
+	groups, err := registry.LoadGroups()
+	if err != nil {
+		return m
+	}
+	for _, g := range groups {
+		if strings.TrimSpace(g.RoadmapSource) == "" {
+			continue
+		}
+		for _, mem := range g.Members {
+			if !strings.EqualFold(mem, g.RoadmapSource) {
+				m[strings.ToLower(mem)] = true
+			}
+		}
+	}
+	return m
 }
 
 // roadmapBoardOutput prints the board -- JSON for the app/web, or a
