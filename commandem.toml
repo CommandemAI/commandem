@@ -1817,4 +1817,9 @@ check_interval_minutes = 15
   title = "Fix: full-auto (bypass tier) no longer denies safe Edit/grep/Write when the approval gate times out or the chat ends (backgrounded/torn-down panes); fails toward tier intent (allow), floor/elevated/ask still fail closed"
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "Fix: renaming a project now carries its chat state -- per-project chat prefs (mode/model/pick/draft/last-read/default-view) via ProjectPrefs.rename + the recorded last-chat session id via cmdRename -- so the renamed project's chat keeps its config + resumes"
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<
