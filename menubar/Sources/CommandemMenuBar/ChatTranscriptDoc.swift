@@ -1600,9 +1600,40 @@ struct TranscriptDocView: NSViewRepresentable {
               bubbleRadius: ChatAppearancePrefs.bubbleRadius)
     }
 
-    final class Coordinator {
+    final class Coordinator: NSObject, NSTextViewDelegate {
         var key: Int = 0
         var heights: [CGFloat: CGFloat] = [:]
+        // Rebuilds the document in place (set each updateNSView). Used to
+        // repaint the per-block copy control's checkmark without waiting on a
+        // docKey change.
+        var rebuild: (() -> Void)?
+
+        // Intercept the document's own links. WITHOUT this, NSTextView's default
+        // handler hands a `commandem-chat://` URL to the OS, which has no app for
+        // that scheme ("There is no application set to open the URL
+        // commandem-chat://copyblock/0") -- the reported copy failure. Real
+        // http/https links (return false) still open normally.
+        func textView(_ tv: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+            guard let url = link as? URL, url.scheme == "commandem-chat" else { return false }
+            if url.host == "copyblock",
+               let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? ""),
+               let payload = TranscriptDoc.copyPayload(i) {
+                NSPasteboard.general.clearContents()
+                let ok = NSPasteboard.general.setString(payload, forType: .string)
+                // Flip the control to a checkmark (or error mark), then revert.
+                TranscriptDoc.noteCopyResult(hash: payload.hashValue, ok: ok)
+                rebuild?()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+                    TranscriptDoc.clearCopyResult()
+                    self?.rebuild?()
+                }
+                return true
+            }
+            // Other in-app links (roadmap refs, file links) aren't wired into
+            // this leaf renderer yet; CONSUME them so they never leak to the OS
+            // as an unopenable URL. (Real external links open normally above.)
+            return true
+        }
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -1629,6 +1660,7 @@ struct TranscriptDocView: NSViewRepresentable {
         tv.isEditable = false
         tv.isSelectable = true
         tv.drawsBackground = false
+        tv.delegate = context.coordinator // intercept commandem-chat:// links
         tv.textContainerInset = NSSize(width: 0, height: 0)
         tv.isVerticallyResizable = true
         tv.isHorizontallyResizable = false
@@ -1638,6 +1670,13 @@ struct TranscriptDocView: NSViewRepresentable {
 
     func updateNSView(_ tv: NSTextView, context: Context) {
         let _ = RenderWatch.tick("TranscriptDoc")
+        // Refresh the in-place rebuild closure every pass so the copy-control
+        // flip repaints against the CURRENT messages/style (set before the
+        // docKey guard so it's always current even on an early return).
+        let msgs = messages, st = style, nm = newMarker
+        context.coordinator.rebuild = { [weak tv] in
+            tv?.textStorage?.setAttributedString(TranscriptDoc.build(msgs, style: st, newMarker: nm))
+        }
         let key = TranscriptDoc.docKey(messages, style: style, newMarker: newMarker)
         guard context.coordinator.key != key else { return }
         context.coordinator.key = key
