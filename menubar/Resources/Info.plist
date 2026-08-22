@@ -26,6 +26,13 @@
             <key>CFBundleURLSchemes</key>
             <array>
                 <string>commandem</string>
+                <!-- In-app chat links (per-block copy) use commandem-chat://.
+                     They are handled in the transcript's text-view delegate,
+                     but NSTextView.delegate is weak, so an occasional miss let
+                     a click reach the OS with an UNREGISTERED scheme ("no
+                     application set to open commandem-chat://"). Registering it
+                     routes those misses to handleCommandemURL instead. -->
+                <string>commandem-chat</string>
             </array>
         </dict>
     </array>
