@@ -68,6 +68,44 @@ enum TranscriptDoc {
         return i >= 0 && i < copyPayloads.count ? copyPayloads[i] : nil
     }
 
+    /// Transient per-block copy feedback (owner: "when the copy button is
+    /// clicked it changes to a checkmark unless there's an error"). Keyed by
+    /// payload CONTENT HASH, not the copyIndex -- indices are reassigned on
+    /// every build (resetCopyPayloads); the content hash is stable within the
+    /// process, which is all the ~1.5s confirmation window needs. Written by the
+    /// click handler, read by the .code control below, cleared by time window.
+    private static var recentCopy: (hash: Int, ok: Bool)?
+
+    static func noteCopyResult(hash: Int, ok: Bool) {
+        copyLock.lock(); recentCopy = (hash, ok); copyLock.unlock()
+    }
+
+    static func clearCopyResult() {
+        copyLock.lock(); recentCopy = nil; copyLock.unlock()
+    }
+
+    /// nil = show the normal copy control; true = checkmark; false = error mark.
+    /// Deliberately TIME-INDEPENDENT: timing is owned by the caller (set on
+    /// click, clear on a timer), so this pure lookup can back the fragment
+    /// cache key without a Date() that would bust the cache every render.
+    static func copyResult(forHash h: Int) -> Bool? {
+        copyLock.lock(); defer { copyLock.unlock() }
+        guard let rc = recentCopy, rc.hash == h else { return nil }
+        return rc.ok
+    }
+
+    /// The fragment-cache-key fragment for the current copy state. Empty when
+    /// nothing is confirmed (the common case -- the cache is undisturbed);
+    /// it changes when a block is copied or the confirmation clears, which is
+    /// what lets a CACHED code fragment rebuild to show or hide the checkmark
+    /// (the fragment cache is keyed by content+style, which a copy does not
+    /// change, so without this the flip would never repaint).
+    static func copyKeyComponent() -> String {
+        copyLock.lock(); defer { copyLock.unlock() }
+        guard let rc = recentCopy else { return "" }
+        return "\(rc.hash):\(rc.ok)"
+    }
+
     static let blockAttr = NSAttributedString.Key("commandemBlock")
 
     /// How wide a bubble may get, as an inset from the opposite edge -- the
@@ -192,7 +230,14 @@ enum TranscriptDoc {
 
     static func fragmentKey(_ m: CommandemChat.ChatMessage, style: Style,
                             grouped: Bool = false) -> String {
-        "\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(grouped)"
+        let base = "\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(grouped)"
+        // Fold the copy-confirmation state into the key ONLY for messages that
+        // contain a fence -- so a copy busts just those fragments and leaves
+        // every prose fragment's cache entry untouched.
+        if m.text.contains("```") {
+            return base + ":copy=" + copyKeyComponent()
+        }
+        return base
     }
 
     static func fragment(_ m: CommandemChat.ChatMessage, style: Style,
@@ -515,11 +560,26 @@ enum TranscriptDoc {
                         .foregroundColor: NSColor.controlAccentColor.withAlphaComponent(0.8),
                     ]))
                 }
+                // The control flips to a checkmark (or an error mark) for ~1.5s
+                // after a click, matching the live-tail CodeBlockView. State is
+                // keyed by content hash so it survives the rebuild that paints
+                // the flip. The link stays regardless, so a second click
+                // re-copies.
+                let copyGlyph: String
+                let copyColor: NSColor
+                switch TranscriptDoc.copyResult(forHash: s.hashValue) {
+                case .some(true):
+                    copyGlyph = "\u{2713} copied"; copyColor = .systemGreen
+                case .some(false):
+                    copyGlyph = "\u{26A0} copy failed"; copyColor = .systemRed
+                case .none:
+                    copyGlyph = "\u{29C9} copy"; copyColor = .secondaryLabelColor
+                }
                 header.append(NSAttributedString(
-                    string: (lang == nil ? "" : "   ") + "\u{29C9} copy",
+                    string: (lang == nil ? "" : "   ") + copyGlyph,
                     attributes: [
                         .font: NSFont.systemFont(ofSize: 9, weight: .semibold),
-                        .foregroundColor: NSColor.secondaryLabelColor,
+                        .foregroundColor: copyColor,
                         .link: URL(string: "commandem-chat://copyblock/\(copyIndex)")!,
                     ]))
                 header.append(NSAttributedString(string: "\n"))

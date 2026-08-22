@@ -17,6 +17,13 @@ final class BlockCopyTests: XCTestCase {
 
     private var style: TranscriptDoc.Style { .init(bodySize: 13, designName: "System") }
 
+    override func setUp() {
+        super.setUp()
+        // recentCopy is a process-wide static; clear any leak from a prior
+        // test so a build here doesn't inherit a stray checkmark.
+        TranscriptDoc.clearCopyResult()
+    }
+
     private func msg(_ text: String) -> CommandemChat.ChatMessage {
         CommandemChat.ChatMessage(role: "assistant", text: text)
     }
@@ -77,5 +84,88 @@ final class BlockCopyTests: XCTestCase {
         XCTAssertTrue(doc.string.contains("copy"))
         XCTAssertEqual(TranscriptDoc.copyPayload(0)?.trimmingCharacters(in: .whitespacesAndNewlines),
                        "brew install jq")
+    }
+
+    // MARK: - Copy-result feedback (checkmark unless error)
+    //
+    // Owner: "when the copy button is clicked it changes to a checkmark unless
+    // there's an error." The control is a document run, so the flip is driven
+    // by a content-hash-keyed result the builder reads -- these pin that
+    // contract (match, error flag, window expiry, hash mismatch) plus the
+    // actual rendered glyph.
+
+    func testCopyResultReportsSuccess() {
+        TranscriptDoc.noteCopyResult(hash: 123, ok: true)
+        XCTAssertEqual(TranscriptDoc.copyResult(forHash: 123), true)
+    }
+
+    func testCopyResultReportsFailure() {
+        TranscriptDoc.noteCopyResult(hash: 7, ok: false)
+        XCTAssertEqual(TranscriptDoc.copyResult(forHash: 7), false)
+    }
+
+    func testCopyResultIsNilForAnotherBlocksHash() {
+        TranscriptDoc.noteCopyResult(hash: 123, ok: true)
+        XCTAssertNil(TranscriptDoc.copyResult(forHash: 456),
+                     "only the block that was copied flips -- not its neighbours")
+    }
+
+    func testClearRevertsToTheCopyControl() {
+        TranscriptDoc.noteCopyResult(hash: 99, ok: true)
+        XCTAssertEqual(TranscriptDoc.copyResult(forHash: 99), true)
+        TranscriptDoc.clearCopyResult()
+        XCTAssertNil(TranscriptDoc.copyResult(forHash: 99),
+                     "the confirmation is transient -- clear reverts to the copy control")
+    }
+
+    /// The cache-key component is what lets a CACHED code fragment repaint the
+    /// flip; empty state must not disturb the cache, and a copy must change it.
+    func testCopyKeyComponentChangesOnlyWhenConfirmed() {
+        TranscriptDoc.clearCopyResult()
+        XCTAssertEqual(TranscriptDoc.copyKeyComponent(), "",
+                       "no confirmation must leave the fragment cache undisturbed")
+        TranscriptDoc.noteCopyResult(hash: 42, ok: true)
+        XCTAssertNotEqual(TranscriptDoc.copyKeyComponent(), "",
+                          "a copy must change the key so the cached fragment rebuilds")
+    }
+
+    func testDocumentRendersACheckmarkAfterASuccessfulCopy() {
+        let code = "```sh\ndig NS example.com\n```"
+        let m = msg(code)
+        // Build once so the fence's payload string is the exact content hashed.
+        _ = TranscriptDoc.build([m], style: style, newMarker: nil)
+        let payload = TranscriptDoc.copyPayload(0)!
+        TranscriptDoc.noteCopyResult(hash: payload.hashValue, ok: true)
+        let doc = TranscriptDoc.build([m], style: style, newMarker: nil)
+        XCTAssertTrue(doc.string.contains("\u{2713} copied"),
+                      "a successful copy flips the control to a checkmark")
+        XCTAssertFalse(doc.string.contains("\u{29C9} copy"),
+                       "the plain copy affordance is replaced while confirmed")
+    }
+
+    func testDocumentRendersAnErrorMarkAfterAFailedCopy() {
+        let m = msg("```sh\nfailing copy\n```")
+        _ = TranscriptDoc.build([m], style: style, newMarker: nil)
+        let payload = TranscriptDoc.copyPayload(0)!
+        TranscriptDoc.noteCopyResult(hash: payload.hashValue, ok: false)
+        let doc = TranscriptDoc.build([m], style: style, newMarker: nil)
+        XCTAssertTrue(doc.string.contains("copy failed"),
+                      "a failed copy shows an error mark, never a checkmark")
+        XCTAssertFalse(doc.string.contains("\u{2713} copied"))
+    }
+
+    /// After the confirmation clears, the fence returns to the plain control --
+    /// proving the key-driven cache flip is reversible, not a stuck checkmark.
+    func testDocumentRevertsToPlainCopyAfterClear() {
+        let m = msg("```sh\nls -la\n```")
+        _ = TranscriptDoc.build([m], style: style, newMarker: nil)
+        let payload = TranscriptDoc.copyPayload(0)!
+        TranscriptDoc.noteCopyResult(hash: payload.hashValue, ok: true)
+        _ = TranscriptDoc.build([m], style: style, newMarker: nil) // shows checkmark
+        TranscriptDoc.clearCopyResult()
+        let doc = TranscriptDoc.build([m], style: style, newMarker: nil)
+        XCTAssertTrue(doc.string.contains("\u{29C9} copy"),
+                      "clearing restores the plain copy control")
+        XCTAssertFalse(doc.string.contains("\u{2713} copied"))
     }
 }

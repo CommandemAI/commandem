@@ -256,11 +256,21 @@ struct AppKitTranscriptView: NSViewRepresentable {
                let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? ""),
                let payload = TranscriptDoc.copyPayload(i) {
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(payload, forType: .string)
-                // Confirm it, briefly: a copy with no feedback leaves you
-                // wondering whether the click registered, which is the thing
-                // that makes people click twice and paste twice.
-                flashCopied()
+                let ok = NSPasteboard.general.setString(payload, forType: .string)
+                // Flip THIS block's control to a checkmark (or an error mark
+                // on failure), matching the live-tail CodeBlockView. Keyed by
+                // content hash so it survives the rebuild that paints the flip;
+                // a deferred rebuild clears it once the window elapses.
+                TranscriptDoc.noteCopyResult(hash: payload.hashValue, ok: ok)
+                rebuild?()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+                    TranscriptDoc.clearCopyResult()
+                    self?.rebuild?()
+                }
+                // Keep the transient toast on success too (belt and braces: a
+                // copy with no feedback makes people click twice and paste
+                // twice); the inline mark carries the error case.
+                if ok { flashCopied() }
                 return true
             }
             // ROADMAP REFERENCES: "phase 4", "#4.2", "M2" in prose. Routed to
