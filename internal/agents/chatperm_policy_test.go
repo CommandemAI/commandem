@@ -110,3 +110,40 @@ func TestPolicyAskMatch(t *testing.T) {
 		t.Fatal("non-Bash tools don't match command rules")
 	}
 }
+
+func TestPolicyAllowMatch(t *testing.T) {
+	// A CONFIGURED allow entry matches (so the gate auto-approves it ahead of
+	// the tier's outward-prompt -- the "everything else to allow but still
+	// prompted" fix).
+	eff := effWith(t, policy.Policy{Allow: []string{"git push"}})
+	if label, ok := policyAllowMatch(eff, "Bash", "git push origin main"); !ok || label != "git push" {
+		t.Fatalf("configured allow must match: %q %v", label, ok)
+	}
+	// The DEFAULT allow fallthrough must NOT match -- else every non-ask call
+	// silently auto-approves and the tier gate is defeated.
+	if _, ok := policyAllowMatch(eff, "Bash", "curl https://example.com"); ok {
+		t.Fatal("default-allow fallthrough must not match policyAllowMatch")
+	}
+	// An ask-tier command is not an allow match.
+	eff2 := effWith(t, policy.Policy{Ask: []string{"npm publish"}, Allow: []string{"ls"}})
+	if _, ok := policyAllowMatch(eff2, "Bash", "npm publish"); ok {
+		t.Fatal("an ask-tier command must not read as allow")
+	}
+	if _, ok := policyAllowMatch(eff2, "Bash", "ls -la"); !ok {
+		t.Fatal("configured allow `ls` should match")
+	}
+	// A more-specific USER ask/deny shadows a broader allow (a standing
+	// "ask me"/"never" outranks the in-the-moment allow), while the FLOOR
+	// deny does NOT shadow (overriding it for an allowed command is the point).
+	eff3 := effWith(t, policy.Policy{Allow: []string{"docker"}, Ask: []string{"docker push"}})
+	if _, ok := policyAllowMatch(eff3, "Bash", "docker push myimg:latest"); ok {
+		t.Fatal("a more-specific user ask must shadow a broader allow")
+	}
+	if _, ok := policyAllowMatch(eff3, "Bash", "docker build ."); !ok {
+		t.Fatal("the broader allow still matches where no ask/deny is more specific")
+	}
+	eff4 := effWith(t, policy.Policy{Allow: []string{"docker"}, Deny: []string{"docker system prune"}})
+	if _, ok := policyAllowMatch(eff4, "Bash", "docker system prune -f"); ok {
+		t.Fatal("a more-specific user deny must shadow a broader allow")
+	}
+}
