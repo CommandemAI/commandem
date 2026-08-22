@@ -981,7 +981,9 @@ struct ConfirmCard: View {
                     .accessibilityHidden(true)
                 Text(title)
                     .font(ChatAppearancePrefs.chromeFont(12, weight: .semibold))
-                Spacer()
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(pc.elevated
@@ -998,6 +1000,7 @@ struct ConfirmCard: View {
                     .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .lineLimit(pc.diff.isEmpty ? 3 : 1)
+                    .truncationMode(.middle)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -1009,24 +1012,39 @@ struct ConfirmCard: View {
                 // 23:40 field wedge (see DiffPreview's doc comment).
                 DiffPreview(diff: pc.diff, maxBoxHeight: 150)
             }
+            // No standing grant for a floor/elevated call (audit C3): those
+            // are per-call decisions by construction, so the Always menu is
+            // suppressed on exactly those cards. It lives on its OWN line and
+            // TRUNCATES a long pattern -- never `.fixedSize()`, which forced
+            // the menu to its full intrinsic width and shoved the Allow button
+            // off the pane edge (a long compound pattern like
+            // `rm -rf build/ && npm run docs` left the chat stuck: Allow
+            // unreachable, composer gated). Keeping it off the primary
+            // buttons' row guarantees Deny/Allow are always on screen no
+            // matter how wide the pattern is.
+            if let onAlways, !pc.pattern.isEmpty, !pc.floor, !pc.elevated {
+                // VS Code-style scope: the always-allow decision names where it
+                // applies. Session lives in gate memory; project/global write
+                // policy (disclosed, revisitable).
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    Menu {
+                        Button("This session") { onAlways("session") }
+                        Button("This project") { onAlways("project") }
+                        Button("All projects") { onAlways("global") }
+                    } label: {
+                        Text("Always allow \"\(pc.pattern)\"")
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    .menuStyle(.borderlessButton)
+                }
+                .frame(maxWidth: .infinity)
+            }
             HStack {
                 Spacer()
                 Button("Deny", action: onDeny)
                     .keyboardShortcut(.cancelAction)
-                // No standing grant for a floor/elevated call (audit C3):
-                // those are per-call decisions by construction, so the
-                // Always menu is suppressed on exactly those cards.
-                if let onAlways, !pc.pattern.isEmpty, !pc.floor, !pc.elevated {
-                    // VS Code-style scope: the always-allow decision names
-                    // where it applies. Session lives in gate memory;
-                    // project/global write policy (disclosed, revisitable).
-                    Menu("Always allow \"\(pc.pattern)\"") {
-                        Button("This session") { onAlways("session") }
-                        Button("This project") { onAlways("project") }
-                        Button("All projects") { onAlways("global") }
-                    }
-                    .menuStyle(.borderlessButton).fixedSize()
-                }
                 Button("Allow", action: onAllow)
             }
         }
