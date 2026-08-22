@@ -711,6 +711,37 @@ struct RoadmapView: View {
         if equatableSectionsForTesting { v.equatable() } else { v }
     }
 
+    /// A/B seam for the nested-lazy-stack fix (CompanionSlotProbeTests).
+    /// Ships false (plain VStack); the probe flips it to measure the old arm.
+    nonisolated(unsafe) static var lazyPhaseStackForTesting = false
+
+    /// The phase section's stack.
+    ///
+    /// PLAIN, not lazy -- and the reason it WAS lazy is now obsolete. The
+    /// original: 61 phases x a nested HStack>VStack>HStack row each carrying a
+    /// Menu turned sizeThatFits into an exponential blowup, so it was made
+    /// lazy to materialise only visible rows. Since then the phases became
+    /// DOCUMENTS (openDocText / doneDocText / editorDocSegment), so this stack
+    /// holds a handful of children rather than sixty rows: the laziness
+    /// stopped paying for itself while still costing the nesting.
+    ///
+    /// A LazyVStack INSIDE another LazyVStack inside a ScrollView is the
+    /// expensive shape -- the outer cannot estimate a lazy child cheaply, so
+    /// it measures it in full and the two defeat each other. The 2026-08-22
+    /// 21:54Z wedge (load 5.68/16c, i.e. the app's own fault and not the
+    /// machine's) is exactly that recursion: measureEstimates -> apply ->
+    /// LazyLayoutComputer.sizeThatFits -> measureEstimates again, under
+    /// ScrollViewLayoutComputer, with 1440 of 4032 main samples inside one
+    /// flushTransactions.
+    @ViewBuilder
+    static func phaseStack<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        if lazyPhaseStackForTesting {
+            LazyVStack(alignment: .leading, spacing: Space.sm, content: content)
+        } else {
+            VStack(alignment: .leading, spacing: Space.sm, content: content)
+        }
+    }
+
     /// A/B seam for the expanding-frame fix (CompanionSlotProbeTests).
     /// Ships true; the probe flips it to measure the un-fixed arm.
     nonisolated(unsafe) static var expandScrollForTesting = true
@@ -1863,7 +1894,7 @@ struct RoadmapView: View {
         // frames deep. LazyVStack materializes only the visible rows, so the
         // cost scales with the viewport instead of with roadmap size (which
         // grows without bound as phases are recorded).
-        LazyVStack(alignment: .leading, spacing: Space.sm) {
+        Self.phaseStack {
             if Self.section("phases.header") {
             HStack(spacing: Space.sm) {
                 Text("Phases").font(.headline)

@@ -401,6 +401,141 @@ final class CompanionSlotProbeTests: XCTestCase {
         XCTAssertGreaterThan(f, 0)
     }
 
+    /// Find the pane's scroll clip view (the roadmap's own ScrollView).
+    private func clip(_ v: NSView) -> NSClipView? {
+        if let s = v as? NSScrollView { return s.contentView }
+        for sub in v.subviews { if let c = clip(sub) { return c } }
+        return nil
+    }
+
+    /// A matched SCROLL pass over the companion.
+    ///
+    /// WHY THIS EXISTS, and why the earlier tick probe could not answer the
+    /// question it was pointed at: the 2026-08-22 21:54Z field wedge is full
+    /// of `LazySubviewPlacements.placeSubviews(... nearestVisibleRect:
+    /// containingVisibleRect:)` -- SCROLL-DRIVEN placement, from the owner
+    /// browsing the pane. A probe that toggles opacity never scrolls, so it
+    /// structurally cannot see that work, and a null result from it says
+    /// nothing about the wedge. Same lesson the transcript probe learned:
+    /// measure the motion you are asking about.
+    ///
+    /// Distance is MATCHED and reported, because an arm that scrolled further
+    /// is not comparable, and this campaign has already thrown away one A/B
+    /// that was confounded 11x on distance.
+    private func scrollPass<V: View>(_ view: V, steps: Int, delta: CGFloat)
+        -> (total: TimeInterval, moved: CGFloat) {
+        let hosting = NSHostingView(rootView: AnyView(view))
+        hosting.frame = NSRect(x: 0, y: 0, width: 1400, height: 900)
+        let win = NSWindow(contentRect: hosting.frame, styleMask: [.borderless],
+                           backing: .buffered, defer: false)
+        win.contentView = hosting
+        defer { win.contentView = nil }
+        hosting.layoutSubtreeIfNeeded()
+        guard let cv = clip(hosting) else { return (0, 0) }
+        var total: TimeInterval = 0, moved: CGFloat = 0, dir: CGFloat = 1
+        for _ in 0..<steps {
+            let before = cv.bounds.origin.y
+            cv.scroll(to: NSPoint(x: 0, y: before + delta * dir))
+            (cv.superview as? NSScrollView)?.reflectScrolledClipView(cv)
+            let t = Date()
+            hosting.layoutSubtreeIfNeeded()
+            total += Date().timeIntervalSince(t)
+            let d = abs(cv.bounds.origin.y - before)
+            moved += d
+            if d < delta * 0.25 { dir *= -1 }
+        }
+        return (total, moved)
+    }
+
+    /// The nested-lazy question, asked UNDER SCROLL.
+    func testNestedLazyStackUnderScroll() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
+                          "set COMMANDEM_PROBES=1 to run the companion-slot probe")
+        let m = CommandemModel()
+        let fx = Self.fieldFixture()
+        defer { RoadmapView.lazyPhaseStackForTesting = false }
+
+        var plain: [TimeInterval] = [], lazyArm: [TimeInterval] = []
+        var pMoved: CGFloat = 0, lMoved: CGFloat = 0
+        for _ in 0..<5 {
+            for useLazy in [false, true] {
+                RoadmapView.lazyPhaseStackForTesting = useLazy
+                let r = scrollPass(
+                    Slot { RoadmapView(project: "probe", model: m, onClose: {}, preview: fx) },
+                    steps: 80, delta: 60)
+                if useLazy { lazyArm.append(r.total); lMoved += r.moved }
+                else { plain.append(r.total); pMoved += r.moved }
+            }
+        }
+        // KNOB VALIDATION FIRST: an arm that did not actually scroll, or that
+        // scrolled a different distance, has nothing comparable to report.
+        XCTAssertGreaterThan(pMoved, 0, "plain arm never scrolled -- timing is meaningless")
+        XCTAssertGreaterThan(lMoved, 0, "lazy arm never scrolled -- timing is meaningless")
+        let ratio = pMoved / max(lMoved, 1)
+        XCTAssertEqual(ratio, 1.0, accuracy: 0.15,
+                       "arms must scroll the SAME distance (plain \(Int(pMoved))pt vs lazy "
+                       + "\(Int(lMoved))pt); an 11x distance confound already invalidated one "
+                       + "A/B in this campaign")
+
+        func med(_ a: [TimeInterval]) -> Int { us(a.sorted()[a.count / 2]) }
+        let p = med(plain), l = med(lazyArm)
+        print("scroll-ab: plain=\(p)us lazy=\(l)us "
+              + "moved=\(Int(pMoved))/\(Int(lMoved))pt "
+              + "load=\(String(format: "%.2f", Self.loadPerCore()))/core")
+
+        // THE GATE. Measured 2.0-2.2x across three runs (5654/12601,
+        // 5167/10229, 5414/10777). 1.4x is loose enough not to flake on a
+        // busy box and tight enough that re-nesting the lazy stack fails
+        // here -- which is what would otherwise be an invisible regression,
+        // since the TICK probe reports the nested arm as slightly BETTER.
+        XCTAssertLessThan(Double(p), Double(l) / 1.4,
+                          "the nested LazyVStack costs \(l)us to scroll against the flat "
+                          + "stack's \(p)us. A LazyVStack inside a LazyVStack inside a "
+                          + "ScrollView makes the outer measure the inner in full -- the "
+                          + "recursion in the 2026-08-22 21:54Z wedge.")
+    }
+
+    /// Does flattening the NESTED lazy stack help?
+    ///
+    /// The 2026-08-22 21:54Z field wedge (load 5.68/16c -- the app's own
+    /// fault) shows measureEstimates recursing into measureEstimates under
+    /// ScrollViewLayoutComputer: a LazyVStack inside a LazyVStack inside a
+    /// ScrollView, where the outer cannot estimate the lazy child cheaply and
+    /// measures it in full. Paired A/B in one process, alternating rep by rep,
+    /// under whatever load the machine has.
+    func testNestedLazyStackPairedAB() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
+                          "set COMMANDEM_PROBES=1 to run the companion-slot probe")
+        let m = CommandemModel()
+        let fx = Self.fieldFixture()
+        defer { RoadmapView.lazyPhaseStackForTesting = false }
+
+        var plain: [TimeInterval] = [], lazyArm: [TimeInterval] = []
+        var plainMount: [TimeInterval] = [], lazyMount: [TimeInterval] = []
+        for _ in 0..<7 {
+            for useLazy in [false, true] {
+                RoadmapView.lazyPhaseStackForTesting = useLazy
+                let t0 = CFAbsoluteTimeGetCurrent()
+                let h = NSHostingView(rootView: AnyView(
+                    Slot { RoadmapView(project: "probe", model: m, onClose: {}, preview: fx) }))
+                h.frame = NSRect(x: 0, y: 0, width: 1400, height: 900)
+                h.layoutSubtreeIfNeeded()
+                let mount = CFAbsoluteTimeGetCurrent() - t0
+                let t = tickPass({ i in
+                    Slot { RoadmapView(project: "probe", model: m, onClose: {}, preview: fx)
+                            .opacity(i % 2 == 0 ? 1.0 : 0.999) }
+                }, ticks: 12)
+                if useLazy { lazyArm.append(t); lazyMount.append(mount) }
+                else { plain.append(t); plainMount.append(mount) }
+            }
+        }
+        func med(_ a: [TimeInterval]) -> Int { us(a.sorted()[a.count / 2]) }
+        print("nested-lazy-ab: tick plain=\(med(plain))us lazy=\(med(lazyArm))us | "
+              + "mount plain=\(med(plainMount))us lazy=\(med(lazyMount))us "
+              + "load=\(String(format: "%.2f", Self.loadPerCore()))/core")
+        XCTAssertGreaterThan(med(plain), 0, "probe measured nothing")
+    }
+
     func testFullCompanionCostInTheRealSlot() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
                           "set COMMANDEM_PROBES=1 to run the companion-slot probe")

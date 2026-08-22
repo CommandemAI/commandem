@@ -194,12 +194,27 @@ func loadMilestones(repoPath string) []Milestone {
 // hand-write [[milestone]]/[[phase]] outside it or they'll be read twice. The
 // manifest must already exist.
 func WriteRoadmap(repoPath string, r Roadmap) error {
+	// Data-level de-dup backstop against the managed-block duplication class.
+	// stripManagedBlock removes duplicate BLOCKS, but the historical
+	// legacy-marker bug also left files with ONE block holding N copies of each
+	// phase (LoadManifest read two blocks -> duplicate slice -> a later write
+	// consolidated to one block but kept the duplicated data, which then can't
+	// shrink). Collapsing exact-duplicate phases/milestones here means the next
+	// write self-heals such a file to one copy each, and no read/write path can
+	// ever grow the roadmap again. See dedupePhases / phaseKey.
+	r.Phases = dedupePhases(r.Phases)
+	r.Milestones = dedupeMilestones(r.Milestones)
 	mp := ManifestPath(repoPath)
 	raw, err := os.ReadFile(mp)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", mp, err)
 	}
-	body := strings.TrimRight(stripManagedBlock(string(raw)), "\n")
+	// stripManagedBlock removes the marked block; stripStrayRoadmapArrays then
+	// removes any [[phase]]/[[milestone]] that leaked OUTSIDE the markers (the
+	// legacy-marker bug left files with free-floating phases in the body that
+	// LoadManifest reads + re-appends on every edit). Together they guarantee
+	// the managed block is the sole home for roadmap arrays.
+	body := strings.TrimRight(stripStrayRoadmapArrays(stripManagedBlock(string(raw))), "\n")
 	var b strings.Builder
 	b.WriteString(body)
 	if len(r.Milestones) > 0 || len(r.Phases) > 0 {
@@ -262,6 +277,105 @@ func stripManagedBlock(s string) string {
 			return s
 		}
 	}
+}
+
+// stripStrayRoadmapArrays removes any [[phase]] / [[milestone]] array-of-table
+// (with their nested [[phase.task]] sub-tables) found in the given text --
+// intended to run on the manifest body AFTER stripManagedBlock, so it targets
+// only strays that leaked OUTSIDE the managed block. Such strays are contract
+// violations (phases/milestones live only in the managed block) that the
+// historical marker bug left free-floating in the body; LoadManifest decodes
+// the whole file and re-appends them on every edit, so they must be dropped
+// here. Any OTHER table ([attention], [[check]], [hooks], ...) ends the skip
+// and is preserved byte-for-byte.
+func stripStrayRoadmapArrays(s string) string {
+	lines := strings.Split(s, "\n")
+	out := make([]string, 0, len(lines))
+	skipping := false
+	for _, ln := range lines {
+		t := strings.TrimSpace(ln)
+		if strings.HasPrefix(t, "[") {
+			switch {
+			case t == "[[phase]]" || t == "[[milestone]]":
+				skipping = true
+				continue
+			case skipping && t == "[[phase.task]]":
+				continue // nested task belonging to a stray phase
+			default:
+				skipping = false // a different table starts; stop skipping
+			}
+		}
+		if skipping {
+			continue // key/value, comment, or blank line inside a stray table
+		}
+		out = append(out, ln)
+	}
+	return strings.Join(out, "\n")
+}
+
+// dedupePhases drops exact-duplicate phases (identical in every content field),
+// preserving first-occurrence order. Volatile sync stamps (SyncHash/SyncedAt)
+// are excluded from identity so a duplicate that differs only in a stamp is
+// still collapsed. This is the data-level half of the managed-block
+// duplication fix: WriteRoadmap calls it so a file already corrupted by the
+// legacy-marker bug self-heals on the next write, and no path can regrow it.
+func dedupePhases(in []Phase) []Phase {
+	if len(in) < 2 {
+		return in
+	}
+	seen := make(map[string]struct{}, len(in))
+	out := make([]Phase, 0, len(in))
+	for _, p := range in {
+		k := phaseKey(p)
+		if _, ok := seen[k]; ok {
+			continue
+		}
+		seen[k] = struct{}{}
+		out = append(out, p)
+	}
+	return out
+}
+
+// phaseKey is a phase's content identity for de-dup: every authored field
+// except the sync stamps. Fields are NUL-joined so distinct field boundaries
+// can't collide.
+func phaseKey(p Phase) string {
+	var b strings.Builder
+	for _, s := range []string{p.Title, p.Status, p.Note, p.Milestone, p.Due} {
+		b.WriteString(s)
+		b.WriteByte(0)
+	}
+	fmt.Fprintf(&b, "%d\x00", p.Issue)
+	for _, t := range p.Tasks {
+		b.WriteString(t.Title)
+		b.WriteByte(1)
+		if t.Done {
+			b.WriteByte('D')
+		}
+		b.WriteString(t.State)
+		b.WriteByte(2)
+	}
+	return b.String()
+}
+
+// dedupeMilestones drops exact-duplicate milestones (same title/why/status/due),
+// preserving first-occurrence order -- the milestone counterpart to
+// dedupePhases.
+func dedupeMilestones(in []Milestone) []Milestone {
+	if len(in) < 2 {
+		return in
+	}
+	seen := make(map[string]struct{}, len(in))
+	out := make([]Milestone, 0, len(in))
+	for _, m := range in {
+		k := m.Title + "\x00" + m.Why + "\x00" + m.Status + "\x00" + m.Due
+		if _, ok := seen[k]; ok {
+			continue
+		}
+		seen[k] = struct{}{}
+		out = append(out, m)
+	}
+	return out
 }
 
 // Validate enforces the SPEC contract: name + working_dir required, and a
