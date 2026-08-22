@@ -97,6 +97,10 @@ struct ChatMessageRow: View, Equatable {
     let userIndex: Int?
     // The Regenerate menu item's gate (idle + a user exchange exists).
     let canRegenerate: Bool
+    // Show the "dot + You/Claude" sender header above this bubble. Precomputed
+    // by the list (showSender pref AND this row starts a new speaker group), so
+    // the live rows match the document renderer. Defaulted for fixtures/tests.
+    var showSenderHeader: Bool = false
     let actions: ChatRowActions
 
     // Max width of a chat bubble column. Messages-style readable line
@@ -239,6 +243,7 @@ struct ChatMessageRow: View, Equatable {
             && l.toolExpanded == r.toolExpanded
             && l.userIndex == r.userIndex
             && l.canRegenerate == r.canRegenerate
+            && l.showSenderHeader == r.showSenderHeader
     }
 
     var body: some View {
@@ -478,6 +483,21 @@ struct ChatMessageRow: View, Equatable {
         return HStack {
             if isUser { Spacer(minLength: 48) }
             VStack(alignment: isUser ? .trailing : .leading, spacing: 2) {
+                if showSenderHeader {
+                    // A tinted dot + name, matching the document renderer. The
+                    // 2pt VStack spacing plus this padding give a little more
+                    // breathing room to the bubble than the doc's cramped gap.
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(isUser ? ChatAppearancePrefs.color(bubbleColorName) : Color.secondary)
+                            .frame(width: 6, height: 6)
+                        Text(isUser ? "You" : (isSystem ? "System" : "Claude"))
+                            .font(ChatAppearancePrefs.chromeFont(11, weight: .semibold))
+                            .foregroundStyle(isUser ? Color.accentColor : Color.primary)
+                    }
+                    .padding(.bottom, 2)
+                    .accessibilityHidden(true)
+                }
                 Group {
                     if isSystem {
                         Text(shown)
@@ -921,6 +941,11 @@ struct ChatTranscriptView: View, Equatable {
     // Control density, threaded through to each row (see ChatMessageRow's
     // densityName). Defaulted so non-pane call sites stay valid.
     var densityName: String = ControlDensityPrefs.defaultName
+    // Sender-name header pref, threaded from the pane so a toggle flows in as a
+    // data change -- and so the SwiftUI live rows honor it EXACTLY like the
+    // document renderer (the fix for names on old messages but not the newest).
+    // Defaulted so snapshot/test call sites stay valid.
+    var showSender: Bool = true
     let showAllHistory: Bool
     /// Extra messages pulled in by scrolling up (infinite scroll). Owned by the
     /// pane so it survives a transcript re-render; only ever grows.
@@ -941,6 +966,7 @@ struct ChatTranscriptView: View, Equatable {
             && l.fontDesignName == r.fontDesignName
             && l.fontSizeName == r.fontSizeName
             && l.densityName == r.densityName
+            && l.showSender == r.showSender
             && l.showAllHistory == r.showAllHistory
             && l.historyExtra == r.historyExtra
             && l.expandedTools == r.expandedTools
@@ -1366,6 +1392,13 @@ struct ChatTranscriptView: View, Equatable {
                                        toolExpanded: expandedTools.contains(m.id),
                                        userIndex: userIdx[m.id],
                                        canRegenerate: canRegenerate,
+                                       // Header on the FIRST message of each
+                                       // speaker group (same rule as the doc's
+                                       // `grouped`), gated on the pref + skipped
+                                       // right after the "New" divider.
+                                       showSenderHeader: showSender
+                                           && (idx == 0 || idx == boundaryIdx
+                                               || !TranscriptDoc.continuesPrevious(displayed[idx - 1], m)),
                                        actions: actions)
                             .equatable()
                             .id(m.id)

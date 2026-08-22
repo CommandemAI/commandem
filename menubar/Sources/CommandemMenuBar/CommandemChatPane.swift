@@ -57,6 +57,10 @@ struct ChatPaneView: View {
     @AppStorage(ChatAppearancePrefs.colorKey) var bubbleColorName = "Blue"
     @AppStorage(ChatAppearancePrefs.designKey) var fontDesignName = "System"
     @AppStorage(ChatAppearancePrefs.sizeKey) var fontSizeName = "100"
+    // Sender-name header (Settings > Chat). Threaded to the transcript so the
+    // SwiftUI live rows honor it EXACTLY like the settled document renderer --
+    // the fix for names showing on old messages but not the newest ~6.
+    @AppStorage(ChatAppearancePrefs.senderKey) var chatShowSender = true
     // Control density (Settings > Appearance): sizes the composer controls +
     // the per-message action bars. Observed here so a change re-renders the
     // pane; the transcript/rows receive it as a threaded VALUE.
@@ -478,6 +482,7 @@ struct ChatPaneView: View {
                                    fontDesignName: fontDesignName,
                                    fontSizeName: fontSizeName,
                                    densityName: ControlDensityPrefs.effective(controlDensityName),
+                                   showSender: chatShowSender,
                                    showAllHistory: showAllHistory,
                                    expandedTools: expandedTools,
                                    findScrollTarget: findScrollTarget,
