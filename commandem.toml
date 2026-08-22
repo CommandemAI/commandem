@@ -1843,4 +1843,9 @@ check_interval_minutes = 15
   title = "Perf (freeze cluster): roadmap phases-header extracted to an Equatable leaf (RoadmapPhaseHeader) -- CompanionSlotProbe phases.header +230us/tick -> ~0 (1079->797us). Next levers toward <1ms: phases.open.docs (+522), milestones (+177)"
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "Fix: a configured allow of a liftable-floor command (git push/gh/curl) now auto-approves at the chat gate instead of re-prompting -- policyAllowMatch scanned via eff.Test, where the floor deny outranked the owner's allow, so the 'I set everything except publish to allow but still got prompted' report never actually cleared. Now scans eff.Allow directly (overriding the floor deny), still shadowed by a more-specific user ask/deny, hard floor still excluded at the call site."
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<

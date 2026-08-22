@@ -282,6 +282,24 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	}
 	askNote, isPolicyAsk := policyAskMatch(g.policy, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 
+	// Explicit policy ALLOW wins over the tier's conservative outward-prompt: a
+	// call the owner set to `allow` auto-approves even if a bypass tier would
+	// otherwise prompt it as a liftable OUTWARD action (owner report: "I set
+	// everything except publish to allow but still got prompted"). ask already
+	// took precedence above; the HARD FLOOR is excluded -- a plain `allow`
+	// never silently lifts it (that needs unsafe_allow + floor_mode). Only a
+	// CONFIGURED allow matches (policyAllowMatch ignores the default-allow
+	// fallthrough), so this never turns Guarded into blanket auto-approve.
+	if !isPolicyAsk {
+		cmd := bashCommand(p.ToolName, p.ToolInput)
+		if _, isAllow := policyAllowMatch(g.policy, p.ToolName, cmd); isAllow {
+			if _, isFlr := MatchFloorTool(p.ToolName, cmd); !isFlr {
+				writeDecision(conn, permDecision{Decision: "allow"})
+				return
+			}
+		}
+	}
+
 	// Autonomy tier: in a bypass tier, AUTO-APPROVE a call that shouldn't prompt
 	// (reversible/local work, or -- under GuardedWeb -- a web read) without ever
 	// surfacing a card. Only a liftable OUTWARD call falls through to the human
@@ -814,6 +832,68 @@ func policyAskMatch(eff policy.Effective, toolName, command string) (string, boo
 		return policy.FriendlyName(r.Entry), true
 	}
 	return "", false
+}
+
+// policyAllowMatch reports whether a gated call hits a CONFIGURED allow-tier
+// rule (an explicit owner `allow` entry) -- NOT the default allow fallthrough
+// (Entry == ""), which would otherwise turn every non-ask call into a silent
+// auto-approve and defeat the tier gate.
+//
+// It scans eff.Allow DIRECTLY rather than via eff.Test, and that is
+// load-bearing: a liftable floor command (git push / gh / curl / wget) is on
+// the shipped floor, so eff.Test ranks its floor `deny` above the owner's
+// `allow` and returns "deny" -- which made a configured allow silently
+// inert (owner report: "I set everything except publish to allow but still got
+// prompted"). Overriding the FLOOR deny for an explicitly-allowed command is
+// exactly the intent here; the hard floor is still excluded at the call site
+// (MatchFloorTool), and a liftable floor command only reaches this hook at all
+// when the owner is running elevated/override (otherwise it stays walled via
+// --disallowedTools). What we must NOT override is a USER-authored ask/deny
+// that is at least as specific -- a standing "never"/"ask me" outranks a
+// broader allow -- so those still shadow the match; the floor deny does not.
+func policyAllowMatch(eff policy.Effective, toolName, command string) (string, bool) {
+	if toolName != "Bash" || strings.TrimSpace(command) == "" {
+		return "", false
+	}
+	cmd := strings.ToLower(strings.Join(strings.Fields(command), " "))
+	matchLen := func(entry string) int { // token-prefix length, or -1 for no match
+		pat := strings.ToLower(policy.FriendlyName(entry))
+		if pat == "" {
+			return -1
+		}
+		if cmd == pat || strings.HasPrefix(cmd, pat+" ") {
+			return len(pat)
+		}
+		return -1
+	}
+	best, bestLen := "", -1
+	for _, r := range eff.Allow {
+		if r.Entry == "" { // never the default-allow fallthrough
+			continue
+		}
+		if n := matchLen(r.Entry); n > bestLen {
+			best, bestLen = policy.FriendlyName(r.Entry), n
+		}
+	}
+	if bestLen < 0 {
+		return "", false
+	}
+	// A USER-authored ask/deny at least as specific shadows the allow (the
+	// floor deny is deliberately NOT a shadow -- see the doc comment).
+	for _, r := range eff.Ask {
+		if matchLen(r.Entry) >= bestLen {
+			return "", false
+		}
+	}
+	for _, r := range eff.Deny {
+		if r.Source == "floor" {
+			continue
+		}
+		if matchLen(r.Entry) >= bestLen {
+			return "", false
+		}
+	}
+	return best, true
 }
 
 // auditEntry is one line of policy_audit.jsonl -- the decision history for
