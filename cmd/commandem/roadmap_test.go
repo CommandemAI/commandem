@@ -225,3 +225,37 @@ func TestResolveMilestoneRef(t *testing.T) {
 		}
 	}
 }
+
+func TestMergeSharedPhasesLayersLocalBeneathDedup(t *testing.T) {
+	base := []registry.Phase{{Title: "Shared A"}, {Title: "Shared B"}}
+	// A member that duplicated the base plus one of its own.
+	local := []registry.Phase{{Title: "Shared A"}, {Title: "Shared B"}, {Title: "Local C"}}
+	got := mergeSharedPhases(base, local)
+	if titles := phaseTitles(got); titles != "Shared AShared BLocal C" {
+		t.Fatalf("merge = %q; want base then local-only (deduped by title)", titles)
+	}
+	// local_phase_count derivation: display - base.
+	if lc := len(got) - len(base); lc != 1 {
+		t.Fatalf("local count = %d; want 1", lc)
+	}
+	// No sharing (empty base) is identity.
+	if got := mergeSharedPhases(nil, local); len(got) != 3 {
+		t.Fatalf("empty base = %d phases; want 3 (identity)", len(got))
+	}
+	// Title match is case/space-insensitive so a cosmetically-different copy
+	// still collapses.
+	base2 := []registry.Phase{{Title: "Ship It"}}
+	local2 := []registry.Phase{{Title: "  ship it  "}, {Title: "Only Mine"}}
+	if titles := phaseTitles(mergeSharedPhases(base2, local2)); titles != "Ship ItOnly Mine" {
+		t.Fatalf("case/space dedup failed: %q", titles)
+	}
+}
+
+func TestMergeSharedMilestonesDedup(t *testing.T) {
+	base := []registry.Milestone{{Title: "M1"}}
+	local := []registry.Milestone{{Title: "M1"}, {Title: "M2"}}
+	got := mergeSharedMilestones(base, local)
+	if len(got) != 2 || got[0].Title != "M1" || got[1].Title != "M2" {
+		t.Fatalf("merge milestones = %+v; want [M1 M2]", got)
+	}
+}

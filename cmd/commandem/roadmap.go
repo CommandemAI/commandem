@@ -91,22 +91,6 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	if p == nil {
 		return code
 	}
-	// Group-shared roadmap: if this project belongs to a group with a
-	// roadmap_source, the whole group shares that source project's roadmap.
-	// Re-resolve to the source so BOTH reading and editing operate on the one
-	// source of truth (the source itself is never redirected -- no cycle).
-	sharedVia := ""
-	if src, shared, serr := registry.RoadmapSourceFor(p.Name); serr == nil && shared {
-		if sp, _ := resolveProject(src); sp != nil {
-			sharedVia = p.Name
-			p = sp
-		}
-	}
-	if sharedVia != "" {
-		if jsonOut, _ := cmd.Flags().GetBool("json"); !jsonOut {
-			fmt.Printf("commandem: %s shares a group roadmap; source: %s\n", sharedVia, p.Name)
-		}
-	}
 	wd := p.WorkingDir
 	cfg, err := registry.LoadManifest(wd)
 	if err != nil {
@@ -123,6 +107,25 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	}
 	phases := cfg.Phases
 	milestones := cfg.Milestones
+
+	// Group-shared roadmap (LAYERED): if this project shares a group's
+	// roadmap_source, the source's phases are the shared BASE. Reads MERGE the
+	// base beneath this project's own (local) phases; WRITES stay on this
+	// project's manifest, so a member adds its own phases without touching the
+	// shared base -- edit that on the source project directly. Base is loaded
+	// read-only here; the merge happens just before rendering.
+	var sharedBasePhases []registry.Phase
+	var sharedBaseMilestones []registry.Milestone
+	sharedSource := ""
+	if src, shared, serr := registry.RoadmapSourceFor(p.Name); serr == nil && shared {
+		if sp, _ := resolveProject(src); sp != nil {
+			if scfg, e := registry.LoadManifest(sp.WorkingDir); e == nil {
+				sharedSource = sp.Name
+				sharedBasePhases = scfg.Phases
+				sharedBaseMilestones = scfg.Milestones
+			}
+		}
+	}
 
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	addTitle, _ := cmd.Flags().GetString("add")
@@ -321,19 +324,39 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	if suggest {
 		return suggestRoadmap(cfg, road, model)
 	}
+
+	// Compose the DISPLAY roadmap: the shared base (from the group source)
+	// beneath this project's own phases, deduped by title so an initial forked
+	// copy collapses into the base instead of doubling. Writes above already
+	// landed on this project's own manifest; only the rendered view merges.
+	displayPhases, displayMilestones := phases, milestones
+	localCount := 0
+	if sharedSource != "" {
+		displayPhases = mergeSharedPhases(sharedBasePhases, phases)
+		displayMilestones = mergeSharedMilestones(sharedBaseMilestones, milestones)
+		localCount = len(displayPhases) - len(sharedBasePhases)
+	}
+	displayRoad := registry.Roadmap{Milestones: displayMilestones, Phases: displayPhases}
+
 	if jsonOut {
 		// Emit empty ARRAYS, never null, so a bare project (that still has a
 		// ROADMAP.md doc) decodes cleanly Swift-side instead of failing.
-		ph := phases
+		ph := displayPhases
 		if ph == nil {
 			ph = []registry.Phase{}
 		}
-		ms := milestoneViews(milestones, phases)
+		ms := milestoneViews(displayMilestones, displayPhases)
 		out := map[string]any{
 			"project":    cfg.Name,
 			"milestones": ms,
 			"phases":     ph,
-			"next":       roadmapNextAction(road),
+			"next":       roadmapNextAction(displayRoad),
+		}
+		if sharedSource != "" {
+			// Additive: names the shared source and how many trailing phases are
+			// THIS project's own, so a client can section shared vs local.
+			out["shared_source"] = sharedSource
+			out["local_phase_count"] = localCount
 		}
 		explicit := cfg.RoadmapDoc
 		if explicit == "" {
@@ -345,8 +368,47 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		return emitJSON(out)
 	}
 
-	renderRoadmapText(cfg.Name, road)
+	if sharedSource != "" {
+		fmt.Printf("commandem: %s shows a shared roadmap from %s + %d local phase(s)\n",
+			cfg.Name, sharedSource, localCount)
+	}
+	renderRoadmapText(cfg.Name, displayRoad)
 	return 0
+}
+
+// mergeSharedPhases layers a project's own phases beneath a shared base: the
+// base first, then local phases whose title isn't already in the base (so an
+// initial forked copy collapses into the base rather than doubling).
+func mergeSharedPhases(base, local []registry.Phase) []registry.Phase {
+	seen := map[string]bool{}
+	for _, p := range base {
+		seen[strings.ToLower(strings.TrimSpace(p.Title))] = true
+	}
+	out := append([]registry.Phase{}, base...)
+	for _, p := range local {
+		if seen[strings.ToLower(strings.TrimSpace(p.Title))] {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// mergeSharedMilestones layers a project's own milestones beneath a shared
+// base, deduped by title -- the milestone analog of mergeSharedPhases.
+func mergeSharedMilestones(base, local []registry.Milestone) []registry.Milestone {
+	seen := map[string]bool{}
+	for _, m := range base {
+		seen[strings.ToLower(strings.TrimSpace(m.Title))] = true
+	}
+	out := append([]registry.Milestone{}, base...)
+	for _, m := range local {
+		if seen[strings.ToLower(strings.TrimSpace(m.Title))] {
+			continue
+		}
+		out = append(out, m)
+	}
+	return out
 }
 
 // resolveMilestoneRef turns a --supports value into a stored milestone title.
@@ -779,11 +841,6 @@ func roadmapMemoryQuery(project string, phases []registry.Phase) string {
 // in internal/roadmap (shared with digest, the web endpoint, and the MCP tool).
 func roadmapRollup(jsonOut bool) int {
 	rows, totalDone, totalPhases, active := roadmap.Rollup()
-	// Group-shared roadmaps: a member that shares a group source's roadmap
-	// still carries a (forked) copy in its own manifest, so Rollup lists it as
-	// a duplicate row. Collapse those out -- a group shows ONE roadmap, under
-	// the source -- and recompute the totals from what remains.
-	rows, totalDone, totalPhases, active = dedupSharedRoadmaps(rows)
 
 	if jsonOut {
 		return emitJSON(map[string]any{
@@ -817,48 +874,6 @@ func roadmapRollup(jsonOut bool) int {
 	}
 	fmt.Printf("\n%d project(s) with active work; %d/%d phases done overall.\n", active, totalDone, totalPhases)
 	return 0
-}
-
-// dedupSharedRoadmaps drops rollup rows for projects whose roadmap is shared
-// FROM a group source (non-source members), so a group contributes one
-// roadmap, and recomputes done/total/active over the kept rows.
-func dedupSharedRoadmaps(in []roadmap.RollupRow) (out []roadmap.RollupRow, done, total, active int) {
-	shared := sharedRoadmapMembers()
-	for _, r := range in {
-		if shared[strings.ToLower(r.Project)] {
-			continue
-		}
-		out = append(out, r)
-		done += r.Done
-		total += r.Total
-		if r.Now != "" {
-			active++
-		}
-	}
-	return
-}
-
-// sharedRoadmapMembers returns the lowercased names of projects whose roadmap
-// is shared from a group's roadmap_source (i.e. every member except the
-// source itself). Loaded once so the rollup doesn't re-read the group dir per
-// row.
-func sharedRoadmapMembers() map[string]bool {
-	m := map[string]bool{}
-	groups, err := registry.LoadGroups()
-	if err != nil {
-		return m
-	}
-	for _, g := range groups {
-		if strings.TrimSpace(g.RoadmapSource) == "" {
-			continue
-		}
-		for _, mem := range g.Members {
-			if !strings.EqualFold(mem, g.RoadmapSource) {
-				m[strings.ToLower(mem)] = true
-			}
-		}
-	}
-	return m
 }
 
 // roadmapBoardOutput prints the board -- JSON for the app/web, or a
