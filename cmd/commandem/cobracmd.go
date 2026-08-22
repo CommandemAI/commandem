@@ -481,6 +481,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("all", false, "Conduct across every registered project (the default candidate pool when no --group/--tag).")
 				fs.String("group", "", "Conduct across the projects in this group.")
 				fs.String("tag", "", "Conduct across the projects with this tag.")
+				fs.String("projects", "", "Conduct across this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).")
 				fs.Int("fanout", 3, fmt.Sprintf("Max concurrent project runs (ceiling %d).", maxFanout))
 				fs.Bool("execute", false, "Dispatch the agent fleet (default: dry-run prints the plan; the plan itself already costs a small LLM call).")
 				fs.Int("max-turns", 25, "Per-project hard cap on continuation turns.")
