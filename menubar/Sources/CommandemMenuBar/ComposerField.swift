@@ -300,7 +300,23 @@ struct ComposerField: NSViewRepresentable {
             var inToken = false
             if r.location != NSNotFound, r.length > 0, NSMaxRange(r) <= ns.length {
                 let partial = ns.substring(with: r)
-                inToken = partial.hasPrefix("@") || partial.hasPrefix("/")
+                // Only auto-pop the picker when the trigger begins a fresh word
+                // (start-of-input or after whitespace), so an email (foo@bar) or
+                // an inline '@' never hijacks into the file completer.
+                let atBoundary = r.location == 0 || {
+                    let c = ns.character(at: r.location - 1)
+                    return c == 0x20 || c == 0x0A || c == 0x09
+                }()
+                if atBoundary {
+                    // '@' opens only once at least one char follows it (r.length
+                    // >= 2), so a bare '@' stays a literal '@' -- Return then
+                    // sends, and you can type "@here" or an email without the
+                    // file picker swallowing it; it appears the moment you start
+                    // naming a file ("@sr"). '/' still opens on a bare line-start
+                    // slash: that's the command menu, not a character people type.
+                    if partial.hasPrefix("@") { inToken = r.length >= 2 }
+                    else if partial.hasPrefix("/") { inToken = true }
+                }
             }
             if inToken && !wasInToken {
                 DispatchQueue.main.async { tv.complete(nil) }
