@@ -34,6 +34,8 @@ func cmdGroup(args []string) int {
 		return groupEdit(rest)
 	case "show":
 		return groupShow(rest)
+	case "roadmap":
+		return groupRoadmap(rest)
 	case "-h", "--help", "help":
 		groupUsage(os.Stdout)
 		return 0
@@ -55,7 +57,67 @@ func groupUsage(w *os.File) {
   commandem group rename <old> <new>        rename a group (members preserved)
   commandem group edit <name> [--emoji X] [--desc "..."]
   commandem group show <name>               show a group's members + metadata
+  commandem group roadmap <group> [<source-project> | --clear]
+                                          share ONE roadmap across the group
+                                          (source must be a member); no arg
+                                          shows the current source
 `)
+}
+
+// groupRoadmap sets, clears, or shows a group's shared-roadmap source: the
+// member project whose in-repo roadmap the whole group reads + edits. This
+// is the group-shared-roadmap surface -- related repos (a fork and its
+// origin) keep one roadmap instead of drifting copies.
+func groupRoadmap(args []string) int {
+	fs := flag.NewFlagSet("group roadmap", flag.ContinueOnError)
+	clear := fs.Bool("clear", false, "clear the group's shared-roadmap source")
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+	rest := fs.Args()
+	if len(rest) < 1 {
+		fmt.Fprintln(os.Stderr, "usage: commandem group roadmap <group> [<source-project> | --clear]")
+		return 2
+	}
+	g, ok, err := registry.FindGroup(rest[0])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if !ok {
+		fmt.Fprintf(os.Stderr, "commandem: no group %q\n", rest[0])
+		return 1
+	}
+	// No source and no --clear: report the current state.
+	if len(rest) == 1 && !*clear {
+		if g.RoadmapSource == "" {
+			fmt.Printf("group %q has no shared roadmap (each member owns its own).\n", g.Name)
+		} else {
+			fmt.Printf("group %q shares %q's roadmap.\n", g.Name, g.RoadmapSource)
+		}
+		return 0
+	}
+	source := ""
+	if !*clear {
+		p, code := resolveProject(rest[1])
+		if p == nil {
+			return code
+		}
+		source = p.Name
+	}
+	if err := registry.SetGroupRoadmapSource(g.Name, source); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if source == "" {
+		fmt.Printf("commandem: cleared group %q's shared roadmap; each member owns its own again.\n", g.Name)
+	} else {
+		fmt.Printf("commandem: group %q now shares %q's roadmap -- every member reads + edits that one.\n", g.Name, source)
+	}
+	return 0
 }
 
 // groupList prints every group with its member count. With --json it

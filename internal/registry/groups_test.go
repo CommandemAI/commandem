@@ -217,3 +217,47 @@ func TestDeleteGroupLeavesNoFile(t *testing.T) {
 		t.Error("deleting a missing group should error")
 	}
 }
+
+func TestGroupRoadmapSource(t *testing.T) {
+	setHome(t)
+	if _, err := SaveGroup(Group{Name: "Portfolios", Members: []string{"origin", "fork"}}); err != nil {
+		t.Fatalf("SaveGroup: %v", err)
+	}
+
+	// No source set yet -> no member shares.
+	if src, shared, err := RoadmapSourceFor("fork"); err != nil || shared || src != "" {
+		t.Fatalf("RoadmapSourceFor(no source) = %q,%v,%v; want \"\",false,nil", src, shared, err)
+	}
+
+	// Setting a member as source round-trips on disk.
+	if err := SetGroupRoadmapSource("Portfolios", "origin"); err != nil {
+		t.Fatalf("SetGroupRoadmapSource: %v", err)
+	}
+	if g, ok, _ := FindGroup("Portfolios"); !ok || g.RoadmapSource != "origin" {
+		t.Fatalf("RoadmapSource after set = %q (ok=%v); want origin", g.RoadmapSource, ok)
+	}
+
+	// A non-source member shares the source; the source edits its own (no cycle).
+	if src, shared, err := RoadmapSourceFor("fork"); err != nil || !shared || src != "origin" {
+		t.Fatalf("RoadmapSourceFor(fork) = %q,%v,%v; want origin,true,nil", src, shared, err)
+	}
+	if src, shared, _ := RoadmapSourceFor("origin"); shared || src != "" {
+		t.Fatalf("RoadmapSourceFor(origin) = %q,%v; want \"\",false", src, shared)
+	}
+
+	// A non-member is unaffected; a non-member source is refused.
+	if _, shared, _ := RoadmapSourceFor("unrelated"); shared {
+		t.Fatalf("RoadmapSourceFor(unrelated) shared=true; want false")
+	}
+	if err := SetGroupRoadmapSource("Portfolios", "stranger"); err == nil {
+		t.Fatalf("SetGroupRoadmapSource(non-member) = nil; want error")
+	}
+
+	// Clearing restores independent roadmaps.
+	if err := SetGroupRoadmapSource("Portfolios", ""); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	if _, shared, _ := RoadmapSourceFor("fork"); shared {
+		t.Fatalf("after clear, fork still shared; want not shared")
+	}
+}

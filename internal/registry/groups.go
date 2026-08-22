@@ -30,17 +30,24 @@ type Group struct {
 	// Filter makes this a SMART group: membership is COMPUTED per snapshot
 	// by rules.SmartMatch (a conjunction of predicates like "dirty
 	// stalled tag:client") instead of stored. Members is ignored when set.
-	Filter     string
-	ConfigPath string // path to the file on disk
+	Filter string
+	// RoadmapSource names a MEMBER project whose in-repo roadmap the whole
+	// group shares (group-shared roadmap): every member's `commandem roadmap`
+	// then reads + writes the source project's manifest, so related repos
+	// (e.g. a fork and its origin) keep ONE roadmap. Empty = each member owns
+	// its own roadmap, as before.
+	RoadmapSource string
+	ConfigPath    string // path to the file on disk
 }
 
 // tomlGroup is the on-disk wire shape for a group, mirroring tomlProject.
 type tomlGroup struct {
-	Name        string   `toml:"name"`
-	Emoji       string   `toml:"emoji"`
-	Description string   `toml:"description"`
-	Members     []string `toml:"members"`
-	Filter      string   `toml:"filter,omitempty"`
+	Name          string   `toml:"name"`
+	Emoji         string   `toml:"emoji"`
+	Description   string   `toml:"description"`
+	Members       []string `toml:"members"`
+	Filter        string   `toml:"filter,omitempty"`
+	RoadmapSource string   `toml:"roadmap_source,omitempty"`
 }
 
 // GroupsDir returns commandem's group registry directory:
@@ -82,12 +89,13 @@ func LoadGroupsFrom(dir string) ([]Group, error) {
 			return nil, fmt.Errorf("%s: name is required", path)
 		}
 		groups = append(groups, Group{
-			Name:        tg.Name,
-			Emoji:       tg.Emoji,
-			Description: tg.Description,
-			Members:     tg.Members,
-			Filter:      tg.Filter,
-			ConfigPath:  path,
+			Name:          tg.Name,
+			Emoji:         tg.Emoji,
+			Description:   tg.Description,
+			Members:       tg.Members,
+			Filter:        tg.Filter,
+			RoadmapSource: tg.RoadmapSource,
+			ConfigPath:    path,
 		})
 	}
 	sort.Slice(groups, func(i, j int) bool { return groups[i].Name < groups[j].Name })
@@ -111,11 +119,12 @@ func SaveGroup(g Group) (string, error) {
 	}
 	out := filepath.Join(dir, Slug(g.Name)+".toml")
 	tg := tomlGroup{
-		Name:        g.Name,
-		Emoji:       g.Emoji,
-		Description: g.Description,
-		Members:     dedupMembers(g.Members),
-		Filter:      g.Filter,
+		Name:          g.Name,
+		Emoji:         g.Emoji,
+		Description:   g.Description,
+		Members:       dedupMembers(g.Members),
+		Filter:        g.Filter,
+		RoadmapSource: g.RoadmapSource,
 	}
 	var buf bytes.Buffer
 	if err := toml.NewEncoder(&buf).Encode(tg); err != nil {
@@ -179,6 +188,62 @@ func GroupOf(project string) (string, bool, error) {
 		}
 	}
 	return "", false, nil
+}
+
+// RoadmapSourceFor returns the project whose in-repo roadmap the given
+// project shares (via its group's roadmap_source), and whether sharing
+// applies. Sharing applies when the project belongs to a group that names a
+// roadmap_source OTHER than the project itself -- the source's manifest
+// roadmap then backs every member. The source itself edits its own roadmap
+// directly (false), so there is exactly one writer, no cycle.
+func RoadmapSourceFor(project string) (string, bool, error) {
+	groups, err := LoadGroups()
+	if err != nil {
+		return "", false, err
+	}
+	for _, g := range groups {
+		if strings.TrimSpace(g.RoadmapSource) == "" {
+			continue
+		}
+		for _, m := range g.Members {
+			if strings.EqualFold(m, project) {
+				if strings.EqualFold(g.RoadmapSource, project) {
+					return "", false, nil
+				}
+				return g.RoadmapSource, true, nil
+			}
+		}
+	}
+	return "", false, nil
+}
+
+// SetGroupRoadmapSource sets (source != "") or clears (source == "") a
+// group's shared-roadmap source. A non-empty source must already be a
+// member -- the roadmap the group shares has to belong to the group.
+func SetGroupRoadmapSource(groupName, source string) error {
+	g, ok, err := FindGroup(groupName)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("no group %q (create it with `commandem group create %s`)", groupName, groupName)
+	}
+	if source != "" {
+		member := false
+		for _, m := range g.Members {
+			if strings.EqualFold(m, source) {
+				member = true
+				break
+			}
+		}
+		if !member {
+			return fmt.Errorf("%q is not a member of group %q -- add it first (`commandem group add %s %s`)",
+				source, groupName, groupName, source)
+		}
+	}
+	g.RoadmapSource = source
+	_, err = SaveGroup(g)
+	return err
 }
 
 // GroupMap returns a project-name -> group-name index for all groups, for
