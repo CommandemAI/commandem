@@ -1812,4 +1812,9 @@ check_interval_minutes = 15
   title = "Feat: Pinned broadcast -- conduct/exec/orchestrate --projects + a 'Pinned' scope in the Command Center inlet (passes commandem.pinnedProjects). Fix: jump-to-latest pill findability"
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "Fix: full-auto (bypass tier) no longer denies safe Edit/grep/Write when the approval gate times out or the chat ends (backgrounded/torn-down panes); fails toward tier intent (allow), floor/elevated/ask still fail closed"
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<
