@@ -35,11 +35,13 @@ func cmdExec(cmd *cobra.Command, args []string) int {
 	all, _ := cmd.Flags().GetBool("all")
 	group, _ := cmd.Flags().GetString("group")
 	tag, _ := cmd.Flags().GetString("tag")
+	projectsCSV, _ := cmd.Flags().GetString("projects")
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
 	yes, _ := cmd.Flags().GetBool("yes")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 
-	broadcast := all || group != "" || tag != ""
+	explicit := splitProjectsList(projectsCSV)
+	broadcast := all || group != "" || tag != "" || len(explicit) > 0
 	var pattern string
 	var cmdArgs []string
 	if broadcast {
@@ -58,7 +60,7 @@ func cmdExec(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 
-	projects, err := selectExecProjects(all, tag, group, pattern)
+	projects, err := selectExecProjectsList(all, tag, group, pattern, explicit)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -158,9 +160,50 @@ type execResult struct {
 // selectExecProjects resolves the target set from the broadcast selector or a
 // name-substring pattern (all matches, since exec is a broadcast verb).
 func selectExecProjects(all bool, tag, group, pattern string) ([]registry.ProjectConfig, error) {
+	return selectExecProjectsList(all, tag, group, pattern, nil)
+}
+
+// splitProjectsList parses a --projects value (comma- or newline-separated
+// project names -- the app passes its pinned set here) into a trimmed,
+// non-empty list.
+func splitProjectsList(s string) []string {
+	if strings.TrimSpace(s) == "" {
+		return nil
+	}
+	fields := strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == '\n' })
+	var out []string
+	for _, f := range fields {
+		if t := strings.TrimSpace(f); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// selectExecProjectsList is selectExecProjects plus an EXPLICIT name list, the
+// highest-precedence selector: the app's "Pinned" broadcast passes the pinned
+// project names here (pinning is a menubar pref the CLI can't otherwise see).
+// Names are matched exact + case-insensitive; unknown names are skipped (the
+// caller's "no eligible projects" guard handles an empty result).
+func selectExecProjectsList(all bool, tag, group, pattern string, explicit []string) ([]registry.ProjectConfig, error) {
 	configs, err := registry.Load()
 	if err != nil {
 		return nil, err
+	}
+	if len(explicit) > 0 {
+		want := map[string]bool{}
+		for _, n := range explicit {
+			if t := strings.TrimSpace(n); t != "" {
+				want[strings.ToLower(t)] = true
+			}
+		}
+		var out []registry.ProjectConfig
+		for _, c := range configs {
+			if want[strings.ToLower(c.Name)] {
+				out = append(out, c)
+			}
+		}
+		return out, nil
 	}
 	if all {
 		return configs, nil
