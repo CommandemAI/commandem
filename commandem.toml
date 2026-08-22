@@ -1838,4 +1838,9 @@ check_interval_minutes = 15
   title = "Projects request orchestrator help (sanctioned plan-only escalation, NOT auto-step-in): an agent stages an explicit help request that lands in attention/queue for owner approval, then dispatches -- same no-silent-execution shape as triggers/enqueue. Auto-intervention stays refused (no always-on swarm); this gives the bottom-up channel the current attention->user->dispatch flow lacks. Concretizes the LATER 'agent-to-agent interop' phase; post-release, not a v1.0 gate."
   status = "next"
   issue = 0
+
+[[phase]]
+  title = "Perf (freeze cluster): roadmap phases-header extracted to an Equatable leaf (RoadmapPhaseHeader) -- CompanionSlotProbe phases.header +230us/tick -> ~0 (1079->797us). Next levers toward <1ms: phases.open.docs (+522), milestones (+177)"
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<
