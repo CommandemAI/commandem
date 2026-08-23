@@ -12,6 +12,10 @@ final class CommandemModel {
         didSet {
             reconcileGroupOverrides()
             recomputeBuckets()
+            // Feed the transcript linkifier so <project>#<n> phase refs in chat
+            // link only to REAL projects (display-only snapshot, like the copy
+            // payloads -- no threading through the doc builder).
+            TranscriptDoc.knownProjectNames = Set(projects.map { $0.name })
         }
     }
 
