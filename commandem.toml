@@ -1236,7 +1236,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Usage visibility: show the session + weekly limit state the app CAN actually see. MEASURED 2026-08-05 (681 harvested rate_limit_events): used_percentage is NEVER present headlessly -- 0/681 records -- so it is genuinely statusLine-only and unreachable for app/VS Code use. What IS available headlessly, already harvested into ratelimit.jsonl and simply not displayed: a three-state status per window (allowed / allowed_warning / rejected) for BOTH five_hour AND seven_day, plus resets_at and overage. Build THAT: a traffic light + reset time ('Session: OK - Weekly: approaching limit, resets Thu 7pm') in the composer usageRing and home, replacing the transcript-derived approximations. Say plainly that exact percentages need interactive terminal claude rather than rendering a stale number as if live. Drop the statusLine --install work to optional: it cannot help the way this user works."
-  status = "next"
+  status = "done"
   issue = 0
 
 [[phase]]
@@ -1861,6 +1861,11 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Feat: Files pane sort by name/size/date + file sizes shown (owner report: 'calculating filesizes seems slow and sorting by filesize didn't change the ordering'). Root finding: the Files pane had NO size sort and NO size display at all -- sortTree was folders-first-then-name only, FileNode had no size, the only sortMode pref sorts PROJECTS in the sidebar. Added: FileNode.byteSize/modified, a sort control (Name/Size/Date modified) in the header, directory sizes summed bottom-up, sizes rendered per row. Speed designed in: the name-sorted default skips the stat pass entirely (unchanged cost); size/date sorts gather metadata ONCE off the main thread (batched URL resourceValues), cache it on the nodes, and re-sort in place without re-reading. Menu uses Button+menuCheck rows (not a Picker -- RenderStormGuard). Tests cover size ordering, dir summing, newest-first, and the name-sort-skips-metadata fast path."
+  status = "done"
+  issue = 0
+
+[[phase]]
+  title = "Feat: 'commandem usage --refresh' harvests EXACT Claude usage % via a self-run interactive terminal (owner idea: 'create an interactive terminal for getting the usage data'). Exact used_percentage is statusLine-only -- never headless (phase 159). So the harvester runs ONE brief interactive claude turn itself, under a PTY (/usr/bin/script, dep-free), in a dedicated empty PRE-TRUSTED probe dir (no CLAUDE.md/MCP prompts -- only the one-time trust dialog claude then persists), so its statusLine (commandem statusline) caches rate_limits exactly as a real terminal session would. Validated end to end: harvested 5h + 7d used_percentage into claude_usage.json, which the ring + 'usage' then show as REAL numbers. Isolated by process group (Setpgid; kills ONLY its own child, never other claude). Costs one minimal Haiku turn; disclosed, opt-in. Next: an in-app 'Refresh exact usage' button on the ring."
   status = "done"
   issue = 0
 # <<< commandem roadmap <<<

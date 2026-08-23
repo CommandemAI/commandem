@@ -1,0 +1,118 @@
+package main
+
+// The usage-refresh harvester. EXACT Claude subscription usage
+// (used_percentage) is exposed ONLY to an interactive-terminal statusLine --
+// never headlessly (phase 159 measured 0/681 headless events carried it). So
+// to get the real numbers into commandem without the user manually running
+// terminal claude, we run a BRIEF interactive claude session ourselves, under
+// a pseudo-terminal, in a dedicated pre-trusted probe directory, and let its
+// statusLine (`commandem statusline`) cache the rate_limits the same way a real
+// terminal session would.
+//
+// Validated end to end (2026-08-23): an empty probe dir avoids the MCP +
+// CLAUDE.md onboarding prompts, leaving only the one-time folder-trust dialog
+// (which claude then persists), so a single accept + one minimal turn harvests
+// five_hour + seven_day used_percentage into claude_usage.json.
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/support"
+)
+
+// pctOf is the nil-safe used_percentage of a harvested window.
+func pctOf(w *claudeRealWindow) float64 {
+	if w == nil {
+		return 0
+	}
+	return w.UsedPercentage
+}
+
+// usageProbeDir is the dedicated cwd for the harvest session: empty (no
+// CLAUDE.md, no .mcp.json) so claude shows no onboarding prompt beyond the
+// one-time trust dialog it then remembers.
+func usageProbeDir() string { return filepath.Join(support.Dir(), "usage-probe") }
+
+// refreshClaudeUsage runs one brief interactive claude turn under a PTY to
+// harvest the exact subscription usage, then returns the freshly-cached value.
+// It COSTS one minimal Haiku turn (negligible on a subscription; disclosed by
+// the caller). timeout bounds the whole attempt.
+//
+// Isolation is load-bearing: the child runs in its OWN process group (Setpgid)
+// and is stopped by killing that group only -- it never signals other claude
+// processes (the interactive chat, this very agent). We drive `/usr/bin/script`
+// (a system PTY allocator -- dep-free) because the statusLine renders only when
+// claude believes it is on a terminal.
+func refreshClaudeUsage(timeout time.Duration) (*claudeRealUsage, error) {
+	probe := usageProbeDir()
+	if err := os.MkdirAll(probe, 0o755); err != nil {
+		return nil, fmt.Errorf("probe dir: %w", err)
+	}
+
+	// The captured_at we must BEAT to know the harvest is fresh (not a stale
+	// prior cache).
+	before := ""
+	if u := loadClaudeRealUsage(); u != nil {
+		before = u.CapturedAt
+	}
+
+	// `script -q /dev/null claude ...`: script gives claude a PTY and copies our
+	// stdin into it. --model haiku keeps the forced turn as cheap as possible.
+	cmd := exec.Command("/usr/bin/script", "-q", "/dev/null",
+		"claude", "--model", "haiku")
+	cmd.Dir = probe
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Stdout = io.Discard
+	cmd.Stderr = io.Discard
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("spawn claude: %w", err)
+	}
+	pgid := cmd.Process.Pid // == process-group id (Setpgid)
+
+	// Drive the TUI on a timer (it has no machine handshake to await): accept
+	// the one-time trust dialog with Enter (a no-op empty submit on later runs
+	// once trust is remembered), then send a minimal prompt to force ONE API
+	// response -- which is what makes claude re-render the statusLine WITH
+	// rate_limits. stdin stays open; we stop the group once harvested.
+	go func() {
+		time.Sleep(5 * time.Second)
+		_, _ = io.WriteString(stdin, "\r")
+		time.Sleep(3 * time.Second)
+		_, _ = io.WriteString(stdin, "reply with only the word ok\r")
+	}()
+
+	// Poll the cache for a fresh capture; stop as soon as it lands.
+	deadline := time.Now().Add(timeout)
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	var got *claudeRealUsage
+	for time.Now().Before(deadline) {
+		<-ticker.C
+		if u := loadClaudeRealUsage(); u != nil && u.CapturedAt != before {
+			got = u
+			break
+		}
+	}
+
+	// Stop ONLY our process group (negative pid == the group), then reap.
+	_ = syscall.Kill(-pgid, syscall.SIGTERM)
+	_ = cmd.Wait()
+
+	if got == nil {
+		return nil, fmt.Errorf(
+			"no fresh usage within %s -- the turn may not have completed "+
+				"(claude logged out? probe dir untrusted?); run `claude` once in a terminal to check",
+			timeout)
+	}
+	return got, nil
+}
