@@ -42,9 +42,85 @@ type windowReport struct {
 	PctUsed  int                   `json:"pct_used,omitempty"`
 }
 
+// windowLight is the headless-available "traffic light" for one rate-limit
+// window: the three-state status (allowed / allowed_warning / rejected) + when
+// it resets. Unlike the exact `claude` percentages (statusLine-only, measured
+// unreachable headlessly -- phase 159), THIS is available from every commandem
+// chat/agent run's rate_limit_events, so the app can show a live session AND
+// weekly light without an interactive terminal.
+type windowLight struct {
+	Type     string `json:"type"`   // five_hour | seven_day
+	Status   string `json:"status"` // allowed | allowed_warning | rejected
+	Overage  bool   `json:"overage"`
+	ResetsAt string `json:"resets_at"` // RFC3339 UTC
+	Stale    bool   `json:"stale"`     // window already rolled (no fresh event since)
+}
+
+// windowLabel is the human name for a rate-limit window type.
+func windowLabel(t string) string {
+	switch t {
+	case "five_hour":
+		return "Session (5h)"
+	case "seven_day":
+		return "Weekly (7d)"
+	default:
+		return t
+	}
+}
+
+// statusLabel maps claude's three-state window status to plain words.
+func statusLabel(status string) string {
+	switch status {
+	case "allowed", "":
+		return "OK"
+	case "allowed_warning":
+		return "approaching limit"
+	case "rejected":
+		return "limit reached"
+	default:
+		return status
+	}
+}
+
+// trafficLine renders one window's status + reset ("OK - resets Thu 7:00 PM
+// (in 2h13m)"), or a stale note when the window already rolled.
+func trafficLine(w windowLight) string {
+	label := statusLabel(w.Status)
+	if w.Overage {
+		label += " (overage)"
+	}
+	if w.Stale {
+		return label + " - stale (run a chat to refresh)"
+	}
+	if reset, err := time.Parse(time.RFC3339, w.ResetsAt); err == nil {
+		if d := time.Until(reset); d > 0 {
+			return fmt.Sprintf("%s - resets %s (in %s)",
+				label, reset.Local().Format("Mon 3:04 PM"), shortDur(d))
+		}
+	}
+	return label
+}
+
+// shortDur is a compact "2h13m" / "45m" duration for reset countdowns.
+func shortDur(d time.Duration) string {
+	if d < 0 {
+		d = 0
+	}
+	h := int(d.Hours())
+	m := int(d.Minutes()) % 60
+	if h > 0 {
+		return fmt.Sprintf("%dh%02dm", h, m)
+	}
+	return fmt.Sprintf("%dm", m)
+}
+
 type usageReport struct {
-	Total    claude.Stats  `json:"total"`
-	Window   *windowReport `json:"window,omitempty"`
+	Total  claude.Stats  `json:"total"`
+	Window *windowReport `json:"window,omitempty"`
+	// Both rate-limit windows (5h session + 7d weekly) as traffic lights,
+	// sorted five_hour-then-seven_day. The live, headless-available usage
+	// signal (see windowLight). Empty until a chat/agent run records one.
+	Windows  []windowLight `json:"windows,omitempty"`
 	Projects []usageRow    `json:"projects"`
 	// Ground-truth subscription usage harvested by `commandem statusline`
 	// (the REAL Claude /usage numbers). Nil unless the statusline is
@@ -251,6 +327,18 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 		}
 	}
 
+	// BOTH windows as traffic lights (5h + 7d), the live headless signal.
+	// Sorted so the session (five_hour) precedes the weekly (seven_day).
+	for _, t := range []string{"five_hour", "seven_day"} {
+		if w, ok := agents.LatestWindows()[t]; ok {
+			rep.Windows = append(rep.Windows, windowLight{
+				Type: w.Type, Status: w.Status, Overage: w.Overage,
+				ResetsAt: w.ResetsAt.UTC().Format(time.RFC3339),
+				Stale:    w.Stale,
+			})
+		}
+	}
+
 	// Parse each project's transcripts CONCURRENTLY (bounded) -- the per-file
 	// content cache makes the parse itself cheaper, and fan-out overlaps the N
 	// projects instead of reading them one at a time. Merge serially after.
@@ -345,6 +433,20 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 		}
 		if w := r.SevenDayOpus; w != nil {
 			fmt.Printf("    7-day Opus          %.0f%% used\n", w.UsedPercentage)
+		}
+		fmt.Println()
+	}
+	// The live traffic light (headless-available: status + reset per window).
+	// This is what commandem can ALWAYS show from its own chat/agent runs, even
+	// with no interactive terminal -- the exact percentages above appear only
+	// when `commandem statusline` is installed and a terminal session refreshes.
+	if len(rep.Windows) > 0 {
+		fmt.Println("  Claude limits (live telemetry)")
+		for _, w := range rep.Windows {
+			fmt.Printf("    %-16s %s\n", windowLabel(w.Type)+":", trafficLine(w))
+		}
+		if rep.Real == nil {
+			fmt.Println("    exact %             needs an interactive terminal + `commandem statusline`")
 		}
 		fmt.Println()
 	}
