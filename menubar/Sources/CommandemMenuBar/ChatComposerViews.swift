@@ -367,6 +367,31 @@ extension ChatPaneView {
     }
     private var ringIsReal: Bool { usage?.real?.fiveHour != nil }
 
+    // Harvest the EXACT usage % on demand: `usage --refresh` runs one brief
+    // interactive claude turn (in a probe session) so its statusLine reports
+    // rate_limits -- the only way to get exact % (statusLine is terminal-only).
+    // Costs a tiny Haiku turn; that's why it's an explicit action, not
+    // automatic. On completion we re-fetch (force) to show the fresh numbers.
+    func refreshExactUsage() {
+        guard !refreshingUsage else { return }
+        refreshingUsage = true
+        model.flash("Harvesting exact Claude usage (a brief background session)…")
+        usageFetchTask?.cancel()
+        usageFetchTask = Task {
+            _ = await CommandemExec.capture(commandemPath: model.commandemPath,
+                                            ["usage", "--refresh", "--json"])
+            let report = await CommandemUsage.fetch(commandemPath: model.commandemPath, force: true)
+            guard !Task.isCancelled else { refreshingUsage = false; return }
+            usage = report
+            refreshingUsage = false
+            if let f = report?.real?.fiveHour, let d = report?.real?.sevenDay {
+                model.flash("Exact usage: 5h \(Int(f.usedPercentage))% · 7d \(Int(d.usedPercentage))%")
+            } else {
+                model.flash("Usage refresh finished (no exact % returned — is claude logged in?)")
+            }
+        }
+    }
+
     private var usageRing: some View {
         let frac = min(max(ringPct / 100.0, 0), 1)
         return ZStack {
@@ -379,8 +404,19 @@ extension ChatPaneView {
         .frame(width: 15, height: 15)
         .opacity(usage?.real == nil && usage?.window == nil
                  && (usage?.windows?.isEmpty ?? true) && chat.rateLimit == nil ? 0.35 : 1)
+        .overlay {
+            if refreshingUsage {
+                ProgressView().controlSize(.mini).scaleEffect(0.6)
+            }
+        }
         .help(usageHelp)
         .accessibilityLabel("Claude usage \(Int(ringPct)) percent")
+        .contextMenu {
+            Button(refreshingUsage ? "Harvesting exact %…" : "Refresh exact usage %") {
+                refreshExactUsage()
+            }
+            .disabled(refreshingUsage)
+        }
     }
 
     private var usageColor: Color {
