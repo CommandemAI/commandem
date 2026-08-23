@@ -45,6 +45,48 @@ final class CommandemFilesTests: XCTestCase {
         XCTAssertEqual(names, ["alpha.txt", "Beta.txt", "Zebra.txt"])
     }
 
+    // MARK: - Size / date sorting (the Files-pane sort feature)
+
+    func testSortBySizeOrdersFilesLargestFirst() {
+        let files = ["a.txt", "b.txt", "c.txt"]
+        let meta: [String: (size: Int, modified: Date?)] = [
+            "a.txt": (10, nil), "b.txt": (300, nil), "c.txt": (50, nil)]
+        let tree = buildTree(name: "p", files: files, status: [:], meta: meta, sort: .size)
+        XCTAssertEqual(tree.children!.map(\.name), ["b.txt", "c.txt", "a.txt"],
+                       "size sort lists largest first")
+    }
+
+    func testDirectorySizeSumsDescendants() {
+        let files = ["src/a.txt", "src/b.txt", "top.txt"]
+        let meta: [String: (size: Int, modified: Date?)] = [
+            "src/a.txt": (100, nil), "src/b.txt": (25, nil), "top.txt": (5, nil)]
+        let tree = buildTree(name: "p", files: files, status: [:], meta: meta, sort: .size)
+        let src = tree.children!.first { $0.isDirectory && $0.name == "src" }
+        XCTAssertEqual(src?.byteSize, 125, "a directory's size is the sum of its files")
+        // Folders still precede files even under a size sort.
+        XCTAssertEqual(tree.children!.map(\.name), ["src", "top.txt"])
+    }
+
+    func testNameSortSkipsMetadataAndStaysAlphabetical() {
+        // The default (fast) path gathers no sizes: byteSize stays 0.
+        let tree = buildTree(name: "p", files: ["b.txt", "a.txt"], status: [:])
+        XCTAssertEqual(tree.children!.map(\.name), ["a.txt", "b.txt"])
+        XCTAssertEqual(tree.children!.first!.byteSize, 0,
+                       "name sort must not have paid for a stat pass")
+        XCTAssertFalse(tree.hasGatheredSizes)
+    }
+
+    func testSortByModifiedOrdersNewestFirst() {
+        let old = Date(timeIntervalSince1970: 1_000)
+        let new = Date(timeIntervalSince1970: 2_000)
+        let files = ["old.txt", "new.txt"]
+        let meta: [String: (size: Int, modified: Date?)] = [
+            "old.txt": (1, old), "new.txt": (1, new)]
+        let tree = buildTree(name: "p", files: files, status: [:], meta: meta, sort: .modified)
+        XCTAssertEqual(tree.children!.map(\.name), ["new.txt", "old.txt"],
+                       "date sort lists newest first")
+    }
+
     func testBuildTreeGitStatusPropagates() {
         let files = ["main.go", "util.go"]
         let status = ["main.go": "M", "util.go": "?"]
