@@ -132,7 +132,12 @@ struct ChatPaneView: View {
     @State var usage: CommandemUsage.Report?
     // In-flight handle for the rate-limit-driven usage refresh, so a new
     // fetch cancels the previous one (no last-writer-wins on stale data).
-    @State private var usageFetchTask: Task<Void, Never>?
+    // Non-private: the on-demand exact-% refresh (ChatComposerViews extension)
+    // reuses it to cancel a pending fetch.
+    @State var usageFetchTask: Task<Void, Never>?
+    // True while `usage --refresh` is harvesting the EXACT % (a brief self-run
+    // terminal session, ~30s) so the ring menu can show progress + disable.
+    @State var refreshingUsage = false
     // Which tool rows are expanded (by message id) - collapsed by
     // default so big tool output never floods the transcript. Stays
     // pane-owned @State (the project-switch reset below clears it);
