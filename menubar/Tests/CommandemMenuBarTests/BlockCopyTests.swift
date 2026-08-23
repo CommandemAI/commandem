@@ -9,23 +9,37 @@ import XCTest
 /// transcript that exists to be taken elsewhere, and hand-selecting it in a
 /// scrolling document is fiddly and easy to get wrong at the edges.
 ///
-/// The payload is addressed by INDEX rather than embedded in the URL, so the
-/// contract worth pinning is that indices track the document currently on
-/// screen -- a stale index would copy the wrong block, which is a quiet,
-/// nasty failure (you paste something plausible and wrong).
+/// The payload is addressed by a CONTENT-HASH id carried in the URL, so the
+/// contract worth pinning is that an id resolves to its own block's text and
+/// stays valid across rebuilds (including a second transcript pane rebuilding)
+/// -- a stale/colliding id would copy the wrong block, a quiet, nasty failure
+/// (you paste something plausible and wrong).
 final class BlockCopyTests: XCTestCase {
 
     private var style: TranscriptDoc.Style { .init(bodySize: 13, designName: "System") }
 
     override func setUp() {
         super.setUp()
-        // recentCopy is a process-wide static; clear any leak from a prior
-        // test so a build here doesn't inherit a stray checkmark.
+        // Both stores are process-wide statics; clear any leak from a prior
+        // test so a build here starts clean (no stray checkmark, no stray
+        // payloads -- payloads now accumulate across builds by design).
         TranscriptDoc.clearCopyResult()
+        TranscriptDoc.resetCopyPayloads()
     }
 
     private func msg(_ text: String) -> CommandemChat.ChatMessage {
         CommandemChat.ChatMessage(role: "assistant", text: text)
+    }
+
+    /// The copyblock ids embedded in a built document, in document order.
+    private func copyIds(_ doc: NSAttributedString) -> [Int] {
+        var ids: [Int] = []
+        doc.enumerateAttribute(.link, in: NSRange(location: 0, length: doc.length)) { v, _, _ in
+            guard let u = v as? URL, u.host == "copyblock",
+                  let s = u.pathComponents.first(where: { $0 != "/" }), let n = Int(s) else { return }
+            ids.append(n)
+        }
+        return ids
     }
 
     func testEveryCodeFenceGetsACopyControl() {
@@ -40,39 +54,47 @@ final class BlockCopyTests: XCTestCase {
     }
 
     func testTheRegisteredPayloadIsTheFencesOwnText() {
-        _ = TranscriptDoc.build([msg("```swift\nlet answer = 42\n```")],
-                                style: style, newMarker: nil)
-        XCTAssertEqual(TranscriptDoc.copyPayload(0)?.trimmingCharacters(in: .whitespacesAndNewlines),
+        let doc = TranscriptDoc.build([msg("```swift\nlet answer = 42\n```")],
+                                      style: style, newMarker: nil)
+        let ids = copyIds(doc)
+        XCTAssertEqual(ids.count, 1)
+        XCTAssertEqual(TranscriptDoc.copyPayload(ids[0])?.trimmingCharacters(in: .whitespacesAndNewlines),
                        "let answer = 42")
     }
 
     /// Two fences must not share a payload -- the failure would be copying the
     /// wrong block, which pastes something plausible and wrong.
     func testMultipleFencesGetDistinctPayloads() {
-        _ = TranscriptDoc.build([msg("```sh\nfirst\n```\n\ntext\n\n```sh\nsecond\n```")],
-                                style: style, newMarker: nil)
-        XCTAssertEqual(TranscriptDoc.copyPayload(0)?.trimmingCharacters(in: .whitespacesAndNewlines),
+        let doc = TranscriptDoc.build([msg("```sh\nfirst\n```\n\ntext\n\n```sh\nsecond\n```")],
+                                      style: style, newMarker: nil)
+        let ids = copyIds(doc)
+        XCTAssertEqual(ids.count, 2)
+        XCTAssertNotEqual(ids[0], ids[1], "two fences must not share an id")
+        XCTAssertEqual(TranscriptDoc.copyPayload(ids[0])?.trimmingCharacters(in: .whitespacesAndNewlines),
                        "first")
-        XCTAssertEqual(TranscriptDoc.copyPayload(1)?.trimmingCharacters(in: .whitespacesAndNewlines),
+        XCTAssertEqual(TranscriptDoc.copyPayload(ids[1])?.trimmingCharacters(in: .whitespacesAndNewlines),
                        "second")
     }
 
-    /// A rebuild RESETS the registry, so indices always address the document
-    /// on screen rather than accumulating across renders.
-    func testRebuildResetsTheRegistry() {
-        _ = TranscriptDoc.build([msg("```sh\nold\n```")], style: style, newMarker: nil)
+    /// The FIX for the multi-pane copy bug: an id embedded in an on-screen
+    /// document stays valid after ANOTHER build. A second transcript pane
+    /// rebuilding (or a checkmark-flip rebuild) must NOT invalidate this pane's
+    /// live copy ids. The old design reset per build and broke exactly this --
+    /// a click then copied the wrong block or failed.
+    func testIdsSurviveASubsequentBuild() {
+        let docA = TranscriptDoc.build([msg("```sh\nold\n```")], style: style, newMarker: nil)
+        let idA = copyIds(docA)[0]
         _ = TranscriptDoc.build([msg("```sh\nnew\n```")], style: style, newMarker: nil)
-        XCTAssertEqual(TranscriptDoc.copyPayload(0)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                       "new", "index 0 must mean the CURRENT document's first fence")
-        XCTAssertNil(TranscriptDoc.copyPayload(1),
-                     "the previous build's entries must not linger")
+        XCTAssertEqual(TranscriptDoc.copyPayload(idA)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                       "old", "a prior build's id must still resolve after another build (second-pane safe)")
     }
 
-    func testAnOutOfRangeIndexIsNilRatherThanACrash() {
+    func testAnUnregisteredIdIsNilRatherThanACrash() {
         _ = TranscriptDoc.build([msg("no fences here")], style: style, newMarker: nil)
-        XCTAssertNil(TranscriptDoc.copyPayload(0))
-        XCTAssertNil(TranscriptDoc.copyPayload(-1))
-        XCTAssertNil(TranscriptDoc.copyPayload(99))
+        // setUp reset the store and this message registers nothing, so any id
+        // resolves to nil (no crash, no stray content).
+        XCTAssertNil(TranscriptDoc.copyPayload(0xDEAD_BEEF))
+        XCTAssertNil(TranscriptDoc.copyPayload(-999_999))
     }
 
     /// A fence with no language still gets the control: "```" blocks are the
@@ -82,7 +104,9 @@ final class BlockCopyTests: XCTestCase {
         let doc = TranscriptDoc.build([msg("```\nbrew install jq\n```")],
                                       style: style, newMarker: nil)
         XCTAssertTrue(doc.string.contains("copy"))
-        XCTAssertEqual(TranscriptDoc.copyPayload(0)?.trimmingCharacters(in: .whitespacesAndNewlines),
+        let ids = copyIds(doc)
+        XCTAssertEqual(ids.count, 1)
+        XCTAssertEqual(TranscriptDoc.copyPayload(ids[0])?.trimmingCharacters(in: .whitespacesAndNewlines),
                        "brew install jq")
     }
 
@@ -133,8 +157,8 @@ final class BlockCopyTests: XCTestCase {
         let code = "```sh\ndig NS example.com\n```"
         let m = msg(code)
         // Build once so the fence's payload string is the exact content hashed.
-        _ = TranscriptDoc.build([m], style: style, newMarker: nil)
-        let payload = TranscriptDoc.copyPayload(0)!
+        let doc0 = TranscriptDoc.build([m], style: style, newMarker: nil)
+        let payload = TranscriptDoc.copyPayload(copyIds(doc0)[0])!
         TranscriptDoc.noteCopyResult(hash: payload.hashValue, ok: true)
         let doc = TranscriptDoc.build([m], style: style, newMarker: nil)
         XCTAssertTrue(doc.string.contains("\u{2713} copied"),
@@ -145,8 +169,8 @@ final class BlockCopyTests: XCTestCase {
 
     func testDocumentRendersAnErrorMarkAfterAFailedCopy() {
         let m = msg("```sh\nfailing copy\n```")
-        _ = TranscriptDoc.build([m], style: style, newMarker: nil)
-        let payload = TranscriptDoc.copyPayload(0)!
+        let doc0 = TranscriptDoc.build([m], style: style, newMarker: nil)
+        let payload = TranscriptDoc.copyPayload(copyIds(doc0)[0])!
         TranscriptDoc.noteCopyResult(hash: payload.hashValue, ok: false)
         let doc = TranscriptDoc.build([m], style: style, newMarker: nil)
         XCTAssertTrue(doc.string.contains("copy failed"),
@@ -158,8 +182,8 @@ final class BlockCopyTests: XCTestCase {
     /// proving the key-driven cache flip is reversible, not a stuck checkmark.
     func testDocumentRevertsToPlainCopyAfterClear() {
         let m = msg("```sh\nls -la\n```")
-        _ = TranscriptDoc.build([m], style: style, newMarker: nil)
-        let payload = TranscriptDoc.copyPayload(0)!
+        let doc0 = TranscriptDoc.build([m], style: style, newMarker: nil)
+        let payload = TranscriptDoc.copyPayload(copyIds(doc0)[0])!
         TranscriptDoc.noteCopyResult(hash: payload.hashValue, ok: true)
         _ = TranscriptDoc.build([m], style: style, newMarker: nil) // shows checkmark
         TranscriptDoc.clearCopyResult()

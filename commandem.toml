@@ -1853,4 +1853,9 @@ check_interval_minutes = 15
   title = "Default chat posture is now Guarded auto (owner decision 2026-08-22 'default posture should be more permissive'): the shipped default mode is bypassPermissions + the 'guarded' autonomy tier, so reversible/local work auto-approves while outward/irreversible actions (git push/gh) and the hard floor still gate. Mode+tier moved together (bypass with a standard tier installs no scoped gate); app is authoritative (always sends COMMANDEM_CHAT_AUTONOMY) so an explicit standard still reads as standard; CLI default matches. An explicit stored/flag choice always wins."
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "Fix + polish: chat copy controls (owner report 'behaves oddly many times when copy is clicked' + 'put the copy button to the right'). ODD BEHAVIOR ROOT CAUSE: TranscriptDoc copy payloads were a global [String] indexed by per-build registration order and RESET every build -- with the pinned second pane (two TranscriptDoc instances sharing the static) or a rebuild between mouse-down and click, one build's reset reindexed the other's live copy ids, so a click copied the WRONG block or failed. Fixed by keying payloads on content hash (stable across rebuilds + panes, collision-free), matching the already-hash-keyed checkmark state; no per-build reset. PLACEMENT: code-fence + table copy controls now right-aligned to the card's trailing edge (convention); the message-level re-align pass now preserves an already-right-aligned paragraph instead of dragging it back left. Verified via 34-transcript-doc snapshot; BlockCopyTests rewritten to the hash-id contract incl. a survives-a-subsequent-build regression test."
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<

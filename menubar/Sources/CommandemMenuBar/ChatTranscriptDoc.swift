@@ -47,25 +47,41 @@ enum TranscriptDoc {
     /// bubble into three. Different keys nest cleanly.
     /// Code-fence payloads for the per-block copy control, addressed by index.
     ///
-    /// The document is rebuilt whenever content changes, so this is reset at
-    /// the start of each build: an index only ever refers to the document
-    /// currently on screen. Bounded by construction for the same reason.
+    /// Copy payloads keyed by CONTENT HASH, not a per-build index.
+    ///
+    /// This is the fix for "the copy button behaves oddly." The old design was a
+    /// global `[String]` indexed by registration order and RESET at the start of
+    /// every build -- so an id embedded in an on-screen URL was only valid until
+    /// the NEXT build of ANY transcript. With the pinned second pane (two
+    /// TranscriptDoc instances sharing this static), or a rebuild between
+    /// mouse-down and click, one build's reset reindexed the other's live ids:
+    /// a click then copied the WRONG block or failed outright. A content hash is
+    /// stable across rebuilds AND collision-free across panes (same content ->
+    /// same id; different content -> different id), so an on-screen id always
+    /// resolves to its own block. The checkmark state (recentCopy) was already
+    /// hash-keyed for exactly this reason; the payload lookup now matches it.
     private static let copyLock = NSLock()
-    private static var copyPayloads: [String] = []
+    private static var copyPayloads: [Int: String] = [:]
 
     static func resetCopyPayloads() {
         copyLock.lock(); copyPayloads.removeAll(); copyLock.unlock()
     }
 
     static func registerCopyPayload(_ s: String) -> Int {
+        let h = s.hashValue
         copyLock.lock(); defer { copyLock.unlock() }
-        copyPayloads.append(s)
-        return copyPayloads.count - 1
+        copyPayloads[h] = s
+        // Bounded by DISTINCT block contents across the session (each already
+        // held in the message model). A generous cap guards a pathological
+        // session; visible blocks re-register on the next build, so a trim only
+        // ever drops off-screen entries.
+        if copyPayloads.count > 4096 { copyPayloads = [h: s] }
+        return h
     }
 
     static func copyPayload(_ i: Int) -> String? {
         copyLock.lock(); defer { copyLock.unlock() }
-        return i >= 0 && i < copyPayloads.count ? copyPayloads[i] : nil
+        return copyPayloads[i]
     }
 
     /// Transient per-block copy feedback (owner: "when the copy button is
@@ -438,6 +454,11 @@ enum TranscriptDoc {
                 bodyBuf.enumerateAttribute(.paragraphStyle, in: bodyRange) { v, r, _ in
                     let ps = ((v as? NSParagraphStyle) ?? NSParagraphStyle.default)
                         .mutableCopy() as! NSMutableParagraphStyle
+                    // A block that opted into RIGHT alignment upstream (the code
+                    // fence / table copy control) keeps it -- this message-level
+                    // re-align must not drag the copy affordance back to the left
+                    // edge. Only such control headers arrive already right-aligned.
+                    if ps.alignment == .right { return }
                     ps.alignment = align
                     if isUser {
                         ps.headIndent = max(ps.headIndent, bubbleInset)
@@ -583,7 +604,13 @@ enum TranscriptDoc {
                         .link: URL(string: "commandem-chat://copyblock/\(copyIndex)")!,
                     ]))
                 header.append(NSAttributedString(string: "\n"))
-                header.addAttribute(.paragraphStyle, value: para(before: 8, indent: 14),
+                // Right-align the header (language chip + copy control) to the
+                // card's trailing edge -- the copy affordance belongs on the
+                // RIGHT of the block it copies, the convention every editor/chat
+                // UI uses (owner request). tail mirrors the code's left indent so
+                // the control sits inset symmetrically, not flush to the border.
+                header.addAttribute(.paragraphStyle,
+                                    value: para(before: 8, indent: 14, tail: -14, align: .right),
                                     range: NSRange(location: 0, length: header.length))
                 langChip = header
                 // The isDark overload, guarded: xctest has no NSApplication
@@ -711,7 +738,8 @@ enum TranscriptDoc {
             .font: NSFont.systemFont(ofSize: max(style.bodySize - 4, 9)),
             .foregroundColor: NSColor.secondaryLabelColor,
             .link: URL(string: "commandem-chat://copyblock/\(idx)")!,
-            .paragraphStyle: para(spacing: 8),
+            // Right-aligned, matching the code-fence copy control's placement.
+            .paragraphStyle: para(spacing: 8, tail: -14, align: .right),
         ]))
         return out
     }
@@ -949,8 +977,9 @@ enum TranscriptDoc {
     static func buildWithRanges(_ messages: [CommandemChat.ChatMessage], style: Style,
                                 newMarker: Date?, policy: ActionPolicy? = nil)
         -> (text: NSAttributedString, ranges: [UUID: NSRange]) {
-        // Indices are only valid for the document being built right now.
-        resetCopyPayloads()
+        // Payloads are keyed by content hash and accumulate (see copyPayloads):
+        // a build must NOT reset the store, or a second pane's rebuild would
+        // invalidate this pane's on-screen copy ids -- the bug this fixes.
         var ranges: [UUID: NSRange] = [:]
         let out = NSMutableAttributedString()
         let boundary = ChatTranscriptView.firstNewBoundary(messages, marker: newMarker)
