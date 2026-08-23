@@ -1868,4 +1868,9 @@ check_interval_minutes = 15
   title = "Feat: 'commandem usage --refresh' harvests EXACT Claude usage % via a self-run interactive terminal (owner idea: 'create an interactive terminal for getting the usage data'). Exact used_percentage is statusLine-only -- never headless (phase 159). So the harvester runs ONE brief interactive claude turn itself, under a PTY (/usr/bin/script, dep-free), in a dedicated empty PRE-TRUSTED probe dir (no CLAUDE.md/MCP prompts -- only the one-time trust dialog claude then persists), so its statusLine (commandem statusline) caches rate_limits exactly as a real terminal session would. Validated end to end: harvested 5h + 7d used_percentage into claude_usage.json, which the ring + 'usage' then show as REAL numbers. Isolated by process group (Setpgid; kills ONLY its own child, never other claude). Costs one minimal Haiku turn; disclosed, opt-in. Next: an in-app 'Refresh exact usage' button on the ring."
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "Feat: canonical phase-ref identifier <project>#<n> + in-app open (phase 175 core). internal/roadmap.PhaseRef{Project,N} + ParseRef (split on last '#', 1-based, unique fleet-wide) + DeepLink() -> commandem://roadmap/<project>/<n>. 'commandem open <project>#<n>' parses the ref, resolves the canonical project, and opens the app to that project's Roadmap tab (launching it if needed; ordinary project patterns untouched since the path needs a literal '#'+trailing number). App onOpenURL handles the new commandem://roadmap host (sets viewState.tab=.roadmap + navigate). Tested (ParseRef cases + round-trip). REMAINDER of 175 (follow-ups): phase-precise scroll+highlight to N, and linkify the id in MarkdownText/activity/commit trailers/roadmap chips (primary=in-app phase, secondary=GitHub issue)."
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<

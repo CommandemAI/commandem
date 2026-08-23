@@ -27,6 +27,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/checks"
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/snapshot"
@@ -119,6 +120,25 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	pattern := args[0]
+
+	// A phase ref (<project>#<n>) is commandem's canonical work id: open it to
+	// that project's Roadmap tab, at the phase, in the running app (launching it
+	// if needed). Only a target with a literal '#' + a trailing number takes
+	// this path, so ordinary project patterns are untouched.
+	if ref, ok := roadmap.ParseRef(pattern); ok {
+		match, code := resolveProject(ref.Project)
+		if match == nil {
+			return code
+		}
+		// Deep-link with the CANONICAL name (ref.Project may be a prefix/substring).
+		canonical := roadmap.PhaseRef{Project: match.Name, N: ref.N}
+		if err := actions.OpenAppURL(canonical.DeepLink()); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: could not open the app (%v)\n", err)
+			return 1
+		}
+		fmt.Printf("commandem: opened %s in Commandem.app (roadmap).\n", canonical)
+		return 0
+	}
 
 	match, code := resolveProject(pattern)
 	if match == nil {
