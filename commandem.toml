@@ -1321,7 +1321,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Commandem identifier type + in-app opening (owner: 'do ticket numbers open in the app directly? like our own identifier type?'). (1) CANONICAL ID: <project>#<n> = registry project name + 1-based phase index (names are unique fleet-wide, so the id resolves from anywhere; GitHub's owner/repo#N stays the ISSUE id -- ours is the PHASE id, bridged by the manifest's issue field). (2) DEEP LINK: commandem://roadmap/<project>/<n> -> pendingNavigation to that project, Roadmap tab, scrolled+highlighted to the phase (the navigate(to:reason:) path exists). (3) LINKIFY everywhere the id appears: MarkdownText (chat transcripts, roadmap notes), activity feed rows, commit views showing Phase:/Ticket: trailers, the roadmap chips themselves -- primary click = in-app phase, secondary/right-click = 'Open issue on GitHub' when promoted (gh issue view --web URL, no gh dependency for the link itself). (4) CLI: commandem open '<project>#<n>' navigates the running app (the control/deep-link surface already listens). (5) Trailer forms stay as shipped (Phase: N local, Ticket: #issue) -- the new id is the DISPLAY+navigation form, not a third gate form; the gate is unchanged. Keeps GitHub canonical for sharing, the app canonical for working -- the app-first doctrine applied to identifiers."
-  status = "next"
+  status = "done"
   issue = 0
 
 [[phase]]
@@ -1872,5 +1872,10 @@ check_interval_minutes = 15
 [[phase]]
   title = "Feat: canonical phase-ref identifier <project>#<n> + in-app open (phase 175 core). internal/roadmap.PhaseRef{Project,N} + ParseRef (split on last '#', 1-based, unique fleet-wide) + DeepLink() -> commandem://roadmap/<project>/<n>. 'commandem open <project>#<n>' parses the ref, resolves the canonical project, and opens the app to that project's Roadmap tab (launching it if needed; ordinary project patterns untouched since the path needs a literal '#'+trailing number). App onOpenURL handles the new commandem://roadmap host (sets viewState.tab=.roadmap + navigate). Tested (ParseRef cases + round-trip). REMAINDER of 175 (follow-ups): phase-precise scroll+highlight to N, and linkify the id in MarkdownText/activity/commit trailers/roadmap chips (primary=in-app phase, secondary=GitHub issue)."
   status = "done"
+  issue = 0
+
+[[phase]]
+  title = "Follow-up (phase 175 remainder): linkify <project>#<n> in the ACTIVITY feed rows, commit views showing Phase:/Ticket: trailers, and the roadmap chips themselves (chat transcript linkify + CLI open + phase-precise scroll already shipped). Plus secondary/right-click 'Open issue on GitHub' when a phase is promoted (gh issue view --web URL). Low-risk: each reuses the commandem://roadmap deep link + TranscriptDoc.knownProjectNames snapshot the chat linkifier established."
+  status = "next"
   issue = 0
 # <<< commandem roadmap <<<

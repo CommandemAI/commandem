@@ -502,7 +502,8 @@ enum TranscriptDoc {
                     attributedString: resolveInline(MarkdownText.inlineMarkdown(s), base: style.body))
                 // PROSE ONLY: a "#4" inside a code fence or a table cell is
                 // far more likely to be a literal than a roadmap reference.
-                linkRoadmapRefs(pr)
+                linkRoadmapRefs(pr)   // bare #4 / phase 4 -> current project
+                linkPhaseRefs(pr)     // <project>#4 -> that project (cross-project)
                 pr.addAttribute(.paragraphStyle, value: para(spacing: 7),
                                 range: NSRange(location: 0, length: pr.length))
                 out.append(pr)
@@ -803,6 +804,56 @@ enum TranscriptDoc {
     /// Skips ranges that already carry a link -- a reference inside a code
     /// fence or an action run must not be hijacked, and a fence is exactly
     /// where "#4" is likely to mean something else entirely.
+    // The registered project names, snapshotted by the model (projects.didSet)
+    // so the static doc builder can validate a <project>#<n> phase ref without
+    // threading the registry through build(). Lock-guarded: read on the build
+    // thread, written on the main thread. Display-only, like copyPayloads.
+    private static let projNamesLock = NSLock()
+    private static var _knownProjectNames = Set<String>()
+    static var knownProjectNames: Set<String> {
+        get { projNamesLock.lock(); defer { projNamesLock.unlock() }; return _knownProjectNames }
+        set { projNamesLock.lock(); _knownProjectNames = newValue; projNamesLock.unlock() }
+    }
+
+    // <project>#<n> -- commandem's canonical CROSS-project phase id (vs the bare
+    // "#4"/"phase 4" above, which is the CURRENT project). A word before the '#'
+    // distinguishes it, so the two patterns never overlap.
+    static let phaseRefPattern = try? NSRegularExpression(
+        pattern: #"(?<![\w#/])([A-Za-z][\w.-]{0,40})#(\d{1,4})\b"#)
+
+    // Linkify <project>#<n> where <project> is a REGISTERED project, to the
+    // commandem://roadmap deep link (cross-project; opens that project's Roadmap
+    // tab + phase N). Clicks fall through to the OS -> the app's onOpenURL, so no
+    // click-handler wiring is needed here. Unknown names are left as plain text.
+    static func linkPhaseRefs(_ out: NSMutableAttributedString) {
+        guard let re = phaseRefPattern else { return }
+        let known = knownProjectNames
+        guard !known.isEmpty else { return }
+        let full = NSRange(location: 0, length: out.length)
+        let text = out.string
+        var hits: [(NSRange, String, Int)] = []
+        re.enumerateMatches(in: text, range: full) { m, _, _ in
+            guard let m else { return }
+            if out.attribute(.link, at: m.range.location, effectiveRange: nil) != nil { return }
+            guard let pr = Range(m.range(at: 1), in: text),
+                  let nr = Range(m.range(at: 2), in: text),
+                  let n = Int(text[nr]), n >= 1 else { return }
+            let proj = String(text[pr])
+            // Exact match first, else case-insensitive -- link the CANONICAL name.
+            guard let canonical = known.first(where: { $0 == proj })
+                ?? known.first(where: { $0.caseInsensitiveCompare(proj) == .orderedSame })
+            else { return }
+            hits.append((m.range, canonical, n))
+        }
+        for (range, proj, n) in hits {
+            let enc = proj.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? proj
+            guard let url = URL(string: "commandem://roadmap/\(enc)/\(n)") else { continue }
+            out.addAttributes([.link: url,
+                               .underlineStyle: NSUnderlineStyle.single.rawValue,
+                               .underlineColor: NSColor.tertiaryLabelColor], range: range)
+        }
+    }
+
     static func linkRoadmapRefs(_ out: NSMutableAttributedString) {
         guard let re = roadmapRefPattern else { return }
         let full = NSRange(location: 0, length: out.length)
