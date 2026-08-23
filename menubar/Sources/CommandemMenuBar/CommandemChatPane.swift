@@ -102,6 +102,11 @@ struct ChatPaneView: View {
     // 1-based user-message index to rewind the session to BEFORE on the next
     // send. Cleared after that send (or a fresh compose).
     @State var rewindBeforeIndex: Int?
+    // Composer history ring (Up/Down cycling). historyIndex is the position in
+    // the transcript's user-message list while cycling (nil = not cycling);
+    // historyStash holds the in-progress draft so Escape can restore it.
+    @State var historyIndex: Int?
+    @State var historyStash: String = ""
     // Find-in-chat state: the visible find bar, the query, the current
     // match index, and the message id to scroll to (watched inside the
     // ScrollViewReader so navigation re-centers the match).
