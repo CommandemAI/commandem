@@ -28,6 +28,41 @@ final class CommandemUsageTests: XCTestCase {
         XCTAssertEqual(r.projects[1].inputTokens, 3_072_000)
     }
 
+    func testDecodeBothTrafficLightWindows() throws {
+        // The live headless signal: 5h + 7d windows with status + resets_at.
+        let json = """
+        {
+          "total":{"sessions":1,"user_messages":1,"assistant_messages":1,
+                   "input_tokens":1,"output_tokens":1},
+          "windows":[
+            {"type":"five_hour","status":"allowed_warning","overage":false,
+             "resets_at":"2026-08-23T02:50:00Z","stale":true},
+            {"type":"seven_day","status":"rejected","overage":true,
+             "resets_at":"2026-08-25T19:00:00Z","stale":false}
+          ],
+          "projects":[]
+        }
+        """.data(using: .utf8)!
+        let r = try JSONDecoder().decode(CommandemUsage.Report.self, from: json)
+        XCTAssertEqual(r.windows?.count, 2)
+        XCTAssertEqual(r.windows?[0].type, "five_hour")
+        XCTAssertEqual(r.windows?[0].status, "allowed_warning")
+        XCTAssertTrue(r.windows?[0].stale ?? false)
+        XCTAssertEqual(r.windows?[1].type, "seven_day")
+        XCTAssertTrue(r.windows?[1].overage ?? false)
+        XCTAssertEqual(r.windows?[1].id, "seven_day")
+    }
+
+    func testDecodeReportWithoutWindowsIsNil() throws {
+        // Additive/back-compat: an older payload with no `windows` key decodes.
+        let json = """
+        {"total":{"sessions":0,"user_messages":0,"assistant_messages":0,
+                  "input_tokens":0,"output_tokens":0},"projects":[]}
+        """.data(using: .utf8)!
+        let r = try JSONDecoder().decode(CommandemUsage.Report.self, from: json)
+        XCTAssertNil(r.windows)
+    }
+
     func testDecodeReportEmptyProjects() throws {
         // No claude usage at all yet -- zeros across the board, empty
         // projects array.

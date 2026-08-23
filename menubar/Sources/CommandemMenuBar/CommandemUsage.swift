@@ -74,6 +74,23 @@ enum CommandemUsage {
         }
     }
 
+    // A rate-limit window as a "traffic light": the three-state status +
+    // reset, available HEADLESSLY (from every chat/agent run's rate_limit
+    // events), unlike the exact `real` percentages which need an interactive
+    // terminal. Both the 5h session and 7d weekly windows arrive in `windows`.
+    struct LightWindow: Decodable, Identifiable {
+        let type: String        // five_hour | seven_day
+        let status: String      // allowed | allowed_warning | rejected
+        let overage: Bool
+        let resetsAt: String
+        let stale: Bool
+        var id: String { type }
+        enum CodingKeys: String, CodingKey {
+            case type, status, overage, stale
+            case resetsAt = "resets_at"
+        }
+    }
+
     // Ground-truth subscription usage harvested by `commandem statusline`
     // from Claude Code's statusLine rate_limits -- the REAL /usage numbers.
     // Present only when the statusline is installed and has fired; prefer it
@@ -144,11 +161,14 @@ enum CommandemUsage {
     struct Report: Decodable {
         let total: Totals
         let window: Window?
+        // Both rate-limit windows (5h + 7d) as traffic lights -- the live,
+        // headless-available signal. Empty until a chat/agent run records one.
+        let windows: [LightWindow]?
         let projects: [Row]
         let real: Real?   // the REAL Claude numbers (nil unless statusline installed)
         let activity: Activity?  // weekly analysis (nil unless stats-cache present)
         enum CodingKeys: String, CodingKey {
-            case total, window, projects, activity
+            case total, window, windows, projects, activity
             case real = "claude"
         }
     }
