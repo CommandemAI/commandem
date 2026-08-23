@@ -93,3 +93,18 @@ func TestEstimateQuotaFromCache(t *testing.T) {
 		t.Errorf("no telemetry must yield Samples=0, got %+v", est)
 	}
 }
+
+func TestPctOfNilSafe(t *testing.T) {
+	if pctOf(nil) != 0 {
+		t.Error("pctOf(nil) must be 0, not a panic")
+	}
+	if got := pctOf(&claudeRealWindow{UsedPercentage: 81}); got != 81 {
+		t.Errorf("pctOf = %v want 81", got)
+	}
+}
+
+func TestUsageProbeDirUnderSupport(t *testing.T) {
+	if d := usageProbeDir(); filepath.Base(d) != "usage-probe" {
+		t.Errorf("probe dir = %q, want .../usage-probe", d)
+	}
+}

@@ -304,6 +304,24 @@ func saveQuotaSamples(m map[string]quotaSample) {
 func cmdUsage(cmd *cobra.Command, _ []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	analysis, _ := cmd.Flags().GetBool("analysis")
+	refresh, _ := cmd.Flags().GetBool("refresh")
+
+	// --refresh harvests the EXACT usage % first (statusLine is terminal-only,
+	// so we run one brief interactive claude turn ourselves). Disclosed: it
+	// spends a tiny turn. Non-fatal on failure -- the report still renders the
+	// live traffic light below.
+	if refresh {
+		if !jsonOut {
+			fmt.Fprintln(os.Stderr,
+				"commandem: harvesting exact usage (one brief Haiku turn in a probe session)...")
+		}
+		if u, err := refreshClaudeUsage(45 * time.Second); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: usage refresh failed: %v\n", err)
+		} else if !jsonOut {
+			fmt.Fprintf(os.Stderr, "commandem: harvested exact usage (5h %.0f%%, 7d %.0f%%)\n",
+				pctOf(u.FiveHour), pctOf(u.SevenDay))
+		}
+	}
 
 	configs, err := registry.Load()
 	if err != nil {
