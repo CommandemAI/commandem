@@ -377,7 +377,8 @@ extension ChatPaneView {
                 .rotationEffect(.degrees(-90))
         }
         .frame(width: 15, height: 15)
-        .opacity(usage?.real == nil && usage?.window == nil && chat.rateLimit == nil ? 0.35 : 1)
+        .opacity(usage?.real == nil && usage?.window == nil
+                 && (usage?.windows?.isEmpty ?? true) && chat.rateLimit == nil ? 0.35 : 1)
         .help(usageHelp)
         .accessibilityLabel("Claude usage \(Int(ringPct)) percent")
     }
@@ -389,6 +390,13 @@ extension ChatPaneView {
         case .warning?: return .yellow
         case .silent?, .none: break
         }
+        // Escalate off the LIVE windows too, so the weekly (7d) limit colours
+        // the ring even when the 5h estimate looks calm (a stale window can't).
+        if let ws = usage?.windows {
+            if ws.contains(where: { $0.status == "rejected" && !$0.stale }) { return .red }
+            if ws.contains(where: { $0.overage && !$0.stale }) { return .orange }
+            if ws.contains(where: { $0.status == "allowed_warning" && !$0.stale }) { return .yellow }
+        }
         if usage?.window?.overage == true { return .orange }
         let pct = ringPct
         if pct >= 85 { return .orange }
@@ -396,17 +404,59 @@ extension ChatPaneView {
         return .green
     }
 
+    private func usageWindowLabel(_ type: String) -> String {
+        switch type {
+        case "five_hour": return "Session (5h)"
+        case "seven_day": return "Weekly (7d)"
+        default: return type
+        }
+    }
+
+    private func usageStatusWords(_ s: String) -> String {
+        switch s {
+        case "allowed", "": return "OK"
+        case "allowed_warning": return "approaching limit"
+        case "rejected": return "limit reached"
+        default: return s
+        }
+    }
+
+    // "resets in 2h13m" / "resets in 45m" / "stale" -- the live reset countdown.
+    private func usageResetPhrase(_ iso: String, stale: Bool) -> String {
+        if stale { return "stale (run a chat to refresh)" }
+        guard let d = ISO8601DateFormatter().date(from: iso) else { return "" }
+        let secs = d.timeIntervalSinceNow
+        if secs <= 0 { return "resetting" }
+        let h = Int(secs) / 3600, m = (Int(secs) % 3600) / 60
+        return h > 0 ? "resets in \(h)h\(String(format: "%02d", m))m" : "resets in \(m)m"
+    }
+
+    private func usageWindowLine(_ w: CommandemUsage.LightWindow) -> String {
+        var s = "\(usageWindowLabel(w.type)): \(usageStatusWords(w.status))"
+        if w.overage { s += " (overage)" }
+        let r = usageResetPhrase(w.resetsAt, stale: w.stale)
+        if !r.isEmpty { s += " · \(r)" }
+        return s
+    }
+
     private var usageHelp: String {
         // Lead by disambiguating from claude's VS Code ring (which is the
         // conversation-context/compact meter). This ring is subscription quota.
         var parts: [String] = ["Subscription quota; NOT the conversation context (that's the token meter, top-right)."]
+        // The live traffic light for BOTH windows (headless-available signal).
+        if let ws = usage?.windows, !ws.isEmpty {
+            for w in ws { parts.append(usageWindowLine(w)) }
+        }
+        // Exact percentages when a terminal + `commandem statusline` provide them.
         if let r = usage?.real {
-            if let f = r.fiveHour { parts.append("Claude usage 5h: \(Int(f.usedPercentage))% (live, from /usage)") }
-            if let d = r.sevenDay { parts.append("Claude usage 7d: \(Int(d.usedPercentage))%") }
-        } else if let w = usage?.window {
+            if let f = r.fiveHour { parts.append("Exact 5h: \(Int(f.usedPercentage))% (live, from /usage)") }
+            if let d = r.sevenDay { parts.append("Exact 7d: \(Int(d.usedPercentage))%") }
+        } else if usage?.windows?.isEmpty ?? true, let w = usage?.window {
             let pct = w.pctUsed ?? 0
-            parts.append("Claude usage ~\(pct)% of the current window "
-                         + "(estimate; install `commandem statusline` for the real number)")
+            parts.append("~\(pct)% of the current window "
+                         + "(estimate; install `commandem statusline` for exact %)")
+        } else if usage?.real == nil {
+            parts.append("Exact % needs an interactive terminal + `commandem statusline`.")
         }
         if let rl = chat.rateLimit {
             parts.append("Live limit: \(rl.status)" + (rl.overage ? " (on overage)" : ""))
