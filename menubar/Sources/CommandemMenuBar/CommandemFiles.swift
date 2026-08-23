@@ -13,9 +13,15 @@ final class CommandemFiles: ObservableObject {
     @Published var loading = false
     @Published var lastError: String?
 
-    func load(workingDir: String, showIgnored: Bool = false) async {
+    // The active sort. Persisted by the pane via @AppStorage and passed into
+    // load(); setSort re-sorts the already-built tree in place (no re-stat).
+    private(set) var sortMode: FileSortMode = .name
+
+    func load(workingDir: String, showIgnored: Bool = false,
+              sort: FileSortMode = .name) async {
         loading = true
         lastError = nil
+        sortMode = sort
         defer { loading = false }
 
         let isGit = FileManager.default.fileExists(
@@ -27,10 +33,52 @@ final class CommandemFiles: ObservableObject {
             let (files, statusMap) = isGit
                 ? try await gitFiles(workingDir, showIgnored: showIgnored)
                 : (try fsFiles(workingDir, showIgnored: showIgnored), [:])
+            // Gather sizes ONLY when a size/date sort needs them: a plain
+            // name-sorted browse pays no stat cost, so the common case stays as
+            // fast as before. When needed, the stats run off the main thread in
+            // one batched pass and are cached on the nodes (rows never re-stat).
+            let meta = sort == .name
+                ? [:]
+                : await fileMeta(workingDir, files)
             root = buildTree(name: (workingDir as NSString).lastPathComponent,
-                             files: files, status: statusMap)
+                             files: files, status: statusMap, meta: meta, sort: sort)
         } catch {
             lastError = error.localizedDescription
+        }
+    }
+
+    /// Re-sort the already-loaded tree without re-reading the filesystem. If a
+    /// size/date sort is requested but sizes were never gathered (the tree was
+    /// loaded name-sorted), the caller reloads instead; this handles the cheap
+    /// in-memory case. Returns false when a reload is required.
+    @discardableResult
+    func setSort(_ mode: FileSortMode) -> Bool {
+        guard mode != sortMode else { return true }
+        // A size/date sort needs metadata the name-sorted load skipped.
+        if mode != .name, let r = root, !r.hasGatheredSizes { return false }
+        sortMode = mode
+        if var r = root { sortTree(&r, by: mode); root = r }
+        return true
+    }
+
+    /// Gather (size, mtime) for each relative path, off the main thread in one
+    /// pass via URL resource values (one lightweight syscall each, batched).
+    private func fileMeta(_ wd: String, _ paths: [String])
+        async -> [String: (size: Int, modified: Date?)] {
+        await withCheckedContinuation { cont in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let base = URL(fileURLWithPath: wd)
+                var out: [String: (size: Int, modified: Date?)] = [:]
+                out.reserveCapacity(paths.count)
+                for p in paths {
+                    let url = base.appendingPathComponent(p)
+                    if let v = try? url.resourceValues(
+                        forKeys: [.fileSizeKey, .contentModificationDateKey]) {
+                        out[p] = (v.fileSize ?? 0, v.contentModificationDate)
+                    }
+                }
+                cont.resume(returning: out)
+            }
         }
     }
 
@@ -165,6 +213,20 @@ extension Color {
     static let hiddenFile = Color.secondary
 }
 
+// How the file tree is ordered. Folders always sort before files; this picks
+// the ordering WITHIN each group (and, for size/modified, needs metadata
+// gathered at load time).
+enum FileSortMode: String, CaseIterable {
+    case name, size, modified
+    var label: String {
+        switch self {
+        case .name: return "Name"
+        case .size: return "Size"
+        case .modified: return "Date modified"
+        }
+    }
+}
+
 struct FileNode: Identifiable {
     // id is the STABLE relativePath, not a per-build UUID: the tree is rebuilt
     // on every FSEvents change (constant during a live chat, as claude touches
@@ -178,6 +240,14 @@ struct FileNode: Identifiable {
     let relativePath: String
     var children: [FileNode]?
     var gitStatus: String?
+
+    // Size in bytes: a file's own size; a directory's is the SUM of its
+    // descendants (filled bottom-up after the tree is built). Gathered once,
+    // off the main thread, during load -- rows read this, they never stat. 0
+    // when metadata wasn't gathered (a name-sorted default load can skip it).
+    var byteSize: Int = 0
+    // Content-modification time, same one-shot gathering as byteSize.
+    var modified: Date?
 
     // A dotfile / dot-directory (.git, .env, .claude). Shown in a distinct
     // color when the tree includes hidden entries, so they read as "hidden"
@@ -194,6 +264,11 @@ struct FileNode: Identifiable {
         return fileColorForExtension(name)
     }
 
+    // True once size metadata has been gathered (root's summed size is > 0).
+    // A name-sorted load skips the stat pass, so this is false then -- the pane
+    // uses it to decide re-sort-in-place vs reload when the sort changes.
+    var hasGatheredSizes: Bool { byteSize > 0 }
+
     var statusColor: Color? {
         guard let s = gitStatus else { return nil }
         if s.contains("M") { return StatusPalette.warn }
@@ -205,22 +280,40 @@ struct FileNode: Identifiable {
 }
 
 func buildTree(name: String, files: [String],
-               status: [String: String]) -> FileNode {
+               status: [String: String],
+               meta: [String: (size: Int, modified: Date?)] = [:],
+               sort: FileSortMode = .name) -> FileNode {
     var root = FileNode(name: name, isDirectory: true,
                         relativePath: "", children: [])
 
     for path in files {
         let parts = path.split(separator: "/").map(String.init)
         insertPath(into: &root, parts: parts, fullPath: path,
-                   status: status[path])
+                   status: status[path], meta: meta)
     }
 
-    sortTree(&root)
+    // Roll leaf sizes up into their directories BEFORE sorting, so a
+    // size-sorted tree can order folders by their total footprint.
+    computeDirSize(&root)
+    sortTree(&root, by: sort)
     return root
 }
 
+/// Bottom-up: a directory's byteSize becomes the sum of its descendants.
+/// Returns the node's size so parents can accumulate. Files pass through.
+@discardableResult
+func computeDirSize(_ node: inout FileNode) -> Int {
+    guard var children = node.children else { return node.byteSize }
+    var total = 0
+    for i in children.indices { total += computeDirSize(&children[i]) }
+    node.children = children
+    node.byteSize = total
+    return total
+}
+
 func insertPath(into node: inout FileNode, parts: [String],
-                fullPath: String, status: String?) {
+                fullPath: String, status: String?,
+                meta: [String: (size: Int, modified: Date?)] = [:]) {
     guard !parts.isEmpty else { return }
     let name = parts[0]
     let isLeaf = parts.count == 1
@@ -228,9 +321,11 @@ func insertPath(into node: inout FileNode, parts: [String],
     var children = node.children ?? []
 
     if isLeaf {
+        let m = meta[fullPath]
         let leaf = FileNode(name: name, isDirectory: false,
                             relativePath: fullPath, children: nil,
-                            gitStatus: status)
+                            gitStatus: status,
+                            byteSize: m?.size ?? 0, modified: m?.modified)
         children.append(leaf)
     } else {
         // The directory's FULL relative path (the prefix of fullPath up to and
@@ -248,12 +343,12 @@ func insertPath(into node: inout FileNode, parts: [String],
             children[idx].children = children[idx].children ?? []
             insertPath(into: &children[idx],
                        parts: Array(parts.dropFirst()),
-                       fullPath: fullPath, status: status)
+                       fullPath: fullPath, status: status, meta: meta)
         } else {
             var dir = FileNode(name: name, isDirectory: true,
                                relativePath: dirPath, children: [])
             insertPath(into: &dir, parts: Array(parts.dropFirst()),
-                       fullPath: fullPath, status: status)
+                       fullPath: fullPath, status: status, meta: meta)
             children.append(dir)
         }
     }
@@ -261,14 +356,29 @@ func insertPath(into node: inout FileNode, parts: [String],
     node.children = children
 }
 
-func sortTree(_ node: inout FileNode) {
+func sortTree(_ node: inout FileNode, by mode: FileSortMode = .name) {
     guard var children = node.children else { return }
     for i in children.indices {
-        sortTree(&children[i])
+        sortTree(&children[i], by: mode)
+    }
+    let byName: (FileNode, FileNode) -> Bool = { a, b in
+        a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
     }
     children.sort { a, b in
+        // Folders always precede files, whatever the metric -- a tree stays
+        // readable that way; the metric orders WITHIN each group.
         if a.isDirectory != b.isDirectory { return a.isDirectory }
-        return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+        switch mode {
+        case .name:
+            return byName(a, b)
+        case .size:
+            if a.byteSize != b.byteSize { return a.byteSize > b.byteSize } // largest first
+            return byName(a, b)
+        case .modified:
+            let am = a.modified ?? .distantPast, bm = b.modified ?? .distantPast
+            if am != bm { return am > bm } // newest first
+            return byName(a, b)
+        }
     }
     node.children = children
 }
@@ -285,6 +395,10 @@ struct FilesPaneView: View {
     // lists omit) by DEFAULT -- power devs need these visible. Controlled from
     // Settings > Layout, not a per-pane toggle. See CommandemFiles.gitFiles.
     @AppStorage("commandem.files.showIgnored") private var showIgnored = true
+    // File sort order (Name / Size / Date modified), persisted globally. A
+    // size/date sort gathers file metadata at load; Name skips it (fast path).
+    @AppStorage("commandem.files.sortMode") private var sortRaw = "name"
+    private var sortMode: FileSortMode { FileSortMode(rawValue: sortRaw) ?? .name }
     @State private var expandedDirs: Set<String> = []
     @State private var watcher: FSEventsWatcher?
     @State private var previewNode: FileNode?
@@ -324,16 +438,24 @@ struct FilesPaneView: View {
             }
         }
         .task {
-            await files.load(workingDir: workingDir, showIgnored: showIgnored)
+            await files.load(workingDir: workingDir, showIgnored: showIgnored, sort: sortMode)
             watcher = FSEventsWatcher(paths: [workingDir], debounce: 1.0) {
                 Task { @MainActor in
-                    await files.load(workingDir: workingDir, showIgnored: showIgnored)
+                    await files.load(workingDir: workingDir, showIgnored: showIgnored, sort: sortMode)
                 }
             }
             watcher?.start()
         }
         .onChange(of: showIgnored) {
-            Task { await files.load(workingDir: workingDir, showIgnored: showIgnored) }
+            Task { await files.load(workingDir: workingDir, showIgnored: showIgnored, sort: sortMode) }
+        }
+        .onChange(of: sortRaw) {
+            // Re-sort in place when possible (no filesystem re-read); reload
+            // only when switching INTO a size/date sort that needs metadata the
+            // name-sorted tree never gathered.
+            if !files.setSort(sortMode) {
+                Task { await files.load(workingDir: workingDir, showIgnored: showIgnored, sort: sortMode) }
+            }
         }
         .onDisappear { watcher?.stop(); watcher = nil }
     }
@@ -357,8 +479,28 @@ struct FilesPaneView: View {
                 if files.loading {
                     ProgressView().controlSize(.small)
                 }
+                Menu {
+                    // Button + menuCheck rows, NOT a Picker: a Picker inside menu
+                    // content is an AppKit pop-up adaptor that re-syncs (with
+                    // per-item AX-label resolution) on every eager menu build --
+                    // the render-storm class RenderStormGuardTests bans.
+                    Section("Sort by") {
+                        ForEach(FileSortMode.allCases, id: \.rawValue) { m in
+                            Button { sortRaw = m.rawValue } label: {
+                                menuCheck(m.label, selected: sortMode == m)
+                            }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Sort files by name, size, or date modified")
+                .accessibilityLabel("Sort files: \(sortMode.label)")
+
                 Button {
-                    Task { await files.load(workingDir: workingDir, showIgnored: showIgnored) }
+                    Task { await files.load(workingDir: workingDir, showIgnored: showIgnored, sort: sortMode) }
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
@@ -838,12 +980,31 @@ struct FilesPaneView: View {
                         .foregroundStyle(.tertiary)
                 }
                 Spacer()
+                if let s = sizeLabel(node) {
+                    Text(s)
+                        .font(.caption2).monospacedDigit()
+                        .foregroundStyle(.tertiary)
+                }
             }
             .padding(.leading, CGFloat(depth) * 16 + 8)
             .padding(.vertical, 3)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    private static let sizeFormatter: ByteCountFormatter = {
+        let f = ByteCountFormatter()
+        f.countStyle = .file
+        return f
+    }()
+
+    /// A human file size for a row, or nil when sizes weren't gathered (the
+    /// name-sorted fast path never stats, so nothing shows then -- sizes appear
+    /// once you sort by Size or Date modified).
+    private func sizeLabel(_ node: FileNode) -> String? {
+        guard node.byteSize > 0 else { return nil }
+        return FilesPaneView.sizeFormatter.string(fromByteCount: Int64(node.byteSize))
     }
 
     private func gitStatusDescription(_ node: FileNode) -> String? {
@@ -875,6 +1036,11 @@ struct FilesPaneView: View {
                         .accessibilityHidden(true)
                 }
                 Spacer()
+                if let s = sizeLabel(node) {
+                    Text(s)
+                        .font(.caption2).monospacedDigit()
+                        .foregroundStyle(.tertiary)
+                }
             }
             .padding(.leading, CGFloat(depth) * 16 + 8)
             .padding(.vertical, 2)
