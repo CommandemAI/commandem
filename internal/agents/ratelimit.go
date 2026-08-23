@@ -105,6 +105,58 @@ func LatestWindow() (RateWindow, bool) {
 	return latestWindowFrom(rateLimitLogPath())
 }
 
+// LatestWindows returns the most recent observation PER known window type
+// (five_hour, seven_day) -- the traffic-light data the Usage surface shows. A
+// type absent from the log is absent from the map. Unlike LatestWindow (the
+// single latest, used by the runner gate), this keeps BOTH windows so the app
+// can show a SESSION (5h) and a WEEKLY (7d) light side by side.
+func LatestWindows() map[string]RateWindow {
+	return latestWindowsFrom(rateLimitLogPath())
+}
+
+func latestWindowsFrom(path string) map[string]RateWindow {
+	out := map[string]RateWindow{}
+	if path == "" {
+		return out
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return out
+	}
+	bestTS := map[string]time.Time{}
+	for _, line := range store.SplitLines(data) {
+		var r rateLimitRecord
+		if json.Unmarshal(line, &r) != nil || r.ResetsAt == "" {
+			continue
+		}
+		dur, known := windowDurations[r.RateType]
+		if !known {
+			continue
+		}
+		ts, err := time.Parse(time.RFC3339, r.TS)
+		if err != nil {
+			continue
+		}
+		if prev, ok := bestTS[r.RateType]; ok && !ts.After(prev) {
+			continue
+		}
+		reset, err := time.Parse(time.RFC3339, r.ResetsAt)
+		if err != nil {
+			continue
+		}
+		bestTS[r.RateType] = ts
+		out[r.RateType] = RateWindow{
+			Type:     r.RateType,
+			Status:   r.Status,
+			Overage:  r.Overage,
+			ResetsAt: reset,
+			Start:    reset.Add(-dur),
+			Stale:    time.Now().After(reset),
+		}
+	}
+	return out
+}
+
 func latestWindowFrom(path string) (RateWindow, bool) {
 	if path == "" {
 		return RateWindow{}, false

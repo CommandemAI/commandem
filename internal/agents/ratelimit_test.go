@@ -109,6 +109,47 @@ func TestLatestWindowFrom(t *testing.T) {
 	}
 }
 
+// latestWindowsFrom keeps BOTH windows (5h + 7d), each at its own latest
+// observation -- the traffic-light data the Usage surface shows. Distinct from
+// latestWindow, which collapses to the single newest for the runner gate.
+func TestLatestWindowsKeepsBothWindows(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "ratelimit.jsonl")
+	now := time.Now().UTC()
+	fiveReset := now.Add(2 * time.Hour).Truncate(time.Second)
+	sevenReset := now.Add(3 * 24 * time.Hour).Truncate(time.Second)
+	lines := []string{
+		// stale five_hour (older ts, superseded below)
+		`{"ts":"2026-05-16T09:00:00Z","project":"P","session":"s","status":"allowed","rate_type":"five_hour","resets_at":"2026-05-16T12:00:00Z","overage":false}`,
+		// latest five_hour -> warning
+		`{"ts":"` + now.Format(time.RFC3339) + `","project":"P","session":"s","status":"allowed_warning","rate_type":"five_hour","resets_at":"` + fiveReset.Format(time.RFC3339) + `","overage":false}`,
+		// a seven_day window -> rejected
+		`{"ts":"` + now.Format(time.RFC3339) + `","project":"P","session":"s","status":"rejected","rate_type":"seven_day","resets_at":"` + sevenReset.Format(time.RFC3339) + `","overage":true}`,
+		// unknown type is ignored
+		`{"ts":"` + now.Format(time.RFC3339) + `","project":"P","session":"s","status":"allowed","rate_type":"weird","resets_at":"` + now.Format(time.RFC3339) + `"}`,
+	}
+	if err := os.WriteFile(p, []byte(joinLines(lines)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ws := latestWindowsFrom(p)
+	if len(ws) != 2 {
+		t.Fatalf("want 2 windows (5h + 7d), got %d: %+v", len(ws), ws)
+	}
+	five, ok := ws["five_hour"]
+	if !ok || five.Status != "allowed_warning" || five.Stale || !five.ResetsAt.Equal(fiveReset) {
+		t.Errorf("five_hour = %+v (want allowed_warning, not stale, latest reset)", five)
+	}
+	seven, ok := ws["seven_day"]
+	if !ok || seven.Status != "rejected" || !seven.Overage {
+		t.Errorf("seven_day = %+v (want rejected + overage)", seven)
+	}
+	if got := seven.ResetsAt.Sub(seven.Start); got != 7*24*time.Hour {
+		t.Errorf("seven_day span = %v want 7d", got)
+	}
+	if len(latestWindowsFrom("")) != 0 {
+		t.Error("empty path must yield no windows")
+	}
+}
+
 // A newer record of an UNKNOWN window type must not blind the gate:
 // the latest KNOWN window still wins. Regression for the fail-open where
 // a seven_day-era event arriving after a five_hour overage made
