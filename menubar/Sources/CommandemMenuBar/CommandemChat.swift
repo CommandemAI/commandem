@@ -728,8 +728,14 @@ final class CommandemChat {
         // scoped gate (reversible auto, outward prompts); full = true full auto.
         // Skew-safe: an old binary ignores the unknown env var (prior behavior).
         if isClaude {
-            let tier = UserDefaults.standard.string(forKey: "commandem.chatAutonomy") ?? "standard"
-            if tier != "standard" { env["COMMANDEM_CHAT_AUTONOMY"] = tier }
+            // Default tier is "guarded" (paired with the bypassPermissions mode
+            // default): the "Guarded auto" shipped posture. Set the env
+            // ALWAYS (not only when non-standard) so the app's choice is
+            // authoritative over the CLI's own default -- an explicit "standard"
+            // must still read as standard even though the CLI default moved to
+            // guarded. Skew-safe: an old binary ignores the unknown env var.
+            let tier = UserDefaults.standard.string(forKey: "commandem.chatAutonomy") ?? "guarded"
+            env["COMMANDEM_CHAT_AUTONOMY"] = tier
         }
         p.environment = env
 
@@ -2368,7 +2374,7 @@ final class ChatRegistry: ObservableObject {
                 let effort = ChatEffortPrefs.effort(for: project)
                 let agent = ChatAgentPrefs.agent(for: project)
                 let resume = CommandemChat.resumeID(agent: agent, pick: ChatPickPrefs.pick(for: project))
-                let autonomy = UserDefaults.standard.string(forKey: "commandem.chatAutonomy") ?? "standard"
+                let autonomy = UserDefaults.standard.string(forKey: "commandem.chatAutonomy") ?? "guarded"
                 c.controlKey = CommandemChat.controlKey(
                     project: project, resume: resume, mode: mode, agent: agent, autonomy: autonomy)
                 c.start(commandemPath: model.commandemPath, project: project, mode: mode,

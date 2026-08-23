@@ -40,8 +40,17 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	if autonomy == "" {
 		autonomy = os.Getenv("COMMANDEM_CHAT_AUTONOMY")
 	}
+	// Shipped default posture: bypassPermissions mode + the "guarded" tier =
+	// "Guarded auto" (reversible/local auto-approves; outward/irreversible +
+	// the hard floor still gate). Owner decision 2026-08-22: default posture
+	// should be more permissive. An explicit --autonomy flag or the app's
+	// COMMANDEM_CHAT_AUTONOMY env still wins; this only fills the unset case.
+	// The two MUST pair: bypass with a "standard" tier installs no scoped gate.
+	if autonomy == "" {
+		autonomy = "guarded"
+	}
 
-	mode := resolveModeCobra(cmd, "default")
+	mode := resolveModeCobra(cmd, "bypassPermissions")
 	if !agents.ValidModes[mode] {
 		fmt.Fprintf(os.Stderr,
 			"commandem: invalid --mode %q (%s).\n",
