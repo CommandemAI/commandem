@@ -15,8 +15,8 @@ final class WindowPrefsTests: XCTestCase {
 
     func testChatModePrefsDefaultsToDefaultWhenUnset() {
         let p = projName()
-        XCTAssertEqual(ChatModePrefs.mode(for: p), "default",
-                       "unset project must return the global default")
+        XCTAssertEqual(ChatModePrefs.mode(for: p), "bypassPermissions",
+                       "unset project must return the global default (Guarded auto)")
     }
 
     func testChatModePrefsRoundTripsValidMode() {
@@ -32,7 +32,7 @@ final class WindowPrefsTests: XCTestCase {
         let p = projName()
         defer { UserDefaults.standard.removeObject(forKey: "commandem.chatMode.\(p)") }
         UserDefaults.standard.set("garbage", forKey: "commandem.chatMode.\(p)")
-        XCTAssertEqual(ChatModePrefs.mode(for: p), "default")
+        XCTAssertEqual(ChatModePrefs.mode(for: p), "bypassPermissions")
     }
 
     // MARK: - ChatPickPrefs (new today — load-bearing for the

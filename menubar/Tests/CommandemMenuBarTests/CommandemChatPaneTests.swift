@@ -48,8 +48,8 @@ final class CommandemChatPaneTests: XCTestCase {
         let p = projName()
         defer { UserDefaults.standard.removeObject(forKey: "commandem.chatMode.\(p)") }
         UserDefaults.standard.set("nonexistent_mode", forKey: "commandem.chatMode.\(p)")
-        XCTAssertEqual(ChatModePrefs.mode(for: p), "default",
-                       "invalid stored mode must fall back to default")
+        XCTAssertEqual(ChatModePrefs.mode(for: p), "bypassPermissions",
+                       "invalid stored mode must fall back to the default (Guarded auto)")
     }
 
     func testChatModePrefsAllModesRoundTrip() {

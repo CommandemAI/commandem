@@ -41,10 +41,11 @@ func TestResolveMode_FallbackToHardcodedOrPref(t *testing.T) {
 }
 
 func TestResolveMode_FallbackDefaultOrPref(t *testing.T) {
-	// Chat's hardcoded default is "default". Without an explicit flag,
-	// resolveModeCobra returns either the global preference (if set) or
-	// the hardcoded fallback. Both are valid.
-	got := resolveModeCobra(modeCmd(t), "default")
+	// resolveModeCobra returns either the global preference (if set) or the
+	// hardcoded fallback passed in. This exercises that generically with an
+	// arbitrary valid fallback; the chat verb's own default is now
+	// "bypassPermissions" (the Guarded-auto posture). Both are valid.
+	got := resolveModeCobra(modeCmd(t), "bypassPermissions")
 	if !agents.ValidModes[got] {
 		t.Errorf("resolveModeCobra = %q, want a valid mode", got)
 	}

@@ -61,9 +61,17 @@ enum ChatModePrefs {
         }
     }
 
+    // Shipped default is bypassPermissions ("Full auto"): paired with the
+    // "guarded" autonomy tier default (commandem.chatAutonomy), this is the
+    // "Guarded auto" posture -- reversible/local work auto-approves while
+    // OUTWARD/irreversible actions (git push / gh) and the hard floor still
+    // gate (owner decision 2026-08-22: "default posture should be more
+    // permissive"). An explicit stored mode is always honored; only the unset
+    // fallback moved. NB the pairing matters: bypass with a "standard" tier
+    // would run without the scoped gate, so the autonomy default moved too.
     static var defaultMode: String {
-        let m = UserDefaults.standard.string(forKey: defaultKey) ?? "default"
-        return all.contains(m) ? m : "default"
+        let m = UserDefaults.standard.string(forKey: defaultKey) ?? "bypassPermissions"
+        return all.contains(m) ? m : "bypassPermissions"
     }
     static func mode(for project: String) -> String {
         if let m = UserDefaults.standard.string(forKey: key(project)),

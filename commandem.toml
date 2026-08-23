@@ -1848,4 +1848,9 @@ check_interval_minutes = 15
   title = "Fix: a configured allow of a liftable-floor command (git push/gh/curl) now auto-approves at the chat gate instead of re-prompting -- policyAllowMatch scanned via eff.Test, where the floor deny outranked the owner's allow, so the 'I set everything except publish to allow but still got prompted' report never actually cleared. Now scans eff.Allow directly (overriding the floor deny), still shadowed by a more-specific user ask/deny, hard floor still excluded at the call site."
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "Default chat posture is now Guarded auto (owner decision 2026-08-22 'default posture should be more permissive'): the shipped default mode is bypassPermissions + the 'guarded' autonomy tier, so reversible/local work auto-approves while outward/irreversible actions (git push/gh) and the hard floor still gate. Mode+tier moved together (bypass with a standard tier installs no scoped gate); app is authoritative (always sends COMMANDEM_CHAT_AUTONOMY) so an explicit standard still reads as standard; CLI default matches. An explicit stored/flag choice always wins."
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<
