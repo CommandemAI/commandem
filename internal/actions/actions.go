@@ -31,6 +31,11 @@ var runCombined = func(name string, args ...string) ([]byte, error) {
 // inTmux reports whether commandem was invoked from inside a tmux session.
 func inTmux() bool { return os.Getenv("TMUX") != "" }
 
+// OpenAppURL opens a commandem:// deep link through the OS handler (launching
+// Commandem.app if it isn't already running). Exported for the open verb's
+// phase-ref path (`commandem open '<project>#<n>'`).
+func OpenAppURL(url string) error { return openAppURL(url) }
+
 // openInTmux opens `bareCmd` in a NEW tmux window (start dir workingDir, named
 // for the project) in the CURRENT session. This is the fix for a tmux-native
 // dev: `commandem open` from inside tmux lands where they actually work instead
@@ -74,7 +79,7 @@ func OpenClaude(workingDir, name string) int {
 		return openInTmux(workingDir, name, "claude")
 	}
 	if appRunning() {
-		if err := openAppURL("commandem://open/" + name); err == nil {
+		if err := OpenAppURL("commandem://open/" + name); err == nil {
 			fmt.Printf("commandem: opened %s in Commandem.app.\n", name)
 			return 0
 		}
