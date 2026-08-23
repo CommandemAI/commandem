@@ -943,7 +943,11 @@ struct RoadmapView: View {
                 // ProjectViewState from this view would mean threading it in
                 // just to receive one occasional message.
                 let vs = ChatRegistry.shared.viewState(for: project)
-                if let ref = vs.roadmapFocus {
+                // Only consume once the phases are loaded: a focus set BEFORE the
+                // roadmap finished loading (e.g. a commandem://roadmap deep link to
+                // a not-yet-open project) would otherwise be consumed while
+                // phases is empty and silently dropped by focus()'s range guard.
+                if let ref = vs.roadmapFocus, !phases.isEmpty {
                     vs.roadmapFocus = nil       // consume: fire once, not per tick
                     focus(ref)
                 }
