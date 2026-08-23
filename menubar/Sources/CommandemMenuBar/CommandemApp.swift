@@ -737,13 +737,17 @@ struct CommandemApp: App {
             return // never let a commandem-chat link fall through to the OS
         }
         // commandem://roadmap/<project>/<n> -- the canonical phase-ref deep link
-        // (`commandem open '<project>#<n>'`). Open that project's Roadmap tab.
-        // (Phase-precise scroll + highlight is a documented follow-up; landing
-        // on the roadmap is the core "the id opens in the app".)
+        // (`commandem open '<project>#<n>'`). Open that project's Roadmap tab and
+        // scroll+select phase N, reusing the same roadmapFocus channel a tapped
+        // "phase 4" reference in chat uses.
         if url.scheme == "commandem", url.host == "roadmap" {
             let parts = Array(url.pathComponents.dropFirst()) // drop the leading "/"
             guard let project = parts.first, !project.isEmpty else { return }
-            ChatRegistry.shared.viewState(for: project).tab = .roadmap
+            let vs = ChatRegistry.shared.viewState(for: project)
+            vs.tab = .roadmap
+            if parts.count >= 2, let n = Int(parts[1]), n >= 1 {
+                vs.roadmapFocus = TranscriptDoc.RoadmapRef(phase: n) // scroll+select on the roadmap
+            }
             model.navigate(to: project, reason: "opened a phase ref via commandem:// link")
             return
         }
