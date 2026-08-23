@@ -41,7 +41,7 @@ enum ChatModePrefs {
         case "default": return "Ask each"
         case "acceptEdits": return "Auto-edit"
         case "auto": return "Auto"
-        case "bypassPermissions": return "Full auto"
+        case "bypassPermissions": return "Guarded auto"
         case "dontAsk": return "Don't-ask"
         default: return m
         }
@@ -55,13 +55,13 @@ enum ChatModePrefs {
         case "default": return "prompts before every tool"
         case "acceptEdits": return "applies edits; asks before running"
         case "auto": return "claude approves safe actions itself"
-        case "bypassPermissions": return "no prompts (denylist still applies)"
+        case "bypassPermissions": return "reversible auto-approves; outward actions prompt"
         case "dontAsk": return "auto-approve; honors deny rules + hooks"
         default: return ""
         }
     }
 
-    // Shipped default is bypassPermissions ("Full auto"): paired with the
+    // Shipped default is bypassPermissions ("Guarded auto"): paired with the
     // "guarded" autonomy tier default (commandem.chatAutonomy), this is the
     // "Guarded auto" posture -- reversible/local work auto-approves while
     // OUTWARD/irreversible actions (git push / gh) and the hard floor still

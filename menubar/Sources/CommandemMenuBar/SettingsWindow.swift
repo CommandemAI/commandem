@@ -154,7 +154,7 @@ struct SettingsWindowView: View {
                 Text("In ASK-EACH mode: normally-blocked tools (git push, gh, curl, wget, WebFetch) PROMPT for your Allow/Deny instead of being silently denied. The rest of the deny wall stays blocked (editable via Agent policy above). Unattended agents are never affected.")
                     .font(.caption).foregroundStyle(.secondary)
 
-                Picker("Full auto behavior", selection: $chatAutonomy) {
+                Picker("Guarded auto behavior", selection: $chatAutonomy) {
                     Text("Standard \u{2014} block outward").tag("standard")
                     Text("Guarded \u{2014} prompt on outward").tag("guarded")
                     Text("Guarded + web reads auto").tag("guarded-web")
@@ -163,7 +163,7 @@ struct SettingsWindowView: View {
                 Text(autonomyBlurb(chatAutonomy))
                     .font(.caption).foregroundStyle(chatAutonomy == "full" ? .orange : .secondary)
 
-                Picker("Full auto after restart", selection: $fullAutoRestartMode) {
+                Picker("Guarded auto after restart", selection: $fullAutoRestartMode) {
                     Text("Resume + continue ALL on launch").tag("all")
                     Text("Only the project I open").tag("current")
                     Text("Resume only \u{2014} don't continue").tag("off")
@@ -604,18 +604,18 @@ struct SettingsWindowView: View {
         }
     }
 
-    // autonomyBlurb explains the selected Full-auto contract tier. "full" is the
-    // disclosed opt-in (orange) -- nothing is walled, so it says so plainly.
+    // autonomyBlurb explains the selected Guarded-auto contract tier. "full" is
+    // the disclosed opt-in (orange) -- nothing is walled, so it says so plainly.
     private func autonomyBlurb(_ tier: String) -> String {
         switch tier {
         case "guarded":
-            return "In Full auto: edits, commits, and local commands run without prompts, but outward actions (git push, gh, curl, wget, WebFetch) PROMPT you. Irreversible tools (history rewrite, ssh/scp/rsync, publishers, cloud CLIs) stay blocked."
+            return "In Guarded auto: edits, commits, and local commands run without prompts, but outward actions (git push, gh, curl, wget, WebFetch) PROMPT you. Irreversible tools (history rewrite, ssh/scp/rsync, publishers, cloud CLIs) stay blocked."
         case "guarded-web":
             return "Like Guarded, but web reads (curl, wget, WebFetch) also run without prompts \u{2014} only mutating outward actions (git push, gh) prompt. Irreversible tools stay blocked."
         case "full":
             return "TRUE FULL AUTO: every action is auto-approved, including irreversible ones (push, publish, history rewrite, cloud CLIs). Nothing is blocked and nothing prompts. Use only where you fully trust the work; each irreversible action is still logged."
         default:
-            return "Standard: in Full auto, outward/irreversible tools are silently BLOCKED (no prompt). The safest default. Switch to Guarded to be prompted instead of walled."
+            return "Standard: in Guarded auto, outward/irreversible tools are silently BLOCKED (no prompt). The most conservative tier. Switch to Guarded to be prompted instead of walled."
         }
     }
 }
