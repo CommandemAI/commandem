@@ -200,7 +200,10 @@ extension ChatPaneView {
                           slashCommands: chat.slashCommands,
                           workingDir: projectWorkingDir,
                           onSend: submit,
-                          onRecall: recallLastUserMessage,
+                          onRecall: historyPrev,
+                          onRecallForward: historyNext,
+                          onRecallCancel: historyCancel,
+                          isRecalling: isRecallingHistory,
                           focusKey: project) // auto-focus on project switch (VS Code-style)
                 // No flex frame here: ComposerField now sizes itself
                 // deterministically (sizeThatFits, clamped 24...120). Wrapping
@@ -581,34 +584,74 @@ extension ChatPaneView {
         }
     }
 
-    // recallLastUserMessage loads the most recent user turn into the composer
-    // and arms an edit-rewind to before it -- so pressing Up on an empty
-    // composer, then editing and sending, branches the session at that turn
-    // (the shell/Cursor "up to edit" idiom). No-op while a reply is streaming
-    // or if there's a non-empty draft to protect.
-    private func recallLastUserMessage() {
-        guard !chat.busy, draft.isEmpty else { return }
-        // HISTORICAL messages count. The filter used to exclude them, which
-        // meant Up did nothing on any RESUMED session -- and after a resume
-        // every message is historical until you send one, so that is most
-        // chats most of the time. "There is no chat history when I press up"
-        // was exactly this: the feature was wired, and silently inert.
-        guard let last = chat.messages.last(where: { $0.role == "user" }) else { return }
-        draft = last.text
-        // Rewind only when we can resolve a real index. A recalled historical
-        // message still edits fine; it just may not be a rewind anchor, and
-        // arming a rewind we cannot honour would be worse than not arming one.
-        if let n = userIndex(of: last) {
-            rewindBeforeIndex = n
-            model.flash("Editing your last message (↑); edit and send to rewind, or Cancel above")
-        } else {
-            model.flash("Recalled your last message (↑)")
+    // The history RING (shell/Cursor idiom). Up (historyPrev) walks BACK through
+    // your prior user messages, Down (historyNext) walks forward, Escape
+    // (historyCancel) restores the in-progress draft. The ring derives from the
+    // transcript's user turns (HISTORICAL included -- so it works on a resumed
+    // session, where every turn is historical until you send). Landing on a turn
+    // arms an edit-rewind to before it, generalising the old "Up to edit the
+    // last message" behaviour: edit a recalled turn and send to branch there.
+    private var historyUsers: [CommandemChat.ChatMessage] {
+        chat.messages.filter { $0.role == "user" }
+    }
+
+    var isRecallingHistory: Bool { historyIndex != nil }
+
+    // Up: enter the ring (stashing the current draft) or step to an older turn.
+    private func historyPrev() {
+        guard !chat.busy else { return }
+        let users = historyUsers
+        let entering = historyIndex == nil
+        switch ComposerHistoryRing.back(index: historyIndex, count: users.count) {
+        case .none, .exitRestore:
+            return
+        case .show(let i):
+            if entering { historyStash = draft }  // protect the in-progress draft (Esc restores)
+            historyIndex = i
+            draft = users[i].text
+            rewindBeforeIndex = userIndex(of: users[i]) // nil for an unresolved historical turn
+            if entering {
+                model.flash("History (↑/↓ to cycle, Esc to cancel; edit + send to rewind)")
+            }
         }
+    }
+
+    // Down: step to a newer turn, or past the newest -> restore the draft + exit.
+    private func historyNext() {
+        let users = historyUsers
+        switch ComposerHistoryRing.forward(index: historyIndex, count: users.count) {
+        case .none:
+            return
+        case .exitRestore:
+            exitHistory(restoreDraft: true)
+        case .show(let i):
+            historyIndex = i
+            draft = users[i].text
+            rewindBeforeIndex = userIndex(of: users[i])
+        }
+    }
+
+    // Escape: leave the ring, restoring the draft you were typing.
+    private func historyCancel() {
+        guard historyIndex != nil else { return }
+        exitHistory(restoreDraft: true)
+    }
+
+    private func exitHistory(restoreDraft: Bool) {
+        historyIndex = nil
+        if restoreDraft { draft = historyStash }
+        historyStash = ""
+        rewindBeforeIndex = nil
     }
 
     private func submit() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !chat.pendingImages.isEmpty else { return }
+        // Sending consumes the composer -> leave the history ring. Keep any
+        // armed rewind: a recalled-then-edited turn SHOULD branch on send (the
+        // rewind paths below own clearing rewindBeforeIndex).
+        historyIndex = nil
+        historyStash = ""
         // Send while busy delivers to the RUNNING AGENT (write-through -- runs
         // as the next turn), which is the safe default: a follow-up instruction
         // reaches the task. The "quick answer" aside is the explicit "Quick

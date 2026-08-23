@@ -1275,7 +1275,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Composer history ring (Up/Down cycling): Up currently recalls only the LAST user message. Shell/Cursor behaviour is a RING -- repeated Up walks back through prior messages, Down walks forward, Escape restores the in-progress draft. Needs a per-project ring (bounded, persisted like ChatDraftPrefs), an index reset on send/edit, and it must not fight the rewind-anchor flow that Up currently arms. The ComposerField.onRecall hook already exists; only the cycling model is missing."
-  status = "next"
+  status = "done"
   issue = 0
 
 [[phase]]

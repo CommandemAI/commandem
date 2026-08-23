@@ -20,9 +20,19 @@ struct ComposerField: NSViewRepresentable {
     var slashCommands: [String] = []
     var workingDir: String = ""
     var onSend: () -> Void
-    // Called when Up is pressed in an EMPTY composer: the shell/Cursor idiom
-    // for "recall my last message to edit". nil disables it.
+    // History ring (shell/Cursor idiom). onRecall fires on Up when the caret is
+    // on the FIRST line (walk BACK through prior user messages); onRecallForward
+    // on Down while cycling (walk FORWARD); onRecallCancel on Escape (restore the
+    // in-progress draft). The hooks mutate SwiftUI state, so they are fired
+    // deferred (like onSend); consumption is decided SYNCHRONOUSLY from caret
+    // position + isRecalling, so multi-line caret navigation is never stolen.
     var onRecall: (() -> Void)? = nil
+    var onRecallForward: (() -> Void)? = nil
+    var onRecallCancel: (() -> Void)? = nil
+    // True while the history ring is active (an entry is recalled). Down and
+    // Escape only consume the key when this is set; Up enters the ring from the
+    // first line regardless. A plain sync read -- no mutation, no re-entrancy.
+    var isRecalling: Bool = false
     // Auto-focus key: whenever this CHANGES (e.g. the selected project), the
     // field takes keyboard focus -- so clicking a project drops you straight
     // into the composer, the VS Code behaviour. "" disables auto-focus.
@@ -39,6 +49,9 @@ struct ComposerField: NSViewRepresentable {
         tv.delegate = context.coordinator
         tv.onSend = onSend
         tv.onRecall = onRecall
+        tv.onRecallForward = onRecallForward
+        tv.onRecallCancel = onRecallCancel
+        tv.isRecalling = isRecalling
         tv.string = text
         tv.placeholderString = placeholder
         tv.font = .systemFont(ofSize: NSFont.systemFontSize)
@@ -91,6 +104,9 @@ struct ComposerField: NSViewRepresentable {
         }
         tv.onSend = onSend
         tv.onRecall = onRecall
+        tv.onRecallForward = onRecallForward
+        tv.onRecallCancel = onRecallCancel
+        tv.isRecalling = isRecalling
         // Only assign when actually changed: placeholderString's didSet
         // marks the view needsDisplay, and updateNSView runs on EVERY
         // parent re-render -- which is once per streamed delta while a
@@ -366,14 +382,46 @@ struct ComposerField: NSViewRepresentable {
         }
 
         // Return sends; Shift/Option+Return inserts a newline.
+        // The caret is on the first display LINE (no newline precedes it) -- the
+        // gate for Up entering the history ring, so Up still moves the caret
+        // between lines of a multi-line draft.
+        private func caretOnFirstLine(_ tv: NSTextView) -> Bool {
+            let sel = tv.selectedRange()
+            guard sel.location != NSNotFound else { return true }
+            let ns = tv.string as NSString
+            guard sel.location <= ns.length else { return true }
+            return ns.range(of: "\n", options: [],
+                            range: NSRange(location: 0, length: sel.location)).location == NSNotFound
+        }
+
         func textView(_ tv: NSTextView, doCommandBy sel: Selector) -> Bool {
-            // Up on an EMPTY composer recalls the last message to edit (the
-            // shell/Cursor history idiom). With text present, Up moves the
-            // caret as usual. Deferred like send() to avoid re-entrancy while
-            // the field editor is still processing the keystroke.
+            // History ring (shell/Cursor idiom). Up walks BACK through prior
+            // user messages, Down walks FORWARD, Escape restores the draft.
+            // Consumption is decided SYNCHRONOUSLY (caret position + isRecalling)
+            // so multi-line caret navigation is never stolen; the hooks mutate
+            // SwiftUI state, so they fire DEFERRED (like send) to avoid
+            // re-entrancy while the field editor is mid-keystroke. Up ENTERS the
+            // ring from the first line (or continues it while cycling); Down and
+            // Escape only act WHILE cycling (else the caret moves / Escape is
+            // free).
+            let ctv = tv as? ComposerTextView
             if sel == #selector(NSResponder.moveUp(_:)) {
-                if tv.string.isEmpty, let recall = (tv as? ComposerTextView)?.onRecall {
-                    Task { @MainActor in recall() }
+                if (ctv?.isRecalling == true || caretOnFirstLine(tv)), ctv?.onRecall != nil {
+                    Task { @MainActor in _ = ctv?.onRecall?() }
+                    return true
+                }
+                return false
+            }
+            if sel == #selector(NSResponder.moveDown(_:)) {
+                if ctv?.isRecalling == true, ctv?.onRecallForward != nil {
+                    Task { @MainActor in _ = ctv?.onRecallForward?() }
+                    return true
+                }
+                return false
+            }
+            if sel == #selector(NSResponder.cancelOperation(_:)) {
+                if ctv?.isRecalling == true, ctv?.onRecallCancel != nil {
+                    Task { @MainActor in _ = ctv?.onRecallCancel?() }
                     return true
                 }
                 return false
@@ -404,6 +452,9 @@ struct ComposerField: NSViewRepresentable {
 final class ComposerTextView: NSTextView {
     var onSend: (() -> Void)?
     var onRecall: (() -> Void)?
+    var onRecallForward: (() -> Void)?
+    var onRecallCancel: (() -> Void)?
+    var isRecalling = false
     var placeholderString = "" { didSet { needsDisplay = true } }
 
     // The range NSTextView completes. Default is the current alphanumeric
