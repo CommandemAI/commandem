@@ -177,3 +177,22 @@ func TestPolicyAllowMatch(t *testing.T) {
 		t.Fatal("a more-specific user deny must shadow a broader allow")
 	}
 }
+
+// A standing "always allow" of a LIFTABLE floor command is written as a
+// DISCLOSED lift (unsafe_allow); an ordinary command is a plain allow.
+func TestStandingAllowTier(t *testing.T) {
+	cases := map[string]string{
+		"git push":     "unsafe_allow", // liftable floor -> disclosed lift
+		"gh":           "unsafe_allow",
+		"curl":         "unsafe_allow",
+		"wget":         "unsafe_allow",
+		"docker build": "allow", // ordinary command -> plain allow
+		"make test":    "allow",
+		"npm run dev":  "allow",
+	}
+	for pat, want := range cases {
+		if got := standingAllowTier(pat); got != want {
+			t.Errorf("standingAllowTier(%q) = %q, want %q", pat, got, want)
+		}
+	}
+}

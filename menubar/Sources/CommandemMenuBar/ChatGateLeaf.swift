@@ -22,7 +22,21 @@ struct ChatGateLeaf: View {
         let _ = RenderWatch.tick("ChatGateLeaf")
         if let pc = chat.pendingConfirm {
             ConfirmCard(pc: pc,
-                        onAllow: { chat.decide(pc.id, allow: true) },
+                        // Power-user default (owner: owner decision): a plain
+                        // Allow also remembers the pattern for THIS SESSION, so
+                        // the identical command auto-approves the rest of the
+                        // session instead of prompting again. Session-scoped
+                        // (resets next session), disclosed by the gate's "always
+                        // allowing X for this session" note. A pattern-less card
+                        // (a non-Bash tool) still allows once.
+                        onAllow: {
+                            if pc.pattern.isEmpty {
+                                chat.decide(pc.id, allow: true)
+                            } else {
+                                chat.decide(pc.id, allow: true,
+                                            scope: "session", pattern: pc.pattern)
+                            }
+                        },
                         onDeny: { chat.decide(pc.id, allow: false) },
                         onAlways: { scope in
                             chat.decide(pc.id, allow: true,
