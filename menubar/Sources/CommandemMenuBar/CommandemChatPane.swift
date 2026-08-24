@@ -1051,20 +1051,20 @@ struct ConfirmCard: View {
                 // 23:40 field wedge (see DiffPreview's doc comment).
                 DiffPreview(diff: pc.diff, maxBoxHeight: 150)
             }
-            // No standing grant for a floor/elevated call (audit C3): those
-            // are per-call decisions by construction, so the Always menu is
-            // suppressed on exactly those cards. It lives on its OWN line and
-            // TRUNCATES a long pattern -- never `.fixedSize()`, which forced
-            // the menu to its full intrinsic width and shoved the Allow button
-            // off the pane edge (a long compound pattern like
-            // `rm -rf build/ && npm run docs` left the chat stuck: Allow
-            // unreachable, composer gated). Keeping it off the primary
-            // buttons' row guarantees Deny/Allow are always on screen no
-            // matter how wide the pattern is.
-            if let onAlways, !pc.pattern.isEmpty, !pc.floor, !pc.elevated {
-                // VS Code-style scope: the always-allow decision names where it
-                // applies. Session lives in gate memory; project/global write
-                // policy (disclosed, revisitable).
+            // Standing "Always allow" (no dead ends). Shown for ordinary AND
+            // ELEVATED/liftable calls (git push/gh/curl/wget) -- the owner's
+            // no-dead-ends doctrine (2026-07-27) supersedes the earlier audit-C3
+            // "per-call only": a power user should not re-approve the same
+            // outward command forever. For an elevated command the project/
+            // global grant is a DISCLOSED floor lift (the Go gate writes
+            // unsafe_allow, named at every run start). Only the HARD floor
+            // (ssh/publishers/cloud CLIs) stays off the menu -- a plain allow
+            // cannot lift it (that needs floor_mode), so offering it would be a
+            // false affordance; we show a one-line pointer instead of a dead end.
+            // It lives on its OWN line and TRUNCATES a long pattern -- never
+            // `.fixedSize()`, which shoved Allow off the pane edge (the
+            // `rm -rf build/ && npm run docs` wedge).
+            if let onAlways, !pc.pattern.isEmpty, !pc.floor {
                 HStack(spacing: 0) {
                     Spacer(minLength: 0)
                     Menu {
@@ -1072,13 +1072,21 @@ struct ConfirmCard: View {
                         Button("This project") { onAlways("project") }
                         Button("All projects") { onAlways("global") }
                     } label: {
-                        Text("Always allow \"\(pc.pattern)\"")
+                        Text(pc.elevated ? "Always allow \"\(pc.pattern)\" (lifts a guardrail)"
+                                         : "Always allow \"\(pc.pattern)\"")
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
                     .menuStyle(.borderlessButton)
                 }
                 .frame(maxWidth: .infinity)
+            } else if pc.floor {
+                // Hard floor: not a dead end -- point to the one posture that
+                // lifts it, rather than silently omitting the option.
+                Text("To always allow this, enable disclosed floor mode in Settings › Agent policy.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
             HStack {
                 Spacer()

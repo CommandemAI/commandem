@@ -1878,4 +1878,9 @@ check_interval_minutes = 15
   title = "Follow-up (phase 175 remainder): linkify <project>#<n> in the ACTIVITY feed rows, commit views showing Phase:/Ticket: trailers, and the roadmap chips themselves (chat transcript linkify + CLI open + phase-precise scroll already shipped). Plus secondary/right-click 'Open issue on GitHub' when a phase is promoted (gh issue view --web URL). Low-risk: each reuses the commandem://roadmap deep link + TranscriptDoc.knownProjectNames snapshot the chat linkifier established."
   status = "next"
   issue = 0
+
+[[phase]]
+  title = "Feat: permissions much less strict for power users (owner: 'we want permissions much less strict than VS Code; power users don't want repeated prompts for the same thing'). (1) 'Always allow' RESTORED on liftable/elevated cards (git push/gh/curl/wget) -- the no-dead-ends doctrine (2026-07-27) supersedes audit-C3's per-call-only; project/global grants of an elevated command are DISCLOSED floor lifts (Go alwaysAllow -> unsafe_allow, named at every run start via standingAllowTier). Hard floor stays off the card but gets a 'enable disclosed floor mode' pointer (not a dead end). (2) Plain 'Allow' is now SESSION-STICKY: allowing a command remembers its pattern for the session (scope=session+pattern), so the identical command auto-approves the rest of the session instead of re-prompting. Session-scoped, disclosed by the gate note. Tested: standingAllowTier (liftable->unsafe_allow, ordinary->allow)."
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<

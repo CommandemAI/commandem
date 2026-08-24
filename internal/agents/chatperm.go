@@ -513,6 +513,19 @@ func sessionAllowMatch(allows []string, tool, command string) bool {
 	return false
 }
 
+// standingAllowTier picks the policy tier for a card's standing "always allow":
+// a LIFTABLE floor command (git push / gh / curl / wget) is a disclosed floor
+// LIFT (unsafe_allow -- named at every run start via DisclosureLines), so the
+// no-silent-escalation invariant holds; anything else is a plain allow. The
+// HARD floor never reaches here (the card suppresses its Always menu), and
+// unsafe_allow of a hard entry is refused by policy regardless.
+func standingAllowTier(pattern string) string {
+	if _, ok := MatchElevatedTool("Bash", pattern); ok {
+		return "unsafe_allow"
+	}
+	return "allow"
+}
+
 // alwaysAllow records an always-allow decision from the confirm card.
 // session scope lives in gate memory; project/global write through
 // `commandem policy add allow` (the same disclosed, locked path every
@@ -524,13 +537,24 @@ func (g *permGate) alwaysAllow(pattern, scope, project string, emit func(ChatEve
 	g.mu.Unlock()
 	note := fmt.Sprintf("always allowing %q for this session", pattern)
 	if scope == "project" || scope == "global" {
-		args := []string{"policy", "add", "allow", pattern}
+		// A LIFTABLE floor command (git push / gh / curl / wget) is a floor
+		// lift, so it goes to `unsafe_allow` -- which is DISCLOSED at every run
+		// start (DisclosureLines) and shown by `policy ls`, the no-silent-
+		// escalation invariant. An ordinary command uses plain `allow`. The HARD
+		// floor never reaches here (the card suppresses its Always menu), and
+		// unsafe_allow of a hard entry is refused by policy regardless.
+		tier := standingAllowTier(pattern)
+		lift := ""
+		if tier == "unsafe_allow" {
+			lift = "; lifts a guardrail, disclosed at every run start"
+		}
+		args := []string{"policy", "add", tier, pattern}
 		where := "all projects"
 		if scope == "project" {
 			args = append(args, project)
 			where = project
 		}
-		note = fmt.Sprintf("always allowing %q (%s; `commandem policy` to revisit)", pattern, where)
+		note = fmt.Sprintf("always allowing %q (%s%s; `commandem policy` to revisit)", pattern, where, lift)
 		if exe, err := os.Executable(); err == nil {
 			cmd := exec.Command(exe, args...)
 			cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
