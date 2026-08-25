@@ -2214,28 +2214,25 @@ struct CommandemWindowView: View {
             } message: {
                 Text("Renames the project everywhere in commandem (registry, groups, mutes). The in-repo manifest is kept. Reversible.")
             }
-            .alert("Icon for \(iconTarget ?? "")", isPresented: Binding(
+            .sheet(isPresented: Binding(
                 get: { iconTarget != nil },
                 set: { if !$0 { iconTarget = nil } })) {
-                TextField("Emoji (e.g. 🚀)", text: $iconText)
-                Button("Cancel", role: .cancel) { iconTarget = nil }
-                Button("Clear", role: .destructive) {
-                    if let t = iconTarget {
-                        model.runCaptured(["icon", t, "--clear"], path: model.commandemPath,
-                                          success: "Cleared \(t) icon", failure: "Icon change failed")
-                    }
-                    iconTarget = nil
+                if let t = iconTarget {
+                    IconPickerSheet(
+                        project: t,
+                        current: model.projects.first(where: { $0.name == t })?.iconEmoji,
+                        onSet: { emoji in
+                            model.runCaptured(["icon", t, emoji], path: model.commandemPath,
+                                              success: "Set \(t) icon", failure: "Icon change failed")
+                            iconTarget = nil
+                        },
+                        onClear: {
+                            model.runCaptured(["icon", t, "--clear"], path: model.commandemPath,
+                                              success: "Cleared \(t) icon", failure: "Icon change failed")
+                            iconTarget = nil
+                        },
+                        onCancel: { iconTarget = nil })
                 }
-                Button("Set") {
-                    let emoji = iconText.trimmingCharacters(in: .whitespaces)
-                    if let t = iconTarget, !emoji.isEmpty {
-                        model.runCaptured(["icon", t, emoji], path: model.commandemPath,
-                                          success: "Set \(t) icon", failure: "Icon change failed")
-                    }
-                    iconTarget = nil
-                }
-            } message: {
-                Text("Sets the project's avatar emoji shown in the sidebar. Clear to fall back to the monogram.")
             }
             .sheet(isPresented: Binding(get: { propertiesTarget != nil },
                                         set: { if !$0 { propertiesTarget = nil } })) {
