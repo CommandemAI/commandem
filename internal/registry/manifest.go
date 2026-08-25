@@ -299,8 +299,8 @@ func stripStrayRoadmapArrays(s string) string {
 			case t == "[[phase]]" || t == "[[milestone]]":
 				skipping = true
 				continue
-			case skipping && t == "[[phase.task]]":
-				continue // nested task belonging to a stray phase
+			case skipping && (t == "[[phase.task]]" || t == "[[phase.comment]]"):
+				continue // nested task/comment belonging to a stray phase
 			default:
 				skipping = false // a different table starts; stop skipping
 			}
@@ -354,6 +354,12 @@ func phaseKey(p Phase) string {
 		}
 		b.WriteString(t.State)
 		b.WriteByte(2)
+	}
+	for _, c := range p.Comments {
+		b.WriteString(c.Text)
+		b.WriteByte(3)
+		b.WriteString(c.At)
+		b.WriteByte(4)
 	}
 	return b.String()
 }
