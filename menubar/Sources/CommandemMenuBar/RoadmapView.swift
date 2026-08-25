@@ -2070,9 +2070,15 @@ struct RoadmapView: View {
                         Text("Done (\(split.done.count))").font(.headline)
                             .id(Self.doneAnchor)
                         Spacer()
-                        Button("Edit done phases") { editDone = true }
+                        // Owner: "why can't we view details about done phases?"
+                        // -- the full detail (note, tasks, status) IS reachable;
+                        // it was just labelled "Edit", which read as edit-only.
+                        // Frame it as viewing: the same mode shows every finished
+                        // phase's note + task checklist (and lets you rename/
+                        // reopen/move/remove).
+                        Button("View details") { editDone = true }
                             .buttonStyle(.borderless).font(.caption)
-                            .help("Rename, reopen, move or remove finished phases (restores the full row view)")
+                            .help("Show each finished phase's notes and tasks (and rename, reopen, move or remove them)")
                     }
                     .padding(.top, Space.xs)
                     Text(docPair.text)
@@ -2082,7 +2088,7 @@ struct RoadmapView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if docPair.hidden > 0 {
-                        Text("+\(docPair.hidden) more done phases (edit view shows all)")
+                        Text("+\(docPair.hidden) more done phases (View details shows all)")
                             .font(.caption2).foregroundStyle(.tertiary)
                     }
                 }
