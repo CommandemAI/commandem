@@ -711,6 +711,28 @@ struct RoadmapView: View {
         if equatableSectionsForTesting { v.equatable() } else { v }
     }
 
+    /// A/B seam for the OUTER body stack (CompanionSlotProbeTests).
+    /// Ships false (plain VStack); the probe flips it to measure the old arm.
+    nonisolated(unsafe) static var lazyBodyStackForTesting = false
+
+    /// The pane body's stack.
+    ///
+    /// Plain, for the same reason the phase stack is (see phaseStack): this
+    /// holds SEVEN section children -- pulse, banner, health, suggestion,
+    /// milestones, phases, doc companion -- not a long list, so laziness buys
+    /// nothing and costs the ScrollView a lazy child it cannot size cheaply.
+    /// The 2026-08-25 20:28Z wedge still showed 255 samples in
+    /// placeSubviews(... nearestVisibleRect:) AFTER the inner stack was
+    /// flattened, which is what pointed here.
+    @ViewBuilder
+    static func bodyStack<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        if lazyBodyStackForTesting {
+            LazyVStack(alignment: .leading, spacing: Space.md, content: content)
+        } else {
+            VStack(alignment: .leading, spacing: Space.md, content: content)
+        }
+    }
+
     /// A/B seam for the nested-lazy-stack fix (CompanionSlotProbeTests).
     /// Ships false (plain VStack); the probe flips it to measure the old arm.
     nonisolated(unsafe) static var lazyPhaseStackForTesting = false
@@ -1101,7 +1123,7 @@ struct RoadmapView: View {
         // The rule, now learned twice (see phaseList's own note): a lazy
         // container is not a bound unless the whole chain above it is lazy
         // too. Check the ancestors, not just the list.
-        LazyVStack(alignment: .leading, spacing: Space.md) {
+        Self.bodyStack {
             // The PM read of the page, above everything: in flight / queued /
             // at risk / shipped, and one sentence when something needs saying.
             // It sits ABOVE the suggested next action on purpose -- "what
