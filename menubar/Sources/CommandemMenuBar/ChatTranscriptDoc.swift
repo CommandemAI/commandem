@@ -380,7 +380,14 @@ enum TranscriptDoc {
             //   - sender name and timestamp are INDEPENDENT prefs;
             //   - with everything suppressed the line is dropped entirely
             //     rather than left as an empty row.
-            let headerPara = para(before: grouped ? 6 : 14, spacing: 3, align: align)
+            // spacing (paragraphSpacing after the header) is the gap between the
+            // "You"/"Claude" label and the bubble below it. At 3pt the label sat
+            // right on the box and read as part of it (owner: "the You label
+            // blends into the message box") -- more so for a user turn, where the
+            // accent-tinted label sits directly above the same-tinted bubble. 7pt
+            // gives the label clear air above the box. Paint/paragraph attribute
+            // only -- no layout-structure change.
+            let headerPara = para(before: grouped ? 8 : 16, spacing: 7, align: align)
             let header = NSMutableAttributedString()
             if !grouped {
                 if style.showSender {
