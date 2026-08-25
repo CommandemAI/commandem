@@ -336,10 +336,32 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// acceptEdits semantics (autoApproveDefault): only policy-interesting
 	// calls prompt; everything else auto-approves like claude's own
 	// acceptEdits behavior did before the gate armed in this mode.
+	//
+	// The gate uses the EFFECTIVE policy verdict, not the STATIC elevated/floor
+	// matchers, so a command the owner disclosed-LIFTED via unsafe_allow (shown
+	// "LIFTED" by `policy ls`) auto-approves instead of re-prompting every turn.
+	// The old static check ignored the lift, so an always-allowed git push kept
+	// carding in full auto (owner: "why do i keep getting bash approval requests
+	// in the most permissive mode?"). A still-DENIED floor/elevated command (not
+	// lifted) keeps its "deny" verdict here and falls through to the card, so the
+	// guardrail holds for anything the owner has NOT explicitly permitted. An
+	// outward auto-approval is audited (never silent), matching DisclosureLines.
 	if g.autoApproveDefault && !isPolicyAsk {
-		_, isElev := MatchElevatedTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
-		_, isFlr := MatchFloorTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
-		if !isElev && !isFlr {
+		cmd := bashCommand(p.ToolName, p.ToolInput)
+		if verdict, _ := g.policy.Test(cmd); verdict != "deny" {
+			_, isElev := MatchElevatedTool(p.ToolName, cmd)
+			_, isFlr := MatchFloorTool(p.ToolName, cmd)
+			kind := "gate"
+			if isFlr {
+				kind = "override" // a disclosed hard-floor lift
+			} else if isElev {
+				kind = "elevated"
+			}
+			if isElev || isFlr {
+				appendAudit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
+					Project: g.project, Tool: p.ToolName, Preview: cmd,
+					Kind: kind, Decision: "allow"})
+			}
 			writeDecision(conn, permDecision{Decision: "allow"})
 			return
 		}

@@ -211,6 +211,23 @@ func TestFloorAlwaysAllowSessionScopeUsesTheSeparateFloorList(t *testing.T) {
 	}
 }
 
+// The full-auto auto-approve rung reads the EFFECTIVE policy verdict, so a
+// command the owner disclosed-LIFTED via unsafe_allow stops re-prompting (the
+// fix for "why do i keep getting bash approval requests in the most permissive
+// mode?"), while an UN-lifted hard floor still tests deny and keeps carding.
+func TestAutoApproveRungHonorsUnsafeAllowLift(t *testing.T) {
+	lifted := policy.EffectiveMerge(
+		policy.Policy{UnsafeAllow: []string{"Bash(git push:*)"}},
+		policy.Policy{})
+	if v, _ := lifted.Test("git push origin main"); v == "deny" {
+		t.Errorf("a lifted git push must NOT test deny (else it re-prompts every turn), got %q", v)
+	}
+	bare := policy.EffectiveMerge(policy.Policy{}, policy.Policy{})
+	if v, _ := bare.Test("ssh host"); v != "deny" {
+		t.Errorf("an un-lifted ssh must test deny (the guardrail holds), got %q", v)
+	}
+}
+
 // An ordinary (non-floor) grant is unchanged: it uses the ordinary session
 // list and never the floor one.
 func TestOrdinaryAlwaysAllowStillUsesTheOrdinaryList(t *testing.T) {
