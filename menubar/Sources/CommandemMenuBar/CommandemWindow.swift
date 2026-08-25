@@ -1989,6 +1989,14 @@ struct CommandemWindowView: View {
                 // displays it. Guarded by RenderStormGuardTests.
                 ConnectionStatusBar(model: model)
             }
+            // Your identity, in the canonical account slot (owner: owner decision). Its own leaf so its @AppStorage reads
+            // don't invalidate the window body.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    Divider()
+                    SidebarProfileFooter()
+                }
+            }
             } // end else (project list)
             } // end Group (project list vs file browser)
             .navigationSplitViewColumnWidth(min: 220, ideal: 260)
