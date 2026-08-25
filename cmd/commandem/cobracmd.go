@@ -997,6 +997,8 @@ func subcommands() []*cobra.Command {
 				fs.Int("cycle-task", 0, "With --set N: cycle task M's state pending->done->ask->skip.")
 				fs.String("task-state", "", "With --set N: set task M's state as \"M=state\" (state: pending|done|ask|skip). ask = an agent stops + prompts here; skip = agents pass over it.")
 				fs.Int("rm-task", 0, "With --set N: remove task M from phase N.")
+				fs.String("add-comment", "", "With --set N: append a comment to phase N's thread (works on done phases too).")
+				fs.Int("rm-comment", 0, "With --set N: remove comment M from phase N.")
 				fs.String("due", "", "With --set/--add/--*-milestone: a target date (YYYY-MM-DD).")
 				// Milestones/goals (the roadmap's backbone).
 				fs.String("add-milestone", "", "Add a milestone/goal with this title.")
