@@ -188,6 +188,40 @@ func TestSessionAllowNeverCoversFloorAndIsTokenBounded(t *testing.T) {
 	}
 }
 
+// The no-dead-ends floor grant (owner: "put back always allow by project/
+// session/all"): a hard-floor command always-allowed for THIS session lands in
+// the SEPARATE sessionFloorAllows list -- so the C3 invariant (ordinary
+// session-allows never cover a floor call) still holds, while the human's
+// explicit, disclosed word is honored on the next identical call.
+func TestFloorAlwaysAllowSessionScopeUsesTheSeparateFloorList(t *testing.T) {
+	g := &permGate{}
+	var note string
+	g.alwaysAllow("ssh admin@host", "session", "proj", func(e ChatEvent) { note = e.Text })
+	if len(g.sessionFloorAllows) != 1 {
+		t.Fatalf("a floor session-allow must record in sessionFloorAllows, got %v", g.sessionFloorAllows)
+	}
+	if len(g.sessionAllows) != 0 {
+		t.Errorf("a floor grant must NOT enter the ordinary session-allow list (C3), got %v", g.sessionAllows)
+	}
+	if !sessionAllowMatch(g.sessionFloorAllows, "Bash", "ssh admin@host") {
+		t.Error("the floor session-allow must match the same command next time (so the re-prompt is skipped)")
+	}
+	if !strings.Contains(note, "HARD guardrail") {
+		t.Errorf("the grant must be DISCLOSED as a hard-guardrail lift, got %q", note)
+	}
+}
+
+// An ordinary (non-floor) grant is unchanged: it uses the ordinary session
+// list and never the floor one.
+func TestOrdinaryAlwaysAllowStillUsesTheOrdinaryList(t *testing.T) {
+	g := &permGate{}
+	g.alwaysAllow("go test ./...", "session", "proj", func(ChatEvent) {})
+	if len(g.sessionAllows) != 1 || len(g.sessionFloorAllows) != 0 {
+		t.Errorf("ordinary grant should use sessionAllows only; got allows=%v floor=%v",
+			g.sessionAllows, g.sessionFloorAllows)
+	}
+}
+
 // Audit H4: the gate's AUTO-APPROVE rung had zero behavioral tests -- and
 // that is exactly where the 2026-07-28 mass-denial regression shipped (the
 // acceptEdits gate carded every bash command and failed closed on timeout,

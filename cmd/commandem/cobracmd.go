@@ -395,6 +395,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("allow", false, "Allow the tool call.")
 				fs.Bool("deny", false, "Deny the tool call.")
 				fs.String("reason", "", "Optional reason forwarded to the agent.")
+				fs.String("scope", "", "Standing always-allow scope: session | project | global (empty = one-off).")
+				fs.String("pattern", "", "Always-allow pattern (default: the approval's own).")
 			}, cmdApproveTool),
 		withProjectCompletion(leafCobra("enqueue [flags] <pattern> <task...>", "Queue a cross-project agent task (state-only; no run). --tag/--group queue for a whole set.",
 			func(fs *pflag.FlagSet) {

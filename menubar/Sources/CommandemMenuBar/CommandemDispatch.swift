@@ -38,6 +38,15 @@ enum CommandemDispatch {
     static func approveToolArgs(id: String, allow: Bool) -> [String] {
         ["approve-tool", allow ? "--allow" : "--deny", id]
     }
+    // Standing always-allow from the inbox (no dead ends): scope session|
+    // project|global. Empty pattern lets the CLI default to the approval's
+    // own gate-authored pattern.
+    static func approveToolAlwaysArgs(id: String, scope: String, pattern: String) -> [String] {
+        var a = ["approve-tool", "--allow", "--scope", scope]
+        if !pattern.isEmpty { a += ["--pattern", pattern] }
+        a.append(id)
+        return a
+    }
     static func groupArgs(add: Bool, group: String, project: String) -> [String] {
         ["group", add ? "add" : "rm", group, project]
     }
@@ -64,6 +73,12 @@ enum CommandemDispatch {
     // event, so no stdout capture is needed.
     static func approveTool(commandemPath: String?, id: String, allow: Bool) {
         run(commandemPath, approveToolArgs(id: id, allow: allow))
+    }
+
+    // approveToolAlways records a standing always-allow (scope session|project|
+    // global) for a pending approval, straight from the inbox.
+    static func approveToolAlways(commandemPath: String?, id: String, scope: String, pattern: String) {
+        run(commandemPath, approveToolAlwaysArgs(id: id, scope: scope, pattern: pattern))
     }
 
     // approveRun executes an awaiting-approval agent run (the plan a prior

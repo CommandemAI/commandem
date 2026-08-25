@@ -1064,7 +1064,17 @@ struct ConfirmCard: View {
             // It lives on its OWN line and TRUNCATES a long pattern -- never
             // `.fixedSize()`, which shoved Allow off the pane edge (the
             // `rm -rf build/ && npm run docs` wedge).
-            if let onAlways, !pc.pattern.isEmpty, !pc.floor {
+            // Standing "Always allow" is offered for EVERY gated call now,
+            // hard floor included (owner: "put back always allow by project/
+            // session/all"; "stop removing options power users want"). No dead
+            // ends -- the decision is made INLINE, never "go find a setting".
+            // For a hard-floor command the grant is DISCLOSED as a guardrail
+            // lift (the label says so, the Go gate logs it, and a project/all
+            // grant enables disclosed floor mode + writes unsafe_allow, named
+            // at every run start). Session scope is interactive-only + in-memory.
+            if let onAlways, !pc.pattern.isEmpty {
+                let liftNote = pc.floor ? " (lifts a HARD guardrail)"
+                                        : (pc.elevated ? " (lifts a guardrail)" : "")
                 HStack(spacing: 0) {
                     Spacer(minLength: 0)
                     Menu {
@@ -1072,21 +1082,13 @@ struct ConfirmCard: View {
                         Button("This project") { onAlways("project") }
                         Button("All projects") { onAlways("global") }
                     } label: {
-                        Text(pc.elevated ? "Always allow \"\(pc.pattern)\" (lifts a guardrail)"
-                                         : "Always allow \"\(pc.pattern)\"")
+                        Text("Always allow \"\(pc.pattern)\"\(liftNote)")
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
                     .menuStyle(.borderlessButton)
                 }
                 .frame(maxWidth: .infinity)
-            } else if pc.floor {
-                // Hard floor: not a dead end -- point to the one posture that
-                // lifts it, rather than silently omitting the option.
-                Text("To always allow this, enable disclosed floor mode in Settings › Agent policy.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
             HStack {
                 Spacer()

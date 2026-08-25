@@ -96,6 +96,22 @@ private struct ApprovalCard: View {
             }
             HStack {
                 Spacer()
+                // Standing always-allow (no dead ends): the same scoped grant
+                // the chat card offers, now in the inbox too (owner: "i also
+                // want the approval all option in the inbox"). Shown whenever a
+                // pattern is known -- floor included; a floor grant is disclosed
+                // by the Go gate as a guardrail lift.
+                if let pat = item.pattern, !pat.isEmpty {
+                    Menu {
+                        Button("This session") { always("session", pat) }
+                        Button("This project") { always("project", pat) }
+                        Button("All projects") { always("global", pat) }
+                    } label: {
+                        Text("Always allow")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                }
                 Button("Deny", role: .destructive) { decide(allow: false) }
                     .keyboardShortcut(.cancelAction)
                     .tint(StatusPalette.bad)
@@ -120,6 +136,17 @@ private struct ApprovalCard: View {
         // stream `approvals` event reconciles the authoritative list.
         model.pendingApprovals.removeAll { $0.id == item.id }
         model.flash("\(allow ? "Allowed" : "Denied") \(item.tool) in \(item.project)")
+    }
+
+    // always records a standing always-allow at the chosen scope and clears
+    // the card (it also allows the pending call). The Go gate discloses a
+    // floor grant as a guardrail lift.
+    private func always(_ scope: String, _ pattern: String) {
+        CommandemDispatch.approveToolAlways(commandemPath: model.commandemPath,
+                                            id: item.id, scope: scope, pattern: pattern)
+        model.pendingApprovals.removeAll { $0.id == item.id }
+        let where_ = scope == "session" ? "this session" : (scope == "project" ? item.project : "all projects")
+        model.flash("Always allowing \(item.tool) (\(where_))")
     }
 }
 

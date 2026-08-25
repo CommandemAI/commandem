@@ -98,11 +98,22 @@ type permGate struct {
 	// before the ask tier -- an always-allow is the user's newer, explicit
 	// word. Guarded by mu; dies with the gate.
 	sessionAllows []string
-	dir           string // 0700 temp dir holding the socket
-	sock          string // absolute unix socket path
-	project       string // owning project (for the cross-project approvals registry)
-	ln            net.Listener
-	emit          func(ChatEvent)
+	// sessionFloorAllows: HARD-FLOOR patterns (ssh/scp/rsync/cloud CLIs/...)
+	// the supervising human "always allowed" for THIS session via the card's
+	// scoped menu. Kept SEPARATE from sessionAllows on purpose: the C3
+	// invariant keeps ordinary session-allows from ever matching a floor call
+	// (fail-closed by default). This list is the human's explicit, disclosed
+	// per-session lift of that floor -- it exists only because a live human at
+	// the gate armed overrides and then said "stop re-prompting me for THIS".
+	// Interactive-only, in-memory, dies with the gate; never touches persisted
+	// policy and never reaches an unattended run. Every match is audited as an
+	// "override". Guarded by mu.
+	sessionFloorAllows []string
+	dir                string // 0700 temp dir holding the socket
+	sock               string // absolute unix socket path
+	project            string // owning project (for the cross-project approvals registry)
+	ln                 net.Listener
+	emit               func(ChatEvent)
 
 	// tier, when a bypass tier (Guarded / GuardedWeb), makes handle() CLASSIFY
 	// each call: a reversible/local (or, under GuardedWeb, web-read) call is
@@ -222,6 +233,11 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		Decision string `json:"decision"`
 		Reason   string `json:"reason"`
 		Nonce    string `json:"nonce"`
+		// Scope + Pattern: an always-allow from the cross-project INBOX
+		// (session|project|global), the socket-path twin of the chat card's
+		// stdin decide. Empty for a plain one-off allow/deny.
+		Scope   string `json:"scope"`
+		Pattern string `json:"pattern"`
 	}
 	if json.Unmarshal(line, &dec) == nil && dec.Type == "decision" {
 		// Authenticate (audit H1): the nonce is published only in the 0600
@@ -235,6 +251,13 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			writeDecision(conn, permDecision{Decision: "deny",
 				Reason: "commandem: unauthenticated approval refused (missing/invalid nonce)"})
 			return
+		}
+		// Standing always-allow from the inbox: same disclosed, scoped grant
+		// the chat card's stdin path records (session in-memory; project/global
+		// through policy, hard floor enabling disclosed floor mode). Nonce is
+		// already validated above, so this is authenticated.
+		if dec.Decision == "allow" && dec.Scope != "" && dec.Pattern != "" {
+			g.alwaysAllow(dec.Pattern, dec.Scope, g.project, g.emit)
 		}
 		g.resolve(dec.ID, dec.Decision, dec.Reason)
 		writeDecision(conn, permDecision{Decision: "ok"}) // ack to the caller
@@ -350,10 +373,28 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// overrides (policyChatWall dropped the floor from argv). Without the arm,
 	// deny outright -- belt over the argv wall.
 	floorNote, isFloor := MatchFloorTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
-	if isFloor && !g.allowOverride {
-		writeDecision(conn, permDecision{Decision: "deny",
-			Reason: "commandem: hard-floor tool (overrides not armed)"})
-		return
+	if isFloor {
+		// The human already always-allowed THIS floor command this session
+		// (card -> "Always allow -> This session"). Honor it -- their explicit,
+		// disclosed word outranks the re-prompt. Audited as an override so the
+		// lift is never silent.
+		g.mu.Lock()
+		floorSessAllowed := sessionAllowMatch(g.sessionFloorAllows, p.ToolName,
+			bashCommand(p.ToolName, p.ToolInput))
+		g.mu.Unlock()
+		if floorSessAllowed {
+			writeDecision(conn, permDecision{Decision: "allow"})
+			appendAudit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
+				Project: g.project, Tool: p.ToolName,
+				Preview: bashCommand(p.ToolName, p.ToolInput),
+				Kind:    "override", Decision: "allow"})
+			return
+		}
+		if !g.allowOverride {
+			writeDecision(conn, permDecision{Decision: "deny",
+				Reason: "commandem: hard-floor tool (overrides not armed)"})
+			return
+		}
 	}
 	auditKind := "gate"
 	if isPolicyAsk {
@@ -532,10 +573,48 @@ func standingAllowTier(pattern string) string {
 // policy edit uses) AND join the session list so it applies immediately
 // (policy is read once per session).
 func (g *permGate) alwaysAllow(pattern, scope, project string, emit func(ChatEvent)) {
+	// A HARD-FLOOR pattern (ssh/scp/rsync/cloud CLIs/history rewrite) takes a
+	// distinct path: it can't ride the ordinary session-allow list (the C3
+	// invariant blocks that), and a persistent lift needs disclosed floor mode.
+	// This is the human at the gate lifting their OWN floor, disclosed -- the
+	// no-dead-ends doctrine, not a silent escalation.
+	_, isHardFloor := MatchFloorTool("Bash", pattern)
 	g.mu.Lock()
-	g.sessionAllows = append(g.sessionAllows, pattern)
+	if isHardFloor {
+		g.sessionFloorAllows = append(g.sessionFloorAllows, pattern)
+	} else {
+		g.sessionAllows = append(g.sessionAllows, pattern)
+	}
 	g.mu.Unlock()
 	note := fmt.Sprintf("always allowing %q for this session", pattern)
+	if isHardFloor {
+		note = fmt.Sprintf("always allowing %q for this session (lifts a HARD guardrail; disclosed, session-only)", pattern)
+	}
+	if isHardFloor && (scope == "project" || scope == "global") {
+		// Persist the hard-floor lift: it only takes effect with disclosed floor
+		// mode (the owner posture), so enable that too. BOTH are disclosed at
+		// every run start and visible in `policy ls` -- the no-silent-escalation
+		// invariant holds. This does widen the posture to unattended runs (the
+		// documented meaning of floor_mode=disclosed); the note says so.
+		exe, err := os.Executable()
+		if err == nil {
+			add := []string{"policy", "add", "unsafe_allow", pattern}
+			where := "all projects"
+			if scope == "project" {
+				add = append(add, project)
+				where = project
+			}
+			for _, args := range [][]string{{"policy", "floor-mode", "disclosed"}, add} {
+				cmd := exec.Command(exe, args...)
+				cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
+				go func(c *exec.Cmd) { _ = c.Run() }(cmd)
+			}
+			note = fmt.Sprintf("always allowing %q (%s; lifts a HARD guardrail -- enabled disclosed floor mode globally, disclosed at every run start; `commandem policy` to revisit)", pattern, where)
+		}
+		emit(ChatEvent{Event: "message", Role: "system",
+			Ts: time.Now().UTC().Format(time.RFC3339), Text: note})
+		return
+	}
 	if scope == "project" || scope == "global" {
 		// A LIFTABLE floor command (git push / gh / curl / wget) is a floor
 		// lift, so it goes to `unsafe_allow` -- which is DISCLOSED at every run
