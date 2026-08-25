@@ -118,6 +118,18 @@ type Phase struct {
 	Tasks []PhaseTask `toml:"task,omitempty" json:"tasks,omitempty"`
 	// Due is an optional target date (YYYY-MM-DD) for the phase.
 	Due string `toml:"due,omitempty" json:"due,omitempty"`
+	// Comments is a per-phase note THREAD ([[phase.comment]]) -- distinct from
+	// the single free-text Note. Local, single-user, append-mostly; survives a
+	// phase reaching "done" (the point of the owner request: comment on
+	// finished work). Additive/omitempty, so an older binary round-trips it.
+	Comments []PhaseComment `toml:"comment,omitempty" json:"comments,omitempty"`
+}
+
+// PhaseComment is one entry in a phase's comment thread. Text plus an optional
+// RFC3339 timestamp; no author (single-user).
+type PhaseComment struct {
+	Text string `toml:"text" json:"text"`
+	At   string `toml:"at,omitempty" json:"at,omitempty"`
 }
 
 // Milestone is a top-level GOAL a roadmap is organized around ([[milestone]] in

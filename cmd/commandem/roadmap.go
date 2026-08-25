@@ -279,6 +279,19 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			}
 			registry.SetTaskState(&phases[i].Tasks[mIdx-1], state)
 		}
+		// Comment thread on this phase (works on done phases too -- the point
+		// of the feature: comment on finished work).
+		if addComment, _ := cmd.Flags().GetString("add-comment"); addComment != "" {
+			phases[i].Comments = append(phases[i].Comments, registry.PhaseComment{
+				Text: addComment, At: time.Now().UTC().Format(time.RFC3339)})
+		}
+		if rmC, _ := cmd.Flags().GetInt("rm-comment"); rmC > 0 {
+			if rmC > len(phases[i].Comments) {
+				fmt.Fprintf(os.Stderr, "commandem: phase %d has no comment %d.\n", setIdx, rmC)
+				return 1
+			}
+			phases[i].Comments = append(phases[i].Comments[:rmC-1], phases[i].Comments[rmC:]...)
+		}
 		if rmTask, _ := cmd.Flags().GetInt("rm-task"); rmTask > 0 {
 			if rmTask > len(phases[i].Tasks) {
 				fmt.Fprintf(os.Stderr, "commandem: phase %d has no task %d.\n", setIdx, rmTask)

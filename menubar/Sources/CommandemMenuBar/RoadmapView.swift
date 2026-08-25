@@ -883,6 +883,7 @@ struct RoadmapView: View {
     @State private var newTitle = ""
     @State private var busy = false
     @State private var taskDrafts: [Int: String] = [:]   // per-phase "add task" drafts
+    @State private var commentDrafts: [Int: String] = [:] // per-phase "add comment" drafts
     @State private var expandedNotes: Set<Int> = []      // phases whose full note is shown
     // The one phase whose milestone-link popover is open (design (b): a single
     // shared presentation instead of a per-row eager Menu adaptor).
@@ -2250,6 +2251,7 @@ struct RoadmapView: View {
         return VStack(alignment: .leading, spacing: 6) {
             phaseHeader(idx)
             taskList(idx)
+            commentList(idx)
         }
         .padding(Space.sm)
         .padding(.leading, 3)
@@ -2474,6 +2476,78 @@ struct RoadmapView: View {
 
     private func taskDraftBinding(_ idx: Int) -> Binding<String> {
         Binding(get: { taskDrafts[idx] ?? "" }, set: { taskDrafts[idx] = $0 })
+    }
+
+    // The per-phase COMMENT thread (owner: "what about comments for them" --
+    // done phases). Only the SELECTED phase mounts a row, so this lays out for
+    // at most one phase at a time -- the bounded case the row-cost doctrine
+    // allows. Each edit shells `roadmap --set N --add-comment/--rm-comment`.
+    @ViewBuilder private func commentList(_ idx: Int) -> some View {
+        let comments = phases[idx].comments ?? []
+        VStack(alignment: .leading, spacing: 3) {
+            if !comments.isEmpty {
+                Text("Comments").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                // Cap the painted count; a phase with a long thread shows the
+                // most recent, oldest elided (a read cap, like the note cap).
+                let cap = 12
+                let shown = comments.count > cap ? Array(comments.suffix(cap)) : comments
+                let base = comments.count - shown.count
+                if base > 0 {
+                    Text("+\(base) earlier").font(.caption2).foregroundStyle(.tertiary)
+                }
+                ForEach(shown.indices, id: \.self) { i in
+                    let c = shown[i]
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "text.bubble").font(.caption2).foregroundStyle(.tertiary)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(c.text).font(.caption)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if let at = c.at, !at.isEmpty {
+                                Text(relativeStamp(at)).font(.caption2).foregroundStyle(.tertiary)
+                            }
+                        }
+                        Button { Task { await removeComment(idx, base + i) } } label: {
+                            Image(systemName: "xmark").font(.caption2).foregroundStyle(.tertiary)
+                        }
+                        .buttonStyle(.borderless).disabled(busy)
+                    }
+                }
+            }
+            ClickToAddField(placeholder: "Add comment…", text: commentDraftBinding(idx),
+                            disabled: busy) { Task { await addComment(idx) } }
+        }
+        .padding(.leading, Space.xl)
+    }
+
+    private func commentDraftBinding(_ idx: Int) -> Binding<String> {
+        Binding(get: { commentDrafts[idx] ?? "" }, set: { commentDrafts[idx] = $0 })
+    }
+
+    private func addComment(_ idx: Int) async {
+        let c = (commentDrafts[idx] ?? "").trimmingCharacters(in: .whitespaces)
+        guard !c.isEmpty else { return }
+        busy = true
+        _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--add-comment", c])
+        commentDrafts[idx] = ""
+        busy = false
+        await reload()
+    }
+
+    private func removeComment(_ idx: Int, _ c: Int) async {
+        busy = true
+        _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--rm-comment", "\(c + 1)"])
+        busy = false
+        await reload()
+    }
+
+    // relativeStamp renders an RFC3339 comment time as a short "3h ago"/"2d
+    // ago" (falls back to the date on a parse miss).
+    private func relativeStamp(_ iso: String) -> String {
+        let f = ISO8601DateFormatter()
+        guard let d = f.date(from: iso) else { return iso }
+        let rel = RelativeDateTimeFormatter()
+        rel.unitsStyle = .abbreviated
+        return rel.localizedString(for: d, relativeTo: Date())
     }
 
     private func cycleTask(_ idx: Int, _ t: Int) async {
@@ -2782,6 +2856,15 @@ struct RoadmapPhase: Codable, Hashable {
     /// so `roadmap --set N --due` was writable from the CLI and invisible in
     /// the app -- the gap the 2026-08-20 audit found and mis-reported as fixed.
     var due: String?
+    /// Per-phase comment THREAD (additive decode: the CLI emits registry.Phase's
+    /// `comments` omitempty). Distinct from `note`; survives a phase reaching
+    /// done, which is the point -- comment on finished work.
+    var comments: [RoadmapComment]?
+}
+
+struct RoadmapComment: Codable, Hashable {
+    var text: String
+    var at: String?
 }
 
 struct RoadmapTask: Codable, Hashable {

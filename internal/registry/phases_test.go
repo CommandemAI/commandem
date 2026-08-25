@@ -23,6 +23,38 @@ func writePhasesFixture(t *testing.T, dir string) {
 	}
 }
 
+// TestPhaseCommentsRoundTrip: a phase's comment THREAD survives a
+// WritePhases/LoadManifest round-trip (the [[phase.comment]] sub-tables),
+// including on a DONE phase -- the point of the feature.
+func TestPhaseCommentsRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	writePhasesFixture(t, dir)
+
+	phases := []Phase{
+		{Title: "Shipped thing", Status: "done", Comments: []PhaseComment{
+			{Text: "worked great", At: "2026-08-25T00:00:00Z"},
+			{Text: "one regression, fixed", At: "2026-08-25T01:00:00Z"},
+		}},
+		{Title: "Open thing", Status: "now"},
+	}
+	if err := WritePhases(dir, phases); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Phases) != 2 || len(cfg.Phases[0].Comments) != 2 ||
+		cfg.Phases[0].Comments[0].Text != "worked great" ||
+		cfg.Phases[0].Comments[1].Text != "one regression, fixed" ||
+		cfg.Phases[0].Comments[0].At != "2026-08-25T00:00:00Z" {
+		t.Fatalf("comment thread round-trip wrong: %+v", cfg.Phases[0].Comments)
+	}
+	if len(cfg.Phases[1].Comments) != 0 {
+		t.Errorf("a phase with no comments must round-trip empty, got %+v", cfg.Phases[1].Comments)
+	}
+}
+
 // TestWritePhasesRoundTrip: phases written by WritePhases read back identically
 // via LoadManifest, and the user's prose is preserved.
 func TestWritePhasesRoundTrip(t *testing.T) {
@@ -310,8 +342,8 @@ func TestWriteRoadmapStripsStraysOutsideBlock(t *testing.T) {
 func TestDedupePhasesKeepsDistinct(t *testing.T) {
 	in := []Phase{
 		{Title: "Polish", Status: "done", Note: "round 1"},
-		{Title: "Polish", Status: "done", Note: "round 1"}, // exact dup -> dropped
-		{Title: "Polish", Status: "next", Note: "round 2"}, // same title, distinct -> kept
+		{Title: "Polish", Status: "done", Note: "round 1"},                                   // exact dup -> dropped
+		{Title: "Polish", Status: "next", Note: "round 2"},                                   // same title, distinct -> kept
 		{Title: "Polish", Status: "done", Note: "round 1", Tasks: []PhaseTask{{Title: "t"}}}, // distinct via task
 	}
 	got := dedupePhases(in)
