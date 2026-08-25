@@ -58,12 +58,22 @@ func cmdApproveTool(cmd *cobra.Command, args []string) int {
 	allow, _ := cmd.Flags().GetBool("allow")
 	deny, _ := cmd.Flags().GetBool("deny")
 	reason, _ := cmd.Flags().GetString("reason")
+	// Standing always-allow from the inbox (no dead ends): scope session|
+	// project|global. The pattern defaults to the approval entry's own
+	// (the same one the gate would write), so the caller usually just picks
+	// a scope. Empty scope = a plain one-off allow, unchanged.
+	scope, _ := cmd.Flags().GetString("scope")
+	pattern, _ := cmd.Flags().GetString("pattern")
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem approve-tool <id> --allow | --deny [--reason \"...\"]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem approve-tool <id> --allow | --deny [--scope session|project|global] [--reason \"...\"]")
 		return 2
 	}
 	if allow == deny { // both set or neither
 		fmt.Fprintln(os.Stderr, "commandem: specify exactly one of --allow or --deny.")
+		return 2
+	}
+	if scope != "" && scope != "session" && scope != "project" && scope != "global" {
+		fmt.Fprintln(os.Stderr, "commandem: --scope takes session, project, or global.")
 		return 2
 	}
 	id := args[0]
@@ -80,7 +90,10 @@ func cmdApproveTool(cmd *cobra.Command, args []string) int {
 	if allow {
 		decision = "allow"
 	}
-	if err := deliverDecision(e.Socket, id, decision, reason, e.Nonce); err != nil {
+	if scope != "" && pattern == "" {
+		pattern = e.Pattern // the gate-authored pattern rides on the entry
+	}
+	if err := deliverDecision(e.Socket, id, decision, reason, e.Nonce, scope, pattern); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: deliver decision: %v\n", err)
 		return 1
 	}
@@ -95,7 +108,7 @@ func cmdApproveTool(cmd *cobra.Command, args []string) int {
 // deliverDecision dials the proxy's permission socket and writes one
 // decision message. It reads (and discards) the proxy's ack so the
 // write is flushed before the connection closes.
-func deliverDecision(sock, id, decision, reason, nonce string) error {
+func deliverDecision(sock, id, decision, reason, nonce, scope, pattern string) error {
 	c, err := net.DialTimeout("unix", sock, 3*time.Second)
 	if err != nil {
 		return err
@@ -107,6 +120,12 @@ func deliverDecision(sock, id, decision, reason, nonce string) error {
 	msg := map[string]string{"type": "decision", "id": id, "decision": decision, "nonce": nonce}
 	if reason != "" {
 		msg["reason"] = reason
+	}
+	// A standing always-allow (scope + pattern) rides the same authenticated
+	// message; the proxy records it via alwaysAllow before resolving.
+	if scope != "" && pattern != "" {
+		msg["scope"] = scope
+		msg["pattern"] = pattern
 	}
 	b, _ := json.Marshal(msg)
 	if _, err := c.Write(append(b, '\n')); err != nil {
