@@ -23,6 +23,10 @@ struct SettingsWindowView: View {
     @AppStorage(StatusPalette.styleKey) private var statusStyle = StatusPalette.style.rawValue
     @AppStorage(ControlDensityPrefs.key) private var controlDensity = ControlDensityPrefs.defaultName
     @AppStorage("commandem.chatAllowElevated") private var allowElevated = false
+    // Hard-floor override arm: with a live gate, EVERY floor command (ssh, scp,
+    // cloud CLIs, publishers, git history rewrite) PROMPTS for a per-call
+    // Allow/Deny instead of being walled. Seeds COMMANDEM_CHAT_ALLOW_OVERRIDE.
+    @AppStorage("commandem.chatAllowOverride") private var allowOverride = false
     // The Full-auto (bypassPermissions) autonomy contract. Redefines what
     // "Full auto" mode does when the agent reaches an outward/irreversible tool.
     @AppStorage("commandem.chatAutonomy") private var chatAutonomy = "standard"
@@ -153,6 +157,10 @@ struct SettingsWindowView: View {
                 Toggle("Allow elevated tools (with per-tool approval)", isOn: $allowElevated)
                 Text("In ASK-EACH mode: normally-blocked tools (git push, gh, curl, wget, WebFetch) PROMPT for your Allow/Deny instead of being silently denied. The rest of the deny wall stays blocked (editable via Agent policy above). Unattended agents are never affected.")
                     .font(.caption).foregroundStyle(.secondary)
+
+                Toggle("Arm hard-floor overrides (prompt for ssh, cloud CLIs, publishers, history rewrite)", isOn: $allowOverride)
+                Text("The strongest chat hatch: with the approval gate live, EVERY floor command \u{2014} including the hard floor (ssh, scp, rsync, nc, aws/gcloud/az, npm/cargo/gem publish, git reset/rebase/filter) \u{2014} PROMPTS you Allow/Deny per call instead of being walled, and each approval is logged. Your standing \u{201C}never\u{201D} policy rules still win. UNATTENDED agents are never affected. Leave off unless you routinely run these from chat.")
+                    .font(.caption).foregroundStyle(allowOverride ? .orange : .secondary)
 
                 Picker("Guarded auto behavior", selection: $chatAutonomy) {
                     Text("Standard \u{2014} block outward").tag("standard")
@@ -528,7 +536,7 @@ struct SettingsWindowView: View {
     private static let resettableKeys: [String] = [
         ChatModelPrefs.defaultKey, ChatModePrefs.defaultKey, ChatEffortPrefs.defaultKey,
         "commandem.chatModelNudge", "commandem.switchModelOnFlag", "commandem.flagFallbackModel",
-        "commandem.chatAllowElevated",
+        "commandem.chatAllowElevated", "commandem.chatAllowOverride",
         ThemePrefs.modeKey, ThemePrefs.accentKey, StatusPalette.styleKey,
         ControlDensityPrefs.key,
         ChatAppearancePrefs.colorKey, ChatBackgroundCatalog.key, ChatAppearancePrefs.designKey,

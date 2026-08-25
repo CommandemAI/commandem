@@ -723,6 +723,17 @@ final class CommandemChat {
         if isClaude && UserDefaults.standard.bool(forKey: "commandem.chatAllowElevated") {
             env["POLARIS_CHAT_ALLOW_ELEVATED"] = "1"
         }
+        // Hard-floor override arm (opt-in, persisted): with the live gate, the
+        // ENTIRE floor -- hard floor included (ssh/scp/rsync/nc, cloud CLIs,
+        // publishers, git history rewrite) -- routes to the approval prompt
+        // instead of being walled, and each approval is logged kind="override".
+        // Standing user-authored "never" rules still win. The Go proxy only
+        // honors this alongside a live gate (fail-safe), and it lifts elevated
+        // implicitly (the whole floor drops from the argv wall). Skew-safe: an
+        // old binary ignores the unknown env var.
+        if isClaude && UserDefaults.standard.bool(forKey: "commandem.chatAllowOverride") {
+            env["COMMANDEM_CHAT_ALLOW_OVERRIDE"] = "1"
+        }
         // Full-auto autonomy contract: only meaningful in bypassPermissions mode
         // (the Go proxy ignores it otherwise). guarded/guarded-web install the
         // scoped gate (reversible auto, outward prompts); full = true full auto.

@@ -447,6 +447,43 @@ final class CompanionSlotProbeTests: XCTestCase {
         return (total, moved)
     }
 
+    /// The OUTER body stack, asked under scroll.
+    func testOuterBodyStackUnderScroll() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
+                          "set COMMANDEM_PROBES=1 to run the companion-slot probe")
+        let m = CommandemModel()
+        let fx = Self.fieldFixture()
+        defer { RoadmapView.lazyBodyStackForTesting = false }
+
+        var plain: [TimeInterval] = [], lazyArm: [TimeInterval] = []
+        var pMoved: CGFloat = 0, lMoved: CGFloat = 0
+        for _ in 0..<5 {
+            for useLazy in [false, true] {
+                RoadmapView.lazyBodyStackForTesting = useLazy
+                let r = scrollPass(
+                    Slot { RoadmapView(project: "probe", model: m, onClose: {}, preview: fx) },
+                    steps: 80, delta: 60)
+                if useLazy { lazyArm.append(r.total); lMoved += r.moved }
+                else { plain.append(r.total); pMoved += r.moved }
+            }
+        }
+        XCTAssertGreaterThan(pMoved, 0, "plain arm never scrolled")
+        XCTAssertGreaterThan(lMoved, 0, "lazy arm never scrolled")
+        XCTAssertEqual(pMoved / max(lMoved, 1), 1.0, accuracy: 0.15,
+                       "arms must scroll the SAME distance")
+        func med(_ a: [TimeInterval]) -> Int { us(a.sorted()[a.count / 2]) }
+        let p = med(plain), l = med(lazyArm)
+        print("outer-stack-ab: plain=\(p)us lazy=\(l)us "
+              + "moved=\(Int(pMoved))/\(Int(lMoved))pt "
+              + "load=\(String(format: "%.2f", Self.loadPerCore()))/core")
+        // Same 1.4x bar as the inner stack, and the same reason: a LazyVStack
+        // of SEVEN sections inside a ScrollView is laziness the ScrollView
+        // pays for and never benefits from.
+        XCTAssertLessThan(Double(p), Double(l) / 1.4,
+                          "the lazy body stack costs \(l)us to scroll against the flat stack's "
+                          + "\(p)us; seven section children do not need virtualising")
+    }
+
     /// The nested-lazy question, asked UNDER SCROLL.
     func testNestedLazyStackUnderScroll() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
