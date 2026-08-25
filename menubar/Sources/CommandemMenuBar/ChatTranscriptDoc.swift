@@ -229,6 +229,9 @@ enum TranscriptDoc {
             if let link = run.link {
                 attrs[.link] = link
                 fg = NSColor.linkColor
+                // Explicit now that the view's default link styling is
+                // neutralized to cursor-only (see makeNSView).
+                attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
             }
             attrs[.font] = font
             attrs[.foregroundColor] = fg
@@ -587,21 +590,34 @@ enum TranscriptDoc {
                 // keyed by content hash so it survives the rebuild that paints
                 // the flip. The link stays regardless, so a second click
                 // re-copies.
-                let copyGlyph: String
-                let copyColor: NSColor
+                // BUTTON-CHIP styling (owner: "i expected the bash commands to
+                // have a copy button next to them"). A 9pt gray text-link read
+                // as prose, not an affordance. A filled chip -- a padded label on
+                // an accent (or green/red) fill -- reads as the copy button every
+                // editor puts on a code block. It stays a LINK RUN, so the click
+                // handler + payload registry are untouched; only the paint
+                // changes, which is a decoration cost, not a layout one.
+                let copyLabel: String
+                let chipBG: NSColor
                 switch TranscriptDoc.copyResult(forHash: s.hashValue) {
                 case .some(true):
-                    copyGlyph = "\u{2713} copied"; copyColor = .systemGreen
+                    copyLabel = "\u{2713} Copied"; chipBG = .systemGreen
                 case .some(false):
-                    copyGlyph = "\u{26A0} copy failed"; copyColor = .systemRed
+                    copyLabel = "\u{26A0} Failed"; chipBG = .systemRed
                 case .none:
-                    copyGlyph = "\u{29C9} copy"; copyColor = .secondaryLabelColor
+                    copyLabel = "\u{29C9} Copy"
+                    chipBG = NSColor.controlAccentColor.withAlphaComponent(0.9)
                 }
+                if lang != nil { header.append(NSAttributedString(string: "   ")) }
+                // NBSP padding around the label so the background fill reads as a
+                // pill, not text-tight. White foreground now survives (the view's
+                // link override was neutralized to cursor-only in makeNSView).
                 header.append(NSAttributedString(
-                    string: (lang == nil ? "" : "   ") + copyGlyph,
+                    string: "\u{00A0}" + copyLabel + "\u{00A0}",
                     attributes: [
-                        .font: NSFont.systemFont(ofSize: 9, weight: .semibold),
-                        .foregroundColor: copyColor,
+                        .font: NSFont.systemFont(ofSize: 10.5, weight: .semibold),
+                        .foregroundColor: NSColor.white,
+                        .backgroundColor: chipBG,
                         .link: URL(string: "commandem-chat://copyblock/\(copyIndex)")!,
                     ]))
                 header.append(NSAttributedString(string: "\n"))
@@ -735,9 +751,11 @@ enum TranscriptDoc {
         let tsv = ([headers] + tbl.rows.map { $0.map(plain) })
             .map { $0.joined(separator: "\t") }.joined(separator: "\n")
         let idx = registerCopyPayload(tsv)
-        out.append(NSAttributedString(string: "\u{29C9} copy table\n", attributes: [
-            .font: NSFont.systemFont(ofSize: max(style.bodySize - 4, 9)),
-            .foregroundColor: NSColor.secondaryLabelColor,
+        // Same button-chip vocabulary as the code-fence copy control.
+        out.append(NSAttributedString(string: "\u{00A0}\u{29C9} Copy table\u{00A0}\n", attributes: [
+            .font: NSFont.systemFont(ofSize: 10.5, weight: .semibold),
+            .foregroundColor: NSColor.white,
+            .backgroundColor: NSColor.controlAccentColor.withAlphaComponent(0.9),
             .link: URL(string: "commandem-chat://copyblock/\(idx)")!,
             // Right-aligned, matching the code-fence copy control's placement.
             .paragraphStyle: para(spacing: 8, tail: -14, align: .right),
@@ -849,6 +867,7 @@ enum TranscriptDoc {
             let enc = proj.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? proj
             guard let url = URL(string: "commandem://roadmap/\(enc)/\(n)") else { continue }
             out.addAttributes([.link: url,
+                               .foregroundColor: NSColor.linkColor,
                                .underlineStyle: NSUnderlineStyle.single.rawValue,
                                .underlineColor: NSColor.tertiaryLabelColor], range: range)
         }
@@ -879,6 +898,7 @@ enum TranscriptDoc {
         for (range, ref) in hits {
             guard let url = roadmapRefURL(ref) else { continue }
             out.addAttributes([.link: url,
+                               .foregroundColor: NSColor.linkColor,
                                .underlineStyle: NSUnderlineStyle.single.rawValue,
                                .underlineColor: NSColor.tertiaryLabelColor], range: range)
         }
@@ -944,6 +964,10 @@ enum TranscriptDoc {
         NSAttributedString(string: title, attributes: [
             .font: NSFont.systemFont(ofSize: max(style.bodySize - 4, 9)),
             .link: linkURL(action: action, message: id),
+            // Explicit blue + underline now that the view's default link styling
+            // is neutralized to cursor-only (see makeNSView).
+            .foregroundColor: NSColor.linkColor,
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
             .paragraphStyle: para(before: 2, spacing: 4, align: align),
         ])
     }
@@ -1740,6 +1764,14 @@ struct TranscriptDocView: NSViewRepresentable {
         tv.isEditable = false
         tv.isSelectable = true
         tv.drawsBackground = false
+        // Every link run styles ITSELF in storage (foreground/underline, and
+        // the copy controls a background chip). Neutralize NSTextView's default
+        // link override -- which repaints link foreground blue + underlines it
+        // -- to just the pointer cursor, so the copy-control CHIPS (white text
+        // on an accent fill) render as authored instead of being recolored blue.
+        // The other link runs (inline links, roadmap refs, per-message actions)
+        // now carry their own explicit blue + underline, so they look unchanged.
+        tv.linkTextAttributes = [.cursor: NSCursor.pointingHand]
         tv.delegate = context.coordinator // intercept commandem-chat:// links
         tv.textContainerInset = NSSize(width: 0, height: 0)
         tv.isVerticallyResizable = true

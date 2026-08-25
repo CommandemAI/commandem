@@ -54,7 +54,7 @@ final class TableAndCopyTests: XCTestCase {
     func testTableOffersACopyControl() {
         TranscriptDoc.resetCopyPayloads()
         let doc = TranscriptDoc.tableDoc(table(), style: style)
-        XCTAssertTrue(doc.string.contains("copy table"))
+        XCTAssertTrue(doc.string.contains("Copy table"))
         var payload: String?
         doc.enumerateAttribute(.link, in: NSRange(location: 0, length: doc.length)) { v, _, _ in
             guard let u = v as? URL, u.host == "copyblock",

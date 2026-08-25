@@ -45,12 +45,29 @@ final class BlockCopyTests: XCTestCase {
     func testEveryCodeFenceGetsACopyControl() {
         let doc = TranscriptDoc.build([msg("here\n\n```swift\nlet x = 1\n```\n")],
                                       style: style, newMarker: nil)
-        XCTAssertTrue(doc.string.contains("copy"), "a fence must offer to copy itself")
+        XCTAssertTrue(doc.string.contains("Copy"), "a fence must offer to copy itself")
         var hosts: [String] = []
         doc.enumerateAttribute(.link, in: NSRange(location: 0, length: doc.length)) { v, _, _ in
             if let u = v as? URL, u.host == "copyblock" { hosts.append(u.absoluteString) }
         }
         XCTAssertEqual(hosts.count, 1)
+    }
+
+    /// The copy control is a BUTTON CHIP, not a bare text-link (owner: "i
+    /// expected the bash commands to have a copy button next to them"). The
+    /// copyblock link run must carry a background fill -- that is what turns a
+    /// gray word into an affordance that reads as a button.
+    func testCopyControlIsAButtonChipNotBareText() {
+        let doc = TranscriptDoc.build([msg("```bash\nmake install\n```")],
+                                      style: style, newMarker: nil)
+        var sawChip = false
+        doc.enumerateAttribute(.link, in: NSRange(location: 0, length: doc.length)) { v, range, _ in
+            guard let u = v as? URL, u.host == "copyblock" else { return }
+            if doc.attribute(.backgroundColor, at: range.location, effectiveRange: nil) != nil {
+                sawChip = true
+            }
+        }
+        XCTAssertTrue(sawChip, "the copy control must render as a filled chip (has a background)")
     }
 
     func testTheRegisteredPayloadIsTheFencesOwnText() {
@@ -103,7 +120,7 @@ final class BlockCopyTests: XCTestCase {
     func testAnUnlabelledFenceStillOffersCopy() {
         let doc = TranscriptDoc.build([msg("```\nbrew install jq\n```")],
                                       style: style, newMarker: nil)
-        XCTAssertTrue(doc.string.contains("copy"))
+        XCTAssertTrue(doc.string.contains("Copy"))
         let ids = copyIds(doc)
         XCTAssertEqual(ids.count, 1)
         XCTAssertEqual(TranscriptDoc.copyPayload(ids[0])?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -161,9 +178,9 @@ final class BlockCopyTests: XCTestCase {
         let payload = TranscriptDoc.copyPayload(copyIds(doc0)[0])!
         TranscriptDoc.noteCopyResult(hash: payload.hashValue, ok: true)
         let doc = TranscriptDoc.build([m], style: style, newMarker: nil)
-        XCTAssertTrue(doc.string.contains("\u{2713} copied"),
+        XCTAssertTrue(doc.string.contains("\u{2713} Copied"),
                       "a successful copy flips the control to a checkmark")
-        XCTAssertFalse(doc.string.contains("\u{29C9} copy"),
+        XCTAssertFalse(doc.string.contains("\u{29C9} Copy"),
                        "the plain copy affordance is replaced while confirmed")
     }
 
@@ -173,9 +190,9 @@ final class BlockCopyTests: XCTestCase {
         let payload = TranscriptDoc.copyPayload(copyIds(doc0)[0])!
         TranscriptDoc.noteCopyResult(hash: payload.hashValue, ok: false)
         let doc = TranscriptDoc.build([m], style: style, newMarker: nil)
-        XCTAssertTrue(doc.string.contains("copy failed"),
+        XCTAssertTrue(doc.string.contains("\u{26A0} Failed"),
                       "a failed copy shows an error mark, never a checkmark")
-        XCTAssertFalse(doc.string.contains("\u{2713} copied"))
+        XCTAssertFalse(doc.string.contains("\u{2713} Copied"))
     }
 
     /// After the confirmation clears, the fence returns to the plain control --
@@ -188,8 +205,8 @@ final class BlockCopyTests: XCTestCase {
         _ = TranscriptDoc.build([m], style: style, newMarker: nil) // shows checkmark
         TranscriptDoc.clearCopyResult()
         let doc = TranscriptDoc.build([m], style: style, newMarker: nil)
-        XCTAssertTrue(doc.string.contains("\u{29C9} copy"),
+        XCTAssertTrue(doc.string.contains("\u{29C9} Copy"),
                       "clearing restores the plain copy control")
-        XCTAssertFalse(doc.string.contains("\u{2713} copied"))
+        XCTAssertFalse(doc.string.contains("\u{2713} Copied"))
     }
 }
