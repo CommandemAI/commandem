@@ -1174,6 +1174,8 @@ func subcommands() []*cobra.Command {
 			"Fleet policy: editable never/ask-first/allowed command rules across every repo + agent. All tiers editable (incl. floor lifts via unsafe-allow); lifts are disclosed, never silent.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.String("project", "", "With `audit`: only decisions for this project.")
+				fs.Bool("md", false, "With `audit`: emit an exportable Markdown decision log (what the agent did + why each call was allowed/denied).")
 			}, cmdPolicy),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 	}
