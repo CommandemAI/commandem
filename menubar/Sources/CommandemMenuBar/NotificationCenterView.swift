@@ -43,6 +43,27 @@ struct NotificationCenterView: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.md) {
+                    // Update-ready folds in here too (#138): a newer build is
+                    // installed but this process is still running the old code.
+                    // Surfacing it as a top notification row is the fix for the
+                    // "stale build silently ran for nine hours" incident -- one
+                    // place, one relaunch, never killed mid-thought.
+                    if model.updateAvailable {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.up.circle.fill").foregroundStyle(.tint)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Update ready").font(.headline)
+                                Text("A newer build is installed. Relaunch to run it.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Relaunch") { AppUpdateWatch.relaunch() }
+                                .buttonStyle(.borderedProminent)
+                        }
+                        .padding(10)
+                        .background(Color.accentColor.opacity(0.10),
+                                    in: RoundedRectangle(cornerRadius: Radius.md))
+                    }
                     section("Needs you", model.attentionProjects.map(\.name)) { p in
                         Button("Open") { onOpenProject(p); dismiss() }
                         Button("Dismiss") {
