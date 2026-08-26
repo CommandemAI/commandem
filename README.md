@@ -215,7 +215,7 @@ For local development with version stamping:
 
 ```bash
 git clone https://github.com/Scarcrux/commandem.git
-cd polaris
+cd commandem
 make install
 make hooks     # optional: git hook that rebuilds/installs after each commit
 ```
@@ -299,7 +299,7 @@ commandem stream
 
 # Enable tab completion
 source <(commandem completion bash)       # bash
-commandem completion zsh > "${fpath[1]}/_polaris"  # zsh
+commandem completion zsh > "${fpath[1]}/_commandem"  # zsh
 
 # Desktop notifications when projects need attention
 commandem notify --install
@@ -463,7 +463,7 @@ sandbox: a determined agent can wrap a command. Review the diff.
 }
 ```
 
-Available tools: `polaris_status`, `polaris_projects`, `polaris_search`, `polaris_health`, `polaris_monitor`, `polaris_open`, `polaris_manifest`, and `polaris_recall` — so Claude Code in any repo can ask "how did I solve this before?" across all of them.
+Available tools: `commandem_status`, `commandem_projects`, `commandem_search`, `commandem_health`, `commandem_monitor`, `commandem_open`, `commandem_roadmap`, and `commandem_recall` (plus `commandem_queue`, `commandem_approvals`, `commandem_stalled`, and more) — so Claude Code in any repo can ask "how did I solve this before?" across all of them.
 
 ## Stack
 

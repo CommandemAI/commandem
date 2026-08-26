@@ -134,5 +134,14 @@ if fav.exists():
     shutil.copy2(fav, root / "dist" / "favicon.svg")
     print("copied favicon.svg to dist/")
 
+# Static passthrough assets: PWA manifest + Apple touch icon (referenced from
+# the <head>), plus robots.txt / sitemap.xml for crawlers. Each is copied
+# verbatim if present so the built site is self-contained.
+for _name in ("apple-touch-icon.png", "manifest.webmanifest", "robots.txt", "sitemap.xml"):
+    _src = root / "gallery" / _name
+    if _src.is_file():
+        shutil.copy2(_src, root / "dist" / _name)
+        print("copied %s to dist/" % _name)
+
 community = sum(1 for r in recipes if r.get("source") == "community")
 print("recipes: %d builtin + %d community" % (len(recipes) - community, community))
