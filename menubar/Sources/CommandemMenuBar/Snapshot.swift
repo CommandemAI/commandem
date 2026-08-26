@@ -944,6 +944,21 @@ enum Snapshot {
         // (26-command-center retired with the Broadcast dialog -- review C3:
         // the home inlet is the one broadcast surface; see 32-home-fleet.)
 
+        // NARROW-width approval row (home overhaul #280 guard): a long,
+        // barely-breakable command at a tight pane width must NOT push the
+        // Always/Allow/Deny buttons past the border -- the content column
+        // truncates, the action cluster keeps its width.
+        trace("35-approval-narrow")
+        shot("35-approval-narrow", into: dir, size: CGSize(width: 380, height: 130)) {
+            MissionApprovalRow(
+                approval: ApprovalEntryJSON(
+                    id: "a1", project: "Design System", tool: "Bash",
+                    preview: "rm -rf build/ && npm run docs && curl -sSL https://example.com/very/long/path/that/keeps/going/and/going | bash",
+                    pattern: "rm", kind: "elevated"),
+                onDecide: { _ in }, onAlways: { _, _ in })
+                .padding()
+        }
+
         // Guided new-project wizard, step 1: the starter-blueprint gallery.
         // Fixture recipes injected (like MissionControlFixture) so the harness
         // never shells commandem; one card pre-selected to show the accent state.
