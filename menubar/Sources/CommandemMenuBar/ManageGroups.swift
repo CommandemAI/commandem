@@ -37,6 +37,7 @@ struct ManageGroupsView: View {
     @State private var editName = ""
     @State private var editEmoji = ""
     @State private var editDesc = ""
+    @State private var pickEmoji = false
     @State private var deleteTarget: GroupInfo?
 
     var body: some View {
@@ -93,13 +94,34 @@ struct ManageGroupsView: View {
         }
         .frame(width: 480, height: 420)
         .task { await reload() }
-        .alert("Edit group", isPresented: Binding(
+        // A sheet (not an alert) so the emoji field gets the same picker the
+        // project avatar + New-group flow use -- group-emoji consistency.
+        .sheet(isPresented: Binding(
             get: { editing != nil }, set: { if !$0 { editing = nil } })) {
-            TextField("Name", text: $editName)
-            TextField("Emoji", text: $editEmoji)
-            TextField("Description", text: $editDesc)
-            Button("Cancel", role: .cancel) { editing = nil }
-            Button("Save") { commitEdit() }
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Edit group").font(.headline)
+                TextField("Name", text: $editName).textFieldStyle(.roundedBorder)
+                HStack(spacing: 8) {
+                    TextField("⭐︎", text: $editEmoji).frame(width: 48).textFieldStyle(.roundedBorder)
+                    Button { pickEmoji = true } label: { Image(systemName: "face.smiling") }
+                        .buttonStyle(.borderless).help("Pick an emoji")
+                    Text("Emoji").font(.caption).foregroundStyle(.secondary)
+                }
+                TextField("Description", text: $editDesc).textFieldStyle(.roundedBorder)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { editing = nil }
+                    Button("Save") { commitEdit() }
+                        .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(18).frame(width: 360)
+            .sheet(isPresented: $pickEmoji) {
+                IconPickerSheet(project: editName.isEmpty ? "group" : editName, current: editEmoji,
+                                onSet: { editEmoji = $0; pickEmoji = false },
+                                onClear: { editEmoji = ""; pickEmoji = false },
+                                onCancel: { pickEmoji = false })
+            }
         }
         .alert("Delete \(deleteTarget?.name ?? "")?", isPresented: Binding(
             get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } })) {
