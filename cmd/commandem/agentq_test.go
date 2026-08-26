@@ -4,6 +4,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/agents"
 )
 
 func TestShortAge(t *testing.T) {
@@ -118,4 +120,36 @@ func TestLiveActivityCacheConcurrent(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
+}
+
+// The execution-economics rollup (Gartner G00851361 lever): total spend/effort
+// + how many runs actually completed their goal (done/verified) vs. hit a cap.
+func TestReceiptEconomicsRollup(t *testing.T) {
+	rs := []agents.Receipt{
+		{Project: "a", Reason: "done", Turns: 3, CostUSD: 0.50, DurationS: 120},
+		{Project: "b", Reason: "max-turns", Turns: 25, CostUSD: 2.00, DurationS: 600, VerifyFails: 1},
+		{Project: "c", Reason: "verified", Turns: 5, CostUSD: 0, DurationS: 90}, // Max-plan ($0)
+	}
+	e := receiptEconomics(rs)
+	if e.Runs != 3 || e.Turns != 33 || e.DurationS != 810 || e.VerifyFails != 1 {
+		t.Errorf("rollup wrong: %+v", e)
+	}
+	if e.CostUSD < 2.49 || e.CostUSD > 2.51 {
+		t.Errorf("cost sum = %v, want ~2.50", e.CostUSD)
+	}
+	if e.Completed != 2 { // done + verified; max-turns is incomplete
+		t.Errorf("completed = %d, want 2 (done+verified, NOT max-turns)", e.Completed)
+	}
+	if !receiptCompleted("done") || !receiptCompleted("verified") ||
+		receiptCompleted("killed") || receiptCompleted("max-turns") || receiptCompleted("budget") {
+		t.Error("receiptCompleted classification wrong")
+	}
+}
+
+func TestHumanizeDur(t *testing.T) {
+	for s, want := range map[int]string{45: "45s", 125: "2m05s", 3700: "1h01m"} {
+		if got := humanizeDur(s); got != want {
+			t.Errorf("humanizeDur(%d) = %q, want %q", s, got, want)
+		}
+	}
 }

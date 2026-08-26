@@ -283,7 +283,8 @@ func cmdQueue(cmd *cobra.Command, _ []string) int {
 	showReceipts, _ := cmd.Flags().GetBool("receipts")
 
 	if showReceipts {
-		return printReceipts(jsonOut)
+		md, _ := cmd.Flags().GetBool("md")
+		return printReceipts(jsonOut, md)
 	}
 	if watch {
 		return watchQueue()
@@ -645,7 +646,7 @@ func watchQueue() int {
 
 // printReceipts lists the recent unattended-run receipts (P6 audit log): cost,
 // duration, why each stopped, and the branch/diffstat to review.
-func printReceipts(jsonOut bool) int {
+func printReceipts(jsonOut, md bool) int {
 	receipts, err := agents.RecentReceipts(20)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -655,12 +656,40 @@ func printReceipts(jsonOut bool) int {
 		receipts = []agents.Receipt{} // emit [] not null on empty (audit M5)
 	}
 	if jsonOut {
-		return emitJSON(map[string]any{"receipts": receipts})
+		return emitJSON(map[string]any{"receipts": receipts, "economics": receiptEconomics(receipts)})
 	}
 	if len(receipts) == 0 {
 		fmt.Println("commandem: no run receipts yet (autopilot writes one per finished run).")
 		return 0
 	}
+	// EXECUTION-ECONOMICS ROLLUP (Gartner G00851361 lever, power-dev tier): what
+	// the fleet's unattended work COST and what it DELIVERED, in one glance. The
+	// per-run rows are the detail; this line is the total.
+	e := receiptEconomics(receipts)
+	if md {
+		fmt.Printf("# Agent execution economics\n\n%d runs · ~$%.2f · %d turns · %s · %d completed / %d incomplete",
+			e.Runs, e.CostUSD, e.Turns, humanizeDur(e.DurationS), e.Completed, e.Runs-e.Completed)
+		if e.VerifyFails > 0 {
+			fmt.Printf(" · %d verify-fail", e.VerifyFails)
+		}
+		fmt.Print("\n\n| Finished | Project | Outcome | Cost | Turns | Duration | Delivered |\n|---|---|---|---|---|---|---|\n")
+		for _, r := range receipts {
+			cost := fmt.Sprintf("~$%.2f", r.CostUSD)
+			if r.CostUSD == 0 {
+				cost = "Max plan"
+			}
+			delivered := r.DiffStat
+			if r.Branch != "" && delivered != "" {
+				delivered = r.Branch + " (" + delivered + ")"
+			}
+			delivered = strings.ReplaceAll(delivered, "|", "\\|")
+			fmt.Printf("| %s | %s | %s | %s | %d | %ds | %s |\n",
+				r.FinishedAt.Local().Format("01-02 15:04"), r.Project, r.Reason, cost, r.Turns, r.DurationS, delivered)
+		}
+		return 0
+	}
+	fmt.Printf("Execution economics: %d runs · ~$%.2f · %d turns · %s · %d completed, %d incomplete\n\n",
+		e.Runs, e.CostUSD, e.Turns, humanizeDur(e.DurationS), e.Completed, e.Runs-e.Completed)
 	fmt.Println("Recent unattended-run receipts (newest last):")
 	for _, r := range receipts {
 		costStr := fmt.Sprintf("~$%.2f", r.CostUSD)
@@ -682,4 +711,50 @@ func printReceipts(jsonOut bool) int {
 		fmt.Println(line)
 	}
 	return 0
+}
+
+// econSummary is the execution-economics rollup over a set of run receipts:
+// total spend + effort + how many actually completed their goal.
+type econSummary struct {
+	Runs        int     `json:"runs"`
+	CostUSD     float64 `json:"cost_usd"`
+	Turns       int     `json:"turns"`
+	DurationS   int     `json:"duration_s"`
+	Completed   int     `json:"completed"`
+	VerifyFails int     `json:"verify_fails"`
+}
+
+func receiptEconomics(rs []agents.Receipt) econSummary {
+	var e econSummary
+	for _, r := range rs {
+		e.Runs++
+		e.CostUSD += r.CostUSD
+		e.Turns += r.Turns
+		e.DurationS += r.DurationS
+		e.VerifyFails += r.VerifyFails
+		if receiptCompleted(r.Reason) {
+			e.Completed++
+		}
+	}
+	return e
+}
+
+// receiptCompleted reports whether a run's stop reason means it FINISHED its
+// goal (the AUTOPILOT_DONE sentinel / a passed --verify / an --until check) vs.
+// hit a cap or was killed. Best-effort over the free-text reason.
+func receiptCompleted(reason string) bool {
+	r := strings.ToLower(reason)
+	return strings.Contains(r, "done") || strings.Contains(r, "verified") ||
+		strings.Contains(r, "until") || strings.Contains(r, "goal met")
+}
+
+func humanizeDur(s int) string {
+	switch {
+	case s < 60:
+		return fmt.Sprintf("%ds", s)
+	case s < 3600:
+		return fmt.Sprintf("%dm%02ds", s/60, s%60)
+	default:
+		return fmt.Sprintf("%dh%02dm", s/3600, (s%3600)/60)
+	}
 }
