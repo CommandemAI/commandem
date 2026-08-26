@@ -31,6 +31,20 @@ final class RoadmapDoneDocTests: XCTestCase {
         XCTAssertEqual(doc.hidden, 0)
     }
 
+    // A finished phase's retrospective comments are discoverable in the done
+    // list without expanding it (owner: "handle comments and done items"): the
+    // done document carries a 💬<count> badge; a phase with none shows nothing.
+    func testDoneDocShowsCommentCountBadge() {
+        let withC = RoadmapPhase(title: "shipped", status: "done", note: nil, milestone: nil,
+                                 tasks: nil, comments: [RoadmapComment(text: "a", at: nil),
+                                                        RoadmapComment(text: "b", at: nil)])
+        let phases = [withC, phase("quiet", "done")]
+        let s = String(RoadmapView.doneDocText(phases, order: [0, 1]).text.characters)
+        XCTAssertTrue(s.contains("\u{1F4AC} 2"), "a done phase with 2 comments shows the count badge")
+        let quietLine = s.split(separator: "\n").first { $0.contains("quiet") }.map(String.init) ?? ""
+        XCTAssertFalse(quietLine.contains("\u{1F4AC}"), "no badge when a phase has no comments")
+    }
+
     func testDoneDocCapsTitlesAndCount() {
         let fat = String(repeating: "t", count: 3000)
         let phases = (0..<400).map { _ in phase(fat, "done") }

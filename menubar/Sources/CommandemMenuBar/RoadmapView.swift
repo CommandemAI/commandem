@@ -1321,6 +1321,7 @@ struct RoadmapView: View {
         for p in phases {
             h.combine(p.title); h.combine(p.status)
             h.combine(p.note ?? ""); h.combine(p.milestone ?? "")
+            h.combine(p.comments?.count ?? 0) // so the comment-count badge refreshes
             for t in p.tasks ?? [] { h.combine(t.title); h.combine(t.effectiveState) }
         }
         for m in milestones {
@@ -1678,6 +1679,15 @@ struct RoadmapView: View {
                                      + (title.count > 280 ? "\u{2026}" : ""))
             t.foregroundColor = .secondary
             out += t
+            // Comment-count badge: a finished phase's retrospective notes were
+            // invisible in the done list until you opened View details (owner:
+            // "handle comments and done items"). Now the count shows inline, so
+            // you can see which shipped work has discussion attached.
+            if let cs = phases[idx].comments, !cs.isEmpty {
+                var badge = AttributedString("   \u{1F4AC} \(cs.count)")
+                badge.foregroundColor = .secondary
+                out += badge
+            }
         }
         return (out, max(0, order.count - min(order.count, cap)))
     }
@@ -1812,6 +1822,13 @@ struct RoadmapView: View {
             titleRun.foregroundColor = .primary
             titleRun.link = target
             out += titleRun
+            // Comment-count badge (see doneDocText): surfaces which phases have
+            // discussion without expanding them.
+            if let cs = ph.comments, !cs.isEmpty {
+                var badge = AttributedString("   \u{1F4AC} \(cs.count)")
+                badge.foregroundColor = .secondary
+                out += badge
+            }
 
             if let note = ph.note, !note.isEmpty {
                 var n = AttributedString("\n    " + String(note.prefix(200))
@@ -2346,6 +2363,19 @@ struct RoadmapView: View {
             }
             Spacer(minLength: 4)
 
+            // Comment-count badge: which phases carry discussion, at a glance,
+            // without expanding the row (owner: "handle comments and done items").
+            if let cs = idx < phases.count ? phases[idx].comments : nil, !cs.isEmpty {
+                HStack(spacing: 2) {
+                    Image(systemName: "text.bubble.fill")
+                    Text("\(cs.count)").monospacedDigit()
+                }
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.tint)
+                .padding(.horizontal, 4).padding(.vertical, 1)
+                .background(Color.accentColor.opacity(0.14), in: Capsule())
+                .help("\(cs.count) comment\(cs.count == 1 ? "" : "s") — open the phase to read/add")
+            }
             supportsChip(idx)
             rowActionButton("Work on this phase in \(project)'s chat",
                             "bubble.left.and.text.bubble.right") {
