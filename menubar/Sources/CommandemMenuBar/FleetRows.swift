@@ -138,6 +138,8 @@ struct MissionApprovalRow: View, Equatable {
                     Text(a.preview).font(.system(.caption2, design: .monospaced))
                         .foregroundStyle(heightened ? StatusPalette.bad : .primary)
                         .lineLimit(expanded ? 12 : 3)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
                         .onTapGesture { expanded.toggle() }
                         .help("Click to expand the full request")
@@ -151,27 +153,36 @@ struct MissionApprovalRow: View, Equatable {
                     }
                 }
             }
-            Spacer()
-            if let onAlways, Self.standingGrantAllowed(a) {
-                let pat = Self.allowPattern(for: a)
-                // The menu NAMES the exact pattern it will write before
-                // writing it (the disclosure invariant). No session scope
-                // here: from home there is no gate-memory channel, so a
-                // "session" item would silently be a one-time allow.
-                Menu("Always") {
-                    Section("Will always allow \"\(pat)\"") {
-                        Button("In \(a.project)") { onAlways("project", pat) }
-                        Button("In all projects") { onAlways("global", pat) }
+            // The content column FILLS the row and truncates; without this bound
+            // a long unbreakable command grew the row and shoved the buttons past
+            // the pane border (owner: "buttons going beyond the borders").
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // The action cluster ALWAYS claims its intrinsic width first, so the
+            // buttons can never be pushed off-edge no matter the request length.
+            HStack(spacing: Space.sm) {
+                if let onAlways, Self.standingGrantAllowed(a) {
+                    let pat = Self.allowPattern(for: a)
+                    // The menu NAMES the exact pattern it will write before
+                    // writing it (the disclosure invariant). No session scope
+                    // here: from home there is no gate-memory channel, so a
+                    // "session" item would silently be a one-time allow.
+                    Menu("Always") {
+                        Section("Will always allow \"\(pat)\"") {
+                            Button("In \(a.project)") { onAlways("project", pat) }
+                            Button("In all projects") { onAlways("global", pat) }
+                        }
                     }
+                    .menuStyle(.borderlessButton).fixedSize()
+                    .help("Stop asking for exactly this pattern (writes policy, revisit with commandem policy)")
                 }
-                .menuStyle(.borderlessButton).fixedSize()
-                .help("Stop asking for exactly this pattern (writes policy, revisit with commandem policy)")
+                Button("Allow") { onDecide(true) }
+                    .controlSize(.small)
+                Button("Deny", role: .destructive) { onDecide(false) }
+                    .controlSize(.small)
+                    .tint(StatusPalette.bad)
             }
-            Button("Allow") { onDecide(true) }
-                .controlSize(.small)
-            Button("Deny", role: .destructive) { onDecide(false) }
-                .controlSize(.small)
-                .tint(StatusPalette.bad)
+            .layoutPriority(1)
+            .fixedSize()
         }
         .padding(Space.sm)
         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
