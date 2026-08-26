@@ -193,7 +193,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Verify the @AppStorage global-invalidation class (dotted keys defeat KVO)"
-  status = "next"
+  status = "done"
   note = "The consult's most valuable unverified lead. SwiftUI @AppStorage uses KVO where it can, but a DOTTED key (commandem.chatBubbleColor, and every key in this tree is dotted) is not a valid KVO path, so it falls back to observing UserDefaults.didChangeNotification -- which fires for ANY key. If that holds, one pref write dirties every pref-reading view in every graph at once, which would explain why coalescing a single bookmark write halved window-body evals, and would make the isolated-leaf comments on StreamingTail and others false as written. Verification is cheap and was specified: write an unrelated defaults key in a loop and watch the pane beacons. If confirmed, the structural fix is one small @Observable prefs object seeded once with values threaded down as `let` -- the pattern this tree already uses for densityName -- which shrinks the dirty set rather than the publish rate."
   issue = 0
 
@@ -1883,9 +1883,27 @@ check_interval_minutes = 15
   title = "Feat: permissions much less strict for power users (owner: 'we want permissions much less strict than VS Code; power users don't want repeated prompts for the same thing'). (1) 'Always allow' RESTORED on liftable/elevated cards (git push/gh/curl/wget) -- the no-dead-ends doctrine (2026-07-27) supersedes audit-C3's per-call-only; project/global grants of an elevated command are DISCLOSED floor lifts (Go alwaysAllow -> unsafe_allow, named at every run start via standingAllowTier). Hard floor stays off the card but gets a 'enable disclosed floor mode' pointer (not a dead end). (2) Plain 'Allow' is now SESSION-STICKY: allowing a command remembers its pattern for the session (scope=session+pattern), so the identical command auto-approves the rest of the session instead of re-prompting. Session-scoped, disclosed by the gate note. Tested: standingAllowTier (liftable->unsafe_allow, ordinary->allow)."
   status = "done"
   issue = 0
-# <<< commandem roadmap <<<
 
 [[phase]]
-title = "Flatten the roadmap's outer lazy stack too (4x scroll cost overall)"
-status = "done"
-note = "The 2026-08-25 20:28Z wedge, on a build that ALREADY had the inner stack flattened: load 5.68/16c again (the app's fault, not the machine's), 1644 of 4379 main samples in one flushTransactions, and STILL 255 samples in LazySubviewPlacements.placeSubviews(... nearestVisibleRect: containingVisibleRect:) -- scroll-driven placement. So phase 247 removed one lazy stack and the remaining one kept paying the same toll. The outer body stack holds SEVEN section children -- pulse, next-action banner, health, suggestion, milestones, phases, doc companion -- which is not a list that needs virtualising, and inside a ScrollView a lazy child is one the scroll view cannot size cheaply. Flattened it too. MEASURED with the scroll probe built in 247 (matched 24,000pt both arms, knob-validated before any timing is read): plain 3140us vs lazy 6909us, reproduced at 3173/6536 and 3870/6006 -- 1.6-2.2x. THE TWO FIXES COMPOUND, which is the number that matters: the pane was ~12,600us to scroll with both stacks lazy, ~5,600us with the inner flattened, and ~3,140us with both flat -- 4x overall. Gated at the same 1.4x bar as the inner stack. NOTE THE PATTERN, because it is the reusable lesson and it cost two rounds to see: SwiftUI laziness is not free, and inside a ScrollView it is actively negative for a SHORT list -- the scroll view must ask a lazy child to place its subviews on every scroll tick, where a plain stack is measured once. Both of these stacks were made lazy for good reasons that later evaporated (the inner one to virtualise 61 per-phase rows, before those rows became documents; the outer one by symmetry), and nothing re-examined them when the reason went away. The tick probe rates BOTH nested arms as slightly better, so neither would ever have been caught by the instrument that existed -- only a scroll probe sees placeSubviews at all."
+  title = "Flatten the roadmap's outer lazy stack too (4x scroll cost overall)"
+  status = "done"
+  note = "The 2026-08-25 20:28Z wedge, on a build that ALREADY had the inner stack flattened: load 5.68/16c again (the app's fault, not the machine's), 1644 of 4379 main samples in one flushTransactions, and STILL 255 samples in LazySubviewPlacements.placeSubviews(... nearestVisibleRect: containingVisibleRect:) -- scroll-driven placement. So phase 247 removed one lazy stack and the remaining one kept paying the same toll. The outer body stack holds SEVEN section children -- pulse, next-action banner, health, suggestion, milestones, phases, doc companion -- which is not a list that needs virtualising, and inside a ScrollView a lazy child is one the scroll view cannot size cheaply. Flattened it too. MEASURED with the scroll probe built in 247 (matched 24,000pt both arms, knob-validated before any timing is read): plain 3140us vs lazy 6909us, reproduced at 3173/6536 and 3870/6006 -- 1.6-2.2x. THE TWO FIXES COMPOUND, which is the number that matters: the pane was ~12,600us to scroll with both stacks lazy, ~5,600us with the inner flattened, and ~3,140us with both flat -- 4x overall. Gated at the same 1.4x bar as the inner stack. NOTE THE PATTERN, because it is the reusable lesson and it cost two rounds to see: SwiftUI laziness is not free, and inside a ScrollView it is actively negative for a SHORT list -- the scroll view must ask a lazy child to place its subviews on every scroll tick, where a plain stack is measured once. Both of these stacks were made lazy for good reasons that later evaporated (the inner one to virtualise 61 per-phase rows, before those rows became documents; the outer one by symmetry), and nothing re-examined them when the reason went away. The tick probe rates BOTH nested arms as slightly better, so neither would ever have been caught by the instrument that existed -- only a scroll probe sees placeSubviews at all."
+  issue = 0
+
+[[phase]]
+  title = "Chat/roadmap UX pass: copy-button chip, role-label spacing, project emoji picker, per-phase comment threads, single-user profile"
+  status = "done"
+  issue = 0
+
+[[phase]]
+  title = "Prefs as one @Observable object (shrink the @AppStorage dirty set) — the confirmed fix for phase 20"
+  status = "next"
+  issue = 0
+
+[[phase]]
+  title = "Website launch polish: de-Polaris the README + apple-touch-icon/manifest/robots/sitemap"
+  status = "done"
+  note = "README brand leaks fixed (cd commandem, _commandem completion, commandem_* MCP tool names); added apple-touch-icon.png (180x180 from favicon), manifest.webmanifest, robots.txt, sitemap.xml + head links, wired through build-gallery.py. Registry proxy already repointed Azure->registry.commandem.app (AWS Lightsail); both live-verified 200."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
+# <<< commandem roadmap <<<
