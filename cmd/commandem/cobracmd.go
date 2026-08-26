@@ -522,6 +522,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("prune", false, "Drop terminal runs (done/failed/killed) - in-flight kept - then list.")
 				fs.Bool("watch", false, "Live monitor: re-render the queue every 2s until Ctrl-C (P6 run monitor).")
 				fs.Bool("receipts", false, "List recent finished-run receipts (cost/duration/reason/branch) instead of the queue.")
+				fs.Bool("md", false, "With --receipts: emit an exportable Markdown execution-economics report (cost + delivered + outcome per run).")
 			}, cmdQueue),
 		withProjectCompletion(leafCobra("kill", "Hard kill the agent runtime + drop a cross-process stop sentinel.",
 			func(fs *pflag.FlagSet) {
