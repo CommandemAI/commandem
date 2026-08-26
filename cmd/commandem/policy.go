@@ -82,7 +82,9 @@ func cmdPolicy(cmd *cobra.Command, args []string) int {
 				n = v
 			}
 		}
-		return policyAudit(n, jsonOut)
+		project, _ := cmd.Flags().GetString("project")
+		md, _ := cmd.Flags().GetBool("md")
+		return policyAudit(n, jsonOut, project, md)
 	case "test":
 		if len(args) < 2 {
 			fmt.Fprintln(os.Stderr, "commandem: `policy test` needs a command string, e.g. `commandem policy test \"git push origin dev\"`.")
@@ -576,7 +578,33 @@ func printFloorResult(disable bool, scope, path string, eff policy.Effective) {
 // policyAudit shows the most recent gate decisions from policy_audit.jsonl --
 // who was asked what, and what they said (the history half of the disclosure
 // invariant; live pending asks are the approvals inbox).
-func policyAudit(n int, jsonOut bool) int {
+// auditWhy maps a gate-decision kind to a plain-language reason for the
+// decision-log export -- so the log reads as "why", not an internal token.
+func auditWhy(kind, decision string) string {
+	switch kind {
+	case "override":
+		if decision == "allow" {
+			return "hard-floor lift, disclosed (unsafe_allow + floor_mode)"
+		}
+		return "hard-floor tool, not lifted"
+	case "elevated":
+		if decision == "allow" {
+			return "liftable-floor tool, permitted (unsafe_allow)"
+		}
+		return "liftable-floor tool, denied"
+	case "ask":
+		return "ask-tier rule (prompted)"
+	case "session-allow":
+		return "always-allowed this session"
+	default: // "gate" / ""
+		if decision == "allow" {
+			return "auto-approved (reversible/local, not denied by policy)"
+		}
+		return "gated"
+	}
+}
+
+func policyAudit(n int, jsonOut bool, project string, md bool) int {
 	path := support.Path("policy_audit.jsonl")
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -585,10 +613,6 @@ func policyAudit(n int, jsonOut bool) int {
 		}
 		fmt.Println("No policy audit entries yet (gate decisions land in " + path + ").")
 		return 0
-	}
-	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
-	if len(lines) > n {
-		lines = lines[len(lines)-n:]
 	}
 	type entry struct {
 		TS       string `json:"ts"`
@@ -599,15 +623,47 @@ func policyAudit(n int, jsonOut bool) int {
 		Decision string `json:"decision"`
 		Reason   string `json:"reason"`
 	}
-	var entries []entry
-	for _, l := range lines {
+	// Parse ALL lines first, THEN filter by project, THEN tail -- so `--project`
+	// returns the last N for that project, not N-across-all-then-filtered.
+	var all []entry
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
 		var e entry
 		if json.Unmarshal([]byte(l), &e) == nil && e.TS != "" {
-			entries = append(entries, e)
+			if project != "" && !strings.EqualFold(e.Project, project) {
+				continue
+			}
+			all = append(all, e)
 		}
+	}
+	entries := all
+	if len(entries) > n {
+		entries = entries[len(entries)-n:]
 	}
 	if jsonOut {
 		return emitJSON(map[string]any{"audit": entries})
+	}
+	// Markdown DECISION LOG (the "transparent, auditable decision logic" export):
+	// every gated call + the disclosed reason it was allowed or denied, in a
+	// form you can hand to a reviewer (or a skeptical future-you). auditWhy maps
+	// the internal kind to a plain explanation.
+	if md {
+		scope := "all projects"
+		if project != "" {
+			scope = project
+		}
+		fmt.Printf("# Agent decision log (%s)\n\nLast %d gated tool calls, most recent last. Each row is a real decision the guardrail made, with why.\n\n", scope, len(entries))
+		fmt.Println("| Time (UTC) | Project | Decision | Why | Tool call |")
+		fmt.Println("|---|---|---|---|---|")
+		for _, e := range entries {
+			cmdStr := strings.ReplaceAll(e.Preview, "|", "\\|")
+			cmdStr = strings.ReplaceAll(cmdStr, "\n", " ")
+			if len(cmdStr) > 80 {
+				cmdStr = cmdStr[:80] + "…"
+			}
+			fmt.Printf("| %s | %s | %s | %s | `%s` |\n",
+				e.TS, e.Project, strings.ToUpper(e.Decision), auditWhy(e.Kind, e.Decision), cmdStr)
+		}
+		return 0
 	}
 	if len(entries) == 0 {
 		fmt.Println("No policy audit entries yet.")

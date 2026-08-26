@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/policy"
@@ -63,4 +64,28 @@ func sliceHas(s []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// The decision-log export's "why" mapping (Gartner transparency lever): each
+// internal gate kind renders as a plain, disclosed reason -- a disclosed
+// hard-floor lift reads differently from an un-lifted denial, and an
+// auto-approve reads as reversible/local.
+func TestAuditWhyReadsAsPlainReason(t *testing.T) {
+	cases := []struct {
+		kind, decision, want string
+	}{
+		{"override", "allow", "hard-floor lift"},
+		{"override", "deny", "not lifted"},
+		{"elevated", "allow", "liftable-floor tool, permitted"},
+		{"ask", "deny", "ask-tier"},
+		{"session-allow", "allow", "always-allowed this session"},
+		{"gate", "allow", "auto-approved"},
+		{"", "deny", "gated"},
+	}
+	for _, c := range cases {
+		got := auditWhy(c.kind, c.decision)
+		if !strings.Contains(got, c.want) {
+			t.Errorf("auditWhy(%q,%q) = %q; want it to contain %q", c.kind, c.decision, got, c.want)
+		}
+	}
 }
