@@ -1084,10 +1084,14 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Persona-scoped floor hardness (core SHIPPED; wiring next)"
-  status = "now"
+  status = "done"
   note = "Owner decision 2026-07-27: strictness is a persona, not a universal. floor_mode=hard|disclosed shipped in internal/policy (2ebe9da): disclosed makes unsafe_allow reach the hard floor (disclosure machinery intact; project manifests can NEVER set it -- test-pinned against the 07-24 hole). REMAINING SLICES: (1) persona apply wiring -- solo/oss personas set floor_mode=disclosed, regulated/balanced keep hard; (2)  subcommand (tomledit RMW like disable-floor); (3) app policy pane: lock rows become normal pickers when eff.floor_mode==disclosed (read from policy ls --json); (4) docs: plugin-security/README honest-claims tables gain the mode column; (5) CapBroker remains the ATTENDED-grade mechanism for hard-mode personas."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+  [[phase.comment]]
+    text = "All actionable slices verified done: (1) personaApply writes policyFloorMode(EffectiveFloorMode) [persona.go:193]; (2) 'policy floor-mode' subcommand exists; (3) PolicySettingsPane reads eff.floorMode + shows a hard/Disclosed picker; (4) plugin-security honest-claims table gains the floor-mode row + README covers the disclosed path. Slice 5 (CapBroker) is separate phase #136."
+    at = "2026-08-26T21:33:41Z"
 
 [[phase]]
   title = "Unified notification center (replaces scattered inboxes)"
