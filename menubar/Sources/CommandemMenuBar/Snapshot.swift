@@ -579,10 +579,16 @@ enum Snapshot {
         trace("21-roadmap")
         let rmPreview = RoadmapPreview(
             phases: [
-                RoadmapPhase(title: "Core CLI + status/dispatch", status: "done", note: "~80 verbs", milestone: "Ship publicly"),
+                RoadmapPhase(title: "Core CLI + status/dispatch", status: "done", note: "~80 verbs", milestone: "Ship publicly",
+                             comments: [RoadmapComment(text: "shipped clean; one follow-up filed", at: nil),
+                                        RoadmapComment(text: "verb surface stabilized at ~80", at: nil)]),
                 RoadmapPhase(title: "Agent runtime (conductor v2)", status: "done", note: "P1-P6", milestone: "Prove the moat"),
-                RoadmapPhase(title: "Editable per-project roadmaps", status: "now", note: "A deliberately long note to exercise the description clamp: phase notes often carry a paragraph of decision history, roots, and incident references (some run past 1000 characters), which used to render unclamped and bury the title + checklist under a wall of text. This must show one line by default, expanding on tap.", milestone: "Ship publicly"),
-                RoadmapPhase(title: "Roadmap milestones in digest", status: "next", note: nil, milestone: "Prove the moat"),
+                RoadmapPhase(title: "Editable per-project roadmaps", status: "now", note: "A deliberately long note to exercise the description clamp: phase notes often carry a paragraph of decision history, roots, and incident references (some run past 1000 characters), which used to render unclamped and bury the title + checklist under a wall of text. This must show one line by default, expanding on tap.", milestone: "Ship publicly",
+                             comments: [RoadmapComment(text: "kicked off; see #279", at: nil),
+                                        RoadmapComment(text: "CLI + persistence landed", at: nil),
+                                        RoadmapComment(text: "UI badge next", at: nil)]),
+                RoadmapPhase(title: "Roadmap milestones in digest", status: "next", note: nil, milestone: "Prove the moat",
+                             comments: [RoadmapComment(text: "deferred pending digest rework", at: nil)]),
                 RoadmapPhase(title: "Cross-project roadmap rollup", status: "later", note: nil),
             ],
             passed: 7, total: 9,
