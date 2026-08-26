@@ -1,6 +1,7 @@
 # Commandem
 
-**Mission control for running coding agents across many repos.**
+**The sovereign agentic-orchestration layer for power developers.** Mission
+control for running coding agents across all your repos, agents, and machines.
 
 You don't work in one repo. You've got eight — each with its own failing
 checks, open PRs, half-finished Claude sessions, and now agents to run. Every
@@ -14,7 +15,18 @@ repo.
 ![Mission Control: plan a goal across the fleet, watch the conductor dispatch isolated worktree agents, review attention items, pending tool approvals, and agent branches awaiting merge](docs/img/mission-control.png)
 
 > Not another coding agent. The command center that runs them — across all your
-> projects at once.
+> projects at once. Frontier models, your machine, your subscription: no hosted
+> backend, no lock-in, never root.
+
+**Four things a single-repo agent structurally can't do:**
+
+- **Plural** — 40 repos, 4 agents, N machines in one view (`status`,
+  `orchestrate --all`, `conduct`, `recall`).
+- **Governed** — an editable guardrail floor, policy engine, and audit log in
+  every run. No dead ends: every block is an inline decision, not a wall.
+- **Open** — MCP-native and agent-agnostic. It *routes* to the best engine; it
+  never rebuilds one.
+- **Sovereign** — your code, chats, memory, and runs never leave your machine.
 
 ## The 30-second version
 
