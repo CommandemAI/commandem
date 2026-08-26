@@ -3027,9 +3027,40 @@ appear" is friction for information that could have been two taps.
 This is not license to ask more often. Decide what you can decide; when a
 question is genuinely the user's call, make it tappable.
 
+## Causal design: every change explains itself
+
+Work here is CAUSAL by requirement, not by habit: design, code, and
+process changes all carry a reconstructable chain -- trigger (what
+prompted this), evidence (what was observed or measured), mechanism
+(the named cause), change (what was done about it), effect (measured
+where possible), and confidence (what is claimable vs not). The chain
+exists so both humans AND other agents can pick up any piece of work
+cold and know why it is the way it is.
+
+- Fix only what the evidence convicts. A plausible mechanism is a
+  hypothesis until reproduced, sampled, or measured; "obvious" fixes
+  shipped without conviction have made things measurably worse. If you
+  cannot name the mechanism, ship the INSTRUMENT that will name it
+  instead of a guess.
+- Record the why where the next reader will look: the roadmap phase
+  (or commit body) states the trigger and evidence, not just the
+  change. A one-line "fixed X" that a future agent must re-derive is
+  unfinished work.
+- Grade your claims. Reports separate what is proven (and by what)
+  from what is suggestive or unknown. Never smooth over a failed run,
+  a refuted hypothesis, or your own regression -- a recorded negative
+  result is progress; a hidden one is a trap for the next session.
+- Prefer self-describing output: telemetry, errors, and surfaces
+  should state their own cause and context ("why am I seeing this")
+  rather than requiring a human to correlate logs after the fact.
+
+This directive is itself causal: it was distilled from a weeks-long
+debugging campaign in which every evidence-chained fix held and every
+unconvicted fix regressed.
+
 ## Lessons from your own history
 
-- feat(cli): app-first two-way roadmap-GitHub issue sync Roadmap phase 116 (owner decision: 'I primarily work from within the app, not GitHub'): the app is the authoring surface, GitHub the sharing ...
-- feat(claude): per-project brief composition (survey C5 + C1) Directive-survey candidates C5+C1 (docs/directive-survey.md, owner approved). C5, conditional section rendering: brief.GatherFacts derives ...
-- docs(claude): hook-surface accuracy after the audit build-out Three drifts the hooks audit surfaced or created: perf was used 14x in the last 200 commits but missing from the declared types table ...
+- perf(ui): flatten the roadmap's outer lazy stack too (4x overall) The 20:28Z wedge, on a build that ALREADY had the inner stack flattened: load 5.68/16c again, 1644 of 4379 main samples in one ...
+- perf(ui): unnest the roadmap's lazy stack (2.2x cheaper to scroll) "Froze while browsing roadmap panel" -- and the phase-246 instrument fix paid for itself immediately: this wedge produced a sample ...
+- test(cli): regenerate help_brief golden for brief --edit The golden has been stale since c6ab72f1 added the flag, so the pre-push gate (go test ./...) has been refusing every push since -- unrelated ...
 <!-- commandem:managed:end -->
