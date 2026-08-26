@@ -87,18 +87,22 @@ final class TranscriptDocActionsTests: XCTestCase {
         XCTAssertTrue(folded.string.contains("folded"))
     }
 
-    func testToolRowsGetExpandAndOpenFileOnlyWhenThereIsSomethingToShow() {
+    func testToolRowsGetInlineOpenAndExpandOnlyWhenThereIsSomethingToShow() {
         var bare = msg("tool", "")
         bare.toolName = "Bash"
-        XCTAssertNil(TranscriptDoc.toolActionLine(bare, style: style, policy: policy()),
-                     "no result and no path = no controls, rather than dead ones")
+        let bareDoc = TranscriptDoc.build([bare], style: style, newMarker: nil, policy: policy())
+        XCTAssertTrue(links(bareDoc).isEmpty,
+                      "no result and no path = no controls, rather than dead ones")
 
         var rich = msg("tool", "")
         rich.toolName = "Read"
         rich.toolResult = "file contents"
         rich.filePath = "/tmp/x.swift"
-        let acts = links(TranscriptDoc.toolActionLine(rich, style: style, policy: policy())!).map(\.0)
-        XCTAssertEqual(acts, ["tool", "open"])
+        // The filename itself is the OPEN link; the ▾ arrowhead is the expand
+        // toggle -- both INLINE on the tool row (owner: owner decision).
+        let acts = Set(links(TranscriptDoc.build([rich], style: style, newMarker: nil,
+                                                 policy: policy())).map(\.0))
+        XCTAssertEqual(acts, ["open", "tool"])
     }
 
     func testExpandedToolResultIsRenderedAndCapped() {
@@ -131,7 +135,7 @@ final class TranscriptDocActionsTests: XCTestCase {
         var emitted = Set<String>()
         emitted.formUnion(links(TranscriptDoc.actionLine(u, style: style, policy: policy())).map(\.0))
         emitted.formUnion(links(TranscriptDoc.actionLine(a, style: style, policy: policy())).map(\.0))
-        emitted.formUnion(links(TranscriptDoc.toolActionLine(t, style: style, policy: policy())!).map(\.0))
+        emitted.formUnion(links(TranscriptDoc.build([t], style: style, newMarker: nil, policy: policy())).map(\.0))
         let fat = msg("assistant", String(repeating: "x", count: 40_000))
         emitted.formUnion(links(TranscriptDoc.actionLine(fat, style: style, policy: policy())).map(\.0))
         XCTAssertTrue(emitted.isSubset(of: handled),
