@@ -1928,4 +1928,33 @@ check_interval_minutes = 15
   [[phase.comment]]
     text = "Shipped the core (24fdf5c4): 'commandem policy audit --md --project <p>' emits an exportable Markdown decision log -- every gated tool call + the disclosed allow/deny reason (auditWhy), from policy_audit.jsonl. Remaining/optional: merge in trace tool-args for a fuller per-session log + a UI export button."
     at = "2026-08-26T12:58:01Z"
+
+[[phase]]
+  title = "Home overhaul: fix button overflow — truncate row previews (lineLimit 1) + layoutPriority/minWidth on Allow/Deny/Always action clusters so buttons never cross the pane border; add a NARROW-width snapshot as the guard"
+  status = "done"
+  issue = 0
+
+  [[phase.comment]]
+    text = "Fixed + guarded (commit pending): MissionApprovalRow content column bounded + middle-truncated; action cluster layoutPriority(1).fixedSize(); 35-approval-narrow snapshot at 380pt confirms buttons stay in-bounds while the long command truncates."
+    at = "2026-08-26T23:26:22Z"
+
+[[phase]]
+  title = "Home overhaul: top-dense layout — anchor content to the top (kill the vertical centering), tighten inter-section spacing so the command center reads dense and scannable instead of floating"
+  status = "next"
+  issue = 0
+
+[[phase]]
+  title = "Home overhaul: rework the at-a-glance strip — replace 4 counters + a trailing Spacer (70% dead) with a compact, information-rich top bar (fleet + posture + git in one dense row)"
+  status = "next"
+  issue = 0
+
+[[phase]]
+  title = "Home overhaul: raise section density + balance the grid — smaller headers, more rows per section, avoid the ragged tall-left/short-right columns"
+  status = "next"
+  issue = 0
+
+[[phase]]
+  title = "Home overhaul: de-duplicate surfaces — fold the running/queued glances into the Fleet header (one fact, one place)"
+  status = "next"
+  issue = 0
 # <<< commandem roadmap <<<
