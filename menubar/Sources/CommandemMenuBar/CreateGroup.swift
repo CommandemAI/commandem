@@ -11,6 +11,7 @@ struct CreateGroupView: View {
 
     @State private var name = ""
     @State private var emoji = ""
+    @State private var pickEmoji = false
     @State private var desc = ""
     @State private var selected: Set<String> = []
     @State private var filter = ""
@@ -45,6 +46,8 @@ struct CreateGroupView: View {
             VStack(alignment: .leading, spacing: Space.sm) {
                 HStack(spacing: Space.sm) {
                     TextField("⭐︎", text: $emoji).frame(width: 48)
+                    Button { pickEmoji = true } label: { Image(systemName: "face.smiling") }
+                        .buttonStyle(.borderless).help("Pick an emoji")
                     TextField("Group name", text: $name)
                 }
                 TextField("Description (optional)", text: $desc)
@@ -84,6 +87,15 @@ struct CreateGroupView: View {
         .onAppear {
             // Seed from the bulk selection that opened this (once).
             if !seeded { selected = preselected; seeded = true }
+        }
+        // Same emoji picker as the project avatar editor -- consistency (owner
+        // built the pfp picker; groups get the same vocabulary).
+        .sheet(isPresented: $pickEmoji) {
+            IconPickerSheet(project: trimmedName.isEmpty ? "group" : trimmedName,
+                            current: emoji,
+                            onSet: { emoji = $0; pickEmoji = false },
+                            onClear: { emoji = ""; pickEmoji = false },
+                            onCancel: { pickEmoji = false })
         }
     }
 
