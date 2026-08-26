@@ -314,14 +314,37 @@ enum TranscriptDoc {
             let declined = m.toolName == "AskUserQuestion" && m.toolError
             let mark = m.toolResult == nil ? "…"
                 : (declined ? "?" : (m.toolError ? "✕" : "✓"))
-            let input = m.filePath.isEmpty ? m.toolInput : (m.filePath as NSString).lastPathComponent
-            let line = "⚙ \(m.toolName)\(input.isEmpty ? "" : "  \(String(input.prefix(80)))")  \(mark)\n"
-            out.append(NSAttributedString(string: line, attributes: [
-                .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .regular),
-                .foregroundColor: declined || !m.toolError || m.toolResult == nil
-                    ? NSColor.secondaryLabelColor : NSColor.systemRed,
-                .paragraphStyle: para(before: 8, spacing: 2),
-            ]))
+            // Built from RUNS so the FILENAME is itself the clickable open-link
+            // (underlined), not a separate "Open file" text action, and the
+            // expand toggle is a down/up arrowhead right after it (owner:
+            // "filenames underlined instead of an open-file link ... change
+            // expand to a down arrow after the filename").
+            let toolFont = NSFont.monospacedSystemFont(ofSize: 10, weight: .regular)
+            let toolColor: NSColor = declined || !m.toolError || m.toolResult == nil
+                ? .secondaryLabelColor : .systemRed
+            let rowPara = para(before: 8, spacing: 2)
+            func toolRun(_ s: String, link: URL? = nil, underline: Bool = false) -> NSAttributedString {
+                var a: [NSAttributedString.Key: Any] = [
+                    .font: toolFont, .foregroundColor: toolColor, .paragraphStyle: rowPara]
+                if let link { a[.link] = link }
+                if underline { a[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+                return NSAttributedString(string: s, attributes: a)
+            }
+            out.append(toolRun("\u{2699} \(m.toolName)"))
+            if !m.filePath.isEmpty {
+                out.append(toolRun("  "))
+                let name = (m.filePath as NSString).lastPathComponent
+                out.append(toolRun(String(name.prefix(80)),
+                                   link: linkURL(action: "open", message: m.id), underline: true))
+            } else if !m.toolInput.isEmpty {
+                out.append(toolRun("  " + String(m.toolInput.prefix(80))))
+            }
+            if let result = m.toolResult, !result.isEmpty {
+                // ▾ collapsed / ▴ expanded -- click to toggle the result in place.
+                out.append(toolRun(expandedTool ? "  \u{25B4}" : "  \u{25BE}",
+                                   link: linkURL(action: "tool", message: m.id)))
+            }
+            out.append(toolRun("  \(mark)\n"))
             // EXPANDED tool result: the affordance the settled document used to
             // drop ("no in-place expansion in the settled region"). A link run
             // gives it back, and the output is capped like every other text
@@ -1011,27 +1034,12 @@ enum TranscriptDoc {
         return out
     }
 
-    /// Tool rows get their own, smaller set: expansion (the affordance the
-    /// settled document dropped) and open-the-file, which is the one the owner
-    /// values most ("view files mentioned in chat" -- the thing VS Code's
-    /// Claude chat does poorly).
-    static func toolActionLine(_ m: CommandemChat.ChatMessage, style: Style,
-                               policy: ActionPolicy) -> NSAttributedString? {
-        let hasResult = !(m.toolResult ?? "").isEmpty
-        let hasFile = !m.filePath.isEmpty
-        guard hasResult || hasFile else { return nil }
-        let out = NSMutableAttributedString()
-        var first = true
-        func add2(_ title: String, _ action: String) {
-            if !first { out.append(actionSeparator(style)) }
-            first = false
-            out.append(actionRun(title, action, m.id, style: style, align: .natural))
-        }
-        if hasResult { add2(policy.expandedTools.contains(m.id) ? "Collapse" : "Expand", "tool") }
-        if hasFile { add2("Open file", "open") }
-        out.append(NSAttributedString(string: "\n"))
-        return out
-    }
+    // The tool row's affordances -- open-the-file (the underlined FILENAME link)
+    // and expand (the ▾/▴ arrowhead after it) -- are now inline on the row
+    // itself (see buildMessage, case "tool"), not a separate action line. The
+    // owner wanted the filename to BE the open link ("filenames underlined
+    // instead of an open-file link"), so the standalone toolActionLine was
+    // removed.
 
     /// Divider runs for the "New" marker and the resumed-session boundary,
     /// placed by the SAME timestamp/flag logic the row path uses.
@@ -1096,7 +1104,9 @@ enum TranscriptDoc {
             if let policy {
                 switch m.role {
                 case "tool":
-                    if let line = toolActionLine(m, style: style, policy: policy) { out.append(line) }
+                    // The open link + expand arrow are inline on the tool row
+                    // now (no separate action line).
+                    break
                 case "user", "assistant":
                     // The hover bar carries these actions now; the inline row
                     // is the opt-in fallback (Settings > Chat).
