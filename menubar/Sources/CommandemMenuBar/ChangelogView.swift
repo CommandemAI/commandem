@@ -59,12 +59,102 @@ struct ChangelogView: View {
             .padding()
             Divider()
             ScrollView {
-                MarkdownText(text: text)
+                // The changelog is headings + long bullets, rendered ONCE in a
+                // sheet -- so it uses its OWN renderer with a TRUE hanging indent
+                // (top-aligned marker + wrapping body column) rather than the
+                // chat's perf-merged MarkdownText, whose one-Text lists let a
+                // long bullet's wrapped lines fall flush-left and blur into the
+                // next ("the What's-new sheet is illegible"). SwiftUI Text
+                // ignores NSParagraphStyle.headIndent, so a layout is the only
+                // fix -- affordable here because it is not a scrolled hot path.
+                ChangelogMarkdown(text: text)
                     .padding()
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .task { text = Self.loadText() }
         }
         .frame(minWidth: 560, idealWidth: 660, minHeight: 460, idealHeight: 620)
+    }
+}
+
+// ChangelogMarkdown: a small, legible renderer for the release notes. It covers
+// exactly what CHANGELOG.md uses -- ATX headings, `-`/`*` bullets (with a TRUE
+// hanging indent), fenced code, blanks, and paragraphs -- reusing
+// MarkdownText.inlineMarkdown for inline bold/italic/`code`. Not a general
+// markdown engine; the chat keeps MarkdownText.
+struct ChangelogMarkdown: View {
+    let text: String
+
+    private enum Row: Identifiable {
+        case heading(level: Int, String)
+        case bullet(indent: Int, String)
+        case code(String)
+        case para(String)
+        case gap
+        var id: String { UUID().uuidString }
+    }
+
+    private var rows: [Row] {
+        var out: [Row] = []
+        var inCode = false
+        var code: [String] = []
+        for raw in text.components(separatedBy: "\n") {
+            let line = raw
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") {
+                if inCode { out.append(.code(code.joined(separator: "\n"))); code = [] }
+                inCode.toggle()
+                continue
+            }
+            if inCode { code.append(line); continue }
+            if trimmed.isEmpty { out.append(.gap); continue }
+            if let h = trimmed.range(of: #"^#{1,6}\s"#, options: .regularExpression) {
+                let level = trimmed.distance(from: trimmed.startIndex, to: h.upperBound) - 1
+                out.append(.heading(level: level, String(trimmed[h.upperBound...])))
+                continue
+            }
+            if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") {
+                let indent = (line.prefix(while: { $0 == " " }).count) / 2
+                out.append(.bullet(indent: indent, String(trimmed.dropFirst(2))))
+                continue
+            }
+            out.append(.para(trimmed))
+        }
+        if inCode, !code.isEmpty { out.append(.code(code.joined(separator: "\n"))) }
+        return out
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            ForEach(rows) { row in
+                switch row {
+                case .heading(let level, let s):
+                    Text(MarkdownText.inlineMarkdown(s))
+                        .font(.system(size: [1: 22, 2: 18, 3: 15][level] ?? 14, weight: .bold))
+                        .padding(.top, level <= 2 ? 8 : 4)
+                case .bullet(let indent, let s):
+                    HStack(alignment: .top, spacing: 6) {
+                        Text("•").foregroundStyle(.secondary)
+                        Text(MarkdownText.inlineMarkdown(s))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                    }
+                    .padding(.leading, CGFloat(indent) * 16)
+                case .code(let s):
+                    Text(s).font(.system(.caption, design: .monospaced))
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+                        .textSelection(.enabled)
+                case .para(let s):
+                    Text(MarkdownText.inlineMarkdown(s))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                case .gap:
+                    Spacer().frame(height: 2)
+                }
+            }
+        }
     }
 }

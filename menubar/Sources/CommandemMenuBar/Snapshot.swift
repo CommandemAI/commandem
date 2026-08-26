@@ -511,6 +511,26 @@ enum Snapshot {
             }
         }
 
+        trace("16b-changelog")
+        shot("16b-changelog", into: dir, size: CGSize(width: 620, height: 540)) {
+            ScrollView {
+                ChangelogMarkdown(text: """
+                # Changelog
+
+                ## [Unreleased]
+
+                ### Added
+                - Always-allow with scope on approval prompts: This session / This project / All projects, with the suggested pattern named on the card, so a power user is not re-prompted for the same command forever.
+                - Floor postures: `commandem policy floor-mode hard|disclosed` and a Floor picker in Settings, where disclosed makes every floor entry liftable by your GLOBAL policy while a repo manifest can never lift the hard set.
+
+                ### Fixed
+                - The freeze class is closed: twenty audited unbounded-render sites now render through named display budgets, and the chat follows the latest message reliably even while tool results fill in mid-turn.
+                - Preferences with boolean values actually persist (power_mode silently did nothing before).
+                """)
+                .padding()
+            }
+        }
+
         trace("20-session-graph")
         let gProjects = ["API Server", "Mobile App", "Data Pipeline", "Design System", "Auth Service", "Commandem"]
         // Realistic per-session titles so the constellation reads as real work,
