@@ -1906,4 +1906,22 @@ check_interval_minutes = 15
   note = "README brand leaks fixed (cd commandem, _commandem completion, commandem_* MCP tool names); added apple-touch-icon.png (180x180 from favicon), manifest.webmanifest, robots.txt, sitemap.xml + head links, wired through build-gallery.py. Registry proxy already repointed Azure->registry.commandem.app (AWS Lightsail); both live-verified 200."
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+[[phase]]
+  title = "Execution-economics view: one surface for 'what this run/goal cost (cost/tokens/turns) + what it delivered + pass/fail' — folds cost/tokens/receipts/deploy (Gartner G00851361 execution-economics lever, on-thesis)"
+  status = "done"
+  issue = 0
+
+  [[phase.comment]]
+    text = "Shipped (5b6472ec): 'commandem queue --receipts' leads with an execution-economics rollup (N runs / cost / turns / duration / completed vs incomplete), --md exports the report table (cost + delivered-diffstat + outcome per run), --json folds in the economics summary. Uses receipts.jsonl. Optional next: a UI economics card + per-goal (orchestrate/conduct) grouping."
+    at = "2026-08-26T13:01:39Z"
+
+[[phase]]
+  title = "Decision-log export: exportable per-run trace of every agent decision + why each was allowed (policy verdict), from trace + policy_audit — the 'transparent, auditable decision logic' lever at the power-dev tier"
+  status = "done"
+  issue = 0
+
+  [[phase.comment]]
+    text = "Shipped the core (24fdf5c4): 'commandem policy audit --md --project <p>' emits an exportable Markdown decision log -- every gated tool call + the disclosed allow/deny reason (auditWhy), from policy_audit.jsonl. Remaining/optional: merge in trace tool-args for a fuller per-session log + a UI export button."
+    at = "2026-08-26T12:58:01Z"
 # <<< commandem roadmap <<<
