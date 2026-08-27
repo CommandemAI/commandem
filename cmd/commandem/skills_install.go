@@ -23,6 +23,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/skill"
 )
 
 func cmdSkillsInstall(cmd *cobra.Command, args []string) int {
@@ -35,19 +36,22 @@ func cmdSkillsInstall(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem skills install <dir|project:name> [<pattern>|--all|--group G|--tag T]")
 		return 2
 	}
-	srcDir, skillName, err := resolveSkillSource(args[0])
+	srcDir, skillName, cleanup, err := resolveSkillSource(args[0])
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
+	defer cleanup()
 
 	pattern := ""
 	if len(args) > 1 {
 		pattern = args[1]
 	}
+	// No project target -> install to the USER level (~/.claude/skills), which
+	// applies to every session on this machine. This is the storefront's bare
+	// `commandem skills install <name>` gesture: grab a skill for yourself.
 	if !all && group == "" && tag == "" && pattern == "" {
-		fmt.Fprintln(os.Stderr, "commandem: skills install needs a target: <pattern>, --all, --group, or --tag.")
-		return 2
+		return installSkillUserLevel(srcDir, skillName)
 	}
 	targets, err := selectExecProjects(all, tag, group, pattern)
 	if err != nil {
@@ -137,33 +141,77 @@ func cmdSkillsInstall(cmd *cobra.Command, args []string) int {
 	return 0
 }
 
-// resolveSkillSource accepts a skill directory path or `<project>:<name>`.
-func resolveSkillSource(src string) (dir, name string, err error) {
+// installSkillUserLevel copies a skill package into ~/.claude/skills/<name>,
+// where it applies to every Claude session on this machine. Drift-aware: an
+// identical package is a no-op, a differing one is overwritten (the user asked
+// for this exact skill).
+func installSkillUserLevel(srcDir, name string) int {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	dest := filepath.Join(home, ".claude", "skills", name)
+	if h, err := hashSkillDir(dest); err == nil {
+		if src, _ := hashSkillDir(srcDir); src == h {
+			fmt.Printf("Skill %q already installed (user level, in sync).\n", name)
+			return 0
+		}
+	}
+	if err := copySkillDir(srcDir, dest); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	fmt.Printf("Installed skill %q to ~/.claude/skills (applies to every session).\n", name)
+	return 0
+}
+
+// resolveSkillSource accepts, in precedence order: a skill directory PATH, a
+// bare BUILTIN skill name (the storefront's `skills install <name>`), or
+// `<project>:<name>` naming an already-installed skill. It returns the source
+// package dir, the skill's name, and a cleanup func the caller must defer (a
+// no-op except for a builtin, which is materialized into a temp dir).
+func resolveSkillSource(src string) (dir, name string, cleanup func(), err error) {
+	noop := func() {}
 	if fi, statErr := os.Stat(src); statErr == nil && fi.IsDir() {
 		if _, e := os.Stat(filepath.Join(src, "SKILL.md")); e != nil {
-			return "", "", fmt.Errorf("%s has no SKILL.md (not a skill package)", src)
+			return "", "", noop, fmt.Errorf("%s has no SKILL.md (not a skill package)", src)
 		}
 		abs, _ := filepath.Abs(src)
-		return abs, filepath.Base(abs), nil
+		return abs, filepath.Base(abs), noop, nil
 	}
-	proj, skill, ok := strings.Cut(src, ":")
+	// A bare builtin name: materialize the embedded package to a temp dir so the
+	// dir-based installer can copy it. The temp dir is removed by cleanup().
+	if skill.IsBuiltin(src) {
+		tmp, terr := os.MkdirTemp("", "commandem-skill-")
+		if terr != nil {
+			return "", "", noop, terr
+		}
+		pkg, merr := skill.Materialize(src, tmp)
+		if merr != nil {
+			os.RemoveAll(tmp)
+			return "", "", noop, merr
+		}
+		return pkg, src, func() { os.RemoveAll(tmp) }, nil
+	}
+	proj, sk, ok := strings.Cut(src, ":")
 	if !ok {
-		return "", "", fmt.Errorf("source %q is neither a directory nor <project>:<name>", src)
+		return "", "", noop, fmt.Errorf("source %q is not a directory, a builtin skill, or <project>:<name>", src)
 	}
 	configs, err := registry.Load()
 	if err != nil {
-		return "", "", err
+		return "", "", noop, err
 	}
 	ps := registry.ToProjects(configs)
 	hit := matchProject(proj, ps)
 	if hit == nil {
-		return "", "", fmt.Errorf("no project matched %q", proj)
+		return "", "", noop, fmt.Errorf("no project matched %q", proj)
 	}
-	d := filepath.Join(hit.WorkingDir, ".claude", "skills", skill)
+	d := filepath.Join(hit.WorkingDir, ".claude", "skills", sk)
 	if _, e := os.Stat(filepath.Join(d, "SKILL.md")); e != nil {
-		return "", "", fmt.Errorf("project %s has no skill %q", hit.Name, skill)
+		return "", "", noop, fmt.Errorf("project %s has no skill %q", hit.Name, sk)
 	}
-	return d, skill, nil
+	return d, sk, noop, nil
 }
 
 // hashSkillDir is the package content identity: sha256 over each regular

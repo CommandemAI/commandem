@@ -70,11 +70,12 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 	// the protocol that makes third-party skills measurable at all. The
 	// skill's cases run through the identical paired A/B + stats pipeline.
 	if skillRef != "" {
-		skillDir, _, err := resolveSkillSource(skillRef)
+		skillDir, _, cleanup, err := resolveSkillSource(skillRef)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
 		}
+		defer cleanup()
 		tasks, err = ctxeval.LoadSkillTasks(skillDir)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
