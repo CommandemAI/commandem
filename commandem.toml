@@ -1968,7 +1968,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Roadmap done section: descending order (newest first) by default, cap to ~10 recent with an expand-the-rest control, and an 'always fully expanded' preference"
-  status = "now"
+  status = "done"
   issue = 0
 
 [[phase]]
@@ -1989,5 +1989,17 @@ check_interval_minutes = 15
 [[phase]]
   title = "Home: feature roadmap phase comments — surface recent phase comments on the home (they only live in the roadmap detail today)"
   status = "next"
+  issue = 0
+
+[[phase]]
+  title = "Chat: render resume context summaries as a compact gray note, not a giant blue user bubble"
+  status = "done"
+  note = "Field bug: claude prepends a multi-thousand-char context summary as a role=user message on resume; the transcript rendered it white-on-solid-blue (default systemBlue bubble) — a doc-builder probe confirmed bubble=systemBlue len=6000, white text. isCarriedSummary() now renders it as a compact gray meta note, expandable in place. SummaryBlockTests pin it."
+  issue = 0
+
+[[phase]]
+  title = "Fleet directive: never make a repo public without manual user approval"
+  status = "done"
+  note = "Added to the live directives.md (support dir is ~/Library/Application Support/commandem, NOT the stale polaris copy) and propagated via brief --apply to 43 repos' CLAUDE.md managed blocks."
   issue = 0
 # <<< commandem roadmap <<<

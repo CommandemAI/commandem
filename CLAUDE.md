@@ -2993,6 +2993,26 @@ Never commit API keys, tokens, or credentials. Keep them in gitignored env files
 
 Don't report a task done without verifying it. Run the project's tests / build LOCALLY before claiming done. If tests fail, say so with the output; if a step was skipped, say that. For a UI change, verify with a scripted check or screenshot -- don't ask the user to click through it.
 
+## Repository visibility: never publish without approval
+
+Never make a repository public, or change any repo from private to
+public, without the user's explicit manual approval FIRST. This is a
+hard rule, not a default to weigh against convenience.
+
+- Treat as blocked-pending-approval: `gh repo edit --visibility public`,
+  creating a repo with `--public`, flipping visibility in GitHub
+  settings, transferring a repo to a public org, or removing access
+  controls that make private content reachable.
+- The same holds for anything that publishes private code by side
+  effect: pushing a private repo to a public mirror/remote, publishing a
+  package/image built from it, deploying it to a public URL that exposes
+  source, or opening a public PR from a private repo.
+- If a task seems to require going public, STOP and ask with a tappable
+  option to approve or decline -- state exactly what would become
+  visible. A public change is effectively irreversible (it may be
+  cloned, cached, or indexed within seconds), so the bar is prior
+  approval, never after-the-fact disclosure.
+
 ## Keep the roadmap current
 
 The roadmap is a requirement, not a courtesy. When you complete or
@@ -3060,7 +3080,7 @@ unconvicted fix regressed.
 
 ## Lessons from your own history
 
+- Cross-project session from the Scrubem (scarpelli-scrubber) agent on 2026-08-22 made these changes to commandem, all committed+pushed to main: (1) registry writer root-cause fix in ...
 - perf(ui): flatten the roadmap's outer lazy stack too (4x overall) The 20:28Z wedge, on a build that ALREADY had the inner stack flattened: load 5.68/16c again, 1644 of 4379 main samples in one ...
 - perf(ui): unnest the roadmap's lazy stack (2.2x cheaper to scroll) "Froze while browsing roadmap panel" -- and the phase-246 instrument fix paid for itself immediately: this wedge produced a sample ...
-- test(cli): regenerate help_brief golden for brief --edit The golden has been stale since c6ab72f1 added the flag, so the pre-push gate (go test ./...) has been refusing every push since -- unrelated ...
 <!-- commandem:managed:end -->
