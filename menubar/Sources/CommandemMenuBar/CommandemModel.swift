@@ -398,10 +398,16 @@ struct CommandemProject: Codable, Identifiable, Hashable {
     // per tick -- rules.SmartMatch -- so every shell agrees). Additive.
     var smartGroups: [String]? = nil
 
+    // Unread cross-project message-board notes addressed to this project
+    // (Go-computed in snapshot assembly). Drives the sidebar unread badge.
+    // Additive/omitempty -> nil from an older core; NOT an attention trigger.
+    var boardUnread: Int? = nil
+
     var id: String { name }
 
     enum CodingKeys: String, CodingKey {
         case name, error, git, gh, agent, claude, tags, group, bucket, links, suggest, urgency, monogram
+        case boardUnread = "board_unread"
         case vscodeOpen = "vscode_open"
         case workingDir = "working_dir"
         case dirMissing = "dir_missing"
