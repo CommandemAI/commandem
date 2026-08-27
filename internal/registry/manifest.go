@@ -107,17 +107,47 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 	// running", and never resolve to a real project in the sidebar). Previously
 	// only "" was resolved, so every project added from the default template got
 	// working_dir = "." and showed up broken.
-	wd := tp.WorkingDir
-	if wd == "" {
+	// Expand a home-collapsed value FIRST. The registry stores working_dir
+	// home-collapsed ("~/Code/x") for privacy, and that form has leaked into
+	// some in-repo manifests too -- but filepath.IsAbs("~/Code/x") is false
+	// (a tilde is not a slash), so the old code fell into the Join branch and
+	// produced "<repoPath>/~/Code/x": a doubled garbage path with a literal
+	// "~" component. That is the "repointing keeps messing up the path and
+	// adding it twice" bug. Expanding here makes a "~/..." value absolute.
+	wd := support.ExpandHome(strings.TrimSpace(tp.WorkingDir))
+	wasAbsolute := false
+	switch {
+	case wd == "" || wd == ".":
 		wd = repoPath
-	} else if !filepath.IsAbs(wd) {
+	case filepath.IsAbs(wd):
+		wasAbsolute = true
+	default:
+		// A genuine RELATIVE subpath ("src") resolves under the repo, and is
+		// intentional even if that subdir doesn't exist yet -- so it is never
+		// self-healed below.
 		wd = filepath.Join(repoPath, wd)
 	}
 	abs, err := filepath.Abs(wd)
 	if err != nil {
 		return ProjectConfig{}, fmt.Errorf("resolve working_dir %q for %s: %w", tp.WorkingDir, repoPath, err)
 	}
-	tp.WorkingDir = filepath.Clean(abs)
+	abs = filepath.Clean(abs)
+	// Self-healing repoint: a manifest's working_dir is almost always an
+	// absolute SELF-reference (== where the manifest lives), which goes STALE
+	// the moment the folder is moved or renamed. When that absolute dir no
+	// longer exists but the folder we were pointed at (repoPath) does, the
+	// folder is authoritative -- this is what makes the app's Repoint
+	// (`commandem add <new-location>`) actually update the path instead of
+	// re-registering the dead one. Scoped to an absolute value so a relative
+	// subpath is untouched; a live cross-pointer passes the stat and is kept.
+	if wasAbsolute && abs != filepath.Clean(repoPath) {
+		if _, statErr := os.Stat(abs); statErr != nil {
+			if fi, rerr := os.Stat(repoPath); rerr == nil && fi.IsDir() {
+				abs = filepath.Clean(repoPath)
+			}
+		}
+	}
+	tp.WorkingDir = abs
 	cfg := ProjectConfig{
 		Name:                 tp.Name,
 		WorkingDir:           tp.WorkingDir,
