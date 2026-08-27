@@ -89,6 +89,9 @@
   .badge.tag { background: transparent; border: 1px solid var(--border); }
   .badge.community { background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); font-weight: 600; }
   .badge.measured { background: color-mix(in srgb, var(--k-skill) 22%, transparent); color: var(--k-skill); font-weight: 600; }
+  .badge.verdict-helps { background: color-mix(in srgb, var(--ok) 26%, transparent); color: var(--ok); font-weight: 700; }
+  .badge.verdict-hurts { background: color-mix(in srgb, var(--k-plugin) 26%, transparent); color: var(--k-plugin); font-weight: 700; }
+  .badge.verdict-weak { background: var(--chip); color: var(--muted); font-weight: 600; }
   .empty { color: var(--muted); text-align: center; padding: 48px 0; }
   dialog { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--fg);
     max-width: 760px; width: calc(100% - 40px); padding: 0; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
@@ -233,6 +236,16 @@
     s.className = "badge" + (cls ? " " + cls : ""); s.textContent = text; return s;
   }
 
+  // A measured verdict badge (registry skills carry one). HELPS is the earned
+  // green; INERT/UNDERPOWERED read as honest gray -- the marketplace never
+  // dresses up an unproven skill.
+  function verdictBadge(v) {
+    var d = (v.delta_pts >= 0 ? "+" : "") + Math.round(v.delta_pts || 0) + "pt";
+    if (v.verdict === "HELPS") return badge("✓ HELPS " + d, "verdict-helps");
+    if (v.verdict === "HURTS") return badge("✗ HURTS " + d, "verdict-hurts");
+    return badge(v.verdict, "verdict-weak");
+  }
+
   function card(a) {
     var c = document.createElement("button");
     c.className = "card k-" + a.kind; c.type = "button";
@@ -243,6 +256,7 @@
     if (a.category && a.category !== "analysis") badges.appendChild(badge(a.category));
     if (a.source === "community") badges.appendChild(badge("community", "community"));
     if (a.eval_cases) badges.appendChild(badge("◆ measurable · " + a.eval_cases + " cases", "measured"));
+    if (a.verdict && a.verdict.verdict) badges.appendChild(verdictBadge(a.verdict));
     c.appendChild(badges);
     if (a.description) { var d = document.createElement("div"); d.className = "desc"; d.textContent = a.description; c.appendChild(d); }
     if (a.tags && a.tags.length) {
@@ -293,11 +307,66 @@
     document.getElementById("dlg-close").addEventListener("click", function () { document.getElementById("detail").close(); });
   }
 
+  // The live registry (build-gallery.py injects the URL; empty disables the
+  // merge, so the built-in showcase always renders offline).
+  var REGISTRY_URL = "__REGISTRY_URL__";
+
+  // mergeRegistry folds APPROVED community submissions of ALL THREE kinds into
+  // the baked set (never shadowing a builtin, keyed by kind:name), so the
+  // storefront reflects the deployed marketplace without a rebuild -- including
+  // each skill's measured VERDICT. A registry that is down is a no-op.
+  function mergeRegistry(baked, done) {
+    var url = (REGISTRY_URL || "").replace(/\/+$/, "");
+    if (!url || url.indexOf("__") === 0) { done(baked); return; }
+    var seen = {};
+    baked.forEach(function (a) { seen[a.kind + ":" + a.name] = 1; });
+    function add(items) {
+      items.forEach(function (a) {
+        var k = a.kind + ":" + a.name;
+        if (a.name && !seen[k]) { seen[k] = 1; baked.push(a); }
+      });
+    }
+    function pull(path, map) {
+      return fetch(url + path).then(function (r) { return r.ok ? r.json() : {}; })
+        .then(function (d) { add(map(d)); }).catch(function () {});
+    }
+    Promise.all([
+      pull("/v1/recipes", function (d) {
+        return (d.recipes || []).map(function (e) {
+          var rc = e.recipe || {};
+          return {
+            kind: "recipe", name: rc.name || e.slug, description: rc.description || "",
+            category: rc.category || "community", tags: rc.tags || [], source: "community",
+            install: "commandem recipe import " + (rc.name || e.slug) + ".md",
+            body: rc.template || "", downloads: e.downloads
+          };
+        });
+      }),
+      pull("/v1/plugins", function (d) {
+        return (d.plugins || []).map(function (e) {
+          return {
+            kind: "plugin", name: e.slug, description: e.description || "", source: "community",
+            install: "commandem plugins install " + e.slug, downloads: e.downloads
+          };
+        });
+      }),
+      pull("/v1/skills", function (d) {
+        return (d.skills || []).map(function (e) {
+          return {
+            kind: "skill", name: e.slug, description: e.description || "", source: "community",
+            install: "commandem skills install " + e.slug,
+            verdict: e.verdict, downloads: e.downloads
+          };
+        });
+      })
+    ]).then(function () { done(baked); });
+  }
+
   var inline = loadInline();
-  if (inline) { boot(inline); }
+  if (inline) { mergeRegistry(inline, boot); }
   else {
     fetch("./storefront.json").then(function (r) { return r.json(); })
-      .then(function (d) { boot(d.artifacts || []); })
+      .then(function (d) { mergeRegistry(d.artifacts || [], boot); })
       .catch(function () { boot(null); });
   }
 })();
