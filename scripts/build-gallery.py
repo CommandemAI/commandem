@@ -62,6 +62,31 @@ def parse_recipe_md(name, raw):
 
 
 # --- plugin + skill parsers (for the unified storefront) -------------------
+# Keyword -> tag derivation, so plugins/skills (which carry no explicit tags)
+# still get topic tags on their cards. Small, deterministic, and honest -- it
+# only tags what the text actually mentions.
+_TAG_KW = {
+    "git": "git", "push": "git", "branch": "git", "commit": "git",
+    "deploy": "deploy", "pr ": "github", "pull request": "github",
+    "lint": "lint", "clean": "cleanup", "standup": "reporting",
+    "test": "testing", "review": "review", "audit": "audit",
+    "security": "security", "error": "reliability", "fleet": "fleet",
+    "status": "fleet", "recall": "memory", "conduct": "orchestration",
+    "orchestrat": "orchestration", "debug": "debugging", "reproduce": "debugging",
+    "freeze": "performance", "swiftui": "swiftui", "render": "performance",
+    "scroll": "performance", "macos": "macos",
+}
+
+
+def derive_tags(text):
+    t = (text or "").lower()
+    out = []
+    for kw, tag in _TAG_KW.items():
+        if kw in t and tag not in out:
+            out.append(tag)
+    return out[:3]
+
+
 # Plugins are single-file executables; the human-readable summary lives in the
 # first "# <name>: <description>" header comment (see examples/plugins/*).
 def parse_plugin(path):
@@ -76,6 +101,7 @@ def parse_plugin(path):
     return {
         "kind": "plugin", "name": name, "description": desc, "source": "builtin",
         "install": "commandem plugins install " + name,
+        "tags": derive_tags(name + " " + desc),
         # A plugin is CODE the human reviews before install -- show the source.
         "body": raw.rstrip("\n") + "\n",
     }
@@ -112,6 +138,7 @@ def parse_skill(md_path):
     out = {
         "kind": "skill", "name": name, "description": desc, "source": "builtin",
         "install": "commandem skills install " + name,
+        "tags": derive_tags(name + " " + desc),
         "body": body.strip("\n") + "\n",
     }
     # The MEASURED-database entry gate: a skill with an eval.toml declares
