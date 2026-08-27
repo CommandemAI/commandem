@@ -111,7 +111,7 @@ def parse_skill(md_path):
                     desc = val.strip("\"'")
     return {
         "kind": "skill", "name": name, "description": desc, "source": "builtin",
-        "install": "commandem skill install " + name,
+        "install": "commandem skills install " + name,
         "body": body.strip("\n") + "\n",
     }
 
@@ -168,7 +168,7 @@ if plug_dir.is_dir():
             continue
         artifacts.append(parse_plugin(f))
 
-skill_dir = root / "examples" / "skills"
+skill_dir = root / "internal" / "skill" / "builtin"
 if skill_dir.is_dir():
     for d in sorted(skill_dir.iterdir()):
         sk = d / "SKILL.md"
