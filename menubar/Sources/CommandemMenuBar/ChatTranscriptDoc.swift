@@ -524,9 +524,22 @@ enum TranscriptDoc {
                 // the opposite edge -- the old layout's Spacer(48), as a
                 // paragraph indent. Existing indents (a code block's 8pt) are
                 // preserved by taking the max rather than overwriting.
+                // GROUPED same-speaker messages carry no header, so the only gap
+                // above them was the previous body's ~7pt paragraphSpacing --
+                // less than the bubble's 10pt vertical expansion (dy: -5 each
+                // way in BubbleLayoutManager), so consecutive bubbles OVERLAPPED
+                // (owner report 2026-08-27). A leading gap on the first paragraph
+                // of a grouped message clears the bubbles while keeping the turns
+                // visually grouped. A headered (non-grouped) message already has
+                // the 16pt header gap above it, so it needs nothing here.
+                var needGroupGap = grouped
                 bodyBuf.enumerateAttribute(.paragraphStyle, in: bodyRange) { v, r, _ in
                     let ps = ((v as? NSParagraphStyle) ?? NSParagraphStyle.default)
                         .mutableCopy() as! NSMutableParagraphStyle
+                    if needGroupGap {
+                        ps.paragraphSpacingBefore = max(ps.paragraphSpacingBefore, 11)
+                        needGroupGap = false
+                    }
                     // A block that opted into RIGHT alignment upstream (the code
                     // fence / table copy control) keeps it -- this message-level
                     // re-align must not drag the copy affordance back to the left
