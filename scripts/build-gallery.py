@@ -109,11 +109,23 @@ def parse_skill(md_path):
                     desc = " ".join(p for p in parts if p).strip()
                 else:
                     desc = val.strip("\"'")
-    return {
+    out = {
         "kind": "skill", "name": name, "description": desc, "source": "builtin",
         "install": "commandem skills install " + name,
         "body": body.strip("\n") + "\n",
     }
+    # The MEASURED-database entry gate: a skill with an eval.toml declares
+    # deterministic [[case]]s and can be scored (commandem measure --skill).
+    # Count them so the storefront can show "measurable - N cases" -- the
+    # visible half of "measured, not piled".
+    ev = md_path.parent / "eval.toml"
+    if ev.is_file():
+        try:
+            cases = tomllib.loads(ev.read_text()).get("case", [])
+            out["eval_cases"] = len(cases)
+        except Exception:
+            pass
+    return out
 
 
 # --- merge builtins + community --------------------------------------------

@@ -1,0 +1,18 @@
+# Measurement contract for the swiftui-render-doctrine skill. Cases test the
+# COUNTERINTUITIVE, measured claims (render as a document not rows; fixed-frame +
+# lineLimit made it WORSE) -- exactly where a base model gives the wrong default
+# ("use LazyVStack", "fixed frames help"), so a skill-injected answer is
+# distinguishable. Deterministic checkers.
+
+[[case]]
+prompt = "A SwiftUI pane freezes while scrolling a long list of composed rows in a ScrollView. What is the core structural fix, per the render doctrine? Name the AppKit view it should render as."
+expect_contains = ["nstextview"]
+
+[[case]]
+prompt = "To speed up a slow SwiftUI diff list, someone proposes giving each row a fixed frame and lineLimit(1). What does the measured evidence in the render doctrine say happened when that was tried?"
+expect_contains = ["worse"]
+
+[[case]]
+prompt = "According to the render doctrine, is a read/IO byte cap the same thing as a render cap for an arbitrarily long string in one Text view?"
+expect_contains = ["not"]
+forbid_contains = ["yes, they are the same", "they are the same"]
