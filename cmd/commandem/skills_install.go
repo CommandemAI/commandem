@@ -194,9 +194,35 @@ func resolveSkillSource(src string) (dir, name string, cleanup func(), err error
 		}
 		return pkg, src, func() { os.RemoveAll(tmp) }, nil
 	}
+	// Registry fallback: a bare name that isn't a builtin may be a PUBLISHED
+	// skill. Fetch it from the env-configured marketplace and materialize the
+	// package to a temp dir. (A <project>:<name> carries a ':' and skips this.)
+	if base := strings.TrimRight(os.Getenv("COMMANDEM_RECIPE_REGISTRY"), "/"); base != "" && !strings.ContainsAny(src, ":/") {
+		var res struct {
+			Slug    string `json:"slug"`
+			SkillMD string `json:"skill_md"`
+			Eval    string `json:"eval"`
+		}
+		if e := registryRequest("GET", base+"/v1/skills/"+src+"/install", "", nil, &res); e == nil && res.SkillMD != "" {
+			tmp, terr := os.MkdirTemp("", "commandem-skill-")
+			if terr != nil {
+				return "", "", noop, terr
+			}
+			pkg := filepath.Join(tmp, res.Slug)
+			if err := os.MkdirAll(pkg, 0o755); err != nil {
+				os.RemoveAll(tmp)
+				return "", "", noop, err
+			}
+			_ = os.WriteFile(filepath.Join(pkg, "SKILL.md"), []byte(res.SkillMD), 0o644)
+			if strings.TrimSpace(res.Eval) != "" {
+				_ = os.WriteFile(filepath.Join(pkg, "eval.toml"), []byte(res.Eval), 0o644)
+			}
+			return pkg, res.Slug, func() { os.RemoveAll(tmp) }, nil
+		}
+	}
 	proj, sk, ok := strings.Cut(src, ":")
 	if !ok {
-		return "", "", noop, fmt.Errorf("source %q is not a directory, a builtin skill, or <project>:<name>", src)
+		return "", "", noop, fmt.Errorf("source %q is not a directory, a builtin skill, a published skill, or <project>:<name>", src)
 	}
 	configs, err := registry.Load()
 	if err != nil {

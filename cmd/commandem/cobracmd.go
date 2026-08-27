@@ -716,13 +716,19 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdAgents)),
-		withProjectCompletion(leafCobra("skills [<pattern>]", "List .claude/skills packages across projects + user level; `skills install <dir|proj:name> [target|--all|--group|--tag]` syncs one across the fleet.",
+		withProjectCompletion(leafCobra("skills [<pattern>]", "List .claude/skills across projects + user level; `skills install <name|dir|proj:name>` installs a builtin/published/fleet skill; `skills search`/`skills publish <dir>` use the marketplace.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("all", false, "Install target: every registered project.")
 				fs.String("group", "", "Install target: projects in this group.")
 				fs.String("tag", "", "Install target: projects with this tag.")
 				fs.Bool("yes", false, "Skip the multi-project write confirmation.")
+				// Registry client (search/publish):
+				fs.String("registry", "", "Marketplace URL (else COMMANDEM_RECIPE_REGISTRY).")
+				fs.String("as", "", "publish: override the skill name (default: the dir name).")
+				fs.String("submitter", "", "publish: self-claimed submitter when unverified.")
+				fs.Bool("anonymous", false, "publish: skip GitHub sign-in (submitter unverified).")
+				fs.Bool("reauth", false, "publish: force a fresh GitHub device-flow sign-in.")
 			}, cmdSkills)),
 		leafCobra("doctor", "Audit the registry for stale working_dirs; --apply writes the fixes. --deps preflights external tools.",
 			func(fs *pflag.FlagSet) {
