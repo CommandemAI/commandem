@@ -61,6 +61,61 @@ def parse_recipe_md(name, raw):
     return r
 
 
+# --- plugin + skill parsers (for the unified storefront) -------------------
+# Plugins are single-file executables; the human-readable summary lives in the
+# first "# <name>: <description>" header comment (see examples/plugins/*).
+def parse_plugin(path):
+    raw = path.read_text()
+    name = path.name
+    desc = ""
+    for line in raw.splitlines()[:8]:
+        m = re.match(r"#\s*" + re.escape(name) + r":\s*(.+)", line)
+        if m:
+            desc = m.group(1).strip()
+            break
+    return {
+        "kind": "plugin", "name": name, "description": desc, "source": "builtin",
+        "install": "commandem plugins install " + name,
+        # A plugin is CODE the human reviews before install -- show the source.
+        "body": raw.rstrip("\n") + "\n",
+    }
+
+
+# Skills are `.claude/skills/<name>/SKILL.md` capability packages with a YAML
+# frontmatter (name + description). We only need those two fields; parse them
+# narrowly rather than pull in a YAML dep (stdlib-first, like the Go side).
+def parse_skill(md_path):
+    raw = md_path.read_text()
+    name = md_path.parent.name
+    desc = ""
+    fm = re.match(r"---[ \t]*\n(.*?)\n---[ \t]*\n", raw, re.S)
+    body = raw
+    if fm:
+        block, body = fm.group(1), raw[fm.end():]
+        lines = block.splitlines()
+        for i, ln in enumerate(lines):
+            nm = re.match(r"name:\s*(.+)", ln)
+            if nm:
+                name = nm.group(1).strip().strip("\"'")
+            dm = re.match(r"description:\s*(.*)", ln)
+            if dm:
+                val = dm.group(1).strip()
+                if val in (">", ">-", "|", "|-"):  # folded/literal block scalar
+                    parts = []
+                    for cont in lines[i + 1:]:
+                        if cont and not cont[0].isspace():
+                            break
+                        parts.append(cont.strip())
+                    desc = " ".join(p for p in parts if p).strip()
+                else:
+                    desc = val.strip("\"'")
+    return {
+        "kind": "skill", "name": name, "description": desc, "source": "builtin",
+        "install": "commandem skill install " + name,
+        "body": body.strip("\n") + "\n",
+    }
+
+
 # --- merge builtins + community --------------------------------------------
 export = json.loads((root / "dist" / "recipes.json").read_text())
 recipes = export.get("recipes", [])
@@ -89,15 +144,60 @@ export["count"] = len(recipes)
 # <script> block. Escaping "</" -> "<\/" is invisible to JSON.parse.
 safe = json.dumps(export).replace("</", "<\\/")
 
+# --- unified storefront: recipes + plugins + skills, one catalog -----------
+# The storefront showcases all THREE fleet-capability kinds in one browsable
+# surface (one discovery UI; the per-kind trust rails + install mechanisms stay
+# distinct). Recipes render+dispatch, plugins install+sandbox-run, skills are
+# written into .claude/skills and loaded natively by the agent.
+artifacts = []
+for r in recipes:
+    a = dict(r)
+    a["kind"] = "recipe"
+    a["body"] = r.get("template", "")
+    brief = ' "<your brief>"' if r.get("category") == "starter" else ""
+    if r.get("source") == "community":
+        a["install"] = "commandem recipe import " + r["name"] + ".md"
+    else:
+        a["install"] = "commandem recipe run " + r["name"] + " <project>" + brief
+    artifacts.append(a)
+
+plug_dir = root / "examples" / "plugins"
+if plug_dir.is_dir():
+    for f in sorted(plug_dir.iterdir()):
+        if not f.is_file() or f.stem.upper() == "README":
+            continue
+        artifacts.append(parse_plugin(f))
+
+skill_dir = root / "examples" / "skills"
+if skill_dir.is_dir():
+    for d in sorted(skill_dir.iterdir()):
+        sk = d / "SKILL.md"
+        if d.is_dir() and sk.is_file():
+            artifacts.append(parse_skill(sk))
+
+artifacts.sort(key=lambda a: (a["kind"], a["name"]))
+store = {"artifacts": artifacts, "count": len(artifacts)}
+(root / "dist" / "storefront.json").write_text(json.dumps(store, indent=2))
+store_safe = json.dumps(store).replace("</", "<\\/")
+_by_kind = {}
+for a in artifacts:
+    _by_kind[a["kind"]] = _by_kind.get(a["kind"], 0) + 1
+print("storefront: " + ", ".join("%d %s" % (n, k) for k, n in sorted(_by_kind.items())))
+
 # The live community registry the gallery fetches approved submissions from
 # (POLARIS_RECIPE_REGISTRY overrides; empty disables the merge). A trailing-slash
 # is trimmed client-side. Kept as a plain string token so index (which doesn't
 # use it) simply carries an unused constant.
 registry_url = os.environ.get("POLARIS_RECIPE_REGISTRY", "/api/registry").strip().rstrip("/")
 
-for name in ["index.html", "gallery.html"]:
-    tpl = (root / "gallery" / name).read_text()
-    out = tpl.replace("__RECIPES_JSON__", safe).replace("__REGISTRY_URL__", registry_url)
+for name in ["index.html", "gallery.html", "storefront.html"]:
+    src = root / "gallery" / name
+    if not src.is_file():
+        continue
+    out = (src.read_text()
+           .replace("__RECIPES_JSON__", safe)
+           .replace("__STOREFRONT_JSON__", store_safe)
+           .replace("__REGISTRY_URL__", registry_url))
     (root / "dist" / name).write_text(out)
     print("wrote dist/" + name)
 

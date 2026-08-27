@@ -2016,8 +2016,15 @@ check_interval_minutes = 15
   issue = 0
 
 [[phase]]
-  title = "Plugins -> MCP bridge (opt-in, read-only, gated) — design"
+  title = "Plugins -> MCP bridge (DEFAULT-ON, capability-gated)"
   status = "next"
-  note = "Question raised 2026-08-26: plugins are NOT bridged to the MCP tool list (confirmed: zero plugin refs in mcp.go); they're deliberately separate (MCP=static read-only Go list, plugins=gated executables). Domain tools (e.g. quantem-checker) should NOT be hardcoded into commandem's core mcp.go (scope violation + global exposure); the shipped answer is 'commandem mcp add <project> -- <stdio-mcp>' (route-never-rebuild, project-scoped). The bridge only makes sense as an OPT-IN per-plugin manifest flag (mcp_tool=true + network=false), sandboxed, to lower the bar for simple safe tools — never automatic (MCP server is read-only/no-unattended-exec by doctrine)."
+  note = "Owner decision 2026-08-27: NOT opt-in — the bridge is important, so every plugin is auto-exposed as an MCP tool by default; an author may opt OUT (mcp_tool=false) for a deliberately CLI-only plugin. Safety lives in the EXISTING capability model, not a wall: a plugin declares network/writes at install, runs under network=false sandbox-exec (fail-closed), marketplace plugins refuse inside unattended runs. Real structural constraint to design around: commandem's MCP handlers are called DIRECTLY by external clients (Claude Desktop, any MCP client) with NO commandem PreToolUse gate or guardrail floor — so a side-effectful auto-exposed plugin is bounded by its install-time capability grant + sandbox, which IS the disclosure point (greppable via plugins/mcp ls). Consistent with doctrine: editable-with-disclosure, never a silent wall. Path for a domain tool without this bridge stays 'commandem mcp add <project> -- <stdio-mcp>'."
+  issue = 0
+
+[[phase]]
+  title = "Unified fleet-capability marketplace (recipes + plugins + skills)"
+  status = "now"
+  note = "First rung SHIPPED 2026-08-27: the unified STOREFRONT. gallery/storefront.html showcases all 3 kinds in one faceted, self-contained page (Kind/Category/Source facets, per-kind badges + install commands, kind-appropriate trust framing). build-gallery.py now assembles recipes + plugins (examples/plugins/*) + skills (examples/skills/*/SKILL.md) into dist/storefront.json (verified: 26 recipes + 5 plugins + 3 skills = 34). Seeded 3 example skills (commandem-fleet, causal-debugging, swiftui-render-doctrine) since examples/skills was empty. Linked from index.html nav. Rendered + eyeballed. REMAINING: the registry BACKEND for skills (skill search/install/publish verbs + managed .claude/skills distribution with content-hash drift, roadmap #134) is the next rung; also rename example plugins polaris-* -> commandem-* + fix the plugins-dir path drift."
+  milestone = "Ship publicly (v1.0)"
   issue = 0
 # <<< commandem roadmap <<<
