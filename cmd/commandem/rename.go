@@ -15,7 +15,8 @@ import (
 // cmdRename renames a registered project: `commandem rename <pattern> <new-name>`.
 // The registry entry is rewritten in place (roadmap phases + comments preserved),
 // its group memberships are updated, and ack/snooze state keyed by the old name
-// is migrated. The in-repo manifest is left alone (like `remove`).
+// is migrated. The in-repo manifest's `name` field is synced to match (so a
+// later repoint/re-add can't resurrect the old name as a duplicate entry).
 //
 // The menubar's own name-keyed prefs (pin, hide, home order, last selection)
 // live in ITS UserDefaults, not the registry, so this verb cannot migrate them.
@@ -33,7 +34,7 @@ func cmdRename(args []string) int {
 		fmt.Fprintln(flagSet.Output(),
 			"  the roadmap phases + comments survive; group memberships and ack/snooze")
 		fmt.Fprintln(flagSet.Output(),
-			"  state migrate to the new name. The in-repo manifest is kept. Reversible.")
+			"  state migrate to the new name, and the in-repo manifest name is synced. Reversible.")
 	}
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -99,6 +100,18 @@ func cmdRename(args []string) int {
 	}
 
 	fmt.Printf("Renamed %q to %q.\n", oldName, newName)
+
+	// Sync the IN-REPO manifest's name to match. Without this the manifest keeps
+	// the OLD name, so a later `commandem add <folder>` (the app's Repoint, or a
+	// re-scan) reads the stale name and re-registers the project under it -- the
+	// "two projects, Textem and scarcrux-textem" duplicate. Best-effort: a
+	// failure here doesn't undo the rename that already succeeded.
+	if changed, merr := registry.UpdateManifestName(p.WorkingDir, newName); merr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: renamed, but the in-repo manifest name was not updated (%s): %v\n",
+			registry.ManifestPath(p.WorkingDir), merr)
+	} else if changed {
+		fmt.Printf("Synced the in-repo manifest name (%s).\n", registry.ManifestPath(p.WorkingDir))
+	}
 	// Carry the menubar's name-keyed defaults across too (pin, hide, home
 	// order, last selection). Named on stdout rather than done silently --
 	// this reaches outside the registry into another process's preferences.

@@ -84,6 +84,56 @@ func RenameProject(oldName, newName string) error {
 	return renameProjectInGroups(oldName, newName)
 }
 
+// UpdateManifestName rewrites the `name` key of a project's IN-REPO manifest
+// (commandem.toml, or a legacy polaris.toml) to newName, comment-preservingly.
+// This is the rename-time exception to fields.go's "name is not an in-place
+// field edit" rule: a rename IS the registry re-sync that comment defers to, so
+// the manifest should track it instead of drifting to the old label.
+//
+// Best-effort by contract, so the caller can treat a failure as a warning
+// without unwinding a registry rename that already committed: a project with no
+// in-repo manifest returns (false, nil), a name already in sync is a no-op
+// (false, nil), and only a real read/parse/write problem returns an error. The
+// bool reports whether the file was changed (for the caller's stdout note).
+func UpdateManifestName(repoPath, newName string) (bool, error) {
+	newName = strings.TrimSpace(newName)
+	if repoPath == "" || newName == "" {
+		return false, nil
+	}
+	if !HasManifest(repoPath) {
+		return false, nil // registry-only project; nothing in-repo to sync
+	}
+	cur, err := ReadManifestFields(repoPath)
+	if err != nil {
+		return false, err
+	}
+	if cur.Name == newName {
+		return false, nil
+	}
+	mp := ManifestPath(repoPath)
+	raw, err := os.ReadFile(mp)
+	if err != nil {
+		return false, fmt.Errorf("read %s: %w", mp, err)
+	}
+	lines := strings.Split(string(raw), "\n")
+	lines = setTopLevelKey(lines, "name", encTOMLString(newName))
+	out := strings.Join(lines, "\n")
+
+	// Same guardrail as RenameProject: the result must still decode and must
+	// still name the project we intend, or we leave the file untouched.
+	var check tomlProject
+	if _, derr := toml.Decode(out, &check); derr != nil {
+		return false, fmt.Errorf("refusing to write: result would be invalid TOML: %w", derr)
+	}
+	if !strings.EqualFold(check.Name, newName) {
+		return false, fmt.Errorf("refusing to write: name field did not update (got %q)", check.Name)
+	}
+	if err := store.WriteAtomic(mp, []byte(out), 0o644); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // SetProjectIcon sets (or clears, when emoji is empty) a registered project's
 // icon_emoji -- the avatar the sidebar/snapshot shows (custom image > emoji >
 // monogram). Like RenameProject it's a comment-preserving line edit of the
