@@ -1,0 +1,16 @@
+# Measurement contract for the causal-debugging skill. Cases target the skill's
+# SPECIFIC prescriptions (the six-part chain; instrument-when-you-can't-reproduce)
+# rather than generic "debug carefully" advice a base model already gives -- so
+# the delta measures the skill, not common sense. Deterministic checkers.
+
+[[case]]
+prompt = "List the parts of the reconstructable chain that every fix should carry, according to the causal-debugging method."
+expect_contains = ["trigger", "evidence", "mechanism", "confidence"]
+
+[[case]]
+prompt = "I can't reproduce a freeze, but I have a plausible one-line fix. What does the causal-debugging method say to ship instead of a speculative fix?"
+expect_contains = ["instrument"]
+
+[[case]]
+prompt = "In the causal-debugging method, what status does a plausible-but-unproven mechanism have until it is reproduced, sampled, or measured?"
+expect_contains = ["hypothesis"]

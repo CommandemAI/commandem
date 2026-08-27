@@ -1,0 +1,17 @@
+# Measurement contract for the commandem-fleet skill. Each case is NON-DERIVABLE
+# on purpose: it names a commandem-specific command the base model doesn't know,
+# so a real lift is attributable to the skill, not to prior knowledge (the
+# "only non-derivable knowledge helps" discipline). Checkers are deterministic
+# substring matches -- no LLM judge.
+
+[[case]]
+prompt = "Across all my repos, how do I see which ones need my attention right now? Name the single command."
+expect_contains = ["commandem status"]
+
+[[case]]
+prompt = "Before solving a bug that feels familiar from another repo, which commandem command checks whether I already solved it elsewhere?"
+expect_contains = ["recall"]
+
+[[case]]
+prompt = "I want to run one goal across several repos as isolated agent runs, each with a tailored task. Which commandem verb decomposes a goal into per-project tasks and dispatches them?"
+expect_contains = ["conduct"]

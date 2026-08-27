@@ -88,6 +88,7 @@
   .badge.kind.skill { background: color-mix(in srgb, var(--k-skill) 20%, transparent); color: var(--k-skill); }
   .badge.tag { background: transparent; border: 1px solid var(--border); }
   .badge.community { background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); font-weight: 600; }
+  .badge.measured { background: color-mix(in srgb, var(--k-skill) 22%, transparent); color: var(--k-skill); font-weight: 600; }
   .empty { color: var(--muted); text-align: center; padding: 48px 0; }
   dialog { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--fg);
     max-width: 760px; width: calc(100% - 40px); padding: 0; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
@@ -241,6 +242,7 @@
     badges.appendChild(badge(KIND_LABEL[a.kind] || a.kind, "kind " + a.kind));
     if (a.category && a.category !== "analysis") badges.appendChild(badge(a.category));
     if (a.source === "community") badges.appendChild(badge("community", "community"));
+    if (a.eval_cases) badges.appendChild(badge("◆ measurable · " + a.eval_cases + " cases", "measured"));
     c.appendChild(badges);
     if (a.description) { var d = document.createElement("div"); d.className = "desc"; d.textContent = a.description; c.appendChild(d); }
     if (a.tags && a.tags.length) {
