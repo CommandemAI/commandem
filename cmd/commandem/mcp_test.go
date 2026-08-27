@@ -78,23 +78,24 @@ func TestMCPToolsList(t *testing.T) {
 	tools := mcpToolDefinitions()
 
 	wantNames := map[string]bool{
-		"commandem_status":    true,
-		"commandem_search":    true,
-		"commandem_health":    true,
-		"commandem_projects":  true,
-		"commandem_open":      true,
-		"commandem_monitor":   true,
-		"commandem_recall":    true,
-		"commandem_activity":  true,
-		"commandem_roadmap":   true,
-		"commandem_queue":     true,
-		"commandem_approvals": true,
-		"commandem_repos":     true,
-		"commandem_context":   true,
-		"commandem_tokens":    true,
-		"commandem_stalled":   true,
-		"commandem_skills":    true,
-		"commandem_board":     true,
+		"commandem_status":     true,
+		"commandem_search":     true,
+		"commandem_health":     true,
+		"commandem_projects":   true,
+		"commandem_open":       true,
+		"commandem_monitor":    true,
+		"commandem_recall":     true,
+		"commandem_activity":   true,
+		"commandem_roadmap":    true,
+		"commandem_queue":      true,
+		"commandem_approvals":  true,
+		"commandem_repos":      true,
+		"commandem_context":    true,
+		"commandem_tokens":     true,
+		"commandem_stalled":    true,
+		"commandem_skills":     true,
+		"commandem_board":      true,
+		"commandem_board_post": true,
 	}
 
 	if len(tools) != len(wantNames) {
@@ -153,8 +154,8 @@ func TestMCPToolsListJSON(t *testing.T) {
 	}
 	result2 := parsed["result"].(map[string]any)
 	tools := result2["tools"].([]any)
-	if len(tools) != 17 {
-		t.Errorf("tools count = %d, want 17", len(tools))
+	if len(tools) != 18 {
+		t.Errorf("tools count = %d, want 18", len(tools))
 	}
 }
 
@@ -238,6 +239,53 @@ func TestMCPReadOnlyFleetTools(t *testing.T) {
 				t.Errorf("%s: JSON missing expected key %q; got keys %v", tc.name, tc.wantKey, keysOf(obj))
 			}
 		})
+	}
+}
+
+// TestMCPBoardPostAndRead drives the cross-project board over MCP: post a note
+// from one registered repo to another, then read the recipient's thread back.
+// It proves the WRITE tool stages (never executes) and the READ tool sees it.
+func TestMCPBoardPostAndRead(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for _, name := range []string{"alpha", "beta"} {
+		repo := filepath.Join(home, name)
+		if err := os.MkdirAll(repo, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := registry.Register(registry.ProjectConfig{Name: name, WorkingDir: repo}); err != nil {
+			t.Fatalf("register %s: %v", name, err)
+		}
+	}
+
+	// Post alpha -> beta.
+	post := mcpDispatchTool(context.Background(), "commandem_board_post",
+		json.RawMessage(`{"from":"alpha","to":"beta","body":"regen your fixtures","kind":"handoff"}`))
+	if post.IsError {
+		t.Fatalf("board_post errored: %+v", post.Content)
+	}
+
+	// beta's thread carries it.
+	read := mcpDispatchTool(context.Background(), "commandem_board",
+		json.RawMessage(`{"project":"beta"}`))
+	if read.IsError || len(read.Content) == 0 {
+		t.Fatalf("board read errored: %+v", read.Content)
+	}
+	var got struct {
+		Messages []struct{ From, To, Kind, Body string } `json:"messages"`
+	}
+	if err := json.Unmarshal([]byte(read.Content[0].Text), &got); err != nil {
+		t.Fatalf("board read JSON: %v", err)
+	}
+	if len(got.Messages) != 1 || got.Messages[0].From != "alpha" ||
+		got.Messages[0].Body != "regen your fixtures" || got.Messages[0].Kind != "handoff" {
+		t.Fatalf("board thread not as posted: %+v", got.Messages)
+	}
+
+	// A self-post is refused (the swarm-safety + sanity check).
+	if r := mcpDispatchTool(context.Background(), "commandem_board_post",
+		json.RawMessage(`{"from":"alpha","to":"alpha","body":"x"}`)); !r.IsError {
+		t.Error("self-post should error")
 	}
 }
 

@@ -524,8 +524,12 @@ section above or in `commandem <verb> -h`.
   `--unread`, `--mark-read`, `--json`, `-n`. The POST half is the `tell`
   verb; reading NEVER triggers a run (pull-based -- posting a note is not
   a swarm trigger, the doctrine line held). Backed by `internal/board`
-  (append-only board.jsonl + a separate read-set) and exposed read-only
-  over MCP as `commandem_board`.
+  (append-only board.jsonl + a separate read-set). Exposed over MCP as
+  `commandem_board` (read) + `commandem_board_post` (post -- the WRITE
+  tool, but of the enqueue-safety class: it stages a note the recipient
+  reads when it orients, never triggering a run), so Computer (or any
+  agent in any repo) both learns what other repos need AND hands work off
+  to them.
 - **Dispatch:** `open` open in a coding agent (claude default; `--agent
   codex|gemini|copilot|aider` or a per-project `agent =` in polaris.toml --
   the v2 "conductor" P1, `internal/agentcli`) / VS Code / Terminal; `ack` mute;
