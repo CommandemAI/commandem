@@ -1,8 +1,8 @@
 #!/bin/bash
-# polaris-lint-all: run linters across all registered projects
+# commandem-lint-all: run linters across all registered projects
 # Reports pass/fail per project.
 
-PROJECTS=$($POLARIS_BIN projects --json | jq -r '.[].working_dir')
+PROJECTS=$($COMMANDEM_BIN projects --json | jq -r '.[].working_dir')
 PASS=0
 FAIL=0
 for dir in $PROJECTS; do

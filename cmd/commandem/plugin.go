@@ -22,7 +22,18 @@ func pluginDir() string {
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(home, ".config", "polaris", "plugins")
+	// Canonical post-rename location. Fall back to the legacy ~/.config/polaris
+	// tree ONLY if it exists and the new one doesn't, so an existing install
+	// isn't orphaned by the rename (the comment above had already moved to
+	// "commandem" while this returned "polaris" -- the drift this fixes).
+	current := filepath.Join(home, ".config", "commandem", "plugins")
+	if _, err := os.Stat(current); err != nil {
+		legacy := filepath.Join(home, ".config", "polaris", "plugins")
+		if fi, lerr := os.Stat(legacy); lerr == nil && fi.IsDir() {
+			return legacy
+		}
+	}
+	return current
 }
 
 // findPlugin checks whether a plugin named commandem-<name> exists in
@@ -33,15 +44,40 @@ func findPlugin(name string) string {
 	if dir == "" {
 		return ""
 	}
-	path := filepath.Join(dir, "polaris-"+name)
-	info, err := os.Stat(path)
-	if err != nil || info.IsDir() {
-		return ""
+	// Prefer the canonical commandem-<name>; accept a legacy polaris-<name>
+	// so a plugin dropped before the rename still resolves (back-compat).
+	for _, pfx := range []string{pluginPrefix, legacyPluginPrefix} {
+		path := filepath.Join(dir, pfx+name)
+		info, err := os.Stat(path)
+		if err != nil || info.IsDir() {
+			continue
+		}
+		if info.Mode()&0o111 == 0 {
+			continue
+		}
+		return path
 	}
-	if info.Mode()&0o111 == 0 {
-		return ""
+	return ""
+}
+
+// Plugin filename prefixes: the canonical brand + the pre-rename legacy that
+// stays resolvable so an already-installed plugin isn't orphaned.
+const (
+	pluginPrefix       = "commandem-"
+	legacyPluginPrefix = "polaris-"
+)
+
+// stripPluginPrefix removes whichever plugin prefix a filename carries.
+func stripPluginPrefix(base string) string {
+	if strings.HasPrefix(base, pluginPrefix) {
+		return strings.TrimPrefix(base, pluginPrefix)
 	}
-	return path
+	return strings.TrimPrefix(base, legacyPluginPrefix)
+}
+
+// hasPluginPrefix reports whether a filename is a plugin (either brand).
+func hasPluginPrefix(base string) bool {
+	return strings.HasPrefix(base, pluginPrefix) || strings.HasPrefix(base, legacyPluginPrefix)
 }
 
 // pluginContractEnv is the env commandem guarantees every plugin. COMMANDEM_BIN
@@ -223,7 +259,7 @@ const sandboxExecPath = "/usr/bin/sandbox-exec"
 // Hand-dropped plugins (not in the lockfile) keep the original permissive
 // behavior: they are the user's own executables -- the escape hatch stays.
 func execPlugin(path string, args []string) int {
-	name := strings.TrimPrefix(filepath.Base(path), "polaris-")
+	name := stripPluginPrefix(filepath.Base(path))
 	lock := loadPluginLock()
 	entry, managed := lock.Plugins[name]
 
@@ -314,7 +350,7 @@ func listPlugins() []string {
 		if e.IsDir() {
 			continue
 		}
-		if !strings.HasPrefix(e.Name(), "polaris-") {
+		if !hasPluginPrefix(e.Name()) {
 			continue
 		}
 		info, err := e.Info()
@@ -324,7 +360,7 @@ func listPlugins() []string {
 		if info.Mode()&0o111 == 0 {
 			continue
 		}
-		name := strings.TrimPrefix(e.Name(), "polaris-")
+		name := stripPluginPrefix(e.Name())
 		if name != "" {
 			names = append(names, name)
 		}

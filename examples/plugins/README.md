@@ -1,32 +1,32 @@
 # Polaris Plugins
 
-Example plugins for the polaris plugin system.
+Example plugins for the commandem plugin system.
 
 ## Installation
 
-Copy any plugin to `~/.config/polaris/plugins/` and make it executable:
+Copy any plugin to `~/.config/commandem/plugins/` and make it executable:
 
-    cp polaris-deploy ~/.config/polaris/plugins/
-    chmod +x ~/.config/polaris/plugins/polaris-deploy
+    cp commandem-deploy ~/.config/commandem/plugins/
+    chmod +x ~/.config/commandem/plugins/commandem-deploy
 
 Then use it:
 
-    polaris deploy my-project
+    commandem deploy my-project
 
 ## Writing your own
 
-A plugin is any executable named `polaris-<name>`. Polaris sets these env vars:
-- `POLARIS_PLUGIN=1`
-- `POLARIS_SUPPORT_DIR` -- path to polaris state
-- `POLARIS_REGISTRY_DIR` -- path to project registry
-- `POLARIS_BIN` -- path to the polaris binary (for callbacks)
+A plugin is any executable named `commandem-<name>`. Polaris sets these env vars:
+- `COMMANDEM_PLUGIN=1`
+- `COMMANDEM_SUPPORT_DIR` -- path to commandem state
+- `COMMANDEM_REGISTRY_DIR` -- path to project registry
+- `COMMANDEM_BIN` -- path to the commandem binary (for callbacks)
 
 Plugins receive CLI args after the command name. Exit 0 for success.
 
 ## Examples
 
-- **polaris-deploy** -- push the current branch to origin for a project
-- **polaris-lint-all** -- run linters across all registered projects
-- **polaris-pr-create** -- create a GitHub PR from the current branch
-- **polaris-clean** -- remove build artifacts (.build/, node_modules/) across projects
-- **polaris-standup** -- generate a standup summary from yesterday's commits
+- **commandem-deploy** -- push the current branch to origin for a project
+- **commandem-lint-all** -- run linters across all registered projects
+- **commandem-pr-create** -- create a GitHub PR from the current branch
+- **commandem-clean** -- remove build artifacts (.build/, node_modules/) across projects
+- **commandem-standup** -- generate a standup summary from yesterday's commits
