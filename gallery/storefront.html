@@ -282,14 +282,46 @@
     return badge(v.verdict, "verdict-weak");
   }
 
-  // A distinct glyph per kind: recipe = prompt document, plugin = puzzle piece,
-  // skill = spark. White on the kind-colored tile. Our own marks, not emoji.
-  var KIND_ICON = {
-    recipe: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h5"/></svg>',
-    plugin: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M10 3a2 2 0 0 1 4 0v1h3a1 1 0 0 1 1 1v3h1a2 2 0 0 1 0 4h-1v3a1 1 0 0 1-1 1h-3v-1a2 2 0 0 0-4 0v1H7a1 1 0 0 1-1-1v-3H5a2 2 0 0 1 0-4h1V5a1 1 0 0 1 1-1h3z"/></svg>',
-    skill: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>'
+  // Topic glyphs: a per-CATEGORY mark so a card says what it's about, not just
+  // its kind. Recipes resolve by family (site-/app-/research-/analysis); plugins
+  // and skills by their strongest topic tag. Falls back to the kind's base mark.
+  // Our own line/solid marks, not emoji. White on the kind-colored tile.
+  var S = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
+  var GLYPH = {
+    doc:       S + '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h5"/></svg>',
+    puzzle:    '<svg viewBox="0 0 24 24" fill="#fff"><path d="M10 3a2 2 0 0 1 4 0v1h3a1 1 0 0 1 1 1v3h1a2 2 0 0 1 0 4h-1v3a1 1 0 0 1-1 1h-3v-1a2 2 0 0 0-4 0v1H7a1 1 0 0 1-1-1v-3H5a2 2 0 0 1 0-4h1V5a1 1 0 0 1 1-1h3z"/></svg>',
+    spark:     '<svg viewBox="0 0 24 24" fill="#fff"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>',
+    globe:     S + '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>',
+    terminal:  S + '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg>',
+    flask:     S + '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/><path d="M7.5 15h9"/></svg>',
+    magnifier: S + '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.3-4.3"/></svg>',
+    branch:    S + '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M6 15c0-4 12-3 12-7"/></svg>',
+    rocket:    S + '<path d="M12 3c4 2 6 6 6 10l-3 3H9l-3-3c0-4 2-8 6-10z"/><circle cx="12" cy="10" r="1.6"/><path d="M9 16l-2 5M15 16l2 5"/></svg>',
+    broom:     S + '<path d="M14 3l7 7M13 9l-8 8 4 4 8-8M5 17l-2 4 4-2"/></svg>',
+    gauge:     S + '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-5"/></svg>',
+    bug:       S + '<rect x="8" y="8" width="8" height="10" rx="4"/><path d="M12 8V5M9 6l-2-2M15 6l2-2M8 12H4M16 12h4M8 16l-3 2M16 16l3 2"/></svg>',
+    grid:      S + '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg>',
+    shield:    S + '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>'
   };
-  function kindIcon(kind) { return KIND_ICON[kind] || ""; }
+  function itemIcon(a) {
+    var n = (a.name || "").toLowerCase(), t = " " + (a.tags || []).join(" ") + " ";
+    if (a.kind === "recipe") {
+      if (n.indexOf("site-") === 0) return GLYPH.globe;
+      if (n.indexOf("app-") === 0) return GLYPH.terminal;
+      if (n.indexOf("research-") === 0) return GLYPH.flask;
+      if (a.category === "analysis") return GLYPH.magnifier;
+      return GLYPH.doc;
+    }
+    if (t.indexOf(" git ") >= 0 || t.indexOf(" github ") >= 0) return GLYPH.branch;
+    if (t.indexOf(" deploy ") >= 0) return GLYPH.rocket;
+    if (t.indexOf(" cleanup ") >= 0 || t.indexOf(" lint ") >= 0) return GLYPH.broom;
+    if (t.indexOf(" performance ") >= 0) return GLYPH.gauge;
+    if (t.indexOf(" debugging ") >= 0) return GLYPH.bug;
+    if (t.indexOf(" fleet ") >= 0 || t.indexOf(" orchestration ") >= 0) return GLYPH.grid;
+    if (t.indexOf(" security ") >= 0 || t.indexOf(" reliability ") >= 0) return GLYPH.shield;
+    if (t.indexOf(" review ") >= 0 || t.indexOf(" audit ") >= 0) return GLYPH.magnifier;
+    return a.kind === "plugin" ? GLYPH.puzzle : GLYPH.spark;
+  }
 
   function card(a) {
     var c = document.createElement("button");
@@ -298,7 +330,7 @@
 
     var head = document.createElement("div"); head.className = "card-head";
     var thumb = document.createElement("div"); thumb.className = "thumb k-" + a.kind;
-    thumb.innerHTML = kindIcon(a.kind); head.appendChild(thumb);
+    thumb.innerHTML = itemIcon(a); head.appendChild(thumb);
     var tw = document.createElement("div"); tw.className = "tw";
     var h = document.createElement("h2"); h.textContent = a.name; tw.appendChild(h);
     var badges = document.createElement("div"); badges.className = "badges";
