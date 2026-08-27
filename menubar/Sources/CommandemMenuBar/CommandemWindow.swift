@@ -2684,6 +2684,7 @@ struct CommandemWindowView: View {
                 statusText: statusText(p),
                 group: model.effectiveGroup(p),
                 terminalLive: TerminalRegistry.shared.isLive(p.name),
+                boardUnread: p.boardUnread ?? 0,
                 avatar: ProjectAvatar(p),
                 onOpen: {
                     CommandemDispatch.open(commandemPath: model.commandemPath, project: p.name)
@@ -3179,6 +3180,7 @@ struct ProjectRow: View, Equatable {
         a.name == b.name && a.detail == b.detail && a.dotColor == b.dotColor
             && a.statusText == b.statusText && a.group == b.group
             && a.terminalLive == b.terminalLive && a.avatar == b.avatar
+            && a.boardUnread == b.boardUnread
     }
 
     let name: String
@@ -3198,6 +3200,10 @@ struct ProjectRow: View, Equatable {
     // terminal persistence. Default false keeps existing call sites + tests
     // valid.
     var terminalLive: Bool = false
+    // Unread cross-project message-board notes for this project. > 0 draws a
+    // small accent count badge next to the name. Default 0 keeps existing call
+    // sites + tests valid.
+    var boardUnread: Int = 0
     // Project avatar (custom image / emoji / monogram, resolved Go-side).
     // nil-default keeps existing call sites + tests valid; when set it
     // renders between the status dot and the name.
@@ -3245,6 +3251,16 @@ struct ProjectRow: View, Equatable {
                             .background(Color.secondary.opacity(0.15))
                             .clipShape(Capsule())
                             .lineLimit(1)
+                    }
+                    if boardUnread > 0 {
+                        Text("\(boardUnread)")
+                            .font(.caption2).fontWeight(.semibold)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5).padding(.vertical, 0.5)
+                            .background(Color.accentColor)
+                            .clipShape(Capsule())
+                            .help("\(boardUnread) unread board message\(boardUnread == 1 ? "" : "s")")
+                            .accessibilityLabel("\(boardUnread) unread board messages")
                     }
                 }
                 if !detail.isEmpty {

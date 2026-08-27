@@ -254,6 +254,44 @@ func (s *Store) UnreadCount(project string) (int, error) {
 	return len(u), err
 }
 
+// UnreadCountsFor tallies unread INBOUND notes per project in ONE pass: a direct
+// note counts for its recipient; a broadcast counts for every project except its
+// sender; a project never accrues unread from its own posts. Used by snapshot
+// assembly to drive the sidebar badge, so it takes the full project list (needed
+// to expand a broadcast). Names not in `projects` are dropped from the result.
+func (s *Store) UnreadCountsFor(projects []string) (map[string]int, error) {
+	all, err := s.List(0)
+	if err != nil {
+		return nil, err
+	}
+	known := make(map[string]string, len(projects)) // lower -> canonical
+	for _, p := range projects {
+		known[strings.ToLower(p)] = p
+	}
+	counts := make(map[string]int, len(projects))
+	for _, m := range all {
+		if m.Read {
+			continue
+		}
+		if strings.EqualFold(m.To, ToAll) {
+			for _, p := range projects {
+				if strings.EqualFold(p, m.From) {
+					continue
+				}
+				counts[p]++
+			}
+			continue
+		}
+		if strings.EqualFold(m.To, m.From) {
+			continue
+		}
+		if canon, ok := known[strings.ToLower(m.To)]; ok {
+			counts[canon]++
+		}
+	}
+	return counts, nil
+}
+
 // UnreadAll returns every unread message (fleet-wide), newest first.
 func (s *Store) UnreadAll() ([]Message, error) {
 	all, err := s.List(0)

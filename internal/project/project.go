@@ -111,6 +111,13 @@ type Project struct {
 	// (the gate blocks progress until answered). Additive/omitempty: zero
 	// leaves the JSON unchanged.
 	PendingApprovals int `json:"pending_approvals,omitempty"`
+
+	// BoardUnread is the number of unread cross-project message-board notes
+	// addressed to this project (direct + broadcasts, excluding its own posts).
+	// Merged from the board during snapshot assembly; drives the sidebar unread
+	// badge. Additive/omitempty (board awareness is not an attention trigger --
+	// a note never blocks work, unlike an approval).
+	BoardUnread int `json:"board_unread,omitempty"`
 }
 
 // AttentionRules is the project-level view of custom attention config

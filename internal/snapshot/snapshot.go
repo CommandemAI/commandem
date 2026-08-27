@@ -20,6 +20,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/Scarcrux/commandem/internal/board"
 	"github.com/Scarcrux/commandem/internal/cache"
 	"github.com/Scarcrux/commandem/internal/links"
 	"github.com/Scarcrux/commandem/internal/log"
@@ -250,6 +251,11 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	// Cheap dir scan; approvals.List prunes gates whose owning proxy has died.
 	mergeApprovalCounts(snap.Projects)
 
+	// Stamp each project's unread cross-project board count (sidebar badge).
+	// Board awareness is NOT an attention trigger -- a note never blocks work --
+	// so unlike approvals this only decorates; a read error stays zero.
+	mergeBoardCounts(snap.Projects)
+
 	// Stamp stall-detection inputs (owned-wait timing + a recently-quiet
 	// session's parsed last turn). POST-merge for the same reason as
 	// mergeApprovalCounts: mergeSourceData replaces the Claude pointer
@@ -285,6 +291,33 @@ func mergeApprovalCounts(projects []project.Project) {
 	for i := range projects {
 		if n := counts[projects[i].Name]; n > 0 {
 			projects[i].PendingApprovals = n
+		}
+	}
+}
+
+// mergeBoardCounts sets project.BoardUnread from the cross-project message
+// board in one pass (a broadcast expands across the passed project list). A
+// missing/empty/corrupt board is non-fatal: counts stay zero, so the board
+// never blanks or blocks the snapshot.
+func mergeBoardCounts(projects []project.Project) {
+	if len(projects) == 0 {
+		return
+	}
+	s, err := board.Open()
+	if err != nil {
+		return
+	}
+	names := make([]string, len(projects))
+	for i := range projects {
+		names[i] = projects[i].Name
+	}
+	counts, err := s.UnreadCountsFor(names)
+	if err != nil || len(counts) == 0 {
+		return
+	}
+	for i := range projects {
+		if n := counts[projects[i].Name]; n > 0 {
+			projects[i].BoardUnread = n
 		}
 	}
 }
