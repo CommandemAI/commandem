@@ -1137,7 +1137,7 @@ echo "hello from plugin"
 	if out, _, code := c.run("plugins", "verify"); code != 0 || !strings.Contains(out, "ok") {
 		t.Fatalf("verify exit %d:\n%s", code, out)
 	}
-	scriptPath := filepath.Join(c.home, ".config", "polaris", "plugins", "polaris-hello")
+	scriptPath := filepath.Join(c.home, ".config", "commandem", "plugins", "commandem-hello")
 	writeF(t, scriptPath, "#!/bin/bash\necho tampered\n")
 	if _, stderr, code := c.run("hello"); code == 0 || !strings.Contains(stderr, "differ") {
 		t.Errorf("tampered plugin must refuse to run: exit %d stderr=%q", code, stderr)
