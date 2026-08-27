@@ -290,10 +290,157 @@ func Handler(s *Store, adminToken string, ratePerMin int, trustProxy bool, githu
 		writeJSON(w, http.StatusOK, map[string]string{"slug": r.PathValue("slug"), "publish_token": tok})
 	})
 
+	// ----- skills: the capability-package artifact kind (recipe-like model) -----
+
+	mux.HandleFunc("POST /v1/skills", func(w http.ResponseWriter, r *http.Request) {
+		if !lim.allow(ip(r)) {
+			writeErr(w, http.StatusTooManyRequests, "rate limited")
+			return
+		}
+		var in struct {
+			Name      string `json:"name"`
+			SkillMD   string `json:"skill_md"`
+			Eval      string `json:"eval"`
+			Submitter string `json:"submitter"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 512*1024)).Decode(&in); err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid json")
+			return
+		}
+		submitter, verified := in.Submitter, false
+		if tok := bearerToken(r); tok != "" && githubVerify != nil {
+			login, verr := githubVerify(r.Context(), tok)
+			if verr != nil {
+				writeErr(w, http.StatusUnauthorized, "github auth failed: "+verr.Error())
+				return
+			}
+			submitter, verified = login, true
+		}
+		e, err := s.SubmitSkill(in.Name, in.SkillMD, in.Eval, submitter, verified, time.Now().UTC())
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusCreated, e)
+	})
+
+	mux.HandleFunc("GET /v1/skills", func(w http.ResponseWriter, r *http.Request) {
+		status := Status(StatusApproved)
+		if q := r.URL.Query().Get("status"); q != "" && admin(r) {
+			status = Status(q)
+		}
+		list, err := s.ListSkills(status, r.URL.Query().Get("q"))
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"skills": stripSkillBody(list), "count": len(list)})
+	})
+
+	mux.HandleFunc("GET /v1/skills/{slug}", func(w http.ResponseWriter, r *http.Request) {
+		e, ok, err := s.GetSkill(r.PathValue("slug"))
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if !ok || (e.Status != StatusApproved && !admin(r)) {
+			writeErr(w, http.StatusNotFound, "not found")
+			return
+		}
+		writeJSON(w, http.StatusOK, e)
+	})
+
+	mux.HandleFunc("GET /v1/skills/{slug}/install", func(w http.ResponseWriter, r *http.Request) {
+		if !lim.allow(ip(r)) {
+			writeErr(w, http.StatusTooManyRequests, "rate limited")
+			return
+		}
+		e, err := s.IncSkillDownload(r.PathValue("slug"))
+		if err != nil {
+			writeErr(w, http.StatusNotFound, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"slug": e.Slug, "skill_md": e.SkillMD, "eval": e.Eval,
+			"description": e.Description, "submitter": e.Submitter,
+			"downloads": e.Downloads, "verdict": e.Verdict,
+		})
+	})
+
+	mux.HandleFunc("GET /v1/skills-queue", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(r) {
+			writeErr(w, http.StatusUnauthorized, "admin token required")
+			return
+		}
+		list, err := s.ListSkills(StatusPending, r.URL.Query().Get("q"))
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"skills": list, "count": len(list)})
+	})
+
+	mux.HandleFunc("POST /v1/skills/{slug}/moderate", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(r) {
+			writeErr(w, http.StatusUnauthorized, "admin token required")
+			return
+		}
+		var in struct {
+			Approve bool
+			Note    string
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024)).Decode(&in); err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid json")
+			return
+		}
+		e, err := s.ModerateSkill(r.PathValue("slug"), in.Approve, in.Note, time.Now().UTC())
+		if err != nil {
+			writeErr(w, http.StatusNotFound, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, e)
+	})
+
+	// The measured-lift endpoint (the differentiator): an admin records a
+	// verdict from `commandem measure --skill`. Additive -- never changes
+	// moderation state, only attaches the number the storefront ranks by.
+	mux.HandleFunc("POST /v1/skills/{slug}/verdict", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(r) {
+			writeErr(w, http.StatusUnauthorized, "admin token required")
+			return
+		}
+		var in SkillVerdict
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024)).Decode(&in); err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid json")
+			return
+		}
+		if in.MeasuredAt.IsZero() {
+			in.MeasuredAt = time.Now().UTC()
+		}
+		e, err := s.SetSkillVerdict(r.PathValue("slug"), in)
+		if err != nil {
+			writeErr(w, http.StatusNotFound, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, e)
+	})
+
 	// CORS: the public read endpoints are fetched cross-origin by the static
 	// recipe gallery (a different origin). `*` is safe -- the API is public-read,
 	// and CORS never bypasses the bearer auth on submit/moderate.
 	return corsWrap(mux)
+}
+
+// stripSkillBody drops the large SKILL.md/eval from list results; the install
+// route carries them. Keeps the verdict + description for the storefront card.
+func stripSkillBody(list []SkillEntry) []SkillEntry {
+	out := make([]SkillEntry, len(list))
+	for i, e := range list {
+		e.SkillMD = ""
+		e.Eval = ""
+		out[i] = e
+	}
+	return out
 }
 
 func corsWrap(h http.Handler) http.Handler {
