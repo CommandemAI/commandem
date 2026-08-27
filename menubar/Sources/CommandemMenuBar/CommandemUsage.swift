@@ -118,6 +118,27 @@ enum CommandemUsage {
             case sevenDayOpus = "seven_day_opus"
             case sevenDaySonnet = "seven_day_sonnet"
         }
+
+        // Freshness. Real usage only refreshes when Claude Code renders its
+        // statusLine in an INTERACTIVE terminal (the app's chat proxy is
+        // headless, so it never fires). So the cache can go days stale, and a
+        // stale weekly % read as live is exactly the "app claims 81% but I'm at
+        // 51%" report (2026-08-27): the 81% was a 4-day-old capture. These
+        // surface the age so a stale reading is labeled, never presented as now.
+        var ageHours: Double? {
+            guard let c = capturedAt,
+                  let d = ISO8601DateFormatter().date(from: c) else { return nil }
+            return max(0, Date().timeIntervalSince(d) / 3600)
+        }
+        // Weekly usage decays over a rolling 7 days, so a reading older than a
+        // day can be materially wrong. 20h keeps a same-day capture "fresh".
+        var isStale: Bool { (ageHours ?? .infinity) > 20 }
+        var ageShort: String {
+            guard let h = ageHours else { return "" }
+            if h < 1 { return "just now" }
+            if h < 24 { return "\(Int(h))h ago" }
+            return "\(Int(h / 24))d ago"
+        }
     }
 
     // Weekly activity analysis from claude's stats-cache.json (the data
