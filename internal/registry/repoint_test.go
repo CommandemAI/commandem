@@ -112,3 +112,52 @@ func TestUpdateManifestNameNoManifestIsNoOp(t *testing.T) {
 		t.Fatalf("want (false,nil), got (%v,%v)", changed, err)
 	}
 }
+
+// Repoint hygiene: a STALE absolute in-repo working_dir (the folder was moved)
+// normalizes to "." (the Housem field bug); a REDUNDANT self-reference also
+// normalizes; a relative subpath and a LIVE cross-pointer are left untouched.
+func TestNormalizeManifestWorkingDir(t *testing.T) {
+	write := func(dir, wd string) string {
+		p := filepath.Join(dir, "commandem.toml")
+		os.WriteFile(p, []byte("name = \"P\"\nworking_dir = \""+wd+"\"\ncheck_command = \"go test ./...\"\n"), 0o644)
+		return p
+	}
+	getWD := func(dir string) string { f, _ := ReadManifestFields(dir); return f.WorkingDir }
+
+	// Stale (points at a gone dir) -> "."
+	d1 := t.TempDir()
+	write(d1, filepath.Join(t.TempDir(), "gone", "old"))
+	if ch, err := NormalizeManifestWorkingDir(d1); err != nil || !ch || getWD(d1) != "." {
+		t.Fatalf("stale: changed=%v err=%v wd=%q", ch, err, getWD(d1))
+	}
+	// comment/other keys preserved
+	raw, _ := os.ReadFile(filepath.Join(d1, "commandem.toml"))
+	if !strings.Contains(string(raw), "check_command") {
+		t.Error("other keys not preserved")
+	}
+	// Redundant self-reference -> "."
+	d2 := t.TempDir()
+	write(d2, d2)
+	if ch, _ := NormalizeManifestWorkingDir(d2); !ch || getWD(d2) != "." {
+		t.Fatalf("redundant self-ref should normalize, wd=%q", getWD(d2))
+	}
+	// Relative subpath -> untouched
+	d3 := t.TempDir()
+	write(d3, "src")
+	if ch, _ := NormalizeManifestWorkingDir(d3); ch || getWD(d3) != "src" {
+		t.Fatalf("relative subpath must be left alone, wd=%q", getWD(d3))
+	}
+	// Live cross-pointer -> untouched
+	d4 := t.TempDir()
+	other := t.TempDir()
+	write(d4, other)
+	if ch, _ := NormalizeManifestWorkingDir(d4); ch {
+		t.Fatal("a live cross-pointer must be left alone")
+	}
+	// Already "." -> no-op
+	d5 := t.TempDir()
+	write(d5, ".")
+	if ch, _ := NormalizeManifestWorkingDir(d5); ch {
+		t.Fatal("'.' should be a no-op")
+	}
+}

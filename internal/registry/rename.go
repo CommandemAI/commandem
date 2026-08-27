@@ -10,6 +10,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // RenameProject renames a registered project. It rewrites the `name` field of
@@ -127,6 +128,53 @@ func UpdateManifestName(repoPath, newName string) (bool, error) {
 	}
 	if !strings.EqualFold(check.Name, newName) {
 		return false, fmt.Errorf("refusing to write: name field did not update (got %q)", check.Name)
+	}
+	if err := store.WriteAtomic(mp, []byte(out), 0o644); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// NormalizeManifestWorkingDir rewrites a project's IN-REPO manifest working_dir
+// to "." when it holds a STALE or REDUNDANT absolute path -- the repoint-time
+// companion to UpdateManifestName. `commandem add <path>` updates the REGISTRY
+// working_dir but never touched the manifest, so after a folder move the in-repo
+// commandem.toml kept pointing at the OLD location ("repointed but the project
+// files didn't update"). Canonical "." is move-proof.
+//
+// Only an absolute value that is REDUNDANT (resolves to repoPath) or STALE (its
+// dir no longer exists) is normalized; a relative subpath or a LIVE cross-pointer
+// to an existing different dir is left untouched. Best-effort: no manifest, or an
+// already-"."/relative value, is a clean no-op. Returns whether the file changed.
+func NormalizeManifestWorkingDir(repoPath string) (bool, error) {
+	if repoPath == "" || !HasManifest(repoPath) {
+		return false, nil
+	}
+	cur, err := ReadManifestFields(repoPath)
+	if err != nil {
+		return false, err
+	}
+	wd := support.ExpandHome(strings.TrimSpace(cur.WorkingDir))
+	if wd == "" || wd == "." || !filepath.IsAbs(wd) {
+		return false, nil // already canonical, or a relative subpath -> leave it
+	}
+	abs := filepath.Clean(wd)
+	redundant := abs == filepath.Clean(repoPath)
+	_, statErr := os.Stat(abs)
+	stale := statErr != nil
+	if !redundant && !stale {
+		return false, nil // a live cross-pointer -> intentional, leave it
+	}
+	mp := ManifestPath(repoPath)
+	raw, err := os.ReadFile(mp)
+	if err != nil {
+		return false, fmt.Errorf("read %s: %w", mp, err)
+	}
+	lines := setTopLevelKey(strings.Split(string(raw), "\n"), "working_dir", encTOMLString("."))
+	out := strings.Join(lines, "\n")
+	var check tomlProject
+	if _, derr := toml.Decode(out, &check); derr != nil {
+		return false, fmt.Errorf("refusing to write: result would be invalid TOML: %w", derr)
 	}
 	if err := store.WriteAtomic(mp, []byte(out), 0o644); err != nil {
 		return false, err
