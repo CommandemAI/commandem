@@ -2002,4 +2002,10 @@ check_interval_minutes = 15
   status = "done"
   note = "Added to the live directives.md (support dir is ~/Library/Application Support/commandem, NOT the stale polaris copy) and propagated via brief --apply to 43 repos' CLAUDE.md managed blocks."
   issue = 0
+
+[[phase]]
+  title = "Fix repoint/rename: doubled working_dir paths + duplicate project entries"
+  status = "done"
+  note = "Root causes: (1) home-collapsed '~/Code/x' working_dir treated as relative (IsAbs false) -> filepath.Join(repoPath, '~/...') produced a doubled garbage path, compounding on each repoint (found oral-microbiome.toml = '~/Code/Oralbiome/~/Code/Oralbiome'); fixed by ExpandHome-before-IsAbs + self-heal of stale absolute self-references to the pointed-at folder. (2) rename left the in-repo manifest name stale, so a later repoint re-added a duplicate under the old name (Textem/scarcrux-textem); cmdRename now syncs the manifest name. Reproduced + regression-pinned; fixed the live oral-microbiome entry + removed the phantom Textem."
+  issue = 0
 # <<< commandem roadmap <<<
