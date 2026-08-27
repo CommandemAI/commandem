@@ -101,7 +101,7 @@ Agent runtime:
   review                 AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default).
   route                  Pick the best available model for a task (the inspectable side of --model auto).
   runner                 Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).
-  skills                 List .claude/skills packages across projects + user level; `skills install <dir|proj:name> [target|--all|--group|--tag]` syncs one across the fleet.
+  skills                 List .claude/skills across projects + user level; `skills install <name|dir|proj:name>` installs a builtin/published/fleet skill; `skills search`/`skills publish <dir>` use the marketplace.
   suggest                Suggest your next chat message from a project's own tracked conversations (retrieval; --generate for a local model; --reply for smart-replies to the agent's last message).
 
 Registry & hygiene:
