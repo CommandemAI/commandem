@@ -54,8 +54,25 @@
   header h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: -.01em; }
   header p { margin: 0; color: var(--muted); }
   header .count { font-variant-numeric: tabular-nums; }
-  .kindsplit { display: flex; gap: 18px; flex-wrap: wrap; margin: 14px 0 0; }
-  .kindsplit .kb { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  /* Shared top nav (matches the homepage so the marketplace isn't a stranger). */
+  nav.top { display: flex; align-items: center; gap: 18px; padding: 13px 20px; position: sticky; top: 0; z-index: 30;
+    background: color-mix(in srgb, var(--bg) 84%, transparent); backdrop-filter: saturate(1.4) blur(12px);
+    -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--border); }
+  nav.top .brand { font-weight: 800; letter-spacing: -0.03em; font-size: 18px; color: var(--fg);
+    display: flex; align-items: center; gap: 9px; text-decoration: none; }
+  nav.top .brand .mark { width: 24px; height: 24px; border-radius: 7px; flex: none; }
+  nav.top .brand .em { color: var(--accent); }
+  nav.top .spacer { flex: 1; }
+  nav.top a.navlink { color: var(--muted); font-weight: 600; font-size: 14.5px; text-decoration: none; }
+  nav.top a.navlink:hover { color: var(--fg); }
+  nav.top a.navlink[aria-current] { color: var(--fg); }
+  nav.top .gh { font-weight: 700; font-size: 14px; padding: 8px 14px; border-radius: 9px;
+    border: 1px solid var(--border); color: var(--fg); background: var(--card); text-decoration: none; }
+  nav.top .gh:hover { border-color: var(--accent); }
+  /* Header hero: the mascot beside the title so the shelf isn't bare. */
+  .hero-row { display: flex; align-items: center; gap: 16px; margin-top: 6px; }
+  .hero-row .mascot { width: 60px; height: 60px; border-radius: 15px; flex: none; box-shadow: var(--shadow); }
+  @media (max-width: 560px) { .hero-row .mascot { width: 46px; height: 46px; } }
   .dot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
   .dot.recipe { background: var(--k-recipe); } .dot.plugin { background: var(--k-plugin); } .dot.skill { background: var(--k-skill); }
   .controls { position: sticky; top: 0; background: var(--bg); padding: 18px 0 12px; z-index: 5; }
@@ -112,10 +129,20 @@
 </style>
 </head>
 <body>
+<nav class="top">
+  <a class="brand" href="./index.html"><svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="28" fill="#241866"/><rect x="22" y="26" width="84" height="78" rx="38" fill="#EFECFA"/><rect x="32" y="38" width="64" height="48" rx="24" fill="#2B1E7E"/><rect x="44" y="56" width="14" height="12" rx="6" fill="#5FE6C8"/><rect x="70" y="56" width="14" height="12" rx="6" fill="#5FE6C8"/></svg>Command<span class="em">em</span></a>
+  <span class="spacer"></span>
+  <a class="navlink" href="./index.html#showcase">Product</a>
+  <a class="navlink" href="./storefront.html" aria-current="page">Marketplace</a>
+  <a class="navlink" href="./gallery.html">Recipes</a>
+  <a class="gh" href="https://github.com/Scarcrux/commandem">GitHub &#8599;</a>
+</nav>
 <div class="wrap">
   <header>
-    <p style="margin:0 0 8px"><a href="./index.html">&larr; Commandem</a> &nbsp;·&nbsp; <a href="./gallery.html">Recipe gallery</a></p>
-    <h1>Commandem Marketplace</h1>
+    <div class="hero-row">
+      <svg class="mascot" viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="28" fill="#241866"/><rect x="22" y="26" width="84" height="78" rx="38" fill="#EFECFA"/><rect x="32" y="38" width="64" height="48" rx="24" fill="#2B1E7E"/><rect x="44" y="56" width="14" height="12" rx="6" fill="#5FE6C8"/><rect x="70" y="56" width="14" height="12" rx="6" fill="#5FE6C8"/></svg>
+      <h1 style="margin:0">Commandem <span style="color:var(--accent)">Marketplace</span></h1>
+    </div>
     <p>One storefront for your fleet's capabilities. <span class="count" id="count"></span></p>
     <div class="kindsplit">
       <span class="kb"><span class="dot recipe"></span><b>Recipes</b> — prompt templates, rendered with project context, then dispatched.</span>

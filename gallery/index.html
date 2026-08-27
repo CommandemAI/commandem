@@ -67,8 +67,10 @@
     backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
     border-bottom: 1px solid var(--border);
   }
-  nav .brand { font-weight: 800; letter-spacing: -0.03em; font-size: 18px; color: var(--fg); display: flex; align-items: center; gap: 8px; }
-  nav .brand .star { color: var(--accent); }
+  nav .brand { font-weight: 800; letter-spacing: -0.03em; font-size: 18px; color: var(--fg); display: flex; align-items: center; gap: 9px; }
+  nav .brand .mark { width: 24px; height: 24px; border-radius: 7px; flex: none; }
+  /* Family wordmark rule: "Command" in fg, "em" in the accent (two-tone). */
+  nav .brand .em { color: var(--accent); }
   nav .spacer { flex: 1; }
   nav a.link { color: var(--muted); font-weight: 600; font-size: 14.5px; }
   nav a.link:hover { color: var(--fg); text-decoration: none; }
@@ -222,7 +224,7 @@
 
 <nav>
   <div class="wrap" style="display:flex;align-items:center;gap:20px;width:100%;padding:0 22px;">
-    <span class="brand"><span class="star">&#10022;</span> Commandem</span>
+    <span class="brand"><svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="28" fill="#241866"/><rect x="22" y="26" width="84" height="78" rx="38" fill="#EFECFA"/><rect x="32" y="38" width="64" height="48" rx="24" fill="#2B1E7E"/><rect x="44" y="56" width="14" height="12" rx="6" fill="#5FE6C8"/><rect x="70" y="56" width="14" height="12" rx="6" fill="#5FE6C8"/></svg>Command<span class="em">em</span></span>
     <span class="spacer"></span>
     <a class="link hide-mobile" href="#showcase">Product</a>
     <a class="link" href="./storefront.html">Marketplace</a>
@@ -244,7 +246,7 @@
     </p>
     <div class="cta">
       <a class="btn" href="https://github.com/Scarcrux/commandem">Get it on GitHub</a>
-      <a class="btn ghost" href="./gallery.html">Browse the recipes &rarr;</a>
+      <a class="btn ghost" href="./storefront.html">Browse the marketplace &rarr;</a>
     </div>
     <div class="install">
       <span class="dollar">$</span>
@@ -412,23 +414,23 @@
     </div>
   </section>
 
-  <!-- ===================== RECIPES ===================== -->
+  <!-- ===================== MARKETPLACE ===================== -->
   <section class="block">
     <div class="sec-head">
-      <p class="sec-eyebrow">The recipe library</p>
-      <h2>Opinionated prompts that drive your agents &mdash; with a quality bar built in</h2>
-      <p class="sub">A searchable, open library of build-this-project prompts. Each carries a type-appropriate standard (trunk-based, tests from day one, a11y, perf budgets) and renders against your project's real context &mdash; live git, files, and status.</p>
+      <p class="sec-eyebrow">The marketplace</p>
+      <h2>One marketplace for your agents &mdash; recipes, plugins, and skills</h2>
+      <p class="sub">Three kinds of capability in one place: <strong>recipes</strong> (prompt templates rendered against your real repo context), <strong>plugins</strong> (sandboxed executables), and <strong>skills</strong> (capability packages your agent loads natively). Open, self-hostable, public artifacts only.</p>
     </div>
     <div class="two">
-      <a class="demo-card" href="./gallery.html">
-        <h3>Browse the recipe gallery</h3>
-        <p>A library of built-in recipes plus a community set &mdash; site scaffolds, audits, test-gen, and more. Search by category, level, and stack; copy any one.</p>
-        <span class="go">Browse recipes &rarr;</span>
+      <a class="demo-card" href="./storefront.html">
+        <h3>Browse the marketplace</h3>
+        <p>Search recipes, plugins, and skills together &mdash; filter by kind, category, and source; copy or install any one. Community submissions are moderated before they're installable.</p>
+        <span class="go">Open the marketplace &rarr;</span>
       </a>
-      <a class="demo-card" href="./gallery.html">
-        <h3>Rendered with your real context</h3>
-        <p>Every recipe fills <code>{{diff}}</code>, <code>{{status}}</code>, and <code>{{files}}</code> from your actual repo &mdash; so your agent gets a prompt grounded in the project, not a generic template. Run one with <code>commandem recipe run</code> or as a slash command in any MCP client.</p>
-        <span class="go">See the library &rarr;</span>
+      <a class="demo-card" href="./storefront.html">
+        <h3>Measured, not piled</h3>
+        <p>Every skill can carry a <strong>measured lift</strong> &mdash; a real, per-model verdict (<code>HELPS +Npt</code>, or an honest <code>INERT</code>) from an A/B over its own eval, so the shelf ranks by what actually works instead of by vibes.</p>
+        <span class="go">See the verdicts &rarr;</span>
       </a>
     </div>
   </section>
@@ -439,7 +441,7 @@
     <p>Install it, point it at your projects folder, and see what needs you.</p>
     <div class="cta">
       <a class="btn" href="https://github.com/Scarcrux/commandem">Get it on GitHub</a>
-      <a class="btn ghost" href="./gallery.html">Browse recipes &rarr;</a>
+      <a class="btn ghost" href="./storefront.html">Browse the marketplace &rarr;</a>
     </div>
     <div class="install">
       <span class="dollar">$</span>
