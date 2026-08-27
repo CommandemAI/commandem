@@ -394,6 +394,32 @@ func mcpToolDefinitions() []mcpToolDef {
 				},
 			},
 		},
+		{
+			Name:        "commandem_board_post",
+			Description: "POST a note to the cross-project message board -- how an agent hands off work or shares context WITH ANOTHER REPO. Say which project the note is 'from' (the repo you're working in) and 'to' (the recipient project, or \"all\" to broadcast). This STAGES a note the recipient reads when it next orients; it NEVER starts a run on the other project (pull-based, the enqueue-safety class). Equivalent to `commandem tell`.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"to": map[string]any{
+						"type":        "string",
+						"description": "Recipient project name/pattern, or \"all\" to broadcast to every project.",
+					},
+					"body": map[string]any{
+						"type":        "string",
+						"description": "The message.",
+					},
+					"from": map[string]any{
+						"type":        "string",
+						"description": "Sender project (the repo you're working in). Omit for a note from the owner.",
+					},
+					"kind": map[string]any{
+						"type":        "string",
+						"description": "note | handoff | status (default note).",
+					},
+				},
+				"required": []string{"to", "body"},
+			},
+		},
 	}
 }
 
@@ -435,6 +461,8 @@ func mcpDispatchTool(ctx context.Context, name string, rawArgs json.RawMessage) 
 		return mcpToolSkills(rawArgs)
 	case "commandem_board":
 		return mcpToolBoard(rawArgs)
+	case "commandem_board_post":
+		return mcpToolBoardPost(rawArgs)
 	default:
 		return mcpToolResult{
 			Content: []mcpTextContent{{Type: "text", Text: fmt.Sprintf("unknown tool: %s", name)}},
@@ -1046,6 +1074,74 @@ func mcpToolBoard(rawArgs json.RawMessage) mcpToolResult {
 	b, err := json.MarshalIndent(out, "", "  ")
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("marshal board: %v", err))
+	}
+	return mcpTextResult(string(b))
+}
+
+// mcpBoardResolveProject maps a name/pattern to a canonical project name using
+// the registry (board.ToAll passes through). "" resolves to "" (the owner).
+func mcpBoardResolveProject(pattern string, configs []registry.ProjectConfig) (string, error) {
+	if strings.TrimSpace(pattern) == "" {
+		return "", nil
+	}
+	if strings.EqualFold(pattern, board.ToAll) {
+		return board.ToAll, nil
+	}
+	cfg, err := checks.MatchConfig(pattern, configs)
+	if err != nil {
+		return "", err
+	}
+	return cfg.Name, nil
+}
+
+// mcpToolBoardPost lets an agent POST a note to another repo. This is a WRITE,
+// but of the enqueue-safety class: it stages a note the recipient reads when it
+// orients -- it never triggers a run on the other project (the swarm line held).
+func mcpToolBoardPost(rawArgs json.RawMessage) mcpToolResult {
+	var args struct {
+		To   string `json:"to"`
+		Body string `json:"body"`
+		From string `json:"from"`
+		Kind string `json:"kind"`
+	}
+	if err := json.Unmarshal(rawArgs, &args); err != nil {
+		return mcpErrorResult(fmt.Sprintf("bad arguments: %v", err))
+	}
+	if strings.TrimSpace(args.To) == "" || strings.TrimSpace(args.Body) == "" {
+		return mcpErrorResult("both 'to' and 'body' are required")
+	}
+	if args.Kind == "" {
+		args.Kind = board.KindNote
+	}
+	if !board.ValidKind(args.Kind) {
+		return mcpErrorResult("kind must be note|handoff|status")
+	}
+	configs, err := registry.Load()
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
+	}
+	toName, err := mcpBoardResolveProject(args.To, configs)
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("recipient: %v", err))
+	}
+	fromName, err := mcpBoardResolveProject(args.From, configs)
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("sender: %v", err))
+	}
+	if toName != board.ToAll && strings.EqualFold(toName, fromName) {
+		return mcpErrorResult("a project can't post to itself")
+	}
+	s, err := board.Open()
+	if err != nil {
+		return mcpErrorResult(err.Error())
+	}
+	m, err := s.Post(board.Message{From: fromName, To: toName, Kind: args.Kind, Body: args.Body})
+	if err != nil {
+		return mcpErrorResult(err.Error())
+	}
+	b, err := json.MarshalIndent(map[string]any{"posted": m}, "", "  ")
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal: %v", err))
 	}
 	return mcpTextResult(string(b))
 }

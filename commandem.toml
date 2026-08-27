@@ -2062,4 +2062,16 @@ check_interval_minutes = 15
   note = "Optional for F&F: goose is just another routable agent (LookPath-detected in internal/agentcli), NOT distribution-critical now the app is private -- the OSS/marketing rationale for absorbing it is gone. Ship only if a family member prefers goose."
   milestone = "Solid, installable builds for friends & family"
   issue = 0
+
+[[phase]]
+  title = "Cross-project message board + Computer master agent (SHIPPED)"
+  status = "done"
+  note = "tell/board verbs + internal/board (append-only board.jsonl + read-set) + commandem_board MCP tool; pull-based (posting never triggers a run). Renamed the fleet orchestrator subagent to 'Computer' (renamable). Unit + e2e tested."
+  issue = 0
+
+[[phase]]
+  title = "Message board: app UI + post-over-MCP + Computer renamable as a setting"
+  status = "next"
+  note = "Surface the board in the menubar (per-project unread badge, thread view, compose). Consider a safe MCP post tool (stage a note, class of enqueue). Store the master-agent name as a pref so the app shows YOUR name for it + a 'commandem agents rename'."
+  issue = 0
 # <<< commandem roadmap <<<
