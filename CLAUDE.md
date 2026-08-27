@@ -3013,6 +3013,27 @@ hard rule, not a default to weigh against convenience.
   cloned, cached, or indexed within seconds), so the bar is prior
   approval, never after-the-fact disclosure.
 
+## Renaming a project folder: migrate its chat history
+
+Claude stores each session under `~/.claude/projects/<cwd-with-slashes-as-dashes>/`,
+keyed by the working directory. So renaming or moving a project's folder on
+disk ORPHANS its chat history: the sessions stay under the OLD encoded path
+while the project now resolves to the new one, and months of history look lost.
+
+When you rename or move a project folder, migrate the sessions in the SAME step:
+
+- Copy (don't move) the old encoded session dir into the new path's encoding,
+  preserving the originals as a backup -- e.g.
+  `~/.claude/projects/-Users-you-Code-old` -> `-Users-you-Code-new`.
+- Update the project's registry working_dir (`commandem add <new-path>`) and the
+  in-repo manifest so commandem points at the moved folder.
+- Verify with `commandem sessions <project>` that the history resolves under
+  the new location.
+
+Don't call the rename done until the chat history shows up under the new path.
+A folder rename that silently drops session history is a data-loss bug, not a
+cosmetic change.
+
 ## Keep the roadmap current
 
 The roadmap is a requirement, not a courtesy. When you complete or
