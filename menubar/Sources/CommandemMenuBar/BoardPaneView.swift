@@ -1,0 +1,198 @@
+import SwiftUI
+
+// BoardPaneView is the per-project view of the cross-project message board: the
+// thread of notes to/from this project (and broadcasts), plus a composer to post
+// a note to another project. Posting is PULL-BASED -- the recipient reads it on
+// its own Board tab, it never starts a run there (the swarm line held Go-side).
+//
+// The thread renders as ONE document (boardDocText -> AttributedString in a
+// single Text), never a ForEach of composed rows -- the repo's render doctrine.
+struct BoardPaneView: View {
+    let project: String
+    let model: CommandemModel
+
+    @State private var messages: [CommandemBoard.Message] = []
+    @State private var loading = true
+    @State private var failed = false
+
+    // Composer state.
+    @State private var recipient: String = ""
+    @State private var kind: String = "note"
+    @State private var draft: String = ""
+    @State private var reload = 0
+
+    private let kinds = ["note", "handoff", "status"]
+
+    // Every other registered project, plus the broadcast target.
+    private var recipients: [String] {
+        let others = model.projects
+            .map(\.name)
+            .filter { $0 != project }
+            .sorted()
+        return others + ["all"]
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            threadRegion
+            Divider()
+            composer
+        }
+        .task(id: "\(project)|\(reload)") {
+            if reload == 0 { loading = messages.isEmpty }
+            let fetched = await CommandemBoard.list(
+                commandemPath: model.commandemPath, project: project)
+            if let fetched {
+                messages = fetched
+                failed = false
+                // Opening the tab clears this project's unread, like a chat.
+                CommandemDispatch.markBoardRead(
+                    commandemPath: model.commandemPath, project: project)
+            } else if messages.isEmpty {
+                failed = true
+            }
+            loading = false
+            if recipient.isEmpty { recipient = recipients.first ?? "all" }
+        }
+    }
+
+    @ViewBuilder private var threadRegion: some View {
+        if loading && messages.isEmpty {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if messages.isEmpty {
+            ContentUnavailableCompat(
+                title: failed ? "Board unavailable" : "No messages yet",
+                systemImage: "bubble.left.and.bubble.right",
+                description: failed
+                    ? "Could not read the board."
+                    : "Notes other projects send \(project) show here. Post one below.")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            let doc = Self.boardDocText(messages, me: project)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if doc.hidden > 0 {
+                        Text("\(doc.hidden) earlier message\(doc.hidden == 1 ? "" : "s") not shown")
+                            .font(.caption2).foregroundStyle(.tertiary)
+                            .padding(.bottom, 4)
+                    }
+                    Text(doc.text)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(10)
+            }
+        }
+    }
+
+    @ViewBuilder private var composer: some View {
+        let canSend = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !recipient.isEmpty
+        VStack(spacing: Space.sm) {
+            HStack(spacing: Space.sm) {
+                Text("To").font(.caption).foregroundStyle(.secondary)
+                Picker("", selection: $recipient) {
+                    ForEach(recipients, id: \.self) { r in
+                        Text(r == "all" ? "all projects" : r).tag(r)
+                    }
+                }
+                .labelsHidden()
+                .frame(maxWidth: 200)
+                Picker("", selection: $kind) {
+                    ForEach(kinds, id: \.self) { k in Text(k).tag(k) }
+                }
+                .labelsHidden()
+                .frame(maxWidth: 120)
+                Spacer()
+            }
+            HStack(alignment: .bottom, spacing: Space.sm) {
+                TextField("Message \(recipient == "all" ? "the fleet" : recipient)…",
+                          text: $draft, axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                    .lineLimit(1...5)
+                    .onSubmit(send)
+                Button("Send", action: send)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!canSend)
+            }
+        }
+        .padding(Space.sm)
+    }
+
+    private func send() {
+        let msg = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !msg.isEmpty, !recipient.isEmpty else { return }
+        CommandemDispatch.tell(
+            commandemPath: model.commandemPath,
+            from: project, to: recipient, kind: kind, message: msg)
+        draft = ""
+        model.flash("Posted to \(recipient)")
+        // Give the append a beat, then reload the thread.
+        Task {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            reload += 1
+        }
+    }
+
+    // boardDocText renders the thread as ONE AttributedString: newest-anchored,
+    // byte-budgeted (DisplaySlice.cap), each message a colored header
+    // (sender -> recipient, kind, time; unread in accent) + its body. Pure, so
+    // the caps are testable without mounting the view. Mirrors historyDocText.
+    static func boardDocText(_ messages: [CommandemBoard.Message], me: String)
+        -> (text: AttributedString, hidden: Int) {
+        var kept: [AttributedString] = []
+        var budget = DisplaySlice.cap
+        var shown = 0
+        // messages arrive newest-first. Walk them in that order so the BUDGET
+        // keeps the NEWEST, then reverse `kept` at the end so the document reads
+        // chronologically (oldest at top, newest at the bottom).
+        for m in messages {
+            var block = AttributedString()
+            var head = AttributedString("\(m.sender) \u{2192} \(m.to)")
+            head.font = .caption2
+            head.foregroundColor = m.read ? .secondary : .accentColor
+            block += head
+            if m.kind != "note" {
+                var k = AttributedString("  (\(m.kind))")
+                k.font = .caption2
+                k.foregroundColor = .secondary
+                block += k
+            }
+            let stamp = shortStamp(m.at)
+            if !stamp.isEmpty {
+                var when = AttributedString("  " + stamp)
+                when.font = .caption2
+                when.foregroundColor = .secondary
+                block += when
+            }
+            let fold = DisplaySlice.head(m.body, cap: DisplaySlice.rowCap)
+            var body = AttributedString("\n" + String(fold.shown)
+                + (fold.hidden > 0 ? "\n\u{2026} (\(m.body.count) chars)" : ""))
+            body.font = .callout
+            block += body
+
+            let cost = block.characters.count
+            if shown > 0 && cost > budget { break }
+            budget -= cost
+            kept.append(block)
+            shown += 1
+        }
+        var out = AttributedString()
+        for (i, block) in kept.reversed().enumerated() {
+            if i > 0 { out += AttributedString("\n\n") }
+            out += block
+        }
+        return (out, max(0, messages.count - shown))
+    }
+
+    private static func shortStamp(_ rfc: String) -> String {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let d = iso.date(from: rfc) ?? ISO8601DateFormatter().date(from: rfc)
+        guard let d else { return "" }
+        let f = DateFormatter()
+        f.dateFormat = "MM-dd HH:mm"
+        return f.string(from: d)
+    }
+}
