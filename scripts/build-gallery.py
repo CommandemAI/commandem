@@ -200,7 +200,9 @@ print("storefront: " + ", ".join("%d %s" % (n, k) for k, n in sorted(_by_kind.it
 # (POLARIS_RECIPE_REGISTRY overrides; empty disables the merge). A trailing-slash
 # is trimmed client-side. Kept as a plain string token so index (which doesn't
 # use it) simply carries an unused constant.
-registry_url = os.environ.get("POLARIS_RECIPE_REGISTRY", "/api/registry").strip().rstrip("/")
+registry_url = (os.environ.get("COMMANDEM_RECIPE_REGISTRY")
+                or os.environ.get("POLARIS_RECIPE_REGISTRY")
+                or "/api/registry").strip().rstrip("/")
 
 for name in ["index.html", "gallery.html", "storefront.html"]:
     src = root / "gallery" / name
