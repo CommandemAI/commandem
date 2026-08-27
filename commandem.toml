@@ -2024,7 +2024,14 @@ check_interval_minutes = 15
 [[phase]]
   title = "Unified fleet-capability marketplace (recipes + plugins + skills)"
   status = "now"
-  note = "First rung SHIPPED 2026-08-27: the unified STOREFRONT. gallery/storefront.html showcases all 3 kinds in one faceted, self-contained page (Kind/Category/Source facets, per-kind badges + install commands, kind-appropriate trust framing). build-gallery.py now assembles recipes + plugins (examples/plugins/*) + skills (examples/skills/*/SKILL.md) into dist/storefront.json (verified: 26 recipes + 5 plugins + 3 skills = 34). Seeded 3 example skills (commandem-fleet, causal-debugging, swiftui-render-doctrine) since examples/skills was empty. Linked from index.html nav. Rendered + eyeballed. REMAINING: the registry BACKEND for skills (skill search/install/publish verbs + managed .claude/skills distribution with content-hash drift, roadmap #134) is the next rung; also rename example plugins polaris-* -> commandem-* + fix the plugins-dir path drift."
+  note = "Storefront SHIPPED + skill-kind LOCAL HALF shipped 2026-08-27: gallery/storefront.html (all 3 kinds, faceted) + internal/skill embedded builtins + 'commandem skills install <name>' resolves a builtin by bare name (user-level or fleet, drift-aware; distribute rung #134 already existed). REMAINING: registry BACKEND (/v1/skills search/publish) + the MEASURED gating (see the measured-skills-database phase). Also done: polaris->commandem plugin rename."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
+
+[[phase]]
+  title = "Measured skills database (measure --skill gating + verdict-ranked storefront)"
+  status = "next"
+  note = "The quantitative differentiator vs someclaudeskills.com (a pile): every skill carries a MEASURED lift, not vibes. Grounds in the SWE-Skills-Bench finding (39/49 public skills add ZERO) -- an unmeasured marketplace is mostly noise. MACHINERY ALREADY EXISTS: 'commandem measure --skill <ref>' runs a paired A/B (bare vs skill-injected) over the skill's DECLARED eval (eval.toml beside SKILL.md, ctxeval.LoadSkillTasks) scored by DETERMINISTIC checkers (no LLM judge, the grade doctrine), producing pass-rate delta + token cost + HELPS/INERT/HURTS PER MODEL, accumulated in measurements.jsonl. BUILD: (1) require eval.toml for a publishable skill (unmeasurable = can't rank); (2) store the measurement record on the registry entry (Dpass, cost, verdict, per model tier, corpus id, n, ts); (3) gate publish on a minimum measured lift on >=1 model tier; (4) storefront shows a verdict badge + Dpass + cost/token and DEFAULTS to sort-by-measured-lift with a model-tier filter; (5) re-measure on a cadence / model change (a verdict is model-relative -- INERT-on-frontier is a finding, prune it there). CORPUS DISCIPLINE (makes numbers honest): eval tasks must be NON-DERIVABLE (only non-derivable knowledge helps -- the memory-seed result), per-model tables (pooled blurs ceiling- vs floor-inert), report n + single-turn-proxy honesty. Flywheel: measured lift + install/keep telemetry (suggest --accept precedent) -> a ranked, self-pruning DB."
   milestone = "Ship publicly (v1.0)"
   issue = 0
 # <<< commandem roadmap <<<
