@@ -2008,4 +2008,16 @@ check_interval_minutes = 15
   status = "done"
   note = "Root causes: (1) home-collapsed '~/Code/x' working_dir treated as relative (IsAbs false) -> filepath.Join(repoPath, '~/...') produced a doubled garbage path, compounding on each repoint (found oral-microbiome.toml = '~/Code/Oralbiome/~/Code/Oralbiome'); fixed by ExpandHome-before-IsAbs + self-heal of stale absolute self-references to the pointed-at folder. (2) rename left the in-repo manifest name stale, so a later repoint re-added a duplicate under the old name (Textem/scarcrux-textem); cmdRename now syncs the manifest name. Reproduced + regression-pinned; fixed the live oral-microbiome entry + removed the phantom Textem."
   issue = 0
+
+[[phase]]
+  title = "Callable orchestrator agent (command-robot persona) — first version"
+  status = "now"
+  note = "Shipped .claude/agents/commandem-orchestrator.md: a fleet-orchestrator subagent wired to the commandem CLI/MCP tools (status/health/recall/roadmap/conduct/orchestrate), causal-diagnosis method, and commandem-specific codebase expertise; mascot moods (resting/commanding/alert/worried/proud) narrate fleet state. NEXT: wire the command-robot AVATAR to it in the app (a 'call the orchestrator' affordance in the command center), and expose it cross-repo."
+  issue = 0
+
+[[phase]]
+  title = "Plugins -> MCP bridge (opt-in, read-only, gated) — design"
+  status = "next"
+  note = "Question raised 2026-08-26: plugins are NOT bridged to the MCP tool list (confirmed: zero plugin refs in mcp.go); they're deliberately separate (MCP=static read-only Go list, plugins=gated executables). Domain tools (e.g. quantem-checker) should NOT be hardcoded into commandem's core mcp.go (scope violation + global exposure); the shipped answer is 'commandem mcp add <project> -- <stdio-mcp>' (route-never-rebuild, project-scoped). The bridge only makes sense as an OPT-IN per-plugin manifest flag (mcp_tool=true + network=false), sandboxed, to lower the bar for simple safe tools — never automatic (MCP server is read-only/no-unattended-exec by doctrine)."
+  issue = 0
 # <<< commandem roadmap <<<
