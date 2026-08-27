@@ -2070,8 +2070,8 @@ check_interval_minutes = 15
   issue = 0
 
 [[phase]]
-  title = "Message board: app UI + post-over-MCP + Computer renamable as a setting"
+  title = "Message board: app UI + Computer renamable as a setting"
   status = "next"
-  note = "Surface the board in the menubar (per-project unread badge, thread view, compose). Consider a safe MCP post tool (stage a note, class of enqueue). Store the master-agent name as a pref so the app shows YOUR name for it + a 'commandem agents rename'."
+  note = "post-over-MCP SHIPPED (commandem_board_post, enqueue-safety class). Remaining: surface the board in the menubar (per-project unread badge, thread view, compose box) + store the master-agent name as a pref so the app shows YOUR name for it + a 'commandem agents rename'."
   issue = 0
 # <<< commandem roadmap <<<

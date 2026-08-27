@@ -1,0 +1,51 @@
+import Foundation
+
+// CommandemBoard reads `commandem board <project> --json` -- the cross-project
+// message board scoped to one project's thread (notes to/from it + broadcasts).
+// The shell owns no logic: the Go core computes the thread; this decodes it.
+enum CommandemBoard {
+    // Mirrors internal/board.Message. Additive/tolerant: an unknown field is
+    // ignored, a dropped numeric/string defaults rather than blanking the pane.
+    struct Message: Decodable, Equatable, Identifiable {
+        let id: String
+        var from: String = ""
+        let to: String
+        var kind: String = "note"
+        let body: String
+        let at: String
+        var read: Bool = false
+
+        enum CodingKeys: String, CodingKey {
+            case id, from, to, kind, body, at, read
+        }
+
+        // A note from the owner (no sender project) reads as "you".
+        var sender: String { from.isEmpty ? "you" : from }
+    }
+
+    private struct Report: Decodable {
+        let scope: String
+        let messages: [Message]
+    }
+
+    // list returns a project's thread newest-first, or nil on failure (the pane
+    // keeps its last value rather than blanking).
+    static func list(commandemPath: String?, project: String) async -> [Message]? {
+        let r = await CommandemExec.capture(
+            commandemPath: commandemPath, ["board", project, "--json"])
+        guard r.ok, let data = r.output.data(using: .utf8),
+              let rep = decodeJSON(Report.self, from: data, context: "board")
+        else { return nil }
+        return rep.messages
+    }
+
+    // unreadCount is the badge number for a project: its unread inbound notes.
+    static func unreadCount(commandemPath: String?, project: String) async -> Int {
+        let r = await CommandemExec.capture(
+            commandemPath: commandemPath, ["board", project, "--unread", "--json"])
+        guard r.ok, let data = r.output.data(using: .utf8),
+              let rep = decodeJSON(Report.self, from: data, context: "board-unread")
+        else { return 0 }
+        return rep.messages.count
+    }
+}

@@ -113,6 +113,20 @@ enum CommandemDispatch {
         run(commandemPath, ["enqueue", project, task])
     }
 
+    // tell posts a note to the cross-project message board (pull-based; the
+    // recipient reads it via the Board tab, it never starts a run). Used by the
+    // Board pane's composer.
+    static func tell(commandemPath: String?, from: String, to: String,
+                     kind: String, message: String) {
+        run(commandemPath, ["tell", to, message, "--from", from, "--kind", kind])
+    }
+
+    // markBoardRead clears a project's unread board messages (fire-and-forget;
+    // the Board pane fires it after loading, like opening a chat).
+    static func markBoardRead(commandemPath: String?, project: String) {
+        run(commandemPath, ["board", project, "--unread", "--mark-read"])
+    }
+
     // Group management (Manage Groups view).
     static func groupRename(commandemPath: String?, old: String, new: String) {
         run(commandemPath, ["group", "rename", old, new])
