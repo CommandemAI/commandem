@@ -553,7 +553,10 @@ struct HomeFleetFeed: View {
     // section has a stable id; HomeLayoutPrefs (the TabLayoutPrefs pattern)
     // stores hidden ids + order. atAGlance is deliberately NOT hideable --
     // an empty command center reads as broken.
-    static let sectionIDs = ["fleet", "approvals", "chats", "flow", "branches", "git"]
+    // "git" is no longer a section -- it folded into the at-a-glance bar
+    // (home overhaul #283). An older homeOrder/homeHidden pref naming it is
+    // ignored gracefully.
+    static let sectionIDs = ["fleet", "approvals", "chats", "flow", "branches"]
     @AppStorage("commandem.homeHidden") private var homeHiddenRaw = ""
     @AppStorage("commandem.homeOrder") private var homeOrderRaw = ""
 
@@ -568,7 +571,6 @@ struct HomeFleetFeed: View {
             ChatRegistry.shared.viewState(for: proj).tab = .chat
         }, fixture: fixture == nil ? nil : fixture!.flow)
         case "branches": if !reviewRows.isEmpty { branchesSection }
-        case "git": if let g = git { gitSection(g) }
         default: EmptyView()
         }
     }
@@ -683,7 +685,7 @@ struct HomeFleetFeed: View {
     // number twice in one screen read as a bug. Every tile NAVIGATES to its
     // full surface (review C4: plain-VStack tiles were dead ends).
     private var atAGlance: some View {
-        HStack(spacing: Space.sm) {
+        HStack(spacing: Space.md) {
             glance("\(running.count)", "running",
                    running.isEmpty ? .secondary : StatusPalette.info) {
                 model.pendingWindowCommand = "runMonitor"
@@ -700,7 +702,30 @@ struct HomeFleetFeed: View {
                    reviewRows.isEmpty ? .secondary : StatusPalette.info) {
                 model.pendingWindowCommand = "reviewMerge"
             }
-            Spacer()
+            // Git rolls INTO the at-a-glance bar (home overhaul #282/#283/#284):
+            // it was a whole separate low-density SECTION while the bar had ~70%
+            // dead space. Folding the four git tiles here fills the bar with
+            // signal AND removes an entire sparse section -- one dense summary.
+            if let g = git {
+                Divider().frame(height: 26)
+                glance("\(g.dirty)", "dirty", g.dirty > 0 ? StatusPalette.warn : .secondary) {
+                    model.pendingWindowCommand = "gitRollup"
+                }
+                glance("\(g.ahead)", "ahead", g.ahead > 0 ? StatusPalette.info : .secondary) {
+                    model.pendingWindowCommand = "gitRollup"
+                }
+                glance("\(g.behind)", "behind", g.behind > 0 ? StatusPalette.bad : .secondary) {
+                    model.pendingWindowCommand = "gitRollup"
+                }
+                glance("\(g.extra_branches)", "extra br", g.extra_branches > 0 ? StatusPalette.info : .secondary) {
+                    model.pendingWindowCommand = "gitRollup"
+                }
+            }
+            Spacer(minLength: 8)
+            if let g = git {
+                Text("\(g.git)/\(g.total) repos")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -709,10 +734,11 @@ struct HomeFleetFeed: View {
             HStack(spacing: Space.sm) {
                 Image(systemName: "gauge.with.dots.needle.67percent").foregroundStyle(.secondary)
                 Text("Fleet").font(.headline)
-                if !running.isEmpty || !queued.isEmpty {
-                    Text("\(running.count) running · \(queued.count) queued")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+                // The "N running · M queued" caption was removed here (home
+                // overhaul #284): the at-a-glance bar above already states it,
+                // and one fact in two places is exactly the redundancy the
+                // audit flagged. The posture chip stays -- it is unique to this
+                // header.
                 if let po = posture { PostureChip(posture: po) }
                 Spacer()
                 if !running.isEmpty || !queued.isEmpty {
@@ -876,35 +902,6 @@ struct HomeFleetFeed: View {
         }
     }
 
-    private func gitSection(_ s: ReposSummary) -> some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
-            HStack(spacing: 6) {
-                Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(.secondary)
-                Text("Git across projects").font(.headline)
-                Spacer()
-                Text("\(s.git)/\(s.total) repos").font(.caption2).foregroundStyle(.secondary)
-            }
-            // Zero = .secondary, matching the top glance row (review C2: two
-            // zero idioms from the same glance() helper -- grayed zeros above,
-            // green zeros here -- taught the eye two different languages).
-            // Tiles open the git rollup (dirty -> repos rollup, review C4).
-            HStack(spacing: Space.md) {
-                glance("\(s.dirty)", "dirty", s.dirty > 0 ? StatusPalette.warn : .secondary) {
-                    model.pendingWindowCommand = "gitRollup"
-                }
-                glance("\(s.ahead)", "ahead", s.ahead > 0 ? StatusPalette.info : .secondary) {
-                    model.pendingWindowCommand = "gitRollup"
-                }
-                glance("\(s.behind)", "behind", s.behind > 0 ? StatusPalette.bad : .secondary) {
-                    model.pendingWindowCommand = "gitRollup"
-                }
-                glance("\(s.extra_branches)", "extra br", s.extra_branches > 0 ? StatusPalette.info : .secondary) {
-                    model.pendingWindowCommand = "gitRollup"
-                }
-                Spacer()
-            }
-        }
-    }
 
     // A glance tile is a NAVIGATION, not a label (review C4): tapping the
     // number opens the surface that explains it.
