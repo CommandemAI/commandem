@@ -161,6 +161,7 @@ var verbGroupID = map[string]string{
 	"complexity": "status",
 	"history":    "status", "search": "status", "chatsearch": "status", "context": "status", "monitor": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
 	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status", "gitguard": "status",
+	"board": "status",
 	"stash": "status", "reviews": "status", "inbox": "status", "deps": "status", "time": "status", "pr": "agent",
 	"digest": "status", "cost": "status", "tokens": "status", "projects": "status",
 	// Dispatch
@@ -179,6 +180,7 @@ var verbGroupID = map[string]string{
 	"policy":   "agent",
 	"analyze":  "agent",
 	"remember": "agent", "recall": "agent", "suggest": "agent", "post-commit": "agent", "issue": "agent",
+	"tell": "agent",
 	"design": "agent",
 	// Registry & hygiene
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
@@ -245,6 +247,18 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.String("interval", "3s", "Live refresh interval.")
 			}, cmdUI),
+		withProjectCompletion(leafCobra("board [flags] [<project>]", "Read the cross-project message board (all, or one project's thread + what it's working on).",
+			func(fs *pflag.FlagSet) {
+				fs.IntP("n", "n", 20, "Max messages to show (0 = all).")
+				fs.Bool("unread", false, "Only unread messages.")
+				fs.Bool("mark-read", false, "Mark the shown messages read.")
+				fs.Bool("json", false, "Emit JSON.")
+			}, cmdBoard)),
+		withProjectCompletion(leafCobra("tell [flags] <project|all> <message>", "Post a note to another project on the message board (pull-based; never triggers a run).",
+			func(fs *pflag.FlagSet) {
+				fs.String("kind", "note", "Message kind: note|handoff|status.")
+				fs.String("from", "", "Sender project (default: the project the cwd is in, else you).")
+			}, cmdTell)),
 		leafCobra("sync", "One-way push of current status to a sink (notion, linear). --dry-run.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("dry-run", false, "Print intended upserts; make no API calls.")
