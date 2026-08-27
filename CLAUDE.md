@@ -514,7 +514,18 @@ section above or in `commandem <verb> -h`.
   2026-08-13 hook-env GIT_DIR corruption postmortem, see
   scripts/git-hooks/pre-push). Opt-in by design (runs only while you
   run it, the notify/runner discipline); `--once` records the baseline
-  and exits.
+  and exits. `board` read the CROSS-PROJECT MESSAGE BOARD -- the
+  "communicate with the others" fleet rung: notes one project (or the
+  owner) addressed to another (or broadcast to `all`), so an agent learns
+  what OTHER repos need from the one it's in (awareness + handoffs a
+  single-repo agent can't have). Bare = the whole board; `<project>` =
+  that project's thread PLUS what it's currently working on (its `now`
+  roadmap phase, read from commandem's own data, no subprocess);
+  `--unread`, `--mark-read`, `--json`, `-n`. The POST half is the `tell`
+  verb; reading NEVER triggers a run (pull-based -- posting a note is not
+  a swarm trigger, the doctrine line held). Backed by `internal/board`
+  (append-only board.jsonl + a separate read-set) and exposed read-only
+  over MCP as `commandem_board`.
 - **Dispatch:** `open` open in a coding agent (claude default; `--agent
   codex|gemini|copilot|aider` or a per-project `agent =` in polaris.toml --
   the v2 "conductor" P1, `internal/agentcli`) / VS Code / Terminal; `ack` mute;
@@ -734,7 +745,11 @@ section above or in `commandem <verb> -h`.
   cross-project lesson
   from a project (or `--import` to mine existing claude sessions via
   LLM extraction); `recall` search memory across every project (the v2
-  conductor P4 cross-project moat; `internal/memory`); `suggest` propose
+  conductor P4 cross-project moat; `internal/memory`); `tell` POST a note
+  to the cross-project message board -- `tell <project|all> "<msg>"`, sender
+  inferred from the cwd's project (or `--from`), `--kind note|handoff|
+  status`; pull-based (the recipient reads it via `board`, it never starts
+  a run); `suggest` propose
   your NEXT chat message from a project's OWN tracked conversations --
   retrieval over your prior prompts by default (relevant/frequent/recent,
   free; embeddings sharpen it), `--generate` synthesizes fresh ones with a

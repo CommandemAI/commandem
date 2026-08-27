@@ -26,6 +26,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/activity"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/Scarcrux/commandem/internal/board"
 	"github.com/Scarcrux/commandem/internal/checks"
 	"github.com/Scarcrux/commandem/internal/coderag"
 	"github.com/Scarcrux/commandem/internal/health"
@@ -372,6 +373,27 @@ func mcpToolDefinitions() []mcpToolDef {
 				},
 			},
 		},
+		{
+			Name:        "commandem_board",
+			Description: "Read the CROSS-PROJECT message board: notes other projects (or the owner) addressed to a project, or broadcast to all. This is how an agent learns what OTHER repos need from the one it's working in -- awareness + handoffs a single-repo agent can't have. Scope to a project to see its thread; omit for the whole fleet. Reading NEVER triggers a run (pull-based). Equivalent to `commandem board --json`.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"project": map[string]any{
+						"type":        "string",
+						"description": "Project name/pattern to scope to its thread (to/from/broadcast). Omit for the whole board.",
+					},
+					"unread": map[string]any{
+						"type":        "boolean",
+						"description": "Only unread messages (default false).",
+					},
+					"limit": map[string]any{
+						"type":        "integer",
+						"description": "Max messages (default 30, 0 = all).",
+					},
+				},
+			},
+		},
 	}
 }
 
@@ -411,6 +433,8 @@ func mcpDispatchTool(ctx context.Context, name string, rawArgs json.RawMessage) 
 		return mcpToolStalled()
 	case "commandem_skills":
 		return mcpToolSkills(rawArgs)
+	case "commandem_board":
+		return mcpToolBoard(rawArgs)
 	default:
 		return mcpToolResult{
 			Content: []mcpTextContent{{Type: "text", Text: fmt.Sprintf("unknown tool: %s", name)}},
@@ -963,6 +987,65 @@ func mcpToolSkills(rawArgs json.RawMessage) mcpToolResult {
 	b, err := json.MarshalIndent(out, "", "  ")
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("marshal skills: %v", err))
+	}
+	return mcpTextResult(string(b))
+}
+
+// mcpToolBoard exposes the cross-project message board (read-only) to any MCP
+// client -- the "communicate with the others" fleet rung. Reading never triggers
+// a run; posting stays a CLI/subagent action (`commandem tell`), off the MCP
+// read surface by design.
+func mcpToolBoard(rawArgs json.RawMessage) mcpToolResult {
+	var args struct {
+		Project string `json:"project"`
+		Unread  bool   `json:"unread"`
+		Limit   *int   `json:"limit"`
+	}
+	_ = json.Unmarshal(rawArgs, &args) // all optional
+	limit := 30
+	if args.Limit != nil {
+		limit = *args.Limit
+	}
+	s, err := board.Open()
+	if err != nil {
+		return mcpErrorResult(err.Error())
+	}
+	var (
+		msgs  []board.Message
+		scope string
+	)
+	if strings.TrimSpace(args.Project) != "" {
+		configs, lerr := registry.Load()
+		if lerr != nil {
+			return mcpErrorResult(fmt.Sprintf("load registry: %v", lerr))
+		}
+		cfg, merr := checks.MatchConfig(args.Project, configs)
+		if merr != nil {
+			return mcpErrorResult(merr.Error())
+		}
+		scope = cfg.Name
+		if args.Unread {
+			msgs, err = s.Unread(scope)
+		} else {
+			msgs, err = s.For(scope, limit)
+		}
+	} else {
+		if args.Unread {
+			msgs, err = s.UnreadAll()
+		} else {
+			msgs, err = s.List(limit)
+		}
+	}
+	if err != nil {
+		return mcpErrorResult(err.Error())
+	}
+	if msgs == nil {
+		msgs = []board.Message{}
+	}
+	out := map[string]any{"scope": scope, "unread_only": args.Unread, "messages": msgs}
+	b, err := json.MarshalIndent(out, "", "  ")
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal board: %v", err))
 	}
 	return mcpTextResult(string(b))
 }

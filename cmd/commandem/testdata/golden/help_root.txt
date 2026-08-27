@@ -23,6 +23,7 @@ Usage:
 
 Status & observation:
   activity               Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional <pattern> scopes to one project.
+  board                  Read the cross-project message board (all, or one project's thread + what it's working on).
   chatsearch             Full-text search across every project's Claude conversation transcripts (vs `search`'s code grep).
   comment                Comment on an activity-feed event (LOCAL note; not a GitHub PR comment -- see `pr --comment`). Event ids come from `activity --json`.
   complexity             Score a task's difficulty (free, deterministic) + suggest a lighter claude model/effort for simple work.
@@ -103,6 +104,7 @@ Agent runtime:
   runner                 Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).
   skills                 List .claude/skills across projects + user level; `skills install <name|dir|proj:name>` installs a builtin/published/fleet skill; `skills search`/`skills publish <dir>` use the marketplace.
   suggest                Suggest your next chat message from a project's own tracked conversations (retrieval; --generate for a local model; --reply for smart-replies to the agent's last message).
+  tell                   Post a note to another project on the message board (pull-based; never triggers a run).
 
 Registry & hygiene:
   add                    Add a project to polaris's central registry from its polaris.toml.

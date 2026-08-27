@@ -302,6 +302,74 @@ func TestStalledAndNudge(t *testing.T) {
 	}
 }
 
+// TestBoardAndTell drives the cross-project message board end to end: post an
+// addressed note from one repo to another, read the recipient's thread, confirm
+// unread accounting excludes the sender's own posts, and mark-read clears it.
+func TestBoardAndTell(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	c.gitRepo("beta")
+
+	// A fresh board is empty (not an error).
+	out, _, code := c.run("board")
+	if code != 0 || !strings.Contains(out, "No messages") {
+		t.Fatalf("empty board: exit %d\n%s", code, out)
+	}
+
+	// Post a handoff alpha -> beta (explicit --from; the test cwd is outside any
+	// repo so cwd-inference would find nothing).
+	if out, stderr, code := c.run("tell", "beta", "the checker API changed", "--from", "alpha", "--kind", "handoff"); code != 0 {
+		t.Fatalf("tell exit %d\nout=%s\nerr=%s", code, out, stderr)
+	}
+
+	// beta's thread shows it, as unread, with its work-context header.
+	out, _, code = c.run("board", "beta", "--json")
+	if code != 0 {
+		t.Fatalf("board beta --json exit %d\n%s", code, out)
+	}
+	var got struct {
+		Scope    string `json:"scope"`
+		Messages []struct {
+			From, To, Kind, Body string
+			Read                 bool
+		} `json:"messages"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("board --json invalid: %v\n%s", err, out)
+	}
+	if got.Scope != "beta" || len(got.Messages) != 1 {
+		t.Fatalf("beta thread: scope=%q msgs=%d\n%s", got.Scope, len(got.Messages), out)
+	}
+	m := got.Messages[0]
+	if m.From != "alpha" || m.To != "beta" || m.Kind != "handoff" || m.Read {
+		t.Errorf("unexpected message: %+v", m)
+	}
+
+	// Unread accounting: beta has 1 unread; alpha (the sender) has 0.
+	if out, _, _ := c.run("board", "beta", "--unread", "--json"); !strings.Contains(out, `"body": "the checker API changed"`) {
+		t.Errorf("beta unread should carry the note:\n%s", out)
+	}
+	if out, _, _ := c.run("board", "alpha", "--unread", "--json"); !strings.Contains(out, `"messages": []`) {
+		t.Errorf("sender must not see its own post as unread:\n%s", out)
+	}
+
+	// mark-read clears beta's unread.
+	if _, _, code := c.run("board", "beta", "--mark-read"); code != 0 {
+		t.Errorf("mark-read exit %d", code)
+	}
+	if out, _, _ := c.run("board", "beta", "--unread"); !strings.Contains(out, "No unread") {
+		t.Errorf("after mark-read beta should have no unread:\n%s", out)
+	}
+
+	// A project can't post to itself; a bad kind is a usage error.
+	if _, _, code := c.run("tell", "alpha", "hi", "--from", "alpha"); code != 2 {
+		t.Errorf("self-post should be a usage error (exit 2)")
+	}
+	if _, _, code := c.run("tell", "beta", "hi", "--from", "alpha", "--kind", "bogus"); code != 2 {
+		t.Errorf("bad kind should be a usage error (exit 2)")
+	}
+}
+
 // TestChatAgentGating drives the multi-agent chat entry: an unknown agent and a
 // keyless gemini both refuse cleanly (exit 2) WITHOUT spawning any agent CLI --
 // the gate the safety story depends on.
