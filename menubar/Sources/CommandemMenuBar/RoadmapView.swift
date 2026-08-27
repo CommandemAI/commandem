@@ -885,6 +885,14 @@ struct RoadmapView: View {
     @State private var taskDrafts: [Int: String] = [:]   // per-phase "add task" drafts
     @State private var commentDrafts: [Int: String] = [:] // per-phase "add comment" drafts
     @State private var expandedNotes: Set<Int> = []      // phases whose full note is shown
+    // The done tail shows the 10 most-recent (newest first) by default; this
+    // reveals the rest for the session (owner: "show like the 10 more recent
+    // ... with the option to expand"). The persistent pref below overrides it.
+    @State private var showAllDone = false
+    // Owner pref: always show the FULL done section (skip the 10-cap).
+    @AppStorage("commandem.roadmapAlwaysExpandDone") private var alwaysExpandDone = false
+    // The default number of recent done phases shown before "Show all".
+    private static let doneRecentCap = 10
     // The one phase whose milestone-link popover is open (design (b): a single
     // shared presentation instead of a per-row eager Menu adaptor).
     @State private var supportsPickerFor: Int?
@@ -2076,24 +2084,40 @@ struct RoadmapView: View {
                     .help("Painting \(Self.phaseRowCap) of \(split.interactive.count) open phases. Showing all is per-view and resets when the pane reloads.")
                 }
                 if !split.done.isEmpty {
-                    // Memoized like the others. The DONE tail is the fastest
-                    // growing part of a roadmap (163 entries here) and the
-                    // least likely to change, so rebuilding it per render was
-                    // the worst ratio of cost to churn on the page.
+                    // NEWEST FIRST (owner: "show done in descending order by
+                    // default"): the done tail is stored oldest->newest, so the
+                    // display order is reversed. Capped to the 10 most recent
+                    // unless the session expand (showAllDone) or the persistent
+                    // "always expanded" pref is on.
+                    let doneOrder = Array(split.done.reversed())
+                    let fullyExpanded = alwaysExpandDone || showAllDone
+                    let cap = fullyExpanded ? Self.doneDocCap : Self.doneRecentCap
+                    // Memoized; the cap is part of the key so expanding rebuilds.
                     let docPair = DocMemo.pair("roadmap.done",
-                                               key: Self.genKey(dataGen, 3, 0)) {
-                        Self.doneDocText(phases, order: split.done)
+                                               key: Self.genKey(dataGen, 3, cap)) {
+                        Self.doneDocText(phases, order: doneOrder, cap: cap)
                     }
                     HStack(spacing: Space.sm) {
                         Text("Done (\(split.done.count))").font(.headline)
                             .id(Self.doneAnchor)
                         Spacer()
-                        // Owner: "why can't we view details about done phases?"
-                        // -- the full detail (note, tasks, status) IS reachable;
-                        // it was just labelled "Edit", which read as edit-only.
-                        // Frame it as viewing: the same mode shows every finished
-                        // phase's note + task checklist (and lets you rename/
-                        // reopen/move/remove).
+                        // The persistent "always expanded" preference (owner:
+                        // "make that a preference as well").
+                        Menu {
+                            Toggle("Always show all done phases", isOn: $alwaysExpandDone)
+                        } label: {
+                            Image(systemName: "ellipsis.circle").font(.caption)
+                        }
+                        .menuStyle(.borderlessButton).fixedSize()
+                        .help("Done-section options")
+                        // Show all / show recent -- only when there is more than
+                        // the recent cap and the always-expanded pref is off.
+                        if !alwaysExpandDone, split.done.count > Self.doneRecentCap {
+                            Button(showAllDone ? "Show recent" : "Show all (\(split.done.count))") {
+                                showAllDone.toggle()
+                            }
+                            .buttonStyle(.borderless).font(.caption)
+                        }
                         Button("View details") { editDone = true }
                             .buttonStyle(.borderless).font(.caption)
                             .help("Show each finished phase's notes and tasks (and rename, reopen, move or remove them)")
@@ -2106,7 +2130,7 @@ struct RoadmapView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if docPair.hidden > 0 {
-                        Text("+\(docPair.hidden) more done phases (View details shows all)")
+                        Text("+\(docPair.hidden) older done phases — Show all to see them")
                             .font(.caption2).foregroundStyle(.tertiary)
                     }
                 }

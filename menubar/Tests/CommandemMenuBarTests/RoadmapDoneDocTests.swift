@@ -45,6 +45,21 @@ final class RoadmapDoneDocTests: XCTestCase {
         XCTAssertFalse(quietLine.contains("\u{1F4AC}"), "no badge when a phase has no comments")
     }
 
+    // The done section shows the 10 most-recent NEWEST-FIRST by default: the
+    // view passes a REVERSED order + a cap of 10 (owner: "descending order by
+    // default and only show like the 10 more recent"). This pins the contract
+    // doneDocText honors both.
+    func testDoneDocRendersReversedOrderCappedToRecent() {
+        let phases = (0..<15).map { phase("P\($0)", "done") }
+        let order = Array((0..<15).reversed())     // newest (stored 14) first
+        let doc = RoadmapView.doneDocText(phases, order: order, cap: 10)
+        let lines = String(doc.text.characters).split(separator: "\n").map(String.init)
+        XCTAssertEqual(lines.count, 10, "capped to the 10 most recent")
+        XCTAssertTrue(lines[0].contains("#15"), "newest first (stored index 14 -> #15)")
+        XCTAssertTrue(lines[1].contains("#14"))
+        XCTAssertEqual(doc.hidden, 5, "the 5 older ones are hidden until 'Show all'")
+    }
+
     func testDoneDocCapsTitlesAndCount() {
         let fat = String(repeating: "t", count: 3000)
         let phases = (0..<400).map { _ in phase(fat, "done") }

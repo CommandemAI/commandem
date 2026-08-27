@@ -1965,4 +1965,29 @@ check_interval_minutes = 15
   title = "Home overhaul: de-duplicate surfaces — fold the running/queued glances into the Fleet header (one fact, one place)"
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "Roadmap done section: descending order (newest first) by default, cap to ~10 recent with an expand-the-rest control, and an 'always fully expanded' preference"
+  status = "now"
+  issue = 0
+
+[[phase]]
+  title = "Roadmap sort options: a sort control for milestones/phases/done (workflow order, newest, and 'newest comment')"
+  status = "next"
+  issue = 0
+
+[[phase]]
+  title = "Projects: notes UI — surface the existing 'commandem notes' per-project scratchpad in a detail pane (markdown editor), no app UI today"
+  status = "next"
+  issue = 0
+
+[[phase]]
+  title = "Projects: pinned links — per-project pinned URLs (docs/dashboards/tickets): manifest [[link]] + CLI add/list + a clickable UI strip"
+  status = "next"
+  issue = 0
+
+[[phase]]
+  title = "Home: feature roadmap phase comments — surface recent phase comments on the home (they only live in the roadmap detail today)"
+  status = "next"
+  issue = 0
 # <<< commandem roadmap <<<
