@@ -69,13 +69,16 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 	// eval (eval.toml beside SKILL.md) instead of the built-in battery --
 	// the protocol that makes third-party skills measurable at all. The
 	// skill's cases run through the identical paired A/B + stats pipeline.
+	post, _ := cmd.Flags().GetBool("post")
+	var skillName string
 	if skillRef != "" {
-		skillDir, _, cleanup, err := resolveSkillSource(skillRef)
+		skillDir, name, cleanup, err := resolveSkillSource(skillRef)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
 		}
 		defer cleanup()
+		skillName = name
 		tasks, err = ctxeval.LoadSkillTasks(skillDir)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -121,6 +124,12 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 	}
 	sums := ctxeval.Summarize(results, tasks)
 
+	// --post: publish the measured verdict to the marketplace registry in the
+	// same step (the operational half of the measured-DB: measure -> publish).
+	if post && skillName != "" {
+		postSkillVerdict(cmd, skillName, provider.Name(), sums)
+	}
+
 	if jsonOut {
 		return emitJSON(map[string]any{
 			"model": provider.Name(), "trials": max(trials, 1),
@@ -146,6 +155,51 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 
 // resolveMeasureProvider picks the provider under measurement. Default routes
 // quality-first (the claim is about the agents people actually use).
+// postSkillVerdict publishes a measured skill verdict to the marketplace
+// registry (/v1/skills/{slug}/verdict, admin) -- the operational half of the
+// measured skills database, so `measure --skill X --execute --post` both scores
+// the skill AND ranks it on the live shelf in one step (what previously took a
+// manual measure-then-curl).
+func postSkillVerdict(cmd *cobra.Command, skillName, model string, sums []ctxeval.ArtifactSummary) {
+	var st *ctxeval.ArtifactSummary
+	for i := range sums {
+		if sums[i].Artifact == "skill:"+skillName {
+			st = &sums[i]
+			break
+		}
+	}
+	if st == nil {
+		fmt.Fprintln(os.Stderr, "commandem: --post: no skill verdict to publish (no skill stat in the summary).")
+		return
+	}
+	base, err := resolveRegistryURL(cmd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: --post: %v\n", err)
+		return
+	}
+	tokFile, _ := cmd.Flags().GetString("token-file")
+	if strings.TrimSpace(tokFile) == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --post needs --token-file (the registry admin token for the verdict endpoint).")
+		return
+	}
+	tokBytes, rerr := os.ReadFile(tokFile)
+	if rerr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: --post: read token: %v\n", rerr)
+		return
+	}
+	body := map[string]any{
+		"model": model, "delta_pts": st.Delta, "verdict": st.Verdict,
+		"pairs": st.Pairs, "ctx_tokens": st.ContextTokens,
+	}
+	if err := registryRequest("POST", base+"/v1/skills/"+skillName+"/verdict",
+		strings.TrimSpace(string(tokBytes)), body, nil); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: --post: %v\n", err)
+		return
+	}
+	fmt.Printf("commandem: published verdict for %q -> %s (%+.1fpt, %d pairs) to %s.\n",
+		skillName, st.Verdict, st.Delta, st.Pairs, base)
+}
+
 func resolveMeasureProvider(model string) (llm.Provider, string, error) {
 	if model == "" || strings.EqualFold(model, "auto") {
 		return llm.Route(llm.RoutePref{})
