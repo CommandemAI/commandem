@@ -1113,6 +1113,30 @@ enum Snapshot {
                                         onShowAllHistory: {})
         }
 
+        // GROUPED-BUBBLE OVERLAP (field bug, 2026-08-27: "bubbles overlapped").
+        // Consecutive same-speaker user turns close in time GROUP (no header),
+        // and their 10pt-expanded bubbles overlapped the ~7pt gap. This fixture
+        // is three grouped user turns -- the bubbles must have clear air between
+        // them.
+        trace("34d-chat-grouped-bubbles")
+        shot("34d-chat-grouped-bubbles", into: dir, size: CGSize(width: 640, height: 420)) {
+            let noop = ChatRowActions(
+                copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+                copyToComposer: { _ in }, resend: { _ in }, retry: {},
+                regenerate: {}, toggleTool: { _ in }, openFile: { _ in })
+            func u(_ t: String, _ ago: TimeInterval) -> CommandemChat.ChatMessage {
+                var m = CommandemChat.ChatMessage(role: "user", text: t)
+                m.timestamp = Date(timeIntervalSinceNow: ago)
+                return m
+            }
+            return AppKitTranscriptView(
+                messages: [u("keep cracking the 404", -80), u("hey?", -40),
+                           u("keep cracking the 404", -20)],
+                fontSizeName: "100", fontDesignName: "System",
+                newMarker: nil, actions: noop,
+                canRetry: false, canRegenerate: false, onShowAllHistory: {})
+        }
+
         // THE WIDTH-BLOWOUT FIXTURE (field bug, 2026-08-21). A long Bash
         // one-liner with NO filePath, so the live row renders toolInput
         // directly. Uncapped, its Text reported the whole string's ideal width
