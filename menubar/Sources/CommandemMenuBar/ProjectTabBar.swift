@@ -81,6 +81,8 @@ struct ProjectTabBar: View {
               tabs: [.actions]),
         Group(title: "Roadmap", icon: "map",
               tabs: [.roadmap]),
+        Group(title: "Board", icon: "envelope",
+              tabs: [.board]),
     ]
 
     // The rendered layout: saved order applied, hidden tabs filtered, empty
