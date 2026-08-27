@@ -13,12 +13,19 @@ import (
 
 // Handler builds the registry HTTP API over a Store.
 //
+// It serves three artifact kinds under /v1/{recipes,plugins,skills}; recipes
+// shown here, plugins/skills mirror the same submit/list/get/install/moderate
+// shape (skills add a measured-verdict endpoint):
+//
 //	Public:  POST /v1/recipes                    submit (-> pending)
 //	         GET  /v1/recipes[?q=]               list APPROVED
 //	         GET  /v1/recipes/{slug}             one approved entry
 //	         GET  /v1/recipes/{slug}/install     raw .md (+ download count)
 //	Admin:   GET  /v1/queue                      pending submissions
 //	         POST /v1/recipes/{slug}/moderate    approve/reject
+//	Skills:  POST /v1/skills, GET /v1/skills[?q], GET /v1/skills/{slug}[/install],
+//	         GET /v1/skills-queue (admin), POST /v1/skills/{slug}/moderate (admin),
+//	         POST /v1/skills/{slug}/verdict (admin -- attach a measured lift)
 //
 // Admin routes require `Authorization: Bearer <adminToken>`; an empty adminToken
 // disables them (a read/submit-only public mirror). ratePerMin throttles writes
