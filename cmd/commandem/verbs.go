@@ -1038,6 +1038,13 @@ func cmdAdd(args []string) int {
 	}
 	fmt.Printf("commandem: registered %q (%s) -> %s\n", cfg.Name, mode, out)
 	fmt.Println("commandem: `commandem status` will now include it.")
+	// Repoint hygiene: if the in-repo manifest's working_dir is a STALE/redundant
+	// absolute path (the classic "moved the folder, repointed, but the project
+	// files still point at the old dir"), normalize it to "." so the manifest
+	// tracks the move. Best-effort -- never fails the registration.
+	if changed, nerr := registry.NormalizeManifestWorkingDir(abs); nerr == nil && changed {
+		fmt.Println("commandem: normalized the in-repo manifest working_dir to \".\" (it pointed at a stale path).")
+	}
 	// Audit H3: a manifest's command fields are SCHEDULED HOST EXECUTION --
 	// checks run under the daemon, links under launchd, run/deploy on
 	// dispatch, all via /bin/sh -c and none policy-consulting. Registering
