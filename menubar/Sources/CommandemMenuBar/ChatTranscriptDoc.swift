@@ -387,6 +387,46 @@ enum TranscriptDoc {
 
         default: // user / assistant bubbles -> role-labeled document turns
             let isUser = m.role == "user"
+            // A carried CONTEXT SUMMARY is injected plumbing, not a real turn:
+            // on resume, claude prepends a multi-thousand-char summary as a
+            // role=user message. Rendered as an ordinary user bubble it filled
+            // the whole pane with white-on-solid-blue -- "a giant unreadable
+            // block of blue text" (owner, 2026-08-26). Render it instead as a
+            // compact, gray META note: a labeled line + a short preview,
+            // expandable in place (the fold affordance the other long content
+            // uses). No bubble, no accent fill -- it reads as chrome, which is
+            // what it is.
+            if isUser, Self.isCarriedSummary(m.text) {
+                let head = para(before: grouped ? 8 : 14, spacing: 4)
+                out.append(NSAttributedString(
+                    string: "\u{27F2} Context carried from a previous session\n",
+                    attributes: [
+                        .font: NSFont.systemFont(ofSize: max(style.bodySize - 2, 10),
+                                                 weight: .semibold),
+                        .foregroundColor: NSColor.secondaryLabelColor,
+                        .paragraphStyle: head,
+                    ]))
+                let full = expandedBody
+                let slice = full ? m.text
+                    : String(DisplaySlice.head(m.text, cap: 600).shown)
+                let bodyPara = para(spacing: 7, indent: 10)
+                out.append(NSAttributedString(string: slice + (full ? "\n" : "\u{2026}\n"),
+                    attributes: [
+                        .font: italicized(style.body),
+                        .foregroundColor: NSColor.tertiaryLabelColor,
+                        .paragraphStyle: bodyPara,
+                    ]))
+                // Expand/collapse in place via a link run (the settled-doc idiom).
+                out.append(NSAttributedString(
+                    string: full ? "  \u{25B4} Show less\n" : "  \u{25BE} Show full summary\n",
+                    attributes: [
+                        .font: NSFont.systemFont(ofSize: max(style.bodySize - 3, 9)),
+                        .foregroundColor: NSColor.controlAccentColor,
+                        .link: linkURL(action: "body", message: m.id),
+                        .paragraphStyle: para(spacing: 8, indent: 10),
+                    ]))
+                break
+            }
             let name = isUser ? "You" : "Claude"
             let nameColor: NSColor = isUser ? .controlAccentColor : .labelColor
             // Parity with ChatMessageRow: user turns sit on the TRAILING edge
@@ -951,6 +991,17 @@ enum TranscriptDoc {
 
     static func linkURL(action: String, message id: UUID) -> URL {
         URL(string: "commandem-msg://\(action)/\(id.uuidString)")!
+    }
+
+    // A resume-injected context summary, NOT a genuine user turn. claude
+    // prepends it as a role=user message when a session is continued past its
+    // context window; it is thousands of chars of plumbing that must not render
+    // as a user bubble (the "giant blue block" field bug). The opening line is
+    // a stable claude marker; matched case-insensitively after leading space.
+    static func isCarriedSummary(_ text: String) -> Bool {
+        let head = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .prefix(120).lowercased()
+        return head.hasPrefix("this session is being continued from a previous conversation")
     }
 
     static func parseLink(_ url: URL) -> (action: String, id: UUID)? {
