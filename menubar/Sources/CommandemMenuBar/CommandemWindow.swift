@@ -224,11 +224,15 @@ struct CommandemWindowView: View {
     // auto-resume + composer focus. Home stays one click away.
     @AppStorage("commandem.lastSelection") private var lastSelectionRaw = ""
     // Sidebar click actions (Settings -> Layout). "open" = select only, keep
-    // the project's last-used tab; a tab name jumps there. Both default to
-    // "open" -- a click just selects; jumping the detail pane to Files on a
-    // double-click surprised the user (read as "a file explorer popped up").
+    // the project's last-used tab; a tab name jumps there. Single-click stays
+    // "open" (a click just selects). Double-click defaults to "files" -- the
+    // owner explicitly asked for double-click to open the Files view
+    // (2026-08-27), a deliberate reversal of the earlier surprise-driven "open"
+    // default (double-click was once unconfigurable and read as "a file
+    // explorer popped up"; now it's a chosen, editable behavior). Both
+    // declarations of a key MUST share this default (SettingsWindow mirrors it).
     @AppStorage("commandem.sidebarSingleClick") private var sidebarSingleClick = "open"
-    @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "open"
+    @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "files"
     @State private var dropTargeted = false
     // Secondary pane: when non-nil, the detail area splits horizontally
     // and renders the secondary project alongside the primary. The

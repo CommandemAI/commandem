@@ -59,7 +59,9 @@ struct SettingsWindowView: View {
     @AppStorage("commandem.simpleLayout") private var simpleLayout = false
     @AppStorage("commandem.defaultSecondPane") private var defaultSecondPane = "roadmap"
     @AppStorage("commandem.sidebarSingleClick") private var sidebarSingleClick = "open"
-    @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "open"
+    // Default "files": double-click opens the Files view (owner request
+    // 2026-08-27). MUST match the CommandemWindow declaration of the same key.
+    @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "files"
     @AppStorage(FileLinkOpen.prefKey) private var openFilesIn = "pane"
     @AppStorage("commandem.paneSplitVertical") private var paneSplitVertical = false
     @AppStorage("commandem.roadmapCompanionHidden") private var roadmapCompanionHidden = false
