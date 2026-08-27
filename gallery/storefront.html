@@ -95,8 +95,18 @@
   .card.k-skill { border-left-color: var(--k-skill); }
   .card:hover { border-color: var(--accent); }
   .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .card h2 { margin: 0; font-size: 16px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .card h2 { margin: 0; font-size: 16px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-word; }
   .card .desc { color: var(--muted); font-size: 14px; }
+  /* Per-item graphic: a kind-colored icon tile so every card says at a glance
+     what it is (recipe / plugin / skill). */
+  .card-head { display: flex; gap: 12px; align-items: flex-start; }
+  .card-head .tw { min-width: 0; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .thumb { width: 42px; height: 42px; border-radius: 11px; flex: none;
+    display: flex; align-items: center; justify-content: center; }
+  .thumb svg { width: 23px; height: 23px; display: block; }
+  .thumb.k-recipe { background: color-mix(in srgb, var(--k-recipe) 88%, #000); }
+  .thumb.k-plugin { background: color-mix(in srgb, var(--k-plugin) 88%, #000); }
+  .thumb.k-skill  { background: color-mix(in srgb, var(--k-skill) 88%, #000); }
   .badges { display: flex; flex-wrap: wrap; gap: 6px; }
   .badge { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: var(--chip); color: var(--muted); }
   .badge.kind { font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
@@ -130,17 +140,16 @@
 </head>
 <body>
 <nav class="top">
-  <a class="brand" href="./index.html"><svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="28" fill="#241866"/><rect x="22" y="26" width="84" height="78" rx="38" fill="#EFECFA"/><rect x="32" y="38" width="64" height="48" rx="24" fill="#2B1E7E"/><rect x="44" y="56" width="14" height="12" rx="6" fill="#5FE6C8"/><rect x="70" y="56" width="14" height="12" rx="6" fill="#5FE6C8"/></svg>Command<span class="em">em</span></a>
+  <a class="brand" href="./index.html"><svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="30" fill="#322096"/><line x1="64" y1="34" x2="64" y2="20" stroke="#EFECFA" stroke-width="5" stroke-linecap="round"/><circle cx="64" cy="15" r="6" fill="#5FE6C8"/><rect x="24" y="32" width="80" height="70" rx="34" fill="#F4F1FC"/><rect x="35" y="45" width="58" height="46" rx="22" fill="#2B1E7E"/><ellipse cx="52" cy="68" rx="8" ry="7" fill="#5FE6C8"/><ellipse cx="76" cy="68" rx="8" ry="7" fill="#5FE6C8"/></svg><span class="wm">Command<span class="em">em</span></span></a>
   <span class="spacer"></span>
   <a class="navlink" href="./index.html#showcase">Product</a>
   <a class="navlink" href="./storefront.html" aria-current="page">Marketplace</a>
-  <a class="navlink" href="./gallery.html">Recipes</a>
   <a class="gh" href="https://github.com/Scarcrux/commandem">GitHub &#8599;</a>
 </nav>
 <div class="wrap">
   <header>
     <div class="hero-row">
-      <svg class="mascot" viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="28" fill="#241866"/><rect x="22" y="26" width="84" height="78" rx="38" fill="#EFECFA"/><rect x="32" y="38" width="64" height="48" rx="24" fill="#2B1E7E"/><rect x="44" y="56" width="14" height="12" rx="6" fill="#5FE6C8"/><rect x="70" y="56" width="14" height="12" rx="6" fill="#5FE6C8"/></svg>
+      <svg class="mascot" viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="30" fill="#322096"/><line x1="64" y1="34" x2="64" y2="20" stroke="#EFECFA" stroke-width="5" stroke-linecap="round"/><circle cx="64" cy="15" r="6" fill="#5FE6C8"/><rect x="24" y="32" width="80" height="70" rx="34" fill="#F4F1FC"/><rect x="35" y="45" width="58" height="46" rx="22" fill="#2B1E7E"/><ellipse cx="52" cy="68" rx="8" ry="7" fill="#5FE6C8"/><ellipse cx="76" cy="68" rx="8" ry="7" fill="#5FE6C8"/></svg>
       <h1 style="margin:0">Commandem <span style="color:var(--accent)">Marketplace</span></h1>
     </div>
     <p>One storefront for your fleet's capabilities. <span class="count" id="count"></span></p>
@@ -273,18 +282,34 @@
     return badge(v.verdict, "verdict-weak");
   }
 
+  // A distinct glyph per kind: recipe = prompt document, plugin = puzzle piece,
+  // skill = spark. White on the kind-colored tile. Our own marks, not emoji.
+  var KIND_ICON = {
+    recipe: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h5"/></svg>',
+    plugin: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M10 3a2 2 0 0 1 4 0v1h3a1 1 0 0 1 1 1v3h1a2 2 0 0 1 0 4h-1v3a1 1 0 0 1-1 1h-3v-1a2 2 0 0 0-4 0v1H7a1 1 0 0 1-1-1v-3H5a2 2 0 0 1 0-4h1V5a1 1 0 0 1 1-1h3z"/></svg>',
+    skill: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>'
+  };
+  function kindIcon(kind) { return KIND_ICON[kind] || ""; }
+
   function card(a) {
     var c = document.createElement("button");
     c.className = "card k-" + a.kind; c.type = "button";
     c.setAttribute("aria-label", "Open " + a.name);
-    var h = document.createElement("h2"); h.textContent = a.name; c.appendChild(h);
+
+    var head = document.createElement("div"); head.className = "card-head";
+    var thumb = document.createElement("div"); thumb.className = "thumb k-" + a.kind;
+    thumb.innerHTML = kindIcon(a.kind); head.appendChild(thumb);
+    var tw = document.createElement("div"); tw.className = "tw";
+    var h = document.createElement("h2"); h.textContent = a.name; tw.appendChild(h);
     var badges = document.createElement("div"); badges.className = "badges";
     badges.appendChild(badge(KIND_LABEL[a.kind] || a.kind, "kind " + a.kind));
     if (a.category && a.category !== "analysis") badges.appendChild(badge(a.category));
     if (a.source === "community") badges.appendChild(badge("community", "community"));
     if (a.eval_cases) badges.appendChild(badge("◆ measurable · " + a.eval_cases + " cases", "measured"));
     if (a.verdict && a.verdict.verdict) badges.appendChild(verdictBadge(a.verdict));
-    c.appendChild(badges);
+    tw.appendChild(badges);
+    head.appendChild(tw); c.appendChild(head);
+
     if (a.description) { var d = document.createElement("div"); d.className = "desc"; d.textContent = a.description; c.appendChild(d); }
     if (a.tags && a.tags.length) {
       var tg = document.createElement("div"); tg.className = "badges";
