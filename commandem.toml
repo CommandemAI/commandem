@@ -1940,12 +1940,16 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Home overhaul: top-dense layout — anchor content to the top (kill the vertical centering), tighten inter-section spacing so the command center reads dense and scannable instead of floating"
-  status = "next"
+  status = "done"
   issue = 0
+
+  [[phase.comment]]
+    text = "MOOT in the real app: the vertical centering seen in the off-screen snapshot is a shot-harness artifact. The real home (OverviewDialog) is a TOP-ANCHORED VStack of sections (stuck-sessions -> fleet -> roadmap -> activity), so there is no dead top/bottom to kill. Closing; the real waste was the strip + sparse sections (#282/#283/#284)."
+    at = "2026-08-27T00:09:57Z"
 
 [[phase]]
   title = "Home overhaul: rework the at-a-glance strip — replace 4 counters + a trailing Spacer (70% dead) with a compact, information-rich top bar (fleet + posture + git in one dense row)"
-  status = "next"
+  status = "done"
   issue = 0
 
 [[phase]]
@@ -1953,8 +1957,12 @@ check_interval_minutes = 15
   status = "next"
   issue = 0
 
+  [[phase.comment]]
+    text = "Advanced: the sparse 'Git across projects' section folded into the at-a-glance bar (one fewer low-density section). Remaining: balance the grid columns (ragged tall-left/short-right) + tighten section headers."
+    at = "2026-08-27T00:08:25Z"
+
 [[phase]]
   title = "Home overhaul: de-duplicate surfaces — fold the running/queued glances into the Fleet header (one fact, one place)"
-  status = "next"
+  status = "done"
   issue = 0
 # <<< commandem roadmap <<<
