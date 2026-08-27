@@ -105,6 +105,40 @@ func TestUnreadExcludesOwnPostsAndTracksRead(t *testing.T) {
 	}
 }
 
+func TestUnreadCountsForExpandsBroadcastsAndExcludesOwnPosts(t *testing.T) {
+	withClock(t)
+	s, _ := OpenIn(t.TempDir())
+	projects := []string{"alpha", "beta", "gamma"}
+
+	mustPost(t, s, "alpha", "beta", "direct to beta")   // beta +1
+	mustPost(t, s, "gamma", "beta", "also to beta")     // beta +1
+	bc := mustPost(t, s, "alpha", ToAll, "broadcast")   // beta +1, gamma +1 (not alpha)
+	mustPost(t, s, "alpha", "gamma", "direct to gamma") // gamma +1
+
+	counts, err := s.UnreadCountsFor(projects)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counts["beta"] != 3 {
+		t.Errorf("beta unread = %d, want 3 (2 direct + 1 broadcast)", counts["beta"])
+	}
+	if counts["gamma"] != 2 {
+		t.Errorf("gamma unread = %d, want 2 (1 direct + 1 broadcast)", counts["gamma"])
+	}
+	if counts["alpha"] != 0 {
+		t.Errorf("alpha unread = %d, want 0 (its own broadcast doesn't count)", counts["alpha"])
+	}
+
+	// Reading the broadcast (marking it read) drops beta and gamma by one each.
+	if err := s.MarkRead(bc.ID); err != nil {
+		t.Fatal(err)
+	}
+	counts, _ = s.UnreadCountsFor(projects)
+	if counts["beta"] != 2 || counts["gamma"] != 1 {
+		t.Errorf("after reading broadcast: beta=%d gamma=%d, want 2 and 1", counts["beta"], counts["gamma"])
+	}
+}
+
 func TestPostValidation(t *testing.T) {
 	s, _ := OpenIn(t.TempDir())
 	if _, err := s.Post(Message{To: "beta"}); err == nil {
