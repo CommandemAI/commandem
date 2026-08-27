@@ -488,8 +488,15 @@ extension ChatPaneView {
         }
         // Exact percentages when a terminal + `commandem statusline` provide them.
         if let r = usage?.real {
-            if let f = r.fiveHour { parts.append("Exact 5h: \(Int(f.usedPercentage))% (live, from /usage)") }
-            if let d = r.sevenDay { parts.append("Exact 7d: \(Int(d.usedPercentage))%") }
+            let asOf = r.isStale && !r.ageShort.isEmpty ? " (as of \(r.ageShort))" : ""
+            let live = r.isStale ? "" : " (live, from /usage)"
+            if let f = r.fiveHour { parts.append("Exact 5h: \(Int(f.usedPercentage))%\(live)\(asOf)") }
+            if let d = r.sevenDay { parts.append("Exact 7d: \(Int(d.usedPercentage))%\(asOf)") }
+            if r.isStale {
+                parts.append("⚠︎ usage is \(r.ageShort) old and may be wrong — real % only "
+                             + "refreshes when claude renders its statusLine in a terminal "
+                             + "(the app's chat is headless). Open claude in a terminal to refresh.")
+            }
         } else if usage?.windows?.isEmpty ?? true, let w = usage?.window {
             let pct = w.pctUsed ?? 0
             parts.append("~\(pct)% of the current window "
