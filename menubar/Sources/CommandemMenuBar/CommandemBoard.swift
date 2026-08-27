@@ -39,6 +39,17 @@ enum CommandemBoard {
         return rep.messages
     }
 
+    // fleet returns the whole board (all projects), newest-first, for the home
+    // fleet-wide Messages section. nil on failure (caller keeps its last value).
+    static func fleet(commandemPath: String?, limit: Int = 12) async -> [Message]? {
+        let r = await CommandemExec.capture(
+            commandemPath: commandemPath, ["board", "--json", "-n", "\(limit)"])
+        guard r.ok, let data = r.output.data(using: .utf8),
+              let rep = decodeJSON(Report.self, from: data, context: "board-fleet")
+        else { return nil }
+        return rep.messages
+    }
+
     // unreadCount is the badge number for a project: its unread inbound notes.
     static func unreadCount(commandemPath: String?, project: String) async -> Int {
         let r = await CommandemExec.capture(
