@@ -119,10 +119,10 @@ func cmdStatusline(args []string) int {
 // independent of whether the payload carried usage.
 type statusLineSeen struct {
 	SchemaVersion int    `json:"schema_version"`
-	LastSeen      string `json:"last_seen"`      // RFC3339 UTC
-	Count         int    `json:"count"`          // invocations since first trace
-	HadRateLimits bool   `json:"had_rate_limits"`// on the LAST call
-	RLCount       int    `json:"rl_count"`       // calls that carried usage
+	LastSeen      string `json:"last_seen"`       // RFC3339 UTC
+	Count         int    `json:"count"`           // invocations since first trace
+	HadRateLimits bool   `json:"had_rate_limits"` // on the LAST call
+	RLCount       int    `json:"rl_count"`        // calls that carried usage
 	Model         string `json:"model,omitempty"`
 }
 

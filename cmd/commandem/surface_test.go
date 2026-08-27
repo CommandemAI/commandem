@@ -81,6 +81,15 @@ func TestFlagNamingConventions(t *testing.T) {
 			case "format":
 				violations = append(violations, c.CommandPath()+" uses --format (must be --json)")
 			case "project":
+				// Sanctioned exception: `policy --project` does NOT scope the
+				// verb's action -- it reads a specific repo's hand-authored
+				// [policy] manifest table (documented in CLAUDE.md as
+				// intentional). The positional-pattern rule is about the verb's
+				// TARGET; policy's target is the global fleet policy, and
+				// --project is a distinct "inspect this repo's manifest" input.
+				if c.Name() == "policy" {
+					break
+				}
 				violations = append(violations, c.CommandPath()+" uses --project (scope by positional <pattern>)")
 			}
 		})
