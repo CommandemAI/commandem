@@ -478,7 +478,7 @@ func pluginsInstall(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	scriptPath := filepath.Join(dir, "polaris-"+d.Slug)
+	scriptPath := filepath.Join(dir, pluginPrefix+d.Slug)
 	if err := store.WriteAtomic(scriptPath, []byte(d.Script), 0o755); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -515,13 +515,16 @@ func pluginsRemove(args []string) int {
 	if _, ok := loadPluginLock().Plugins[name]; !ok {
 		if findPlugin(name) != "" {
 			fmt.Fprintf(os.Stderr, "commandem: %q is hand-dropped (not marketplace-managed); remove it yourself: %s\n",
-				name, filepath.Join(pluginDir(), "polaris-"+name))
+				name, findPlugin(name))
 			return 1
 		}
 		fmt.Fprintf(os.Stderr, "commandem: no installed plugin %q.\n", name)
 		return 1
 	}
-	_ = os.Remove(filepath.Join(pluginDir(), "polaris-"+name))
+	// Remove whichever brand the file carries (new installs are commandem-<name>;
+	// a legacy polaris-<name> stays removable).
+	_ = os.Remove(filepath.Join(pluginDir(), pluginPrefix+name))
+	_ = os.Remove(filepath.Join(pluginDir(), legacyPluginPrefix+name))
 	_ = os.Remove(filepath.Join(pluginDir(), "manifests", name+".toml"))
 	if err := mutatePluginLock(func(l *pluginLock) { delete(l.Plugins, name) }); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -648,7 +651,10 @@ func pluginsVerify() int {
 	bad := 0
 	for _, n := range names {
 		e := lock.Plugins[n]
-		path := filepath.Join(pluginDir(), "polaris-"+n)
+		path := filepath.Join(pluginDir(), pluginPrefix+n)
+		if _, statErr := os.Stat(path); statErr != nil {
+			path = filepath.Join(pluginDir(), legacyPluginPrefix+n)
+		}
 		data, err := os.ReadFile(path)
 		switch {
 		case errors.Is(err, os.ErrNotExist):
