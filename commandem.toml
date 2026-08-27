@@ -2070,8 +2070,8 @@ check_interval_minutes = 15
   issue = 0
 
 [[phase]]
-  title = "Message board: sidebar unread badge + home section + Computer renamable pref"
+  title = "Message board: home Messages section (badge + Computer-rename shipped)"
   status = "next"
-  note = "SHIPPED: per-project Board tab (document-rendered thread + composer, BoardDocTests) + tell/board CLI + commandem_board(_post) MCP. Remaining: (1) per-project unread badge on the sidebar row (needs board unread counts on the status stream), (2) a fleet-wide Messages section in home, (3) store the master-agent name as a pref so the app shows YOUR name for Computer + a 'commandem agents rename'."
+  note = "SHIPPED: per-project Board tab, sidebar unread badge (board_unread on the status stream), and 'commandem agents --rename' (Computer/any subagent renamable in one step). Remaining: a fleet-wide 'Messages' section in the home/overview super-pane (the cross-project glance)."
   issue = 0
 # <<< commandem roadmap <<<

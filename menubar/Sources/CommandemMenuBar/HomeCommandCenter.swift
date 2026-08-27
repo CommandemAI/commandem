@@ -491,6 +491,9 @@ struct HomeFleetFeed: View {
     @State private var runs: [AgentRunJSON] = []
     @State private var receipts: [AgentReceipt] = []
     @State private var git: ReposSummary? = nil
+    // Fleet-wide message board (recent notes flowing between projects). Refreshed
+    // on open + on the slow tick (board changes rarely -- no per-tick spawn).
+    @State private var boardMessages: [CommandemBoard.Message] = []
     // The standing guardrail posture (persona + floor + lifts), fetched once
     // on open. Review C1 (thesis #5): the home acts on guardrails, so it must
     // STATE the rules in force -- "under which rules" is a third of the
@@ -556,7 +559,7 @@ struct HomeFleetFeed: View {
     // "git" is no longer a section -- it folded into the at-a-glance bar
     // (home overhaul #283). An older homeOrder/homeHidden pref naming it is
     // ignored gracefully.
-    static let sectionIDs = ["fleet", "approvals", "chats", "flow", "branches"]
+    static let sectionIDs = ["fleet", "approvals", "chats", "messages", "flow", "branches"]
     @AppStorage("commandem.homeHidden") private var homeHiddenRaw = ""
     @AppStorage("commandem.homeOrder") private var homeOrderRaw = ""
 
@@ -566,6 +569,7 @@ struct HomeFleetFeed: View {
         case "fleet": fleetSection
         case "approvals": if !approvals.isEmpty { approvalsSection }
         case "chats": liveChatsSection
+        case "messages": if !boardMessages.isEmpty { messagesSection }
         case "flow": LiveChatFlow(model: model, onOpen: { proj in
             model.navigate(to: proj)
             ChatRegistry.shared.viewState(for: proj).tab = .chat
@@ -652,6 +656,7 @@ struct HomeFleetFeed: View {
             await refreshGit() // expensive (git across every repo): once on open
             await refreshReceipts() // once on open; then only on the slow tick
             await refreshPosture() // static per session: once on open
+            await refreshBoard() // cheap; on open + the slow tick
             var tick = 0
             while !Task.isCancelled {
                 await pollFast()
@@ -662,7 +667,7 @@ struct HomeFleetFeed: View {
                 // exception, so this alone cuts the queue poll ~75% at idle. The
                 // receipts (finished-run history) refresh on the slow multiple.
                 let live = !running.isEmpty || !queued.isEmpty
-                if tick % 4 == 0 { await refreshReceipts() }
+                if tick % 4 == 0 { await refreshReceipts(); await refreshBoard() }
                 // PRESSURE-AWARE: when the machine is CPU-saturated (the "laggy
                 // with multiple agents" case), a live poll every 5s just steals
                 // cores from the agents AND each spawn is slow under load. Back
@@ -853,6 +858,40 @@ struct HomeFleetFeed: View {
         }
     }
 
+    // The fleet-wide message board: what's flowing BETWEEN projects (the
+    // cross-view the positioning thesis is built on). A short flat list (prefix
+    // 6) -- the render-doctrine short-list exception -- each row jumps to the
+    // recipient's Board tab.
+    private var messagesSection: some View {
+        let unread = boardMessages.filter { !$0.read }.count
+        return VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(spacing: 6) {
+                Image(systemName: "envelope").foregroundStyle(.secondary)
+                Text("Messages").font(.headline)
+                if unread > 0 {
+                    Text("\(unread) unread").font(.caption).foregroundStyle(Color.accentColor)
+                } else {
+                    Text("\(boardMessages.count)").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            ForEach(boardMessages.prefix(6)) { m in
+                HomeBoardRow(message: m, onOpen: {
+                    // Jump to the recipient's Board tab (a broadcast has no single
+                    // recipient -> open the sender's).
+                    let target = m.to.lowercased() == "all" ? m.sender : m.to
+                    guard target != "you", !target.isEmpty else { return }
+                    model.navigate(to: target)
+                    ChatRegistry.shared.viewState(for: target).tab = .board
+                }).equatable()
+            }
+            if boardMessages.count > 6 {
+                Text("+\(boardMessages.count - 6) more on the board").font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private var branchesSection: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: 6) {
@@ -947,6 +986,12 @@ struct HomeFleetFeed: View {
     private func refreshGit() async {
         if let g = await fetchGit(), g != git { git = g }
     }
+    private func refreshBoard() async {
+        if let msgs = await CommandemBoard.fleet(commandemPath: model.commandemPath),
+           msgs != boardMessages {
+            boardMessages = msgs
+        }
+    }
     // The standing posture: floor mode + lifts from `policy --json`, the
     // active persona from `persona --json`. One-shot (policy edits are rare;
     // reopening home refreshes).
@@ -990,6 +1035,39 @@ struct HomeFleetFeed: View {
 // One chat's line in the command center: state chip + override controls.
 // Reads ONLY turn-grade flags (busy/connected/pendingConfirm) -- never the
 // token-rate streaming/thinking properties (render doctrine).
+// HomeBoardRow is one fleet-wide message on the home Messages section: a compact
+// "sender -> recipient: body" line, unread in accent, tap to jump to the Board.
+// Equatable (closure excluded) so a poll that returns unchanged data skips it.
+struct HomeBoardRow: View, Equatable {
+    let message: CommandemBoard.Message
+    let onOpen: () -> Void
+
+    static func == (a: HomeBoardRow, b: HomeBoardRow) -> Bool { a.message == b.message }
+
+    var body: some View {
+        let _ = RenderWatch.tick("HomeBoardRow")
+        Button(action: onOpen) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Circle()
+                    .fill(message.read ? Color.secondary.opacity(0.3) : Color.accentColor)
+                    .frame(width: 6, height: 6)
+                Text("\(message.sender) → \(message.to)")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1).layoutPriority(1)
+                Text(message.body)
+                    .font(.callout).lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 8)
+                if message.kind != "note" {
+                    Text(message.kind).font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, 2)
+    }
+}
+
 struct HomeChatRow: View {
     let project: String
     var chat: CommandemChat
