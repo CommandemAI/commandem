@@ -27,6 +27,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/strutil"
 )
 
@@ -45,6 +46,14 @@ type agentsProject struct {
 
 func cmdAgents(cmd *cobra.Command, args []string) int {
 	asJSON, _ := cmd.Flags().GetBool("json")
+
+	// Rename mode: `commandem agents <project> --rename <old> --to <new>` renames
+	// a subagent (its .md file + `name:` frontmatter) in one step -- how the
+	// master orchestrator agent (Computer) gets a name of your choosing.
+	if renameOld, _ := cmd.Flags().GetString("rename"); renameOld != "" {
+		renameTo, _ := cmd.Flags().GetString("to")
+		return renameAgent(args, renameOld, renameTo)
+	}
 
 	projects, err := registry.Load()
 	if err != nil {
@@ -179,6 +188,131 @@ func parseAgentFrontmatter(path string, data []byte) agentFile {
 		af.Description = descBlock.String()
 	}
 	return af
+}
+
+// normalizeAgentName lowercases and kebab-cases a display name into a valid
+// subagent identifier (the invocation name + the filename stem): [a-z0-9-],
+// collapsed dashes, no leading/trailing dash. "Computer" -> "computer",
+// "My Helper!" -> "my-helper".
+func normalizeAgentName(s string) string {
+	var b strings.Builder
+	prevDash := false
+	for _, r := range strings.ToLower(strings.TrimSpace(s)) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+			prevDash = false
+		case r == ' ' || r == '-' || r == '_':
+			if !prevDash && b.Len() > 0 {
+				b.WriteByte('-')
+				prevDash = true
+			}
+		}
+	}
+	return strings.Trim(b.String(), "-")
+}
+
+// renameAgent renames a subagent in <project>/.claude/agents: it finds the file
+// by its old name (filename stem or `name:` frontmatter), rewrites the `name:`
+// line to the normalized new name, and moves the file to <new>.md. Prose is left
+// untouched. Refuses if the target already exists.
+func renameAgent(args []string, old, to string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem agents <project> --rename <old> --to <new>")
+		return 2
+	}
+	if strings.TrimSpace(to) == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --rename requires --to <new-name>.")
+		return 2
+	}
+	newName := normalizeAgentName(to)
+	if newName == "" {
+		fmt.Fprintf(os.Stderr, "commandem: %q is not a usable agent name (need letters/digits).\n", to)
+		return 2
+	}
+
+	projects, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: load registry: %v\n", err)
+		return 1
+	}
+	hit := matchProject(args[0], registry.ToProjects(projects))
+	if hit == nil {
+		return 1
+	}
+	dir := filepath.Join(hit.WorkingDir, ".claude", "agents")
+
+	// Locate the agent: exact <old>.md first, else a file whose frontmatter
+	// name matches old.
+	oldSlug := normalizeAgentName(old)
+	oldPath := filepath.Join(dir, oldSlug+".md")
+	if _, err := os.Stat(oldPath); err != nil {
+		files, _ := loadAgentFiles(hit.WorkingDir)
+		oldPath = ""
+		for _, f := range files {
+			if strings.EqualFold(f.Name, old) || strings.EqualFold(f.Name, oldSlug) {
+				oldPath = f.Path
+				break
+			}
+		}
+		if oldPath == "" {
+			fmt.Fprintf(os.Stderr, "commandem: no agent %q in %s/.claude/agents.\n", old, hit.Name)
+			return 1
+		}
+	}
+
+	newPath := filepath.Join(dir, newName+".md")
+	if newPath != oldPath {
+		if _, err := os.Stat(newPath); err == nil {
+			fmt.Fprintf(os.Stderr, "commandem: an agent named %q already exists; pick another name.\n", newName)
+			return 1
+		}
+	}
+
+	data, err := os.ReadFile(oldPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: read %s: %v\n", oldPath, err)
+		return 1
+	}
+	updated, changed := rewriteAgentNameField(string(data), newName)
+	if !changed {
+		fmt.Fprintf(os.Stderr, "commandem: %s has no `name:` frontmatter to rewrite.\n", filepath.Base(oldPath))
+		return 1
+	}
+	if err := store.WriteAtomic(newPath, []byte(updated), 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: write %s: %v\n", newPath, err)
+		return 1
+	}
+	if newPath != oldPath {
+		if err := os.Remove(oldPath); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: warning: wrote %s but could not remove old %s: %v\n",
+				filepath.Base(newPath), filepath.Base(oldPath), err)
+		}
+	}
+	fmt.Printf("Renamed agent to %q in %s (invoke it as `%s`).\n", newName, hit.Name, newName)
+	return 0
+}
+
+// rewriteAgentNameField replaces the value of the first top-level `name:` line
+// in the YAML frontmatter with newName, preserving everything else byte for
+// byte. Returns whether a name line was found.
+func rewriteAgentNameField(content, newName string) (string, bool) {
+	lines := strings.Split(content, "\n")
+	inFront := false
+	for i, line := range lines {
+		if strings.TrimSpace(line) == "---" {
+			if !inFront {
+				inFront = true
+				continue
+			}
+			break // end of frontmatter without a name line
+		}
+		if inFront && strings.HasPrefix(line, "name:") {
+			lines[i] = "name: " + newName
+			return strings.Join(lines, "\n"), true
+		}
+	}
+	return content, false
 }
 
 func writeAgentsTable(rows []agentsProject) int {

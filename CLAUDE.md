@@ -231,7 +231,13 @@ commandem links [<pat>]         # run each project's links_check_command hook
                               #   links.json. Commandem owns the cron; the
                               #   repo only exposes the hook.
 commandem agents [<pat>]        # list .claude/agents/*.md per project
-                              #   (observation only; --json available).
+                              #   (--json available). `agents <project>
+                              #   --rename <old> --to <new>` renames a
+                              #   subagent (its .md file + `name:`
+                              #   frontmatter, prose preserved; the new
+                              #   name is normalized to a kebab-case
+                              #   identifier) -- how the Computer fleet
+                              #   orchestrator gets a name of your choosing.
 commandem search [flags] <query>
                               # git grep in parallel across every
                               #   registered project's working_dir.
@@ -587,7 +593,9 @@ section above or in `commandem <verb> -h`.
   confirm in JSON mode), and every dispatched worker registers a
   queue-visible AgentRun (created before spawn, done/failed on finish)
   so `commandem queue` shows the fleet live and `kill --run <id>` stops
-  one worker between turns; `agents` list .claude/agents; `skills` list .claude/skills capability packages per project + user level (observation only, --json; the cross-fleet skills view -- distribute/measure are the roadmap); `approvals`
+  one worker between turns; `agents` list .claude/agents (+ `agents
+  <project> --rename <old> --to <new>` renames a subagent, e.g. the
+  Computer orchestrator); `skills` list .claude/skills capability packages per project + user level (observation only, --json; the cross-fleet skills view -- distribute/measure are the roadmap); `approvals`
   cross-project approval inbox; `approve-tool` allow/deny one; `policy` the
   FLEET POLICY surface: an editable never/ask-first/allowed command policy
   applied across every repo + agent (`internal/policy`; ls/add/rm/test,

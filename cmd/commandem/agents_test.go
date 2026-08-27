@@ -137,3 +137,42 @@ func TestLoadAgentFilesSortsByName(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeAgentName(t *testing.T) {
+	cases := map[string]string{
+		"Computer":   "computer",
+		"HAL 9000":   "hal-9000",
+		"My_Helper!": "my-helper",
+		"  spaced  ": "spaced",
+		"a--b":       "a-b",
+		"!!!":        "",
+	}
+	for in, want := range cases {
+		if got := normalizeAgentName(in); got != want {
+			t.Errorf("normalizeAgentName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestRewriteAgentNameField(t *testing.T) {
+	src := "---\nname: computer\ndescription: the orchestrator\nmodel: opus\n---\n\nname: not-this (in the body)\n"
+	out, ok := rewriteAgentNameField(src, "hal-9000")
+	if !ok {
+		t.Fatal("expected a name line to be rewritten")
+	}
+	if !contains(out, "name: hal-9000") {
+		t.Errorf("frontmatter name not rewritten:\n%s", out)
+	}
+	// The body's later "name:" line must be untouched (only frontmatter changes).
+	if !contains(out, "name: not-this (in the body)") {
+		t.Errorf("body name line must be preserved:\n%s", out)
+	}
+	// Description + model preserved byte for byte.
+	if !contains(out, "description: the orchestrator") || !contains(out, "model: opus") {
+		t.Errorf("other frontmatter fields must be preserved:\n%s", out)
+	}
+	// A file with no frontmatter name reports no change.
+	if _, ok := rewriteAgentNameField("no frontmatter here", "x"); ok {
+		t.Error("a file without a name field must report no change")
+	}
+}

@@ -370,6 +370,52 @@ func TestBoardAndTell(t *testing.T) {
 	}
 }
 
+// TestAgentsRename drives the subagent rename end to end: a .claude/agents file
+// is renamed (file + `name:` frontmatter) in one command, prose preserved -- how
+// the Computer orchestrator gets a name of the user's choosing.
+func TestAgentsRename(t *testing.T) {
+	c := newCLI(t)
+	repo := c.gitRepo("alpha")
+	agentsDir := filepath.Join(repo, ".claude", "agents")
+	if err := os.MkdirAll(agentsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "---\nname: computer\ndescription: the fleet orchestrator\nmodel: claude-opus-4-8\n---\n\nYou are the orchestrator. Do not touch this prose.\n"
+	if err := os.WriteFile(filepath.Join(agentsDir, "computer.md"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, stderr, code := c.run("agents", "alpha", "--rename", "computer", "--to", "HAL 9000")
+	if code != 0 {
+		t.Fatalf("rename exit %d\nout=%s\nerr=%s", code, out, stderr)
+	}
+	// The file moved to the normalized name and the old one is gone.
+	if _, err := os.Stat(filepath.Join(agentsDir, "hal-9000.md")); err != nil {
+		t.Fatalf("renamed file missing: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(agentsDir, "computer.md")); !os.IsNotExist(err) {
+		t.Error("old agent file should be gone after rename")
+	}
+	data, _ := os.ReadFile(filepath.Join(agentsDir, "hal-9000.md"))
+	s := string(data)
+	if !strings.Contains(s, "name: hal-9000") {
+		t.Errorf("frontmatter name not rewritten:\n%s", s)
+	}
+	if !strings.Contains(s, "Do not touch this prose.") ||
+		!strings.Contains(s, "description: the fleet orchestrator") {
+		t.Errorf("prose/other frontmatter must be preserved:\n%s", s)
+	}
+
+	// Renaming a nonexistent agent fails cleanly (exit 1).
+	if _, _, code := c.run("agents", "alpha", "--rename", "nope", "--to", "x"); code != 1 {
+		t.Errorf("renaming a missing agent should exit 1, got %d", code)
+	}
+	// --rename without --to is a usage error (exit 2).
+	if _, _, code := c.run("agents", "alpha", "--rename", "hal-9000"); code != 2 {
+		t.Errorf("--rename without --to should exit 2, got %d", code)
+	}
+}
+
 // TestChatAgentGating drives the multi-agent chat entry: an unknown agent and a
 // keyless gemini both refuse cleanly (exit 2) WITHOUT spawning any agent CLI --
 // the gate the safety story depends on.
