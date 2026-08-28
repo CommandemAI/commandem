@@ -118,6 +118,12 @@ var knownPrefs = []struct {
 		Key:  "snooze_duration",
 		Desc: "default `snooze` duration when no --for is given (Go duration, e.g. 24h, 4h, 30m). Empty = 24h.",
 	},
+	{
+		Key: "usage_auto_refresh",
+		Desc: "keep the exact rate-limit % fresh automatically (spawns one brief Haiku probe turn " +
+			"when the cached % is stale, rate-limited). Spends a tiny turn; off by default.",
+		Valid: []string{"true", "false"},
+	},
 }
 
 // cmdPrefs is the global preference get/set surface.
@@ -269,6 +275,11 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return prefs.Agent
 	case "snooze_duration":
 		return prefs.SnoozeDuration
+	case "usage_auto_refresh":
+		if prefs.UsageAutoRefresh {
+			return "true"
+		}
+		return ""
 	}
 	return ""
 }
@@ -336,6 +347,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.Agent = value // knownPrefs.Valid already gated it to a real agent
 	case "snooze_duration":
 		prefs.SnoozeDuration = value // SavePreferences validates the duration
+	case "usage_auto_refresh":
+		prefs.UsageAutoRefresh = value == "true"
 	}
 	return support.SavePreferences(*prefs)
 }
@@ -376,6 +389,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.Agent = ""
 	case "snooze_duration":
 		prefs.SnoozeDuration = ""
+	case "usage_auto_refresh":
+		prefs.UsageAutoRefresh = false
 	}
 	return support.SavePreferences(*prefs)
 }
