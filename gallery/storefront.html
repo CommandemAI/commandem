@@ -55,20 +55,27 @@
   header p { margin: 0; color: var(--muted); }
   header .count { font-variant-numeric: tabular-nums; }
   /* Shared top nav (matches the homepage so the marketplace isn't a stranger). */
-  nav.top { display: flex; align-items: center; gap: 18px; padding: 13px 20px; position: sticky; top: 0; z-index: 30;
-    background: color-mix(in srgb, var(--bg) 84%, transparent); backdrop-filter: saturate(1.4) blur(12px);
+  /* Header MUST compute identically to index.html's nav so nothing shifts when
+     navigating between the two pages: same 18px vertical padding, same 1040px
+     inner container + 22px side padding (NOT the 1080px page .wrap), same 20px
+     gap. Keep these values in lockstep with gallery/index.html's `nav` block. */
+  nav { display: flex; align-items: center; gap: 20px; padding: 18px 0; position: sticky; top: 0; z-index: 30;
+    background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(1.4) blur(12px);
     -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--border); }
-  nav.top .brand { font-weight: 800; letter-spacing: -0.03em; font-size: 18px; color: var(--fg);
+  nav .navwrap { max-width: 1040px; margin: 0 auto; padding: 0 22px; width: 100%;
+    display: flex; align-items: center; gap: 20px; }
+  nav .brand { font-weight: 800; letter-spacing: -0.03em; font-size: 18px; color: var(--fg);
     display: flex; align-items: center; gap: 9px; text-decoration: none; }
-  nav.top .brand .mark { width: 24px; height: 24px; border-radius: 7px; flex: none; }
-  nav.top .brand .em { color: var(--accent); }
-  nav.top .spacer { flex: 1; }
-  nav.top a.navlink { color: var(--muted); font-weight: 600; font-size: 14.5px; text-decoration: none; }
-  nav.top a.navlink:hover { color: var(--fg); }
-  nav.top a.navlink[aria-current] { color: var(--fg); }
-  nav.top .gh { font-weight: 700; font-size: 14px; padding: 8px 14px; border-radius: 9px;
+  nav .brand .mark { width: 24px; height: 24px; border-radius: 7px; flex: none; }
+  nav .brand .em { color: var(--accent); }
+  nav .spacer { flex: 1; }
+  nav a.link { color: var(--muted); font-weight: 600; font-size: 14.5px; text-decoration: none; }
+  nav a.link:hover { color: var(--fg); }
+  nav a.link[aria-current] { color: var(--fg); }
+  nav .gh { font-weight: 700; font-size: 14px; padding: 8px 14px; border-radius: 9px;
     border: 1px solid var(--border); color: var(--fg); background: var(--card); text-decoration: none; }
-  nav.top .gh:hover { border-color: var(--accent); }
+  nav .gh:hover { border-color: var(--accent); }
+  @media (max-width: 640px) { nav a.hide-mobile { display: none; } }
   /* Header hero: the mascot beside the title so the shelf isn't bare. */
   .hero-row { display: flex; align-items: center; gap: 16px; margin-top: 6px; }
   .hero-row .mascot { width: 60px; height: 60px; border-radius: 15px; flex: none; box-shadow: var(--shadow); }
@@ -139,12 +146,14 @@
 </style>
 </head>
 <body>
-<nav class="top">
-  <a class="brand" href="./index.html"><svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="30" fill="#322096"/><line x1="64" y1="34" x2="64" y2="20" stroke="#EFECFA" stroke-width="5" stroke-linecap="round"/><circle cx="64" cy="15" r="6" fill="#5FE6C8"/><rect x="24" y="32" width="80" height="70" rx="34" fill="#F4F1FC"/><rect x="35" y="45" width="58" height="46" rx="22" fill="#2B1E7E"/><ellipse cx="52" cy="68" rx="8" ry="7" fill="#5FE6C8"/><ellipse cx="76" cy="68" rx="8" ry="7" fill="#5FE6C8"/></svg><span class="wm">Command<span class="em">em</span></span></a>
-  <span class="spacer"></span>
-  <a class="navlink" href="./index.html#showcase">Product</a>
-  <a class="navlink" href="./storefront.html" aria-current="page">Marketplace</a>
-  <a class="gh" href="https://github.com/Scarcrux/commandem">GitHub &#8599;</a>
+<nav>
+  <div class="navwrap">
+    <a class="brand" href="./index.html"><svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="30" fill="#322096"/><line x1="64" y1="34" x2="64" y2="20" stroke="#EFECFA" stroke-width="5" stroke-linecap="round"/><circle cx="64" cy="15" r="6" fill="#5FE6C8"/><rect x="24" y="32" width="80" height="70" rx="34" fill="#F4F1FC"/><rect x="35" y="45" width="58" height="46" rx="22" fill="#2B1E7E"/><ellipse cx="52" cy="68" rx="8" ry="7" fill="#5FE6C8"/><ellipse cx="76" cy="68" rx="8" ry="7" fill="#5FE6C8"/></svg><span class="wm">Command<span class="em">em</span></span></a>
+    <span class="spacer"></span>
+    <a class="link hide-mobile" href="./index.html#showcase">Product</a>
+    <a class="link" href="./storefront.html" aria-current="page">Marketplace</a>
+    <a class="gh" href="https://github.com/Scarcrux/commandem">GitHub &#8599;</a>
+  </div>
 </nav>
 <div class="wrap">
   <header>
