@@ -57,6 +57,13 @@ struct ProjectTabBar: View {
 
     @AppStorage(TabLayoutPrefs.hiddenKey) private var hiddenRaw = ""
     @AppStorage(TabLayoutPrefs.orderKey) private var orderRaw = ""
+    // Icons-only tabs (owner 2026-08-28): the strip grew to 8 groups (Chat/Code/
+    // Terminal/Activity/Insights/Actions/Roadmap/Board) and overflows in a narrow
+    // pane -- especially the companion (second) pane, where the tab menu became
+    // hard to reach. Dropping the labels reclaims the space; each icon keeps a
+    // hover tooltip so nothing is lost. Toggled here (right-click the strip) and
+    // in Settings -> Layout.
+    @AppStorage("commandem.tabBarIconsOnly") private var tabBarIconsOnly = false
 
     private typealias Tab = ProjectDetailView.Tab
 
@@ -116,6 +123,8 @@ struct ProjectTabBar: View {
         // any tab, reorder groups, reset. A hidden tab stays reachable via
         // the palette + cmd-shift-[] cycle; the layout is display, not access.
         .contextMenu {
+            Toggle("Icons only", isOn: $tabBarIconsOnly)
+            Divider()
             ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
                 Menu(g.title) {
                     ForEach(g.tabs, id: \.self) { t in
@@ -176,6 +185,7 @@ struct ProjectTabBar: View {
             Button { tab = t } label: {
                 HStack(spacing: 0) {
                     Label(t.rawValue, systemImage: g.icon)
+                        .tabLabel(iconsOnly: tabBarIconsOnly)
                     if t == .chat { ChatTabLiveDot(chat: chat) }
                 }
                 .fontWeight(active ? .semibold : .regular)
@@ -183,6 +193,7 @@ struct ProjectTabBar: View {
             .buttonStyle(.bordered)
             .tint(active ? .accentColor : nil)
             .fixedSize()
+            .help(t.rawValue) // names the icon on hover (esp. in icons-only mode)
         } else {
             Menu {
                 ForEach(g.tabs, id: \.self) { t in
@@ -200,6 +211,8 @@ struct ProjectTabBar: View {
                 // toolbar reflects the current view), else the group name.
                 Label(active ? tab.rawValue : g.title, systemImage: g.icon)
                     .fontWeight(active ? .semibold : .regular)
+                    .tabLabel(iconsOnly: tabBarIconsOnly)
+                    .help(active ? tab.rawValue : g.title)
             }
             // DO NOT restore `.menuStyle(.button)` + `.buttonStyle(.bordered)`
             // here. A custom ButtonStyle on a `.button`-styled Menu makes SwiftUI
@@ -249,6 +262,18 @@ struct ChatTabLiveDot: View {
     var body: some View {
         if chat.busy || !chat.streaming.isEmpty || !chat.thinking.isEmpty {
             Text(" •")
+        }
+    }
+}
+
+private extension View {
+    /// Icons-only vs title+icon, chosen at runtime. A conditional `.labelStyle`
+    /// needs @ViewBuilder branching because the two styles are different types.
+    @ViewBuilder func tabLabel(iconsOnly: Bool) -> some View {
+        if iconsOnly {
+            labelStyle(.iconOnly)
+        } else {
+            labelStyle(.titleAndIcon)
         }
     }
 }

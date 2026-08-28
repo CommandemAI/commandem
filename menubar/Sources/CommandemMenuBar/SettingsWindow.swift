@@ -64,6 +64,7 @@ struct SettingsWindowView: View {
     @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "sidebar-files"
     @AppStorage(FileLinkOpen.prefKey) private var openFilesIn = "pane"
     @AppStorage("commandem.paneSplitVertical") private var paneSplitVertical = false
+    @AppStorage("commandem.tabBarIconsOnly") private var tabBarIconsOnly = false
     @AppStorage("commandem.roadmapCompanionHidden") private var roadmapCompanionHidden = false
     @AppStorage("commandem.sidebarFiles") private var sidebarFiles = false
     // File browsers show hidden + gitignored files by DEFAULT (power-dev
@@ -386,6 +387,9 @@ struct SettingsWindowView: View {
                 }
                 .disabled(!dualPaneDefault)
                 Toggle("Split panes vertically", isOn: $paneSplitVertical)
+                Toggle("Icons-only detail tabs", isOn: $tabBarIconsOnly)
+                Text("Drops the tab labels so the strip fits (esp. in the narrow companion pane); each icon keeps a hover tooltip. Also right-click the tab strip.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle("Show roadmap companion pane", isOn: Binding(
                     get: { !roadmapCompanionHidden },
                     set: { roadmapCompanionHidden = !$0 }))
@@ -546,6 +550,7 @@ struct SettingsWindowView: View {
         ChatAppearancePrefs.colorKey, ChatBackgroundCatalog.key, ChatAppearancePrefs.designKey,
         ChatAppearancePrefs.sizeKey, ChatAppearancePrefs.speedKey,
         "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",
+        "commandem.tabBarIconsOnly",
         "commandem.roadmapCompanionHidden", "commandem.sidebarFiles",
         "commandem.files.showIgnored",
         "commandem.sidebarGroup", "commandem.sortMode",
