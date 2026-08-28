@@ -65,6 +65,7 @@ struct SettingsWindowView: View {
     @AppStorage(FileLinkOpen.prefKey) private var openFilesIn = "pane"
     @AppStorage("commandem.paneSplitVertical") private var paneSplitVertical = false
     @AppStorage("commandem.tabBarIconsOnly") private var tabBarIconsOnly = false
+    @AppStorage("commandem.tabIconSize") private var tabIconSizeRaw = "medium"
     @AppStorage("commandem.roadmapCompanionHidden") private var roadmapCompanionHidden = false
     @AppStorage("commandem.sidebarFiles") private var sidebarFiles = false
     // File browsers show hidden + gitignored files by DEFAULT (power-dev
@@ -92,7 +93,38 @@ struct SettingsWindowView: View {
     // each tab actually filters (the class of bug that shipped unverified).
     @AppStorage("commandem.settingsTab") private var selectedTab = "chat-defaults"
     @AppStorage("commandem.trayIconSize") private var trayIconSize: Int = 20
-    private func showsTab(_ t: String) -> Bool { selectedTab == t }
+    // Filter text (owner 2026-08-28: "no search when there's a lot of options").
+    // Empty -> the selected sidebar tab; non-empty -> EVERY section whose title
+    // or keyword set matches, across all tabs, so you can jump straight to an
+    // option without knowing which tab it lives under.
+    @State private var settingsSearch = ""
+
+    private func showsTab(_ t: String) -> Bool {
+        let q = settingsSearch.trimmingCharacters(in: .whitespaces).lowercased()
+        if q.isEmpty { return selectedTab == t }
+        if let s = settingsSections.first(where: { $0.id == t }),
+           s.title.lowercased().contains(q) { return true }
+        return (Self.searchKeywords[t] ?? []).contains { $0.contains(q) }
+    }
+
+    // Per-tab keywords so a search for an inner setting routes to its section.
+    private static let searchKeywords: [String: [String]] = [
+        "chat-defaults": ["chat", "model", "agent", "mode", "effort", "font", "bubble",
+                          "color", "size", "message", "render", "markdown", "suggestion",
+                          "reply", "nudge", "speed", "resume"],
+        "agents": ["agent", "security", "autonomy", "elevated", "override", "power",
+                   "directive", "brief", "floor", "guardrail", "approve"],
+        "appearance": ["appearance", "theme", "color", "accent", "dark", "light",
+                       "palette", "density", "colorblind", "control size"],
+        "layout": ["layout", "pane", "split", "sidebar", "tab", "icon", "double-click",
+                   "double click", "single-click", "single click", "simple", "companion",
+                   "roadmap", "files", "vertical", "overflow", "click"],
+        "projects": ["project", "folder", "new", "parent", "directory", "scan"],
+        "keyboard": ["keyboard", "shortcut", "palette", "command", "key", "hotkey"],
+        "system": ["system", "settings", "file", "integration", "desktop", "mcp",
+                   "statusline", "backup", "update", "notification", "login", "tray"],
+    ]
+
     private let settingsSections: [(id: String, title: String, icon: String)] = [
         ("chat-defaults", "Chat", "bubble.left.and.bubble.right"),
         ("agents", "Agents", "shield.lefthalf.filled"),
@@ -106,12 +138,26 @@ struct SettingsWindowView: View {
     var body: some View {
         let _ = RenderWatch.mark("settings:\(selectedTab)")
         return HStack(spacing: 0) {
-            List(selection: $selectedTab) {
-                ForEach(settingsSections, id: \.id) { s in
-                    Label(s.title, systemImage: s.icon).tag(s.id)
+            VStack(spacing: 0) {
+                HStack(spacing: 4) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.caption)
+                    TextField("Search settings", text: $settingsSearch)
+                        .textFieldStyle(.plain)
+                    if !settingsSearch.isEmpty {
+                        Button { settingsSearch = "" } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        }.buttonStyle(.plain)
+                    }
                 }
+                .padding(.horizontal, 8).padding(.vertical, 6)
+                Divider()
+                List(selection: $selectedTab) {
+                    ForEach(settingsSections, id: \.id) { s in
+                        Label(s.title, systemImage: s.icon).tag(s.id)
+                    }
+                }
+                .listStyle(.sidebar)
             }
-            .listStyle(.sidebar)
             .frame(width: 168)
             Divider()
             Form {
@@ -388,7 +434,12 @@ struct SettingsWindowView: View {
                 .disabled(!dualPaneDefault)
                 Toggle("Split panes vertically", isOn: $paneSplitVertical)
                 Toggle("Icons-only detail tabs", isOn: $tabBarIconsOnly)
-                Text("Drops the tab labels so the strip fits (esp. in the narrow companion pane); each icon keeps a hover tooltip. Also right-click the tab strip.")
+                Picker("Tab icon size", selection: $tabIconSizeRaw) {
+                    Text("Small").tag("small")
+                    Text("Medium").tag("medium")
+                    Text("Large").tag("large")
+                }
+                Text("Drops the tab labels so the strip fits (esp. in the narrow companion pane); each icon keeps a hover tooltip. The strip also scrolls if it still overflows. Right-click the tab strip for the same controls.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Show roadmap companion pane", isOn: Binding(
                     get: { !roadmapCompanionHidden },
@@ -550,7 +601,7 @@ struct SettingsWindowView: View {
         ChatAppearancePrefs.colorKey, ChatBackgroundCatalog.key, ChatAppearancePrefs.designKey,
         ChatAppearancePrefs.sizeKey, ChatAppearancePrefs.speedKey,
         "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",
-        "commandem.tabBarIconsOnly",
+        "commandem.tabBarIconsOnly", "commandem.tabIconSize",
         "commandem.roadmapCompanionHidden", "commandem.sidebarFiles",
         "commandem.files.showIgnored",
         "commandem.sidebarGroup", "commandem.sortMode",

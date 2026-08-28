@@ -64,6 +64,17 @@ struct ProjectTabBar: View {
     // hover tooltip so nothing is lost. Toggled here (right-click the strip) and
     // in Settings -> Layout.
     @AppStorage("commandem.tabBarIconsOnly") private var tabBarIconsOnly = false
+    // Tab icon size (owner 2026-08-28): small|medium|large, applied to the tab
+    // glyphs via .imageScale. Smaller also helps the strip fit more tabs.
+    @AppStorage("commandem.tabIconSize") private var tabIconSizeRaw = "medium"
+
+    private var tabImageScale: Image.Scale {
+        switch tabIconSizeRaw {
+        case "small": return .small
+        case "large": return .large
+        default: return .medium
+        }
+    }
 
     private typealias Tab = ProjectDetailView.Tab
 
@@ -112,11 +123,17 @@ struct ProjectTabBar: View {
 
     var body: some View {
         let vis = visibleGroups
-        HStack(spacing: 6) {
-            ForEach(Array(vis.enumerated()), id: \.offset) { _, g in
-                groupView(g)
+        // OVERFLOW HANDLING (owner 2026-08-28): the strip grew past what a narrow
+        // pane can show. A horizontal ScrollView means it NEVER hard-clips -- when
+        // the tabs don't fit, the strip scrolls instead of pushing tabs off/under
+        // the edge. Fits-in-place when there's room (no visible scrollbar), and
+        // icons-only + a smaller icon size keep it fitting in the common case.
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(Array(vis.enumerated()), id: \.offset) { _, g in
+                    groupView(g)
+                }
             }
-            Spacer(minLength: 0)
         }
         .background(shortcuts)
         // Right-click the strip to customize it, VS Code style: show/hide
@@ -124,6 +141,11 @@ struct ProjectTabBar: View {
         // the palette + cmd-shift-[] cycle; the layout is display, not access.
         .contextMenu {
             Toggle("Icons only", isOn: $tabBarIconsOnly)
+            Picker("Icon size", selection: $tabIconSizeRaw) {
+                Text("Small").tag("small")
+                Text("Medium").tag("medium")
+                Text("Large").tag("large")
+            }
             Divider()
             ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
                 Menu(g.title) {
@@ -185,6 +207,7 @@ struct ProjectTabBar: View {
             Button { tab = t } label: {
                 HStack(spacing: 0) {
                     Label(t.rawValue, systemImage: g.icon)
+                        .imageScale(tabImageScale)
                         .tabLabel(iconsOnly: tabBarIconsOnly)
                     if t == .chat { ChatTabLiveDot(chat: chat) }
                 }
@@ -211,6 +234,7 @@ struct ProjectTabBar: View {
                 // toolbar reflects the current view), else the group name.
                 Label(active ? tab.rawValue : g.title, systemImage: g.icon)
                     .fontWeight(active ? .semibold : .regular)
+                    .imageScale(tabImageScale)
                     .tabLabel(iconsOnly: tabBarIconsOnly)
                     .help(active ? tab.rawValue : g.title)
             }
