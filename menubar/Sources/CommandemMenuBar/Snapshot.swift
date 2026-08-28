@@ -27,6 +27,23 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
     // Inert under POLARIS_SNAPSHOT (harness runs + exits).
     private var lockFD: Int32 = -1
 
+    // Closing the window keeps the app alive by DEFAULT -- Commandem is a
+    // persistent menubar/fleet coordinator (the status stream, attention
+    // notifications, and warm chat sessions all outlive a closed window), so it
+    // deliberately does not quit on last-window-close the way a document app
+    // would. The opt-in `commandem.quitOnWindowClose` pref (Settings -> System)
+    // flips it to quit-on-close for anyone who wants that; OFF by default so the
+    // standard behavior is unchanged. NEVER quits under the snapshot/soak
+    // harnesses -- they open and close the window programmatically.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        let env = ProcessInfo.processInfo
+        if env.commandemEnv("SNAPSHOT") != nil || env.commandemEnv("LIVE_SNAPSHOT") != nil
+            || env.commandemEnv("SOAK") != nil {
+            return false
+        }
+        return UserDefaults.standard.bool(forKey: "commandem.quitOnWindowClose")
+    }
+
     func applicationWillFinishLaunching(_ note: Notification) {
         if ProcessInfo.processInfo.commandemEnv("SNAPSHOT") != nil {
             // Render OFF-SCREEN without ever becoming a foreground app. The
