@@ -72,7 +72,12 @@ struct ProjectTabBar: View {
         Group(title: "Chat", icon: "bubble.left.and.bubble.right",
               tabs: [.chat]),
         Group(title: "Code", icon: "chevron.left.forwardslash.chevron.right",
-              tabs: [.files, .search, .diff, .shell]),
+              tabs: [.files, .search, .diff]),
+        // Terminal gets its OWN top-level group (owner: "it seems buried") --
+        // it was the 4th item in the Code pull-down, two clicks deep with no
+        // terminal label. Now it's a first-class button with a terminal glyph.
+        Group(title: "Terminal", icon: "terminal",
+              tabs: [.shell]),
         Group(title: "Activity", icon: "clock",
               tabs: [.activity, .log, .history, .graph]),
         Group(title: "Insights", icon: "chart.bar",
