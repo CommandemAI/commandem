@@ -1540,8 +1540,22 @@ struct CommandemWindowView: View {
         // pane (with a "Hide this pane" item); right-click hides it directly.
         AnyView(
             Menu {
-                ForEach(model.projects, id: \.name) { proj in
-                    Button(proj.name) { secondaryContent = .project(proj.name) }
+                Section("Show a different project here") {
+                    ForEach(model.projects, id: \.name) { proj in
+                        Button {
+                            secondaryContent = .project(proj.name)
+                        } label: {
+                            // A checkmark on the pane's current project makes it
+                            // obvious this menu SWITCHES the right pane to any
+                            // OTHER project -- the split's different-project
+                            // affordance, previously hidden behind a bare icon.
+                            if proj.name == sName {
+                                Label(proj.name, systemImage: "checkmark")
+                            } else {
+                                Text(proj.name)
+                            }
+                        }
+                    }
                 }
                 Divider()
                 // The way OUT of a pin. Without this the only escape was
@@ -1554,11 +1568,16 @@ struct CommandemWindowView: View {
                 }
                 Button("Hide this pane") { secondaryContent = nil }
             } label: {
-                Image(systemName: "rectangle.righthalf.inset.filled")
+                // Icon + chevron reads as a dropdown, not decoration -- so the
+                // right pane advertises "click to show a different project."
+                HStack(spacing: 2) {
+                    Image(systemName: "rectangle.righthalf.inset.filled")
+                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+                }
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .help("Second pane pinned to \(sName). Choose \"Follow selection\" to track the sidebar again; right-click to hide.")
+            .help("Right pane: \(sName). Click to show a DIFFERENT project here, or \"Follow selection\" to track the sidebar. Right-click to hide.")
             .contextMenu {
                 Button("Hide this pane") { secondaryContent = nil }
             }
