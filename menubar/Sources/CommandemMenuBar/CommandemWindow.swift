@@ -223,16 +223,16 @@ struct CommandemWindowView: View {
     // projects load), completing resume-like-last-session together with chat
     // auto-resume + composer focus. Home stays one click away.
     @AppStorage("commandem.lastSelection") private var lastSelectionRaw = ""
-    // Sidebar click actions (Settings -> Layout). "open" = select only, keep
-    // the project's last-used tab; a tab name jumps there. Single-click stays
-    // "open" (a click just selects). Double-click defaults to "files" -- the
-    // owner explicitly asked for double-click to open the Files view
-    // (2026-08-27), a deliberate reversal of the earlier surprise-driven "open"
-    // default (double-click was once unconfigurable and read as "a file
-    // explorer popped up"; now it's a chosen, editable behavior). Both
+    // Sidebar click actions (Settings -> Layout). "open" = select only, keep the
+    // project's last-used tab; a tab name jumps there; "sidebar-files" turns the
+    // SIDEBAR into the selected project's file browser (files open in the second
+    // pane). Single-click stays "open" (a click just selects). Double-click
+    // defaults to "sidebar-files" -- the owner asked for double-click to make the
+    // sidebar the project's files menu (2026-08-28), which is what "open its
+    // files view" meant (NOT the detail Files tab, the earlier misread). Both
     // declarations of a key MUST share this default (SettingsWindow mirrors it).
     @AppStorage("commandem.sidebarSingleClick") private var sidebarSingleClick = "open"
-    @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "files"
+    @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "sidebar-files"
     @State private var dropTargeted = false
     // Secondary pane: when non-nil, the detail area splits horizontally
     // and renders the secondary project alongside the primary. The
@@ -2725,14 +2725,30 @@ struct CommandemWindowView: View {
                     // and the default "open" action is a no-op tab-wise -- so
                     // without this, single-click did nothing at all.
                     selection = p.name
-                    SidebarClickAction.apply(sidebarSingleClick, to: p.name)
+                    applySidebarClick(sidebarSingleClick, to: p.name)
                 })
                 .simultaneousGesture(TapGesture(count: 2).onEnded {
                     // Defensive select: the row is selected even if the first
                     // click landed on a hover button.
                     selection = p.name
-                    SidebarClickAction.apply(sidebarDoubleClick, to: p.name)
+                    applySidebarClick(sidebarDoubleClick, to: p.name)
                 })
+        }
+    }
+
+    // applySidebarClick routes a configured click action. The special
+    // "sidebar-files" value turns the SIDEBAR into the selected project's file
+    // browser (sidebarFiles mode -- files then open in the second pane), which
+    // is a sidebar-STATE change, not a detail-tab jump; everything else defers
+    // to SidebarClickAction (a detail-tab jump / select-only).
+    private func applySidebarClick(_ action: String, to project: String) {
+        if action == "sidebar-files" {
+            sidebarFiles = true
+        } else {
+            // Leaving the file-browser mode when the click means "open a tab" so
+            // the sidebar returns to the project list for a normal navigation.
+            sidebarFiles = false
+            SidebarClickAction.apply(action, to: project)
         }
     }
 

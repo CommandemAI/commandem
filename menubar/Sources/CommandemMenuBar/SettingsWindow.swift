@@ -59,9 +59,9 @@ struct SettingsWindowView: View {
     @AppStorage("commandem.simpleLayout") private var simpleLayout = false
     @AppStorage("commandem.defaultSecondPane") private var defaultSecondPane = "roadmap"
     @AppStorage("commandem.sidebarSingleClick") private var sidebarSingleClick = "open"
-    // Default "files": double-click opens the Files view (owner request
-    // 2026-08-27). MUST match the CommandemWindow declaration of the same key.
-    @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "files"
+    // Default "sidebar-files": double-click turns the sidebar into the project's
+    // file browser (owner request 2026-08-28). MUST match CommandemWindow.
+    @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "sidebar-files"
     @AppStorage(FileLinkOpen.prefKey) private var openFilesIn = "pane"
     @AppStorage("commandem.paneSplitVertical") private var paneSplitVertical = false
     @AppStorage("commandem.roadmapCompanionHidden") private var roadmapCompanionHidden = false
@@ -341,8 +341,9 @@ struct SettingsWindowView: View {
                     .textFieldStyle(.roundedBorder)
                 Picker("Sidebar single-click", selection: $sidebarSingleClick) {
                     Text("Open project (keep last tab)").tag("open")
+                    Text("Files in sidebar").tag("sidebar-files")
                     Text("Chat").tag("chat")
-                    Text("Files").tag("files")
+                    Text("Files tab").tag("files")
                     Text("Diff").tag("diff")
                     Text("Shell").tag("shell")
                     Text("Actions").tag("actions")
@@ -350,8 +351,9 @@ struct SettingsWindowView: View {
                 }
                 Picker("Sidebar double-click", selection: $sidebarDoubleClick) {
                     Text("Open project (keep last tab)").tag("open")
+                    Text("Files in sidebar").tag("sidebar-files")
                     Text("Chat").tag("chat")
-                    Text("Files").tag("files")
+                    Text("Files tab").tag("files")
                     Text("Diff").tag("diff")
                     Text("Shell").tag("shell")
                     Text("Actions").tag("actions")
