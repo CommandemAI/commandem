@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
+	"strings"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -16,6 +19,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/sources"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // usageRow is one project's Claude usage; embedding flattens
@@ -301,6 +305,72 @@ func saveQuotaSamples(m map[string]quotaSample) {
 // the closest obtainable thing to "total current usage." (Anthropic
 // exposes no subscription-quota/headroom API; this is consumption, not
 // remaining allowance.) Read-only; reuses claude.Aggregate.
+// maybeAutoRefreshUsage keeps the exact rate-limit % from going stale WITHOUT a
+// human running a terminal claude session: when the pref is on and the cached %
+// is older than usageRefreshStale, it spawns ONE detached `usage --refresh`
+// (the Haiku probe) in the background and returns immediately. A cooldown stamp
+// makes the app's frequent `usage --json` polling safe -- at most one probe per
+// usageRefreshCooldown, and only while stale (once fresh, it stops). Every guard
+// fails toward NOT spawning, so a broken pref/clock never spawns a turn loop.
+const (
+	usageRefreshStale    = 90 * time.Minute
+	usageRefreshCooldown = 45 * time.Minute
+)
+
+// shouldAutoRefreshUsage is the pure decision (testable without spawning): spawn
+// only when enabled, the cached capture is missing/older than usageRefreshStale,
+// AND the last attempt is missing/older than usageRefreshCooldown. Every parse
+// failure falls through to the permissive branch EXCEPT enabled, so a bad clock
+// never blocks a legitimately-due refresh -- but a fresh capture or a recent
+// attempt always suppresses it.
+func shouldAutoRefreshUsage(enabled bool, capturedAt, lastAttempt string, now time.Time) bool {
+	if !enabled {
+		return false
+	}
+	if capturedAt != "" {
+		if t, e := time.Parse(time.RFC3339, capturedAt); e == nil && now.Sub(t) < usageRefreshStale {
+			return false
+		}
+	}
+	if lastAttempt != "" {
+		if t, e := time.Parse(time.RFC3339, lastAttempt); e == nil && now.Sub(t) < usageRefreshCooldown {
+			return false
+		}
+	}
+	return true
+}
+
+func maybeAutoRefreshUsage() {
+	p, err := support.LoadPreferences()
+	if err != nil {
+		return
+	}
+	capturedAt := ""
+	if real := loadClaudeRealUsage(); real != nil {
+		capturedAt = real.CapturedAt
+	}
+	stamp := support.Path("usage_refresh_attempt")
+	lastAttempt := ""
+	if b, e := os.ReadFile(stamp); e == nil {
+		lastAttempt = strings.TrimSpace(string(b))
+	}
+	if !shouldAutoRefreshUsage(p.UsageAutoRefresh, capturedAt, lastAttempt, time.Now()) {
+		return
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return
+	}
+	// Stamp BEFORE the spawn so repeated failures still respect the cooldown.
+	if err := store.WriteAtomic(stamp, []byte(time.Now().UTC().Format(time.RFC3339)), 0o644); err != nil {
+		return
+	}
+	c := exec.Command(self, "usage", "--refresh")
+	c.Stdout, c.Stderr, c.Stdin = nil, nil, nil
+	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // detach: outlive this call
+	_ = c.Start()                                       // fire-and-forget; never Wait
+}
+
 func cmdUsage(cmd *cobra.Command, _ []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	analysis, _ := cmd.Flags().GetBool("analysis")
@@ -321,6 +391,12 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: harvested exact usage (5h %.0f%%, 7d %.0f%%)\n",
 				pctOf(u.FiveHour), pctOf(u.SevenDay))
 		}
+	} else {
+		// Opportunistic auto-refresh (opt-in pref): when the exact % is stale,
+		// spawn ONE detached Haiku probe in the background so the NEXT read is
+		// fresh. Bounded by a cooldown so the app's frequent polling can't
+		// hammer it. Off unless usage_auto_refresh is set.
+		maybeAutoRefreshUsage()
 	}
 
 	configs, err := registry.Load()

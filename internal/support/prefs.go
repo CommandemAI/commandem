@@ -103,6 +103,14 @@ type Preferences struct {
 	// forge)` fleet-wide. See internal/registry.ForgeOrDefault.
 	Forge string `json:"forge,omitempty" toml:"forge,omitempty"`
 
+	// UsageAutoRefresh, when true, lets `commandem usage` opportunistically keep
+	// the EXACT rate-limit % fresh: when the cached number is stale it spawns one
+	// brief Haiku probe turn (the only way to harvest the exact %, since Claude's
+	// statusLine is terminal-only) in the background, rate-limited by a cooldown.
+	// OFF by default because it SPENDS a tiny turn -- opt-in, disclosed (no silent
+	// spend). An explicit `usage --refresh` is the manual one-shot.
+	UsageAutoRefresh bool `json:"usage_auto_refresh,omitempty" toml:"usage_auto_refresh,omitzero"`
+
 	// SnoozeDuration is the default `commandem snooze` duration used when no
 	// --for is given (a Go duration string like "24h", "4h", "30m"). Empty =
 	// the built-in 24h, so an absent key is exactly today's behavior. An
@@ -354,6 +362,7 @@ func SavePreferences(p Preferences) error {
 	}
 	setBool("power_mode", p.PowerMode, cur.PowerMode)
 	setBool("chat_allow_override", p.ChatAllowOverride, cur.ChatAllowOverride)
+	setBool("usage_auto_refresh", p.UsageAutoRefresh, cur.UsageAutoRefresh)
 	setStr("local_llm_url", p.LocalLLMURL, cur.LocalLLMURL)
 	setStr("local_llm_model", p.LocalLLMModel, cur.LocalLLMModel)
 	setStr("local_llm_tier", p.LocalLLMTier, cur.LocalLLMTier)
