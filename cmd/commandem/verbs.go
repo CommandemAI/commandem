@@ -155,7 +155,7 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 		bare := "claude"
-		agent, err := agentcli.Resolve(agentFlag, match.AgentCLI)
+		agent, err := agentcli.ResolveWithDefault(agentFlag, match.AgentCLI, globalDefaultAgent())
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 2
@@ -176,14 +176,26 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 		return actions.OpenPathem(match.WorkingDir, match.Name)
 	default:
 		// Resolve the agent: --agent flag > the project's polaris.toml `agent`
-		// field > default (claude). The conductor routes per project.
-		agent, err := agentcli.Resolve(agentFlag, match.AgentCLI)
+		// field > the global `agent` pref > default (claude). The conductor
+		// routes per project.
+		agent, err := agentcli.ResolveWithDefault(agentFlag, match.AgentCLI, globalDefaultAgent())
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 2
 		}
 		return actions.OpenAgent(match.WorkingDir, match.Name, agent)
 	}
+}
+
+// globalDefaultAgent reads the fleet-wide default coding agent from settings.toml
+// (the `agent` pref). Best-effort: any load error yields "" so dispatch falls to
+// the built-in default -- a broken/absent prefs file must never wedge `open`.
+func globalDefaultAgent() string {
+	p, err := support.LoadPreferences()
+	if err != nil {
+		return ""
+	}
+	return p.Agent
 }
 
 // printAgents lists the coding-agent CLIs commandem can dispatch to and whether

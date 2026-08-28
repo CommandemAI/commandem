@@ -63,15 +63,37 @@ func Lookup(name string) (Agent, bool) {
 // non-empty name is an error (so a typo fails loudly, never silently runs the
 // wrong agent). Empty inputs fall through to the default.
 func Resolve(flagValue, projectAgent string) (Agent, error) {
+	return ResolveWithDefault(flagValue, projectAgent, "")
+}
+
+// ResolveWithDefault is Resolve with an explicit GLOBAL default inserted between
+// the project field and the built-in DefaultAgent: flag > project > global >
+// built-in. It is how the settings.toml `agent` pref participates in dispatch.
+// The global default is applied by NAME with a forgiving contract: an explicit
+// flag or project value that names an unknown agent still errors (a typo the
+// user just typed should fail loudly), but an unknown GLOBAL default is IGNORED
+// and falls through to the built-in default rather than wedging every dispatch
+// (a stale pref must never break the fleet). Empty globalDefault = today's
+// behavior exactly.
+func ResolveWithDefault(flagValue, projectAgent, globalDefault string) (Agent, error) {
 	name := strings.TrimSpace(flagValue)
 	if name == "" {
 		name = strings.TrimSpace(projectAgent)
+	}
+	explicit := name != "" // came from a flag or the project manifest
+	if name == "" {
+		name = strings.TrimSpace(globalDefault)
 	}
 	if name == "" {
 		name = DefaultAgent
 	}
 	a, ok := Lookup(name)
 	if !ok {
+		if !explicit {
+			// An unknown GLOBAL default (or nothing) -> built-in, never an error.
+			def, _ := Lookup(DefaultAgent) // DefaultAgent is always registered
+			return def, nil
+		}
 		return Agent{}, &UnknownAgentError{Name: name}
 	}
 	return a, nil
