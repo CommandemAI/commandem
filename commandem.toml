@@ -2071,7 +2071,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Message board: home Messages section (badge + Computer-rename shipped)"
-  status = "next"
-  note = "SHIPPED: per-project Board tab, sidebar unread badge (board_unread on the status stream), and 'commandem agents --rename' (Computer/any subagent renamable in one step). Remaining: a fleet-wide 'Messages' section in the home/overview super-pane (the cross-project glance)."
+  status = "done"
+  note = "SHIPPED complete: Board tab + sidebar unread badge + commandem agents --rename (Computer renamable) + fleet-wide Messages section on the home command center. tell/board CLI + commandem_board(_post) MCP. The full cross-project message board across every surface."
   issue = 0
 # <<< commandem roadmap <<<

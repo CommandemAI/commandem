@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/agentcli"
 	"github.com/Scarcrux/commandem/internal/i18n"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -106,6 +107,12 @@ var knownPrefs = []struct {
 			"disclosed skip. A project's manifest `forge` overrides this. Per-hook toggles live in a " +
 			"[hooks] table (hand-edit settings.toml or a project manifest).",
 		Valid: []string{"github", "none"},
+	},
+	{
+		Key: "agent",
+		Desc: "global default coding agent for `open` (flag > project `agent` > this > claude). " +
+			"An unknown value falls back to claude rather than erroring.",
+		Valid: agentcli.Names(),
 	},
 }
 
@@ -254,6 +261,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return prefs.Autonomy
 	case "forge":
 		return prefs.Forge
+	case "agent":
+		return prefs.Agent
 	}
 	return ""
 }
@@ -317,6 +326,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.Autonomy = value
 	case "forge":
 		prefs.Forge = value // SavePreferences validates github|none
+	case "agent":
+		prefs.Agent = value // knownPrefs.Valid already gated it to a real agent
 	}
 	return support.SavePreferences(*prefs)
 }
@@ -353,6 +364,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.Autonomy = ""
 	case "forge":
 		prefs.Forge = ""
+	case "agent":
+		prefs.Agent = ""
 	}
 	return support.SavePreferences(*prefs)
 }

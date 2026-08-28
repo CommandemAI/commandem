@@ -103,6 +103,16 @@ type Preferences struct {
 	// forge)` fleet-wide. See internal/registry.ForgeOrDefault.
 	Forge string `json:"forge,omitempty" toml:"forge,omitempty"`
 
+	// Agent is the GLOBAL default coding agent ("claude" | "codex" | "gemini" |
+	// ...), the fleet-wide fallback for `open`/`chat` when neither an --agent
+	// flag nor a project's polaris.toml `agent` field is set. Parity with the
+	// per-invocation model/mode/effort defaults; the resolution order is
+	// flag > project agent > THIS > the built-in default (claude). Empty = the
+	// built-in default, so an absent key is exactly today's behavior. An unknown
+	// value falls back to the built-in default rather than erroring (a global
+	// pref must never wedge every dispatch). See agentcli.ResolveWithDefault.
+	Agent string `json:"agent,omitempty" toml:"agent,omitempty"`
+
 	// Hooks is the GLOBAL `[hooks]` table: the standing on/off posture for the
 	// distributed enforcement hooks, applied fleet-wide unless a project's own
 	// [hooks] table overrides a given hook. Each field is a *bool so ABSENT
@@ -315,6 +325,7 @@ func SavePreferences(p Preferences) error {
 	setStr("autonomy", p.Autonomy, cur.Autonomy)
 	setStr("statusline_format", p.StatuslineFormat, cur.StatuslineFormat)
 	setStr("forge", p.Forge, cur.Forge)
+	setStr("agent", p.Agent, cur.Agent)
 	// BOOL keys had NO writer at all: `prefs power_mode true` reported
 	// success, wrote nothing, and read back "(not set)" -- the silent
 	// non-persistence behind "power mode enabled but still denied"

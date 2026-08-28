@@ -32,6 +32,39 @@ func TestResolvePriority(t *testing.T) {
 	}
 }
 
+func TestResolveWithDefault(t *testing.T) {
+	cases := []struct {
+		name          string
+		flag, toml    string
+		globalDefault string
+		want          string
+		wantError     bool
+	}{
+		{"global used when flag+toml empty", "", "", "codex", "codex", false},
+		{"toml beats global", "", "gemini", "codex", "gemini", false},
+		{"flag beats global", "aider", "", "codex", "aider", false},
+		{"flag beats toml AND global", "aider", "gemini", "codex", "aider", false},
+		{"unknown GLOBAL falls back to built-in, no error", "", "", "bogus", DefaultAgent, false},
+		{"empty everything -> built-in", "", "", "", DefaultAgent, false},
+		// A typo the user JUST typed (flag/toml) must still fail loudly.
+		{"unknown flag still errors despite valid global", "bogus", "", "codex", "", true},
+		{"unknown toml still errors despite valid global", "", "nope", "codex", "", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a, err := ResolveWithDefault(c.flag, c.toml, c.globalDefault)
+			if (err != nil) != c.wantError {
+				t.Fatalf("ResolveWithDefault(%q,%q,%q) err=%v, wantError=%v",
+					c.flag, c.toml, c.globalDefault, err, c.wantError)
+			}
+			if !c.wantError && a.Name != c.want {
+				t.Errorf("ResolveWithDefault(%q,%q,%q).Name = %q, want %q",
+					c.flag, c.toml, c.globalDefault, a.Name, c.want)
+			}
+		})
+	}
+}
+
 func TestLookup(t *testing.T) {
 	for _, name := range Names() {
 		if _, ok := Lookup(name); !ok {
