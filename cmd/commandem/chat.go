@@ -77,7 +77,27 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	// resume-per-turn proxy (agents.ChatViaAgent), which emits the same
 	// ChatEvent protocol. claude (default) stays on the persistent stream
 	// proxy (agents.Chat). See the multi-agent proxy design.
-	if agentName, _ := cmd.Flags().GetString("agent"); agentName != "" && agentName != "claude" {
+	// Effective chat agent: --agent flag > the project's polaris.toml `agent` >
+	// the global `agent` pref > claude (the default). Parity with `open`. A
+	// non-flag DEFAULT that isn't a chat-capable turn agent (e.g. aider/copilot,
+	// which `open` can launch but the chat proxy has no adapter for) demotes to
+	// claude so a stale pref never wedges chat; an EXPLICIT --agent naming an
+	// unknown still errors inside the block below.
+	flagAgent, _ := cmd.Flags().GetString("agent")
+	agentName := flagAgent
+	if agentName == "" {
+		if cfg.Agent != "" {
+			agentName = cfg.Agent
+		} else {
+			agentName = globalDefaultAgent()
+		}
+	}
+	if agentName != "" && agentName != "claude" && flagAgent == "" {
+		if _, ok := agents.LookupTurnAgent(agentName); !ok {
+			agentName = "claude"
+		}
+	}
+	if agentName != "" && agentName != "claude" {
 		ta, ok := agents.LookupTurnAgent(agentName)
 		if !ok {
 			fmt.Fprintf(os.Stderr,
