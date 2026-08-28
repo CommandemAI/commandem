@@ -2086,4 +2086,10 @@ check_interval_minutes = 15
   status = "done"
   note = "SHIPPED complete: Board tab + sidebar unread badge + commandem agents --rename (Computer renamable) + fleet-wide Messages section on the home command center. tell/board CLI + commandem_board(_post) MCP. The full cross-project message board across every surface."
   issue = 0
+
+[[phase]]
+  title = "BUG: detail pane underlaps the sidebar (DraggableSplit GeometryReader escapes the detail column)"
+  status = "now"
+  note = "Reproduced in live-snapshots (composer text clipped behind the sidebar: 'at's next' vs 'What's next'). Localized: FULL layout (fullDetailPanes -> DraggableSplit's root GeometryReader, DraggableSplit.swift:31) lays the split at the window origin (x=0) UNDER the sidebar; SIMPLE layout (IsolatedHost, no GeometryReader) is correct -> confirmed workaround. This is the SAME GeometryReader the freeze campaign flagged (2026-07-25 hang root cause), so the fix needs a soak-verified pass, not a rushed change. Owner reported 2026-08-28; double-click->sidebar-files shipped alongside."
+  issue = 0
 # <<< commandem roadmap <<<
