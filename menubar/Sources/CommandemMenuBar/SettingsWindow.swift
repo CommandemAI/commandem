@@ -428,10 +428,13 @@ struct SettingsWindowView: View {
                 Toggle("Open in dual-pane by default", isOn: $dualPaneDefault)
                     .disabled(simpleLayout)
                 Picker("Default second pane", selection: $defaultSecondPane) {
-                    Text("Roadmap").tag("roadmap")
+                    Text("Roadmap (no tabs)").tag("roadmap")
+                    Text("Project (full tabs)").tag("project")
                     Text("Diff (review)").tag("diff")
                     Text("None").tag("none")
                 }
+                Text("What the right pane shows by default. \"Roadmap\" is the tab-less roadmap companion; \"Project\" gives a full detail view WITH its own Chat/Code/…/Board tab strip (switchable independently of the left pane).")
+                    .font(.caption).foregroundStyle(.secondary)
                 .disabled(!dualPaneDefault)
                 Toggle("Split panes vertically", isOn: $paneSplitVertical)
                 Toggle("Icons-only detail tabs", isOn: $tabBarIconsOnly)

@@ -419,6 +419,12 @@ struct CommandemWindowView: View {
             return
         case "diff":
             openDiffReviewSplit(sel)
+        case "project":
+            // A FULL second detail view of the same project -- with its OWN tab
+            // strip -- so the right pane can show any view (Files/Diff/Roadmap/
+            // Board) independently of the left. This is the tabbed right pane the
+            // owner remembered; the roadmap companion (default) has no tab strip.
+            secondaryContent = .project(sel)
         default: // "roadmap"
             // roadmapCompanionProject is non-nil iff sel has a polaris.toml; when
             // it does, leaving secondaryContent nil lets detailPanes show the
