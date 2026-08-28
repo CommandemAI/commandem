@@ -1050,6 +1050,15 @@ check_interval_minutes = 15
   [[phase.task]]
     title = "global default agent pref (settings.toml agent; flag>project>global>claude) — SHIPPED"
 
+  [[phase.task]]
+    title = "default snooze duration pref — SHIPPED"
+
+  [[phase.task]]
+    title = "chat honors project/global default agent (parity with open) — SHIPPED"
+
+  [[phase.task]]
+    title = "usage_auto_refresh: keep exact rate-limit % fresh automatically — SHIPPED"
+
 [[phase]]
   title = "Perf round 4 A/B verdict + stall-sampler first catch"
   status = "done"
