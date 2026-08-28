@@ -1047,6 +1047,9 @@ check_interval_minutes = 15
   milestone = "Ship v1.0 to friends & family"
   issue = 0
 
+  [[phase.task]]
+    title = "global default agent pref (settings.toml agent; flag>project>global>claude) — SHIPPED"
+
 [[phase]]
   title = "Perf round 4 A/B verdict + stall-sampler first catch"
   status = "done"
@@ -2011,8 +2014,8 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Callable orchestrator agent (command-robot persona) — first version"
-  status = "now"
-  note = "Shipped .claude/agents/commandem-orchestrator.md: a fleet-orchestrator subagent wired to the commandem CLI/MCP tools (status/health/recall/roadmap/conduct/orchestrate), causal-diagnosis method, and commandem-specific codebase expertise; mascot moods (resting/commanding/alert/worried/proud) narrate fleet state. NEXT: wire the command-robot AVATAR to it in the app (a 'call the orchestrator' affordance in the command center), and expose it cross-repo."
+  status = "done"
+  note = "Shipped as the RENAMABLE master agent: .claude/agents/computer.md (renamed from commandem-orchestrator per owner; 'Computer' Star Trek persona, anti-HAL). Wired to the fleet CLI/MCP (status/health/recall/roadmap/conduct). Renamable in one step via 'commandem agents <project> --rename <old> --to <new>'."
   issue = 0
 
 [[phase]]
