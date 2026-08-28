@@ -167,7 +167,12 @@ struct HomeCommandBar: View {
             Picker("", selection: $scope) {
                 ForEach(availableScopes) { Text($0.rawValue).tag($0) }
             }
-            .pickerStyle(.segmented).labelsHidden().frame(width: mode == .queue ? 120 : 170)
+            // fixedSize, NOT a fixed width: a 4-segment control (All/Group/Tag/
+            // Pinned) forced into 170pt renders at its natural width and
+            // OVERFLOWS the frame -- "All" bled past the card's border (owner
+            // 2026-08-28). Sizing to its labels keeps it compact AND inside the
+            // border; the trailing Spacer still left-aligns it.
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
             if scope == .group {
                 if groups.isEmpty {
                     TextField("group", text: $scopeGroup)
