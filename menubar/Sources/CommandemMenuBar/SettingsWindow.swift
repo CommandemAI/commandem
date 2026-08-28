@@ -66,6 +66,7 @@ struct SettingsWindowView: View {
     @AppStorage("commandem.paneSplitVertical") private var paneSplitVertical = false
     @AppStorage("commandem.tabBarIconsOnly") private var tabBarIconsOnly = false
     @AppStorage("commandem.tabIconSize") private var tabIconSizeRaw = "medium"
+    @AppStorage("commandem.quitOnWindowClose") private var quitOnWindowClose = false
     @AppStorage("commandem.roadmapCompanionHidden") private var roadmapCompanionHidden = false
     @AppStorage("commandem.sidebarFiles") private var sidebarFiles = false
     // File browsers show hidden + gitignored files by DEFAULT (power-dev
@@ -122,7 +123,7 @@ struct SettingsWindowView: View {
         "projects": ["project", "folder", "new", "parent", "directory", "scan"],
         "keyboard": ["keyboard", "shortcut", "palette", "command", "key", "hotkey"],
         "system": ["system", "settings", "file", "integration", "desktop", "mcp",
-                   "statusline", "backup", "update", "notification", "login", "tray"],
+                   "statusline", "backup", "update", "notification", "login", "tray", "quit", "close", "window"],
     ]
 
     private let settingsSections: [(id: String, title: String, icon: String)] = [
@@ -501,6 +502,9 @@ struct SettingsWindowView: View {
                 if let e = loginItemError {
                     Text(e).font(.caption).foregroundStyle(.red)
                 }
+                Toggle("Quit when the window is closed", isOn: $quitOnWindowClose)
+                Text("Off (default): closing the window keeps Commandem running in the menu bar (⭐) + Dock so the status stream, notifications, and chats persist — reopen from the Dock or the menu bar. On: closing the window quits the app entirely. ⌘Q always quits.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Text("On-device AI: \(FoundationModelSupport.status().reason)")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -601,7 +605,7 @@ struct SettingsWindowView: View {
         ChatAppearancePrefs.colorKey, ChatBackgroundCatalog.key, ChatAppearancePrefs.designKey,
         ChatAppearancePrefs.sizeKey, ChatAppearancePrefs.speedKey,
         "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",
-        "commandem.tabBarIconsOnly", "commandem.tabIconSize",
+        "commandem.tabBarIconsOnly", "commandem.tabIconSize", "commandem.quitOnWindowClose",
         "commandem.roadmapCompanionHidden", "commandem.sidebarFiles",
         "commandem.files.showIgnored",
         "commandem.sidebarGroup", "commandem.sortMode",
