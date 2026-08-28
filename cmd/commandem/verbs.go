@@ -293,6 +293,13 @@ func cmdAck(cmd *cobra.Command, args []string) int {
 
 func cmdSnooze(cmd *cobra.Command, args []string) int {
 	forStr, _ := cmd.Flags().GetString("for")
+	// When --for wasn't explicitly given, fall back to the snooze_duration pref
+	// (empty pref keeps the built-in 24h default). An explicit --for always wins.
+	if !cmd.Flags().Changed("for") {
+		if p, err := support.LoadPreferences(); err == nil && p.SnoozeDuration != "" {
+			forStr = p.SnoozeDuration
+		}
+	}
 	clear, _ := cmd.Flags().GetBool("clear")
 
 	if len(args) != 1 {

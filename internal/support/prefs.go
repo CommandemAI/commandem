@@ -103,6 +103,12 @@ type Preferences struct {
 	// forge)` fleet-wide. See internal/registry.ForgeOrDefault.
 	Forge string `json:"forge,omitempty" toml:"forge,omitempty"`
 
+	// SnoozeDuration is the default `commandem snooze` duration used when no
+	// --for is given (a Go duration string like "24h", "4h", "30m"). Empty =
+	// the built-in 24h, so an absent key is exactly today's behavior. An
+	// explicit --for always wins. Parity with the other per-invocation defaults.
+	SnoozeDuration string `json:"snooze_duration,omitempty" toml:"snooze_duration,omitempty"`
+
 	// Agent is the GLOBAL default coding agent ("claude" | "codex" | "gemini" |
 	// ...), the fleet-wide fallback for `open`/`chat` when neither an --agent
 	// flag nor a project's polaris.toml `agent` field is set. Parity with the
@@ -260,6 +266,11 @@ func SavePreferences(p Preferences) error {
 			return fmt.Errorf("invalid focus_window %q (want a positive Go duration like 45m or 2h)", p.FocusWindow)
 		}
 	}
+	if p.SnoozeDuration != "" {
+		if d, err := time.ParseDuration(p.SnoozeDuration); err != nil || d <= 0 {
+			return fmt.Errorf("invalid snooze_duration %q (want a positive Go duration like 24h or 4h)", p.SnoozeDuration)
+		}
+	}
 	if f := strings.ToLower(strings.TrimSpace(p.Forge)); f != "" && f != "github" && f != "none" {
 		return fmt.Errorf("invalid forge %q (want \"github\" or \"none\")", p.Forge)
 	}
@@ -326,6 +337,7 @@ func SavePreferences(p Preferences) error {
 	setStr("statusline_format", p.StatuslineFormat, cur.StatuslineFormat)
 	setStr("forge", p.Forge, cur.Forge)
 	setStr("agent", p.Agent, cur.Agent)
+	setStr("snooze_duration", p.SnoozeDuration, cur.SnoozeDuration)
 	// BOOL keys had NO writer at all: `prefs power_mode true` reported
 	// success, wrote nothing, and read back "(not set)" -- the silent
 	// non-persistence behind "power mode enabled but still denied"
