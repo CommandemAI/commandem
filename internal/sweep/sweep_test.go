@@ -142,3 +142,46 @@ func TestAnalyzeMajorityOverTrials(t *testing.T) {
 		t.Errorf("oracle should route the task to free apple (2/3 majority), avg cost %.2f", rep.AvgOracleCost)
 	}
 }
+
+// The router-policy evaluation: naive baselines + oracle scored on a matrix.
+func TestEvalPolicy(t *testing.T) {
+	// 4 tasks: e1,e2 solved by free apple; h1,h2 only by claude.
+	var trs []Trial
+	for _, task := range []string{"e1", "e2"} {
+		for _, tier := range []string{"apple", "claude"} {
+			trs = append(trs, trial(task, tier, true))
+		}
+	}
+	for _, task := range []string{"h1", "h2"} {
+		trs = append(trs, trial(task, "apple", false), trial(task, "claude", true))
+	}
+	tiers := []TierSpec{{"apple", 0}, {"claude", 3.0}}
+	tasks := []string{"e1", "e2", "h1", "h2"}
+
+	// Always-apple: solves only the 2 easy (50%) at cost 0.
+	ap := EvalPolicy("always-apple", trs, tasks, tiers, AlwaysChoose("apple"))
+	if ap.PassRate != 0.5 || ap.AvgCost != 0 {
+		t.Errorf("always-apple = %+v, want 50%% @ 0", ap)
+	}
+	// Always-claude: solves all (100%) at full cost 3.
+	cl := EvalPolicy("always-claude", trs, tasks, tiers, AlwaysChoose("claude"))
+	if cl.PassRate != 1.0 || cl.AvgCost != 3.0 {
+		t.Errorf("always-claude = %+v, want 100%% @ 3.0", cl)
+	}
+	// Oracle: 100% pass, but easy tasks routed to free apple -> avg cost 1.5.
+	or := EvalPolicy("oracle", trs, tasks, tiers, OracleChoose(trs, tiers))
+	if or.PassRate != 1.0 || or.AvgCost != 1.5 {
+		t.Errorf("oracle = %+v, want 100%% @ 1.5 (2 free + 2 claude)/4", or)
+	}
+	// A PERFECT band router (easy->apple, hard->claude) equals the oracle here.
+	band := func(task string) int {
+		if task[0] == 'h' {
+			return 1
+		}
+		return 0
+	}
+	br := EvalPolicy("band", trs, tasks, tiers, BandChoose(trs, tiers, band))
+	if br.PassRate != 1.0 || br.AvgCost != 1.5 {
+		t.Errorf("perfect band router = %+v, want to match the oracle", br)
+	}
+}
