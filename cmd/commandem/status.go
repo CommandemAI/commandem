@@ -26,6 +26,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/rules"
+	"github.com/Scarcrux/commandem/internal/smartgroup"
 	"github.com/Scarcrux/commandem/internal/snapshot"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/stream"
@@ -556,7 +557,44 @@ func wrapSourcesJSONWithFleet(
 	if len(fleetAttn) > 0 {
 		top["fleet_attention"] = fleetAttn
 	}
+	// Smart-group memberships, computed Go-side so every shell renders the
+	// same sidebar sections (roadmap phase 148). Additive top-level key,
+	// omitted when no rules are defined -- the frozen "sources" shape and
+	// older consumers are unaffected.
+	if sg := smartGroupMemberships(projects); len(sg) > 0 {
+		top["smart_groups"] = sg
+	}
 	return json.MarshalIndent(top, "", "  ")
+}
+
+// smartGroupMembership is one rule + the projects that match it right now.
+type smartGroupMembership struct {
+	Name    string   `json:"name"`
+	Expr    string   `json:"expr"`
+	Matches []string `json:"matches"`
+}
+
+// smartGroupMemberships evaluates every configured smart group against the
+// merged projects, using the SAME rules.Bucket/AttentionReason facts the
+// attention view uses (factsFor). Returns nil when no rules are configured
+// (the common case) so the status wire is unchanged for anyone not using them.
+func smartGroupMemberships(projects []project.Project) []smartGroupMembership {
+	cfg, err := smartgroup.Load()
+	if err != nil || len(cfg.Rules) == 0 {
+		return nil
+	}
+	out := make([]smartGroupMembership, 0, len(cfg.Rules))
+	for _, r := range cfg.Rules {
+		m := smartGroupMembership{Name: r.Name, Expr: r.Expr, Matches: []string{}}
+		for i := range projects {
+			p := projects[i]
+			if ok, _ := smartgroup.Eval(r.Expr, &p, factsFor(p)); ok {
+				m.Matches = append(m.Matches, p.Name)
+			}
+		}
+		out = append(out, m)
+	}
+	return out
 }
 
 // gitTag returns a compact " [main +2 -1 dirty]" suffix if the
