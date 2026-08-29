@@ -1237,6 +1237,10 @@ struct ChatTranscriptView: View, Equatable {
     // read. nil = captured-nothing-yet or no unread boundary.
     @State private var newMarkerTS: Date?
     @State private var markerCaptured = false
+    /// Over-fold settled-doc messages the user expanded via the elision line's
+    /// "Show full message" link. Session-scoped display state (like a tool
+    /// expansion), owned here so toggling re-runs the doc's updateNSView.
+    @State private var docExpanded: Set<UUID> = []
 
     private func markRead() {
         if !markerCaptured {
@@ -1346,7 +1350,12 @@ struct ChatTranscriptView: View, Equatable {
                                           fontSizeName: fontSizeName,
                                           fontDesignName: fontDesignName,
                                           newMarker: newMarkerTS,
-                                          bubbleColorName: bubbleColorName)
+                                          bubbleColorName: bubbleColorName,
+                                          expanded: docExpanded,
+                                          onToggleFold: { id in
+                                              if docExpanded.contains(id) { docExpanded.remove(id) }
+                                              else { docExpanded.insert(id) }
+                                          })
                             .id("settledDoc")
                         // The seam between the doc's last message and the
                         // first SwiftUI row (the doc can only check seams

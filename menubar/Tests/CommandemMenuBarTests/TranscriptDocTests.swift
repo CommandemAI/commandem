@@ -43,6 +43,37 @@ final class TranscriptDocTests: XCTestCase {
         XCTAssertLessThan(s.count, long.count, "the doc renders the folded preview, not the full text")
     }
 
+    // The elision line IS the expand affordance (owner report 2026-08-28:
+    // folds were un-expandable -- the hover bar is flaky and the inline action
+    // line is opt-in, so the doc's folded messages had no working toggle).
+    // Pin BOTH halves: the folded fragment carries a "Show full message" link
+    // routing the "fold" action for that message id, and a policy-expanded
+    // build renders the full body plus a "Fold" link back.
+    func testFoldedElisionLineCarriesExpandLink() {
+        let long = String(repeating: "line of content\n", count: 400)
+        let m = msg("assistant", long)
+        let frag = TranscriptDoc.fragment(m, style: style)
+        XCTAssertTrue(frag.string.contains("Show full message"),
+                      "the elision line must carry the expand affordance")
+        var foundLink = false
+        frag.enumerateAttribute(.link, in: NSRange(location: 0, length: frag.length)) { v, _, _ in
+            guard let url = v as? URL, let hit = TranscriptDoc.parseLink(url) else { return }
+            if hit.action == "fold" && hit.id == m.id { foundLink = true }
+        }
+        XCTAssertTrue(foundLink, "the expand link must route fold/<message-id> through parseLink")
+
+        // Expanded via policy: full body + a fold-back link.
+        let policy = TranscriptDoc.ActionPolicy(canRetry: false, canRegenerate: false,
+                                                expanded: [m.id], expandedTools: [])
+        let doc = TranscriptDoc.build([m], style: style, newMarker: nil, policy: policy)
+        XCTAssertGreaterThan(doc.string.count, long.count / 2,
+                             "an expanded over-fold body renders in full")
+        XCTAssertTrue(doc.string.contains("Fold"),
+                      "an expanded body must carry the fold-back affordance")
+        XCTAssertFalse(doc.string.contains("… folded"),
+                       "an expanded body must not still show the elision note")
+    }
+
     func testRoleHeadersPresent() {
         // The header now OPENS with a tinted role dot (the avatar the rows
         // never had), so the assertion is "dot then name", not hasPrefix.
