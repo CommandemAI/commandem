@@ -237,7 +237,15 @@ func registryQueue(cmd *cobra.Command) int {
 	if err := registryRequest("GET", base+"/v1/plugins-queue", tok, nil, &pres); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: (plugin queue unavailable: %v)\n", err)
 	}
-	if res.Count == 0 && pres.Count == 0 {
+	var sres struct {
+		Skills []recipehub.SkillEntry `json:"skills"`
+		Count  int                    `json:"count"`
+	}
+	// Best-effort like plugins: an older registry has no /v1/skills-queue.
+	if err := registryRequest("GET", base+"/v1/skills-queue", tok, nil, &sres); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: (skill queue unavailable: %v)\n", err)
+	}
+	if res.Count == 0 && pres.Count == 0 && sres.Count == 0 {
 		fmt.Println("Moderation queue is empty.")
 		return 0
 	}
@@ -268,7 +276,15 @@ func registryQueue(cmd *cobra.Command) int {
 		}
 		fmt.Println()
 	}
-	fmt.Println("Approve: commandem registry approve <slug> [--plugin --version X.Y.Z]   Reject: registry reject <slug> --note ...")
+	if sres.Count > 0 {
+		fmt.Printf("Pending skills (%d) -- verdict state shown (unmeasured needs --override-unmeasured to approve):\n\n", sres.Count)
+		for _, e := range sres.Skills {
+			fmt.Printf("  %-24s by %-14s %-14s %s\n", e.Slug, orDash(e.Submitter),
+				skillVerdictLabel(e.Verdict), e.Description)
+		}
+		fmt.Println()
+	}
+	fmt.Println("Approve: commandem registry approve <slug> [--plugin --version X.Y.Z | --skill]   Reject: registry reject <slug> --note ...")
 	return 0
 }
 
@@ -290,6 +306,9 @@ func registryModerate(cmd *cobra.Command, args []string, approve bool) int {
 	note, _ := cmd.Flags().GetString("note")
 	if isPlugin, _ := cmd.Flags().GetBool("plugin"); isPlugin {
 		return registryModeratePlugin(cmd, base, tok, args[0], approve, note)
+	}
+	if isSkill, _ := cmd.Flags().GetBool("skill"); isSkill {
+		return registryModerateSkill(cmd, base, tok, args[0], approve, note)
 	}
 	var e recipehub.Entry
 	body := map[string]any{"approve": approve, "note": note}
@@ -351,6 +370,30 @@ func registryModeratePlugin(cmd *cobra.Command, base, tok, slug string, approve 
 		return 1
 	}
 	fmt.Printf("commandem: plugin %s v%s is now %s.\n", slug, v.Version, v.Status)
+	return 0
+}
+
+// registryModerateSkill approves/rejects a skill. Approval shows the measured
+// state first (the storefront's differentiator IS the verdict), and the
+// measured gate is SERVER-enforced: an unmeasured or measured-HURTS skill
+// refuses (409) without --override-unmeasured -- the plugin --override-lint
+// precedent, so moderation fatigue can't silently stock unmeasured skills.
+func registryModerateSkill(cmd *cobra.Command, base, tok, slug string, approve bool, note string) int {
+	override, _ := cmd.Flags().GetBool("override-unmeasured")
+	if approve {
+		var entry recipehub.SkillEntry
+		if err := registryRequest("GET", base+"/v1/skills/"+slug, tok, nil, &entry); err == nil {
+			fmt.Printf("Skill %q by %s: %s\n", entry.Slug, orDash(entry.Submitter), entry.Description)
+			fmt.Printf("Measured state: %s\n", skillVerdictLabel(entry.Verdict))
+		}
+	}
+	var e recipehub.SkillEntry
+	body := map[string]any{"approve": approve, "note": note, "override_unmeasured": override}
+	if err := registryRequest("POST", base+"/v1/skills/"+slug+"/moderate", tok, body, &e); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	fmt.Printf("commandem: skill %s is now %s.\n", e.Slug, e.Status)
 	return 0
 }
 

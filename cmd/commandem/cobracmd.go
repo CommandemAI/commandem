@@ -956,6 +956,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("plugin", false, "With approve/reject: moderate a PLUGIN version (shows capabilities + source, confirms).")
 				fs.String("version", "", "With --plugin: the pending version to moderate (needed when several pend).")
 				fs.Bool("override-lint", false, "With --plugin approve: approve despite RED lint findings (deliberate, greppable).")
+				fs.Bool("skill", false, "With approve/reject: moderate a SKILL (shows the measured verdict state first).")
+				fs.Bool("override-unmeasured", false, "With --skill approve: approve an UNMEASURED or measured-HURTS skill (the measured-DB gate; deliberate, greppable).")
 				fs.Bool("yes", false, "With --plugin approve: skip the confirmation prompt.")
 			}, cmdRegistry),
 		leafCobra("cost [flags] [<pattern>]",
