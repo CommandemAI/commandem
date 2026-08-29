@@ -21,6 +21,15 @@ verdict without re-spending):
 - **Caveats:** n=9 (pilot scale); gemini needs a working key or to be dropped;
   the full sweep swaps in LiveCodeBench (30+ tasks) with executed unit tests.
 
+**A-sweep pipeline VALIDATED (2026-08-29):** one real `autopilot ... --verify
+"go test ./..."` run on a throwaway fixture (hermetic `COMMANDEM_HOME`) produced
+a receipt `{reason:"verified", session_id:91e2f1c6...}`; joining that session id
+to its transcript and running `telemetry.Extract` yielded one labeled feature
+row (turn 1: 4 tool calls, 0 errors, 1 file, 0 repeat-edits, 8s) -- the healthy-
+run signature. The full receipt->transcript->features->label chain works
+end-to-end; the full A-sweep just scales it (more fixture tasks x claude tiers,
+including tasks engineered to FAIL for label balance).
+
 **Next:** the A-sweep (agentic runs → per-turn telemetry via
 `internal/telemetry`, already built + validated) and the learned-router
 comparison. The A-sweep is the quota consumer; time it after the weekly reset.
