@@ -837,8 +837,29 @@ enum TranscriptDoc {
             return ps
         }
 
+        // Truncate a cell to its COLUMN WIDTH. A tab-stop grid cascades out of
+        // alignment the instant any cell is wider than its column (the text
+        // overruns the stop, so the NEXT cell's tab jumps to a later stop). The
+        // widths above are clamped to maxCol, so a cell wider than the clamp --
+        // exactly the long "notes" column people hit -- must be cut, or every
+        // later column shifts right. Display-only (full text stays in the copy-
+        // as-TSV control and the message source); the recurring "table
+        // formatting is broken" report was this overrun.
+        func fit(_ s: String, _ f: NSFont, _ w: CGFloat) -> String {
+            if s.size(withAttributes: [.font: f]).width <= w { return s }
+            var lo = 0, hi = s.count
+            while lo < hi {
+                let mid = (lo + hi + 1) / 2
+                let cand = String(s.prefix(mid)) + "\u{2026}"
+                if cand.size(withAttributes: [.font: f]).width <= w { lo = mid } else { hi = mid - 1 }
+            }
+            return String(s.prefix(lo)) + "\u{2026}"
+        }
         func line(_ cells: [String], font: NSFont, color: NSColor) -> NSAttributedString {
-            let text = cells.joined(separator: "\t") + "\n"
+            let fitted = cells.enumerated().map { i, c in
+                i < widths.count ? fit(c, font, widths[i]) : c
+            }
+            let text = fitted.joined(separator: "\t") + "\n"
             return NSAttributedString(string: text, attributes: [
                 .font: font, .foregroundColor: color, .paragraphStyle: rowStyle(),
             ])
