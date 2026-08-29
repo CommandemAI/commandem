@@ -135,8 +135,19 @@ func (s *Store) SubmitSkill(name, skillMD, eval, submitter string, verified bool
 	return out, err
 }
 
-// ModerateSkill approves or rejects a pending skill.
-func (s *Store) ModerateSkill(slug string, approve bool, note string, now time.Time) (SkillEntry, error) {
+// ErrUnmeasuredSkill is the publish gate (measured skills DB, phase 296b):
+// approving an UNMEASURED or measured-HURTS skill needs an explicit override,
+// the plugin-lint --override-lint precedent -- moderation fatigue must not
+// rubber-stamp a skill the measurement pipeline has never seen (or has seen
+// hurt). INERT/UNDERPOWERED stay approvable: the storefront's honest verdict
+// badge does the ranking; the gate enforces "measured, not stockpiled", it
+// does not censor inert.
+var ErrUnmeasuredSkill = errors.New("unmeasured skill")
+
+// ModerateSkill approves or rejects a pending skill. Approval is gated on the
+// measured verdict (see ErrUnmeasuredSkill); overrideUnmeasured lifts the gate
+// explicitly. Reject is never gated.
+func (s *Store) ModerateSkill(slug string, approve, overrideUnmeasured bool, note string, now time.Time) (SkillEntry, error) {
 	var out SkillEntry
 	err := s.mutateSkills(func(m map[string]SkillEntry) error {
 		e, ok := m[slug]
@@ -144,6 +155,14 @@ func (s *Store) ModerateSkill(slug string, approve bool, note string, now time.T
 			return fmt.Errorf("no skill submission %q", slug)
 		}
 		if approve {
+			if !overrideUnmeasured {
+				if e.Verdict == nil {
+					return fmt.Errorf("%w: %q has no measured verdict -- run `commandem measure --skill %s --execute --post`, or approve with override_unmeasured", ErrUnmeasuredSkill, slug, slug)
+				}
+				if e.Verdict.Verdict == "HURTS" {
+					return fmt.Errorf("%w: %q measured HURTS (%+.1fpt on %s) -- approving a measured-harmful skill needs override_unmeasured", ErrUnmeasuredSkill, slug, e.Verdict.Delta, e.Verdict.Model)
+				}
+			}
 			e.Status = StatusApproved
 			e.RejectNote = ""
 		} else {

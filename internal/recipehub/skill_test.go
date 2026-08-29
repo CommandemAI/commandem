@@ -44,8 +44,13 @@ func TestSkillHandlerLoop(t *testing.T) {
 	if do(h, "GET", "/v1/skills/demo-skill/install", "", nil).Code == http.StatusOK {
 		t.Error("unapproved skill must not install")
 	}
-	// Moderate approve.
-	if rec := do(h, "POST", "/v1/skills/demo-skill/moderate", "admin-secret", []byte(`{"approve":true}`)); rec.Code != http.StatusOK {
+	// Moderate approve WITHOUT override: the measured gate refuses an
+	// unmeasured skill (409, self-describing) -- phase 296b.
+	if rec := do(h, "POST", "/v1/skills/demo-skill/moderate", "admin-secret", []byte(`{"approve":true}`)); rec.Code != http.StatusConflict {
+		t.Fatalf("approving an unmeasured skill must 409, got %d %s", rec.Code, rec.Body)
+	}
+	// With the explicit override it approves.
+	if rec := do(h, "POST", "/v1/skills/demo-skill/moderate", "admin-secret", []byte(`{"approve":true,"override_unmeasured":true}`)); rec.Code != http.StatusOK {
 		t.Fatalf("moderate: %d %s", rec.Code, rec.Body)
 	}
 	// Now public + installable, and install returns the SKILL.md + eval.
@@ -80,7 +85,7 @@ func TestListSkillsRanksMeasuredFirst(t *testing.T) {
 		if _, err := s.SubmitSkill(name, "---\nname: "+name+"\n---\nbody", "", "", false, t0()); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.ModerateSkill(name, true, "", t0()); err != nil {
+		if _, err := s.ModerateSkill(name, true, true, "", t0()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -99,5 +104,49 @@ func TestListSkillsRanksMeasuredFirst(t *testing.T) {
 	}
 	if len(list) != 2 || list[0].Slug != "measured-helps" {
 		t.Fatalf("measured HELPS must rank first, got order: %v", []string{list[0].Slug, list[1].Slug})
+	}
+}
+
+// TestModerateSkillMeasuredGate pins the publish gate (phase 296b): approve
+// refuses an UNMEASURED skill and a measured-HURTS skill without the explicit
+// override; INERT stays approvable (the badge ranks, the gate doesn't censor);
+// reject is never gated.
+func TestModerateSkillMeasuredGate(t *testing.T) {
+	s, _ := Open(t.TempDir())
+	mk := func(name string) {
+		if _, err := s.SubmitSkill(name, "---\nname: "+name+"\n---\nbody", "", "", false, t0()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	mk("unmeasured")
+	if _, err := s.ModerateSkill("unmeasured", true, false, "", t0()); err == nil {
+		t.Fatal("approving an unmeasured skill without override must refuse")
+	} else if !strings.Contains(err.Error(), "unmeasured skill") {
+		t.Errorf("gate error must self-describe: %v", err)
+	}
+	if _, err := s.ModerateSkill("unmeasured", true, true, "", t0()); err != nil {
+		t.Fatalf("override must lift the gate: %v", err)
+	}
+
+	mk("harmful")
+	if _, err := s.SetSkillVerdict("harmful", SkillVerdict{Verdict: "HURTS", Delta: -40, Model: "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ModerateSkill("harmful", true, false, "", t0()); err == nil {
+		t.Fatal("approving a measured-HURTS skill without override must refuse")
+	}
+
+	mk("inert")
+	if _, err := s.SetSkillVerdict("inert", SkillVerdict{Verdict: "INERT", Delta: 0, Model: "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ModerateSkill("inert", true, false, "", t0()); err != nil {
+		t.Fatalf("a measured INERT skill is approvable without override (honest gray, not censored): %v", err)
+	}
+
+	mk("rejectme")
+	if _, err := s.ModerateSkill("rejectme", false, false, "spam", t0()); err != nil {
+		t.Fatalf("reject must never be gated: %v", err)
 	}
 }
