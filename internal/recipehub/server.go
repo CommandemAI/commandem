@@ -3,6 +3,7 @@ package recipehub
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"sort"
@@ -395,13 +396,22 @@ func Handler(s *Store, adminToken string, ratePerMin int, trustProxy bool, githu
 		var in struct {
 			Approve bool
 			Note    string
+			// The measured-gate override (phase 296b): approving an
+			// unmeasured or measured-HURTS skill refuses without it --
+			// enforced SERVER-side like the plugin lint gate, so a client
+			// can't rubber-stamp around it.
+			OverrideUnmeasured bool `json:"override_unmeasured"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024)).Decode(&in); err != nil {
 			writeErr(w, http.StatusBadRequest, "invalid json")
 			return
 		}
-		e, err := s.ModerateSkill(r.PathValue("slug"), in.Approve, in.Note, time.Now().UTC())
+		e, err := s.ModerateSkill(r.PathValue("slug"), in.Approve, in.OverrideUnmeasured, in.Note, time.Now().UTC())
 		if err != nil {
+			if errors.Is(err, ErrUnmeasuredSkill) {
+				writeErr(w, http.StatusConflict, err.Error())
+				return
+			}
 			writeErr(w, http.StatusNotFound, err.Error())
 			return
 		}
