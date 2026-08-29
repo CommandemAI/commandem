@@ -423,18 +423,47 @@ extension CommandemChatTests {
     }
 
     // The control-key format is a single source of truth: the pane and the
-    // launch pass must produce identical keys, and the autonomy tier only
-    // participates in bypassPermissions mode.
+    // launch pass must produce identical keys, the autonomy tier only
+    // participates in bypassPermissions mode, and the arm toggles (elevated /
+    // hard-floor override) participate in every mode except plan -- flipping
+    // either must yield a distinct key so the live session restarts+resumes
+    // with the new --disallowedTools wall (the "arming takes effect immediately"
+    // fix), while plan mode (no gate) ignores them to avoid a pointless restart.
     func testControlKeyFormat() {
         XCTAssertEqual(
             CommandemChat.controlKey(project: "API", resume: "@latest",
                                      mode: "bypassPermissions", agent: "claude", autonomy: "full"),
-            "API|@latest|bypassPermissions|claude|full")
+            "API|@latest|bypassPermissions|claude|full|")
         // Non-bypass mode drops the tier (empty), even if an autonomy is set.
         XCTAssertEqual(
             CommandemChat.controlKey(project: "API", resume: nil,
                                      mode: "acceptEdits", agent: "claude", autonomy: "full"),
-            "API||acceptEdits|claude|")
+            "API||acceptEdits|claude||")
+        // Arm toggles change the spawned claude's wall, so they are folded into
+        // the identity in a gate-bearing mode: elevated -> "e", override -> "o".
+        XCTAssertEqual(
+            CommandemChat.controlKey(project: "API", resume: nil, mode: "default",
+                                     agent: "claude", autonomy: "full",
+                                     allowElevated: true, allowOverride: true),
+            "API||default|claude||eo")
+        XCTAssertEqual(
+            CommandemChat.controlKey(project: "API", resume: nil, mode: "default",
+                                     agent: "claude", autonomy: "full",
+                                     allowElevated: false, allowOverride: true),
+            "API||default|claude||o")
+        // Flipping override yields a DISTINCT key from the same session unarmed --
+        // this is what triggers the restart+resume the fix relies on.
+        XCTAssertNotEqual(
+            CommandemChat.controlKey(project: "API", resume: "@latest", mode: "default",
+                                     agent: "claude", autonomy: "full", allowOverride: false),
+            CommandemChat.controlKey(project: "API", resume: "@latest", mode: "default",
+                                     agent: "claude", autonomy: "full", allowOverride: true))
+        // Plan mode has no gate: the arm flags are ignored (no pointless restart).
+        XCTAssertEqual(
+            CommandemChat.controlKey(project: "API", resume: nil, mode: "plan",
+                                     agent: "claude", autonomy: "full",
+                                     allowElevated: true, allowOverride: true),
+            "API||plan|claude||")
         // resumeID: claude resolves the pick; other agents start fresh.
         XCTAssertEqual(CommandemChat.resumeID(agent: "claude", pick: .auto), "@latest")
         XCTAssertNil(CommandemChat.resumeID(agent: "codex", pick: .auto))

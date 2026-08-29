@@ -78,6 +78,13 @@ struct ChatPaneView: View {
     // bypassPermissions mode (chatKey): changing it re-wraps EVERY live Full-
     // auto conversation (restart + resume), not just new ones.
     @AppStorage("commandem.chatAutonomy") var chatAutonomy = "standard"
+    // The arm toggles are ALSO baked into the spawned claude's --disallowedTools/
+    // --settings, so they belong in the session identity (chatKey) just like
+    // autonomy: flipping either in Settings restarts+resumes the live session so
+    // the new wall wraps it, instead of silently waiting for the next project
+    // switch to respawn the proxy.
+    @AppStorage("commandem.chatAllowElevated") var chatAllowElevated = false
+    @AppStorage("commandem.chatAllowOverride") var chatAllowOverride = false
 
     /// Height of the isolated composer, reported from AppKit. Only used when
     /// composer isolation is armed; the fill-only IsolatedHost contract cannot
@@ -215,7 +222,9 @@ struct ChatPaneView: View {
         // The nonce makes an explicit re-selection of the SAME session a real
         // identity change, so .task(id:) fires and the conversation loads.
         let base = CommandemChat.controlKey(project: project, resume: effectiveResume,
-                                            mode: mode, agent: chatAgent, autonomy: chatAutonomy)
+                                            mode: mode, agent: chatAgent, autonomy: chatAutonomy,
+                                            allowElevated: chatAllowElevated,
+                                            allowOverride: chatAllowOverride)
         return reloadNonce == 0 ? base : base + "|r\(reloadNonce)"
     }
 
