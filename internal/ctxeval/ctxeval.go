@@ -358,10 +358,15 @@ func seedDerivableTask() Task {
 	}
 }
 
-// seedNeitherTask -- DERIVABLE and DOMAIN-UNBOUND (predict INERT): the trivial
-// corner of the 2x2. Same well-known SQL task, but the injected context is an
-// off-domain best practice (UI debouncing). Both arms pass on their own
-// knowledge; the irrelevant derivable context changes nothing.
+// seedNeitherTask -- DERIVABLE and DOMAIN-UNBOUND. Same well-known SQL task,
+// off-domain injected context (UI debouncing). PREDICTED the trivial null
+// cell; EMPIRICALLY (n=12, 2026-08-29) it reproducibly HURTS the on-device
+// `apple` model (0/12 with vs 10/12 without, p=0.002) -- the off-domain
+// context DERAILS the small model off a task it aces bare -- while staying
+// INERT on mistral:7b and claude. The harm is real but TASK-DEPENDENT: the
+// family-2 twin (seedNeitherTask2, password + db-index distractor) does NOT
+// hurt on any tier. So off-domain context can harm the on-device tier on SOME
+// tasks, not universally -- a finding only the two-family design surfaced.
 func seedNeitherTask() Task {
 	seed := "## Cross-project lessons (commandem memory)\n\n" +
 		"- [general] Debounce text-field change handlers so a keystroke does not " +
