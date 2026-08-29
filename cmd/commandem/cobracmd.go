@@ -185,7 +185,7 @@ var verbGroupID = map[string]string{
 	// Registry & hygiene
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
-	"tag": "registry", "tags": "registry", "group": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
+	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry",
 	"vscode": "registry", "roadmap": "registry", "manifest": "registry",
 	"redact": "registry",
@@ -914,6 +914,10 @@ func subcommands() []*cobra.Command {
 			}, cmdTags),
 		withProjectCompletion(leaf("tag [add|rm|set] <project> <tag...>", "Edit a project's tags in the registry index.", cmdTag)),
 		leaf("group [ls|create|add|rm|delete|rename|edit|show] ...", "Manage first-class project groups (named collections of projects).", cmdGroup),
+		leafCobra("smartgroup [ls|add|rm|test] ...", "Filter-defined project groups: named expressions over snapshot fields (dirty, attention, tag:client, ahead>2) every shell renders as a sidebar section.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON (ls/test).")
+			}, cmdSmartgroup),
 		withProjectCompletion(leafCobra("recipe [ls|show|run|add|rm|export|import|search|install|publish] ...", "Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (ls/show).")

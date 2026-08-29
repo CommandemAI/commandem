@@ -848,7 +848,11 @@ section above or in `commandem <verb> -h`.
   `--json`, `--model`) -- the web-session -> project onramp (teleport is the
   only bridge that pulls a cloud session local; commandem picks up from the
   resulting repo + transcript); `tag`/`tags` manage tags;
-  `group` manage project groups; `recipe` reusable prompt library
+  `group` manage project groups; `smartgroup` FILTER-defined groups
+  (named expressions over snapshot fields -- `dirty and stalled`,
+  `tag:client and attention`, `ahead>2` -- evaluated Go-side in
+  `internal/smartgroup` next to rules.Bucket so every shell renders the
+  same sidebar section; `ls`/`add`/`rm`/`test`, `--json`); `recipe` reusable prompt library
   (curated + your own templates, rendered with project context: diff,
   files, status) -- including 8 STARTER BLUEPRINTS (site-landing/blog/
   portfolio/docs/store/dashboard, app-api/cli): opinionated build-this-
