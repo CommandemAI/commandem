@@ -3083,6 +3083,23 @@ struct CommandemWindowView: View {
     // state, no logic in Swift.
     @ViewBuilder
     private func rowMenu(_ p: CommandemProject) -> some View {
+        // Open in second pane leads the menu (owner ask 2026-08-29): it's the
+        // primary "look at this alongside what I'm on" gesture, and the split
+        // is what the window is built around. Opening the SAME project as the
+        // primary is allowed + useful (the Chat | Diff review split); a
+        // DIFFERENT project is an explicit cross-project pin that must not
+        // follow the selection (secondPaneShouldFollow).
+        if secondaryContent == .project(p.name) {
+            Button("Close second pane") {
+                secondaryContent = nil
+            }
+        } else {
+            Button("Open in second pane") {
+                secondPaneFollowsSelection = false // explicit pin, do not follow
+                secondaryContent = .project(p.name)
+            }
+        }
+        Divider()
         Button("Open in claude") {
             CommandemDispatch.open(commandemPath: model.commandemPath, project: p.name)
         }
@@ -3195,19 +3212,6 @@ struct CommandemWindowView: View {
         Button(isHidden ? "Unhide from list" : "Hide from list") {
             setHidden(p.name, !isHidden)
             model.flash(isHidden ? "Unhid \(p.name)" : "Hid \(p.name)")
-        }
-        Divider()
-        // Opening the SAME project (the primary) in the second pane is allowed
-        // and useful -- it's the design/code-review split (Chat | Diff).
-        if secondaryContent == .project(p.name) {
-            Button("Close second pane") {
-                secondaryContent = nil
-            }
-        } else {
-            Button("Open in second pane") {
-                secondPaneFollowsSelection = false // explicit pin, do not follow
-                secondaryContent = .project(p.name)
-            }
         }
         Divider()
         Button("Rename…") {
