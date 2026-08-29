@@ -21,7 +21,9 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/Scarcrux/commandem/internal/sessiontrace"
 	"github.com/Scarcrux/commandem/internal/sweep"
+	"github.com/Scarcrux/commandem/internal/telemetry"
 )
 
 type matrixRow struct {
@@ -40,8 +42,16 @@ func main() {
 		execute   = flag.Bool("execute", false, "actually spend; default is a dry-run plan")
 		maxTok    = flag.Int("max-tokens", 400, "max output tokens per call")
 		out       = flag.String("out", "sweep-matrix.jsonl", "matrix output path")
+		extract   = flag.String("extract", "", "A-sweep mode: parse this session .jsonl and print per-turn feature rows (Exp A)")
 	)
 	flag.Parse()
+
+	// A-sweep feature extraction: dump the per-turn telemetry rows the
+	// failure-predictor trains on. Independent of the routing sweep.
+	if *extract != "" {
+		runExtract(*extract)
+		return
+	}
 
 	tasks := sweep.Tasks()
 	names := strings.Split(*tiersFlag, ",")
@@ -132,6 +142,25 @@ func printReport(rep sweep.Report) {
 	fmt.Printf("  Cost saving        : %.0f%%\n", rep.CostSavingVsBest*100)
 	fmt.Printf("\n  VERDICT: %s\n", verdict(rep))
 	fmt.Printf("  %s\n", rep.KillReason)
+}
+
+func runExtract(path string) {
+	tr, err := sessiontrace.Parse(path, "session")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "sweep: parse %s: %v\n", path, err)
+		os.Exit(1)
+	}
+	rows := telemetry.Extract(tr)
+	enc := json.NewEncoder(os.Stdout)
+	for _, r := range rows {
+		_ = enc.Encode(r)
+	}
+	if last, ok := telemetry.Last(rows); ok {
+		fmt.Fprintf(os.Stderr,
+			"\n%d turns; final: %d tool calls, %d errors (%.0f%%), %d files, %d repeat-edits, %ds tool time\n",
+			len(rows), last.ToolCallsCum, last.ToolErrorsCum, last.ErrorRate*100,
+			last.DistinctFiles, last.RepeatEditsCum, last.ElapsedMsCum/1000)
+	}
 }
 
 func verdict(rep sweep.Report) string {
