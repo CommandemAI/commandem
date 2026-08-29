@@ -17,6 +17,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -193,6 +194,74 @@ func runAnalyze(path, tiersFilter string) {
 		specs = append(specs, sweep.TierSpec{Name: name, Cost: c})
 	}
 	printReport(sweep.Analyze(trials, specs))
+	printPolicies(trials, specs)
+}
+
+// printPolicies scores routing POLICIES against the oracle (Exp B's core
+// comparison): the two naive baselines, the ORACLE upper bound, and the
+// zero-cost DETERMINISTIC router (llm.EstimateComplexity -> tier band, no model
+// call). The question: how much of the oracle's cheap-but-correct routing can a
+// free deterministic policy capture?
+func printPolicies(trials []sweep.Trial, specs []sweep.TierSpec) {
+	// task id set (sorted) + prompt lookup for the complexity router.
+	taskSet := map[string]bool{}
+	for _, tr := range trials {
+		taskSet[tr.Task] = true
+	}
+	var tasks []string
+	for t := range taskSet {
+		tasks = append(tasks, t)
+	}
+	sort.Strings(tasks)
+
+	promptByID := map[string]string{}
+	for _, t := range sweep.Tasks() {
+		promptByID[t.ID] = t.Prompt
+	}
+	// Complexity band: trivial/simple -> cheapest, moderate -> middle, hard -> strongest.
+	band := func(id string) int {
+		switch llm.EstimateComplexity(promptByID[id]).Tier {
+		case "hard":
+			return 99 // clamped to the strongest tier
+		case "moderate":
+			return 1
+		default: // trivial | simple | ""
+			return 0
+		}
+	}
+	cheapest, strongest := specs[0].Name, specs[0].Name
+	for _, s := range specs {
+		if s.Cost < costOf(specs, cheapest) {
+			cheapest = s.Name
+		}
+		if s.Cost > costOf(specs, strongest) {
+			strongest = s.Name
+		}
+	}
+
+	results := []sweep.PolicyResult{
+		sweep.EvalPolicy("always-cheapest", trials, tasks, specs, sweep.AlwaysChoose(cheapest)),
+		sweep.EvalPolicy("always-strongest", trials, tasks, specs, sweep.AlwaysChoose(strongest)),
+		sweep.EvalPolicy("complexity-router", trials, tasks, specs, sweep.BandChoose(trials, specs, band)),
+		sweep.EvalPolicy("ORACLE (upper bound)", trials, tasks, specs, sweep.OracleChoose(trials, specs)),
+	}
+
+	fmt.Printf("\n=== Routing policies (pass-rate vs avg cost/task) ===\n\n")
+	fmt.Printf("  %-22s %10s %10s\n", "POLICY", "PASS-RATE", "AVG-COST")
+	for _, r := range results {
+		fmt.Printf("  %-22s %9.0f%% %10.3f\n", r.Name, r.PassRate*100, r.AvgCost)
+	}
+	fmt.Println("\n  The deterministic complexity-router spends NO tokens to decide; the")
+	fmt.Println("  question is how close its (pass-rate, cost) sits to the ORACLE frontier.")
+}
+
+func costOf(specs []sweep.TierSpec, name string) float64 {
+	for _, s := range specs {
+		if s.Name == name {
+			return s.Cost
+		}
+	}
+	return 0
 }
 
 func runExtract(path string) {
