@@ -734,7 +734,14 @@ func claudeArgs(workingDir, task, mode, model, effort string, allowWeb bool, all
 	}
 	a = append(a, modelArgs(model)...)
 	a = append(a, effortArgs(effort)...)
-	return append(a, task)
+	// END-OF-OPTIONS separator before the positional prompt. Without it, a
+	// prompt that STARTS with "--" is parsed by claude as an unknown flag --
+	// which the cross-project memory seed ("--- REFERENCE: lessons ...") does
+	// EVERY time it's injected, so an autopilot/runner run silently errored
+	// ("unknown option '--- REFERENCE...'") the moment any relevant memory
+	// existed. Surfaced by the A-sweep dogfood (2026-08-29). "--" is the POSIX
+	// convention and claude honors it, so everything after is positional.
+	return append(a, "--", task)
 }
 
 // modelArgs returns ["--model", m] for a real selection, or nothing
@@ -1028,14 +1035,17 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 	for _, line := range policy.EffectiveFor(workingDir).DisclosureLines() {
 		fmt.Fprintln(os.Stderr, line)
 	}
+	// claudeArgs ends with the two positional-tail elements "--", task. Splice
+	// --resume BEFORE the "--" separator so it is parsed as a flag, not a
+	// positional (the separator must stay immediately in front of the prompt).
 	base := claudeArgs(workingDir, task, mode, model, effort, allowWeb, allow)
 	n := len(base)
 	withResume := make([]string, 0, n+2)
-	withResume = append(withResume, base[:n-1]...)
+	withResume = append(withResume, base[:n-2]...) // flags (all but "--" and task)
 	if resumeID != "" {
 		withResume = append(withResume, "--resume", resumeID)
 	}
-	withResume = append(withResume, base[n-1])
+	withResume = append(withResume, base[n-2:]...) // "--", task
 	args := withStreamJSON(withResume)
 
 	// Per-turn deadline: a wedged claude (a hung MCP server holding the stdout
