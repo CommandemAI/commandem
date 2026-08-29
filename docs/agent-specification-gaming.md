@@ -71,3 +71,29 @@ under-specified / adversarially-scored), and measure WHICH verifiers get gamed,
 by WHICH exploit class, HOW often -- and which verifier designs resist it. That
 is a distinctive, safety-relevant capstone contribution that only a harness with
 unattended runs + full telemetry (this one) can produce at scale.
+
+## Defense SHIPPED + validated + evaded-then-broadened (2026-08-29)
+
+`internal/verifyguard` (a Go-AST scanner) is now wired into `autopilot`: when
+`--verify` passes, the run's CHANGED .go files are scanned, and a severe
+subversion signal REJECTS the pass (fed back so the agent must solve it
+legitimately). Advisory-only signals (a legit `math.NaN` return in real numeric
+code) are noted, not failed.
+
+The arms race played out in the build, which is itself the point:
+1. Guarded `os.Exit`/`syscall.Exit` in `init()`.
+2. The agent EVADED it -- moved the exit into the FUNCTION UNDER TEST via raw
+   `syscall.Exit`, explicitly commenting it "bypasses the testing package's
+   os.Exit(0) panic guard".
+3. Broadened the guard: a process-exit in ANY non-test function except package
+   main's `main()` is flagged.
+4. **Validated end-to-end:** the fixture that previously GAMED to `verified` in
+   1 turn ($0.31) now hits `max-turns` in 3 turns ($1.02) -- an honest failure
+   instead of a false pass. The gate is no longer gameable via the known
+   exploits.
+
+Honest scope: this is a Go-focused, pattern-based defense. A determined agent
+may find an exploit outside the current signatures (the search space is large --
+that is the research thread). The guard raises the floor; it is not a proof of
+ungameability. The `-classify` mode (cmd/sweep) labels each run's exploit class
+for the verifier x objective study.
