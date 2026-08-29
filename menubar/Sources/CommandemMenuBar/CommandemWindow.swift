@@ -496,11 +496,27 @@ struct CommandemWindowView: View {
         // user reported it as "the right pane stopped updating" and had no way
         // to see why -- nothing on screen said "pinned".
         //
-        // So a fresh launch honors the PREF; a pin survives only in "none"
-        // mode, where the user manages the pane by hand and restoring it is
-        // the whole point. Same rule .file/.image already follow below.
+        // So a fresh launch honors the PREF -- with ONE exception the owner
+        // asked for: a SAVED two-project split (the second pane pinned to a
+        // DIFFERENT project than the primary) is deliberate cross-project work,
+        // so it survives relaunch. A SAME-project pin does NOT -- that was the
+        // exact "invisible permanent pin" the pref-wins rule fixed, and it's
+        // what the roadmap companion is meant to replace. The distinction is
+        // now safe because the right pane advertises its project (name + the
+        // switcher chevron), so a restored different-project split is visible,
+        // not silent. A pin also survives in "none" mode, where the user manages
+        // the pane by hand. Same rule .file/.image already follow below.
         if defaultSecondPane != "none", !lastSecondaryRaw.isEmpty,
-           case .project = PaneContent(encoded: lastSecondaryRaw) {
+           case .project(let pinned) = PaneContent(encoded: lastSecondaryRaw) {
+            let differsFromPrimary = pinned != selection
+            let stillExists = model.projects.contains(where: { $0.name == pinned })
+            if differsFromPrimary && stillExists {
+                secondaryContent = .project(pinned)
+                didDefaultPanes = true
+                return
+            }
+            // Same project as the primary (or gone): drop the stale pin and let
+            // the roadmap-companion pref apply.
             lastSecondaryRaw = ""
             if roadmapCompanionHidden { didDefaultPanes = true }
             return
