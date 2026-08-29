@@ -1122,12 +1122,25 @@ func streamTick(ctx context.Context, enc *stream.Encoder, st streamState) (strea
 		st.fleetAt = time.Now()
 	}
 	projBytes := marshalProjectsWithBucket(next.Projects)
-	if sig := snapshotSig(projBytes, next.Offline) + "|" + st.fleetSig; shouldEmitSnapshot(sig, st, time.Now()) {
+	// Smart-group memberships ride the snapshot so the live menubar renders
+	// the SAME sidebar sections as `commandem status --json`. Computed each
+	// change tick from the projects already in hand; its bytes join the dedup
+	// signature so a membership change re-emits but an unchanged set stays
+	// silent. Recomputed inexpensively (config load + string eval); nil when
+	// no rules are configured, so the wire is unchanged in the common case.
+	sgItems := smartGroupMemberships(next.Projects)
+	sgBytes, _ := json.Marshal(sgItems)
+	sgSig := string(sgBytes)
+	if sig := snapshotSig(projBytes, next.Offline) + "|" + st.fleetSig + "|" + sgSig; shouldEmitSnapshot(sig, st, time.Now()) {
 		var fleet any
 		if len(st.fleetItems) > 0 {
 			fleet = st.fleetItems
 		}
-		enc.SnapshotFleet(json.RawMessage(projBytes), next.Offline, fleet)
+		var groups any
+		if len(sgItems) > 0 {
+			groups = sgItems
+		}
+		enc.SnapshotFull(json.RawMessage(projBytes), next.Offline, fleet, groups)
 		st.snapSig = sig
 		st.snapAt = time.Now()
 	}
