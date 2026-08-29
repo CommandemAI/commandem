@@ -38,3 +38,45 @@ final class SecondPanePinTests: XCTestCase {
         XCTAssertNil(PaneContent(encoded: "nonsense-without-separator"))
     }
 }
+
+// The companion-follow rule (owner report 2026-08-29: "it would show the same
+// chat view twice for whichever project i switched to"). A FOLLOWING companion
+// re-points to the new selection; an explicit cross-project PIN never does --
+// otherwise the moment both panes coincide on a project, the right pane mirrors
+// the left on every subsequent switch.
+final class SecondPaneFollowTests: XCTestCase {
+    typealias W = CommandemWindowView
+
+    // A following companion pinned to the project you're leaving -> follows.
+    func testCompanionFollowsWhenLeavingItsProject() {
+        XCTAssertTrue(W.secondPaneShouldFollow(
+            follows: true, sel: "B", lastProject: "A", pinned: "A"))
+    }
+
+    // An explicit cross-project pin (follows == false) never follows, even
+    // when it happens to be pinned to the departed project.
+    func testExplicitPinNeverFollows() {
+        XCTAssertFalse(W.secondPaneShouldFollow(
+            follows: false, sel: "B", lastProject: "A", pinned: "A"))
+    }
+
+    // A companion pinned to some THIRD project (right = C, left A -> B) is a
+    // real cross-project split and must be left alone.
+    func testDifferentProjectPinIsLeftAlone() {
+        XCTAssertFalse(W.secondPaneShouldFollow(
+            follows: true, sel: "B", lastProject: "A", pinned: "C"))
+    }
+
+    // No-op switches and missing state never follow.
+    func testEdgeCases() {
+        // Selecting the same project (no real switch).
+        XCTAssertFalse(W.secondPaneShouldFollow(
+            follows: true, sel: "A", lastProject: "A", pinned: "A"))
+        // No prior project (first selection).
+        XCTAssertFalse(W.secondPaneShouldFollow(
+            follows: true, sel: "B", lastProject: nil, pinned: "A"))
+        // Second pane not a project (companion/roadmap, nothing pinned).
+        XCTAssertFalse(W.secondPaneShouldFollow(
+            follows: true, sel: "B", lastProject: "A", pinned: nil))
+    }
+}

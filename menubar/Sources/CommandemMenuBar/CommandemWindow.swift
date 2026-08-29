@@ -245,6 +245,15 @@ struct CommandemWindowView: View {
     // image preview (PaneContent). Phase 2 generalized this from a bare project
     // name so panes can host review artifacts, not just project tabs.
     @State private var secondaryContent: PaneContent?
+    // Does the second pane FOLLOW the sidebar selection, or is it PINNED to a
+    // specific project? A COMPANION (the roadmap/diff split of the project you
+    // are viewing) follows -- switch projects and it re-points, carrying its
+    // tab. An explicit cross-project PIN (you chose a DIFFERENT project via the
+    // pane's switcher or "Open in second pane") must NOT follow, or the moment
+    // the two panes coincide on a project the right pane mirrors the left
+    // forever ("same chat twice", owner report 2026-08-29). Default true (the
+    // companion case); set false wherever the user names a specific project.
+    @State private var secondPaneFollowsSelection = true
     // Persisted encoding of secondaryContent so the exact 2nd-pane composition
     // survives a relaunch (restored once projects load; see restoreSecondaryContent).
     @AppStorage("commandem.lastSecondary") private var lastSecondaryRaw = ""
@@ -420,6 +429,7 @@ struct CommandemWindowView: View {
         case "diff":
             openDiffReviewSplit(sel)
         case "project":
+            secondPaneFollowsSelection = true
             // A FULL second detail view of the same project -- with its OWN tab
             // strip -- so the right pane can show any view (Files/Diff/Roadmap/
             // Board) independently of the left. This is the tabbed right pane the
@@ -443,6 +453,7 @@ struct CommandemWindowView: View {
     }
 
     private func openDiffReviewSplit(_ sel: String) {
+        secondPaneFollowsSelection = true
         chatRegistry.viewState(for: sel, secondary: true).tab = .diff
         secondaryContent = .project(sel)
     }
@@ -511,6 +522,7 @@ struct CommandemWindowView: View {
             let differsFromPrimary = pinned != selection
             let stillExists = model.projects.contains(where: { $0.name == pinned })
             if differsFromPrimary && stillExists {
+                secondPaneFollowsSelection = false // restored cross-project split is pinned
                 secondaryContent = .project(pinned)
                 didDefaultPanes = true
                 return
@@ -885,6 +897,7 @@ struct CommandemWindowView: View {
         let dir = model.projects.first { $0.name == sel }?.workingDir ?? ""
         let has = !dir.isEmpty && commandemManifestExists(inDir: dir)
         chatRegistry.viewState(for: sel, secondary: true).tab = Self.pinDefaultTab(hasManifest: has)
+        secondPaneFollowsSelection = true
         secondaryContent = .project(sel)
     }
 
@@ -918,6 +931,7 @@ struct CommandemWindowView: View {
         } else {
             roadmapCompanionHidden = false
             if roadmapCompanionProject == nil, let sel = selection {
+                secondPaneFollowsSelection = true // companion of the current project
                 secondaryContent = .project(sel)
             }
         }
@@ -963,6 +977,20 @@ struct CommandemWindowView: View {
                 || (x.runningPID != nil) != (y.runningPID != nil)
                 || x.bucket != y.bucket
         }
+    }
+
+    /// Whether the second pane should re-point to the new selection on a
+    /// project switch. TRUE only for a FOLLOWING companion whose pinned project
+    /// is the one being left (lastProject) -- so a roadmap/diff of the project
+    /// you were viewing carries over. A PINNED cross-project pane (follows ==
+    /// false) never follows, and neither does a companion pinned to some third
+    /// project. Pure + unit-pinned (SecondPaneFollowTests) -- the fix for the
+    /// "same chat shown twice" report where an explicit cross-project pin got
+    /// dragged along by every switch.
+    static func secondPaneShouldFollow(follows: Bool, sel: String,
+                                       lastProject: String?, pinned: String?) -> Bool {
+        guard follows, let pinned, let lastProject else { return false }
+        return sel != lastProject && pinned == lastProject
     }
 
     private var resolvedPrimaryProject: CommandemProject? {
@@ -1559,6 +1587,7 @@ struct CommandemWindowView: View {
                 Section("Show a different project here") {
                     ForEach(model.projects, id: \.name) { proj in
                         Button {
+                            secondPaneFollowsSelection = false // explicit pin, do not follow
                             secondaryContent = .project(proj.name)
                         } label: {
                             // A checkmark on the pane's current project makes it
@@ -1578,6 +1607,7 @@ struct CommandemWindowView: View {
                 // hiding the pane entirely, so "I want it to follow again"
                 // had no discoverable answer.
                 Button("Follow selection") {
+                    secondPaneFollowsSelection = true
                     secondaryContent = nil
                     lastSecondaryRaw = ""
                     didDefaultPanes = false
@@ -2418,8 +2448,15 @@ struct CommandemWindowView: View {
             // to a DIFFERENT project is left alone (cross-project comparison is
             // the reason pinning exists). Must run BEFORE lastProject is
             // overwritten below: lastProject is the previous selection here.
-            if let sel, sel != lastProject,
-               case .project(let pinned)? = secondaryContent, pinned == lastProject {
+            let pinnedProj: String? = {
+                if case .project(let p)? = secondaryContent { return p }
+                return nil
+            }()
+            if let sel,
+               Self.secondPaneShouldFollow(follows: secondPaneFollowsSelection,
+                                           sel: sel, lastProject: lastProject,
+                                           pinned: pinnedProj),
+               let pinned = pinnedProj {
                 chatRegistry.viewState(for: sel, secondary: true).tab =
                     chatRegistry.viewState(for: pinned, secondary: true).tab
                 secondaryContent = .project(sel)
@@ -2834,6 +2871,7 @@ struct CommandemWindowView: View {
         let primary = selection ?? p.name
         if selection == nil { selection = p.name }
         chatRegistry.viewState(for: primary).tab = .files
+        secondPaneFollowsSelection = false // a distinct project side-by-side: pinned
         secondaryContent = .project(p.name)
         chatRegistry.viewState(for: p.name, secondary: true).tab = .files
         model.flash("Files side-by-side: \(primary) · \(p.name)")
@@ -3167,6 +3205,7 @@ struct CommandemWindowView: View {
             }
         } else {
             Button("Open in second pane") {
+                secondPaneFollowsSelection = false // explicit pin, do not follow
                 secondaryContent = .project(p.name)
             }
         }
