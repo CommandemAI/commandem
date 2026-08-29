@@ -57,3 +57,4 @@ deploy/node/.env
 
 # XcodeGen output (generated from ios/project.yml, never committed)
 ios/*.xcodeproj/
+sweep-matrix.jsonl
