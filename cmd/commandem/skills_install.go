@@ -36,6 +36,13 @@ func cmdSkillsInstall(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem skills install <dir|project:name> [<pattern>|--all|--group G|--tag T]")
 		return 2
 	}
+	// --registry reaches the published-skill fallback in resolveSkillSource,
+	// which reads the env (shared with `measure --skill`); the flag wins for
+	// this invocation -- how the app's Discover tab targets its configured
+	// registry without touching the user's environment.
+	if reg, _ := cmd.Flags().GetString("registry"); strings.TrimSpace(reg) != "" {
+		os.Setenv("COMMANDEM_RECIPE_REGISTRY", strings.TrimRight(reg, "/"))
+	}
 	srcDir, skillName, cleanup, err := resolveSkillSource(args[0])
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)

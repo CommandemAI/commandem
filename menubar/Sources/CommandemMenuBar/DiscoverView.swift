@@ -19,7 +19,7 @@ struct DiscoverView: View {
     // blueprints + anything you imported), browsable + runnable with NO
     // registry -- the gap the registry-only Discover left open. Recipes/Plugins
     // browse a remote `commandem registry`.
-    enum Kind: String, CaseIterable { case library = "Library", recipes = "Recipes", plugins = "Plugins" }
+    enum Kind: String, CaseIterable { case library = "Library", recipes = "Recipes", plugins = "Plugins", skills = "Skills" }
     @State private var kind: Kind = .library
     @State private var query = ""
     @State private var results: [DiscoverRecipe] = []
@@ -31,6 +31,8 @@ struct DiscoverView: View {
     @State private var installing: String?
     @State private var confirmInstall: DiscoverRecipe?
     @State private var reviewPlugin: DiscoverPlugin?
+    @State private var skillResults: [DiscoverSkill] = []
+    @State private var confirmSkill: DiscoverSkill?
 
     // LocalRecipe mirrors `commandem recipe ls --json` (builtin + your recipes).
     struct LocalRecipe: Decodable, Identifiable {
@@ -86,6 +88,23 @@ struct DiscoverView: View {
     }
     private struct PluginSearchResult: Decodable { let plugins: [DiscoverPlugin]; let count: Int }
 
+    // DiscoverSkill mirrors `commandem skills search --json` (SkillEntry). The
+    // verdict is the storefront differentiator: a MEASURED per-model lift.
+    struct DiscoverSkill: Decodable, Identifiable {
+        let slug: String
+        let description: String?
+        let downloads: Int
+        let submitter: String?
+        let verdict: SkillVerdict?
+        var id: String { slug }
+        struct SkillVerdict: Decodable {
+            let model: String?
+            let delta_pts: Double?
+            let verdict: String?
+        }
+    }
+    private struct SkillSearchResult: Decodable { let skills: [DiscoverSkill]; let count: Int }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -94,7 +113,7 @@ struct DiscoverView: View {
                 Picker("", selection: $kind) {
                     ForEach(Kind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 280)
+                .pickerStyle(.segmented).labelsHidden().frame(width: 360)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
@@ -120,6 +139,16 @@ struct DiscoverView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("A recipe is a prompt that will drive your coding agent when you run it. Install it into your library?")
+        }
+        .confirmationDialog(
+            confirmSkill.map { "Install \($0.slug)?" } ?? "",
+            isPresented: Binding(get: { confirmSkill != nil },
+                                 set: { if !$0 { confirmSkill = nil } }),
+            titleVisibility: .visible) {
+            Button("Install") { if let sk = confirmSkill { Task { await installSkill(sk) } } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("A skill is instructions your agent loads in every session on this machine (~/.claude/skills). Install it?")
         }
         .sheet(item: $reviewPlugin) { p in
             PluginReviewSheet(commandemPath: commandemPath, model: model,
@@ -161,21 +190,26 @@ struct DiscoverView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, Space.md).padding(.top, 6)
             }
-            let empty = kind == .recipes ? results.isEmpty : pluginResults.isEmpty
+            let empty = kind == .recipes ? results.isEmpty
+                : (kind == .plugins ? pluginResults.isEmpty : skillResults.isEmpty)
             if empty && !loading {
                 ContentUnavailableCompat(
                     title: status.isEmpty ? "Nothing here yet" : "No matches",
                     systemImage: "square.grid.2x2",
                     description: kind == .recipes
                         ? "Search the registry, or `commandem recipe publish` to contribute one."
-                        : "Search the registry, or `commandem plugins publish` to contribute one.")
+                        : (kind == .plugins
+                            ? "Search the registry, or `commandem plugins publish` to contribute one."
+                            : "Search the registry, or `commandem skills publish <dir>` to contribute one."))
             } else {
                 ScrollView {
                     LazyVStack(spacing: 8) {
                         if kind == .recipes {
                             ForEach(results) { r in row(r) }
-                        } else {
+                        } else if kind == .plugins {
                             ForEach(pluginResults) { p in pluginRow(p) }
+                        } else {
+                            ForEach(skillResults) { sk in skillRow(sk) }
                         }
                     }
                     .padding(Space.md)
@@ -357,6 +391,73 @@ struct DiscoverView: View {
         return parts.joined(separator: " · ")
     }
 
+    // The verdict badge is the measured-DB differentiator: green measured-
+    // HELPS, red HURTS, honest gray INERT/UNDERPOWERED, secondary unmeasured.
+    @ViewBuilder private func verdictBadge(_ v: DiscoverSkill.SkillVerdict?) -> some View {
+        let label = v?.verdict ?? "unmeasured"
+        let color: Color = switch label {
+        case "HELPS": .green
+        case "HURTS": .red
+        default: .secondary
+        }
+        HStack(spacing: 3) {
+            if label == "HELPS", let d = v?.delta_pts {
+                Text("HELPS +\(Int(d))pt")
+            } else {
+                Text(label)
+            }
+            if let m = v?.model, !m.isEmpty {
+                Text("· \(m)").foregroundStyle(.tertiary)
+            }
+        }
+        .font(.caption2)
+        .padding(.horizontal, 6).padding(.vertical, 1)
+        .background(color.opacity(0.18), in: Capsule())
+        .foregroundStyle(label == "HELPS" ? Color.green : (label == "HURTS" ? Color.red : Color.secondary))
+    }
+
+    private func skillRow(_ sk: DiscoverSkill) -> some View {
+        HStack(alignment: .top, spacing: Space.md) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(sk.slug).font(.callout.bold())
+                    verdictBadge(sk.verdict)
+                    Text("\(sk.downloads)↓").font(.caption2).foregroundStyle(.tertiary)
+                }
+                if let d = sk.description, !d.isEmpty {
+                    Text(d).font(.caption).foregroundStyle(.secondary)
+                }
+                if let by = sk.submitter, !by.isEmpty {
+                    Text("by \(by)").font(.caption2).foregroundStyle(.tertiary)
+                }
+            }
+            Spacer(minLength: 8)
+            if installing == sk.slug {
+                ProgressView().controlSize(.small)
+            } else {
+                Button("Install") { confirmSkill = sk }
+                    .controlSize(.small)
+            }
+        }
+        .padding(Space.sm)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+    }
+
+    private func installSkill(_ sk: DiscoverSkill) async {
+        installing = sk.slug
+        defer { installing = nil }
+        // User-level install (~/.claude/skills): the storefront's grab-it-for-
+        // yourself gesture. Fleet installs stay a CLI gesture (targets + confirm).
+        let res = await CommandemExec.capture(commandemPath: commandemPath,
+                                            ["skills", "install", sk.slug, "--registry", registry])
+        if res.ok {
+            model.flash("Installed skill \(sk.slug) to ~/.claude/skills (all sessions on this machine).")
+            await search()
+        } else {
+            model.flash("Install failed: \(firstLine(res.combined))")
+        }
+    }
+
     private func row(_ r: DiscoverRecipe) -> some View {
         HStack(alignment: .top, spacing: Space.md) {
             VStack(alignment: .leading, spacing: 4) {
@@ -430,7 +531,7 @@ struct DiscoverView: View {
             }
             results = res.recipes
             if res.count == 0 { status = "No published recipes match." }
-        } else {
+        } else if kind == .plugins {
             var args = ["plugins", "search", "--json", "--registry", registry]
             if !q.isEmpty { args.insert(q, at: 2) }
             let r = await CommandemExec.capture(commandemPath: commandemPath, args)
@@ -442,6 +543,18 @@ struct DiscoverView: View {
             }
             pluginResults = res.plugins
             if res.count == 0 { status = "No published plugins match." }
+        } else {
+            var args = ["skills", "search", "--json", "--registry", registry]
+            if !q.isEmpty { args.insert(q, at: 2) }
+            let r = await CommandemExec.capture(commandemPath: commandemPath, args)
+            guard r.ok, let data = r.output.data(using: .utf8),
+                  let res = try? JSONDecoder().decode(SkillSearchResult.self, from: data) else {
+                skillResults = []
+                status = r.combined.isEmpty ? "Couldn't reach the registry." : firstLine(r.combined)
+                return
+            }
+            skillResults = res.skills
+            if res.count == 0 { status = "No published skills match." }
         }
     }
 
