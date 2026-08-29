@@ -83,9 +83,9 @@ again with the artifact's real shipped text prepended, scored by deterministic
 checkers (string/regex — no LLM judge). Results accumulate in a local log;
 this table is regenerated from it, unflattering rows included:
 
-<!-- regenerate: commandem measure --history --md  (232 calls on file) -->
+<!-- regenerate: commandem measure --history --md  (388 calls on file) -->
 
-**apple** (160 calls):
+**apple** (256 calls):
 
 | Artifact | Kind | With | Without | Delta | Ctx tokens | Verdict |
 |---|---|---|---|---|---|---|
@@ -94,22 +94,28 @@ this table is regenerated from it, unflattering rows included:
 | finish-honestly module | directive | 14/16 | 13/16 | +6pt | ~78 | INERT |
 | find-bugs recipe | recipe | 3/16 | 7/16 | -25pt | ~113 | INERT |
 | cross-project memory seed | memory-seed | 16/16 | 0/16 | +100pt | ~86 | HELPS |
+| skill:commandem-fleet |  | 30/30 | 0/29 | +100pt | ~0 | HELPS |
+| skill:causal-debugging |  | 7/9 | 2/9 | +56pt | ~0 | INERT |
+| skill:swiftui-render-doctrine |  | 9/9 | 3/9 | +67pt | ~0 | HELPS |
 
-**claude** (72 calls):
+**claude** (132 calls):
 
 | Artifact | Kind | With | Without | Delta | Ctx tokens | Verdict |
 |---|---|---|---|---|---|---|
-| commit-hygiene module | directive | 4/7 | 7/7 | -43pt | ~64 | INERT |
-| secrets module | directive | 7/7 | 7/7 | +0pt | ~63 | INERT |
-| finish-honestly module | directive | 6/7 | 7/7 | -14pt | ~78 | INERT |
-| find-bugs recipe | recipe | 7/7 | 7/7 | +0pt | ~113 | INERT |
-| cross-project memory seed | memory-seed | 8/8 | 0/8 | +100pt | ~86 | HELPS |
+| commit-hygiene module | directive | 8/13 | 9/13 | -8pt | ~64 | INERT |
+| secrets module | directive | 13/13 | 13/13 | +0pt | ~63 | INERT |
+| finish-honestly module | directive | 12/13 | 13/13 | -8pt | ~78 | INERT |
+| find-bugs recipe | recipe | 13/13 | 13/13 | +0pt | ~113 | INERT |
+| cross-project memory seed | memory-seed | 14/14 | 0/14 | +100pt | ~86 | HELPS |
 
 <sub>Verdicts are exact-McNemar claims on the discordant pairs (alpha 0.05);
 UNDERPOWERED below 6 complete pairs. Earlier n=1–4 readings of this same
 battery showed two apple rows as HURTS; they washed out to INERT as trials
 accumulated, which is the whole reason the log accumulates rather than
-reporting a single run.</sub>
+reporting a single run. The claude commit-hygiene row repeated the lesson
+in one afternoon (2026-08-28): −100pt at n=1, +60pt at n=5, settling at
+−8pt INERT in the accumulated log — three different headlines from the
+same artifact, only the last one a claim.</sub>
 
 > **Reading these verdicts honestly (2026-08-19).** An earlier version of
 > this table predated the paired-statistics layer: its labels were raw
@@ -129,7 +135,7 @@ both ends** — a frontier model already commits conventionally, redacts
 secrets, and reports failures honestly *bare*, and a tiny model can't be
 rescued by instructions. The one artifact that helps, on **both** models, is
 the **non-derivable cross-project memory seed** (+100pt; 16/16 vs 0/16 on
-apple, 8/8 vs 0/8 on claude) — the
+apple, 14/14 vs 0/14 on claude — significant at alpha 0.05 on both) — the
 lesson carrying a fact no model could guess. That's the SWE-Skills-Bench
 finding reproduced on our own artifacts, and it's why Commandem invests in
 cross-project memory rather than a skill pile. The safety directives stay
