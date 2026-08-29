@@ -105,6 +105,41 @@ func Tasks() []Task {
 		regexTask("re-time24", Hard,
 			"Write a regex matching a 24-hour time HH:MM:SS where HH is 00-23, MM and SS are 00-59.",
 			[]reCase{{"00:00:00", true}, {"23:59:59", true}, {"24:00:00", false}, {"12:60:00", false}, {"9:00:00", false}}),
+
+		// --- expansion batch (2026-08-29): more coverage per difficulty band ---
+		answerTask("ans-json-null", Easy, "In JSON, which literal represents an absent or empty value? One word.", "null"),
+		answerTask("ans-sql-distinct", Easy, "Which SQL keyword removes duplicate rows from a SELECT result? One word.", "distinct"),
+		regexTask("re-lowerword", Easy,
+			"Write a regex matching a string of ONE OR MORE lowercase ASCII letters and nothing else.",
+			[]reCase{{"hello", true}, {"Hello", false}, {"hi5", false}, {"", false}, {"ab c", false}}),
+		regexTask("re-hexcolor", Easy,
+			"Write a regex matching a hex color: a # followed by EXACTLY six hex digits (e.g. #1a2b3c).",
+			[]reCase{{"#1a2b3c", true}, {"#1A2B3C", true}, {"#fff", false}, {"1a2b3c", false}, {"#1a2b3g", false}, {"#1a2b3c0", false}}),
+
+		answerTask("ans-nested-loops", Medium,
+			"What is the time complexity of two nested loops that each iterate over n elements? Big-O.",
+			"n^2", "n²", "n*n", "quadratic", "n squared"),
+		answerTask("ans-http-post", Medium,
+			"Which HTTP method is conventionally used to CREATE a new resource? One word.", "post"),
+		regexTask("re-uuid", Medium,
+			"Write a regex matching a UUID: 8-4-4-4-12 hexadecimal digits separated by hyphens (e.g. 550e8400-e29b-41d4-a716-446655440000).",
+			[]reCase{{"550e8400-e29b-41d4-a716-446655440000", true}, {"550e8400e29b41d4a716446655440000", false}, {"550e8400-e29b-41d4-a716-44665544000", false}, {"zz0e8400-e29b-41d4-a716-446655440000", false}}),
+		regexTask("re-usphone", Medium,
+			"Write a regex matching a US phone number in the exact form 123-456-7890.",
+			[]reCase{{"123-456-7890", true}, {"1234567890", false}, {"123-45-7890", false}, {"123-456-789", false}, {"123-456-78900", false}}),
+
+		answerTask("ans-log-master", Hard,
+			"Using the Master theorem, T(n) = T(n/2) + O(1) solves to what? Give the Big-O.",
+			"log n", "log(n)", "logn", "logarithmic"),
+		answerTask("ans-dijkstra", Hard,
+			"With a binary heap, what is the time complexity of Dijkstra's algorithm on a graph with V vertices and E edges? Big-O.",
+			"(v+e) log v", "(e+v) log v", "e log v", "elogv", "(v + e) log v", "(e + v) log v"),
+		regexTask("re-float", Hard,
+			"Write a regex matching an optionally-signed decimal number with an optional exponent: digits are required before AND after any decimal point (e.g. -12.5, +3, 6.02e23), but 3. and .5 are invalid.",
+			[]reCase{{"-12.5", true}, {"+3", true}, {"6.02e23", true}, {"3.", false}, {".5", false}, {"1e", false}, {"abc", false}}),
+		regexTask("re-ccard", Hard,
+			"Write a regex matching a 16-digit card number as four groups of four digits separated by hyphens (e.g. 1234-5678-9012-3456).",
+			[]reCase{{"1234-5678-9012-3456", true}, {"1234567890123456", false}, {"1234-5678-9012-345", false}, {"1234-5678-9012-34567", false}, {"12a4-5678-9012-3456", false}}),
 	}
 }
 

@@ -60,40 +60,13 @@ const (
 // tier and is the tie-break order for "cheapest"; a tier with no trials is
 // dropped. Pure -- unit-pinned in analyze_test.go.
 func Analyze(trials []Trial, tiers []TierSpec) Report {
-	// passes[task][tier] = did this tier pass this task (majority over trials).
-	pass := map[string]map[string]int{}
-	total := map[string]map[string]int{}
 	taskSet := map[string]bool{}
 	for _, tr := range trials {
 		taskSet[tr.Task] = true
-		if pass[tr.Task] == nil {
-			pass[tr.Task] = map[string]int{}
-			total[tr.Task] = map[string]int{}
-		}
-		total[tr.Task][tr.Tier]++
-		if tr.Pass {
-			pass[tr.Task][tr.Tier]++
-		}
 	}
 	tasks := keysSorted(taskSet)
-
-	// Keep only tiers that actually ran, in ascending cost.
-	ran := map[string]bool{}
-	for _, tr := range trials {
-		ran[tr.Tier] = true
-	}
-	var order []TierSpec
-	for _, t := range tiers {
-		if ran[t.Name] {
-			order = append(order, t)
-		}
-	}
-	sort.SliceStable(order, func(i, j int) bool { return order[i].Cost < order[j].Cost })
-
-	passes := func(task, tier string) bool {
-		n := total[task][tier]
-		return n > 0 && float64(pass[task][tier])/float64(n) >= 0.5
-	}
+	order := tiersByCost(trials, tiers) // ran-only, ascending cost
+	passes := buildPasses(trials)
 
 	// Per-tier pass rate over tasks.
 	var tierStats []TierStat
