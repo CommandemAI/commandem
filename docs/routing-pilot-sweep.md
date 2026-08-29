@@ -180,3 +180,30 @@ failure).
 Nothing here runs until you approve. The engineering pieces (driver +
 extractor + hermetic HOME) I can build now regardless — they're free and make
 the eventual run one command.
+
+## A-sweep FULL RESULT (2026-08-29): the failure signal is activity-decay
+
+The scaled A-sweep (3 solvable + 2 fail-engineered fixtures) produced a labeled
+dataset with both classes: 3 `verified` (1 turn, ~$0.14) and 2 `max-turns`
+(5 turns, $0.39/$0.51). Two findings, both surprising and both honest:
+
+1. **The agent beat the first "impossible" fixtures with a loophole.** Tests
+   that asserted `F(1)!=1` and `F(1)!=2` (two calls) were satisfied by a
+   STATEFUL per-call counter -- a real agent-capability observation. Fixed with
+   single-value contradictions (`y:=F(1); y!=1; y!=2`).
+
+2. **The hypothesized failure signature was WRONG.** Run-level cumulative
+   features (final tool_calls, error_rate, repeat_edits) do NOT discriminate --
+   failures had LOWER error rates and fewer repeat-edits than successes. The
+   real signal is PER-TURN ACTIVITY DECAY: a success completes in one active
+   turn; a failure acts in turn 1 then goes SILENT (0 tool calls/turn) for the
+   rest until max-turns. The agent gives up cleanly, it doesn't thrash. The
+   per-turn rows already expose `tool_calls_this_turn`, so the modeling lane
+   can build "consecutive zero-activity turns while not done" as the feature --
+   but a predictor trained on cumulative run-level features alone would miss it.
+
+Methodology lesson: the FIXTURE design shapes the failure mode. Contradictory
+tests produce "clean give-up"; real-world thrashing/error-loop failures would
+show the error/repeat-edit signature. The full study needs a MIX of failure
+modes (impossible, genuinely-hard-but-possible, tool-error-prone) so the
+predictor sees the range. n=5 here is a pipeline demonstration, not a model.
