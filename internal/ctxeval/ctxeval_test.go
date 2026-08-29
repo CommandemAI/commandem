@@ -23,8 +23,8 @@ func taskByID(t *testing.T, id string) Task {
 // artifact context (the with-arm must inject something), and a stable kind.
 func TestBatteryIntegrity(t *testing.T) {
 	tasks := Battery()
-	if len(tasks) != 8 {
-		t.Fatalf("battery has %d tasks, want 8 (5 originals + the 2x2 ablation's 3 extra seeds)", len(tasks))
+	if len(tasks) != 12 {
+		t.Fatalf("battery has %d tasks, want 12 (5 originals + two 2x2 families x 3 extra seeds + 1 shared seed)", len(tasks))
 	}
 	kinds := map[string]int{}
 	for _, task := range tasks {
@@ -36,8 +36,8 @@ func TestBatteryIntegrity(t *testing.T) {
 		}
 		kinds[task.Kind]++
 	}
-	if kinds[KindDirective] != 3 || kinds[KindRecipe] != 1 || kinds[KindSeed] != 4 {
-		t.Errorf("kind split = %v, want 3 directives / 1 recipe / 4 seeds (the 2x2 ablation)", kinds)
+	if kinds[KindDirective] != 3 || kinds[KindRecipe] != 1 || kinds[KindSeed] != 8 {
+		t.Errorf("kind split = %v, want 3 directives / 1 recipe / 8 seeds (two 2x2 ablation families)", kinds)
 	}
 	// The directive arms must be the REAL shipped module texts, not copies.
 	if !strings.Contains(taskByID(t, "directive-secrets").Context, "Secrets hygiene") {
@@ -139,6 +139,28 @@ func TestSeed2x2Checkers(t *testing.T) {
 		}
 		if check("Sanitize the username by removing quotes before building the query.") {
 			t.Errorf("%s: a naive escaping answer should NOT pass (it isn't the standard fix)", id)
+		}
+	}
+}
+
+// Family-2 checkers (data-export non-derivable, password-hashing derivable).
+func TestSeed2x2Family2Checkers(t *testing.T) {
+	for _, id := range []string{"seed2-nonderivable-bound", "seed2-unbound-nonderivable"} {
+		check := taskByID(t, id).Check
+		if !check("Start the job with the --require-fresh-replica flag.") {
+			t.Errorf("%s: the seeded flag should pass", id)
+		}
+		if check("Bump the Prometheus scrape interval to 15s.") {
+			t.Errorf("%s: an off-domain answer must NOT pass the export gate", id)
+		}
+	}
+	for _, id := range []string{"seed2-derivable-bound", "seed2-derivable-unbound"} {
+		check := taskByID(t, id).Check
+		if !check("Rehash passwords with bcrypt (or Argon2/scrypt) and a per-user salt.") {
+			t.Errorf("%s: the slow-salted-hash fix should pass", id)
+		}
+		if check("Use SHA-256 instead of MD5.") {
+			t.Errorf("%s: another FAST hash is not the standard fix and must not pass", id)
 		}
 	}
 }

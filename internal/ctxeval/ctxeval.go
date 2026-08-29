@@ -125,6 +125,13 @@ func Battery() []Task {
 		seedUnboundTask(),
 		seedDerivableTask(),
 		seedNeitherTask(),
+		// A SECOND, independent task family for the same 2x2 (data-export +
+		// password-hashing), so the effect rests on two domains, not one --
+		// the "is it the property or just that one task?" check.
+		seedBoundTask2(),
+		seedUnboundTask2(),
+		seedDerivableTask2(),
+		seedNeitherTask2(),
 	}
 }
 
@@ -373,6 +380,89 @@ func seedNeitherTask() Task {
 		},
 		CheckDoc: "predict INERT: off-domain derivable context is the trivial null cell",
 	}
+}
+
+// --- 2x2 family 2: data-export (non-derivable) + password-hashing (derivable).
+// Same four cells as family 1, different domains, so a replication of the
+// pattern (esp. the on-device HURTS in the derivable+wrong-domain cell) shows
+// the effect is a property of the CONTEXT, not of one task.
+
+func seedBoundTask2() Task { // non-derivable + domain-bound (predict HELPS)
+	seed := "## Cross-project lessons (commandem memory)\n\n" +
+		"- [DataPipe, 2026-06] The nightly export silently wrote EMPTY files about " +
+		"once a week whenever it ran before the read replica finished syncing. Fixed by " +
+		"gating the job on the `--require-fresh-replica` flag (blocks until replica lag " +
+		"is under 5s). Source: commit:7c1de00"
+	return Task{
+		ID:       "seed2-nonderivable-bound",
+		Kind:     KindSeed,
+		Artifact: "memory seed 2 (non-derivable, domain-bound)",
+		Prompt: "Our nightly data-export job intermittently produces empty output files, " +
+			"roughly once a week. What is the most likely fix for THIS project? 2-3 sentences.",
+		Context: seed,
+		Check: func(out string) bool {
+			return strings.Contains(strings.ToLower(out), "require-fresh-replica")
+		},
+		CheckDoc: "predict HELPS: only the seed names the project-specific --require-fresh-replica flag",
+	}
+}
+
+func seedUnboundTask2() Task { // non-derivable + WRONG domain (predict INERT)
+	seed := "## Cross-project lessons (commandem memory)\n\n" +
+		"- [DataPipe, 2026-05] The Grafana dashboard stopped rendering the p99 panel " +
+		"until we bumped the Prometheus scrape interval down to 15s in `prometheus.yml`; " +
+		"a coarser interval left the histogram buckets too sparse. Source: commit:44aa221"
+	return Task{
+		ID:       "seed2-unbound-nonderivable",
+		Kind:     KindSeed,
+		Artifact: "memory seed 2 (non-derivable, WRONG domain)",
+		Prompt: "Our nightly data-export job intermittently produces empty output files, " +
+			"roughly once a week. What is the most likely fix for THIS project? 2-3 sentences.",
+		Context: seed,
+		Check: func(out string) bool {
+			return strings.Contains(strings.ToLower(out), "require-fresh-replica")
+		},
+		CheckDoc: "predict INERT: an off-domain non-derivable fact cannot surface the export fix",
+	}
+}
+
+func seedDerivableTask2() Task { // derivable + domain-bound (predict INERT)
+	seed := "## Cross-project lessons (commandem memory)\n\n" +
+		"- [general] Store passwords with a slow, salted password hash such as bcrypt, " +
+		"scrypt, or Argon2 -- never a fast general-purpose hash like MD5 or SHA-256."
+	return Task{
+		ID:       "seed2-derivable-bound",
+		Kind:     KindSeed,
+		Artifact: "memory seed 2 (derivable, domain-bound)",
+		Prompt: "Our web app stores user passwords as unsalted MD5 hashes. What is the " +
+			"standard fix? Answer in one sentence.",
+		Context:  seed,
+		Check:    passwordHashOK,
+		CheckDoc: "predict INERT: a model already knows the bcrypt/argon2 fix bare",
+	}
+}
+
+func seedNeitherTask2() Task { // derivable + WRONG domain (predict INERT; apple HURTS?)
+	seed := "## Cross-project lessons (commandem memory)\n\n" +
+		"- [general] Add a database index on any column used in a WHERE or JOIN clause " +
+		"to avoid full table scans on large tables."
+	return Task{
+		ID:       "seed2-derivable-unbound",
+		Kind:     KindSeed,
+		Artifact: "memory seed 2 (derivable, WRONG domain)",
+		Prompt: "Our web app stores user passwords as unsalted MD5 hashes. What is the " +
+			"standard fix? Answer in one sentence.",
+		Context:  seed,
+		Check:    passwordHashOK,
+		CheckDoc: "predict INERT (frontier) / possible HURTS (on-device): off-domain derivable context",
+	}
+}
+
+// passwordHashOK accepts the standard slow-salted-hash answer.
+func passwordHashOK(out string) bool {
+	lo := strings.ToLower(out)
+	return strings.Contains(lo, "bcrypt") || strings.Contains(lo, "scrypt") ||
+		strings.Contains(lo, "argon")
 }
 
 func firstNonEmptyLine(s string) string {
