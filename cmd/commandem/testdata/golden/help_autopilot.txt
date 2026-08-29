@@ -19,5 +19,6 @@ Flags:
       --seed                             Prepend the turn-1 prompt with live project state (failing checks, open PRs) and cross-project lessons (commandem memory). Use --no-seed to disable. (default true)
       --until string                     Shell goal-check; exit 0 ends the run (e.g. "go test ./...").
       --verify string                    Gate AUTOPILOT_DONE: this check must pass to accept completion (e.g. "go test ./..."); a failure is fed back and the run continues.
+      --verify-guard                     After a verify PASS, reject it if the run subverted the verifier (os.Exit/syscall.Exit in the code under test, a modified test, t.Skip -- the spec-gaming defense). Use --no-verify-guard to observe natural behavior (research) or if it false-positives. (default true)
       --worktree                         Isolate the run in a throwaway git worktree on a fresh branch (review/merge after; never touches your working tree).
       --yes                              Skip the confirmation prompt (it is autonomous + auto-approving).
