@@ -45,8 +45,17 @@ func main() {
 		out       = flag.String("out", "sweep-matrix.jsonl", "matrix output path")
 		extract   = flag.String("extract", "", "A-sweep mode: parse this session .jsonl and print per-turn feature rows (Exp A)")
 		analyze   = flag.String("analyze", "", "re-analyze an existing matrix.jsonl (no re-spend); honors -tiers to filter")
+		dumpTasks = flag.Bool("dump-tasks", false, "print the task set as JSON {id,difficulty,prompt} and exit")
 	)
 	flag.Parse()
+
+	if *dumpTasks {
+		enc := json.NewEncoder(os.Stdout)
+		for _, t := range sweep.Tasks() {
+			_ = enc.Encode(map[string]string{"id": t.ID, "difficulty": string(t.Difficulty), "prompt": t.Prompt})
+		}
+		return
+	}
 
 	// Re-analyze a saved matrix (optionally filtered to -tiers), so the verdict
 	// re-derives without re-spending -- e.g. to exclude a tier whose API errored.
