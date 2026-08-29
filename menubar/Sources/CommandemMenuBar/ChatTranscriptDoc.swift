@@ -1783,7 +1783,18 @@ final class HoverTextView: NSTextView {
         lm.hoveredRange = found
         // No display invalidation: hover no longer PAINTS anything (the
         // dead-end highlight is gone); it only anchors the bar.
-        updateBar(range: found)
+        //
+        // KEEP-ACROSS-THE-GAP (owner report 2026-08-29: "when i move the cursor
+        // towards the quick menu it disappears"). The bar floats ABOVE the
+        // bubble's top-right with a gap, so reaching it means crossing EMPTY
+        // space -- where `found` is nil. Dismissing then made the bar
+        // unreachable. So a nil hover (empty space) LEAVES the current bar
+        // alone; only landing on a DIFFERENT message swaps it, and only leaving
+        // the transcript (mouseExited) removes it. This is how anchored hover
+        // toolbars behave everywhere.
+        if found != nil {
+            updateBar(range: found)
+        }
     }
 
     override func mouseExited(with event: NSEvent) {
