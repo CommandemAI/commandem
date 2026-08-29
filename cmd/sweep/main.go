@@ -43,8 +43,16 @@ func main() {
 		maxTok    = flag.Int("max-tokens", 400, "max output tokens per call")
 		out       = flag.String("out", "sweep-matrix.jsonl", "matrix output path")
 		extract   = flag.String("extract", "", "A-sweep mode: parse this session .jsonl and print per-turn feature rows (Exp A)")
+		analyze   = flag.String("analyze", "", "re-analyze an existing matrix.jsonl (no re-spend); honors -tiers to filter")
 	)
 	flag.Parse()
+
+	// Re-analyze a saved matrix (optionally filtered to -tiers), so the verdict
+	// re-derives without re-spending -- e.g. to exclude a tier whose API errored.
+	if *analyze != "" {
+		runAnalyze(*analyze, *tiersFlag)
+		return
+	}
 
 	// A-sweep feature extraction: dump the per-turn telemetry rows the
 	// failure-predictor trains on. Independent of the routing sweep.
@@ -142,6 +150,49 @@ func printReport(rep sweep.Report) {
 	fmt.Printf("  Cost saving        : %.0f%%\n", rep.CostSavingVsBest*100)
 	fmt.Printf("\n  VERDICT: %s\n", verdict(rep))
 	fmt.Printf("  %s\n", rep.KillReason)
+}
+
+// runAnalyze re-derives the headroom report from a saved matrix.jsonl. If
+// tiersFilter is non-empty it keeps only those tiers (order sets the cost tie-
+// break). Costs are recovered from the live provider table.
+func runAnalyze(path, tiersFilter string) {
+	f, err := os.Open(path)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "sweep: %v\n", err)
+		os.Exit(1)
+	}
+	defer f.Close()
+
+	keep := map[string]bool{}
+	for _, t := range strings.Split(tiersFilter, ",") {
+		if t = strings.TrimSpace(t); t != "" {
+			keep[t] = true
+		}
+	}
+
+	var trials []sweep.Trial
+	costs := map[string]float64{}
+	dec := json.NewDecoder(f)
+	for dec.More() {
+		var row matrixRow
+		if dec.Decode(&row) != nil {
+			continue
+		}
+		if len(keep) > 0 && !keep[row.Tier] {
+			continue
+		}
+		trials = append(trials, sweep.Trial{Task: row.Task, Tier: row.Tier, Pass: row.Pass})
+		if _, ok := costs[row.Tier]; !ok {
+			if p, err := llm.Resolve(row.Tier); err == nil {
+				costs[row.Tier] = p.CostPerMillionTokens()
+			}
+		}
+	}
+	var specs []sweep.TierSpec
+	for name, c := range costs {
+		specs = append(specs, sweep.TierSpec{Name: name, Cost: c})
+	}
+	printReport(sweep.Analyze(trials, specs))
 }
 
 func runExtract(path string) {
