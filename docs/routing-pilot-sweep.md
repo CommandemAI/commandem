@@ -1,6 +1,33 @@
-# Routing pilot sweep — design (approval-ready)
+# Routing pilot sweep — design + first result
 
-Status: **PROPOSED, awaiting go-ahead.** This is the go/no-go gate for the
+## S-sweep result (2026-08-29): **GO** — headroom exists
+
+Ran the S-sweep at pilot scale (9 regex/answer tasks × 4 tiers × k=3, via
+`cmd/sweep`). Excluding gemini (which errored on every call — an API issue,
+not capability — and `-analyze -tiers apple,local,claude` re-derives the clean
+verdict without re-spending):
+
+| tier | $/1M | pass-rate |
+|---|---|---|
+| apple | 0.00 | 33% |
+| local (mistral:7b) | 0.00 | 33% |
+| claude | 3.00 | 89% |
+
+- **Oracle solve rate 89%**, **cost saving 44%** (oracle 1.667 vs always-claude
+  3.000 per task), **borderline band 67%**. Both signals clear the pre-registered
+  thresholds (>20% saving, >15% borderline) → **kill criterion NOT met, GO.**
+- Clean difficulty gradient: the free tiers ace the EASY tasks; only claude
+  handles MEDIUM/HARD. So the oracle routes easy→free, hard→claude.
+- **Caveats:** n=9 (pilot scale); gemini needs a working key or to be dropped;
+  the full sweep swaps in LiveCodeBench (30+ tasks) with executed unit tests.
+
+**Next:** the A-sweep (agentic runs → per-turn telemetry via
+`internal/telemetry`, already built + validated) and the learned-router
+comparison. The A-sweep is the quota consumer; time it after the weekly reset.
+
+---
+
+Status: **design below; S-sweep RAN (GO), A-sweep pending.** This is the go/no-go gate for the
 capstone's routing + early-failure experiments (Exp A/B). It is the first run
 that spends real cloud quota at scale, so it is written to be approved (or
 cut) as a unit before anything runs.
