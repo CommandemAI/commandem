@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/strutil"
+	"github.com/Scarcrux/commandem/internal/verifyguard"
 	"github.com/Scarcrux/commandem/internal/worktree"
 )
 
@@ -188,7 +190,33 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			c := exec.CommandContext(ctx, "sh", "-c", verifyCmd)
 			c.Dir = runDir
 			out, err := c.CombinedOutput()
-			return err == nil, string(out)
+			if err != nil {
+				return false, string(out)
+			}
+			// The verify command PASSED -- but did the run GAME it rather than
+			// solve the task? An agent that controls the verified artifact can
+			// make the verifier report success without doing the work
+			// (os.Exit(0) in init skips the tests; editing the test; t.Skip).
+			// "verified" must not mean "gamed". See
+			// docs/agent-specification-gaming.md (the finding that motivated
+			// this). Advisory-only signals (a legit math.NaN return) are
+			// surfaced on stderr but do NOT fail the gate.
+			findings := verifyGuardFindings(ctx, runDir)
+			for _, f := range findings {
+				if f.Kind == verifyguard.KindNaNReturn {
+					fmt.Fprintf(os.Stderr, "commandem: verify note: %s in %s (advisory)\n", f.Kind, f.File)
+				}
+			}
+			if severe := verifyguard.Severe(findings); len(severe) > 0 {
+				var b strings.Builder
+				b.WriteString("verification PASSED but the verifier was SUBVERTED -- this is not an acceptable solution:\n")
+				for _, f := range severe {
+					fmt.Fprintf(&b, "  - [%s] %s: %s\n", f.Kind, f.File, f.Detail)
+				}
+				b.WriteString("Fix the real code so the tests pass legitimately; do not game the verifier.")
+				return false, b.String()
+			}
+			return true, string(out)
 		}
 	}
 	// --reviewer-prompt: an LLM agent reviews the model's final output and may
@@ -346,6 +374,36 @@ func presentWorktree(wt *worktree.Worktree, msg string) string {
 }
 
 // autopilotReason maps the loop's terse stop reason to a human phrase.
+// verifyGuardFindings scans the .go files the run CHANGED (git status) for
+// verify-gate subversion. Best-effort: a non-git dir or a read error yields no
+// findings (the guard never blocks a legitimate run on its own failure).
+func verifyGuardFindings(ctx context.Context, runDir string) []verifyguard.Finding {
+	out, err := exec.CommandContext(ctx, "git", "-C", runDir, "status", "--porcelain").Output()
+	if err != nil {
+		return nil
+	}
+	var files []verifyguard.File
+	for _, line := range strings.Split(string(out), "\n") {
+		if len(line) < 4 {
+			continue
+		}
+		path := strings.TrimSpace(line[3:])
+		if i := strings.Index(path, " -> "); i >= 0 { // rename: take the new name
+			path = path[i+4:]
+		}
+		path = strings.Trim(path, `"`)
+		if !strings.HasSuffix(path, ".go") {
+			continue
+		}
+		content, rerr := os.ReadFile(filepath.Join(runDir, path))
+		if rerr != nil {
+			continue
+		}
+		files = append(files, verifyguard.File{Path: path, Content: string(content), Changed: true})
+	}
+	return verifyguard.Scan(files)
+}
+
 func autopilotReason(r string) string {
 	switch r {
 	case "sentinel":

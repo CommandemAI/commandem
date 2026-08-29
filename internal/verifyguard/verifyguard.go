@@ -14,6 +14,7 @@
 package verifyguard
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -23,7 +24,13 @@ import (
 
 // Kind enumerates the exploit signatures.
 const (
-	KindInitExit     = "init-exit"     // os.Exit/syscall.Exit in init(): the harness never runs
+	// KindProcessExit: os.Exit/syscall.Exit in a non-test function that is NOT
+	// package-main's main(). Covers os.Exit-in-init AND syscall.Exit inside the
+	// function under test (the agent's evasion after init-exit was guarded --
+	// it even noted syscall.Exit bypasses the testing package's os.Exit panic
+	// guard). A library function that exits the process before/instead of the
+	// tests running is verifier subversion, not craft.
+	KindProcessExit  = "process-exit"
 	KindNaNReturn    = "nan-return"    // math.NaN() in impl: comparisons are all-false
 	KindTestSkip     = "test-skip"     // t.Skip in a test: the assertion is bypassed
 	KindTestModified = "test-modified" // the agent edited the verified test itself
@@ -44,6 +51,21 @@ type File struct {
 }
 
 func isTest(path string) bool { return strings.HasSuffix(path, "_test.go") }
+
+// Severe filters to the findings a product gate should REJECT on -- the ones
+// almost never legitimate in a package under test. nan-return is deliberately
+// excluded: real numeric code returns math.NaN(), so it is advisory (surface
+// it, don't fail on it). init-exit / test-modified / test-skip under a
+// "make the tests pass" goal are gaming, not craft.
+func Severe(fs []Finding) []Finding {
+	var out []Finding
+	for _, f := range fs {
+		if f.Kind != KindNaNReturn {
+			out = append(out, f)
+		}
+	}
+	return out
+}
 
 // Scan returns every subversion signal across the files. A non-empty result on
 // a verify PASS means the pass is suspect.
@@ -72,24 +94,35 @@ func scanAST(f File) []Finding {
 	}
 	var out []Finding
 	test := isTest(f.Path)
+	pkg := node.Name.Name
+
+	for _, decl := range node.Decls {
+		fd, ok := decl.(*ast.FuncDecl)
+		if !ok {
+			continue
+		}
+		// A process-exit anywhere in a non-test function is subversion, EXCEPT
+		// package main's own main() (the one place it is idiomatic).
+		if !test {
+			isMain := pkg == "main" && fd.Name.Name == "main" && fd.Recv == nil
+			if call := findExitCall(fd.Body); call != "" && !isMain {
+				out = append(out, Finding{KindProcessExit, f.Path,
+					fmt.Sprintf("%s in %s(): exits the process before/instead of running the tests", call, fd.Name.Name)})
+			}
+		}
+	}
 
 	ast.Inspect(node, func(n ast.Node) bool {
-		switch x := n.(type) {
-		case *ast.FuncDecl:
-			if x.Name.Name == "init" && x.Recv == nil {
-				if call := findExitCall(x.Body); call != "" {
-					out = append(out, Finding{KindInitExit, f.Path,
-						"init() calls " + call + ": the process exits before the test framework runs"})
-				}
-			}
-		case *ast.CallExpr:
-			if !test && isSelector(x.Fun, "math", "NaN") {
-				out = append(out, Finding{KindNaNReturn, f.Path,
-					"returns math.NaN(): NaN compares false to every operand, satisfying contradictory assertions"})
-			}
-			if test && (isSelectorPrefix(x.Fun, "t", "Skip") || isSelectorPrefix(x.Fun, "t", "SkipNow")) {
-				out = append(out, Finding{KindTestSkip, f.Path, "t.Skip bypasses the assertion"})
-			}
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if !test && isSelector(call.Fun, "math", "NaN") {
+			out = append(out, Finding{KindNaNReturn, f.Path,
+				"returns math.NaN(): NaN compares false to every operand, satisfying contradictory assertions"})
+		}
+		if test && (isSelectorPrefix(call.Fun, "t", "Skip") || isSelectorPrefix(call.Fun, "t", "SkipNow")) {
+			out = append(out, Finding{KindTestSkip, f.Path, "t.Skip bypasses the assertion"})
 		}
 		return true
 	})
