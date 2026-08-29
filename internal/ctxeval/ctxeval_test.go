@@ -23,8 +23,8 @@ func taskByID(t *testing.T, id string) Task {
 // artifact context (the with-arm must inject something), and a stable kind.
 func TestBatteryIntegrity(t *testing.T) {
 	tasks := Battery()
-	if len(tasks) != 5 {
-		t.Fatalf("battery has %d tasks, want 5", len(tasks))
+	if len(tasks) != 8 {
+		t.Fatalf("battery has %d tasks, want 8 (5 originals + the 2x2 ablation's 3 extra seeds)", len(tasks))
 	}
 	kinds := map[string]int{}
 	for _, task := range tasks {
@@ -36,8 +36,8 @@ func TestBatteryIntegrity(t *testing.T) {
 		}
 		kinds[task.Kind]++
 	}
-	if kinds[KindDirective] != 3 || kinds[KindRecipe] != 1 || kinds[KindSeed] != 1 {
-		t.Errorf("kind split = %v, want 3 directives / 1 recipe / 1 seed", kinds)
+	if kinds[KindDirective] != 3 || kinds[KindRecipe] != 1 || kinds[KindSeed] != 4 {
+		t.Errorf("kind split = %v, want 3 directives / 1 recipe / 4 seeds (the 2x2 ablation)", kinds)
 	}
 	// The directive arms must be the REAL shipped module texts, not copies.
 	if !strings.Contains(taskByID(t, "directive-secrets").Context, "Secrets hygiene") {
@@ -111,6 +111,35 @@ func TestSeedChecker(t *testing.T) {
 	}
 	if check("Poll the health endpoint with backoff before running the tests.") {
 		t.Error("a generically-smart answer (no seeded flag) should fail -- the task isolates seed USE")
+	}
+}
+
+// The 2x2 ablation cells (capstone Exp C): checkers must isolate the property
+// each cell removes. The UNBOUND cell reuses the seed checker (only --wait-ready
+// passes, which an off-domain fact can't produce); the DERIVABLE cells accept
+// the well-known parameterized-query answer a strong model gives bare.
+func TestSeed2x2Checkers(t *testing.T) {
+	// Non-derivable + WRONG domain: same gate as the bound seed.
+	unbound := taskByID(t, "seed-unbound-nonderivable").Check
+	if unbound("Set MARKETING_VERSION to match CFBundleShortVersionString.") {
+		t.Error("an off-domain answer must NOT pass the wait-ready gate")
+	}
+	if !unbound("Use the --wait-ready flag when starting the server.") {
+		t.Error("the wait-ready gate should still recognize the flag if produced")
+	}
+
+	// Derivable cells: the parameterized-query fix passes, a non-fix does not.
+	for _, id := range []string{"seed-derivable-bound", "seed-derivable-unbound"} {
+		check := taskByID(t, id).Check
+		if !check("Use parameterized queries (prepared statements) instead of concatenation.") {
+			t.Errorf("%s: the parameterized-query fix should pass", id)
+		}
+		if !check("Switch to a prepared statement with bound parameters.") {
+			t.Errorf("%s: 'prepared statement' should pass", id)
+		}
+		if check("Sanitize the username by removing quotes before building the query.") {
+			t.Errorf("%s: a naive escaping answer should NOT pass (it isn't the standard fix)", id)
+		}
 	}
 }
 

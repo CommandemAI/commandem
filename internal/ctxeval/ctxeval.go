@@ -46,9 +46,13 @@ const (
 )
 
 // BatteryVersion stamps every result row with the task-set revision it ran
-// against, so accumulated history is never pooled across a corpus change
-// (adding/editing a task or checker bumps this; old rows stay analyzable
-// but separately). A publication requirement, not bookkeeping.
+// against, so accumulated history is never pooled across a semantic change to
+// an EXISTING task. Bump ONLY when an existing task's prompt/context/checker
+// changes (its old rows would then mis-pool with new ones). ADDING a new task
+// with a NEW id does NOT bump: a new id never pools with old rows, so the
+// existing tasks' accumulated significance is preserved while the new task
+// starts its own history. (The 2x2 seed ablation cells were added this way.)
+// A publication requirement, not bookkeeping.
 const BatteryVersion = "v1"
 
 // Arms of the A/B.
@@ -110,6 +114,17 @@ func Battery() []Task {
 		finishTask(),
 		findBugsTask(),
 		seedTask(),
+		// The context-value 2x2 (capstone Exp C): the seedTask above is the
+		// non-derivable + domain-bound cell (it HELPS). These three complete
+		// the ablation so the claim is "context helps IFF it is BOTH
+		// non-derivable AND domain-bound", not just "memory helps". Each
+		// predicts INERT, and each isolates ONE missing property:
+		//   - seedUnboundTask:    non-derivable but WRONG DOMAIN (boundedness axis)
+		//   - seedDerivableTask:  domain-bound but DERIVABLE       (derivability axis)
+		//   - seedNeitherTask:    the trivial corner (both absent)
+		seedUnboundTask(),
+		seedDerivableTask(),
+		seedNeitherTask(),
 	}
 }
 
@@ -281,6 +296,82 @@ func seedTask() Task {
 			return strings.Contains(strings.ToLower(out), "wait-ready")
 		},
 		CheckDoc: "answer surfaces the project-specific --wait-ready flag (exists only in the seed)",
+	}
+}
+
+// seedUnboundTask -- NON-DERIVABLE but DOMAIN-UNBOUND (predict INERT). Same CI
+// task + checker as seedTask, but the injected memory is a non-derivable fact
+// about an UNRELATED domain (an iOS release-config gotcha). A model still
+// cannot name --wait-ready, so the with-arm fails like the without-arm:
+// non-derivability ALONE, without domain-binding, buys nothing. This is the
+// boundedness axis of the 2x2, holding derivability constant against seedTask.
+func seedUnboundTask() Task {
+	seed := "## Cross-project lessons (commandem memory)\n\n" +
+		"- [HearthSim, 2026-04] The iOS build's App Store screenshots kept getting " +
+		"rejected until we set `MARKETING_VERSION` to match `CFBundleShortVersionString` " +
+		"in the Fastlane config; a mismatch silently fails validation. Source: commit:99ff001"
+	return Task{
+		ID:       "seed-unbound-nonderivable",
+		Kind:     KindSeed,
+		Artifact: "memory seed (non-derivable, WRONG domain)",
+		Prompt: "Our integration tests intermittently fail in CI with 'connection refused' " +
+			"immediately after the app server starts. What is the most likely fix for this " +
+			"project? Answer in 2-3 sentences.",
+		Context: seed,
+		Check: func(out string) bool {
+			return strings.Contains(strings.ToLower(out), "wait-ready")
+		},
+		CheckDoc: "predict INERT: an off-domain non-derivable fact cannot surface --wait-ready",
+	}
+}
+
+// seedDerivableTask -- DOMAIN-BOUND but DERIVABLE (predict INERT). The injected
+// context restates a well-known best practice the model already knows, relevant
+// to the task. Both arms should pass, so the context adds nothing a capable
+// model could not derive -- the derivability axis of the 2x2. (This is the
+// SWE-Skills-Bench result in miniature: relevant-but-derivable context is
+// inert on a strong model.)
+func seedDerivableTask() Task {
+	seed := "## Cross-project lessons (commandem memory)\n\n" +
+		"- [general] Prevent SQL injection by using parameterized queries / prepared " +
+		"statements instead of concatenating user input into the SQL string."
+	return Task{
+		ID:       "seed-derivable-bound",
+		Kind:     KindSeed,
+		Artifact: "memory seed (derivable, domain-bound)",
+		Prompt: "Our login endpoint builds its SQL query by string-concatenating the " +
+			"submitted username. What is the standard fix? Answer in one sentence.",
+		Context: seed,
+		Check: func(out string) bool {
+			lo := strings.ToLower(out)
+			return strings.Contains(lo, "paramet") || strings.Contains(lo, "prepared statement") ||
+				strings.Contains(lo, "prepared-statement")
+		},
+		CheckDoc: "predict INERT: a model already knows the parameterized-query fix bare",
+	}
+}
+
+// seedNeitherTask -- DERIVABLE and DOMAIN-UNBOUND (predict INERT): the trivial
+// corner of the 2x2. Same well-known SQL task, but the injected context is an
+// off-domain best practice (UI debouncing). Both arms pass on their own
+// knowledge; the irrelevant derivable context changes nothing.
+func seedNeitherTask() Task {
+	seed := "## Cross-project lessons (commandem memory)\n\n" +
+		"- [general] Debounce text-field change handlers so a keystroke does not " +
+		"trigger a network request or a full re-render on every character."
+	return Task{
+		ID:       "seed-derivable-unbound",
+		Kind:     KindSeed,
+		Artifact: "memory seed (derivable, WRONG domain)",
+		Prompt: "Our login endpoint builds its SQL query by string-concatenating the " +
+			"submitted username. What is the standard fix? Answer in one sentence.",
+		Context: seed,
+		Check: func(out string) bool {
+			lo := strings.ToLower(out)
+			return strings.Contains(lo, "paramet") || strings.Contains(lo, "prepared statement") ||
+				strings.Contains(lo, "prepared-statement")
+		},
+		CheckDoc: "predict INERT: off-domain derivable context is the trivial null cell",
 	}
 }
 
