@@ -734,14 +734,11 @@ func claudeArgs(workingDir, task, mode, model, effort string, allowWeb bool, all
 	}
 	a = append(a, modelArgs(model)...)
 	a = append(a, effortArgs(effort)...)
-	// END-OF-OPTIONS separator before the positional prompt. Without it, a
-	// prompt that STARTS with "--" is parsed by claude as an unknown flag --
-	// which the cross-project memory seed ("--- REFERENCE: lessons ...") does
-	// EVERY time it's injected, so an autopilot/runner run silently errored
-	// ("unknown option '--- REFERENCE...'") the moment any relevant memory
-	// existed. Surfaced by the A-sweep dogfood (2026-08-29). "--" is the POSIX
-	// convention and claude honors it, so everything after is positional.
-	return append(a, "--", task)
+	// Prompt is the final positional; the "--" end-of-options separator is
+	// added by withStreamJSON (the LAST transform), so it lands after every
+	// flag-splice (resume, stream-json) rather than trapping them as
+	// positionals. See withStreamJSON.
+	return append(a, task)
 }
 
 // modelArgs returns ["--model", m] for a real selection, or nothing
@@ -774,23 +771,29 @@ func effortArgs(effort string) []string {
 // four times); this thin alias keeps the local call sites readable.
 func claudeEnv() []string { return claudebin.CleanEnv() }
 
-// withStreamJSON splices --output-format stream-json --verbose into
-// argv ahead of the trailing positional task. claudeArgs is documented
-// to put the prompt last; this helper preserves that invariant so
-// claude receives the prompt where it expects it. Switching to
-// stream-json is what lets runClaude contribute rate_limit_event
-// telemetry the same way the chat path does -- TestProbeRateLimitEvent
-// confirmed claude -p emits the event with this argv shape.
+// withStreamJSON splices --output-format stream-json --verbose into argv ahead
+// of the trailing positional task, then a "--" end-of-options separator right
+// before the prompt. This is the LAST transform before exec, so the separator
+// lands after EVERY flag (resume, stream-json, the floor) -- which is why the
+// separator lives here and not in claudeArgs (adding it earlier trapped the
+// later flag-splices as positionals, so claude ran without stream-json: the
+// A-sweep dogfood regression, 2026-08-29). The "--" is load-bearing because the
+// cross-project memory seed ALWAYS starts with "--- REFERENCE: lessons ...",
+// which claude would otherwise parse as an unknown flag and error on turn 1.
+// claude honors "--" (verified). Switching to stream-json is what lets runClaude
+// contribute rate_limit_event telemetry the same way the chat path does --
+// TestProbeRateLimitEvent confirmed claude -p emits the event with this shape.
 func withStreamJSON(args []string) []string {
 	if len(args) == 0 {
 		return args
 	}
 	task := args[len(args)-1]
-	out := make([]string, 0, len(args)+3)
+	out := make([]string, 0, len(args)+4)
 	out = append(out, args[:len(args)-1]...)
 	out = append(out,
 		"--output-format", "stream-json",
 		"--verbose", // stream-json emits full events only with --verbose
+		"--",        // end of options: the prompt is positional even if it starts with "--"
 	)
 	return append(out, task)
 }
@@ -1035,17 +1038,14 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 	for _, line := range policy.EffectiveFor(workingDir).DisclosureLines() {
 		fmt.Fprintln(os.Stderr, line)
 	}
-	// claudeArgs ends with the two positional-tail elements "--", task. Splice
-	// --resume BEFORE the "--" separator so it is parsed as a flag, not a
-	// positional (the separator must stay immediately in front of the prompt).
 	base := claudeArgs(workingDir, task, mode, model, effort, allowWeb, allow)
 	n := len(base)
 	withResume := make([]string, 0, n+2)
-	withResume = append(withResume, base[:n-2]...) // flags (all but "--" and task)
+	withResume = append(withResume, base[:n-1]...)
 	if resumeID != "" {
 		withResume = append(withResume, "--resume", resumeID)
 	}
-	withResume = append(withResume, base[n-2:]...) // "--", task
+	withResume = append(withResume, base[n-1])
 	args := withStreamJSON(withResume)
 
 	// Per-turn deadline: a wedged claude (a hung MCP server holding the stdout
