@@ -1660,14 +1660,13 @@ final class HoverTextView: NSTextView {
     /// Show the bar for the hovered message, anchored to THAT message.
     ///
     /// POSITION MODEL (owner, 2026-08-21: "I meant for it to display relative
-    /// to each chat message"). It anchors just above the hovered bubble's
-    /// top-right and is hosted in the TEXT VIEW, so it points at the message it
-    /// acts on and tracks that message as the transcript scrolls. The earlier
-    /// top-right-corner model's two gripes are handled: it no longer "lands
-    /// under the pointer" (it sits above the bubble's top edge, clear of the
-    /// pointer over the body), and it only moves when you hover a DIFFERENT
-    /// message, not as the pointer wanders within one. The stored offset stays
-    /// a draggable global fine-tune.
+    /// to each chat message"; refined 2026-08-29: "aligned horizontally right
+    /// but vertically center on the text it's supposed to apply to"). It
+    /// anchors to the hovered bubble's RIGHT edge, VERTICALLY CENTERED on the
+    /// message, and is hosted in the TEXT VIEW, so it points at the message it
+    /// acts on and tracks that message as the transcript scrolls. It only moves
+    /// when you hover a DIFFERENT message, not as the pointer wanders within
+    /// one. The stored offset stays a draggable global fine-tune.
     private func updateBar(range: NSRange?) {
         guard let ts = textStorage else { return }
         guard let range, range.location < ts.length,
@@ -1687,22 +1686,23 @@ final class HoverTextView: NSTextView {
         b.onMoved = { ChatAppearancePrefs.setHoverBarOffset($0) }
         let size = b.fittingSize
         let off = ChatAppearancePrefs.hoverBarOffset
-        // PER-MESSAGE anchor (owner, 2026-08-21: "I meant for it to display
-        // relative to each chat message"): float the bar just ABOVE the hovered
-        // bubble's top-right so it points AT the message it acts on, instead of
-        // a fixed pane corner. Hosted in the TEXT VIEW (not the scroll view) so
-        // it tracks its message as the transcript scrolls. The v1 "lands under
-        // the pointer" gripe is avoided by sitting above the bubble's top edge,
-        // clear of the pointer (which is over the bubble body). The stored
-        // offset stays a draggable global fine-tune.
+        // PER-MESSAGE anchor: float the bar at the hovered bubble's RIGHT edge,
+        // vertically centered on the message, so it points AT the message it
+        // acts on instead of a fixed pane corner. Hosted in the TEXT VIEW (not
+        // the scroll view) so it tracks its message as the transcript scrolls.
+        // The stored offset stays a draggable global fine-tune.
         var full = NSRange(location: range.location, length: 1)
         _ = ts.attribute(TranscriptDoc.bubbleAttr, at: range.location,
                          longestEffectiveRange: &full,
                          in: NSRange(location: 0, length: ts.length))
         if let bubble = bubbleTightRect(for: full) {
-            let gap: CGFloat = 4
+            // RIGHT-ALIGNED, VERTICALLY CENTERED on the message it acts on
+            // (owner, 2026-08-29: "aligned horizontally right but vertically
+            // center on the text it's supposed to apply to"). The bar's right
+            // edge meets the bubble's right edge; its vertical center meets the
+            // bubble's. The stored offset stays a draggable global fine-tune.
             var x = bubble.maxX - size.width + off.x
-            var y = bubble.minY - size.height - gap + off.y  // flipped: above the top edge
+            var y = bubble.midY - size.height / 2 + off.y
             x = min(max(0, x), max(0, bounds.width - size.width))
             y = min(max(0, y), max(0, bounds.height - size.height))
             b.frame = NSRect(x: x, y: y, width: size.width, height: size.height)
