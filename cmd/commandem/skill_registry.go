@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -114,6 +115,13 @@ func skillSearch(cmd *cobra.Command, args []string) int {
 	return 0
 }
 
+// skillVerdictStaleAfter is the re-measure cadence (phase 296c): a verdict is
+// model-relative and models churn, so an aged measurement is an honest
+// "re-measure me" flag, not a permanent badge. 90 days roughly tracks the
+// model-release cadence. Display-only: the verdict is never dropped (stale
+// data beats no data -- it just says so).
+const skillVerdictStaleAfter = 90 * 24 * time.Hour
+
 // skillVerdictLabel renders a compact, honest verdict cell for the search list.
 func skillVerdictLabel(v *recipehub.SkillVerdict) string {
 	if v == nil {
@@ -123,8 +131,18 @@ func skillVerdictLabel(v *recipehub.SkillVerdict) string {
 	if v.Delta < 0 {
 		sign = ""
 	}
+	label := v.Verdict
 	if v.Verdict == "HELPS" {
-		return fmt.Sprintf("HELPS %s%.0fpt", sign, v.Delta)
+		label = fmt.Sprintf("HELPS %s%.0fpt", sign, v.Delta)
 	}
-	return v.Verdict
+	// Staleness names BOTH what it was measured on and that it's due again --
+	// self-describing output, per the causal-design directive.
+	if !v.MeasuredAt.IsZero() && time.Since(v.MeasuredAt) > skillVerdictStaleAfter {
+		model := v.Model
+		if model == "" {
+			model = "unknown model"
+		}
+		label += fmt.Sprintf(" [stale %s, %s: re-measure]", v.MeasuredAt.Format("2006-01"), model)
+	}
+	return label
 }
