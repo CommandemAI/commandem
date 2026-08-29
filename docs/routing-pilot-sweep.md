@@ -1,6 +1,39 @@
 # Routing pilot sweep — design + first result
 
-## S-sweep result (2026-08-29): **GO** — headroom exists
+## S-sweep result (2026-08-29): **GO**, and the key Exp B finding
+
+### Expanded run (21 tasks, apple/local/claude, k=3)
+
+| tier | $/1M | pass-rate |
+|---|---|---|
+| apple | 0.00 | 48% |
+| local (mistral:7b) | 0.00 | 48% |
+| claude | 3.00 | 95% |
+
+Oracle solves 95% at **62% cost saving** (oracle 1.143 vs always-claude 3.000/task),
+**62% borderline** — headroom got STRONGER at larger n (was 44%/67% at n=9). GO.
+
+### The four-policy comparison (the actual Exp B result)
+
+| policy | pass-rate | avg cost |
+|---|---|---|
+| always-cheapest | 48% | 0.00 |
+| **complexity-router (zero-cost)** | **52%** | **0.00** |
+| ORACLE (upper bound) | 95% | 1.143 |
+| always-strongest | 95% | 3.00 |
+
+**The zero-cost deterministic router FAILS to capture the headroom.** It scored
+52% at $0.00 — it routed EVERYTHING to a free tier and never escalated to
+claude, landing barely above always-cheapest (48%) and nowhere near the oracle
+(95%). Mechanism (confirmed): `EstimateComplexity` rates the HARD IPv4-regex
+task "simple" (score 2), the SAME band as the trivial HTTP-404 task — short
+prompts with no deep-work keywords look alike to a surface-feature scorer, so
+it underspends. This reproduces the documented "router saves money but
+underspends borderline tasks" finding, and it MOTIVATES the learned router:
+the 52%→95% gap is the room a model trained on richer features could capture.
+This is Exp B's thesis, measured.
+
+## (superseded) pilot result — 9-task run
 
 Ran the S-sweep at pilot scale (9 regex/answer tasks × 4 tiers × k=3, via
 `cmd/sweep`). Excluding gemini (which errored on every call — an API issue,
