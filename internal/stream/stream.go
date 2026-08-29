@@ -119,12 +119,25 @@ func (e *Encoder) SnapshotOffline(projects any, offline bool) {
 // older consumer ignores the key and the wire format is unchanged; no schema
 // bump. This is the "one attention view" milestone realized for the live feed.
 func (e *Encoder) SnapshotFleet(projects any, offline bool, fleet any) {
+	e.SnapshotFull(projects, offline, fleet, nil)
+}
+
+// SnapshotFull is SnapshotFleet plus an additive "smart_groups" field: the
+// user's filter-defined project sections (roadmap phase 148), computed
+// Go-side so a LIVE consumer renders the SAME sidebar sections `commandem
+// status` folds in -- without its own evaluator. Additive + omitted when
+// empty, so an older consumer ignores the key and the wire format is
+// unchanged; no schema bump (the fleet_attention precedent).
+func (e *Encoder) SnapshotFull(projects any, offline bool, fleet, smartGroups any) {
 	payload := map[string]any{"projects": projects}
 	if offline {
 		payload["offline"] = true
 	}
 	if fleet != nil {
 		payload["fleet_attention"] = fleet
+	}
+	if smartGroups != nil {
+		payload["smart_groups"] = smartGroups
 	}
 	e.Emit(EventSnapshot, payload)
 }
