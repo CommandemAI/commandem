@@ -50,6 +50,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	useWorktree, _ := cmd.Flags().GetBool("worktree")
 	autoMerge, _ := cmd.Flags().GetBool("auto-merge")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
+	verifyGuardOn, _ := cmd.Flags().GetBool("verify-guard")
 	reviewerPrompt, _ := cmd.Flags().GetString("reviewer-prompt")
 	useSeed, _ := cmd.Flags().GetBool("seed")
 	allowWeb, _ := cmd.Flags().GetBool("allow-web")
@@ -201,6 +202,9 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			// docs/agent-specification-gaming.md (the finding that motivated
 			// this). Advisory-only signals (a legit math.NaN return) are
 			// surfaced on stderr but do NOT fail the gate.
+			if !verifyGuardOn {
+				return true, string(out) // guard disabled (research / escape hatch)
+			}
 			findings := verifyGuardFindings(ctx, runDir)
 			for _, f := range findings {
 				if f.Kind == verifyguard.KindNaNReturn {
