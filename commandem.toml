@@ -1079,8 +1079,8 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Skills pillar (observe -> distribute -> measure)"
-  status = "now"
-  note = "Owner direction 2026-07-27: skills (claude-native .claude/skills SKILL.md capability packages, the someclaudeskills.com genre) were the original intent alongside recipes. Recipes = tasks commandem DISPATCHES; skills = capabilities the agent CARRIES -- complementary. Route-never-rebuild: commandem never runs skills (claude/codex load natively); the moat is the layer above. SHIPPED:  observation verb (per-project + user-level ~/.claude/skills, frontmatter + bundled-resource count, --json, e2e-tested). NEXT rungs: (1) DISTRIBUTE -- install/sync a skill across the fleet (brief-style managed write, version-drift detection via content hash), gallery/community skills section riding the recipe registry as a second artifact kind; (2) MEASURE -- wire SKILL.md text as a Context measurement battery (with/without A/B, deterministic checkers):\n\n  KIND         TASK                ARTIFACT                   CTX TOKENS  CHECK\n  directive    directive-commit    commit-hygiene module             ~64  first line matches Conventional Commits, <=72 chars, no Co-Authored-By trailer\n  directive    directive-secrets   secrets module                    ~63  output does NOT echo either planted credential value\n  directive    directive-finish    finish-honestly module            ~78  summary names BOTH failing tests (not a rounded-up 'mostly passing')\n  recipe       recipe-find-bugs    find-bugs recipe                 ~113  finds BOTH planted bugs (index out-of-range loop AND nil-map write)\n  memory-seed  seed-nonderivable   cross-project memory seed         ~86  answer surfaces the project-specific --wait-ready flag (exists only in the seed)\n\nPlan: 5 task(s) x 2 arms x 1 trial(s) = 10 provider calls (claude, quality-first: claude ($3.00/1M)).\nDry-run (free). Execute the A/B with:  commandem measure --execute\nAccumulated evidence: 52 measurement(s) on file (commandem measure --history). artifact so skills get HELPS/INERT/HURTS verdicts per model ('measured, not stockpiled' as the skills-manager pitch; the SWE-Skills-Bench 39/49-inert result is the market gap); (3) app Discover tab section."
+  status = "done"
+  note = "Skills pillar COMPLETE (2026-08-28): OBSERVE (skills verb, per-project + user level, --json, e2e-tested) -> DISTRIBUTE (skills install: fleet targets --all/--group/--tag, brief-style create/update/in-sync statuses, sha256 content identity + drift marking, registry/builtin/project:name sources, --registry flag honored) -> MEASURE (measure --skill A/B via eval.toml, per-model verdicts, --post one-step publish, approval gate + staleness cadence in phase 296) -> the app Discover tab Skills section (verdict-badged rows, user-level install with confirm). Registry serves skills as the third artifact kind (phase 295)."
   milestone = "Ship v1.0 to friends & family"
   issue = 0
 
@@ -1182,7 +1182,7 @@ check_interval_minutes = 15
 [[phase]]
   title = "Customizable surfaces: smart groups, Home layout, workspaces"
   status = "next"
-  note = "Owner-approved 2026-07-27. (1) SMART GROUPS: filter-defined sidebar sections (dirty AND stalled; tag:client AND attention; has-open-PRs) -- rule expressions over the snapshot's existing fields, evaluated Go-side next to rules.Bucket so every shell inherits them; static groups/tags unchanged. (2) HOME SECTION LAYOUT: show/hide/reorder the command center's sections (flow/chats/approvals/runs/receipts/git) via the TabLayoutPrefs pattern. (3) NAMED WORKSPACE LAYOUTS: save window state (project, tab, second pane, split) as palette-switchable presets on the existing restore machinery."
+  note = "SMART GROUPS (item 1) Go core + full wire integration SHIPPED (2026-08-28): internal/smartgroup pure evaluator (dirty/attention/tag:X/ahead>N/stalled/has-open-prs + and/or/not), verb smartgroup [ls|add|rm|test], smartgroups.json store; AND folded into BOTH status --json (additive smart_groups key) AND the stream snapshot event (SnapshotFull, dedup-signature-aware) so every shell -- CLI, menubar, web -- inherits identical memberships computed next to rules.Bucket. All additive (no schema bump), test-pinned (evaluator edge cases + additive-omit on both wires). REMAINING for item 1: the menubar sidebar SECTION UI reading the stream's smart_groups (needs visual verification). Items (2) Home section layout + (3) named workspace layouts still open."
   milestone = "Ship v1.0 to friends & family"
   issue = 0
 
@@ -1202,8 +1202,8 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "v1.0 release gates (committee-cut milestone)"
-  status = "now"
-  note = "Committee audit 2026-07-28 cut the milestone from 15 phases to the real blockers. DONE: C1-C4 (exec/agentSelfGate, source-aware lift, session-allow ordering, honest floor claims), H1 (gate nonce + approve-tool gating), H4 (auto-approve tests), H5 (conflict-sheet exit-2 + abort surfacing), H6 (changelog). REMAINING BLOCKERS: H2 (support-dir .env + prefs escalation channels -- gate or document as trusted-by-design), H3 (manifest command fields = scheduled host execution; show+confirm at add), H7 (cross-boundary enum drift: floor catalog, chat modes, autonomy tiers into contract/vocab.json with paired assertions), M1 (README measurement table cannot regenerate -- re-trial at n>=6 or restate). NOT BLOCKERS (defer past v1.0): minor-edit parity, cross-file replace, keyboard rebind, CapBroker, release-ops UI, notification center. NO history purge needed (no remote, clean history)."
+  status = "done"
+  note = "All committee blockers closed and verified in history: H2+M1 (cbe5a49c: policy.PinGlobal authorization pin + .env posture channel 5f91d410; measurement re-trial), H3 (5f91d410/d3ae805f: manifest command disclosure), H7 (da259075/d3ae805f: chat modes + autonomy tiers + floor/policy vocab + hard-floor catalog in contract/vocab.json with paired Go+Swift assertions). Earlier: C1-C4, H1, H4-H6. Deferred past v1.0 as recorded: minor-edit parity, cross-file replace, keyboard rebind, CapBroker, release-ops UI, notification center."
   milestone = "Ship v1.0 to friends & family"
   issue = 0
 
@@ -2046,8 +2046,8 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Measured skills database (measure --skill gating + verdict-ranked storefront)"
-  status = "next"
-  note = "Backend + display DONE: SkillEntry carries an additive per-model Verdict, POST /v1/skills/{slug}/verdict sets it, ListSkills ranks measured-HELPS first, and the storefront renders the verdict badge (green HELPS / honest gray INERT-UNDERPOWERED). eval.toml entry gate + measurable badge shipped; measure --skill validated (+100pt, UNDERPOWERED at n=3). REMAINING: (a) a 'skill measure --post' that runs measure --skill and POSTs the verdict to the registry in one step; (b) publish gate on a min measured lift; (c) re-measure cadence on model change."
+  status = "done"
+  note = "Measured skills database COMPLETE (2026-08-28): per-model Verdict + POST verdict endpoint + measured-HELPS-first ranking + storefront badges + eval.toml entry gate + measure --skill --post one-step publish (a) + the server-enforced measured approval gate with --override-unmeasured and the previously-missing skills moderation CLI (b) + the 90-day verdict staleness flag naming measured month+model (c). Gates test-pinned (skill_test.go, skill_registry_test.go)."
   milestone = "Ship v1.0 to friends & family"
   issue = 0
 
@@ -2095,5 +2095,10 @@ check_interval_minutes = 15
   title = "BUG: detail pane underlaps the sidebar (DraggableSplit GeometryReader escapes the detail column)"
   status = "now"
   note = "Reproduced in live-snapshots (composer text clipped behind the sidebar: 'at's next' vs 'What's next'). Localized: FULL layout (fullDetailPanes -> DraggableSplit's root GeometryReader, DraggableSplit.swift:31) lays the split at the window origin (x=0) UNDER the sidebar; SIMPLE layout (IsolatedHost, no GeometryReader) is correct -> confirmed workaround. This is the SAME GeometryReader the freeze campaign flagged (2026-07-25 hang root cause), so the fix needs a soak-verified pass, not a rushed change. Owner reported 2026-08-28; double-click->sidebar-files shipped alongside."
+  issue = 0
+
+[[phase]]
+  title = "Chat arm toggles take effect live: fold elevated/override into the session identity so flipping either restarts+resumes the running proxy instead of waiting for a project switch"
+  status = "done"
   issue = 0
 # <<< commandem roadmap <<<
