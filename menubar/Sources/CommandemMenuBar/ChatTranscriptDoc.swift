@@ -24,8 +24,10 @@ import SwiftUI
 //     Copy works BETTER (native selection across the whole history); the
 //     History tab and the live tail keep the full affordances.
 //   - Tool rows are one-line summaries; they do not expand in place.
-//   - Over-fold content stays folded (no "Show full message" in the doc);
-//     a dim note names the elision.
+//   - Over-fold content renders folded, and the elision line itself carries
+//     the "Show full message" link (an expanded body carries "Fold") -- the
+//     toggle routes through the same "fold" dispatch as the hover bar, so a
+//     fold is expandable in place even where the bar is absent or flaky.
 //   - Settled history reads as a document (role-labeled turns), not bubbles.
 //   - Find-in-chat jumps to the settled block, not the exact old message.
 //
@@ -564,12 +566,41 @@ enum TranscriptDoc {
             }
             out.append(bodyBuf)
             if folded {
-                out.append(NSAttributedString(
-                    string: "… folded (\(m.text.count) chars).\n",
+                // The elision line IS the expand affordance (owner report
+                // 2026-08-28: "I keep seeing folded chats and can't expand
+                // them"). The hover bar carries a fold toggle too, but it is
+                // hover-only and was reported flaky -- a fold the user is
+                // LOOKING AT must be expandable where it sits. The link routes
+                // through the same "fold" dispatch as the bar, which needs no
+                // action wiring, so this works in every doc context.
+                let elide = NSMutableAttributedString(
+                    string: "… folded (\(m.text.count) chars) · ",
                     attributes: [
                         .font: NSFont.systemFont(ofSize: 10),
                         .foregroundColor: NSColor.tertiaryLabelColor,
                         .paragraphStyle: para(align: align),
+                    ])
+                elide.append(NSAttributedString(
+                    string: "Show full message\n",
+                    attributes: [
+                        .font: NSFont.systemFont(ofSize: 10),
+                        .link: linkURL(action: "fold", message: m.id),
+                        .foregroundColor: NSColor.linkColor,
+                        .underlineStyle: NSUnderlineStyle.single.rawValue,
+                        .paragraphStyle: para(align: align),
+                    ]))
+                out.append(elide)
+            } else if expandedBody && ChatMessageRow.shouldFold(m.text) {
+                // Symmetric fold-back for an expanded over-fold body, so
+                // collapsing doesn't depend on the hover bar either.
+                out.append(NSAttributedString(
+                    string: "Fold\n",
+                    attributes: [
+                        .font: NSFont.systemFont(ofSize: 10),
+                        .link: linkURL(action: "fold", message: m.id),
+                        .foregroundColor: NSColor.linkColor,
+                        .underlineStyle: NSUnderlineStyle.single.rawValue,
+                        .paragraphStyle: para(before: 2, align: align),
                     ]))
             }
         }
@@ -1775,6 +1806,14 @@ struct TranscriptDocView: NSViewRepresentable {
     let fontDesignName: String
     let newMarker: Date?
     var bubbleColorName: String = "Blue"
+    /// Over-fold messages currently expanded, owned by the SwiftUI parent so
+    /// expansion re-runs updateNSView (a pure AppKit-side storage swap would
+    /// never re-trigger SwiftUI's sizeThatFits, and an expanded body CHANGES
+    /// height). The elision line's "Show full message" link calls back via
+    /// onToggleFold (owner report 2026-08-28: folds were un-expandable here --
+    /// this leaf renderer consumed the link and had no fold state at all).
+    var expanded: Set<UUID> = []
+    var onToggleFold: ((UUID) -> Void)? = nil
 
     private var style: TranscriptDoc.Style {
         .init(bodySize: ChatAppearancePrefs.size(fontSizeName),
@@ -1798,7 +1837,17 @@ struct TranscriptDocView: NSViewRepresentable {
         // that scheme ("There is no application set to open the URL
         // commandem-chat://copyblock/0") -- the reported copy failure. Real
         // http/https links (return false) still open normally.
+        var onToggleFold: ((UUID) -> Void)?
+
         func textView(_ tv: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+            // The fold toggle (the elision line's "Show full message" / an
+            // expanded body's "Fold") -- routed up to SwiftUI state so the
+            // view re-measures at the new height.
+            if let url = link as? URL, let hit = TranscriptDoc.parseLink(url),
+               hit.action == "fold" {
+                onToggleFold?(hit.id)
+                return true
+            }
             guard let url = link as? URL, url.scheme == "commandem-chat" else { return false }
             if url.host == "copyblock",
                let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? ""),
@@ -1863,19 +1912,31 @@ struct TranscriptDocView: NSViewRepresentable {
 
     func updateNSView(_ tv: NSTextView, context: Context) {
         let _ = RenderWatch.tick("TranscriptDoc")
+        // The fold policy: expansion state only (no action lines -- style's
+        // inlineActions stays false here). Built once and shared with the
+        // copy-control rebuild so a mid-expansion copy doesn't collapse it.
+        let policy = TranscriptDoc.ActionPolicy(
+            canRetry: false, canRegenerate: false,
+            expanded: expanded, expandedTools: [])
         // Refresh the in-place rebuild closure every pass so the copy-control
         // flip repaints against the CURRENT messages/style (set before the
         // docKey guard so it's always current even on an early return).
         let msgs = messages, st = style, nm = newMarker
         context.coordinator.rebuild = { [weak tv] in
-            tv?.textStorage?.setAttributedString(TranscriptDoc.build(msgs, style: st, newMarker: nm))
+            tv?.textStorage?.setAttributedString(
+                TranscriptDoc.build(msgs, style: st, newMarker: nm, policy: policy))
         }
-        let key = TranscriptDoc.docKey(messages, style: style, newMarker: newMarker)
+        context.coordinator.onToggleFold = onToggleFold
+        // Fold the expansion set into the key: an expand/collapse must rebuild
+        // (and re-measure -- heights cleared) even though messages/style/marker
+        // are unchanged.
+        var key = TranscriptDoc.docKey(messages, style: style, newMarker: newMarker)
+        key = key &* 31 &+ expanded.hashValue
         guard context.coordinator.key != key else { return }
         context.coordinator.key = key
         context.coordinator.heights = [:]
         tv.textStorage?.setAttributedString(
-            TranscriptDoc.build(messages, style: style, newMarker: newMarker))
+            TranscriptDoc.build(messages, style: style, newMarker: newMarker, policy: policy))
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: NSTextView,
