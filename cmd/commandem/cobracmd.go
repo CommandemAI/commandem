@@ -180,7 +180,7 @@ var verbGroupID = map[string]string{
 	"policy":   "agent",
 	"analyze":  "agent",
 	"remember": "agent", "recall": "agent", "suggest": "agent", "post-commit": "agent", "issue": "agent",
-	"tell": "agent",
+	"tell":   "agent",
 	"design": "agent",
 	// Registry & hygiene
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
