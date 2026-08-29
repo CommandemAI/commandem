@@ -17,19 +17,28 @@ import (
 )
 
 type Receipt struct {
-	Project     string    `json:"project"`
-	Task        string    `json:"task"`
-	Kind        string    `json:"kind"` // autopilot | runner | ask
-	Model       string    `json:"model,omitempty"`
-	Reason      string    `json:"reason"`
-	Turns       int       `json:"turns,omitempty"`
-	CostUSD     float64   `json:"cost_usd,omitempty"`
-	DurationS   int       `json:"duration_s,omitempty"`
-	VerifyFails int       `json:"verify_fails,omitempty"`
-	Branch      string    `json:"branch,omitempty"`    // worktree branch, if isolated
-	DiffStat    string    `json:"diff_stat,omitempty"` // git --shortstat, if isolated
-	Lifted      string    `json:"lifted,omitempty"`    // --allow escape hatch: denylist entries lifted this run
-	FinishedAt  time.Time `json:"finished_at"`
+	Project     string  `json:"project"`
+	Task        string  `json:"task"`
+	Kind        string  `json:"kind"` // autopilot | runner | ask
+	Model       string  `json:"model,omitempty"`
+	Reason      string  `json:"reason"`
+	Turns       int     `json:"turns,omitempty"`
+	CostUSD     float64 `json:"cost_usd,omitempty"`
+	DurationS   int     `json:"duration_s,omitempty"`
+	VerifyFails int     `json:"verify_fails,omitempty"`
+	Branch      string  `json:"branch,omitempty"`    // worktree branch, if isolated
+	DiffStat    string  `json:"diff_stat,omitempty"` // git --shortstat, if isolated
+	Lifted      string  `json:"lifted,omitempty"`    // --allow escape hatch: denylist entries lifted this run
+	// Join keys (additive): RunID ties a receipt to its queue-visible
+	// AgentRun; SessionID to the claude session transcript on disk. Together
+	// they let the run-level LABEL (reason/cost/turns) join to its per-turn
+	// telemetry (tool calls/errors in the session jsonl, parsed trace-style)
+	// -- what the benchmark-sweep harness extracts features from. Empty where
+	// a path has no run record (bare autopilot) or no session id.
+	RunID     string `json:"run_id,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
+
+	FinishedAt time.Time `json:"finished_at"`
 }
 
 func receiptPath() string { return support.Path("receipts.jsonl") }

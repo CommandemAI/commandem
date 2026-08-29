@@ -269,6 +269,10 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		res := orchestrate.SubResult{
 			Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 			Branch: branch, DiffStat: stat, Note: note,
+			SessionID: out.SessionID,
+		}
+		if rec != nil {
+			res.RunID = rec.RunID
 		}
 		if out.Reason == "error" && out.Err != nil {
 			res.Err = out.Err.Error()
@@ -304,6 +308,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			Project: cfg.Name, Task: r.Task, Kind: "orchestrate", Model: model,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
 			Lifted: strings.Join(allowLifted, ", "),
+			RunID:  r.RunID, SessionID: r.SessionID,
 		}); rerr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: warning: receipt not saved for %s (%v)\n", r.Task, rerr)
 		}
@@ -705,6 +710,10 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			res := orchestrate.SubResult{
 				Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 				Branch: branch, DiffStat: stat, Note: note,
+				SessionID: out.SessionID,
+			}
+			if rec != nil {
+				res.RunID = rec.RunID
 			}
 			if out.Reason == "error" && out.Err != nil {
 				res.Err = out.Err.Error()
@@ -738,6 +747,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			Project: p.Name, Task: r.Task, Kind: o.kind, Model: o.model,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
 			Lifted: liftedStr,
+			RunID:  r.RunID, SessionID: r.SessionID,
 		}); rerr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: warning: receipt not saved for %s (%v)\n", p.Name, rerr)
 		}

@@ -34,3 +34,25 @@ func TestReceiptAppendAndRecent(t *testing.T) {
 		t.Errorf("RecentReceipts(2) should be the last two (turns 2,3); got %d entries starting turn %d", len(last2), last2[0].Turns)
 	}
 }
+
+// The join keys (RunID -> AgentRun, SessionID -> transcript) must round-trip:
+// they are what lets a receipt's run-level label join to per-turn telemetry
+// (the benchmark-sweep contract). Empty stays omitted on the wire.
+func TestReceiptJoinKeysRoundTrip(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	if err := AppendReceipt(Receipt{
+		Project: "p", Reason: "verified",
+		RunID: "1700000000-abcd", SessionID: "sess-1234-uuid",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := RecentReceipts(1)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got %d receipts err %v", len(got), err)
+	}
+	if got[0].RunID != "1700000000-abcd" || got[0].SessionID != "sess-1234-uuid" {
+		t.Errorf("join keys did not round-trip: run_id=%q session_id=%q",
+			got[0].RunID, got[0].SessionID)
+	}
+}
