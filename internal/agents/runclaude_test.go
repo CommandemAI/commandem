@@ -157,6 +157,30 @@ func TestWithStreamJSON_PreservesTrailingTask(t *testing.T) {
 	}
 }
 
+// The "--" end-of-options separator must sit immediately before the prompt,
+// AFTER the stream-json flags -- so a prompt starting with "--" (the memory
+// seed) is positional, not a flag, and the stream-json flags stay flags. This
+// is the A-sweep dogfood regression: putting "--" earlier trapped the
+// stream-json splice as positionals and claude ran without stream-json.
+func TestWithStreamJSONSeparator(t *testing.T) {
+	got := withStreamJSON([]string{"-p", "--permission-mode", "plan", "--- REFERENCE: a seed"})
+	if got[len(got)-1] != "--- REFERENCE: a seed" {
+		t.Fatalf("prompt must be last, got %q", got[len(got)-1])
+	}
+	if got[len(got)-2] != "--" {
+		t.Fatalf("prompt must be immediately preceded by --, got %q", got[len(got)-2])
+	}
+	// Every stream-json flag must appear BEFORE the separator (still a flag).
+	sepIdx := len(got) - 2
+	for i, a := range got {
+		if a == "--output-format" || a == "--verbose" {
+			if i > sepIdx {
+				t.Errorf("%q landed after the -- separator (would be positional)", a)
+			}
+		}
+	}
+}
+
 func TestWithStreamJSON_EmptyInput(t *testing.T) {
 	got := withStreamJSON(nil)
 	if got != nil {

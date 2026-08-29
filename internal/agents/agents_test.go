@@ -655,21 +655,10 @@ func TestClaudeArgs(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	args := claudeArgs("", "fix the failing test", "bypassPermissions", "", "", false, nil)
 
-	// Prompt must be the final positional arg, preceded by the "--" end-of-
-	// options separator (so a prompt starting with "--", like the memory seed,
-	// isn't parsed as a flag -- the A-sweep dogfood bug).
+	// Prompt must be the final positional arg (the "--" separator is added by
+	// withStreamJSON, the last transform -- see TestWithStreamJSONSeparator).
 	if args[len(args)-1] != "fix the failing test" {
 		t.Errorf("task should be last arg, got %q", args[len(args)-1])
-	}
-	if args[len(args)-2] != "--" {
-		t.Errorf("task must be preceded by the -- separator, got %q", args[len(args)-2])
-	}
-
-	// A prompt that STARTS with "--" survives: it lands after the separator.
-	seeded := claudeArgs("", "--- REFERENCE: a lesson", "bypassPermissions", "", "", false, nil)
-	if seeded[len(seeded)-1] != "--- REFERENCE: a lesson" || seeded[len(seeded)-2] != "--" {
-		t.Errorf("a --prefixed prompt must sit after the -- separator, got %q %q",
-			seeded[len(seeded)-2], seeded[len(seeded)-1])
 	}
 
 	for i, a := range args {
