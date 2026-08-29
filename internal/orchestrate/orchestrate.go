@@ -42,6 +42,10 @@ type SubResult struct {
 	Skipped  bool    `json:"skipped,omitempty"`
 	Err      string  `json:"error,omitempty"`
 	Note     string  `json:"note,omitempty"` // non-fatal warning (e.g. a kept worktree)
+	// Join keys carried through to the receipt (additive): the worker's
+	// queue-visible AgentRun id + the claude session id of its transcript.
+	RunID     string `json:"run_id,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
 }
 
 // Config bounds the fan-out.

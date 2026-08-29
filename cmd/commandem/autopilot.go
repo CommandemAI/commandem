@@ -299,6 +299,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 		DurationS: int(time.Since(runStart).Seconds()), VerifyFails: out.VerifyFails,
 		Branch: branch, DiffStat: diffStat, Lifted: strings.Join(allowLifted, ", "),
+		SessionID: out.SessionID,
 	}); rerr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: warning: receipt not saved (%v); the branch is also printed above\n", rerr)
 	}

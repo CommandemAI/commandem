@@ -360,7 +360,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 		logf("run %s: execute failed: %v", run.RunID, xerr)
 		_ = agents.AppendReceipt(agents.Receipt{
 			Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
-			Reason: "error", DurationS: durS, CostUSD: execCost,
+			Reason: "error", DurationS: durS, CostUSD: execCost, RunID: run.RunID,
 		})
 		return runnerAccount(logf, done, budget)
 	}
@@ -384,7 +384,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 			logf("run %s: verify gate failed (%v) - marking failed", run.RunID, verr)
 			_ = agents.AppendReceipt(agents.Receipt{
 				Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
-				Reason: "verify-failed", DurationS: durS, CostUSD: execCost,
+				Reason: "verify-failed", DurationS: durS, CostUSD: execCost, RunID: run.RunID,
 			})
 			return runnerAccount(logf, done, budget)
 		}
@@ -410,7 +410,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 	_ = agents.AppendReceipt(agents.Receipt{
 		Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 		Reason: "done", DurationS: durS, CostUSD: execCost,
-		Branch: run.WorktreeBranch, DiffStat: runDiffStat,
+		Branch: run.WorktreeBranch, DiffStat: runDiffStat, RunID: run.RunID,
 	})
 	logf("run %s: auto-executed -> done (review the diff; push is yours)", run.RunID)
 	return runnerAccount(logf, done, budget)
