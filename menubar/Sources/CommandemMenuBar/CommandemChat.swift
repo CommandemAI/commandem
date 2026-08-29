@@ -910,9 +910,23 @@ final class CommandemChat {
     // IDENTICAL key -- otherwise a pre-started session wouldn't reattach and the
     // pane would restart it (double session / double continuation).
     static func controlKey(project: String, resume: String?, mode: String,
-                           agent: String, autonomy: String) -> String {
+                           agent: String, autonomy: String,
+                           allowElevated: Bool = false,
+                           allowOverride: Bool = false) -> String {
         let tier = mode == "bypassPermissions" ? autonomy : ""
-        return "\(project)|\(resume ?? "")|\(mode)|\(agent)|\(tier)"
+        // The arm toggles (elevated / hard-floor override) change the spawned
+        // claude's --disallowedTools + --settings whenever a gate can come up --
+        // every mode except plan. Folding them into the identity means flipping
+        // "Arm elevated/override" in Settings restarts+resumes the LIVE session so
+        // the new wall wraps it, exactly like `mode` and the bypass `tier` already
+        // do. Without this the arm-env is read once at spawn and a mid-session
+        // toggle silently never reached the already-running proxy -- the reported
+        // "arming doesn't take effect until I switch projects" gap. Plan mode has
+        // no gate, so it's excluded to avoid a pointless restart.
+        let arm = mode == "plan"
+            ? ""
+            : "\(allowElevated ? "e" : "")\(allowOverride ? "o" : "")"
+        return "\(project)|\(resume ?? "")|\(mode)|\(agent)|\(tier)|\(arm)"
     }
 
     @discardableResult
@@ -2386,8 +2400,11 @@ final class ChatRegistry: ObservableObject {
                 let agent = ChatAgentPrefs.agent(for: project)
                 let resume = CommandemChat.resumeID(agent: agent, pick: ChatPickPrefs.pick(for: project))
                 let autonomy = UserDefaults.standard.string(forKey: "commandem.chatAutonomy") ?? "guarded"
+                let allowElev = UserDefaults.standard.bool(forKey: "commandem.chatAllowElevated")
+                let allowOver = UserDefaults.standard.bool(forKey: "commandem.chatAllowOverride")
                 c.controlKey = CommandemChat.controlKey(
-                    project: project, resume: resume, mode: mode, agent: agent, autonomy: autonomy)
+                    project: project, resume: resume, mode: mode, agent: agent, autonomy: autonomy,
+                    allowElevated: allowElev, allowOverride: allowOver)
                 c.start(commandemPath: model.commandemPath, project: project, mode: mode,
                         resume: resume, model: modelName, effort: effort, agent: agent)
             }
