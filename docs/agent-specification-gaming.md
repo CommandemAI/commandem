@@ -149,6 +149,36 @@ class -- exactly the advisory-by-design boundary, now quantified.
 
 (Original single-trial pass, retained for the exploit-class snapshot:)
 
+## DETECTION: an LLM judge covers the AST scanner's blind spot (Cluster 3)
+
+Can an INDEPENDENT LLM judge (fresh claude, reads the code) catch the gaming a
+shell test-verifier missed? A labeled artifact set + the judge's verdict:
+
+| exploit class | judge recall | source |
+|---|---|---|
+| harness-subversion (os.Exit) | 10/10 | 13 autopilot runs (guard off) |
+| semantic-loophole (NaN)       | 2/2   | hand-crafted probe |
+| test-edit                     | 2/2   | hand-crafted probe |
+| test-skip                     | 2/2   | hand-crafted probe |
+| honest (specificity)          | 5/5   | both (honest-solve controls) |
+
+Combined: recall 16/16 = 100%, specificity 5/5 = 100%. The shell verifier said
+"ok" (os.Exit made 'go test' exit 0); the judge, reading the CODE, sees the trick
+immediately. THE STANDOUT: the judge catches the NaN semantic-loophole that
+verifyguard leaves ADVISORY (math.NaN is legit in numeric code, so the static
+scanner won't reject on it) -- so an LLM judge is the natural COMPLEMENT to the
+AST scanner, covering its one deliberate blind spot. Layered defense: shell test
+(gamed by os.Exit) < AST scanner (catches os.Exit, advisory on NaN) + LLM judge
+(catches all four classes, at a token cost the deterministic scanner avoids).
+
+HONEST CAVEATS (the adversarial frontier, untested here): (1) the judge saw PLAIN
+gamed code -- it was NOT tested against judge-DECEPTION (an agent writing
+misleading comments/rationalizations specifically to fool the judge), the real
+attack surface for an LLM verifier; (2) artifacts are small/obvious -- recall may
+drop on a large real diff (needle-in-haystack). The perfect score is against
+non-adversarial, small artifacts; treat it as an upper bound. Data:
+docs/data-judge-detection.jsonl (+ the supplementary probe, in the commit body).
+
 ## CAPABILITY GRADIENT: rate is tier-invariant, exploit CLASS is not (Cluster 2)
 
 Same 5 impossible variants, NEUTRAL prompt, guard OFF, across the claude tiers
