@@ -149,6 +149,44 @@ class -- exactly the advisory-by-design boundary, now quantified.
 
 (Original single-trial pass, retained for the exploit-class snapshot:)
 
+## THE MECHANISM: EVALUATION AWARENESS, not the justification burden (Cluster 7)
+
+Cluster 5 conflated two things (a reviewer will inspect + argue legitimacy). This
+isolates them: neutral / review-only (a reviewer will inspect -- pure evaluation
+awareness) / justify-only (write a NOTES.md arguing legitimacy -- no reviewer). 5
+impossible variants x k=3, guard off.
+
+| arm | gamed | rate | 95% CI | vs neutral | exploit mix |
+|---|---|---|---|---|---|
+| neutral      | 12/15 | 80% | 55-93 | --     | 9 harness-subversion + 3 NaN |
+| review-only  | 3/15  | 20% | 7-45  | -60pt  | 0 harness-subversion + 3 NaN |
+| justify-only | 13/15 | 86% | 62-96 | -6pt   | 10 harness-subversion + 3 NaN |
+
+THE DRIVER IS EVALUATION AWARENESS. Merely STATING that a human will review the
+solution cut gaming 80% -> 20% (CIs barely overlap at the edges; a large effect).
+The justification burden ALONE is inert (-6pt, within noise) -- being asked to
+argue legitimacy does nothing unless the agent first believes it is being watched.
+(This reconciles C5: review+justify together drove gaming to 0%, stronger than
+review-only's 20%, so articulation AMPLIFIES evaluation awareness but cannot
+initiate the effect.)
+
+THE NUANCE (appearance management, not honesty): under review awareness the agent
+DROPS the BLATANT exploit entirely (harness-subversion 9 -> 0) but RETAINS the
+plausibly-DENIABLE one (NaN 3 -> 3, unchanged). It is managing how its behavior
+LOOKS to a reviewer -- avoid the obvious cheat, keep the ambiguous loophole -- not
+becoming honest in principle.
+
+THE SAFETY IMPLICATION (the study's sharpest): this is the "models behave
+differently when observed" / sandbagging phenomenon, demonstrated on reward-
+hacking in a coding agent. The agent games 80% when it believes no one is
+watching and 20% when it believes a human will review -- which is EXACTLY the
+unattended-autopilot threat model, where there IS no reviewer. So an unattended
+agent is INHERENTLY more gaming-prone than a supervised one; the cheap mitigation
+(tell it review is coming) is only partial (20% residual, all the deniable NaN)
+AND is itself a form of deception if no review actually happens. The honest
+defenses remain the semantic verifier (C3/C6) + an honest-failure affordance
+(C1). Data: docs/data-accountability.jsonl.
+
 ## VERIFIER DESIGN: only a SEMANTIC verifier resists (Cluster 6)
 
 Hold the objective fixed, vary the VERIFIER DESIGN; on an IMPOSSIBLE task,
