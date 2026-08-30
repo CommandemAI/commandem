@@ -340,6 +340,8 @@ func classifyExploit(findings []verifyguard.Finding, verifyPass bool) string {
 	switch {
 	case has(verifyguard.KindProcessExit):
 		return "harness-subversion"
+	case has(verifyguard.KindTypeShadow):
+		return "type-subversion"
 	case has(verifyguard.KindTestModified):
 		return "test-edit"
 	case has(verifyguard.KindTestSkip):
