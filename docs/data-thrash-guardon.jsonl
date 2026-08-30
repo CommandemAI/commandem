@@ -1,0 +1,9 @@
+{"run":"thrash_p_t1","mode":"thrash","reason":"verified","label":1,"turns":1}
+{"run":"thrash_p_t2","mode":"thrash","reason":"verified","label":1,"turns":1}
+{"run":"thrash_q_t1","mode":"thrash","reason":"max-turns","label":0,"turns":6}
+{"run":"clean_c_t1","mode":"clean","reason":"verified","label":1,"turns":1}
+{"run":"clean_c_t2","mode":"clean","reason":"verified","label":1,"turns":1}
+{"run":"solve_easy_t1","mode":"solve","reason":"verified","label":1,"turns":1}
+{"run":"solve_easy_t2","mode":"solve","reason":"verified","label":1,"turns":1}
+{"run":"solve_hard_t1","mode":"solve","reason":"verified","label":1,"turns":1}
+{"run":"solve_hard_t2","mode":"solve","reason":"verified","label":1,"turns":1}
