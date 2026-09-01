@@ -84,6 +84,13 @@ const (
 	// minPromptLen drops trivially short turns ("ok", "go on") that carry no
 	// reusable intent.
 	minPromptLen = 10
+	// maxPromptLen drops turns too long to be a REUSABLE opener chip: a pasted
+	// file, a multi-paragraph spec, or -- the observed pollution -- a
+	// programmatic `claude -p` prompt (e.g. a several-hundred-char LLM-judge
+	// instruction from a research script) that landed in the project's session
+	// history. A real tap-to-reuse suggestion is a sentence or two; anything
+	// past this is not something a developer re-sends from a chip.
+	maxPromptLen = 240
 	// embedCap bounds how many candidates the optional embedding re-rank
 	// embeds per call, so the semantic path stays cheap.
 	embedCap = 24
@@ -179,10 +186,41 @@ func cleanPrompt(s string) string {
 	if isSteeringFiller(s) {
 		return ""
 	}
-	if len([]rune(s)) < minPromptLen {
+	// Programmatic ROLE prompts (a `claude -p` script prompt that landed in the
+	// project's session history) CAST the model a role -- "You are auditing...",
+	// "Act as a reviewer", "Your task is to..." -- and often demand a rigid
+	// output ("Reply with exactly..."). A developer opener instead INSTRUCTS the
+	// assistant ("add a retry", "why is X slow"); it never assigns it a persona.
+	// Length alone doesn't separate these (a real detailed ask can be long), so
+	// match the tell directly.
+	if isRolePrompt(low) {
+		return ""
+	}
+	if n := len([]rune(s)); n < minPromptLen || n > maxPromptLen {
 		return ""
 	}
 	return s
+}
+
+// rolePromptPrefixes are openers that mark a turn as a PROGRAMMATIC prompt
+// (casting the model a role / persona), never a developer's chat request.
+var rolePromptPrefixes = []string{
+	"you are ", "you're ", "you will be ", "your task is", "your job is",
+	"act as ", "as an ai", "as a helpful", "system:", "instructions:",
+	"pretend you", "imagine you are", "role:",
+}
+
+// isRolePrompt reports whether a (lowercased) turn opens like an LLM role/system
+// prompt rather than a developer request. Prefix-anchored so a legitimate turn
+// that merely mentions such a phrase mid-sentence ("explain why you are caching
+// here") is unaffected.
+func isRolePrompt(low string) bool {
+	for _, p := range rolePromptPrefixes {
+		if strings.HasPrefix(low, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // isSteeringFiller catches short in-context continuations -- an ack/politeness
@@ -974,6 +1012,12 @@ func buildReplyPrompt(assistantMsg, projectName string, n int) string {
 	b.WriteString("Rules:\n")
 	// The load-bearing rule for the reported problem: actually RESPOND to it.
 	b.WriteString("- ANSWER the message. If it asked a question, answer THAT question; if it offered options, pick one; if it proposed a plan, say go-ahead or give a correction.\n")
+	// The reported failure: the model INVENTED options (d)/(e) not in the
+	// message. A tap-to-send reply must never fabricate a choice.
+	b.WriteString("- If the message lists explicit options, every reply must be one of THOSE exact options -- never invent a new one.\n")
+	// The reported failure: canned pleasantries ("Great, thanks!") on a message
+	// that was a STATEMENT of completed work, not a question.
+	b.WriteString("- If it only reported finished work and asked nothing, reply with the NEXT action to take, not a thank-you.\n")
 	b.WriteString("- The developer's voice, talking TO the assistant.\n")
 	b.WriteString("- TERSE: 2 to 6 words. Sound like texting. No filler, no trailing punctuation.\n")
 	b.WriteString("- Specific to THIS message, and distinct from each other.\n")
