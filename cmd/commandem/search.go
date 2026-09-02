@@ -65,6 +65,9 @@ func cmdSearch(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: load registry: %v\n", err)
 		return 1
 	}
+	// Search defaults to the ACTIVE workspace (only its projects); --all-workspaces
+	// breaks out to the whole registry.
+	projects = workspaceScopeConfigs(projects)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

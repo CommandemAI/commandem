@@ -1415,6 +1415,16 @@ func TestWorkspaceScoping(t *testing.T) {
 	if !strings.Contains(out, "alpha") || !strings.Contains(out, "beta") {
 		t.Errorf("projects (management) must show all regardless of active workspace:\n%s", out)
 	}
+	// Broadcast verbs default to the active workspace: exec --all targets alpha only.
+	out, _, code = c.run("exec", "--all", "echo ok", "--yes")
+	if code != 0 || !strings.Contains(out, "alpha") || strings.Contains(out, "beta") {
+		t.Errorf("exec --all should target only the active workspace (alpha):\n%s", out)
+	}
+	// --all-workspaces breaks the broadcast out to both.
+	out, _, code = c.run("exec", "--all", "echo ok", "--yes", "--all-workspaces")
+	if code != 0 || !strings.Contains(out, "alpha") || !strings.Contains(out, "beta") {
+		t.Errorf("exec --all --all-workspaces should target both:\n%s", out)
+	}
 }
 
 func TestMemoryRoundTrip(t *testing.T) {

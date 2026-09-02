@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/workspace"
 )
 
@@ -158,6 +159,31 @@ func smartNote(expr string) string {
 		return ""
 	}
 	return ", smartgroup " + expr
+}
+
+// workspaceScopeConfigs narrows a fleet-BROADCAST target set to the ACTIVE
+// workspace's explicit members (respecting --all-workspaces / COMMANDEM_WORKSPACE
+// via workspace.MemberNames). Returns configs unchanged when no workspace is
+// active. So `search`, `exec --all`, `orchestrate --all`, and `repos` default to
+// the active workspace instead of the whole registry -- the "only related
+// projects, everywhere" guarantee for the broadcast verbs too, with
+// --all-workspaces to break out. HONEST SCOPE: explicit members only -- a
+// smartgroup-DEFINED workspace can't be resolved here (the config layer has no
+// attention facts); such a workspace scopes the VIEW surfaces but not these
+// broadcast verbs. Deliberate selectors (an explicit --projects list, a single
+// <pattern>) are never scoped -- naming a project IS the intent.
+func workspaceScopeConfigs(configs []registry.ProjectConfig) []registry.ProjectConfig {
+	members := workspace.MemberNames()
+	if members == nil {
+		return configs
+	}
+	out := make([]registry.ProjectConfig, 0, len(configs))
+	for _, c := range configs {
+		if members[c.Name] {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 func dedupeArgs(in []string) []string {
