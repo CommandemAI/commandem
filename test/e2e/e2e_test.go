@@ -1356,6 +1356,34 @@ func TestAgentQueueNoExecution(t *testing.T) {
 	}
 }
 
+// handoff stages an unattended run on the TARGET with the origin's context
+// attached, posts a board handoff note origin->target, and refuses a
+// self-handoff. Pull-based (nothing runs).
+func TestHandoff(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	c.gitRepo("beta")
+
+	out, stderr, code := c.run("handoff", "beta", "add a retry to the fetch loop", "--from", "alpha", "--note", "flaky under load")
+	if code != 0 || !strings.Contains(out, "beta") {
+		t.Fatalf("handoff exit %d out=%q err=%q", code, out, stderr)
+	}
+	// The run is staged on the TARGET (beta) with the origin's context attached.
+	out, _, code = c.run("queue", "--json")
+	if code != 0 || !strings.Contains(out, "beta") || !strings.Contains(out, "Handed off from alpha") {
+		t.Errorf("queue did not show a context-attached handoff run on beta:\n%s", out)
+	}
+	// The board records the origin->target handoff.
+	if out, _, code = c.run("board"); code != 0 || !strings.Contains(out, "beta") {
+		t.Errorf("board did not record the handoff:\n%s", out)
+	}
+	// Self-handoff is refused (exit 2).
+	if _, _, code := c.run("handoff", "alpha", "x", "--from", "alpha"); code != 2 {
+		t.Errorf("self-handoff should exit 2, got %d", code)
+	}
+	c.run("kill", "--clear")
+}
+
 func TestMemoryRoundTrip(t *testing.T) {
 	c := newCLI(t)
 	c.gitRepo("alpha")

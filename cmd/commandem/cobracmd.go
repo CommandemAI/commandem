@@ -170,7 +170,7 @@ var verbGroupID = map[string]string{
 	"deploy":  "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
-	"enqueue": "agent", "queue": "agent", "runner": "agent", "kill": "agent", "fleet": "agent",
+	"enqueue": "agent", "handoff": "agent", "queue": "agent", "runner": "agent", "kill": "agent", "fleet": "agent",
 	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "nudge": "agent",
 	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
@@ -422,6 +422,14 @@ func subcommands() []*cobra.Command {
 				fs.String("group", "", "Queue the task for every project in this group (no <pattern> then).")
 				fs.String("verify", "", "Gate applied after execution: this check must pass; non-zero marks the run failed. Per-task; runner --verify is the global fallback.")
 			}, cmdEnqueue)),
+		withProjectCompletion(leafCobra("handoff [flags] <target> <task...>", "Hand a task from this project (cwd, or --from) to another: stages an unattended run on the target with the origin's context attached AND posts a board handoff note. Pull-based (nothing runs until the runner). See also: enqueue, tell, board.",
+			func(fs *pflag.FlagSet) {
+				fs.String("from", "", "Origin project (default: the cwd's project; the owner if none).")
+				fs.String("mode", "plan", "Claude permission mode ("+agents.ModesHelp()+").")
+				fs.String("model", "", "Claude model (empty = default).")
+				fs.String("note", "", "A short context note attached to the handoff.")
+				fs.String("verify", "", "Gate applied after execution: this check must pass.")
+			}, cmdHandoff)),
 		withProjectCompletion(leafCobra("design [flags] <pattern> <design-ref>", "Stage an implement-this-design task from a Figma link, a claude.ai artifact link, or a local mockup (design->code intake; plan-only). See also: enqueue, conduct, analyze.",
 			func(fs *pflag.FlagSet) {
 				fs.String("goal", "", "Extra goal/constraints appended to the design task.")
