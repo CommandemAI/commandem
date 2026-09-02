@@ -856,7 +856,19 @@ section above or in `commandem <verb> -h`.
   (named expressions over snapshot fields -- `dirty and stalled`,
   `tag:client and attention`, `ahead>2` -- evaluated Go-side in
   `internal/smartgroup` next to rules.Bucket so every shell renders the
-  same sidebar section; `ls`/`add`/`rm`/`test`, `--json`); `recipe` reusable prompt library
+  same sidebar section; `ls`/`add`/`rm`/`test`, `--json`); `workspace`
+  PURPOSE-SCOPED workspaces (a named project set; while one is ACTIVE
+  every surface -- status/sidebar/stream/menubar/web -- shows ONLY its
+  members, a scoped "instance" WITHOUT a separate registry, so cross-
+  project memory stays whole; enforced centrally at the one seam every
+  view reads -- `snapshot.Fetch` calls `workspace.FilterProjects` -- so no
+  surface can leak an out-of-workspace project; membership is an explicit
+  project set + an optional smartgroup expression; active resolves from
+  COMMANDEM_WORKSPACE else the persisted marker, and `--all-workspaces`
+  (any verb) bypasses; opt-in per-workspace isolation fields
+  (`scope-memory` now; policy/env overlay reserved) tighten toward true
+  separation short of the COMMANDEM_HOME instance split; `ls`/`use`/`new`/
+  `add`/`drop`/`rm`, `--json`; `internal/workspace`); `recipe` reusable prompt library
   (curated + your own templates, rendered with project context: diff,
   files, status) -- including 8 STARTER BLUEPRINTS (site-landing/blog/
   portfolio/docs/store/dashboard, app-api/cli): opinionated build-this-
