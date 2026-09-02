@@ -1560,6 +1560,7 @@ struct CommandemCommands: Commands {
                 Button("Discover Recipes / Plugins…") { run("discover") }
                 Button("Standing Directives…") { run("brief") }
                 Button("Manage Groups…") { run("manageGroups") }
+                Menu("Workspace") { WorkspaceMenuContent(model: model) }
             }
         }
         CommandGroup(after: .windowArrangement) {

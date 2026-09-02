@@ -140,6 +140,23 @@ enum CommandemDispatch {
         run(commandemPath, ["group", "delete", name])
     }
 
+    // workspaceUse activates a workspace (empty name clears it -> all projects).
+    // The scoped stream re-renders on the next tick; no app restart needed.
+    static func workspaceUse(commandemPath: String?, name: String) {
+        if name.isEmpty {
+            run(commandemPath, ["workspace", "use", "--clear"])
+        } else {
+            run(commandemPath, ["workspace", "use", name])
+        }
+    }
+
+    // workspaceCreate makes a workspace from an explicit project set (and
+    // optionally activates it).
+    static func workspaceCreate(commandemPath: String?, name: String, projects: [String], activate: Bool) {
+        run(commandemPath, ["workspace", "new", name] + projects)
+        if activate { run(commandemPath, ["workspace", "use", name]) }
+    }
+
     // tagSet replaces a project's tag set (empty clears it).
     static func tagSet(commandemPath: String?, project: String, tags: [String]) {
         run(commandemPath, ["tag", "set", project] + tags)
