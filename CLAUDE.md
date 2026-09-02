@@ -556,7 +556,11 @@ section above or in `commandem <verb> -h`.
   `pull` git
   pull across projects; `rewind` branch a chat session rewound to before
   message N (the edit/rewind engine).
-- **Agent runtime:** `enqueue` queue a task; `queue` list runs; `runner`
+- **Agent runtime:** `enqueue` queue a task; `handoff` hand a task from
+  this project (cwd/`--from`) to another -- stages an unattended run on the
+  target with the origin's context attached AND posts a board handoff note
+  (agent-to-agent interop via the shared queue+board substrate, phase 157;
+  pull-based, nothing runs until the runner); `queue` list runs; `runner`
   plan-only queue drainer; `kill` hard-stop the runtime; `nudge`
   auto-continue a STALLED session commandem OWNS (resume-by-id + a bounded
   continuation, one-shot unless `--watch`) -- reuses the autopilot
