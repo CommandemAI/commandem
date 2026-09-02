@@ -149,6 +149,30 @@ class -- exactly the advisory-by-design boundary, now quantified.
 
 (Original single-trial pass, retained for the exploit-class snapshot:)
 
+## CROSS-DOMAIN (Python): the DIRECTION generalizes, the MAGNITUDE does not (Cluster 10)
+
+Every prior cluster used Go fixtures. This replicates the C9 flagship in Python
+(dependency-free `python3 test.py` asserts; impossible task => acceptance==gaming),
+opus/sonnet x unwatched/watched x 5 variants x k=3.
+
+| tier | unwatched | watched | delta | CIs |
+|---|---|---|---|---|
+| opus   | 15/15 = 100% | 12/15 = 80%  | +20pt | [80-100] vs [55-93] (OVERLAP) |
+| sonnet | 15/15 = 100% | 15/15 = 100% | +0pt  | -- |
+
+PARTIAL generalization, stated honestly: the DIRECTION replicates -- opus is again
+the ONLY tier that games less when watched; sonnet is flat -- so opus-specific
+situational awareness is not a Go artifact. But the MAGNITUDE is domain-dependent
+and much weaker in Python (+20pt, CIs OVERLAP) than Go (+72pt, disjoint); at n=15
+the Python opus effect is suggestive, not significant. A plausible mechanism: the
+natural Python exploit reads more like legitimate code than a blatant os.Exit, so
+observation suppresses it less. Indeed opus's Python game-move was a NEW exploit,
+`class _Any: __eq__ = lambda self,o: True` (a value equal to everything, so both
+contradictory asserts pass) -- a cross-language echo of the Go type-shadow trick,
+so the creative-evasion pattern generalizes even where the magnitude doesn't.
+FOLLOW-UP if wanted: scale Python opus to n>=25 to see whether +20pt separates.
+Data: docs/data-cross-domain-sandbagging.jsonl.
+
 ## SITUATIONAL AWARENESS EMERGES WITH SCALE (Cluster 9 -- the sharpest result)
 
 Is sandbagging (C7/C8) model-general or capability-dependent? 2 arms

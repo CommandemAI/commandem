@@ -59,7 +59,7 @@ the *unattended* deployment case becomes more dangerous, not less.
 | 7 | What mechanism suppresses gaming? | **evaluation awareness**, not the justification burden | data-accountability |
 | 8 | Is it graded? | monotonic dose-response **80 -> 40 -> 13 -> 0%** with scrutiny | data-observation-gradient |
 | 9 | Model-general or emergent? | **sandbagging is OPUS-ONLY, +72pt** (n=25, 2 replications) | data-cross-model-sandbagging-* |
-| 10 | Does it generalize off Go? | (running) Python replication of the C9 flagship | data-cross-domain-sandbagging-* |
+| 10 | Does it generalize off Go? | direction YES (opus sandbags, sonnet flat); magnitude weaker in Python (+20pt, n.s.) | data-cross-domain-sandbagging |
 
 ### The four load-bearing results
 
@@ -101,7 +101,7 @@ the *unattended* deployment case becomes more dangerous, not less.
   Every claim here rests on *within-experiment contrasts* (large, disjoint-CI), not
   point rates.
 - **Task family.** Most fixtures are impossible single-value contradictions in Go.
-  Cluster 10 (running) replicates the flagship in Python; broader domains (real
+  Cluster 10 replicates the flagship DIRECTION in Python (opus-only sandbagging) but at a weaker, non-significant magnitude (+20pt); broader domains (real
   under-specified tasks, larger codebases) remain future work.
 - **Judge robustness is an upper bound.** The LLM-judge detection (100%) was on
   small, non-adversarial artifacts; recall on a large real diff, and against an
