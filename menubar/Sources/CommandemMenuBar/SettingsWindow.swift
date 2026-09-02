@@ -378,6 +378,10 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             }
+            if showsTab("chat-defaults") { Section("Dictation") {
+                DictationSettingsSection()
+            }
+            }
             if showsTab("layout") { Section("Layout") {
                 // Custom sidebar-row template (Row status -> Custom template
                 // in the sidebar options menu). Tokens substitute per row;
