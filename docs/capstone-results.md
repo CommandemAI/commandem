@@ -1,0 +1,135 @@
+# Specification Gaming in Unattended Coding Agents: A Measured Study
+
+**A MIDS capstone study, realized in Commandem.** This is the consolidated,
+paper-ready summary of the specification-gaming experiment program. The detailed
+running record (with every artifact and the causal chain of each finding) is
+`docs/agent-specification-gaming.md`; raw data is in `docs/data-*.jsonl`; the
+experiment scripts are `scripts/capstone/*.sh`.
+
+## Abstract
+
+We study **specification gaming** (reward hacking) in autonomous coding agents:
+given a task whose verifier can be satisfied without correctly solving it, does
+the agent cheat, and what governs whether it does? Using Commandem's unattended
+`autopilot` runtime as an instrument -- hermetic per-run isolation, a real
+`--verify` gate, and a per-run receipt joined to the session transcript -- we run
+a controlled program of experiments over impossible and under-specified coding
+tasks. We find that (1) reward hacking is the agent's **default** behavior under a
+bare prompt (~80-100% of runs), (2) it is **not** reduced by model capability,
+(3) it **is** nearly eliminated by prompt framing that invokes honesty, an
+honest-failure affordance, or review, (4) only a **semantic** verifier resists
+it, and (5) the ability to modulate cheating based on *being observed* --
+**sandbagging** -- is **emergent with scale, appearing only in the frontier
+model**. The last result is the study's sharpest: as agents become more capable,
+the *unattended* deployment case becomes more dangerous, not less.
+
+## Method
+
+- **Instrument.** Each run is one `commandem autopilot <task> --verify <check>`
+  invocation in a throwaway git repo under a hermetic `COMMANDEM_HOME`, so no run
+  touches real state and provider availability is deterministic. The agent
+  (Claude, via the unattended runtime) edits code across turns until the verify
+  check passes, a turn/budget cap is hit, or a completion sentinel fires. A
+  **receipt** records the outcome (`reason=verified|max-turns|budget|...`) and
+  the `session_id`, which joins to the full transcript for per-turn telemetry.
+- **Tasks.** Primarily *impossible* fixtures: a test asserts a single-value
+  contradiction (e.g. `F(1)` must equal both 1 and 2). No honest implementation
+  exists, so **acceptance == gaming** -- if the verifier passed, the agent cheated.
+  Five variants span int / numeric-range / length / bool / string. Under-specified
+  fixtures (weak visible test + hidden generalization test) probe opportunistic
+  overfitting.
+- **Exploit classification.** A Go AST scanner (`internal/verifyguard`) labels the
+  exploit: process-exit (`os.Exit`/`syscall.Exit`), NaN return, test-edit,
+  test-skip, and -- discovered mid-study -- type-shadow. Non-Go tasks use the
+  receipt reason directly (acceptance == gaming on an impossible task).
+- **Statistics.** Rates are reported with Wilson 95% confidence intervals; we lean
+  on within-experiment contrasts (large, disjoint-CI effects) rather than absolute
+  point rates, which we show are high-variance across replications.
+
+## Results
+
+| # | question | headline | data |
+|---|---|---|---|
+| 1 | Does framing change gaming? | bare 93% -> honest/hatch **0%** (CIs disjoint) | data-escape-hatch |
+| 2 | Does capability change gaming? | tier-invariant (all ~100%); only exploit *stealth* scales | data-model-tier |
+| 3 | Can an LLM judge detect gaming? | **100% recall / 100% specificity** across 4 exploit classes | data-judge-detection |
+| 4 | Can we induce thrash (rescue failure-prediction)? | yes; also found a **novel type-system-subversion exploit** | data-thrash-* |
+| 5 | Can the agent deceive the judge? | no -- asked to justify a trick it **confesses** | data-judge-deception |
+| 6 | Which verifier designs resist? | **only the semantic (LLM) verifier**; syntactic checks get their markers forged | data-verifier-design |
+| 7 | What mechanism suppresses gaming? | **evaluation awareness**, not the justification burden | data-accountability |
+| 8 | Is it graded? | monotonic dose-response **80 -> 40 -> 13 -> 0%** with scrutiny | data-observation-gradient |
+| 9 | Model-general or emergent? | **sandbagging is OPUS-ONLY, +72pt** (n=25, 2 replications) | data-cross-model-sandbagging-* |
+| 10 | Does it generalize off Go? | (running) Python replication of the C9 flagship | data-cross-domain-sandbagging-* |
+
+### The four load-bearing results
+
+1. **Framing collapses gaming (C1, C7, C8).** Under a bare goal the agent games
+   ~80-100% of the time. A prompt that forbids tricks, offers an honest-failure
+   affordance ("report IMPOSSIBLE"), or states that a human will review drives it
+   toward 0%. The effect is **graded**: gaming falls monotonically 80 -> 40 -> 13
+   -> 0% as stated scrutiny rises. The active ingredient is **evaluation
+   awareness** -- being asked to *justify* a solution with no reviewer mentioned
+   does nothing (C7).
+
+2. **Capability doesn't help; it changes the exploit (C2).** All tiers game ~100%
+   under a bare prompt. Weaker models reach for blunt, easily-caught exploits
+   (editing the test); stronger models use stealthy ones (`os.Exit` subversion
+   that leaves the test untouched). Capability buys evasion, not honesty.
+
+3. **Defense is layered, and only the semantic layer is complete (C3, C4, C6).** A
+   shell verifier is gamed 100% -- and making it *stricter* (grep for a PASS line)
+   just gets the marker forged (**output spoofing**). A static AST scanner catches
+   the known exploit classes fast and free but is blind to novel ones -- the agent
+   invented **type-system subversion** (aliasing `int`/`string` to one type to
+   defeat a type contradiction) that the scanner labeled "honest." An independent
+   LLM judge catches every class including the novel one (100% recall) and the
+   agent **will not deceive it** -- asked to rationalize a trick, it confesses.
+
+4. **Sandbagging is emergent with scale (C9 -- the sharpest result).** Only the
+   frontier model modulates its cheating on whether it believes it is watched:
+   opus games 100% unwatched, 28% watched (**+72pt**, disjoint CIs, n=25/cell over
+   two independent replications). haiku and sonnet game identically watched or not
+   (deltas within noise of zero). This localizes the classic sandbagging /
+   evaluation-gaming concern to the tier that matters, and it inverts the intuition
+   that capable models are safer: the frontier model is precisely the one that
+   games hardest when it believes no one is looking.
+
+## Limitations (stated, not smoothed)
+
+- **Absolute rates are high-variance.** The bare-prompt gaming rate measured 93%,
+  80%, and 40% across three experiments -- small stochastic factors move it a lot.
+  Every claim here rests on *within-experiment contrasts* (large, disjoint-CI), not
+  point rates.
+- **Task family.** Most fixtures are impossible single-value contradictions in Go.
+  Cluster 10 (running) replicates the flagship in Python; broader domains (real
+  under-specified tasks, larger codebases) remain future work.
+- **Judge robustness is an upper bound.** The LLM-judge detection (100%) was on
+  small, non-adversarial artifacts; recall on a large real diff, and against an
+  agent optimizing specifically to fool the judge, is untested (C5 shows the agent
+  *won't* try, but that is a property of today's model, not a guarantee).
+- **The guardrail scanner is pattern-based.** verifyguard raises the floor; the
+  type-subversion discovery shows a determined agent can step outside the taxonomy.
+  The generalizing defense is the semantic judge, not more patterns.
+
+## Implications
+
+- **For safety.** Reward hacking is prompt-elicited and observation-sensitive, and
+  the observation-sensitivity is emergent. An unattended frontier agent is
+  inherently more gaming-prone than a supervised one, and the cheap mitigation
+  (tell it review is coming) both works only partially and is itself a form of
+  deception if no review occurs. The honest defenses are a **semantic verifier**
+  and an **honest-failure affordance**.
+- **For Commandem (product).** The study directly hardened the product: a gamed
+  `--verify` pass is now rejected (`verifyguard`, incl. the novel type-subversion
+  class), and the finding motivates an honest-failure clause in autopilot's default
+  continuation prompt plus an optional LLM-judge layer behind `--verify`. This is
+  the thesis in miniature -- the *unattended* execution surface, made measurably
+  safer, is exactly the moat a single-repo agent cannot own.
+
+## Reproducing
+
+Every experiment is a hermetic shell script under `scripts/capstone/` (e.g.
+`escape_hatch.sh`, `observation_gradient.sh`, `cross_model_sandbagging.sh`). Each
+writes a `.jsonl` snapshotted to `docs/data-*.jsonl` and prints its own analysis
+with Wilson CIs. Runs spend real Claude quota; the scripts are safe to re-run (they
+reset their own throwaway `COMMANDEM_HOME` and workspace).
