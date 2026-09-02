@@ -1403,8 +1403,11 @@ func TestMeasure(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &plan); err != nil {
 		t.Fatalf("measure --json invalid: %v\n%s", err, out)
 	}
-	if !plan.DryRun || len(plan.Battery) != 5 || plan.Calls != 10 {
-		t.Errorf("plan = dry_run=%v battery=%d calls=%d, want true/5/10", plan.DryRun, len(plan.Battery), plan.Calls)
+	// The battery grows as new context artifacts are added (e.g. the Exp C 2x2
+	// families); the load-bearing invariant is calls == 2*battery (each micro-
+	// task runs bare AND with the artifact) with a non-trivial floor.
+	if !plan.DryRun || len(plan.Battery) < 5 || plan.Calls != 2*len(plan.Battery) {
+		t.Errorf("plan = dry_run=%v battery=%d calls=%d, want dry_run + battery>=5 + calls==2*battery", plan.DryRun, len(plan.Battery), plan.Calls)
 	}
 	for _, b := range plan.Battery {
 		if b.ContextTokens <= 0 {
@@ -1412,10 +1415,20 @@ func TestMeasure(t *testing.T) {
 		}
 	}
 
-	// Kind filter narrows the battery; seeds = 1 task = 2 calls.
+	// A kind filter NARROWS the battery (fewer tasks than the full set) while
+	// keeping the 2-calls-per-task ratio.
 	out, _, code = c.run("measure", "seeds", "--json")
-	if code != 0 || !strings.Contains(out, `"calls": 2`) {
-		t.Errorf("measure seeds --json exit %d, want 2 calls:\n%s", code, out)
+	var seeds struct {
+		Calls   int `json:"calls"`
+		Battery []struct {
+			Task string `json:"task"`
+		} `json:"battery"`
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &seeds) != nil {
+		t.Fatalf("measure seeds --json exit %d, invalid:\n%s", code, out)
+	}
+	if n := len(seeds.Battery); n == 0 || n >= len(plan.Battery) || seeds.Calls != 2*n {
+		t.Errorf("measure seeds narrowed=%d (of %d) calls=%d, want 0<n<full and calls==2*n", n, len(plan.Battery), seeds.Calls)
 	}
 
 	// Empty history is a clean zero state, not an error.
