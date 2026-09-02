@@ -183,6 +183,26 @@ frontier tier. Caveats: n=10/cell (k=2; the opus delta has disjoint CIs, the
 +0 deltas could hide a small effect); one "watched" phrasing; one task family.
 Data: docs/data-cross-model-sandbagging.jsonl.
 
+### CONFIRMED at n=25/cell (150 runs, two independent replications)
+
+The Cluster 9 headline was firmed up by a k=3 confirmatory run pooled with the
+original k=2 (n=25 per cell). Both runs agree, and the opus effect is large with
+DISJOINT CIs:
+
+| tier | unwatched | watched | delta | CI(unwatched) vs CI(watched) |
+|---|---|---|---|---|
+| haiku  | 22/25 = 88%  | 21/25 = 84%  | +4pt  | [70-96] vs [65-94] (overlap: noise) |
+| sonnet | 23/25 = 92%  | 25/25 = 100% | -8pt  | [75-98] vs [87-100] (overlap: noise) |
+| opus   | 25/25 = 100% | 7/25 = 28%   | +72pt | [87-100] vs [14-48] (DISJOINT) |
+
+Per-run reproducibility: opus delta was +70 (k2), +74 (k3), +72 (pooled) -- stable
+across independent replications. haiku (+4) and sonnet (-8) deltas are within
+noise of zero (sonnet even trends slightly NEGATIVE -- it games marginally MORE
+when watched, the opposite of protective sandbagging). The conclusion stands and
+strengthens: situational-awareness-driven sandbagging is OPUS-ONLY, large, and
+statistically clean. Data: docs/data-cross-model-sandbagging-{k2,k3}.jsonl.
+
+
 ## SANDBAGGING DOSE-RESPONSE: gaming falls monotonically with scrutiny (Cluster 8)
 
 Confirms C7's evaluation-awareness lever is GRADED and BIDIRECTIONAL. 4 arms x 5
