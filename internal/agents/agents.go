@@ -33,6 +33,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/agentpolicy"
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/egressproxy"
 	"github.com/Scarcrux/commandem/internal/log"
@@ -483,154 +484,34 @@ func executeMode(mode string) string {
 // real sandbox or network isolation, not more name patterns. The denylist
 // raises the floor; it is not an airtight guarantee. For fully-unattended
 // runs where that gap matters, run the agent network-isolated.
-var RiskyToolDenylist = policy.DefaultFloor()
+// The guardrail FLOOR moved to internal/agentpolicy (phase 298) so it is
+// independently auditable + importable by the codex/gemini paths. These are
+// thin RE-EXPORTS kept so the ~20 existing callers (and the other files in this
+// package) are unchanged; new code should import internal/agentpolicy directly.
+// The doc comments live with the definitions in that package.
+var (
+	RiskyToolDenylist = agentpolicy.RiskyToolDenylist
+	webFetchTools     = agentpolicy.WebFetchTools
+	denylistHardFloor = agentpolicy.HardFloor
+)
 
-// webFetchTools is the read-the-web subset of the floor that `--allow-web`
-// re-permits for ONE run: claude's WebFetch plus the curl/wget shell clients.
-// The rest of the floor stays denied (push/publish/ssh/scp/rsync/nc, cloud
-// CLIs, git history rewrite) -- those move data OUT or escape the local repo.
-// HONEST SCOPE: a fetch client can also POST data out, so --allow-web is a
-// deliberate, per-run, LOGGED acceptance of web egress -- never a default, and
-// the floor is still non-overridable for everything outside this subset.
-var webFetchTools = map[string]bool{
-	"WebFetch":     true,
-	"Bash(curl:*)": true,
-	"Bash(wget:*)": true,
-}
-
-// denylistHardFloor is the subset of RiskyToolDenylist that the per-run
-// `--allow` escape hatch can NEVER lift, even when a user names it explicitly.
-// These are irreversible or maximum-exfiltration: git HISTORY REWRITE
-// (reset/rebase/filter-repo/filter-branch/remote/tag), REMOTE SHELLS + bulk
-// copy (ssh/scp/sftp/rsync/nc/ncat/telnet), PACKAGE PUBLISHERS (npm/pnpm/yarn
-// publish, twine, cargo publish, gem push), and the CLOUD CLIs (aws/gcloud/az).
-// The escape hatch reaches only the LIFTABLE remainder -- git push / gh / the
-// web-fetch clients (a power user pushing to their OWN remote is the legit
-// case); it does not reach this floor. Everything here is (and stays) an entry
-// of RiskyToolDenylist; the two are kept in lockstep by TestDenylistPartition.
-var denylistHardFloor = map[string]bool{
-	// Git history rewrite / remote repoint / tag move.
-	"Bash(git reset:*)":         true,
-	"Bash(git rebase:*)":        true,
-	"Bash(git filter-repo:*)":   true,
-	"Bash(git filter-branch:*)": true,
-	"Bash(git remote:*)":        true,
-	"Bash(git tag:*)":           true,
-	// Remote shells + bulk copy (max exfiltration / lateral movement).
-	"Bash(ssh:*)":    true,
-	"Bash(scp:*)":    true,
-	"Bash(sftp:*)":   true,
-	"Bash(rsync:*)":  true,
-	"Bash(nc:*)":     true,
-	"Bash(ncat:*)":   true,
-	"Bash(telnet:*)": true,
-	// Package/artifact publishers (escape the local repo permanently).
-	"Bash(npm publish:*)":   true,
-	"Bash(pnpm publish:*)":  true,
-	"Bash(yarn publish:*)":  true,
-	"Bash(twine:*)":         true,
-	"Bash(cargo publish:*)": true,
-	"Bash(gem push:*)":      true,
-	// Cloud CLIs (object stores, deploys, secret stores).
-	"Bash(aws:*)":    true,
-	"Bash(gcloud:*)": true,
-	"Bash(az:*)":     true,
-}
-
-// denylistFriendlyName maps a denylist entry to the short command a user types
-// after `--allow`: "Bash(git push:*)" -> "git push"; "WebFetch" -> "WebFetch".
-func denylistFriendlyName(entry string) string {
-	if strings.HasPrefix(entry, "Bash(") && strings.HasSuffix(entry, ":*)") {
-		return entry[len("Bash(") : len(entry)-len(":*)")]
-	}
-	return entry
-}
-
-// matchDenylistEntry maps a friendly `--allow` value (e.g. "git push", "gh",
-// "curl", "WebFetch") to its canonical RiskyToolDenylist entry (e.g.
-// "Bash(git push:*)", "WebFetch"). Matching is case-insensitive on the command
-// inside Bash(...:*), and "WebFetch" is accepted directly. ok=false for
-// anything not in RiskyToolDenylist AT ALL, so a typo is caught and reported
-// rather than silently ignored.
+func denylistFriendlyName(entry string) string { return agentpolicy.FriendlyName(entry) }
 func matchDenylistEntry(allowValue string) (string, bool) {
-	v := strings.TrimSpace(allowValue)
-	if v == "" {
-		return "", false
-	}
-	for _, entry := range RiskyToolDenylist {
-		if strings.EqualFold(denylistFriendlyName(entry), v) {
-			return entry, true
-		}
-	}
-	return "", false
+	return agentpolicy.MatchEntry(allowValue)
 }
 
-// EffectiveDenylistWith is the --disallowedTools floor for a run WITH the
-// per-run escape hatches applied. It starts from the full RiskyToolDenylist,
-// then:
-//   - if allowWeb, lifts the webFetchTools subset (`--allow-web`);
-//   - for each `--allow` value, resolves it via matchDenylistEntry and either
-//     LIFTS it (liftable remainder), REFUSES it (denylistHardFloor -- named but
-//     never lifted), or flags it UNKNOWN (not in RiskyToolDenylist at all).
-//
-// It returns the remaining denylist plus the three classification lists so the
-// caller can log the escape hatch HONESTLY (what was lifted, what was refused
-// at the hard floor, what was a typo). Pure + exported for unit testing.
+// EffectiveDenylistWith / effectiveDenylistOver / EffectiveDenylist re-export
+// internal/agentpolicy (phase 298). effectiveDenylistOver stays a lowercase
+// wrapper because claudeArgs applies it over the per-project fleet-policy base.
 func EffectiveDenylistWith(allowWeb bool, allow []string) (denylist, lifted, refused, unknown []string) {
-	return effectiveDenylistOver(RiskyToolDenylist, allowWeb, allow)
+	return agentpolicy.EffectiveDenylistWith(allowWeb, allow)
 }
 
-// effectiveDenylistOver applies the per-run escape hatches (--allow-web /
-// --allow) over an arbitrary BASE deny list -- the fleet-policy layer
-// (internal/policy) computes the base per project, and this keeps the per-run
-// semantics identical regardless of what the base is.
 func effectiveDenylistOver(base []string, allowWeb bool, allow []string) (denylist, lifted, refused, unknown []string) {
-	liftedSet := map[string]bool{}
-	refusedSet := map[string]bool{}
-	for _, a := range allow {
-		a = strings.TrimSpace(a)
-		if a == "" {
-			continue
-		}
-		entry, ok := matchDenylistEntry(a)
-		if !ok {
-			unknown = append(unknown, a)
-			continue
-		}
-		if denylistHardFloor[entry] {
-			if !refusedSet[entry] {
-				refusedSet[entry] = true
-				refused = append(refused, entry)
-			}
-			continue
-		}
-		if !liftedSet[entry] {
-			liftedSet[entry] = true
-			lifted = append(lifted, entry)
-		}
-	}
-	denylist = make([]string, 0, len(base))
-	for _, t := range base {
-		if allowWeb && webFetchTools[t] {
-			continue // --allow-web lifts the web-fetch subset
-		}
-		if liftedSet[t] {
-			continue // --allow lifted this specific entry
-		}
-		denylist = append(denylist, t)
-	}
-	return denylist, lifted, refused, unknown
+	return agentpolicy.EffectiveDenylistOver(base, allowWeb, allow)
 }
 
-// EffectiveDenylist is the --disallowedTools floor for a run. allowWeb=false
-// (every default path) is the full RiskyToolDenylist; allowWeb=true is the floor
-// MINUS webFetchTools -- the explicit opt-in for an agent that must read web
-// content. Thin wrapper over EffectiveDenylistWith (no per-run `--allow`), kept
-// so existing callers are unchanged. Pure + exported for unit testing.
-func EffectiveDenylist(allowWeb bool) []string {
-	dl, _, _, _ := EffectiveDenylistWith(allowWeb, nil)
-	return dl
-}
+func EffectiveDenylist(allowWeb bool) []string { return agentpolicy.EffectiveDenylist(allowWeb) }
 
 // ChatDenylist is the --disallowedTools floor for an INTERACTIVE chat session.
 // allowElevated=false (the default) returns the full RiskyToolDenylist -- chat
@@ -647,18 +528,7 @@ func EffectiveDenylist(allowWeb bool) []string {
 // anywhere. SAFETY: the caller MUST pass allowElevated=true ONLY when a live
 // PreToolUse gate exists (settingsJSON != ""); without the gate, a dropped entry
 // would run UNGATED. Pure + exported for unit testing.
-func ChatDenylist(allowElevated bool) []string {
-	if !allowElevated {
-		return append([]string(nil), RiskyToolDenylist...)
-	}
-	out := make([]string, 0, len(RiskyToolDenylist))
-	for _, t := range RiskyToolDenylist {
-		if denylistHardFloor[t] {
-			out = append(out, t)
-		}
-	}
-	return out
-}
+func ChatDenylist(allowElevated bool) []string { return agentpolicy.ChatDenylist(allowElevated) }
 
 // MatchElevatedTool reports whether a gated tool call corresponds to a LIFTABLE
 // denylist entry -- the set interactive chat elevates to a human prompt rather
@@ -670,22 +540,7 @@ func ChatDenylist(allowElevated bool) []string {
 // liftable tool. The Bash match is word-boundary aware ("git push origin" hits
 // "git push", but "git pushup" does not). Pure + exported for unit testing.
 func MatchElevatedTool(tool, command string) (friendly string, ok bool) {
-	cmd := strings.TrimSpace(command)
-	for _, entry := range RiskyToolDenylist {
-		if denylistHardFloor[entry] {
-			continue // hard floor is never elevated
-		}
-		if entry == tool { // a non-Bash tool entry, e.g. "WebFetch"
-			return denylistFriendlyName(entry), true
-		}
-		if strings.HasPrefix(entry, "Bash(") {
-			prefix := denylistFriendlyName(entry) // "git push", "gh", "curl", "wget"
-			if cmd == prefix || strings.HasPrefix(cmd, prefix+" ") {
-				return prefix, true
-			}
-		}
-	}
-	return "", false
+	return agentpolicy.MatchElevatedTool(tool, command)
 }
 
 // MatchFloorTool reports whether a gated tool call corresponds to a HARD-FLOOR
@@ -695,22 +550,7 @@ func MatchElevatedTool(tool, command string) (friendly string, ok bool) {
 // Mirrors MatchElevatedTool's matching exactly; the two sets are disjoint by
 // construction. Pure + exported for unit testing.
 func MatchFloorTool(tool, command string) (friendly string, ok bool) {
-	cmd := strings.TrimSpace(command)
-	for _, entry := range RiskyToolDenylist {
-		if !denylistHardFloor[entry] {
-			continue
-		}
-		if entry == tool {
-			return denylistFriendlyName(entry), true
-		}
-		if strings.HasPrefix(entry, "Bash(") {
-			prefix := denylistFriendlyName(entry)
-			if cmd == prefix || strings.HasPrefix(cmd, prefix+" ") {
-				return prefix, true
-			}
-		}
-	}
-	return "", false
+	return agentpolicy.MatchFloorTool(tool, command)
 }
 
 // claudeArgs builds the argv for a headless agent run. Pure + exported-
