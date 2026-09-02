@@ -31,14 +31,27 @@ final class VoiceInput: ObservableObject {
     func start(onFinal: @escaping (String) -> Void) {
         guard !listening else { return }
         error = ""
-        SFSpeechRecognizer.requestAuthorization { [weak self] status in
+        // macOS does NOT reliably raise the Microphone TCC prompt just because
+        // AVAudioEngine.inputNode starts -- so request microphone access
+        // EXPLICITLY first. Without it the engine "starts" but the mic delivers
+        // only silence: no partial text, no error -- the "I tested it and nothing
+        // happened" symptom. Speech authorization is separate (below).
+        AVCaptureDevice.requestAccess(for: .audio) { [weak self] micOK in
             Task { @MainActor in
                 guard let self else { return }
-                guard status == .authorized else {
-                    self.error = "Speech recognition not authorized (System Settings > Privacy & Security > Speech Recognition)."
+                guard micOK else {
+                    self.error = "Microphone access denied. Enable it in System Settings > Privacy & Security > Microphone."
                     return
                 }
-                self.begin(onFinal: onFinal)
+                SFSpeechRecognizer.requestAuthorization { status in
+                    Task { @MainActor in
+                        guard status == .authorized else {
+                            self.error = "Speech recognition not authorized (System Settings > Privacy & Security > Speech Recognition)."
+                            return
+                        }
+                        self.begin(onFinal: onFinal)
+                    }
+                }
             }
         }
     }
@@ -60,8 +73,18 @@ final class VoiceInput: ObservableObject {
         }
         request = req
 
+        // Route the engine to the user's chosen input device (else the system
+        // default). A no-op when no preference is set or it can't be resolved.
+        MicDevices.applyPreferred(to: engine)
+
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
+        // A missing/misconfigured input device reports a 0 sample rate; installing
+        // a tap on it yields no audio. Fail LOUD instead of silently.
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            error = "No usable microphone input. Pick a device in Settings ▸ Chat ▸ Dictation, or check System Settings ▸ Sound ▸ Input."
+            return
+        }
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { buf, _ in
             req.append(buf)
         }
