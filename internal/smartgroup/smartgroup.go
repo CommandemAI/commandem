@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/Scarcrux/commandem/internal/rules"
 )
 
 // Facts are the computed signals an atom can reference that do NOT live
@@ -31,8 +32,8 @@ import (
 // so this package never imports rules (no cycle) and stays unit-testable with
 // hand-built facts.
 type Facts struct {
-	Bucket string // "attention" | "active" | "quiet"
-	Reason string // rules.Reason string when Bucket=="attention", else ""
+	Bucket string // rules.BucketAttention | BucketActive | BucketQuiet
+	Reason string // rules.Reason string for an attention bucket, else ""
 }
 
 // Eval reports whether a project matches the expression. A malformed
@@ -187,11 +188,11 @@ func evalAtom(tok string, p *project.Project, f Facts) (bool, error) {
 	case "running":
 		return p.RunningPID != nil, nil
 	case "attention":
-		return f.Bucket == "attention", nil
+		return f.Bucket == rules.BucketAttention, nil
 	case "active":
-		return f.Bucket == "active", nil
+		return f.Bucket == rules.BucketActive, nil
 	case "idle", "quiet":
-		return f.Bucket == "quiet", nil
+		return f.Bucket == rules.BucketQuiet, nil
 	case "has-open-prs", "open-prs", "prs":
 		return p.GH != nil && p.GH.OpenPRs > 0, nil
 	case "my-prs":
