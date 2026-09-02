@@ -1,22 +1,32 @@
 import SwiftUI
 
-// ConflictResolveSheet: the merge-conflict resolution UI (queued phase; the
-// primary-use push's top strategic item). Agent branches make conflicts
-// ROUTINE, and Review & Merge used to dead-end with "resolve in the repo".
-// Now a conflicted merge opens this sheet: per-file Ours/Theirs choices (a
-// choice stages the file), Open-in-editor for real manual merges, an
-// optional check gate, then complete -- or abort, which is always one
+// ConflictResolveSheet: the merge-conflict resolution UI (the primary-use
+// push's top strategic item). Agent branches make conflicts ROUTINE, and
+// Review & Merge used to dead-end with "resolve in the repo". Now a
+// conflicted merge opens this sheet: per-file Ours / Theirs / Both choices
+// (each stages the file), Open-in-editor for genuinely interleaved edits,
+// an optional check gate, then complete -- or abort, which is always one
 // click and restores the pre-merge tree.
 //
-// Scope, honestly: Ours/Theirs covers the agent-branch common case (the
-// agent rewrote a file you also touched -- you pick a side). Hunk-level
-// interactive merging stays out; "Open in editor" + the conflict markers
-// are the escape for genuinely interleaved edits.
+// The three whole-file resolutions cover the agent-branch common case:
+// Ours/Theirs pick a side (git checkout), Both unions the hunks (ours then
+// theirs, markers stripped) and writes the result ATOMICALLY (temp+rename,
+// so a crash never leaves a half-written file the check gate or a later
+// commit would pick up) -- for the "the agent ADDED alongside your edit"
+// case where neither side alone is right. Hunk-by-hunk picking stays out;
+// "Open in editor" + the conflict markers are the escape for content that
+// must be interleaved by hand.
 struct ConflictResolveSheet: View {
     let project: String
     let branch: String
     let dir: String
     let commandemPath: String?
+    // Snapshot-harness seam (mirrors BranchReviewView.previewRows): fixture
+    // files + a preview render the sheet off-screen without shelling git.
+    // Declared BEFORE onDone so the trailing-closure call sites still bind
+    // the closure to onDone (the last parameter).
+    var previewConflicts: [String]? = nil
+    var previewDiffText: String? = nil
     let onDone: (Bool) -> Void   // true = merged; false = aborted/left
 
     @Environment(\.dismiss) private var dismiss
@@ -55,6 +65,9 @@ struct ConflictResolveSheet: View {
                     Button("Theirs") { Task { await choose(f, side: "--theirs") } }
                         .controlSize(.small)
                         .help("Take \(branch)'s version of this file")
+                    Button("Both") { Task { await chooseBoth(f) } }
+                        .controlSize(.small)
+                        .help("Keep BOTH sides: strip the markers, concatenate ours then theirs (atomic write)")
                     Button {
                         openFileInVSCode((dir as NSString).appendingPathComponent(f))
                     } label: { Image(systemName: "square.and.pencil") }
@@ -106,6 +119,13 @@ struct ConflictResolveSheet: View {
     }
 
     private func load() async {
+        if let previewConflicts {
+            files = previewConflicts
+            resolved = []
+            previewFile = files.first
+            previewText = previewDiffText ?? ""
+            return
+        }
         let r = await git(["diff", "--name-only", "--diff-filter=U"])
         files = r.output.split(separator: "\n").map(String.init)
         resolved = []
@@ -114,6 +134,7 @@ struct ConflictResolveSheet: View {
     }
 
     private func loadPreview(_ f: String?) async {
+        if previewConflicts != nil { previewText = previewDiffText ?? ""; return }
         previewText = ""
         guard let f else { return }
         // The combined-diff view shows exactly what conflicts (bounded).
@@ -132,11 +153,59 @@ struct ConflictResolveSheet: View {
             notice = "stage failed for \(f)"
             return
         }
-        resolved.insert(f)
-        // A file resolved outside (editor path) also counts: re-scan.
+        await rescanUnresolved()
+    }
+
+    // chooseBoth keeps BOTH sides of the conflict. Ours/Theirs delegate the
+    // file write to `git checkout`, but "both" has no single git command --
+    // we read the working-tree file (with git's markers), union the hunks,
+    // write the result ATOMICALLY (Foundation's temp-then-rename), then stage
+    // it. The atomic write matters because the check gate (and any later
+    // commit) reads this same file: a torn write would gate on garbage.
+    private func chooseBoth(_ f: String) async {
+        let fullPath = (dir as NSString).appendingPathComponent(f)
+        guard let content = try? String(contentsOfFile: fullPath, encoding: .utf8) else {
+            notice = "could not read \(f) to merge both sides"
+            return
+        }
+        do {
+            try Self.unionResolve(content).write(toFile: fullPath, atomically: true, encoding: .utf8)
+        } catch {
+            notice = "write failed for \(f): \(error.localizedDescription)"
+            return
+        }
+        let add = await git(["add", "--", f])
+        guard add.ok else {
+            notice = "stage failed for \(f)"
+            return
+        }
+        await rescanUnresolved()
+    }
+
+    // rescanUnresolved re-derives `resolved` from git's actual unmerged set,
+    // so a file resolved via the editor path (or Both) counts the same as an
+    // Ours/Theirs click -- the completion gate keys off git, not the buttons.
+    private func rescanUnresolved() async {
         let u = await git(["diff", "--name-only", "--diff-filter=U"])
         let still = Set(u.output.split(separator: "\n").map(String.init))
         resolved = Set(files.filter { !still.contains($0) })
+    }
+
+    // unionResolve strips git's conflict markers keeping BOTH sides (ours,
+    // then theirs); the diff3 base section (|||||||...=======) is dropped.
+    // Pure + static so the resolution is unit-tested without a working tree.
+    static func unionResolve(_ content: String) -> String {
+        var state = 0   // 0 normal, 1 ours, 2 diff3-base, 3 theirs
+        var out: [Substring] = []
+        for line in content.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.hasPrefix("<<<<<<<") { state = 1; continue }
+            if state != 0 && line.hasPrefix("|||||||") { state = 2; continue }
+            if state != 0 && line.hasPrefix("=======") { state = 3; continue }
+            if state != 0 && line.hasPrefix(">>>>>>>") { state = 0; continue }
+            if state == 2 { continue }   // drop the diff3 base window
+            out.append(line)             // normal + ours + theirs all kept
+        }
+        return out.joined(separator: "\n")
     }
 
     private func checkAndComplete() async {

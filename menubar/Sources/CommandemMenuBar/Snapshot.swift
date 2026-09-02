@@ -825,6 +825,29 @@ enum Snapshot {
                                             "diff --git a/worker.go b/worker.go\n@@ -10,4 +10,6 @@\n" + branchDiff])
         }
 
+        // The merge-conflict resolver Review & Merge opens instead of
+        // dead-ending: the per-file Ours / Theirs / Both chooser + a combined
+        // diff preview. Fixture files + diff so it renders off-screen without
+        // shelling git (the previewConflicts seam).
+        trace("28-conflict-resolve")
+        let conflictDiff = """
+        diff --cc worker.go
+        @@@ -8,7 -8,7 +8,11 @@@
+          func retry() error {
+        ++<<<<<<< HEAD
+        +     backoff := 200 * time.Millisecond
+        ++=======
+        +     backoff := exponential(cfg.Base)
+        ++>>>>>>> polaris/fix-retry-race
+          }
+        """
+        shot("28-conflict-resolve", into: dir, size: CGSize(width: 680, height: 460)) {
+            ConflictResolveSheet(project: "api", branch: "polaris/fix-retry-race",
+                                 dir: "", commandemPath: nil,
+                                 previewConflicts: ["worker.go", "config/retry.toml"],
+                                 previewDiffText: conflictDiff) { _ in }
+        }
+
         // The real tree-sitter source editor (CodeEditSourceEditor) editing a
         // sample commandem.toml. Confirms it lays out + highlights off-screen.
         trace("22-source-editor")
