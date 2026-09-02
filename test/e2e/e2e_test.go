@@ -1384,6 +1384,39 @@ func TestHandoff(t *testing.T) {
 	c.run("kill", "--clear")
 }
 
+// A purpose-scoped workspace narrows the VIEW (status) to its members while the
+// management verb (projects) still sees all; --all-workspaces bypasses.
+func TestWorkspaceScoping(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	c.gitRepo("beta")
+
+	if out, _, code := c.run("workspace", "new", "client", "alpha"); code != 0 || !strings.Contains(out, "client") {
+		t.Fatalf("workspace new exit %d: %s", code, out)
+	}
+	if _, _, code := c.run("workspace", "use", "client"); code != 0 {
+		t.Fatalf("workspace use exit %d", code)
+	}
+	// status is scoped: alpha visible, beta hidden.
+	out, _, code := c.run("status")
+	if code != 0 {
+		t.Fatalf("status exit %d: %s", code, out)
+	}
+	if !strings.Contains(out, "alpha") || strings.Contains(out, "beta") {
+		t.Errorf("active workspace should scope status to alpha only:\n%s", out)
+	}
+	// --all-workspaces bypasses the scoping.
+	out, _, code = c.run("status", "--all-workspaces")
+	if code != 0 || !strings.Contains(out, "beta") {
+		t.Errorf("--all-workspaces should reveal beta again:\n%s", out)
+	}
+	// The management verb (projects) is NEVER scoped -- both still registered.
+	out, _, _ = c.run("projects")
+	if !strings.Contains(out, "alpha") || !strings.Contains(out, "beta") {
+		t.Errorf("projects (management) must show all regardless of active workspace:\n%s", out)
+	}
+}
+
 func TestMemoryRoundTrip(t *testing.T) {
 	c := newCLI(t)
 	c.gitRepo("alpha")

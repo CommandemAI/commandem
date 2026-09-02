@@ -185,7 +185,7 @@ var verbGroupID = map[string]string{
 	// Registry & hygiene
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
-	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
+	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry",
 	"vscode": "registry", "roadmap": "registry", "manifest": "registry",
 	"redact": "registry",
@@ -927,6 +927,13 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (ls/test).")
 			}, cmdSmartgroup),
+		leafCobra("workspace [ls|use|new|add|drop|rm] ...", "Purpose-scoped workspaces: while one is ACTIVE, every surface (status/sidebar/stream/menubar) shows ONLY its projects -- a scoped instance without a separate registry. `--all-workspaces` (any verb) bypasses. See also: group, smartgroup.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON (ls).")
+				fs.Bool("clear", false, "With use: deactivate (show all projects).")
+				fs.String("smartgroup", "", "With new: an expression defining dynamic membership (e.g. \"tag:client and dirty\").")
+				fs.Bool("scope-memory", false, "With new: scope recall/memory reads to this workspace's members (opt-in isolation).")
+			}, cmdWorkspace),
 		withProjectCompletion(leafCobra("recipe [ls|show|run|add|rm|export|import|search|install|publish] ...", "Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (ls/show).")
@@ -1311,8 +1318,27 @@ func initLocale() {
 	i18n.SetLocale(loc)
 }
 
+// stripAllWorkspaces removes a global --all-workspaces flag from argv and sets
+// the env the workspace filter reads, so any verb can bypass workspace scoping
+// for one invocation despite per-subcommand DisableFlagParsing.
+func stripAllWorkspaces(args []string) []string {
+	out := make([]string, 0, len(args))
+	for _, a := range args {
+		if a == "--all-workspaces" {
+			os.Setenv("COMMANDEM_ALL_WORKSPACES", "1")
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
 func execute(args []string) int {
 	log.Init()
+	// --all-workspaces (anywhere in argv): bypass the active-workspace scoping
+	// for THIS invocation. Subcommands DisableFlagParsing, so intercept + strip
+	// it here and route it to the env the workspace filter reads.
+	args = stripAllWorkspaces(args)
 	// Accept the new COMMANDEM_* env names (mirrored onto their legacy COMMANDEM_*
 	// names) -- once before LoadDotenv so shell-set control vars like
 	// COMMANDEM_NO_DOTENV take effect, once after so vars a .env provides do too.

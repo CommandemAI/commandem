@@ -1,0 +1,129 @@
+package workspace
+
+import (
+	"testing"
+
+	"github.com/Scarcrux/commandem/internal/project"
+)
+
+func iso(t *testing.T) {
+	t.Helper()
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("COMMANDEM_WORKSPACE", "")
+	t.Setenv("COMMANDEM_ALL_WORKSPACES", "")
+}
+
+func projs(names ...string) []project.Project {
+	out := make([]project.Project, len(names))
+	for i, n := range names {
+		out[i] = project.Project{Name: n}
+	}
+	return out
+}
+
+func TestCreateListActivateFilter(t *testing.T) {
+	iso(t)
+	if err := Create(Workspace{Name: "client-x", Projects: []string{"alpha", "beta"}}); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	// Duplicate name refused.
+	if err := Create(Workspace{Name: "Client-X"}); err == nil {
+		t.Error("duplicate workspace name (case-insensitive) should be refused")
+	}
+	// No active workspace => filter is a pass-through.
+	all := projs("alpha", "beta", "gamma")
+	if got := FilterProjects(all, nil); len(got) != 3 {
+		t.Errorf("no active workspace should pass all through, got %d", len(got))
+	}
+	// Activate => filter narrows to members only.
+	if err := SetActive("client-x"); err != nil {
+		t.Fatalf("set active: %v", err)
+	}
+	got := FilterProjects(all, nil)
+	if len(got) != 2 || got[0].Name != "alpha" || got[1].Name != "beta" {
+		t.Errorf("active workspace should show only members, got %v", names(got))
+	}
+	// The env bypass overrides the persisted active.
+	t.Setenv("COMMANDEM_ALL_WORKSPACES", "1")
+	if got := FilterProjects(all, nil); len(got) != 3 {
+		t.Errorf("--all-workspaces bypass should show all, got %d", len(got))
+	}
+	t.Setenv("COMMANDEM_ALL_WORKSPACES", "")
+	// COMMANDEM_WORKSPACE env overrides the persisted active.
+	if err := Create(Workspace{Name: "infra", Projects: []string{"gamma"}}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_WORKSPACE", "infra")
+	if got := FilterProjects(all, nil); len(got) != 1 || got[0].Name != "gamma" {
+		t.Errorf("COMMANDEM_WORKSPACE should override persisted active, got %v", names(got))
+	}
+}
+
+func TestSmartgroupMembership(t *testing.T) {
+	iso(t)
+	// A smartgroup-only workspace: membership decided by the exprMatch callback.
+	if err := Create(Workspace{Name: "dirty-only", Smartgroup: "dirty"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetActive("dirty-only"); err != nil {
+		t.Fatal(err)
+	}
+	all := projs("a", "b", "c")
+	// exprMatch: only "b" matches.
+	got := FilterProjects(all, func(expr string, p project.Project) bool { return p.Name == "b" })
+	if len(got) != 1 || got[0].Name != "b" {
+		t.Errorf("smartgroup membership should keep only matches, got %v", names(got))
+	}
+	// A nil exprMatch (facts unavailable) yields no expression members.
+	if got := FilterProjects(all, nil); len(got) != 0 {
+		t.Errorf("nil exprMatch on a smartgroup-only workspace should match nothing, got %v", names(got))
+	}
+}
+
+func TestAddRemoveAndDelete(t *testing.T) {
+	iso(t)
+	Create(Workspace{Name: "w", Projects: []string{"a"}})
+	if err := AddProject("w", "b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddProject("w", "b"); err != nil { // idempotent
+		t.Fatal(err)
+	}
+	w, _ := Get("w")
+	if len(w.Projects) != 2 {
+		t.Errorf("add should be idempotent, got %v", w.Projects)
+	}
+	if err := RemoveProject("w", "a"); err != nil {
+		t.Fatal(err)
+	}
+	w, _ = Get("w")
+	if len(w.Projects) != 1 || w.Projects[0] != "b" {
+		t.Errorf("remove failed, got %v", w.Projects)
+	}
+	// Deleting the active workspace clears active.
+	SetActive("w")
+	if err := Delete("w"); err != nil {
+		t.Fatal(err)
+	}
+	if ActiveName() != "" {
+		t.Error("deleting the active workspace should clear active")
+	}
+	if _, ok := Get("w"); ok {
+		t.Error("workspace should be gone after delete")
+	}
+}
+
+func TestSetActiveUnknownRefused(t *testing.T) {
+	iso(t)
+	if err := SetActive("nope"); err == nil {
+		t.Error("activating a non-existent workspace should error")
+	}
+}
+
+func names(ps []project.Project) []string {
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		out[i] = p.Name
+	}
+	return out
+}

@@ -28,12 +28,29 @@ import (
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/rules"
+	"github.com/Scarcrux/commandem/internal/smartgroup"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/sources/gh"
 	"github.com/Scarcrux/commandem/internal/sources/git"
 	registrySrc "github.com/Scarcrux/commandem/internal/sources/registrysrc"
 	"github.com/Scarcrux/commandem/internal/sources/vscode"
+	"github.com/Scarcrux/commandem/internal/workspace"
 )
+
+// scopeToWorkspace narrows the project list to the ACTIVE workspace's members
+// (explicit names + an optional smartgroup expression), or returns it unchanged
+// when no workspace is active / the --all-workspaces bypass is set. Applied at
+// EVERY Fetch return so the whole view surface (status, sidebar, stream,
+// menubar, web) is scoped from one seam and can't leak an out-of-workspace
+// project. The cache still stores the FULL set; scoping happens on read, so
+// switching workspaces takes effect without a cache bust.
+func scopeToWorkspace(projects []project.Project) []project.Project {
+	return workspace.FilterProjects(projects, func(expr string, p project.Project) bool {
+		f := smartgroup.Facts{Bucket: rules.Bucket(p), Reason: string(rules.AttentionReason(p))}
+		ok, _ := smartgroup.Eval(expr, &p, f)
+		return ok
+	})
+}
 
 // ghIsOnPath reports whether `gh` is on PATH (cheap LookPath, no
 // network). Used by FetchFresh for offline detection.
@@ -71,10 +88,13 @@ func Fetch(ctx context.Context) (*Snapshot, error) {
 	if cached := cache.Read(5 * time.Second); cached != nil {
 		// The cache stores only merged Projects; reconstruct the git/gh
 		// maps the --json / MCP output need from those merged pointers
-		// (claude/vscode maps aren't read off the cache path).
-		gitData, ghData := sourceMapsFromProjects(cached.Projects)
+		// (claude/vscode maps aren't read off the cache path). Scope to the
+		// active workspace on READ so switching workspaces takes effect
+		// without busting the (full-set) cache.
+		projs := scopeToWorkspace(cached.Projects)
+		gitData, ghData := sourceMapsFromProjects(projs)
 		return &Snapshot{
-			Projects: cached.Projects,
+			Projects: projs,
 			GitData:  gitData,
 			GHData:   ghData,
 		}, nil
@@ -272,6 +292,9 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	// errors are non-fatal.
 	_ = cache.Write(&cache.Entry{Projects: snap.Projects})
 
+	// Cache holds the FULL set (above); scope the returned view to the active
+	// workspace so every Fetch consumer inherits the filter from this one seam.
+	snap.Projects = scopeToWorkspace(snap.Projects)
 	return snap, nil
 }
 
