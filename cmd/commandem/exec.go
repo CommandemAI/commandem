@@ -206,7 +206,9 @@ func selectExecProjectsList(all bool, tag, group, pattern string, explicit []str
 		return out, nil
 	}
 	if all {
-		return configs, nil
+		// A broadcast to "all" means all IN THE ACTIVE WORKSPACE (--all-workspaces
+		// breaks out). Shared by exec/orchestrate-across/repos via this resolver.
+		return workspaceScopeConfigs(configs), nil
 	}
 	if tag != "" || group != "" {
 		set, serr := projectsMatchingTagGroup(tag, group)
@@ -219,7 +221,8 @@ func selectExecProjectsList(all bool, tag, group, pattern string, explicit []str
 				out = append(out, c)
 			}
 		}
-		return out, nil
+		// Intersect the tag/group set with the active workspace.
+		return workspaceScopeConfigs(out), nil
 	}
 	var out []registry.ProjectConfig
 	low := strings.ToLower(pattern)
