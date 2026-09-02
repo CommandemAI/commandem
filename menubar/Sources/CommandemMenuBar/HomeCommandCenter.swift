@@ -55,6 +55,9 @@ struct HomeCommandBar: View {
     @SceneStorage("commandem.inlet.scope") private var scope: Scope = .all // broadcast modes
     @SceneStorage("commandem.inlet.scopeGroup") private var scopeGroup = ""
     @SceneStorage("commandem.inlet.scopeTag") private var scopeTag = ""
+    // Goal-mode fan-out: max concurrent per-project workers. The Go core clamps
+    // it to the bounded-orchestration ceiling (maxFanoutCeiling / COMMANDEM_MAX_FANOUT).
+    @SceneStorage("commandem.inlet.fanout") private var fanout = 3
     @SceneStorage("commandem.inlet.text") private var text = ""
     @State private var busy = false
     @State private var error = ""
@@ -101,6 +104,11 @@ struct HomeCommandBar: View {
 
             HStack(spacing: Space.sm) {
                 scopeSelector
+                if mode == .goal {
+                    Stepper("Fan-out: \(fanout)", value: $fanout, in: 1...12)
+                        .fixedSize()
+                        .help("Max concurrent per-project workers (the Go core clamps to the bounded-orchestration ceiling).")
+                }
                 Spacer()
             }
 
@@ -340,6 +348,7 @@ struct HomeCommandBar: View {
     private func conductArgs(execute: Bool, assigns: [ConductPlanItem] = []) -> [String] {
         var a = ["conduct", text.trimmingCharacters(in: .whitespaces)]
         a += scopeArgs()
+        if fanout > 0 { a += ["--fanout", "\(fanout)"] }
         // --detach backgrounds the fleet in its own session so it survives this
         // app quitting/relaunching; watched via the fleet feed + `commandem queue`.
         if execute { a += ["--execute", "--yes", "--detach"] }

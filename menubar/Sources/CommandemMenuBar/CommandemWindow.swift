@@ -358,6 +358,11 @@ struct CommandemWindowView: View {
     @State private var bulkTaskText = ""
     @State private var createGroupPreselect: Set<String> = []
     @State private var showManageGroups = false
+    // Hand off a task from one project to another (rowMenu "Hand off to").
+    @State private var showHandoff = false
+    @State private var handoffFrom = ""
+    @State private var handoffTo = ""
+    @State private var handoffTask = ""
     @State private var showInsights = false
     @State private var showAllGraph = false
     // Tag editor: the project whose tags are being edited (nil = closed)
@@ -2192,6 +2197,15 @@ struct CommandemWindowView: View {
             .sheet(isPresented: $showManageGroups) {
                 ManageGroupsView(model: model)
             }
+            .sheet(isPresented: $showHandoff) {
+                HandoffSheet(from: handoffFrom, to: handoffTo, task: $handoffTask) {
+                    let t = handoffTask.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !t.isEmpty else { return }
+                    CommandemDispatch.handoff(commandemPath: model.commandemPath,
+                                              from: handoffFrom, to: handoffTo, task: t)
+                    model.flash("Handed off to \(handoffTo) (staged)")
+                }
+            }
             .sheet(isPresented: $showInsights) {
                 InsightsView(model: model)
             }
@@ -3119,6 +3133,15 @@ struct CommandemWindowView: View {
             editFilesSideBySide(with: p)
         }
         .help("Put this project's Files tab in the second pane (and the current project's in the first), so you can edit a file from each")
+        // Hand a task from this project to another (agent-to-agent interop): a
+        // submenu of the OTHER projects; picking one opens a task-entry sheet.
+        Menu("Hand off to") {
+            ForEach(model.projects.map { $0.name }.filter { $0 != p.name }.sorted(), id: \.self) { target in
+                Button(target) {
+                    handoffFrom = p.name; handoffTo = target; handoffTask = ""; showHandoff = true
+                }
+            }
+        }
         Divider()
         Button("Dismiss") {
             CommandemDispatch.ack(commandemPath: model.commandemPath, project: p.name)

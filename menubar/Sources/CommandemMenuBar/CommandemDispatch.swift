@@ -140,6 +140,14 @@ enum CommandemDispatch {
         run(commandemPath, ["group", "delete", name])
     }
 
+    // handoff hands a task from one project to another: stages an unattended run
+    // on the target with the origin's context attached + posts a board note
+    // (pull-based, nothing runs until the runner). `task` is a single arg (no
+    // shell splitting -- run() passes argv directly).
+    static func handoff(commandemPath: String?, from: String, to: String, task: String) {
+        run(commandemPath, ["handoff", to, task, "--from", from])
+    }
+
     // workspaceUse activates a workspace (empty name clears it -> all projects).
     // The scoped stream re-renders on the next tick; no app restart needed.
     static func workspaceUse(commandemPath: String?, name: String) {
