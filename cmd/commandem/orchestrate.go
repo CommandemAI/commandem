@@ -26,10 +26,36 @@ import (
 	"github.com/Scarcrux/commandem/internal/worktree"
 )
 
-// maxFanout is the hard ceiling on concurrent sub-agents -- the line between a
-// deliberate, bounded fan-out and an always-on swarm (which commandem does not
-// do). Even with --fanout above this, the orchestrator caps here.
-const maxFanout = 6
+// defaultMaxFanout is the out-of-the-box ceiling on concurrent sub-agents.
+// absoluteMaxFanout is the HARD cap the configurable ceiling can never exceed --
+// the line between a deliberate, bounded fan-out (which scales for a power user)
+// and an unbounded always-on swarm (which commandem does not do). Even a huge
+// COMMANDEM_MAX_FANOUT is clamped here.
+const (
+	defaultMaxFanout  = 6
+	absoluteMaxFanout = 16 // matches the workflow concurrency cap; never exceeded
+)
+
+// maxFanoutCeiling is the effective concurrency ceiling: COMMANDEM_MAX_FANOUT if
+// set and valid, else defaultMaxFanout, clamped to [1, absoluteMaxFanout]. This
+// is the "scale the bounded fan-out" knob (swarm-A, roadmap phase 306): it raises
+// the pool a power user can drive without ever removing the bound. Read at each
+// cap site so it is pick-up-able without a restart.
+func maxFanoutCeiling() int {
+	c := defaultMaxFanout
+	if v := strings.TrimSpace(os.Getenv("COMMANDEM_MAX_FANOUT")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			c = n
+		}
+	}
+	if c < 1 {
+		c = 1
+	}
+	if c > absoluteMaxFanout {
+		c = absoluteMaxFanout
+	}
+	return c
+}
 
 // cmdOrchestrate is commandem's DELIBERATE, BOUNDED parallel fan-out: when a goal
 // genuinely splits into independent sub-tasks, run them concurrently instead of
@@ -123,14 +149,14 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	if fanout <= 0 {
 		fanout = 3
 	}
-	if fanout > maxFanout {
+	if fanout > maxFanoutCeiling() {
 		if jsonOut {
 			// Diagnostic -> stderr in JSON mode so stdout carries only the payload.
-			fmt.Fprintf(os.Stderr, "commandem: capping fan-out at %d (the bounded-orchestration ceiling).\n", maxFanout)
+			fmt.Fprintf(os.Stderr, "commandem: capping fan-out at %d (the bounded-orchestration ceiling).\n", maxFanoutCeiling())
 		} else {
-			fmt.Printf("commandem: capping fan-out at %d (the bounded-orchestration ceiling).\n", maxFanout)
+			fmt.Printf("commandem: capping fan-out at %d (the bounded-orchestration ceiling).\n", maxFanoutCeiling())
 		}
-		fanout = maxFanout
+		fanout = maxFanoutCeiling()
 	}
 
 	// Plan view (human; this IS the dry-run output). Suppressed in --json mode
@@ -414,7 +440,7 @@ type orchestrateAcrossOpts struct {
 // orchestrateAcross broadcasts ONE goal to a selected set of projects
 // (--all/--group/--tag), each an isolated autopilot run in its OWN git worktree
 // in its OWN repo. This is the "agents across projects" capability WITH every
-// guardrail kept: bounded fan-out (maxFanout ceiling), dry-run by default,
+// guardrail kept: bounded fan-out (maxFanoutCeiling), dry-run by default,
 // confirm-once, the RiskyToolDenylist floor, `commandem kill`, per-run turn/budget
 // caps, receipts, and changes that land on branches you review before merge. It
 // is user-invoked and one-shot -- deliberately NOT an always-on swarm.
@@ -469,9 +495,9 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 	if fanout <= 0 {
 		fanout = 3
 	}
-	if fanout > maxFanout {
-		fmt.Printf("commandem: capping fan-out at %d (the bounded-orchestration ceiling).\n", maxFanout)
-		fanout = maxFanout
+	if fanout > maxFanoutCeiling() {
+		fmt.Printf("commandem: capping fan-out at %d (the bounded-orchestration ceiling).\n", maxFanoutCeiling())
+		fanout = maxFanoutCeiling()
 	}
 
 	// Plan view (this IS the dry-run output).

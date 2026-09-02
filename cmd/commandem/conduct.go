@@ -81,9 +81,9 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	if fanout <= 0 {
 		fanout = 3
 	}
-	if fanout > maxFanout {
-		fmt.Fprintf(os.Stderr, "commandem: capping fan-out at %d (the bounded-orchestration ceiling).\n", maxFanout)
-		fanout = maxFanout
+	if fanout > maxFanoutCeiling() {
+		fmt.Fprintf(os.Stderr, "commandem: capping fan-out at %d (the bounded-orchestration ceiling).\n", maxFanoutCeiling())
+		fanout = maxFanoutCeiling()
 	}
 
 	// Target set. An explicit selector narrows it; with none, every registered
