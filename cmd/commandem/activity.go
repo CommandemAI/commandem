@@ -14,6 +14,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/execsurface"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/workspace"
 )
 
 // cmdActivity prints the cross-project activity feed -- git commits, finished
@@ -29,15 +30,36 @@ func cmdActivity(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
+	// Scope the cross-project feed to the ACTIVE workspace (this is what makes
+	// the menubar Home feed follow the active workspace). members is nil unless
+	// a workspace is active, so all of this is a no-op otherwise;
+	// --all-workspaces bypasses via ActiveName.
+	members := workspace.MemberNames()
 	if len(args) > 0 {
 		cfg, code := resolveConfig(args[0])
 		if cfg == nil {
 			return code
 		}
 		configs = []registry.ProjectConfig{*cfg}
+		members = nil // an explicit project overrides workspace scoping
+	} else if members != nil {
+		configs = workspaceScopeConfigs(configs) // skip git work on non-members
 	}
 
 	events := activity.Gather(configs, limit)
+	// Filter EVERY event kind, not just commits: Gather pulls run/check/deploy
+	// events from stores keyed by project, independent of `configs`, so scoping
+	// configs alone would still leak a non-member's agent runs (the Kinemeter
+	// leak the first pass had).
+	if members != nil {
+		kept := events[:0]
+		for _, e := range events {
+			if members[e.Project] {
+				kept = append(kept, e)
+			}
+		}
+		events = kept
+	}
 
 	// Fold in each fleet node's FINISHED-run receipts (the read-only completion
 	// of "one queue, one attention view": the Mac already SEES a node's live
@@ -46,7 +68,7 @@ func cmdActivity(cmd *cobra.Command, args []string) int {
 	// `<pattern>`-scoped feed stays local. Offline-tolerant (a dead node is
 	// noted on stderr, never blocks the disk-hot local feed); a no-op with no
 	// nodes registered.
-	if len(args) == 0 {
+	if len(args) == 0 && members == nil {
 		if lim := limit; lim > 0 {
 			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 			defer cancel()

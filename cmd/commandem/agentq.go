@@ -20,6 +20,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/i18n"
 	"github.com/Scarcrux/commandem/internal/registry"
 	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/workspace"
 )
 
 // approveRuns is the aggregated-approval surface for runner-produced
@@ -345,6 +346,21 @@ func queueOnce(jsonOut, prune bool) int {
 			remoteLive[r.RunID] = r.Live
 		}
 	}
+	// Scope to the ACTIVE workspace so the menubar Home + `commandem queue`
+	// follow it (the same seam repos/activity use). MemberNames is nil when no
+	// workspace is active -> no-op; --all-workspaces bypasses via ActiveName.
+	// Display-only: the runner reads the store directly, so this never hides a
+	// run from EXECUTION -- only from this listing. Remote node runs (non-member
+	// projects) drop under a workspace, matching the activity feed's scope.
+	if members := workspace.MemberNames(); members != nil {
+		kept := make([]*agents.AgentRun, 0, len(runs))
+		for _, r := range runs {
+			if members[r.Project] {
+				kept = append(kept, r)
+			}
+		}
+		runs = kept
+	}
 	sort.Slice(runs, func(i, j int) bool {
 		ei, ej := runs[i].EnqueuedAt, runs[j].EnqueuedAt
 		zi, zj := ei.IsZero(), ej.IsZero()
@@ -654,6 +670,17 @@ func printReceipts(jsonOut, md bool) int {
 	}
 	if receipts == nil {
 		receipts = []agents.Receipt{} // emit [] not null on empty (audit M5)
+	}
+	// Scope to the active workspace (the Home "Branches to review" reads this).
+	// nil members = no workspace = no-op; --all-workspaces bypasses.
+	if members := workspace.MemberNames(); members != nil {
+		kept := make([]agents.Receipt, 0, len(receipts))
+		for _, r := range receipts {
+			if members[r.Project] {
+				kept = append(kept, r)
+			}
+		}
+		receipts = kept
 	}
 	if jsonOut {
 		return emitJSON(map[string]any{"receipts": receipts, "economics": receiptEconomics(receipts)})
