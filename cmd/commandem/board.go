@@ -22,6 +22,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/board"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/workspace"
 )
 
 func cmdTell(cmd *cobra.Command, args []string) int {
@@ -125,6 +126,22 @@ func cmdBoard(cmd *cobra.Command, args []string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
+	}
+
+	// Scope the unscoped board to the active workspace (the Home reads this):
+	// keep broadcasts and any note to/from a member. An explicit `board <project>`
+	// is already scoped to that project. nil = no workspace = no-op;
+	// --all-workspaces bypasses via ActiveName.
+	if len(args) == 0 {
+		if members := workspace.MemberNames(); members != nil {
+			kept := msgs[:0]
+			for _, m := range msgs {
+				if m.To == board.ToAll || members[m.To] || members[m.From] {
+					kept = append(kept, m)
+				}
+			}
+			msgs = kept
+		}
 	}
 
 	if asJSON {

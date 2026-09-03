@@ -17,6 +17,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/Scarcrux/commandem/internal/workspace"
 )
 
 // roadmapDocInfo is the project's ROADMAP.md surfaced READ-ONLY alongside the
@@ -854,6 +855,25 @@ func roadmapMemoryQuery(project string, phases []registry.Phase) string {
 // in internal/roadmap (shared with digest, the web endpoint, and the MCP tool).
 func roadmapRollup(jsonOut bool) int {
 	rows, totalDone, totalPhases, active := roadmap.Rollup()
+	// Scope to the active workspace (Rollup loads the full registry; the digest/
+	// web consumers keep the unscoped Rollup, only this verb filters). Recompute
+	// the totals over the members. nil = no workspace = no-op.
+	if members := workspace.MemberNames(); members != nil {
+		kept := rows[:0]
+		totalDone, totalPhases, active = 0, 0, 0
+		for _, r := range rows {
+			if !members[r.Project] {
+				continue
+			}
+			kept = append(kept, r)
+			totalDone += r.Done
+			totalPhases += r.Total
+			if r.Now != "" {
+				active++
+			}
+		}
+		rows = kept
+	}
 
 	if jsonOut {
 		return emitJSON(map[string]any{
@@ -894,6 +914,18 @@ func roadmapRollup(jsonOut bool) int {
 // internal/roadmap (shared with the web board view).
 func roadmapBoardOutput(jsonOut bool) int {
 	cards := roadmap.Board()
+	// Scope the cross-project board to the ACTIVE workspace (the menubar Home's
+	// roadmap kanban reads this). nil members = no workspace = no-op;
+	// --all-workspaces bypasses via ActiveName.
+	if members := workspace.MemberNames(); members != nil {
+		kept := cards[:0]
+		for _, c := range cards {
+			if members[c.Project] {
+				kept = append(kept, c)
+			}
+		}
+		cards = kept
+	}
 	if jsonOut {
 		if cards == nil {
 			cards = []roadmap.Card{}
