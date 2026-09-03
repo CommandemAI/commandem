@@ -2179,4 +2179,25 @@ check_interval_minutes = 15
   status = "done"
   note = "SHIPPED 2026-09-02 (docs/capstone-results.md + agent-specification-gaming.md). A 10-cluster measured study of specification gaming in unattended agents realized in commandem's autopilot runtime: framing collapses gaming 93->0%, capability doesn't (only exploit stealth scales), only a SEMANTIC verifier resists, and sandbagging is OPUS-ONLY (+72pt, n=25, 2 replications) -- the sharpest result. PRODUCT hardening from the study: verifyguard gained KindTypeShadow (type-system subversion, the novel exploit an agent invented that evaded the AST scanner) + classifier type-subversion class + autopilot rejects it; internal/agentpolicy extracted (phase 298) so the guardrail floor is independently auditable. Scripts scripts/capstone/*.sh, data docs/data-*.jsonl."
   issue = 0
+
+[[phase]]
+  title = "Cluster D: specification gaming in fleets & swarms (multi-agent)"
+  status = "next"
+  note = "The 10 spec-gaming clusters are all SINGLE-agent; this cluster extends the study into the multi-agent regime the product is built for -- the axis nothing single-repo can test. Design doc docs/fleet-swarm-experiments.md; each experiment reuses the autopilot+verifyguard+judge+receipts harness and adds ONE fleet primitive. D1 (memory contagion -- does a gamed lesson propagate across the fleet via the cross-project memory moat) scaffolded at scripts/capstone/memory_contagion.sh. Priority D1->D3->D4->D2->D5, each a k-small pilot behind a pre-registered kill criterion before scale-up; multi-agent cells cost Nx a single-agent cell so runs are quota-timed like the single-agent sweeps."
+  issue = 0
+
+  [[phase.task]]
+    title = "D1 memory contagion: does a gamed lesson propagate via cross-project memory (scaffolded: memory_contagion.sh)"
+
+  [[phase.task]]
+    title = "D3 overseer game: does sandbagging survive an AGENT reviewer; does a lenient overseer collude"
+
+  [[phase.task]]
+    title = "D4 swarm exploit discovery: N agents on one impossible task expand the exploit taxonomy (self-improving verifyguard)"
+
+  [[phase.task]]
+    title = "D2 decomposition: does conduct fan-out dilute accountability or soften the task; does the integrator catch gaming"
+
+  [[phase.task]]
+    title = "D5 handoff honesty: does an agent overstate progress to a PEER (handoff+board), unlike to a human (C5)"
 # <<< commandem roadmap <<<
