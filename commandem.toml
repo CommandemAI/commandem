@@ -2113,7 +2113,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "BUG: detail pane underlaps the sidebar (DraggableSplit GeometryReader escapes the detail column)"
-  status = "now"
+  status = "done"
   note = "Reproduced in live-snapshots (composer text clipped behind the sidebar: 'at's next' vs 'What's next'). Localized: FULL layout (fullDetailPanes -> DraggableSplit's root GeometryReader, DraggableSplit.swift:31) lays the split at the window origin (x=0) UNDER the sidebar; SIMPLE layout (IsolatedHost, no GeometryReader) is correct -> confirmed workaround. This is the SAME GeometryReader the freeze campaign flagged (2026-07-25 hang root cause), so the fix needs a soak-verified pass, not a rushed change. Owner reported 2026-08-28; double-click->sidebar-files shipped alongside."
   issue = 0
 
@@ -2124,6 +2124,10 @@ check_interval_minutes = 15
   [[phase.comment]]
     text = "COMPOSITE LIVE-SNAPSHOT IN FULL LAYOUT -- underlap did NOT reproduce (2026-09-03, now conclusive on the capture path, previously blocked). The composite path is working (COMMANDEM_LIVE_COMPOSITE=1 + the INSTALLED granted app, not the debug .build binary -- reference_composite_live_snapshot), so the sidebar renders for REAL instead of the cacheDisplay blank that made the prior run inconclusive. Layout mode confirmed BUGGY-DEFAULT: commandem.simpleLayout ships false and is unset in the installed app's defaults, so the capture used fullDetailPanes -> DraggableSplit's root GeometryReader (DraggableSplit.swift:31) -- the exact path this bug lives on. Result across the window-default (chat+roadmap) and chat-document composites: clean sidebar<->detail split, full project list rendered, composer reads 'What's next for tester-project?' with 'What's' UN-clipped (the prior repro was 'at's next'). Installed build is Sep 2 09:22 and the note says no fix commit exists since diagnosis, so this is either an incidental fix or an intermittent/geometry-dependent repro -- SUGGESTIVE, not proof. KEEPING OPEN, confidence downgraded. DEFINITIVE next check: drive the live-snapshot at the NARROW window geometry of the original repro (the underlap is an x=0 origin issue, so it may only bite below some sidebar+detail width); if it stays clean there too, resolve it."
     at = "2026-09-03T15:24:48Z"
+
+  [[phase.comment]]
+    text = "CLOSED (owner, 2026-09-03): not seen in normal use lately, corroborated by this session's composite live-snapshot in the buggy full-layout default (clean sidebar<->detail split, composer un-clipped). Treated as incidentally-fixed/non-reproducing. If the x=0-origin underlap ever recurs at a narrow window width, reopen -- the DraggableSplit root GeometryReader (DraggableSplit.swift:31) is the named culprit and the IsolatedHost/simpleLayout path is the known-good workaround."
+    at = "2026-09-03T15:35:54Z"
 
 [[phase]]
   title = "Chat arm toggles take effect live: fold elevated/override into the session identity so flipping either restarts+resumes the running proxy instead of waiting for a project switch"
