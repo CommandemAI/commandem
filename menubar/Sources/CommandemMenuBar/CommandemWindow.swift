@@ -1650,6 +1650,7 @@ struct CommandemWindowView: View {
                 Text("Active (\(visible(model.activeProjects).count))").tag(SidebarFilter.active)
             }
             .pickerStyle(.segmented).labelsHidden()
+            WorkspacePopoverButton(model: model)
             Button { sidebarFiles.toggle() } label: {
                 Image(systemName: sidebarFiles ? "folder.fill" : "folder")
             }
