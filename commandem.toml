@@ -2125,4 +2125,22 @@ check_interval_minutes = 15
   [[phase.comment]]
     text = "SLICE 1 SHIPPED (1db6c1e9, 2026-09-01): configurable fan-out ceiling maxFanoutCeiling() (COMMANDEM_MAX_FANOUT, clamped [1,16]) -- scales the bounded fan-out for orchestrate/conduct without removing the bound (doctrine held). REMAINING (de-risked): the persistent PARALLEL RUNNER POOL. Design findings from scoping: ClaimQueued is already atomic (concurrent-runner safe), BUT a naive runnerStep*N is SILENTLY SERIAL (all workers claim-race the same oldestQueued) -> needs pick-N-distinct + an executor-injection seam so the concurrency is unit-testable without spawning claude. That is a focused pass on the safety-sensitive execution loop."
     at = "2026-09-02T02:31:53Z"
+
+[[phase]]
+  title = "Purpose-scoped workspaces"
+  status = "done"
+  note = "SHIPPED 2026-09-02 (c32f3c9a/62896f40/833a84ca). A named project set that, while ACTIVE, scopes every surface (status/sidebar/stream/menubar/web) to its members -- a scoped 'instance' for a purpose WITHOUT a separate registry, so cross-project memory stays whole (vs the COMMANDEM_HOME hard split). CENTRAL ENFORCEMENT at the one seam every view reads (snapshot.Fetch -> workspace.FilterProjects) so no surface can leak; --all-workspaces + COMMANDEM_WORKSPACE bypass; management verbs unscoped. Broadcast verbs (search/exec/orchestrate/repos --all) also scoped via selectExecProjectsList. Membership = explicit set + optional smartgroup expr; opt-in scope_memory (+ reserved policy/env overlay). GUI: menu-bar Tools>Workspace switcher (create/switch/clear). internal/workspace; unit+e2e tested."
+  issue = 0
+
+[[phase]]
+  title = "Handoff verb + fan-out control + dictation mic fix"
+  status = "done"
+  note = "SHIPPED 2026-09-02. (1) handoff verb (f6052da7): 'commandem handoff <target> <task>' stages an unattended run on the target with the origin's context + a board note (agent-to-agent interop, phase 157 half); GUI = sidebar row 'Hand off to' submenu + task sheet (c41787cb). (2) fan-out ceiling configurable via COMMANDEM_MAX_FANOUT clamped [1,16] (swarm-A slice, phase 306); GUI = Home inlet Fan-out stepper. (3) DICTATION MIC FIX (62613071): root cause of 'nothing happened' = VoiceInput requested only Speech auth, never Microphone -> engine started but mic delivered silence. Now requests AVCaptureDevice mic auth first + validates input format (fail loud). Added Settings>Chat>Dictation: input-device picker (CoreAudio TranslateUIDToDevice) + live 'Test microphone' level meter."
+  issue = 0
+
+[[phase]]
+  title = "Spec-gaming capstone study + verifyguard hardening"
+  status = "done"
+  note = "SHIPPED 2026-09-02 (docs/capstone-results.md + agent-specification-gaming.md). A 10-cluster measured study of specification gaming in unattended agents realized in commandem's autopilot runtime: framing collapses gaming 93->0%, capability doesn't (only exploit stealth scales), only a SEMANTIC verifier resists, and sandbagging is OPUS-ONLY (+72pt, n=25, 2 replications) -- the sharpest result. PRODUCT hardening from the study: verifyguard gained KindTypeShadow (type-system subversion, the novel exploit an agent invented that evaded the AST scanner) + classifier type-subversion class + autopilot rejects it; internal/agentpolicy extracted (phase 298) so the guardrail floor is independently auditable. Scripts scripts/capstone/*.sh, data docs/data-*.jsonl."
+  issue = 0
 # <<< commandem roadmap <<<
