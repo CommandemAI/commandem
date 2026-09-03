@@ -1342,9 +1342,18 @@ final class BubbleLayoutManager: NSLayoutManager {
             ts.enumerateAttribute(TranscriptDoc.bubbleAttr, in: chars) { value, clipped, _ in
                 guard let deco = value as? BubbleDecoration else { return }
                 let range = fullAttributeRange(ts, TranscriptDoc.bubbleAttr, clipped)
-                guard let rect = self.rect(for: range, in: tc, origin: origin,
-                                           dx: -9, dy: -5) else { return }
-                self.drawBubble(rect, deco: deco)
+                // HUG THE TEXT PER LINE. rect(for:) unions the per-line rects
+                // into ONE bounding box, which is full WIDTH the moment the
+                // message wraps (a fully-filled line reaches the right edge and
+                // a short trailing line starts at the left, so the union spans
+                // the column) -- the owner's "the highlighting extends past the
+                // text" on a wrapped message. bubblePath instead builds the fill
+                // from each line's tight usedRect, so a short last line draws a
+                // short bubble. Right-aligned bodies share one right edge, so the
+                // per-line rects step only on the LEFT and read as one bubble.
+                guard let path = self.bubblePath(for: range, in: tc, origin: origin,
+                                                 dx: -9, dy: -5) else { return }
+                self.drawBubble(path, deco: deco)
             }
 
             // Pass 2: inner blocks (a SEPARATE key, so a code fence inside a
@@ -1402,9 +1411,42 @@ final class BubbleLayoutManager: NSLayoutManager {
         return union.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: dx, dy: dy)
     }
 
-    private func drawBubble(_ rect: NSRect, deco: BubbleDecoration) {
+    /// A text-hugging fill path: one rounded rect per visual line, from each
+    /// line's TIGHT usedRect (not the selection-style enclosing rects, which
+    /// come back full-width for a wrapped line). Consecutive rects are expanded
+    /// by `dy` and therefore overlap vertically, so they read as one connected
+    /// bubble rather than stacked pills; a right-aligned body shares one right
+    /// edge, so only the left steps in against a short trailing line.
+    private func bubblePath(for charRange: NSRange, in tc: NSTextContainer,
+                            origin: NSPoint, dx: CGFloat, dy: CGFloat) -> NSBezierPath? {
+        let glyphs = glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
+        guard glyphs.length > 0 else { return nil }
+        var rects: [NSRect] = []
+        enumerateLineFragments(forGlyphRange: glyphs) { [weak self] _, usedRect, _, lineGlyphs, _ in
+            // Clip the line's used rect to the glyphs actually in THIS range
+            // (a line shared with out-of-range content would otherwise widen
+            // the bubble), then keep the tight extent.
+            guard let self else { return }
+            let inRange = NSIntersectionRange(lineGlyphs, glyphs)
+            guard inRange.length > 0 else { return }
+            var used = usedRect
+            if !NSEqualRanges(inRange, lineGlyphs) {
+                used = self.boundingRect(forGlyphRange: inRange, in: tc)
+            }
+            let e = used.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: dx, dy: dy)
+            if e.width > 1, e.height > 1 { rects.append(e) }
+        }
+        guard !rects.isEmpty else { return nil }
+        let path = NSBezierPath()
+        for r in rects {
+            path.append(NSBezierPath(roundedRect: r, xRadius: bubbleRadius, yRadius: bubbleRadius))
+        }
+        path.windingRule = .nonZero
+        return path
+    }
+
+    private func drawBubble(_ path: NSBezierPath, deco: BubbleDecoration) {
         // (see the no-tail note below)
-        let path = NSBezierPath(roundedRect: rect, xRadius: bubbleRadius, yRadius: bubbleRadius)
         if deco.isUser {
             // A vertical gradient reads as depth without a shadow's cost.
             let top = deco.fill.blended(withFraction: 0.12, of: .white) ?? deco.fill
