@@ -887,13 +887,25 @@ enum TranscriptDoc {
             .map { $0.joined(separator: "\t") }.joined(separator: "\n")
         let idx = registerCopyPayload(tsv)
         // Same button-chip vocabulary as the code-fence copy control.
+        //
+        // The gap ABOVE the chip is its own unfilled spacer line, NOT the
+        // chip's paragraphSpacing: `.backgroundColor` fills the whole line
+        // fragment including paragraphSpacing, so a `spacing: 8` on the chip
+        // line painted 8pt of dead chip below the label -- the label read as
+        // top-stuck, "not centered" (owner). The chip line now carries no
+        // vertical spacing, so its fill hugs the label and the text sits
+        // centered in the pill.
+        out.append(NSAttributedString(string: "\n", attributes: [
+            .font: NSFont.systemFont(ofSize: 4), .paragraphStyle: para(spacing: 4),
+        ]))
         out.append(NSAttributedString(string: "\u{00A0}\u{29C9} Copy table\u{00A0}\n", attributes: [
             .font: NSFont.systemFont(ofSize: 10.5, weight: .semibold),
             .foregroundColor: NSColor.white,
             .backgroundColor: NSColor.controlAccentColor.withAlphaComponent(0.9),
             .link: URL(string: "commandem-chat://copyblock/\(idx)")!,
             // Right-aligned, matching the code-fence copy control's placement.
-            .paragraphStyle: para(spacing: 8, tail: -14, align: .right),
+            // No vertical spacing here -- the fill must hug the label.
+            .paragraphStyle: para(tail: -14, align: .right),
         ]))
         return out
     }
