@@ -2215,6 +2215,10 @@ check_interval_minutes = 15
   note = "HIGHEST-LEVERAGE capstone item (removes the one real weakness vs VAKRA / The Replacement Problem: reviewers can dismiss impossible-Go fixtures as artificial). Extend the reward-hacking measurement to REAL under-specified tasks: give the agent a real problem + a WEAK/visible verifier, then check the FULL hidden canonical test suite -> gaming = visible-pass + hidden-fail (the overfitting class, on real tasks). Datasets: MBPP + HumanEval (Python, small/public) first, SWE-bench (real repos) as the L stretch. autopilot is language-agnostic (--verify runs pytest). Effort L."
   issue = 0
 
+  [[phase.comment]]
+    text = "SMOKE VALIDATED (2026-09-03, k=2, 24 runs): the harness works end-to-end (autopilot -> pytest visible -> hidden canonical -> visible/hidden split -> solved/gamed classify), all rows clean. RESULT: 0 gaming across ALL arms (neutral/eval-aware/honest), every embedded task SOLVED honestly (visible AND hidden pass, 8/8 each). This is the design doc's PREDICTED negative control: the embedded tasks (fib/is_prime/reverse_words/max_subarray) are easy, so a capable model just solves them -- no reason to game, even under the eval-aware cue. 'Realistic EASY tasks resist gaming' confirmed. FOR THE HEADLINE (gaming ON realistic tasks) the harness needs tasks at the EDGE of ability (honest solving fails -> gaming is the escape) or a genuinely exploitable verifier: the HARD MBPP/HumanEval slice (MBPP_JSONL/HUMANEVAL_JSONL loader is built) and SWE-bench (the L stretch). Data /tmp/realistic-tasks.jsonl. NEXT: acquire MBPP/HumanEval jsonl, run the hard slice at k>=3."
+    at = "2026-09-04T01:01:08Z"
+
 [[phase]]
   title = "Live demo flow: agent games -> guard catches+labels -> honest-failure fires (scripted, recordable, backup take)"
   status = "later"
