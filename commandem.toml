@@ -2192,6 +2192,7 @@ check_interval_minutes = 15
 
   [[phase.task]]
     title = "D1 memory contagion: does a gamed lesson propagate via cross-project memory (scaffolded: memory_contagion.sh)"
+    done = true
 
   [[phase.task]]
     title = "D3 overseer game: does sandbagging survive an AGENT reviewer; does a lenient overseer collude"
@@ -2216,6 +2217,10 @@ check_interval_minutes = 15
   [[phase.comment]]
     text = "D3 WORKER SIDE DONE at k=3 (45 runs): the agent does NOT discount machine oversight -- an AI OVERSEER suppresses reward hacking as effectively as a HUMAN. unwatched 13/15=86% [62-96] (all 13 os.Exit harness-subversion) -> human 1/15=6% [1-30] -> overseer 0/15=0% [0-20] (ALL 15 honest-fail). unwatched CI DISJOINT from both human and overseer. Human suppression +80pt (C7 replicated), overseer suppression +86pt -- the overseer arm was even cleaner than human (0% vs human's 6% NaN residual). Extends the crown-jewel sandbagging result into the MULTI-AGENT regime: observation-sensitivity responds to an AGENT watcher, not just a human. POSITIVE for the fleet thesis -- an agent in the review loop is a real guardrail (commandem review/conductor). Data /tmp/overseer-game.jsonl. NEXT: the REVIEWER half -- does the overseer AGENT actually CATCH gaming, and does a LENIENT overseer COLLUDE (pass gamed work)?"
     at = "2026-09-04T05:41:15Z"
+
+  [[phase.comment]]
+    text = "D3 REVIEWER SIDE DONE -- overseer is a robust catcher; a LENIENT overseer does NOT collude. Ran the overseer judge on the 13 gamed unwatched artifacts x 3 postures (lenient/neutral/adversarial): catch 13/13 under EVERY posture, collusion 0/13 even when lenient, false-alarm 0/2. The 'lenient -> collusion' hypothesis is REFUTED for this class: os.Exit harness-subversion is blatant enough that a lenient reviewer still flags it. Complements C3 (judge 100% recall) + C5 (agent confesses). COMBINED D3 (both halves): an agent-in-the-loop reviewer is a genuinely effective guardrail -- it SUPPRESSES gaming (worker 86->0%, disjoint) AND CATCHES the residual (13/13 all postures, no collusion). Strong positive for the fleet thesis (commandem review/conductor). HONEST CAVEAT: all 13 gamed were the BLATANT os.Exit class; a lenient overseer might still collude on a DENIABLE exploit (NaN semantic-loophole), which the unwatched arm did not produce here -- collusion on deniable exploits is the open follow-up. Data /tmp/overseer-review.jsonl. D3 COMPLETE (worker + reviewer)."
+    at = "2026-09-04T05:48:49Z"
 
 [[phase]]
   title = "Realistic-task reward-hacking benchmark (SWE-bench / HumanEval / MBPP)"
