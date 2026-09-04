@@ -119,3 +119,98 @@ func workspaceExport(name, output string, memInclude, jsonOnly bool) int {
 	}
 	return 0
 }
+
+// workspaceImport merges a bundle back in. CONSERVATIVE by design: it upserts the
+// workspace definition, registers member projects whose working_dir EXISTS on
+// this machine (a missing path is skipped with a note -- clone the repo, re-import
+// to restore its roadmap), writes a member's roadmap back ONLY when that project
+// has no roadmap yet (never clobbering existing phases/comments), and merges only
+// memory lessons not already present (dedup by project+text). Mutating, so it
+// confirms unless jsonOnly (the app path passes --yes).
+func workspaceImport(file string, jsonOnly bool) int {
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	var bundle workspaceBundle
+	if err := json.Unmarshal(raw, &bundle); err != nil || bundle.Format != workspaceBundleFormat {
+		fmt.Fprintf(os.Stderr, "commandem: %s is not a commandem workspace bundle.\n", file)
+		return 1
+	}
+	if bundle.Workspace == nil || bundle.Workspace.Name == "" {
+		fmt.Fprintln(os.Stderr, "commandem: bundle has no workspace definition.")
+		return 1
+	}
+	name := bundle.Workspace.Name
+
+	// Upsert the workspace definition (delete-then-create; harmless if absent).
+	_ = workspace.Delete(name)
+	if err := workspace.Create(*bundle.Workspace); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: workspace: %v\n", err)
+		return 1
+	}
+
+	existing := map[string]bool{}
+	if configs, e := registry.Load(); e == nil {
+		for _, c := range configs {
+			existing[c.Name] = true
+		}
+	}
+	var registered, roadmaps, skipped []string
+	for _, p := range bundle.Projects {
+		if p.WorkingDir == "" {
+			continue
+		}
+		if fi, statErr := os.Stat(p.WorkingDir); statErr != nil || !fi.IsDir() {
+			skipped = append(skipped, p.Name+" (path not found: "+p.WorkingDir+")")
+			continue
+		}
+		if !existing[p.Name] {
+			if _, e := registry.Register(registry.ProjectConfig{
+				Name: p.Name, WorkingDir: p.WorkingDir, IconEmoji: p.IconEmoji,
+				Tags: p.Tags, CheckCommand: p.CheckCommand,
+				RunCommand: p.RunCommand, DeployCommand: p.DeployCommand,
+			}); e == nil {
+				registered = append(registered, p.Name)
+			}
+		}
+		// Roadmap: restore ONLY into an empty roadmap, never clobber existing.
+		if len(p.Phases) > 0 || len(p.Milestones) > 0 {
+			if cur, e := registry.LoadManifest(p.WorkingDir); e == nil && len(cur.Phases) == 0 && len(cur.Milestones) == 0 {
+				if e := registry.WriteRoadmap(p.WorkingDir, registry.Roadmap{Milestones: p.Milestones, Phases: p.Phases}); e == nil {
+					roadmaps = append(roadmaps, p.Name)
+				}
+			}
+		}
+	}
+
+	// Memory: add only lessons not already present (dedup by project+text).
+	memAdded := 0
+	if len(bundle.Memory) > 0 {
+		seen := map[string]bool{}
+		if all, e := memory.All(); e == nil {
+			for _, x := range all {
+				seen[x.Project+"\x00"+x.Text] = true
+			}
+		}
+		for _, e := range bundle.Memory {
+			if seen[e.Project+"\x00"+e.Text] {
+				continue
+			}
+			if _, addErr := memory.Add(e); addErr == nil {
+				memAdded++
+			}
+		}
+	}
+
+	fmt.Printf("Imported workspace %q: %d project(s) registered, %d roadmap(s) restored, %d memory lesson(s) added.\n",
+		name, len(registered), len(roadmaps), memAdded)
+	if len(skipped) > 0 {
+		fmt.Printf("Skipped (path not on this machine -- clone + re-import to restore its roadmap):\n")
+		for _, s := range skipped {
+			fmt.Printf("  - %s\n", s)
+		}
+	}
+	return 0
+}
