@@ -471,6 +471,13 @@ extension ChatPaneView {
     }
 
     private func usageWindowLine(_ w: CommandemUsage.LightWindow) -> String {
+        // A STALE window rolled since the last event, so its stored status is a
+        // PRE-RESET reading -- showing "approaching limit" post-reset read as
+        // near-the-limit when there was headroom (owner: "we're not close to the
+        // weekly limit"). Say it reset instead of repeating a dead status.
+        if w.stale {
+            return "\(usageWindowLabel(w.type)): reset since last check (run a chat to refresh)"
+        }
         var s = "\(usageWindowLabel(w.type)): \(usageStatusWords(w.status))"
         if w.overage { s += " (overage)" }
         let r = usageResetPhrase(w.resetsAt, stale: w.stale)
