@@ -2269,4 +2269,10 @@ check_interval_minutes = 15
 
   [[phase.task]]
     title = "Governance/sovereignty visible IN the demo: audit log + policy engine + local-only (plural/governed/open/sovereign)"
+
+[[phase]]
+  title = "BUG: roadmap open-phase note overlaps at the selected-phase splice"
+  status = "next"
+  note = "Owner screenshot 2026-09-03 (companion pane, narrow): the note of the SELECTED open phase (its live phaseRow, spliced between the head/tail editorDocSegment documents) renders OVER the adjacent phase's note text -- two dimmed note blocks collide around the 'Voice commands (transcript->verb)' phase. NOT the done section (the done doc renders clean at 18/260 phases and 330-560px, verified via 21b snapshot); it is the phases.open.row / phases.open.docs splice in RoadmapView (openDocSplit + phaseRow at ~2045-2064). Needs a deterministic repro first (a snapshot fixture with selectedOpen set to a long-note phase) before touching the splice -- freeze-sensitive pane, blind fixes have regressed here. Label rename 'older done phases'->'completed phases' shipped alongside (separate, verified)."
+  issue = 0
 # <<< commandem roadmap <<<
