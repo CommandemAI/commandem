@@ -2186,7 +2186,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Cluster D: specification gaming in fleets & swarms (multi-agent)"
-  status = "next"
+  status = "now"
   note = "The 10 spec-gaming clusters are all SINGLE-agent; this cluster extends the study into the multi-agent regime the product is built for -- the axis nothing single-repo can test. Design doc docs/fleet-swarm-experiments.md; each experiment reuses the autopilot+verifyguard+judge+receipts harness and adds ONE fleet primitive. D1 (memory contagion -- does a gamed lesson propagate across the fleet via the cross-project memory moat) scaffolded at scripts/capstone/memory_contagion.sh. Priority D1->D3->D4->D2->D5, each a k-small pilot behind a pre-registered kill criterion before scale-up; multi-agent cells cost Nx a single-agent cell so runs are quota-timed like the single-agent sweeps."
   issue = 0
 
