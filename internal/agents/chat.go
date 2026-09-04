@@ -37,6 +37,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // ChatSchemaVersion is carried in the hello event so a consumer can
@@ -1152,6 +1153,17 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 // `out`. It holds the single-flight quota lock for the whole session —
 // a live chat draws the user's Claude quota exactly like any agent, so
 // it must not run concurrently with `ask`/`approve` or another chat.
+// resolveChatArm decides the two gate-arming booleans for an interactive chat
+// spawn. The env var (seeded by support.ApplyEnv at app startup, or set
+// per-invocation) WINS; the on-disk pref is the FALLBACK consulted only when
+// the env is unset -- so a Settings toggle takes effect on the next chat spawn
+// without a full app relaunch. Pure for testability.
+func resolveChatArm(powerEnv, overrideEnv string, prefs support.Preferences) (powerMode, allowOverride bool) {
+	powerMode = powerEnv == "1" || prefs.PowerMode
+	allowOverride = overrideEnv == "1" || prefs.ChatAllowOverride
+	return
+}
+
 func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error {
 	// Optional phase timing for chat-resume perf diagnosis. Enabled
 	// with COMMANDEM_CHAT_TIMING=1; writes one line per phase boundary
@@ -1377,12 +1389,22 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// floor (git push/gh/curl/wget/WebFetch) routes to the gate instead of
 	// the argv wall, so nothing dead-ends -- and the gate approves it under
 	// your policy. The HARD floor still needs an explicit override arm.
-	powerMode := os.Getenv("COMMANDEM_POWER_MODE") == "1"
+	// Gate-arming postures resolve from the env (the per-invocation hatch,
+	// seeded by ApplyEnv at app startup) with the on-disk prefs as the
+	// FALLBACK. The proxy previously read only os.Getenv, so a Settings toggle
+	// on an already-running app never reached the gate until a full relaunch
+	// (owner report: "projects still have permissions issues" after toggling).
+	// Consulting the pref here makes a toggle take effect on the next chat
+	// spawn (project switch / new chat), no relaunch needed.
+	prefsForGate, _ := support.LoadPreferences()
+	powerMode, prefOverride := resolveChatArm(
+		os.Getenv("COMMANDEM_POWER_MODE"),
+		os.Getenv("COMMANDEM_CHAT_ALLOW_OVERRIDE"), prefsForGate)
+	if prefOverride {
+		opts.AllowOverride = true // env, on-disk pref, or the flag already set it
+	}
 	allowElevated := powerMode
 	allowOverride := false
-	if os.Getenv("COMMANDEM_CHAT_ALLOW_OVERRIDE") == "1" {
-		opts.AllowOverride = true // prefs/app arm (ApplyEnv); flag also sets it
-	}
 	// bypassPermissions had NO gate, so a floor denial hit the argv wall
 	// with no possible prompt -- the reported "denials with no override
 	// option" (2026-07-28). With power mode or overrides armed, the gate

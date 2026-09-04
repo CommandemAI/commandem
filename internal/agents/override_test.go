@@ -5,7 +5,32 @@ import (
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/Scarcrux/commandem/internal/support"
 )
+
+// TestResolveChatArm pins the env-wins / pref-fallback contract for the chat
+// gate's arming booleans. The bug it guards: the proxy read only os.Getenv,
+// so a Settings toggle (which writes the pref) never reached the gate on an
+// already-running app until a full relaunch -- "projects still have
+// permissions issues" after toggling.
+func TestResolveChatArm(t *testing.T) {
+	on := support.Preferences{PowerMode: true, ChatAllowOverride: true}
+	off := support.Preferences{}
+
+	// Neither env nor pref: not armed.
+	if p, o := resolveChatArm("", "", off); p || o {
+		t.Errorf("no env, no pref: want (false,false) got (%v,%v)", p, o)
+	}
+	// Pref-only (the toggle path, env unset because the app predates the
+	// toggle): armed WITHOUT a relaunch. This is the fix.
+	if p, o := resolveChatArm("", "", on); !p || !o {
+		t.Errorf("pref-only must arm both: got power=%v override=%v", p, o)
+	}
+	// Env-only (ApplyEnv seeded or a per-invocation export): armed.
+	if p, o := resolveChatArm("1", "1", off); !p || !o {
+		t.Errorf("env-only must arm both: got power=%v override=%v", p, o)
+	}
+}
 
 // TestPolicyChatWallOverride pins the one-time-override wall semantics
 // (owner decision 2026-07-26): overrides drop the ENTIRE default floor from

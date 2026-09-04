@@ -2315,4 +2315,9 @@ check_interval_minutes = 15
   [[phase.comment]]
     text = "IMPORT SHIPPED (2026-09-03): workspace import <bundle> completes the CLI round-trip -- conservative merge (upsert workspace, register existing-path projects, restore roadmap only into an empty one, dedup memory). Verified export->rm->import restores the 10-project demo workspace. Remaining: --include-chats tar.gz + the GUI panel."
     at = "2026-09-04T03:34:03Z"
+
+[[phase]]
+  title = "Fix: chat gate reads power_mode/allow_override pref at spawn (toggle works without app relaunch)"
+  status = "now"
+  issue = 0
 # <<< commandem roadmap <<<
