@@ -2288,6 +2288,10 @@ check_interval_minutes = 15
   note = "Owner screenshot 2026-09-03 (companion pane, narrow): the note of the SELECTED open phase (its live phaseRow, spliced between the head/tail editorDocSegment documents) renders OVER the adjacent phase's note text -- two dimmed note blocks collide around the 'Voice commands (transcript->verb)' phase. NOT the done section (the done doc renders clean at 18/260 phases and 330-560px, verified via 21b snapshot); it is the phases.open.row / phases.open.docs splice in RoadmapView (openDocSplit + phaseRow at ~2045-2064). Needs a deterministic repro first (a snapshot fixture with selectedOpen set to a long-note phase) before touching the splice -- freeze-sensitive pane, blind fixes have regressed here. Label rename 'older done phases'->'completed phases' shipped alongside (separate, verified)."
   issue = 0
 
+  [[phase.comment]]
+    text = "REPRO ATTEMPTED (2026-09-04): added RoadmapView.previewSelect seam + 21g-roadmap-selected-splice snapshot (mid-list phase selected between two long-note editorDocSegment docs, narrow companion width). The STATIC render is CLEAN -- no overlap -- so the bug is NOT static: the selected live-row + long-note doc segments do NOT overlap off-screen. Conclusion: the overlap is dynamic (a selection-change/scroll frame) or specific to the live composited companion pane + ScrollView, which the off-screen harness structurally cannot render (NavigationSplitView asserts off-screen). NEXT: drive it via the composite LIVE-snapshot with a scripted select+scroll on the companion, OR sample the live app when it recurs; DecoratedDocInlineView.sizeThatFits looks correct (lays out at proposed width, caches per width, clears on content change) so a blind fix stays off-limits."
+    at = "2026-09-04T05:12:36Z"
+
 [[phase]]
   title = "Workspace export/import bundle + GUI (backup by workspace, not all-or-nothing)"
   status = "now"
