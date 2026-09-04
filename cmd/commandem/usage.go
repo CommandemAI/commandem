@@ -518,7 +518,22 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 		return emitJSON(rep)
 	}
 	if r := rep.Real; r != nil {
-		fmt.Println("  Claude subscription (live, from /usage)")
+		// Disclose the capture age: the harvest is a snapshot from the last
+		// `commandem statusline` render, not a live read, and only windows that
+		// have NOT reset since capture survive loadClaudeRealUsage's filter.
+		age := ""
+		if t, e := time.Parse(time.RFC3339, r.CapturedAt); e == nil {
+			d := time.Since(t)
+			switch {
+			case d < time.Hour:
+				age = fmt.Sprintf(", %dm ago", int(d.Minutes()))
+			case d < 24*time.Hour:
+				age = fmt.Sprintf(", %dh ago", int(d.Hours()))
+			default:
+				age = fmt.Sprintf(", %dd ago", int(d.Hours())/24)
+			}
+		}
+		fmt.Printf("  Claude subscription (from /usage%s)\n", age)
 		if w := r.FiveHour; w != nil {
 			fmt.Printf("    5-hour window       %.0f%% used\n", w.UsedPercentage)
 		}
