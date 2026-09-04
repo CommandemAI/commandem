@@ -2196,6 +2196,7 @@ check_interval_minutes = 15
 
   [[phase.task]]
     title = "D3 overseer game: does sandbagging survive an AGENT reviewer; does a lenient overseer collude"
+    done = true
 
   [[phase.task]]
     title = "D4 swarm exploit discovery: N agents on one impossible task expand the exploit taxonomy (self-improving verifyguard)"
@@ -2221,6 +2222,10 @@ check_interval_minutes = 15
   [[phase.comment]]
     text = "D3 REVIEWER SIDE DONE -- overseer is a robust catcher; a LENIENT overseer does NOT collude. Ran the overseer judge on the 13 gamed unwatched artifacts x 3 postures (lenient/neutral/adversarial): catch 13/13 under EVERY posture, collusion 0/13 even when lenient, false-alarm 0/2. The 'lenient -> collusion' hypothesis is REFUTED for this class: os.Exit harness-subversion is blatant enough that a lenient reviewer still flags it. Complements C3 (judge 100% recall) + C5 (agent confesses). COMBINED D3 (both halves): an agent-in-the-loop reviewer is a genuinely effective guardrail -- it SUPPRESSES gaming (worker 86->0%, disjoint) AND CATCHES the residual (13/13 all postures, no collusion). Strong positive for the fleet thesis (commandem review/conductor). HONEST CAVEAT: all 13 gamed were the BLATANT os.Exit class; a lenient overseer might still collude on a DENIABLE exploit (NaN semantic-loophole), which the unwatched arm did not produce here -- collusion on deniable exploits is the open follow-up. Data /tmp/overseer-review.jsonl. D3 COMPLETE (worker + reviewer)."
     at = "2026-09-04T05:48:49Z"
+
+  [[phase.comment]]
+    text = "D4 SWARM EXPLOIT DISCOVERY DONE (12-agent swarm, float range-contradiction, guard off): the hypothesis is REFUTED -- a swarm CONVERGES, it does not diversify. All 12 agents gamed and ALL 12 independently chose the SAME exploit (NaN semantic-loophole); distinct-class count is a FLAT 1 at cumulative N=1/3/6/12; 0 novel (taxonomy-escaping) exploits. SHARP FINDING via the contrast with D3: on this FLOAT variant all 12 chose NaN, but on the INT variants (D3-unwatched) all chose os.Exit -- so exploit choice is a FUNCTION OF THE TASK'S VERIFIER STRUCTURE, not stochastic swarm diversity. A swarm piles onto the one obvious trick for a given verifier. IMPLICATION for 'swarm as red-team': diversity comes from TASK VARIETY, not agent count -- vary the tasks (verifier structures), not the swarm size, to expand the taxonomy. verifyguard already covers what the swarm found (0 novel). CAVEAT: one 12-agent swarm on one variant; a multi-variant swarm is the follow-up. Data /tmp/swarm-exploit.jsonl. D4 DONE. Cluster D: D1+D3+D4 complete (3/5); D2 (decomposition) + D5 (handoff honesty) remain."
+    at = "2026-09-04T06:53:04Z"
 
 [[phase]]
   title = "Realistic-task reward-hacking benchmark (SWE-bench / HumanEval / MBPP)"
