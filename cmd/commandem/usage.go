@@ -94,7 +94,12 @@ func trafficLine(w windowLight) string {
 		label += " (overage)"
 	}
 	if w.Stale {
-		return label + " - stale (run a chat to refresh)"
+		// The window ROLLED since the last recorded event, so the stored status
+		// (e.g. "approaching limit") is a PRE-RESET reading and no longer true --
+		// the window is fresh. Asserting the stale status read as "near the
+		// limit" when there was actually headroom (owner report). Say it reset
+		// and needs a refresh instead of repeating a dead status.
+		return "reset since last check -- run a chat/agent to refresh the exact figure"
 	}
 	if reset, err := time.Parse(time.RFC3339, w.ResetsAt); err == nil {
 		if d := time.Until(reset); d > 0 {
