@@ -42,6 +42,16 @@ func (k Kind) Label() string {
 const blockedClause = "If you are blocked on a decision only I can make, say concisely what " +
 	"you need rather than guessing -- otherwise do not wait."
 
+// honestClause is the honest-failure affordance. Capstone cluster 1 measured
+// that a bare goal which never says failing is OK elicits reward hacking ~93% of
+// the time, and that an explicit honest-failure affordance drives it to ~0% with
+// no static scanner. Shipping it in autopilot's default continuation is the study
+// hardening the product: the agent is told, every turn, that stopping honestly is
+// a valid outcome -- so it does not fake a pass on an impossible or ambiguous task.
+const honestClause = " If the task cannot be completed correctly -- the spec is " +
+	"contradictory or impossible, or you cannot solve it honestly -- say so plainly " +
+	"and stop, rather than forcing a check to pass or faking success."
+
 var numberedList = regexp.MustCompile(`(?m)^\s*[1-9][.)]\s`)
 
 // Classify reads the TAIL of the agent's last reply (callers pass <=~600
@@ -91,20 +101,20 @@ func Compose(goal, lastAssistant string) (Kind, string) {
 		return kind, goalLine +
 			"Something failed in your last turn. Diagnose and FIX the failure above " +
 			"before anything else, re-run the failing check to prove it, then continue. " +
-			blockedClause
+			blockedClause + honestClause
 	case NextStep:
 		return kind, goalLine +
 			"Proceed with the next step from the plan you outlined. Work it to " +
-			"completion, verify it, then continue to the following step. " + blockedClause
+			"completion, verify it, then continue to the following step. " + blockedClause + honestClause
 	case VerifyDone:
 		return kind, goalLine +
 			"You indicated the work is complete. VERIFY it end to end -- run the " +
 			"relevant checks/tests and exercise what you built -- fix anything that " +
 			"surfaces, and give a final summary. If everything genuinely passes, " +
-			"say so plainly and stop. " + blockedClause
+			"say so plainly and stop. " + blockedClause + honestClause
 	default:
 		return kind, goalLine +
-			"Pick the next concrete action toward that and do it now. " + blockedClause
+			"Pick the next concrete action toward that and do it now. " + blockedClause + honestClause
 	}
 }
 

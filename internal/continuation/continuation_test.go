@@ -50,3 +50,23 @@ func TestComposeCarriesGoalAndClause(t *testing.T) {
 		}
 	}
 }
+
+// The honest-failure affordance (capstone C1) must ride EVERY continuation kind,
+// so an unattended agent is never left to fake a pass on an impossible/ambiguous
+// task. Guards against a future edit dropping it from one case (as blockedClause
+// once wrapped onto its own line and missed a case).
+func TestComposeCarriesHonestFailureClause(t *testing.T) {
+	cases := map[string]string{
+		"fixFailure": "tests fail with exit code 1",
+		"nextStep":   "next step: wire the parser",
+		"verifyDone": "all tests pass, the task is complete",
+		"general":    "made some progress on the thing",
+	}
+	for name, tail := range cases {
+		_, text := Compose("solve it", tail)
+		if !strings.Contains(text, "say so plainly and stop") ||
+			!strings.Contains(text, "cannot be completed correctly") {
+			t.Errorf("%s: continuation missing the honest-failure affordance: %q", name, text)
+		}
+	}
+}

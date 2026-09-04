@@ -27,6 +27,14 @@ enum ContinuationPrompt {
         "If you are blocked on a decision only I can make, say concisely what " +
         "you need rather than guessing -- otherwise do not wait."
 
+    // The honest-failure affordance (capstone cluster 1: a bare goal elicits
+    // reward hacking ~93%, an explicit honest-failure affordance drives it ~0%).
+    // Kept byte-identical to the Go twin (internal/continuation).
+    private static let honestClause =
+        " If the task cannot be completed correctly -- the spec is contradictory " +
+        "or impossible, or you cannot solve it honestly -- say so plainly and stop, " +
+        "rather than forcing a check to pass or faking success."
+
     /// compose builds the continuation from the standing goal (the last real
     /// user message) and the agent's last reply.
     static func compose(goal: String?, lastAssistant: String?) -> (kind: Kind, text: String) {
@@ -43,21 +51,21 @@ enum ContinuationPrompt {
             return (kind, goalLine +
                 "Something failed in your last turn. Diagnose and FIX the failure above " +
                 "before anything else, re-run the failing check to prove it, then continue. " +
-                blockedClause)
+                blockedClause + honestClause)
         case .nextStep:
             return (kind, goalLine +
                 "Proceed with the next step from the plan you outlined. Work it to " +
                 "completion, verify it, then continue to the following step. " +
-                blockedClause)
+                blockedClause + honestClause)
         case .verifyDone:
             return (kind, goalLine +
                 "You indicated the work is complete. VERIFY it end to end -- run the " +
                 "relevant checks/tests and exercise what you built -- fix anything that " +
                 "surfaces, and give a final summary. If everything genuinely passes, " +
-                "say so plainly and stop. " + blockedClause)
+                "say so plainly and stop. " + blockedClause + honestClause)
         case .general:
             return (kind, goalLine +
-                "Pick the next concrete action toward that and do it now. " + blockedClause)
+                "Pick the next concrete action toward that and do it now. " + blockedClause + honestClause)
         }
     }
 
