@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/store"
@@ -106,5 +108,28 @@ func TestPctOfNilSafe(t *testing.T) {
 func TestUsageProbeDirUnderSupport(t *testing.T) {
 	if d := usageProbeDir(); filepath.Base(d) != "usage-probe" {
 		t.Errorf("probe dir = %q, want .../usage-probe", d)
+	}
+}
+
+// A STALE weekly window (rolled since the last event) must NOT render its
+// pre-reset status: showing "approaching limit" post-reset read as "near the
+// limit" when there was headroom (the 73%/approaching-limit dogfood pair).
+func TestTrafficLineStaleWindowDropsDeadStatus(t *testing.T) {
+	line := trafficLine(windowLight{
+		Type: "seven_day", Status: "allowed_warning", Stale: true,
+	})
+	if strings.Contains(line, "approaching limit") {
+		t.Errorf("stale window still asserts a dead status: %q", line)
+	}
+	if !strings.Contains(line, "reset") {
+		t.Errorf("stale window should say it reset, got %q", line)
+	}
+	// A FRESH warning still shows the real status.
+	fresh := trafficLine(windowLight{
+		Type: "seven_day", Status: "allowed_warning",
+		ResetsAt: time.Now().Add(48 * time.Hour).UTC().Format(time.RFC3339),
+	})
+	if !strings.Contains(fresh, "approaching limit") {
+		t.Errorf("fresh warning should show the status, got %q", fresh)
 	}
 }
