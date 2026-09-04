@@ -522,6 +522,10 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             }
+            if showsTab("system") { Section("Backup & export") {
+                BackupExportSection(model: model)
+            }
+            }
             if showsTab("system") { Section("Integrations") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
