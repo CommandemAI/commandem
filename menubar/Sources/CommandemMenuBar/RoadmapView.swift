@@ -2130,7 +2130,7 @@ struct RoadmapView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if docPair.hidden > 0 {
-                        Text("+\(docPair.hidden) older done phases — Show all to see them")
+                        Text("+\(docPair.hidden) completed phases — Show all to see them")
                             .font(.caption2).foregroundStyle(.tertiary)
                     }
                 }
