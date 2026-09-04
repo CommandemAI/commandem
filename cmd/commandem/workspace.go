@@ -115,8 +115,17 @@ func cmdWorkspace(cmd *cobra.Command, args []string) int {
 		fmt.Printf("Removed %d project(s) from %q.\n", len(args)-2, args[1])
 		return 0
 
+	case "export":
+		if len(args) < 2 {
+			fmt.Fprintln(os.Stderr, "commandem: workspace export <name> [--output file] [--no-memory]")
+			return 2
+		}
+		output, _ := cmd.Flags().GetString("output")
+		noMem, _ := cmd.Flags().GetBool("no-memory")
+		return workspaceExport(args[1], output, !noMem, jsonOut)
+
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: unknown workspace action %q (use ls|use|new|add|drop|rm).\n", action)
+		fmt.Fprintf(os.Stderr, "commandem: unknown workspace action %q (use ls|use|new|add|drop|rm|export).\n", action)
 		return 2
 	}
 }
