@@ -692,6 +692,10 @@ struct RoadmapView: View {
     // Hermetic preview/snapshot seam: when set, the view renders this fixture
     // instead of shelling the CLI, so the UI-audit harness is deterministic.
     var preview: RoadmapPreview? = nil
+    // Preview-only: pre-select an open phase (stored index) so a snapshot can
+    // exercise the selected-phase live-row / document splice -- the repro for
+    // the note-overlap bug the owner screenshotted.
+    var previewSelect: Int? = nil
 
     @State private var showAllPhases = false
 
@@ -997,6 +1001,7 @@ struct RoadmapView: View {
                 health = HealthSummary(passed: preview.passed, total: preview.total,
                                        failing: preview.failing)
                 if let dc = preview.docContent { doc = RoadmapDoc(path: "ROADMAP.md", content: dc) }
+                selectedOpen = previewSelect
                 loading = false
                 return
             }

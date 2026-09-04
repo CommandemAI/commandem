@@ -668,6 +668,24 @@ enum Snapshot {
             return RoadmapView(project: "Commandem", model: m, preview: preview)
         }
 
+        // The SELECTED-phase splice (overlap repro, owner screenshot 2026-09-03):
+        // a mid-list open phase is pre-selected, so its live phaseRow is spliced
+        // BETWEEN two editorDocSegment documents whose phases carry long, wrapping
+        // notes -- the exact shape where the selected row's note overlapped the
+        // adjacent document's note. Narrow (companion width) on purpose.
+        trace("21g-roadmap-selected-splice")
+        shot("21g-roadmap-selected-splice", into: dir, size: CGSize(width: 360, height: 1150)) {
+            let phases = (0..<6).map { i in
+                RoadmapPhase(title: "Open phase \(i): voice commands (transcript to verb, cost-first routing) with a title long enough to wrap",
+                             status: i < 3 ? "now" : "next",
+                             note: "decision \(i): a paragraph of decision history, roots, and incident references long enough to wrap across several lines and stress the document segment's measured height, which is exactly where the note overlap appeared in the field.",
+                             milestone: nil)
+            }
+            let preview = RoadmapPreview(phases: phases, passed: 8, total: 9, failing: [],
+                                         next: "Finish \"Open phase 0\".")
+            return RoadmapView(project: "Commandem", model: m, preview: preview, previewSelect: 2)
+        }
+
         // The OPEN-phase overflow banner (phase 170). phaseRowCap bounds the
         // painted rows in the default view, but "show all" used to render only
         // under the editDone toggle -- so a roadmap with more than 30 open
