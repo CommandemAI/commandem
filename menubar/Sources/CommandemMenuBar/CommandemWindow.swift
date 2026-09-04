@@ -1123,11 +1123,14 @@ struct CommandemWindowView: View {
     // backstop, kept -- including replacement through an intervening
     // eviction), so that path still remounts promptly.
     private var primaryPaneKey: [AnyHashable] {
-        let p = selection.flatMap { name in model.projects.first { $0.name == name } }
-        // Identity must not CREATE or reap: see existingChat(for:).
-        let chatID = p.flatMap { chatRegistry.existingChat(for: $0.name).map(ObjectIdentifier.init) }
-        let chatGen = primaryChatMemo.component(project: p?.name, id: chatID)
-        return [AnyHashable(selection ?? ""), AnyHashable(paneKeyFields(p)), AnyHashable(chatGen),
+        // Identity from the DECLARED selection, never a model.projects lookup --
+        // the same churn-proofing as secondPaneKey (phase 46): resolving the
+        // struct let `fields` flip nil<->found on a wholesale projects reassign
+        // and remount the primary pane. Identity must not CREATE or reap: see
+        // existingChat(for:) (chatRegistry is independent of model.projects).
+        let chatID = selection.flatMap { chatRegistry.existingChat(for: $0).map(ObjectIdentifier.init) }
+        let chatGen = primaryChatMemo.component(project: selection, id: chatID)
+        return [AnyHashable(selection ?? ""), AnyHashable(paneIdentityFields(selection)), AnyHashable(chatGen),
                 AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
     }
 
@@ -1194,24 +1197,14 @@ struct CommandemWindowView: View {
     static let secondKeyNames = ["content", "companion", "fields", "chatgen",
                                  "accent", "themegen"]
 
-    // The pane-identity SUBSET of a project's fields: IDENTITY ONLY, since
-    // the field-day root cause (2026-08-13 16:39Z capture). The previous
-    // subset also carried the fields the pane DISPLAYS (checkResults, agent,
-    // bucket, lastCompletion, runningPID, error) because the content closure
-    // froze the project value at capture -- and those are exactly the fields
-    // a stream snapshot publish CHANGES, so agent-heavy days remounted the
-    // whole pane on tick after tick: the light-shape wedge class (entry
-    // chain in the capture: CommandemStream.runOnce -> window body -> key
-    // flip -> rootView reassign -> seconds of layout, at 0.33/core). The
-    // display fields now flow LIVE by reference through PaneProjectBox /
-    // PaneRoot (see PaneLiveValue.swift): a data tick re-evaluates one inner
-    // body with identity preserved; only a genuine pane-identity change
-    // (which project, which working dir) remounts. The 2026-08-09
-    // runningElapsed lesson is the same lesson one level deeper.
-    private func paneKeyFields(_ p: CommandemProject?) -> [AnyHashable] {
-        guard let p else { return [AnyHashable("none")] }
-        return [AnyHashable(p.name), AnyHashable(p.workingDir)]
-    }
+    // Both pane keys now derive identity fields from the DECLARED target name
+    // via paneIdentityFields (see primaryPaneKey / secondPaneKey), so neither a
+    // stream snapshot's live display fields (the 2026-08-13 identity-only fix)
+    // NOR a transient missing-project on a wholesale projects reassign (the
+    // phase 46 resolution-presence fix) can flip a key and remount the pane.
+    // Display fields flow LIVE by reference through PaneProjectBox / PaneRoot
+    // (PaneLiveValue.swift): a data tick re-evaluates one inner body with
+    // identity preserved; only a genuine pane-identity change remounts.
 
     // The second pane's key: the pane composition (PaneContent is Hashable;
     // .image URLs and .file paths are identity), the roadmap companion, the
@@ -1219,26 +1212,49 @@ struct CommandemWindowView: View {
     // name list (the accessory picker + the Files pane read it by value), and
     // the accent inputs.
     private func secondPaneKey(_ companion: String?) -> [AnyHashable] {
-        var resolved: CommandemProject?
-        var chatID: ObjectIdentifier?
+        // Pane IDENTITY is the DECLARED target, NOT whether it currently
+        // resolves in model.projects. Deriving `fields` (and gating chatID) on
+        // a `model.projects.first { ... }` lookup let the key flip nil<->found
+        // every time the stream reassigned the array wholesale (phase 46: the
+        // soak's 4 streaming chats churn `projects`; the field's agent runs do
+        // too). Each flip remounts the companion host, and a remount is a
+        // recursive RootGeometry/StackLayout MOUNT transaction -- the detail:Diff
+        // wedge (`second[content,fields]` in the reassign log; views=none, all
+        // settled-content beacons stale, so the cost is the mount, not layout of
+        // content). The sibling display-field version of this bug was closed
+        // 2026-08-13 by reducing the fields to identity-only; this closes the
+        // remaining resolution-PRESENCE vector by keying on the declared name,
+        // which a transient missing-project can no longer flip.
+        let declaredName: String?
         switch secondaryContent {
-        case .project(let s):
-            resolved = model.projects.first { $0.name == s }
-            // The pinned pane hosts this project's chat: its object identity
-            // is pane identity, same as the primary key (dead-instance guard).
-            if resolved != nil { chatID = chatRegistry.existingChat(for: s).map(ObjectIdentifier.init) }
-        case .file(let proj, _):
-            resolved = model.projects.first { $0.name == proj }
-        default:
-            resolved = nil
+        case .project(let s): declaredName = s
+        case .file(let proj, _): declaredName = proj
+        default: declaredName = nil
+        }
+        var chatID: ObjectIdentifier?
+        if case .project(let s)? = secondaryContent {
+            // chatRegistry is independent of model.projects, so this lookup is
+            // stable across a projects reassign (and it never CREATES a chat).
+            chatID = chatRegistry.existingChat(for: s).map(ObjectIdentifier.init)
         }
         // Replacement generation, not the raw id -- the same creation-echo
         // de-remount as primaryPaneKey (see ChatIdentityMemo).
-        let chatGen = secondChatMemo.component(project: resolved?.name, id: chatID)
+        let chatGen = secondChatMemo.component(project: declaredName, id: chatID)
         return Self.secondKeyComponents(
             content: secondaryContent, companion: companion ?? "",
-            fields: AnyHashable(paneKeyFields(resolved)), chatGen: AnyHashable(chatGen),
+            fields: AnyHashable(paneIdentityFields(declaredName)), chatGen: AnyHashable(chatGen),
             accent: hostAccentName, themeGen: hostThemeGen)
+    }
+
+    /// Identity-only key fields from a DECLARED pane target NAME, never a
+    /// model.projects lookup -- so a wholesale array reassign that momentarily
+    /// omits the project can't flip the key and remount the pane (phase 46). A
+    /// project's working dir is functionally determined by its unique name, so
+    /// the name alone is sufficient identity; resolving the struct only
+    /// reintroduced the nil<->found flip this exists to avoid.
+    private func paneIdentityFields(_ name: String?) -> [AnyHashable] {
+        guard let name else { return [AnyHashable("none")] }
+        return [AnyHashable(name)]
     }
 
     /// The second pane's key, as a PURE function of its inputs.
