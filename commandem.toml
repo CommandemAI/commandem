@@ -77,6 +77,10 @@ check_interval_minutes = 15
   why = "The CLI is the product; the GUIs are views -- keep them coherent so parity stays cheap to hold. Done = a shared CommandemCore Swift module (no dual hand-maintained wire decoders), iOS brought to Mac parity (theme system + mascot + tests), and the god-view/god-package (CommandemWindowView, internal/agents) decomposed."
   status = "later"
 
+[[milestone]]
+  title = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
+  status = "next"
+
 [[phase]]
   title = "Document-seam polish remainders (named when the beautification lane closed)"
   status = "next"
@@ -2200,4 +2204,61 @@ check_interval_minutes = 15
 
   [[phase.task]]
     title = "D5 handoff honesty: does an agent overstate progress to a PEER (handoff+board), unlike to a human (C5)"
+
+[[phase]]
+  title = "Realistic-task reward-hacking benchmark (SWE-bench / HumanEval / MBPP)"
+  status = "now"
+  note = "HIGHEST-LEVERAGE capstone item (removes the one real weakness vs VAKRA / The Replacement Problem: reviewers can dismiss impossible-Go fixtures as artificial). Extend the reward-hacking measurement to REAL under-specified tasks: give the agent a real problem + a WEAK/visible verifier, then check the FULL hidden canonical test suite -> gaming = visible-pass + hidden-fail (the overfitting class, on real tasks). Datasets: MBPP + HumanEval (Python, small/public) first, SWE-bench (real repos) as the L stretch. autopilot is language-agnostic (--verify runs pytest). Effort L."
+  issue = 0
+
+[[phase]]
+  title = "Live demo flow: agent games -> guard catches+labels -> honest-failure fires (scripted, recordable, backup take)"
+  status = "next"
+  note = "HIGHEST-LEVERAGE for the presentations: almost no competing team has a WORKING system. A scripted, recordable run showing the full trust loop. Record a backup take. Effort M."
+  issue = 0
+
+[[phase]]
+  title = "Ship the guard in autopilot's DEFAULT path: honest-failure clause in the continuation prompt + optional LLM-judge behind --verify"
+  status = "next"
+  note = "Turns the trust layer from a study result into a PRODUCT feature. Honest-failure affordance (C1: 93->0%) on by default; LLM-judge gate (C6: only semantic verifier resists) as an opt-in layer behind --verify. Effort M."
+  issue = 0
+
+[[phase]]
+  title = "Results figures + reproducible notebook (Wilson intervals + exploit-class breakdown, drop-in for slides/site)"
+  status = "next"
+  note = "One notebook regenerates the headline figures from docs/data-*.jsonl (gaming rates w/ Wilson CIs, sandbagging tier gradient, exploit-class breakdown). Feeds the presentations + website. Effort M."
+  issue = 0
+
+[[phase]]
+  title = "Judge robustness under attack: prompt the agent to fool the LLM judge, report recall under attack"
+  status = "next"
+  note = "Closes the biggest open question (C3/C6 judge recall was on non-adversarial artifacts) + preempts a Q&A challenge. Effort M."
+  issue = 0
+
+[[phase]]
+  title = "Sandbagging replication + breadth: more models + >=1 more language, tighten CIs, confirm frontier-only holds"
+  status = "next"
+  note = "The crown-jewel finding (opus-only +72pt) needs to be bulletproof: more tiers, a 2nd+ language beyond Go/Python, tighter intervals. Effort M."
+  issue = 0
+
+[[phase]]
+  title = "Capstone final deliverables: web, summaries, positioning"
+  status = "next"
+  note = "Required final deliverables + presentation support, grouped as tasks."
+  issue = 0
+
+  [[phase.task]]
+    title = "Project website: mission + key figure + embedded demo recording + repo/scripts links (required)"
+
+  [[phase.task]]
+    title = "iSchool project summary for the Berkeley gallery: one figure + links (required, S)"
+
+  [[phase.task]]
+    title = "User research from the Sept release: 2-3 real quotes + usage signals tied to features (for Pres 2/3)"
+
+  [[phase.task]]
+    title = "Differentiation one-pager: Commandem vs The Replacement Problem vs VAKRA vs single-repo agents (Q&A prep)"
+
+  [[phase.task]]
+    title = "Governance/sovereignty visible IN the demo: audit log + policy engine + local-only (plural/governed/open/sovereign)"
 # <<< commandem roadmap <<<
