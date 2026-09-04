@@ -927,12 +927,14 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (ls/test).")
 			}, cmdSmartgroup),
-		leafCobra("workspace [ls|use|new|add|drop|rm] ...", "Purpose-scoped workspaces: while one is ACTIVE, every surface (status/sidebar/stream/menubar) shows ONLY its projects -- a scoped instance without a separate registry. `--all-workspaces` (any verb) bypasses. See also: group, smartgroup.",
+		leafCobra("workspace [ls|use|new|add|drop|rm|export] ...", "Purpose-scoped workspaces: while one is ACTIVE, every surface (status/sidebar/stream/menubar) shows ONLY its projects -- a scoped instance without a separate registry. `--all-workspaces` (any verb) bypasses. See also: group, smartgroup.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (ls).")
 				fs.Bool("clear", false, "With use: deactivate (show all projects).")
 				fs.String("smartgroup", "", "With new: an expression defining dynamic membership (e.g. \"tag:client and dirty\").")
 				fs.Bool("scope-memory", false, "With new: scope recall/memory reads to this workspace's members (opt-in isolation).")
+				fs.String("output", "", "With export: write the workspace bundle to this file (else stdout).")
+				fs.Bool("no-memory", false, "With export: omit the scoped memory lessons from the bundle.")
 			}, cmdWorkspace),
 		withProjectCompletion(leafCobra("recipe [ls|show|run|add|rm|export|import|search|install|publish] ...", "Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.",
 			func(fs *pflag.FlagSet) {
