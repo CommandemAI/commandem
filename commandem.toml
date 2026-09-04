@@ -2285,4 +2285,8 @@ check_interval_minutes = 15
   status = "now"
   note = "Owner gap (2026-09-03): backup is whole-state CLI-only; no way to export/import ONE workspace or to do it from the GUI. SHIPPED: 'workspace export <name>' -> commandem.workspace.bundle v1 JSON (workspace def + member registry + roadmaps WITH comment threads + scoped memory; chats opt-in later). REMAINING: (1) 'workspace import <file>' -- merge the bundle (upsert workspace, register/update projects, write back roadmaps where the working_dir exists); (2) --include-chats tar.gz variant (transcripts, large/sensitive); (3) GUI panel (Settings -> Backup/Export: whole-state backup button surfacing the existing 'backup' verb + per-workspace export/import). Effort: import S, GUI M, chats M."
   issue = 0
+
+  [[phase.comment]]
+    text = "IMPORT SHIPPED (2026-09-03): workspace import <bundle> completes the CLI round-trip -- conservative merge (upsert workspace, register existing-path projects, restore roadmap only into an empty one, dedup memory). Verified export->rm->import restores the 10-project demo workspace. Remaining: --include-chats tar.gz + the GUI panel."
+    at = "2026-09-04T03:34:03Z"
 # <<< commandem roadmap <<<
