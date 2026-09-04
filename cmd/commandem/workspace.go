@@ -124,8 +124,15 @@ func cmdWorkspace(cmd *cobra.Command, args []string) int {
 		noMem, _ := cmd.Flags().GetBool("no-memory")
 		return workspaceExport(args[1], output, !noMem, jsonOut)
 
+	case "import":
+		if len(args) < 2 {
+			fmt.Fprintln(os.Stderr, "commandem: workspace import <bundle.json>")
+			return 2
+		}
+		return workspaceImport(args[1], jsonOut)
+
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: unknown workspace action %q (use ls|use|new|add|drop|rm|export).\n", action)
+		fmt.Fprintf(os.Stderr, "commandem: unknown workspace action %q (use ls|use|new|add|drop|rm|export|import).\n", action)
 		return 2
 	}
 }
