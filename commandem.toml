@@ -2279,4 +2279,10 @@ check_interval_minutes = 15
   status = "next"
   note = "Owner screenshot 2026-09-03 (companion pane, narrow): the note of the SELECTED open phase (its live phaseRow, spliced between the head/tail editorDocSegment documents) renders OVER the adjacent phase's note text -- two dimmed note blocks collide around the 'Voice commands (transcript->verb)' phase. NOT the done section (the done doc renders clean at 18/260 phases and 330-560px, verified via 21b snapshot); it is the phases.open.row / phases.open.docs splice in RoadmapView (openDocSplit + phaseRow at ~2045-2064). Needs a deterministic repro first (a snapshot fixture with selectedOpen set to a long-note phase) before touching the splice -- freeze-sensitive pane, blind fixes have regressed here. Label rename 'older done phases'->'completed phases' shipped alongside (separate, verified)."
   issue = 0
+
+[[phase]]
+  title = "Workspace export/import bundle + GUI (backup by workspace, not all-or-nothing)"
+  status = "now"
+  note = "Owner gap (2026-09-03): backup is whole-state CLI-only; no way to export/import ONE workspace or to do it from the GUI. SHIPPED: 'workspace export <name>' -> commandem.workspace.bundle v1 JSON (workspace def + member registry + roadmaps WITH comment threads + scoped memory; chats opt-in later). REMAINING: (1) 'workspace import <file>' -- merge the bundle (upsert workspace, register/update projects, write back roadmaps where the working_dir exists); (2) --include-chats tar.gz variant (transcripts, large/sensitive); (3) GUI panel (Settings -> Backup/Export: whole-state backup button surfacing the existing 'backup' verb + per-workspace export/import). Effort: import S, GUI M, chats M."
+  issue = 0
 # <<< commandem roadmap <<<
