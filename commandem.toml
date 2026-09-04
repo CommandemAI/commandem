@@ -2318,6 +2318,6 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Fix: chat gate reads power_mode/allow_override pref at spawn (toggle works without app relaunch)"
-  status = "now"
+  status = "done"
   issue = 0
 # <<< commandem roadmap <<<
