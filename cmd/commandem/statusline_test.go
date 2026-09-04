@@ -2,9 +2,37 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"testing"
+	"time"
 )
+
+func TestLoadClaudeRealUsageDropsStaleWindow(t *testing.T) {
+	// A window whose reset has PASSED since capture is stale-across-reset and
+	// must be dropped (the 73%-shown-when-actually-27% bug); a still-open
+	// window survives.
+	past := time.Now().Add(-24 * time.Hour).Unix()
+	future := time.Now().Add(24 * time.Hour).Unix()
+	var in statusLineInput
+	in.RateLimits = json.RawMessage(fmt.Sprintf(
+		`{"five_hour":{"used_percentage":12,"resets_at":%d},"seven_day":{"used_percentage":73,"resets_at":%d}}`,
+		future, past))
+	if err := writeClaudeUsageCache(in); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	defer func() { _ = os.Remove(claudeUsageCachePath()) }()
+	r := loadClaudeRealUsage()
+	if r == nil {
+		t.Fatal("nil: the fresh five_hour window should keep the report alive")
+	}
+	if r.SevenDay != nil {
+		t.Errorf("stale seven_day (reset in the past) should be dropped, got %+v", r.SevenDay)
+	}
+	if r.FiveHour == nil || r.FiveHour.UsedPercentage != 12 {
+		t.Errorf("fresh five_hour should survive, got %+v", r.FiveHour)
+	}
+}
 
 func TestFormatStatusLine(t *testing.T) {
 	var in statusLineInput

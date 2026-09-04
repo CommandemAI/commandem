@@ -249,6 +249,11 @@ func appendSeg(base, seg string) string {
 type claudeRealWindow struct {
 	UsedPercentage float64 `json:"used_percentage"`
 	Status         string  `json:"status,omitempty"`
+	// ResetsAt is the unix time this window next resets, AS OF CAPTURE. If it
+	// is now in the past, the window has reset since the harvest and the
+	// percentage is stale-across-reset (a pre-reset high shown as current --
+	// the 73%-vs-27% dogfood bug). loadClaudeRealUsage drops such a window.
+	ResetsAt int64 `json:"resets_at,omitempty"`
 }
 
 // claudeRealUsage is the ground-truth subscription usage `commandem
@@ -287,6 +292,21 @@ func loadClaudeRealUsage() *claudeRealUsage {
 	if json.Unmarshal(c.RateLimits, &rl) != nil {
 		return nil
 	}
+	// Drop any window whose reset has PASSED since the harvest: after a window
+	// resets, its captured used_percentage is a pre-reset high that no longer
+	// reflects reality (the 73%-shown-when-actually-27% bug). A window with no
+	// resets_at (older harvest) is kept as-is -- we can only guard what we know.
+	now := time.Now().Unix()
+	fresh := func(w *claudeRealWindow) *claudeRealWindow {
+		if w != nil && w.ResetsAt > 0 && now > w.ResetsAt {
+			return nil
+		}
+		return w
+	}
+	rl.FiveHour = fresh(rl.FiveHour)
+	rl.SevenDay = fresh(rl.SevenDay)
+	rl.SevenDayOpus = fresh(rl.SevenDayOpus)
+	rl.SevenDaySonnet = fresh(rl.SevenDaySonnet)
 	if rl.FiveHour == nil && rl.SevenDay == nil {
 		return nil
 	}
