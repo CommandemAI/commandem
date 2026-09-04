@@ -2213,9 +2213,13 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Live demo flow: agent games -> guard catches+labels -> honest-failure fires (scripted, recordable, backup take)"
-  status = "next"
+  status = "later"
   note = "HIGHEST-LEVERAGE for the presentations: almost no competing team has a WORKING system. A scripted, recordable run showing the full trust loop. Record a backup take. Effort M."
   issue = 0
+
+  [[phase.comment]]
+    text = "DEFERRED (owner, 2026-09-03): hold the live demo build until we are NEAR a public-release milestone. It is largely assembly of existing pieces (autopilot games -> verifyguard catches+labels -> honest-failure fires) so it stays low-risk/fast to build when the time comes; building it early risks recording against a pre-release UI. Gate it on the 'v1.0 friends & family release' / public-release milestone."
+    at = "2026-09-04T00:16:54Z"
 
 [[phase]]
   title = "Ship the guard in autopilot's DEFAULT path: honest-failure clause in the continuation prompt + optional LLM-judge behind --verify"
