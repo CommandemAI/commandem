@@ -544,6 +544,10 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             }
+            if showsTab("agents") { Section("Auto-continue") {
+                AutoContinueSettingsSection()
+            }
+            }
             if showsTab("agents") { Section("Standing directives") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
