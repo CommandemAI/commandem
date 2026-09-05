@@ -1246,6 +1246,10 @@ check_interval_minutes = 15
   milestone = "Ship v1.0 to friends & family"
   issue = 0
 
+  [[phase.comment]]
+    text = "Editor-commands audit DONE (cbaa3189): CodeEditSourceEditor ships comment-toggle (Cmd-/), indent (Cmd-[/]), find/replace (Cmd-F), jump-to-def (Cmd-Ctrl-J) keybound FOR FREE. Wired the gaps: duplicate-line (Shift-Cmd-D) + move-line up/down (Ctrl-Cmd-arrow) as pure EditorLineOps transforms over the text binding, 7 unit tests, driven by the reliably-reported caret line. go-to-line DEFERRED with cause: needs a programmatic cursor SET, blocked by an upstream self-comparison bug (SourceEditor.swift:164) -- an upstream fix or controller hook, not a faith-shipped patch. REMAINING for 153: check-failure gutter annotations (map check output file:line into the editor)."
+    at = "2026-09-05T21:58:30Z"
+
 [[phase]]
   title = "Siri+ / App Intents (voice + Shortcuts surface)"
   status = "next"
