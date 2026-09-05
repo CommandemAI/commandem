@@ -1712,15 +1712,25 @@ Omit the scope for cross-cutting commits (`docs: add ROADMAP.md`, `chore: bump v
 - polaris: `gofmt` + `go vet` + the secret-scan gate (`commandem redact --check`) at commit; `go test ./...` at the pre-push stage
 - beacon: `ruff --fix` + `ruff-format`
 
-**Server-side CI (`.github/workflows/ci.yml`).** The old "local-only
-tests, no CI" preference is overridden by the open-source milestone: an
-outside contributor's PR must be validated automatically. On push to
-`master` and on every `pull_request`, GitHub Actions runs the SAME gates
-the local hooks run -- `go build`, `go vet`, `gofmt -l` (fails if any
-file is unformatted), `go test ./...` -- plus `govulncheck ./...` and a
-conservative `golangci-lint` (config in `.golangci.yml`, a curated
-low-noise set that passes on the current tree). The local hooks stay the
-fast inner loop; CI is the trust gate for external PRs.
+**Server-side CI (`.github/workflows/ci.yml`).** GitHub Actions runs the
+SAME gates the local hooks run -- `go build`, `go vet`, `gofmt -l` (fails
+if any file is unformatted), `go test ./...` -- plus `govulncheck ./...`
+and a conservative `golangci-lint` (config in `.golangci.yml`, a curated
+low-noise set that passes on the current tree).
+
+**Trigger posture: PR + manual only, NOT per-push to master (owner decision
+2026-09-05, "make CI more local for now").** On a solo, trunk-based repo that
+pushes to `master` many times a day, a per-push run emailed a failure on every
+commit -- and several tests are macOS-only, so they red on `ubuntu-latest`
+regardless (a real Linux-portability gap in the test suite, not the change
+under test). That is pure noise. So `on:` is `pull_request` + `workflow_dispatch`
+only. The **local** pre-commit (gofmt/vet + secret scan) and pre-push
+(`go test ./...`) hooks are the enforcement for master; server CI stays the
+trust gate for EXTERNAL PRs, where it still runs automatically, plus a manual
+"Run workflow" button. Re-add the `push:` trigger at OSS launch (when a green
+master badge is worth the noise) AND after the macOS-only tests are made to
+skip cleanly on Linux (`testing.Short()` / build tags) so a re-enabled master
+run is green, not red.
 
 **Parallel sessions (a known, benign commit failure):** the pre-commit
 framework stashes unstaged changes, runs the hooks, then diffs the tree;
