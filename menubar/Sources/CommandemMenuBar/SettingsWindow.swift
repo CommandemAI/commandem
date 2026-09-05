@@ -336,6 +336,9 @@ struct SettingsWindowView: View {
                 }
             }
             }
+            if showsTab("chat-defaults") { Section("Prompt snippets") {
+                PromptSnippetsSettingsSection()
+            } }
             if showsTab("chat-defaults") { Section("Chat messages") {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
