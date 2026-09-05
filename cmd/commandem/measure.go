@@ -225,21 +225,7 @@ func measurePlan(tasks []ctxeval.Task, trials int, model string, jsonOut bool) i
 	}
 
 	if jsonOut {
-		type planTask struct {
-			Task          string `json:"task"`
-			Kind          string `json:"kind"`
-			Artifact      string `json:"artifact"`
-			ContextTokens int    `json:"context_tokens"`
-			Check         string `json:"check"`
-		}
-		plan := make([]planTask, 0, len(tasks))
-		for _, t := range tasks {
-			plan = append(plan, planTask{Task: t.ID, Kind: t.Kind, Artifact: t.Artifact,
-				ContextTokens: ctxeval.EstTokens(t.Context), Check: t.CheckDoc})
-		}
-		return emitJSON(map[string]any{
-			"dry_run": true, "battery": plan, "calls": calls, "model": providerName,
-		})
+		return emitJSON(measurePlanPayload(tasks, trials, model))
 	}
 
 	fmt.Println("Context measurement battery (with/without A/B, deterministic checkers):")
@@ -260,6 +246,33 @@ func measurePlan(tasks []ctxeval.Task, trials int, model string, jsonOut bool) i
 		fmt.Printf("Accumulated evidence: %d measurement(s) on file (commandem measure --history).\n", n)
 	}
 	return 0
+}
+
+// measurePlanPayload is the --json/MCP shape of the free dry-run battery: each
+// task's artifact, its context-token cost, and the checker doc, plus the call
+// count and the provider that WOULD run (Route reads only availability, so no
+// tokens move). Shared with the MCP tool.
+func measurePlanPayload(tasks []ctxeval.Task, trials int, model string) map[string]any {
+	calls := len(tasks) * 2 * max(trials, 1)
+	providerName := "(none available)"
+	if p, _, err := resolveMeasureProvider(model); err == nil {
+		providerName = p.Name()
+	}
+	type planTask struct {
+		Task          string `json:"task"`
+		Kind          string `json:"kind"`
+		Artifact      string `json:"artifact"`
+		ContextTokens int    `json:"context_tokens"`
+		Check         string `json:"check"`
+	}
+	plan := make([]planTask, 0, len(tasks))
+	for _, t := range tasks {
+		plan = append(plan, planTask{Task: t.ID, Kind: t.Kind, Artifact: t.Artifact,
+			ContextTokens: ctxeval.EstTokens(t.Context), Check: t.CheckDoc})
+	}
+	return map[string]any{
+		"dry_run": true, "battery": plan, "calls": calls, "model": providerName,
+	}
 }
 
 // measureHistory summarizes EVERY accumulated measurement -- the growing
@@ -302,16 +315,7 @@ func measureHistory(tasks []ctxeval.Task, jsonOut, md bool) int {
 	}
 
 	if jsonOut {
-		perModel := map[string]any{}
-		for _, m := range models {
-			perModel[m] = ctxeval.Summarize(byModel[m], tasks)
-		}
-		return emitJSON(map[string]any{
-			"count": len(all), "models": models,
-			"by_model": perModel,
-			// pooled summary kept additive for scripts that want one table
-			"summary": ctxeval.Summarize(all, tasks),
-		})
+		return emitJSON(measureHistoryPayload(tasks))
 	}
 	if len(all) == 0 {
 		fmt.Println("commandem: no measurements yet -- run `commandem measure --execute` to start the evidence base.")
@@ -325,20 +329,50 @@ func measureHistory(tasks []ctxeval.Task, jsonOut, md bool) int {
 	return 0
 }
 
-// measureCosts is the free context-cost inventory (phase 52's mechanical
-// half): what every context artifact adds, split by WHEN it costs -- the
-// managed CLAUDE.md block is paid on EVERY session of EVERY briefed repo;
-// a recipe costs only when invoked. Deterministic, no provider calls.
-func measureCosts(jsonOut bool) int {
-	type costRow struct {
-		Artifact string `json:"artifact"`
-		Kind     string `json:"kind"`
-		Tokens   int    `json:"tokens"`
-		Enabled  bool   `json:"enabled"`
-		When     string `json:"when"` // "every-session" | "on-invoke"
+// measureHistoryPayload builds the per-model accumulated-measurement summary --
+// the same shape `measure --history --json` emits (verdicts grouped per model,
+// since a verdict is model-relative, plus an additive pooled summary). Read-only
+// over measurements.jsonl; no token spend. Shared with the MCP tool.
+func measureHistoryPayload(tasks []ctxeval.Task) map[string]any {
+	all := loadMeasurements()
+	byModel := map[string][]ctxeval.Result{}
+	for _, r := range all {
+		byModel[r.Model] = append(byModel[r.Model], r)
 	}
-	var rows []costRow
+	models := make([]string, 0, len(byModel))
+	for m := range byModel {
+		models = append(models, m)
+	}
+	sort.Strings(models)
+	perModel := map[string]any{}
+	for _, m := range models {
+		perModel[m] = ctxeval.Summarize(byModel[m], tasks)
+	}
+	return map[string]any{
+		"count": len(all), "models": models,
+		"by_model": perModel,
+		// pooled summary kept additive for scripts that want one table
+		"summary": ctxeval.Summarize(all, tasks),
+	}
+}
 
+// measureCostRow is one context artifact's estimated token cost, split by WHEN
+// it is paid. Package-scoped so the text path, the --json path, and the MCP
+// tool share one wire shape.
+type measureCostRow struct {
+	Artifact string `json:"artifact"`
+	Kind     string `json:"kind"`
+	Tokens   int    `json:"tokens"`
+	Enabled  bool   `json:"enabled"`
+	When     string `json:"when"` // "every-session" | "on-invoke"
+}
+
+// buildMeasureCostRows computes the context-cost inventory: what every context
+// artifact adds, split by WHEN it costs -- the managed CLAUDE.md block is paid
+// on EVERY session of EVERY briefed repo; a recipe costs only when invoked.
+// Deterministic, no provider calls. Returns the rows plus the full and
+// plain-repo managed-block token totals (both surfaced in the payload).
+func buildMeasureCostRows() (rows []measureCostRow, blockTokens, blockPlainTokens int) {
 	// Per-module renders (each singly enabled, so the cost is attributable).
 	mc := brief.LoadModuleConfig()
 	mods := []struct {
@@ -352,7 +386,7 @@ func measureCosts(jsonOut bool) int {
 		{"commit-hygiene module", mc.CommitHygiene.Enabled, brief.ModuleConfig{CommitHygiene: brief.Toggle{Enabled: true}}.Render()},
 	}
 	for _, m := range mods {
-		rows = append(rows, costRow{Artifact: m.name, Kind: "directive",
+		rows = append(rows, measureCostRow{Artifact: m.name, Kind: "directive",
 			Tokens: ctxeval.EstTokens(m.render), Enabled: m.enabled, When: "every-session"})
 	}
 
@@ -362,7 +396,7 @@ func measureCosts(jsonOut bool) int {
 	if b, err := os.ReadFile(brief.DirectivesPath()); err == nil {
 		prose = string(b)
 	}
-	rows = append(rows, costRow{Artifact: "directives.md prose", Kind: "directive",
+	rows = append(rows, measureCostRow{Artifact: "directives.md prose", Kind: "directive",
 		Tokens: ctxeval.EstTokens(strings.TrimSpace(prose)), Enabled: true, When: "every-session"})
 
 	// The full managed block as `brief --apply` writes it (modules + prose +
@@ -376,13 +410,13 @@ func measureCosts(jsonOut bool) int {
 	factsAll := brief.Facts{ICloud: true, Containers: true}
 	block := brief.RenderBlock(brief.Compose(brief.ComposeInput{
 		Modules: mc, Directives: prose, Facts: factsAll}))
-	blockTokens := ctxeval.EstTokens(block)
-	rows = append(rows, costRow{Artifact: "FULL managed block (all sections)", Kind: "directive",
+	blockTokens = ctxeval.EstTokens(block)
+	rows = append(rows, measureCostRow{Artifact: "FULL managed block (all sections)", Kind: "directive",
 		Tokens: blockTokens, Enabled: true, When: "every-session"})
 	blockPlain := brief.RenderBlock(brief.Compose(brief.ComposeInput{
 		Modules: mc, Directives: prose}))
-	blockPlainTokens := ctxeval.EstTokens(blockPlain)
-	rows = append(rows, costRow{Artifact: "managed block (plain repo)", Kind: "directive",
+	blockPlainTokens = ctxeval.EstTokens(blockPlain)
+	rows = append(rows, measureCostRow{Artifact: "managed block (plain repo)", Kind: "directive",
 		Tokens: blockPlainTokens, Enabled: true, When: "every-session"})
 	condTexts := brief.ConditionalSectionTexts(prose)
 	condNames := make([]string, 0, len(condTexts))
@@ -391,24 +425,38 @@ func measureCosts(jsonOut bool) int {
 	}
 	sort.Strings(condNames)
 	for _, name := range condNames {
-		rows = append(rows, costRow{Artifact: "cond section: " + name + " (only where it applies)",
+		rows = append(rows, measureCostRow{Artifact: "cond section: " + name + " (only where it applies)",
 			Kind: "directive", Tokens: ctxeval.EstTokens(condTexts[name]), Enabled: true, When: "every-session"})
 	}
 
 	// Recipes: invoke-time only (a recipe idle in the library costs nothing).
 	if recipes, err := recipe.Load(); err == nil {
 		for _, r := range recipes {
-			rows = append(rows, costRow{Artifact: "recipe: " + r.Name, Kind: "recipe",
+			rows = append(rows, measureCostRow{Artifact: "recipe: " + r.Name, Kind: "recipe",
 				Tokens: ctxeval.EstTokens(r.Template), Enabled: true, When: "on-invoke"})
 		}
 	}
+	return rows, blockTokens, blockPlainTokens
+}
+
+// measureCostsPayload is the --json/MCP shape of the cost inventory (the same
+// object `measure --costs --json` emits). Takes the precomputed rows/totals so
+// callers build them once.
+func measureCostsPayload(rows []measureCostRow, blockTokens, blockPlainTokens int) map[string]any {
+	return map[string]any{
+		"costs": rows, "managed_block_tokens": blockTokens,
+		"managed_block_tokens_plain": blockPlainTokens,
+		"note":                       "every-session artifacts are paid in EVERY agent session of EVERY briefed repo; on-invoke only when run; conditional sections + per-project lessons make the block per-repo since C5/C1",
+	}
+}
+
+// measureCosts is the free context-cost inventory verb path (phase 52's
+// mechanical half). Deterministic, no provider calls.
+func measureCosts(jsonOut bool) int {
+	rows, blockTokens, blockPlainTokens := buildMeasureCostRows()
 
 	if jsonOut {
-		return emitJSON(map[string]any{
-			"costs": rows, "managed_block_tokens": blockTokens,
-			"managed_block_tokens_plain": blockPlainTokens,
-			"note":                       "every-session artifacts are paid in EVERY agent session of EVERY briefed repo; on-invoke only when run; conditional sections + per-project lessons make the block per-repo since C5/C1",
-		})
+		return emitJSON(measureCostsPayload(rows, blockTokens, blockPlainTokens))
 	}
 	fmt.Println("Context cost inventory (chars/4 token estimates; free, no provider calls):")
 	fmt.Println("\nPaid on EVERY session of every briefed repo:")

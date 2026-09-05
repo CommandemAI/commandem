@@ -97,41 +97,12 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 		cutoff = time.Now().Add(-d)
 	}
 
-	var items []inboxItem
-	items = append(items, inboxApprovals()...)
-	items = append(items, inboxRuns(cutoff)...)
-	if !noPRs {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		items = append(items, inboxReviews(ctx)...)
-	}
-
-	if kind != "" {
-		filtered := items[:0:0]
-		for _, it := range items {
-			if it.Kind == kind {
-				filtered = append(filtered, it)
-			}
-		}
-		items = filtered
-	}
-
-	// Most urgent first; within a tier, newest first, then project.
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].Urgency != items[j].Urgency {
-			return items[i].Urgency > items[j].Urgency
-		}
-		if !items[i].Created.Equal(items[j].Created) {
-			return items[i].Created.After(items[j].Created)
-		}
-		return items[i].Project < items[j].Project
-	})
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	items := gatherInbox(ctx, cutoff, kind, noPRs)
 
 	if asJSON {
-		byKind := map[string]int{}
-		for _, it := range items {
-			byKind[it.Kind]++
-		}
+		byKind := inboxByKind(items)
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(map[string]any{
@@ -165,12 +136,52 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 			fmt.Printf("           -> commandem %s\n", it.Action)
 		}
 	}
+	fmt.Printf("\n%s\n", inboxSummary(inboxByKind(items)))
+	return 0
+}
+
+// gatherInbox aggregates the review surfaces (approvals + agent runs + PRs),
+// optionally filters to one kind, and sorts most-urgent-first (within a tier,
+// newest then project). Read-only; shared by the verb and the MCP tool. Pass a
+// non-nil ctx (the PR fan-out honors it); noPRs skips the gh fan-out.
+func gatherInbox(ctx context.Context, cutoff time.Time, kind string, noPRs bool) []inboxItem {
+	var items []inboxItem
+	items = append(items, inboxApprovals()...)
+	items = append(items, inboxRuns(cutoff)...)
+	if !noPRs {
+		items = append(items, inboxReviews(ctx)...)
+	}
+
+	if kind != "" {
+		filtered := items[:0:0]
+		for _, it := range items {
+			if it.Kind == kind {
+				filtered = append(filtered, it)
+			}
+		}
+		items = filtered
+	}
+
+	// Most urgent first; within a tier, newest first, then project.
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].Urgency != items[j].Urgency {
+			return items[i].Urgency > items[j].Urgency
+		}
+		if !items[i].Created.Equal(items[j].Created) {
+			return items[i].Created.After(items[j].Created)
+		}
+		return items[i].Project < items[j].Project
+	})
+	return items
+}
+
+// inboxByKind counts items per kind (the JSON `by_kind` map + the text footer).
+func inboxByKind(items []inboxItem) map[string]int {
 	byKind := map[string]int{}
 	for _, it := range items {
 		byKind[it.Kind]++
 	}
-	fmt.Printf("\n%s\n", inboxSummary(byKind))
-	return 0
+	return byKind
 }
 
 func inboxApprovals() []inboxItem {
