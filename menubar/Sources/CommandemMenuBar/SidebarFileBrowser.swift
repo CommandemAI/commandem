@@ -135,6 +135,8 @@ struct SidebarFileBrowser: View {
                 Text(node.name).font(.callout).lineLimit(1)
                 Spacer()
             }
+            // Dot-folders (.git, .claude, ...) are hidden -- dim like dotfiles.
+            .opacity(node.name.hasPrefix(".") ? 0.5 : 1)
             .padding(.leading, CGFloat(depth) * 14 + 8).padding(.vertical, 3)
             .contentShape(Rectangle())
         }
@@ -153,6 +155,9 @@ struct SidebarFileBrowser: View {
                 }
                 Spacer()
             }
+            // Dotfiles (.env, .gitignore, ...) are HIDDEN files -- dim them so
+            // they read as background, not primary content (owner report).
+            .opacity(node.name.hasPrefix(".") ? 0.5 : 1)
             .padding(.leading, CGFloat(depth) * 14 + 8).padding(.vertical, 2)
             .contentShape(Rectangle())
         }
