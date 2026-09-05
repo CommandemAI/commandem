@@ -279,6 +279,18 @@ struct ComposerCommandMenu: View, Equatable {
                 }
             }
 
+            // 4b. PROMPT SNIPPETS -- reusable prompt fragments. Unlike a slash
+            // command (SENT to claude) these INSERT into the draft for the user
+            // to edit before sending (the prompt-era equivalent of VS Code
+            // snippets). {project} is filled at insert. Manage in Settings.
+            let snippets = PromptSnippetStore.load()
+            if !snippets.isEmpty {
+                items.append(.separator)
+                items.append(.init(title: "Prompt snippets", submenu: snippets.map { s in
+                    .init(title: s.title) { chat.pendingDraft = s.rendered(project: project) }
+                }))
+            }
+
             // 5. COMMANDEM COMMANDS -- the commandem CLI dispatch verbs. Unlike
             // the claude slash commands (which need a live session and grey out
             // without one), these run the commandem CLI directly, so they are
