@@ -162,6 +162,11 @@ struct ChatPaneView: View {
     // to expand. Resets per project visit -- "show all" is a
     // deliberate per-conversation action, not a global preference.
     @State var showAllHistory = false
+    // Jump-to-latest pill state. chatScrolledUp flips only at the bottom
+    // boundary (a rare re-render, not per-tick); bumping chatJumpToken tells the
+    // AppKit transcript to scroll to the newest message.
+    @State private var chatScrolledUp = false
+    @State private var chatJumpToken = 0
     // displayedMessages mirrors ChatTranscriptView's painted slice for
     // findStep (which must know whether a match is clamped away).
     var displayedMessages: [CommandemChat.ChatMessage] {
@@ -476,13 +481,34 @@ struct ChatPaneView: View {
                         : ChatTranscriptView.visibleCount(chat.messages),
                     onShowAllHistory: { showAllHistory = true },
                     findScrollTarget: findScrollTarget,
-                    bubbleColorName: bubbleColorName)
+                    bubbleColorName: bubbleColorName,
+                    // Jump-to-latest: the callback flips only at the bottom
+                    // boundary (not per scroll tick), and the token bump scrolls
+                    // to the newest message. Restores the pill the SwiftUI
+                    // transcript had before the 229x document conversion.
+                    onScrolledUpChanged: { chatScrolledUp = $0 },
+                    scrollToLatestToken: chatJumpToken)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     // Parity with the SwiftUI path: the optional chat
                     // background shows through (the scroll view draws none),
                     // and right-click changes appearance in context.
                     .background(ChatBackgroundView(bg: ChatBackgroundCatalog.byID(chatBackground)))
                     .contextMenu { chatAppearanceMenu }
+                    .overlay(alignment: .bottomTrailing) {
+                        if chatScrolledUp {
+                            Button { chatJumpToken &+= 1 } label: {
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .padding(8)
+                                    .background(.thinMaterial, in: Circle())
+                                    .overlay(Circle().stroke(Color.secondary.opacity(0.25)))
+                            }
+                            .buttonStyle(.plain)
+                            .help("Jump to the latest message")
+                            .padding(Space.md)
+                            .transition(.opacity)
+                        }
+                    }
                 // The live token stream. In the SwiftUI path this leaf lives
                 // INSIDE the transcript's LazyVStack; the document cannot host
                 // a SwiftUI view, so it anchors directly below instead --
