@@ -2331,8 +2331,8 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Completion-triggered chat follow-up (wake the waiting chat when the thing it promised on finishes)"
-  status = "next"
-  note = "TRIGGER: owner -- 'why isn't there auto-followup when a chat says it'll report when something finishes' + 'can we get updates sooner?'. DESIGN (config shipped 88f934c7, watcher pending): an APP-WIDE watcher (CommandemModel/App level, NOT tied to a pane's visibility -- an in-view-only poll was rejected as misleading) that (1) on a cadence (AutoContinuePrefs.progressCadence, default 30min, 0=completion-only) surfaces a STATUS ping for in-flight autopilot/conduct runs, and (2) on completion wakes the waiting chat/notifies. Cost discipline (owner: 'how much token use? simpler model for updates'): status-only detail is FREE (turns/cost/last-action read from the run's receipt+log, zero model call); the optional AI summary routes COST-FIRST to the cheapest available model (apple/local/haiku), NEVER the run's own model. The Settings > Agents > Auto-continue pickers already persist cadence/detail/model; this phase builds the consumer. Verify per freeze doctrine (make soak) since it adds a timer + flash path."
+  status = "done"
+  note = "SHIPPED c81b5445: ProgressWatch -- app-wide (pane-independent) watcher started from @main App. Completion follow-up notification+flash when a run leaves in-flight; periodic FREE status ping on the AutoContinue cadence (default 30min, 0=completion-only; project/phase/tokens from queue JSON, no model call). Off-main detached Task, cadence from UserDefaults. progressDetail=summary (cost-first model) is the noted future path. Also fixed the queue --json envelope-vs-bare-array decode drift (18b8049a) that had silently emptied HomeFleetFeed + RunMonitorDialog."
   issue = 0
 
 [[phase]]
