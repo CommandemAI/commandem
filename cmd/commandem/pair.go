@@ -27,6 +27,7 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 	revoke, _ := cmd.Flags().GetString("revoke")
 	name, _ := cmd.Flags().GetString("name")
 	url, _ := cmd.Flags().GetString("url")
+	jsonOut, _ := cmd.Flags().GetBool("json")
 
 	if list {
 		return pairList()
@@ -38,12 +39,31 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 	if url == "" {
 		url = detectWebURL()
 	}
-	code, err := armPairing(name, 2*time.Minute)
+	const ttl = 2 * time.Minute
+	code, err := armPairing(name, ttl)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: arm pairing: %v\n", err)
 		return 1
 	}
 	payload := fmt.Sprintf("commandem://pair?u=%s&c=%s", url, code)
+
+	// --json: a GUI renders its OWN crisp QR from the payload (the Mac pairing
+	// panel), so emit the fields instead of the ANSI QR. The code is already
+	// armed (single-use, TTL below); the object is the whole contract.
+	if jsonOut {
+		out := map[string]any{
+			"schema_version": 1,
+			"url":            url,
+			"code":           code,
+			"payload":        payload,
+			"expires_at":     time.Now().Add(ttl).UTC().Format(time.RFC3339),
+			"ttl_seconds":    int(ttl.Seconds()),
+		}
+		b, _ := json.MarshalIndent(out, "", "  ")
+		fmt.Println(string(b))
+		return 0
+	}
+
 	q, err := qrcode.New(payload, qrcode.Medium)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: qr: %v\n", err)
