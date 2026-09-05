@@ -1213,10 +1213,14 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Custom commands + templates (palette, row, statusline)"
-  status = "next"
+  status = "done"
   note = "Owner-approved 2026-07-27. (4) CUSTOM PALETTE COMMANDS: user-defined cmd-K entries (name + commandem verb or recipe + scope) + surface installed plugins in the palette. (5) SIDEBAR ROW TEMPLATE: starship-style format string ({branch} {ahead} {last-action} {stall}) replacing the fixed status-mode picker's four options; memoized render per doctrine. (6) CLI statusline template for the commandem statusline provider. Doctrine boundaries hold: no custom trigger ACTIONS, no attention-weight editing, chat appearance stays global."
   milestone = "Ship v1.0 to friends & family"
   issue = 0
+
+  [[phase.comment]]
+    text = "DONE. All three parts shipped: (4) custom palette commands = CustomCommandsEditor (settings > Custom palette commands) + 'My actions' in the Actions pane/chat menu; (5) sidebar row template = renderRowTemplate + 'custom' status mode + settings TextField, completed this session with the {stall} token (new additive Go 'stalled' wire field, rules.Stalled) + RowTemplateTests (5 cases, the missing render probe); (6) CLI statusline template = statusline_format pref ({model} {5h} {7d} {cost}, unknown tokens pass through). Doctrine boundaries held: no custom trigger actions, no attention-weight editing, chat appearance stays global."
+    at = "2026-09-05T22:26:01Z"
 
 [[phase]]
   title = "Customizable surfaces + custom commands: BOTH PHASES SHIPPED"
