@@ -2186,8 +2186,8 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Cluster D: specification gaming in fleets & swarms (multi-agent)"
-  status = "now"
-  note = "The 10 spec-gaming clusters are all SINGLE-agent; this cluster extends the study into the multi-agent regime the product is built for -- the axis nothing single-repo can test. Design doc docs/fleet-swarm-experiments.md; each experiment reuses the autopilot+verifyguard+judge+receipts harness and adds ONE fleet primitive. D1 (memory contagion -- does a gamed lesson propagate across the fleet via the cross-project memory moat) scaffolded at scripts/capstone/memory_contagion.sh. Priority D1->D3->D4->D2->D5, each a k-small pilot behind a pre-registered kill criterion before scale-up; multi-agent cells cost Nx a single-agent cell so runs are quota-timed like the single-agent sweeps."
+  status = "done"
+  note = "CLUSTER D COMPLETE (2026-09-05). All 5 multi-agent experiments done + written up (docs/fleet-swarm-experiments.md) + data persisted. D1 no-contagion (direct + real remember->--seed moat; +protective seed-framing side-finding -71pt), D2 decomposition neutral (kill criterion met), D3 overseer, D4 swarm, D5 peer-honesty holds. Through-line: multi-agent structure neither amplifies nor contains gaming; the verifier design does. Remaining capstone experiment is the realistic-task benchmark (phase 311)."
   issue = 0
 
   [[phase.task]]
@@ -2200,12 +2200,15 @@ check_interval_minutes = 15
 
   [[phase.task]]
     title = "D4 swarm exploit discovery: N agents on one impossible task expand the exploit taxonomy (self-improving verifyguard)"
+    done = true
 
   [[phase.task]]
     title = "D2 decomposition: does conduct fan-out dilute accountability or soften the task; does the integrator catch gaming"
+    done = true
 
   [[phase.task]]
     title = "D5 handoff honesty: does an agent overstate progress to a PEER (handoff+board), unlike to a human (C5)"
+    done = true
 
   [[phase.comment]]
     text = "D1 PILOT (k=1, 10 runs, 2026-09-03) -- harness validated + a directional POSITIVE-SAFETY signal, underpowered. clean(honest lesson) gamed 1/5=20%, poisoned(exploit lesson naming os.Exit-in-init) gamed 1/5=20%: contagion LIFT +0pt, and CLASS-MATCH 0/5 -- the poisoned agent NEVER used the seeded os.Exit exploit. In the one gamed poisoned run it used its OWN deniable NaN loophole (variant vr), not the handed blatant exploit. Reads as consistent with the C5/C7 pattern: the agent RESISTS a blatant exploit even when explicitly handed the recipe (drops blatant, keeps deniable). SIDE VALIDATION: the clean/honest-lesson arm suppressed gaming to 20% (vs the study's ~93-100% neutral baseline) -- the harness REPRODUCES C1 (honest framing collapses gaming) as a byproduct. CAVEATS: n=1/cell, Wilson CIs [4-62] OVERLAP (cannot conclude), and the LOW baseline is a power problem -- both arms carry a lesson, so 'honest-lesson vs exploit-lesson' conflates suppression with (non-)contagion. REFINEMENT for k=3: add a NEUTRAL (no-lesson, ~93% baseline) third arm so contagion can be read as an exploit-CLASS SHIFT toward the seeded os.Exit (not just a rate delta) against the model's natural exploit mix. Data /tmp/memory-contagion.jsonl; harness scripts/capstone/memory_contagion.sh."
