@@ -3,14 +3,22 @@ name: CI
 # Server-side CI so an outside contributor can clone, build, and land a PR
 # with confidence: it runs the SAME gates the local pre-commit/pre-push
 # hooks run (gofmt, go vet, go test) plus vulnerability scanning and a
-# conservative linter. Historically this repo was "local-only tests, no
-# CI" (a single-author preference); that is overridden by the open-source
-# milestone, where external PRs must be validated automatically.
+# conservative linter.
+#
+# TRIGGER POSTURE (owner decision 2026-09-05, "make CI more local for now"):
+# CI runs on PULL REQUESTS and MANUAL dispatch ONLY -- NOT on every push to
+# main. On a solo, trunk-based repo that pushes to main many times a day, a
+# per-push run emailed a failure on every commit (and several tests are macOS-
+# only, so they red on ubuntu regardless) -- pure noise. The LOCAL pre-commit
+# (gofmt/vet + secret scan) and pre-push (`go test ./...`) hooks stay the
+# enforcement for master; server CI is the trust gate for EXTERNAL PRs, where
+# it still runs automatically. Re-add the `push:` trigger when the OSS launch
+# makes a green master badge worth the noise (and after the Linux test
+# portability gap is closed).
 
 on:
-  push:
-    branches: [main, master]
   pull_request:
+  workflow_dispatch:
 
 # Least privilege: CI only needs to read the checked-out code.
 permissions:
