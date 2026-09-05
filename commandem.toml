@@ -2407,6 +2407,10 @@ check_interval_minutes = 15
     text = "OVERLAP FOUND (VS-Code-gap analysis): custom palette commands ALREADY EXIST as user-defined cmd-K entries (CommandemWindow.customCommands: name + commandem ARGV, {project} substitution, UserDefaults 'commandem.customCommands'). So this phase is really: EXTEND those -- surface them in the Actions pane + the chat / menu (not just cmd-K), and support more KINDS (shell / recipe / prompt-insert), not just commandem argv. Reuse the existing store + PaletteCommand."
     at = "2026-09-05T18:34:02Z"
 
+  [[phase.comment]]
+    text = "PARTIAL SHIP (4a901e15+): custom actions now appear in the chat / menu as a My actions submenu (reusing the cmd-K custom-commands store). REMAINING: the per-project Actions pane surface + more KINDS (shell/recipe/prompt-insert beyond commandem argv) + an in-app editor for the custom commands (today they're set via the palette's add flow / UserDefaults)."
+    at = "2026-09-05T18:47:21Z"
+
 [[phase]]
   title = "Customizable keybindings (rebind any action; prompt-first: broadcast-goal / next-attention / focus-composer / accept-reply / re-run-last)"
   status = "next"
