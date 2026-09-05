@@ -2411,6 +2411,10 @@ check_interval_minutes = 15
     text = "PARTIAL SHIP (4a901e15+): custom actions now appear in the chat / menu as a My actions submenu (reusing the cmd-K custom-commands store). REMAINING: the per-project Actions pane surface + more KINDS (shell/recipe/prompt-insert beyond commandem argv) + an in-app editor for the custom commands (today they're set via the palette's add flow / UserDefaults)."
     at = "2026-09-05T18:47:21Z"
 
+  [[phase.comment]]
+    text = "Actions-pane surface SHIPPED: custom actions now appear in the per-project Actions pane (My actions grid) too. So the store is now surfaced in ALL THREE places (palette + chat menu + Actions pane). REMAINING: more KINDS (shell/recipe/prompt-insert) + a dedicated in-app editor (today custom commands are set via the palette add flow)."
+    at = "2026-09-05T20:49:26Z"
+
 [[phase]]
   title = "Customizable keybindings (rebind any action; prompt-first: broadcast-goal / next-attention / focus-composer / accept-reply / re-run-last)"
   status = "next"
