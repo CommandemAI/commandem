@@ -319,6 +319,8 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleSessionMessages(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/chat":
 		s.handleChat(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/chat/decision":
+		s.handleChatDecision(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/run/diff":
 		s.handleRunDiff(w, r)
 	default:

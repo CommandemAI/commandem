@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -362,5 +364,69 @@ func TestWebChatLiveTurn(t *testing.T) {
 	const body2 = `{"project":"acme","message":"hi again","idempotency_key":"turn-live-2"}`
 	if w3 := webReq(t, s, "POST", "/api/chat", "test-web-token", body2); w3.Code != http.StatusOK {
 		t.Fatalf("second fresh-key turn = %d, want 200; body:\n%s", w3.Code, w3.Body.String())
+	}
+}
+
+// The mobile-STEERING decision channel: a phone's Allow/Deny for a running
+// approve=true turn must reach that turn's stdin as a proper decisionLine
+// (confirm_id + decision), and the error paths must be tight. This exercises
+// the HTTP surface + registry directly (the full confirm-flow integration --
+// a fake claude tripping the PreToolUse gate -- is a heavier harness, tracked).
+func TestWebChatDecisionChannel(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	s := newTestWebServer(t)
+	tok := "test-web-token"
+
+	// Simulate a running approve turn: register its pipe under the idem key.
+	pr, pw := io.Pipe()
+	chatDecisions.register("turn-1", pw)
+	defer chatDecisions.unregister("turn-1")
+
+	// io.Pipe write blocks until read, so read concurrently.
+	lineCh := make(chan string, 1)
+	go func() {
+		l, _ := bufio.NewReader(pr).ReadString('\n')
+		lineCh <- l
+	}()
+
+	w := webReq(t, s, "POST", "/api/chat/decision", tok,
+		`{"key":"turn-1","confirm_id":"c1","decision":"allow"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("decision POST = %d: %s", w.Code, w.Body.String())
+	}
+	select {
+	case l := <-lineCh:
+		if !strings.Contains(l, `"confirm_id":"c1"`) || !strings.Contains(l, `"decision":"allow"`) {
+			t.Fatalf("decisionLine = %q", l)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no decisionLine reached the turn's stdin")
+	}
+
+	// Error paths.
+	if w := webReq(t, s, "POST", "/api/chat/decision", tok,
+		`{"key":"turn-1","confirm_id":"c9","decision":"maybe"}`); w.Code != http.StatusBadRequest {
+		t.Errorf("bad decision = %d, want 400", w.Code)
+	}
+	if w := webReq(t, s, "POST", "/api/chat/decision", tok,
+		`{"key":"turn-1","decision":"allow"}`); w.Code != http.StatusBadRequest {
+		t.Errorf("missing confirm_id = %d, want 400", w.Code)
+	}
+	if w := webReq(t, s, "POST", "/api/chat/decision", tok,
+		`{"key":"nope","confirm_id":"c1","decision":"allow"}`); w.Code != http.StatusNotFound {
+		t.Errorf("unknown key = %d, want 404", w.Code)
+	}
+}
+
+// approve=true without an idempotency_key is rejected up front (the key IS the
+// decision channel; without it the phone could never answer a confirm).
+func TestWebChatApproveRequiresIdemKey(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	s := newTestWebServer(t)
+	// The approve-key 400 fires before the project lookup, so no project needed.
+	w := webReq(t, s, "POST", "/api/chat", "test-web-token",
+		`{"project":"P","message":"hi","approve":true}`)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("approve w/o key = %d, want 400: %s", w.Code, w.Body.String())
 	}
 }

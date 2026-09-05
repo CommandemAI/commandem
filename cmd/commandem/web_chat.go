@@ -2,8 +2,10 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -158,6 +160,58 @@ type webChatRequest struct {
 	Model          string `json:"model"` // "" -> claude default
 	Effort         string `json:"effort"`
 	IdempotencyKey string `json:"idempotency_key"`
+	// Approve opts THIS turn into interactive tool-approval so the phone can
+	// Allow/Deny a `confirm` event (mobile STEERING, not just converse). It
+	// requires idempotency_key (the decision channel key) and default mode.
+	// Off (the legacy default) is the exact prior read+converse behavior.
+	Approve bool `json:"approve,omitempty"`
+}
+
+// chatDecisionReg routes a phone's Allow/Deny for a running /api/chat turn back
+// into that turn's stdin (agents.Chat reads decisionLines off `in`, so no core
+// API change). Keyed by the turn's idempotency_key; the writer is the turn's
+// io.Pipe. In-memory, per-process -- an approval is a seconds-scale interaction,
+// and a server restart is a clean boundary (the turn is gone too).
+type chatDecisionReg struct {
+	mu sync.Mutex
+	m  map[string]*io.PipeWriter
+}
+
+var chatDecisions = &chatDecisionReg{m: map[string]*io.PipeWriter{}}
+
+func (c *chatDecisionReg) register(key string, pw *io.PipeWriter) {
+	c.mu.Lock()
+	c.m[key] = pw
+	c.mu.Unlock()
+}
+func (c *chatDecisionReg) unregister(key string) {
+	c.mu.Lock()
+	delete(c.m, key)
+	c.mu.Unlock()
+}
+func (c *chatDecisionReg) writer(key string) *io.PipeWriter {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.m[key]
+}
+
+// resultCloser wraps the NDJSON out stream and closes `pw` (EOF the turn's
+// stdin, so agents.Chat returns after this one turn) once the terminal `result`
+// event is seen -- the HTTP "one request = one turn" contract, preserved while
+// keeping stdin OPEN for a mid-turn decision.
+type resultCloser struct {
+	w      io.Writer
+	pw     *io.PipeWriter
+	once   sync.Once
+	closed bool
+}
+
+func (rc *resultCloser) Write(p []byte) (int, error) {
+	n, err := rc.w.Write(p)
+	if bytes.Contains(p, []byte(`"event":"result"`)) {
+		rc.once.Do(func() { rc.closed = true; _ = rc.pw.Close() })
+	}
+	return n, err
 }
 
 func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
@@ -172,6 +226,10 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.TrimSpace(req.Message) == "" {
 		http.Error(w, `{"error":"missing message"}`, http.StatusBadRequest)
+		return
+	}
+	if req.Approve && strings.TrimSpace(req.IdempotencyKey) == "" {
+		http.Error(w, `{"error":"approve requires idempotency_key (the decision channel key)"}`, http.StatusBadRequest)
 		return
 	}
 	p, code := resolveProject(req.Project)
@@ -196,14 +254,31 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 	fw := &flushWriter{w: w}
 
 	ctx := r.Context()
-	err := agents.Chat(ctx, agents.ChatOpts{
+	opts := agents.ChatOpts{
 		Project:    p.Name,
 		WorkingDir: p.WorkingDir,
 		Mode:       req.Mode,
 		ResumeID:   req.Resume,
 		Model:      req.Model,
 		Effort:     req.Effort,
-	}, strings.NewReader(req.Message+"\n"), fw)
+	}
+	var in io.Reader = strings.NewReader(req.Message + "\n")
+	var out io.Writer = fw
+	if req.Approve {
+		// STEERING: arm the interactive gate + keep stdin OPEN via a pipe so a
+		// mid-turn decision (POST /api/chat/decision) can be fed as a
+		// decisionLine. The message is written first; resultCloser EOFs the
+		// pipe on the terminal result so the one-turn contract holds.
+		opts.InteractiveApproval = true
+		pr, pw := io.Pipe()
+		in = pr
+		out = &resultCloser{w: fw, pw: pw}
+		chatDecisions.register(req.IdempotencyKey, pw)
+		defer chatDecisions.unregister(req.IdempotencyKey)
+		defer pw.Close()
+		go func() { _, _ = io.WriteString(pw, req.Message+"\n") }()
+	}
+	err := agents.Chat(ctx, opts, in, out)
 	if err != nil && ctx.Err() == nil {
 		// The stream already started (status 200 sent), so surface the error as
 		// a final NDJSON error event rather than an HTTP code.
@@ -417,4 +492,52 @@ func (g *idemGuard) claim(key string) bool {
 	}
 	g.seen[key] = now
 	return true
+}
+
+// handleChatDecision feeds a phone's Allow/Deny for a RUNNING /api/chat turn
+// (armed with approve=true) back into that turn's stdin as a decisionLine --
+// mobile STEERING. Same --allow-dispatch + >=32-char token gate as /api/chat:
+// it steers a live agent, so it is a mutating surface, not read-only.
+func (s *webServer) handleChatDecision(w http.ResponseWriter, r *http.Request) {
+	if !s.cfg.AllowDispatch {
+		http.Error(w, `{"error":"chat is disabled; start the server with --allow-dispatch"}`, http.StatusForbidden)
+		return
+	}
+	var d struct {
+		Key       string `json:"key"`        // the turn's idempotency_key
+		ConfirmID string `json:"confirm_id"` // from the confirm event
+		Decision  string `json:"decision"`   // "allow" | "deny"
+		Reason    string `json:"reason,omitempty"`
+		Scope     string `json:"scope,omitempty"`
+		Pattern   string `json:"pattern,omitempty"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&d); err != nil {
+		http.Error(w, `{"error":"invalid JSON body"}`, http.StatusBadRequest)
+		return
+	}
+	if d.Decision != "allow" && d.Decision != "deny" {
+		http.Error(w, `{"error":"decision must be allow or deny"}`, http.StatusBadRequest)
+		return
+	}
+	// A decisionLine is disambiguated from a user turn PURELY by a non-empty
+	// confirm_id; without it the proxy would misread the line as a new turn.
+	if strings.TrimSpace(d.ConfirmID) == "" {
+		http.Error(w, `{"error":"missing confirm_id"}`, http.StatusBadRequest)
+		return
+	}
+	pw := chatDecisions.writer(d.Key)
+	if pw == nil {
+		http.Error(w, `{"error":"no pending approval turn for that key"}`, http.StatusNotFound)
+		return
+	}
+	line, _ := json.Marshal(map[string]string{
+		"confirm_id": d.ConfirmID, "decision": d.Decision,
+		"reason": d.Reason, "scope": d.Scope, "pattern": d.Pattern,
+	})
+	if _, err := pw.Write(append(line, '\n')); err != nil {
+		http.Error(w, `{"error":"the turn is no longer accepting decisions"}`, http.StatusConflict)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(`{"ok":true}`))
 }
