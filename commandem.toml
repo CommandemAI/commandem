@@ -2402,4 +2402,38 @@ check_interval_minutes = 15
   status = "next"
   note = "TRIGGER: owner idea raised in an earlier session, discussed but NEVER recorded or built (roadmap-currency miss). The prior response only inventoried adjacent surfaces (plugins = user executables with a full security model; recipes = agent-prompt templates) -- neither is the ask. THE ASK: let the user define named MACROS / custom actions that appear as buttons in the Actions menu. DESIGN: a hand-editable settings block (e.g. [[action]] entries: name, kind = shell|verb|recipe|prompt, command/template, scope = project|global, optional icon/shortcut) + a small in-app editor. Surfaced in TWO places: (1) the per-project Actions pane as buttons, (2) the chat / menu under a My actions subtree alongside the Commandem commands tree just shipped. Kinds: shell (run a user command, trusted as the user's own -- lighter than a plugin, no packaging/marketplace), verb (a commandem verb with the current project substituted), recipe (render+run a recipe), prompt (insert/send a chat prompt via pendingDraft). Distinct from PLUGINS (executables, moderated, sandboxed) and RECIPES (prompt library) -- a macro is a personal saved action, the user's own, no security ceremony. Guardrail note: a macro that dispatches an agent verb still rides the normal denylist/quota gates; a plain shell macro is the user's own command. Storage in settings.toml so it takes comments; app editor shells manifest --write comment-preservingly."
   issue = 0
+
+  [[phase.comment]]
+    text = "OVERLAP FOUND (VS-Code-gap analysis): custom palette commands ALREADY EXIST as user-defined cmd-K entries (CommandemWindow.customCommands: name + commandem ARGV, {project} substitution, UserDefaults 'commandem.customCommands'). So this phase is really: EXTEND those -- surface them in the Actions pane + the chat / menu (not just cmd-K), and support more KINDS (shell / recipe / prompt-insert), not just commandem argv. Reuse the existing store + PaletteCommand."
+    at = "2026-09-05T18:34:02Z"
+
+[[phase]]
+  title = "Customizable keybindings (rebind any action; prompt-first: broadcast-goal / next-attention / focus-composer / accept-reply / re-run-last)"
+  status = "next"
+  note = "VS Code keybindings.json equivalent -- the #1 prompt-world power gap. Today ~42 keyboardShortcut sites are HARDCODED. DESIGN: a keybindings store (settings key or a hand-editable keybindings file) mapping a stable ACTION ID to a KeyEquivalent+modifiers; a KeybindingRegistry the shortcut sites read instead of literals; a Settings > Keybindings editor (list actions, record a chord, reset, detect conflicts). Start by giving each rebindable action a stable id + routing through the registry with the current default as fallback, so nothing changes until the user rebinds. Highest-value binds are the fleet verbs (broadcast a goal, open palette, jump to next attention item, focus the composer, accept a smart-reply, re-run last palette command)."
+  issue = 0
+
+[[phase]]
+  title = "Composer prompt-snippets (tab-expand reusable prompt fragments inline in the chat composer)"
+  status = "next"
+  note = "VS Code snippets, for the prompt era. Recipes exist but are HEAVY (full templates, dispatched as a run); this is a LIGHTWEIGHT inline expansion in the chat composer -- type a trigger (e.g. ;fix, ;review, ;explain) and it expands to a saved prompt fragment, optionally with {project}/{diff} placeholders filled like recipes do. Stored user-level (settings) + a small editor. Distinct from the / slash menu (which runs claude/commandem commands) -- snippets INSERT text into the draft for the user to edit before sending. Backs the fast keyboard-first prompt authoring a power dev wants."
+  issue = 0
+
+[[phase]]
+  title = "Multi-select + bulk operations in the UI (select N projects/runs/sessions, act on all)"
+  status = "next"
+  note = "VS Code multi-cursor, for the fleet. orchestrate --all is the CLI form; the UI has no interactive multi-select. DESIGN: shift/cmd-click selection in the sidebar project list + the queue/agents list; a bulk action bar (ack, snooze, enqueue a task, kill runs, add to group/workspace) operating on the selection. Reuses the existing dispatch verbs per selected item (bounded, confirm-once for mutating/outward actions). The interactive complement to the broadcast fan-out."
+  issue = 0
+
+[[phase]]
+  title = "Extended Quick Open (cmd-P to jump to any session / roadmap phase / run, not just project+command)"
+  status = "later"
+  note = "The command palette does projects + commands + custom commands today. Extend the searchable index to SESSIONS (jump into a chat), ROADMAP PHASES (open the phase), and RUNS (open a receipt/branch). VS Code Quick Open breadth, applied to the fleet's own objects."
+  issue = 0
+
+[[phase]]
+  title = "Settings profiles (per-context bundles: theme + keybindings + prefs + enabled plugins)"
+  status = "later"
+  note = "VS Code Profiles. Personas (security posture) + workspaces (project scope) partially cover it; a full PROFILE switches theme + keybindings + chat prefs + enabled plugins/recipes as one named context (e.g. 'research' vs 'client work'). Builds on personas/workspaces once keybindings (above) exist to be part of the bundle."
+  issue = 0
 # <<< commandem roadmap <<<
