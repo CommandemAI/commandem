@@ -50,6 +50,7 @@ type Record struct {
 	Tags        []string `json:"tags,omitempty"`
 	Stack       string   `json:"stack,omitempty"`
 	Level       string   `json:"level,omitempty"`
+	Version     string   `json:"version,omitempty"`
 	Template    string   `json:"template"`
 }
 
@@ -64,7 +65,8 @@ type Bundle struct {
 func toRecord(r Recipe) Record {
 	return Record{
 		Name: r.Name, Description: r.Description, Category: r.Category,
-		Tags: r.Tags, Stack: r.Stack, Level: r.Level, Template: r.Template,
+		Tags: r.Tags, Stack: r.Stack, Level: r.Level, Version: r.Version,
+		Template: r.Template,
 	}
 }
 
@@ -79,6 +81,7 @@ func (rec Record) ToRecipe() Recipe {
 		Tags:        rec.Tags,
 		Stack:       rec.Stack,
 		Level:       rec.Level,
+		Version:     rec.Version,
 		Template:    strings.TrimRight(rec.Template, "\n") + "\n",
 		Builtin:     false,
 	}
@@ -134,20 +137,23 @@ func ParseFile(name, raw string) Recipe {
 // through an export/import cycle.
 func ToMarkdown(r Recipe) string {
 	var b strings.Builder
-	if len(r.Tags) > 0 || r.Stack != "" || r.Level != "" {
+	if len(r.Tags) > 0 || r.Stack != "" || r.Level != "" || r.Version != "" {
 		b.WriteString("+++\n")
 		if len(r.Tags) > 0 {
 			quoted := make([]string, len(r.Tags))
 			for i, t := range r.Tags {
 				quoted[i] = strconv.Quote(t)
 			}
-			fmt.Fprintf(&b, "tags  = [%s]\n", strings.Join(quoted, ", "))
+			fmt.Fprintf(&b, "tags    = [%s]\n", strings.Join(quoted, ", "))
 		}
 		if r.Stack != "" {
-			fmt.Fprintf(&b, "stack = %s\n", strconv.Quote(r.Stack))
+			fmt.Fprintf(&b, "stack   = %s\n", strconv.Quote(r.Stack))
 		}
 		if r.Level != "" {
-			fmt.Fprintf(&b, "level = %s\n", strconv.Quote(r.Level))
+			fmt.Fprintf(&b, "level   = %s\n", strconv.Quote(r.Level))
+		}
+		if r.Version != "" {
+			fmt.Fprintf(&b, "version = %s\n", strconv.Quote(r.Version))
 		}
 		b.WriteString("+++\n")
 	}
@@ -163,9 +169,18 @@ func ToMarkdown(r Recipe) string {
 // name clash with an existing recipe FILE is skipped unless force (returns
 // false, nil); a builtin of the same name is simply shadowed, as any user
 // recipe would be. The name must be lower-kebab so it maps to a filename.
+//
+// A VERSIONED recipe (Version != "") instead flows through the per-version
+// immutability path (version.go): a new version is frozen as an immutable
+// snapshot and force is irrelevant, while re-installing an existing version
+// with different content is REFUSED (bump the version). Unversioned recipes are
+// unchanged -- the original overwrite semantics below.
 func Install(r Recipe, force bool) (bool, error) {
 	if !nameRe.MatchString(r.Name) {
 		return false, fmt.Errorf("recipe name %q must be lower-case letters, digits, and dashes", r.Name)
+	}
+	if r.Version != "" {
+		return installVersioned(r)
 	}
 	dir, err := userDir()
 	if err != nil {

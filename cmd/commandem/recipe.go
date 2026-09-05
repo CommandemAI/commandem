@@ -18,7 +18,9 @@ import (
 // uses positional subcommands like `tag`/`group`):
 //
 //	recipe ls                      list recipes (builtin + yours)
-//	recipe show <name>             print the raw template
+//	recipe show <name> [version]   print the raw template (a specific immutable
+//	                               version snapshot when <version> is given)
+//	recipe versions <name>         list a recipe's recorded immutable versions
 //	recipe run <name> <project>    render it with project context -> stdout
 //	recipe add <name> [--text|--file|-]   save a recipe of your own
 //	recipe rm <name>               remove one of yours
@@ -43,6 +45,8 @@ func cmdRecipe(cmd *cobra.Command, args []string) int {
 		return recipeList(jsonOut)
 	case "show":
 		return recipeShow(rest, jsonOut)
+	case "versions":
+		return recipeVersions(rest, jsonOut)
 	case "run":
 		return recipeRun(cmd, rest)
 	case "add", "new":
@@ -60,7 +64,7 @@ func cmdRecipe(cmd *cobra.Command, args []string) int {
 	case "install":
 		return recipeInstall(cmd, rest)
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: unknown recipe subcommand %q (ls|show|run|add|rm|export|import|search|install|publish).\n", sub)
+		fmt.Fprintf(os.Stderr, "commandem: unknown recipe subcommand %q (ls|show|versions|run|add|rm|export|import|search|install|publish).\n", sub)
 		return 2
 	}
 }
@@ -176,12 +180,21 @@ func recipeList(jsonOut bool) int {
 	return 0
 }
 
+// recipeShow prints a recipe's template. `recipe show <name>` shows the current
+// version; `recipe show <name> <version>` retrieves a specific IMMUTABLE version
+// snapshot (verified against its recorded hash).
 func recipeShow(args []string, jsonOut bool) int {
-	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `recipe show <name>` needs a recipe name.")
+	if len(args) < 1 || len(args) > 2 {
+		fmt.Fprintln(os.Stderr, "commandem: `recipe show <name> [version]` needs a recipe name (and an optional version).")
 		return 2
 	}
-	r, err := recipe.Get(args[0])
+	var r recipe.Recipe
+	var err error
+	if len(args) == 2 {
+		r, err = recipe.GetVersion(args[0], args[1])
+	} else {
+		r, err = recipe.Get(args[0])
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -190,6 +203,32 @@ func recipeShow(args []string, jsonOut bool) int {
 		return emitJSON(map[string]any{"recipe": r})
 	}
 	fmt.Print(r.Template)
+	return 0
+}
+
+// recipeVersions lists a recipe's recorded immutable versions (newest first).
+func recipeVersions(args []string, jsonOut bool) int {
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "commandem: `recipe versions <name>` needs a recipe name.")
+		return 2
+	}
+	name := args[0]
+	vs, err := recipe.Versions(name)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"name": name, "versions": vs})
+	}
+	if len(vs) == 0 {
+		fmt.Printf("commandem: no recorded versions for recipe %q. (Versions are recorded when a recipe carrying a `version` frontmatter field is imported/installed.)\n", name)
+		return 0
+	}
+	fmt.Printf("Immutable versions of %q (newest first):\n", name)
+	for _, v := range vs {
+		fmt.Printf("  %-12s  %s\n", v.Version, v.Hash[:12])
+	}
 	return 0
 }
 

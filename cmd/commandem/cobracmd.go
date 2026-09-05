@@ -950,7 +950,7 @@ func subcommands() []*cobra.Command {
 				fs.String("output", "", "With export: write the workspace bundle to this file (else stdout).")
 				fs.Bool("no-memory", false, "With export: omit the scoped memory lessons from the bundle.")
 			}, cmdWorkspace),
-		withProjectCompletion(leafCobra("recipe [ls|show|run|add|rm|export|import|search|install|publish] ...", "Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.",
+		withProjectCompletion(leafCobra("recipe [ls|show|versions|run|add|rm|export|import|search|install|publish] ...", "Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (ls/show).")
 				fs.StringArray("var", nil, "With run: a key=value substitution (repeatable).")
