@@ -90,7 +90,18 @@ var candidates = func() []string {
 // the candidate list wins; `exec.LookPath` (inherited PATH) is the
 // last resort so a non-standard install still works from a normal
 // shell.
+//
+// COMMANDEM_CLAUDE_BIN, when it names an executable, PINS `claude` ahead of
+// the search below. Two uses: forcing a non-standard install (the proxy +
+// PreToolUse hook are version-sensitive, so pinning which `claude` runs is a
+// real need), and hermetic tests that must NEVER reach the real,
+// quota-spending binary -- the /api/chat live-turn e2e points this at a fake.
+// A set-but-nonexistent value falls THROUGH to the normal search rather than
+// hard-failing, so a stale override can't silently break chat.
 func Path() string {
+	if p := strings.TrimSpace(os.Getenv("COMMANDEM_CLAUDE_BIN")); p != "" && isExecutable(p) {
+		return p
+	}
 	for _, c := range candidates() {
 		if isExecutable(c) {
 			return c

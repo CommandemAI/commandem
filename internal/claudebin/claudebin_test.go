@@ -103,6 +103,31 @@ func TestPathFallbackAndEmpty(t *testing.T) {
 	}
 }
 
+// COMMANDEM_CLAUDE_BIN pins an explicit binary ahead of the candidate search,
+// and a stale (nonexistent) override falls through instead of hard-failing.
+func TestPathEnvOverride(t *testing.T) {
+	orig := candidates
+	t.Cleanup(func() { candidates = orig })
+	// A real candidate exists, so we can prove the override BEATS it.
+	cand := t.TempDir()
+	fakeExe(t, filepath.Join(cand, "claude"))
+	candidates = func() []string { return []string{filepath.Join(cand, "claude")} }
+
+	// An executable override wins over the candidate list.
+	pinned := filepath.Join(t.TempDir(), "claude")
+	fakeExe(t, pinned)
+	t.Setenv("COMMANDEM_CLAUDE_BIN", pinned)
+	if got := Path(); got != pinned {
+		t.Errorf("with override set: Path() = %q, want the pinned %q", got, pinned)
+	}
+
+	// A set-but-nonexistent override falls through to the candidate.
+	t.Setenv("COMMANDEM_CLAUDE_BIN", filepath.Join(t.TempDir(), "does-not-exist"))
+	if got := Path(); got != filepath.Join(cand, "claude") {
+		t.Errorf("stale override should fall through to the candidate; Path() = %q", got)
+	}
+}
+
 // CleanEnv strips the nested-session markers (a false positive for a
 // headless `claude -p`) and prepends the claude search dirs to PATH. It is
 // the single definition four call sites used to hand-copy.
