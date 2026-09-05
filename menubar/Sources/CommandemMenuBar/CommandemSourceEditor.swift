@@ -73,6 +73,39 @@ struct CommandemSourceEditor: View {
             ),
             state: $editorState
         )
+        // Minor-edit-parity commands CodeEditSourceEditor doesn't ship keybound.
+        // (Comment-toggle ⌘/, indent ⌘[/], find ⌘F, jump-to-def ⌘⌃J come free.)
+        // Hidden key-equivalent buttons: a command-modified shortcut is a menu
+        // key equivalent, processed before the editor's keyDown, so it fires
+        // even while the editor is first responder. Arrow shortcuts use ⌃⌘ to
+        // avoid hijacking the editor's own ⌥-arrow word navigation.
+        .background {
+            Group {
+                Button("") { applyLineOp(.duplicate) }
+                    .keyboardShortcut("d", modifiers: [.command, .shift])
+                Button("") { applyLineOp(.moveUp) }
+                    .keyboardShortcut(.upArrow, modifiers: [.command, .control])
+                Button("") { applyLineOp(.moveDown) }
+                    .keyboardShortcut(.downArrow, modifiers: [.command, .control])
+            }
+            .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+        }
+    }
+
+    private enum LineOp { case duplicate, moveUp, moveDown }
+
+    // applyLineOp runs a pure line transform at the caret's current line (read
+    // from the reliably-reported cursor state) and writes the new text back.
+    private func applyLineOp(_ op: LineOp) {
+        let line = editorState.cursorPositions?.first?.start.line ?? 1
+        let r: EditorLineOps.Result
+        switch op {
+        case .duplicate: r = EditorLineOps.duplicate(text, line: line)
+        case .moveUp: r = EditorLineOps.moveUp(text, line: line)
+        case .moveDown: r = EditorLineOps.moveDown(text, line: line)
+        }
+        guard r.text != text else { return }
+        text = r.text
     }
 }
 
