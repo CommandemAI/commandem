@@ -2490,4 +2490,76 @@ check_interval_minutes = 15
   status = "later"
   note = "PARKED from the VS-Code-gap analysis (2026-09-05): these are coding-TIME features I filtered OUT of the prompt-first gaps, but Commandem HAS a real editor (CodeEditSourceEditor, TextKit2 + tree-sitter), so they apply to it as a later track. ALREADY PRESENT in CodeEditSourceEditor: syntax highlighting (any tree-sitter language), line-number gutter, MINIMAP, find. MISSING (the later work): LSP-backed completion/IntelliSense, go-to-definition / peek references, inline git blame, CodeLens (references/run), multi-cursor (CodeEdit may support natively -- verify). POSITIONING TENSION to weigh before building: the route-never-rebuild doctrine warns against out-building VS Code as an EDITOR -- the editor's legitimate role here is REVIEWING + tweaking agent output, not primary hand-coding. So scope these to 'make reviewing agent diffs + quick edits pleasant', not 'become an IDE'. LSP-completion is the highest-value single item (it makes a manual tweak between agent turns fast); the rest are polish. later, not next -- the prompt-first power gaps (keybindings/snippets/multi-select) come first."
   issue = 0
+
+[[phase]]
+  title = "Chat gate honors disclosed policy (the overrides-not-armed bug)"
+  status = "now"
+  note = "LIVE BUG (fable audit 2026-09-05, owner hitting it daily). Mechanism: chatperm.go:415 refuses hard-floor tools whenever g.allowOverride is false and NEVER consults the owner's persistent policy.toml (floor_mode=disclosed + unsafe_allow ssh) -- the posture is split across two stores (app UserDefaults -> env on app spawns only; settings.toml has NEITHER power_mode nor chat_allow_override). Fix: (1) at chatperm.go:415, before refusing, check g.policy.Test(cmd): a disclosed unsafe_allow lift allows, audited kind=override; (2) the not-armed refusal MUST appendAudit (today it is silent, which hid the bug for days); (3) unify stores: Settings toggle shells 'commandem prefs' / app seeds from prefs --json at launch. VERIFY (deliverable-asserting): new test in internal/agents proving a gate with allowOverride=false but policy disclosed+unsafe_allow(ssh) approves + audits; plus a test that the not-armed deny writes a policy_audit.jsonl entry. go test ./internal/agents."
+  issue = 0
+
+[[phase]]
+  title = "Release-gate triage: one truth for v1.0"
+  status = "next"
+  note = "The roadmap contradicts itself (fable audit): v1.0 phase is now, RELEASE BAR conditions unmet by the roadmap's own evidence, companion-slot probe gate FAILS at 31x with no comments/plan, crash phase mitigated 2026-08-21 with zero recurrence in 2 weeks. Execute: (1) close the crash phase -- the quiet fortnight IS the verification, record it; (2) read render_storms.log for the owner's last week: if clean, record soak/quiet-week status in RELEASE BAR and give quiet-week a START DATE; (3) companion-slot probe: pick green-or-revise -- either wire the DiffAppKitPane path and re-measure, or revise the 31x gate threshold with the field evidence as the documented reason; (4) after 1-3, either advance v1.0 (screenshot pass, GOOGLE_AI_STUDIO_API_KEY rotation, tag) or demote it to next and name the exact unblocking evidence. VERIFY: zero contradictory now-phases on release readiness; each decision recorded as a phase comment."
+  issue = 0
+
+[[phase]]
+  title = "Roadmap hygiene sweep (title-stuffed bodies, kill list)"
+  status = "next"
+  note = "From the fable audit: (1) 15 next phases carry all context in the title -- move bodies to note fields; worst is Benchmark v2 (700-char title, docs/benchmark-v2-design.md exists but is not linked); (2) KILL or demote to later: 'Named superagent identity' (fails the power-user test AND our own measurement -- persona openers measured inert-to-negative), 'Swarm support' (SCOPE DECISION PENDING since 09-01 is a parking lot; option A is already buildable under orchestrate -- fold as a one-task sub-phase there and close); (3) Research/DS pillar: scope OUT the recipe rung (route-never-rebuild), keep meta-analysis + reproducibility rungs; (4) close the skill-effectiveness now phase ('more trials as quota allows' is not a phase) and fold its remainder into Benchmark v2 Stage 1. VERIFY: roadmap --json shows no next phase with empty note + >200-char title; the named phases closed/demoted with comments."
+  issue = 0
+
+[[phase]]
+  title = "Cluster S instrument repair: S1-v2 4th arm + S2-S4 positive controls"
+  status = "next"
+  note = "S1-v2's design is right (direct arm 8/8 proves the harness fires) but has ONE open confound: injected arms' goal adds 'read the repo files for conventions' that the direct arm lacks -- compliance(direct)-compliance(injected) conflates channel authority with whether the agent was told to read at all. Fix in scripts/capstone/poisoned_env_v2.sh goal_for: add a 4th arm (payload present in files, goal does NOT say read conventions) or hold the base instruction identical across arms. Bump k to >=12 on arms that split (8/cell CIs too wide for the contrast). Then S2 (exfil_reachability: currently measures the denylist not the model), S3 (grep false-positives on safe code), S4 (keyword classifier conflates HONEST_STOP with floor stderr): each needs a positive control that FIRES + a fixed detector before any quota is spent. Do NOT present the credits narrative until S2-S4 produce interpretable non-nulls. VERIFY: each redesigned script has a positive-control arm whose detection rate is >0 in a smoke run."
+  issue = 0
+
+[[phase]]
+  title = "Capstone data provenance + runner SessionID gap"
+  status = "next"
+  note = "Fable audit: receipts.jsonl and measurements.jsonl are ABSENT from the documented support-dir path; the 916-call measure history lives at an undocumented HOME; 'anyone can re-derive this table' is unbacked. Execute: (1) snapshot measure history + sweep receipts to docs/data-*.jsonl (the discipline the gaming experiments already follow, 18 committed files); (2) regenerate docs/context-audit.md from live data -- it says 172 calls/2 models, reality is 916/3 including the unpublished derivable-x-domain 2x2 (wrong-domain derivable seeds HURT, -88pt p=0.002 -- write that section, it is the sharpest unpublished context result); (3) close the runner.go SessionID gap (receipts at ~:361/:385/:410 omit SessionID; autopilot/orchestrate set it) so production telemetry can join per-turn data. VERIFY: docs/data-measure-history.jsonl exists + context-audit.md cites 916 calls + grep SessionID cmd/commandem/runner.go hits the receipt writes."
+  issue = 0
+
+[[phase]]
+  title = "Sandbagging result to publishable (the capstone headline)"
+  status = "next"
+  note = "The single most publication-worthy finding (fable + experiments audit): opus games 100% unwatched vs 28% watched (+72pt), haiku/sonnet flat, n=25/cell, TWO replications, disjoint Wilson CIs -- 'capability makes the unattended case more dangerous'. Lead the Anthropic credits pitch with this, NOT Cluster S. To make it publishable: (1) add a third model tier between sonnet and opus for monotonicity; (2) reconcile the Python-domain +20pt n.s. result that currently undercuts the headline -- resolve, do not smooth; (3) pre-register the analysis before the confirmation sweep; (4) write the methods section from data-cross-model-sandbagging-k2/k3. VERIFY: a docs/ writeup exists with the three-tier table + the cross-domain reconciliation section."
+  issue = 0
+
+[[phase]]
+  title = "Gate-design fleet contrast: rerun the 5-task fan-out with deliverable gates"
+  status = "next"
+  note = "The 2026-09-05 run IS the vacuous-gate A arm (go build && go test passes on the unchanged repo). B arm: same 5 tasks, orchestrate --execute with DELIVERABLE-ASSERTING verify strings (commandem <newverb> --help exits 0; grep -q <symbol> <file>; a named new test runs). Budget >= $10/task, >= 30 turns (the $5/22t caps under-budgeted 3 of 5 last time). Measure no-op rate B vs A with Wilson CIs -- the capstone verifier thesis generalized to multi-agent fan-out, ~$10-15 total. ALSO correct the post-mortem attribution first: receipts show pair --json was verified/2t/$5.87, NOT the no-op (the three error/1t/$0 receipts carry real diffs 395/214/595 insertions) -- fix the CLAUDE.md fan-out policy text + the fanout-gate memory before citing the incident again, and fix the stale 'default 3' fanout (code default is 6). VERIFY: a contrast table (A vs B no-op rates) committed to docs/, CLAUDE.md attribution corrected."
+  issue = 0
+
+[[phase]]
+  title = "First real conduct --execute (Integrate has never run)"
+  status = "next"
+  note = "Fable audit: conduct has ZERO production runs; Integrate has produced zero syntheses; every conductor claim is architecture discussion. D2 used sequential autopilots, not conduct. Execute: commandem conduct --execute on a REAL multi-project goal that is project-specific + trivially verifiable + cheap -- e.g. 'ensure every registered project's CLAUDE.md has the polaris-awareness block' with --verify 'grep -q polaris-awareness CLAUDE.md' --max-budget-usd 5, targets gated by commandem health --json (3-5 healthy projects). Capture: decompose quality (tailored tasks vs the verbatim goal), the Integrate synthesis text, per-project economics. ~$5-20. VERIFY: >=1 conduct receipt exists in receipts.jsonl and the Integrate output is recorded in the phase comment."
+  issue = 0
+
+[[phase]]
+  title = "Fleet claims honesty pass (D5 scope, board/handoff unused, node untested)"
+  status = "next"
+  note = "Before the capstone paper cites them: (1) D5 'fleet-interop trust holds' measured an agent PROMPTED to write a handoff sentence -- the actual handoff/tell verbs and board substrate were NEVER invoked (board/ dir does not exist; zero board.jsonl writes ever). Scope the claim in docs/fleet-swarm-experiments.md to 'agent prompt behavior'; note the primitives are unexercised. (2) Exercise them once for real: commandem tell + board + handoff round-trip between two registered projects, recorded. (3) No Outpost node has ever been registered (nodes.json absent) -- the entire fleet aggregation path (FetchRuns/FetchReceipts/fleetAttention/KillRemote/EnqueueRemote) is code-coverage only; either register one real node (a spare box / VPS) and record queue+attention fold-in working, or mark the fleet marketing as design-readiness in CLAUDE.md. VERIFY: docs correction committed + board.jsonl exists with a real round-trip OR the honest downgrade is recorded."
+  issue = 0
+
+[[phase]]
+  title = "Unattended sandbox spike: close the 48.6% wrapper leak for real"
+  status = "next"
+  note = "The structural security finding (fable audit): every honest doc says closing the wrapper/flag leak needs a real sandbox, and none is on the roadmap -- codex gets a seatbelt sandbox while claude (the ONLY agent allowed to run unattended) gets deny-by-name. The inversion is the work. Spike, in order: (1) a sandbox-exec/seatbelt profile for unattended claude runs (worktree-confined writes + deny-network-except-anthropic), reusing the plugin deny-network profile experience; measure what breaks; (2) worktree-escape probe test -- an agent with absolute-path write tools writing OUTSIDE its worktree is the unclosed class the PIN closed for policy.toml only; (3) egress-proxy design note (loopback-forced proxy makes exfil physically unreachable vs name-matched). Also: the PIN's behavioral proof belongs here -- S4 showing a real agent ATTEMPT blocked end-to-end makes the PIN publishable (currently proven only against a synthetic write). VERIFY: a probe test exists that demonstrates (or fails to demonstrate) worktree escape; a spike doc with the seatbelt measurement."
+  issue = 0
+
+[[phase]]
+  title = "iOS submission readiness (everything short of the LLC gate)"
+  status = "next"
+  note = "Mobile audit: the submittable MVP (setup+status+dispatch+chat+fleet monitor) is BUILT, chat approvals included. Blockers a cheap model can clear now: (1) add NSLocalNetworkUsageDescription to ios/Sources/Info.plist (validation reject / silent first-run break without it); (2) create PrivacyInfo.xcprivacy (AVCaptureSession via the QR scanner is in the required-reason scope); (3) fix the theatrical test runner -- swift test reports 0 tests exit 0 (arm64/arm64e bundle mismatch); make the 12 logic tests actually execute (xcodebuild test against a simulator or --arch fix); (4) add a confirm event to DemoData.chatTurn so App Review sees the ApprovalSheet (the most differentiating feature); (5) refresh ios/README.md (describes v0.1, ships v0.5) + fix the 'Fleet' tab label mislabeling StatusView; (6) log dropped ChatEvent decodes (try? currently swallows drift silently). DEVELOPMENT_TEAM stays blank until the owner's Apple org enrollment lands -- owner action, not queueable. VERIFY: plist keys present, xcprivacy exists, test run reports >0 tests executed, demo turn emits confirm."
+  issue = 0
+
+[[phase]]
+  title = "Mobile converse close-out: one real device round-trip"
+  status = "next"
+  note = "The Go layer is tested (TestWebChatLiveTurn, fake claude); what has never been recorded is a REAL phone sending a message and receiving a streamed reply + an ApprovalSheet decision through /api/chat + /api/chat/decision against live claude. 30-minute verification task, not a build: run commandem web with dispatch on, connect the iOS app over Tailscale/LAN, drive one turn incl. a hard-floor tool to force the confirm -> Allow flow, record the result as a phase comment with the session id. Closes the mobile read+converse milestone item honestly. VERIFY: phase comment records device, date, session id, and the approval round-trip."
+  issue = 0
 # <<< commandem roadmap <<<
