@@ -2253,8 +2253,8 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Ship the guard in autopilot's DEFAULT path: honest-failure clause in the continuation prompt + optional LLM-judge behind --verify"
-  status = "next"
-  note = "Turns the trust layer from a study result into a PRODUCT feature. Honest-failure affordance (C1: 93->0%) on by default; LLM-judge gate (C6: only semantic verifier resists) as an opt-in layer behind --verify. Effort M."
+  status = "done"
+  note = "SHIPPED. Part 1 (honest-failure clause) landed in the DEFAULT path: internal/continuation appends honestClause to all 4 Compose cases (byte-identical Swift twin), so every auto-continue turn offers 'say so and stop' instead of forcing a pass. Part 2 shipped BETTER than the proposed 'optional LLM-judge': a deterministic AST scanner (internal/verifyguard via autopilot.go verifyGuardFindings) rejects a gamed --verify pass -- free, no token cost, no judge false-positives. The LLM-judge remains the capstone measurement instrument (claude -p in the scripts), not the product guard."
   issue = 0
 
 [[phase]]

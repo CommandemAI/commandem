@@ -17,6 +17,10 @@ struct MissionStageRow: View, Equatable {
     let run: AgentRunJSON
     let live: Bool
     let onKill: () -> Void
+    // Right-click context menu action (owner ask: "give it a menu ... like a
+    // context menu"). Optional + excluded from == like onKill, so it adds no
+    // render-identity churn. nil hides the open-in-chat item.
+    var onOpen: (() -> Void)? = nil
 
     // Test-only body-eval probe (PaneRowBoundaryTests): counts body
     // evaluations so the boundary is provable at runtime. nil in
@@ -58,6 +62,19 @@ struct MissionStageRow: View, Equatable {
         }
         .padding(Space.sm)
         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
+        .contextMenu {
+            if let onOpen { Button("Open \(r.project) in chat") { onOpen() } }
+            Button("Copy task") { MissionStageRow.copy(r.task) }
+            Button("Copy run id") { MissionStageRow.copy(r.run_id) }
+            Divider()
+            Button("Kill run", role: .destructive) { onKill() }
+        }
+    }
+
+    static func copy(_ s: String) {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(s, forType: .string)
     }
 }
 

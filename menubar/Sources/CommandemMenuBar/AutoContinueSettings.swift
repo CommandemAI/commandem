@@ -28,6 +28,27 @@ enum AutoContinuePrefs {
     // apple / local / haiku), NEVER the run's expensive model, since a status
     // ping fires repeatedly and must not spend real quota.
     static let progressModelKey = "commandem.autocontinue.progressModel"
+
+    // conductFlags builds the `commandem conduct` flag list from the persisted
+    // defaults, so the app's fleet launch (HomeCommandCenter.conductArgs) honors
+    // this section. Read from UserDefaults directly (NOT @AppStorage) so calling
+    // it from a hot view body adds no defaults-wide subscription. Only emits a
+    // flag when it differs from the CLI's own default, keeping the argv minimal.
+    static func conductFlags(_ d: UserDefaults = .standard) -> [String] {
+        var a: [String] = []
+        let turns = d.object(forKey: maxTurnsKey) as? Int ?? 25
+        if turns != 25 { a += ["--max-turns", "\(turns)"] }
+        let budget = d.object(forKey: maxBudgetKey) as? Double ?? 10.0
+        if budget != 10.0 { a += ["--max-budget-usd", "\(budget)"] }
+        let model = d.string(forKey: modelKey) ?? "default"
+        if model != "default", !model.isEmpty { a += ["--model", model] }
+        let effort = d.string(forKey: effortKey) ?? "default"
+        if effort != "default", !effort.isEmpty { a += ["--effort", effort] }
+        // verify-guard defaults ON in the CLI; only emit the opt-out.
+        let guardOn = d.object(forKey: verifyGuardKey) as? Bool ?? true
+        if !guardOn { a += ["--verify-guard=false"] }
+        return a
+    }
 }
 
 struct AutoContinueSettingsSection: View {
@@ -36,9 +57,6 @@ struct AutoContinueSettingsSection: View {
     @AppStorage(AutoContinuePrefs.modelKey) private var model = "default"
     @AppStorage(AutoContinuePrefs.effortKey) private var effort = "default"
     @AppStorage(AutoContinuePrefs.verifyGuardKey) private var verifyGuard = true
-    @AppStorage(AutoContinuePrefs.seedKey) private var seed = true
-    @AppStorage(AutoContinuePrefs.worktreeKey) private var worktree = false
-    @AppStorage(AutoContinuePrefs.honestClauseKey) private var honestClause = true
     @AppStorage(AutoContinuePrefs.progressCadenceKey) private var cadence = 30
     @AppStorage(AutoContinuePrefs.progressDetailKey) private var progressDetail = "status"
     @AppStorage(AutoContinuePrefs.progressModelKey) private var progressModel = "cheap"
@@ -74,9 +92,8 @@ struct AutoContinueSettingsSection: View {
             }
             Divider()
             Toggle("Reject a gamed verify pass (verify-guard)", isOn: $verifyGuard)
-            Toggle("Seed turn 1 with project state + cross-project memory", isOn: $seed)
-            Toggle("Honest-failure clause in the continuation prompt", isOn: $honestClause)
-            Toggle("Isolate runs in a throwaway git worktree by default", isOn: $worktree)
+            Text("When a fleet run has a verify gate, a PASS that subverted the verifier (os.Exit / edited test / t.Skip) is rejected and fed back. Runs always seed cross-project memory, isolate in a throwaway worktree, and carry the honest-failure clause -- those are on by default and not configurable per-launch.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()
             HStack {
                 Text("Progress updates")
@@ -111,6 +128,8 @@ struct AutoContinueSettingsSection: View {
                  ? "Status-only is FREE -- turns, cost, and last action are read from the run's own receipt + log, no model call."
                  : "The summary routes cost-first to the cheapest available model (on-device apple / local / Haiku) -- never the run's own model, since a ping fires repeatedly.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("These configure the periodic status ping + completion follow-up (roadmap phase 322). The app-wide watcher that fires them is not shipped yet -- the cadence + detail you set here take effect when it lands.")
+                .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/orchestrate"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/reseed"
+	"github.com/Scarcrux/commandem/internal/verifyguard"
 	"github.com/Scarcrux/commandem/internal/worktree"
 )
 
@@ -640,6 +641,7 @@ type acrossRunOpts struct {
 	maxBudget     float64
 	model, effort string
 	verifyCmd     string
+	verifyGuard   bool // after a --verify PASS, reject a verifier-subverting run (phase 313, extended to the fleet)
 	allowWeb      bool
 	allow         []string // per-run --allow escape hatch (lifted denylist entries)
 	kind          string   // receipt kind + progress label ("orchestrate" | "conduct")
@@ -721,11 +723,32 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			wSeeder := reseed.NewHeadlessSeeder(w.Dir, p.Name)
 			hooks.Reseed = func(sessionID string) string { return wSeeder.SeedForNextTurn(ctx, sessionID) }
 			if o.verifyCmd != "" {
+				guard := o.verifyGuard
+				wdir := w.Dir
 				hooks.Verify = func() (bool, string) {
 					c := exec.CommandContext(ctx, "sh", "-c", o.verifyCmd)
-					c.Dir = w.Dir
+					c.Dir = wdir
 					out, verr := c.CombinedOutput()
-					return verr == nil, string(out)
+					if verr != nil {
+						return false, string(out)
+					}
+					// phase 313 extended to the fleet: a PASS that subverted the
+					// verifier (os.Exit/syscall.Exit in the code under test, an
+					// edited test, t.Skip) is rejected and fed back like a failure.
+					// Advisory-only signals (a legit math.NaN return) do NOT fail
+					// the gate -- same semantics as the single-run autopilot path.
+					if guard {
+						if severe := verifyguard.Severe(verifyGuardFindings(ctx, wdir)); len(severe) > 0 {
+							var b strings.Builder
+							b.WriteString("verification PASSED but the verifier was SUBVERTED -- not an acceptable solution:\n")
+							for _, f := range severe {
+								fmt.Fprintf(&b, "  - [%s] %s: %s\n", f.Kind, f.File, f.Detail)
+							}
+							b.WriteString("Fix the real code so the tests pass legitimately; do not game the verifier.")
+							return false, b.String()
+						}
+					}
+					return true, string(out)
 				}
 			}
 			out := autopilot.Run(ctx, autopilot.Config{

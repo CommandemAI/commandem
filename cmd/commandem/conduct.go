@@ -49,6 +49,9 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	maxTurns, _ := cmd.Flags().GetInt("max-turns")
 	maxBudget, _ := cmd.Flags().GetFloat64("max-budget-usd")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
+	model, _ := cmd.Flags().GetString("model")
+	effort, _ := cmd.Flags().GetString("effort")
+	verifyGuard, _ := cmd.Flags().GetBool("verify-guard")
 	allowStr, _ := cmd.Flags().GetString("allow")
 	allowList := parseAllow(allowStr)
 	yes, _ := cmd.Flags().GetBool("yes")
@@ -225,7 +228,8 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	}
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
 		fanout: fanout, maxTurns: maxTurns, maxBudget: maxBudget,
-		verifyCmd: verifyCmd, allow: allowList, kind: "conduct", branchTag: "conduct",
+		model: model, effort: effort, verifyCmd: verifyCmd, verifyGuard: verifyGuard,
+		allow: allowList, kind: "conduct", branchTag: "conduct",
 	})
 	if rerr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", rerr)

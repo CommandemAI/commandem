@@ -349,6 +349,9 @@ struct HomeCommandBar: View {
         var a = ["conduct", text.trimmingCharacters(in: .whitespaces)]
         a += scopeArgs()
         if fanout > 0 { a += ["--fanout", "\(fanout)"] }
+        // Honor the Settings > Agents > Auto-continue defaults (max-turns,
+        // max-budget, model, effort, verify-guard) for the fleet launch.
+        a += AutoContinuePrefs.conductFlags()
         // --detach backgrounds the fleet in its own session so it survives this
         // app quitting/relaunching; watched via the fleet feed + `commandem queue`.
         if execute { a += ["--execute", "--yes", "--detach"] }
@@ -501,6 +504,9 @@ struct PersonaEnvelopeJSON: Decodable {
 
 struct HomeFleetFeed: View {
     let model: CommandemModel
+    // Navigate to a project (threaded from OverviewDialog). nil in the snapshot
+    // fixtures + hides the run-row "Open in chat" context-menu item.
+    var onSelect: ((String) -> Void)? = nil
 
     @State private var runs: [AgentRunJSON] = []
     @State private var receipts: [AgentReceipt] = []
@@ -771,10 +777,12 @@ struct HomeFleetFeed: View {
                     .font(.callout).foregroundStyle(.secondary)
             } else {
                 ForEach(running) { r in
-                    MissionStageRow(run: r, live: true, onKill: { Task { await kill(r) } }).equatable()
+                    MissionStageRow(run: r, live: true, onKill: { Task { await kill(r) } },
+                                    onOpen: onSelect.map { sel in { openInChat(r.project, sel) } }).equatable()
                 }
                 ForEach(queued) { r in
-                    MissionStageRow(run: r, live: false, onKill: { Task { await kill(r) } }).equatable()
+                    MissionStageRow(run: r, live: false, onKill: { Task { await kill(r) } },
+                                    onOpen: onSelect.map { sel in { openInChat(r.project, sel) } }).equatable()
                 }
             }
         }
@@ -1038,6 +1046,12 @@ struct HomeFleetFeed: View {
     private func kill(_ r: AgentRunJSON) async {
         _ = await CommandemExec.capture(commandemPath: model.commandemPath, ["kill", "--run", r.run_id])
         model.flash("Killed \(r.project) run"); await pollFast()
+    }
+    // Jump to a run's project with its Chat tab focused (context-menu target).
+    private func openInChat(_ project: String, _ sel: @escaping (String) -> Void) {
+        guard !project.isEmpty else { return }
+        ChatRegistry.shared.viewState(for: project).tab = .chat
+        sel(project)
     }
     private func killAll() async {
         _ = await CommandemExec.capture(commandemPath: model.commandemPath, ["kill", "--all"])
