@@ -2361,10 +2361,14 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Mac pairing panel: Settings > Devices -- generate a scannable QR + code, list/revoke paired devices, in-app"
-  status = "next"
+  status = "done"
   note = "GAP: pairing is iOS-ready (SetupView/QRScannerView/PairingPayload) but the Mac side is TERMINAL-ONLY (commandem pair prints an ANSI QR + 9-digit code). BUILD: (a) add pair --json emitting {url, code, expires} (small Go change; today it only prints ANSI + has --list/--revoke); (b) a Settings > Devices section that shells pair --json, renders a CRISP native QR (CoreImage CIQRCodeGenerator on the commandem://pair?u=&c= payload), shows the URL + 9-digit code fallback, lists paired devices (pair --list) with a Revoke button (pair --revoke name), and a reminder to start the server with: commandem web --allow-dispatch --token-file F. This is the onboarding front door for the whole milestone."
   milestone = "Mobile remote access"
   issue = 0
+
+  [[phase.comment]]
+    text = "SHIPPED (162f9478): Settings > System > Devices & pairing. 'Pair a device' shells pair --json and renders a CoreImage QR from the payload (no new dep) + shows code/URL/expiry for manual entry; device list via new 'pair --list --json' (token hash never leaked); revoke via pair --revoke. Menubar builds clean, release installed. Closes the onboarding gap under phase 325's mobile steering -- a phone can now pair without a terminal."
+    at = "2026-09-05T21:52:52Z"
 
 [[phase]]
   title = "Mobile read+converse: verify end-to-end + ship as v0.2 (browse sessions, read transcripts, text conversation)"
