@@ -81,6 +81,11 @@ check_interval_minutes = 15
   title = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   status = "next"
 
+[[milestone]]
+  title = "Mobile remote access"
+  why = "Run + steer the Commandem fleet from an iPhone: pair once, then browse/read/continue chat sessions and answer approvals remotely. The iOS client + HTTP API mostly exist; the gaps are pairing UX on the Mac and the remote tool-approval channel."
+  status = "next"
+
 [[phase]]
   title = "Document-seam polish remainders (named when the beautification lane closed)"
   status = "next"
@@ -2351,5 +2356,34 @@ check_interval_minutes = 15
   title = "Mobile chat STEERING: arm remote tool-approval so the phone can let the agent ACT (not just converse)"
   status = "next"
   note = "TRIGGER: owner wants to continue chat sessions remotely from the iOS app. fable audit 2026-09-05 (corrects an overclaim): read + TEXT conversation ALREADY WORK today (web_chat.go /api/sessions,/api/session,/api/chat streaming NDJSON; ios ChatView/SessionListView/ChatSessionView wired; behind --allow-dispatch + >=32-char token). THE REAL GAP: web_chat.go:199 calls agents.Chat WITHOUT InteractiveApproval=true, so a phone turn has NO approval gate -- a tool that needs permission hits the static wall and dead-ends; the server never even EMITS a confirm event. So 'steer the agent from my phone' is a half-feature: converse yes, ACT no. FIX (ordered): (1) arm InteractiveApproval (+ power-mode parity with desktop) in handleChat; (2) surface confirm events in the NDJSON stream; (3) add a decision channel -- simplest correct: POST /api/chat/decision {session_id,decision} writing to a server-side sync.Map channel the handleChat goroutine reads at the confirm (fable's Option A, keeps the streaming POST intact, ~200 Go); (4) iOS Allow/Deny UI on a confirm event (ChatView.swift switch only handles delta/assistant/session/result/error today). RISK (fable): bidirectional over HTTP -- decision must reach a mid-flight streaming turn. SECURITY: arming remote tool-approval expands what a phone bearer token authorizes (approve tool calls remotely) -- a posture expansion to confirm. NO e2e test exercises /api/chat or the approval path yet (add a fake-claude stream test). IMMEDIATE WIN (zero code): read+converse works now."
+  milestone = "Mobile remote access"
+  issue = 0
+
+[[phase]]
+  title = "Mac pairing panel: Settings > Devices -- generate a scannable QR + code, list/revoke paired devices, in-app"
+  status = "next"
+  note = "GAP: pairing is iOS-ready (SetupView/QRScannerView/PairingPayload) but the Mac side is TERMINAL-ONLY (commandem pair prints an ANSI QR + 9-digit code). BUILD: (a) add pair --json emitting {url, code, expires} (small Go change; today it only prints ANSI + has --list/--revoke); (b) a Settings > Devices section that shells pair --json, renders a CRISP native QR (CoreImage CIQRCodeGenerator on the commandem://pair?u=&c= payload), shows the URL + 9-digit code fallback, lists paired devices (pair --list) with a Revoke button (pair --revoke name), and a reminder to start the server with: commandem web --allow-dispatch --token-file F. This is the onboarding front door for the whole milestone."
+  milestone = "Mobile remote access"
+  issue = 0
+
+[[phase]]
+  title = "Mobile read+converse: verify end-to-end + ship as v0.2 (browse sessions, read transcripts, text conversation)"
+  status = "next"
+  note = "fable verified this WORKS today: /api/sessions + /api/session + streaming /api/chat (web_chat.go), iOS ChatView/SessionListView/ChatSessionView wired, behind --allow-dispatch + >=32-char token. GAP is only VERIFICATION: no e2e test exercises a live /api/chat turn. TASKS: add a fake-claude stream test (assert delta/assistant/result round-trip + idempotency), document the v0.2 read+converse flow, confirm a real device round-trip. Ship as the immediate win before steering."
+  milestone = "Mobile remote access"
+  issue = 0
+
+[[phase]]
+  title = "iOS approvals + inbox: answer pending tool-approvals and review agent plans/runs from the phone"
+  status = "later"
+  note = "Surface commandem inbox (the unified urgency-ranked review surface: pending approvals + plans + killed/failed runs + PRs) over /api/inbox on the phone, and let the owner Approve/Deny plan runs remotely. Builds on the steering approval channel; ties to the 'answer the gate from anywhere' story."
+  milestone = "Mobile remote access"
+  issue = 0
+
+[[phase]]
+  title = "Native iOS run-completion notifications (fold phase 322 completion follow-up to the phone)"
+  status = "later"
+  note = "The PWA already has web-push for ENTER-attention. Extend the phase-322 completion follow-up to notify the NATIVE app when an in-flight run finishes, so 'tell me when it's done' works with the phone in the pocket. Reuses the existing web-push/subscription plumbing (/api/push/*) or APNs."
+  milestone = "Mobile remote access"
   issue = 0
 # <<< commandem roadmap <<<
