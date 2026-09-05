@@ -44,6 +44,13 @@ type Recipe struct {
 	Tags  []string `json:"tags,omitempty"`
 	Stack string   `json:"stack,omitempty"`
 	Level string   `json:"level,omitempty"`
+	// Version opts a recipe into per-version IMMUTABILITY (version.go): once a
+	// (name, version) pair is recorded via Install, its content can never
+	// change under that version -- a later install with different bytes is
+	// refused; you bump the version instead. Empty = unversioned, which keeps
+	// the original overwrite semantics (fully back-compatible). Parsed from the
+	// frontmatter `version` key; additive/omitempty on the wire.
+	Version string `json:"version,omitempty"`
 }
 
 // Recipe categories (the Recipe.Category field).
@@ -102,12 +109,13 @@ func parseFrontmatter(raw string, r *Recipe) string {
 		return raw
 	}
 	var fm struct {
-		Tags  []string `toml:"tags"`
-		Stack string   `toml:"stack"`
-		Level string   `toml:"level"`
+		Tags    []string `toml:"tags"`
+		Stack   string   `toml:"stack"`
+		Level   string   `toml:"level"`
+		Version string   `toml:"version"`
 	}
 	if _, err := toml.Decode(m[1], &fm); err == nil {
-		r.Tags, r.Stack, r.Level = fm.Tags, fm.Stack, fm.Level
+		r.Tags, r.Stack, r.Level, r.Version = fm.Tags, fm.Stack, fm.Level, fm.Version
 	}
 	return raw[len(m[0]):]
 }
