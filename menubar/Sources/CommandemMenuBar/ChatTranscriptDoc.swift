@@ -200,6 +200,11 @@ enum TranscriptDoc {
         let p = NSMutableParagraphStyle()
         p.paragraphSpacing = spacing
         p.headIndent = headIndent
+        // A small inter-line gap so inline-code `.backgroundColor` fills on
+        // consecutive lines don't ABUT into one grey column that reads as
+        // overlapping lines on a code-dense message (owner report). No
+        // line-height compression exists, so this only separates, never shrinks.
+        p.lineSpacing = 2
         return p
     }
 
