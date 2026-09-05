@@ -127,6 +127,12 @@ struct OverviewView: View {
                     // branches to review, git across projects.
                     HomeFleetFeed(model: model, onSelect: onSelect)
 
+                    // Quota worker: turn unused weekly allowance into a
+                    // reviewable batch of roadmap work (button-triggered; no
+                    // spawn on home open). Sits between the live fleet and the
+                    // roadmap glance -- it turns roadmap phases into fleet runs.
+                    HomeSaturatePanel(model: model)
+
                     // Lightweight roadmap glance (load-once rollup + Now lane).
                     // The heavy embedded board (15s poll + per-project task
                     // fan-out + full kanban) was too much for the always-visible
