@@ -1250,6 +1250,10 @@ check_interval_minutes = 15
     text = "Editor-commands audit DONE (cbaa3189): CodeEditSourceEditor ships comment-toggle (Cmd-/), indent (Cmd-[/]), find/replace (Cmd-F), jump-to-def (Cmd-Ctrl-J) keybound FOR FREE. Wired the gaps: duplicate-line (Shift-Cmd-D) + move-line up/down (Ctrl-Cmd-arrow) as pure EditorLineOps transforms over the text binding, 7 unit tests, driven by the reliably-reported caret line. go-to-line DEFERRED with cause: needs a programmatic cursor SET, blocked by an upstream self-comparison bug (SourceEditor.swift:164) -- an upstream fix or controller hook, not a faith-shipped patch. REMAINING for 153: check-failure gutter annotations (map check output file:line into the editor)."
     at = "2026-09-05T21:58:30Z"
 
+  [[phase.comment]]
+    text = "Gutter-annotations item ASSESSED + blocked upstream (honest record): CodeEditSourceEditor / CodeEditTextView expose NO public annotation/diagnostic/gutter-marker API, and a click-to-jump list alternative hits the SAME upstream cursor-set bug that deferred go-to-line. Inline gutter markers would require overlaying NSViews at line Y-coords (editor layout internals) or forking the gutter view -- neither a clean, verifiable local patch. So minor-edit parity stands at 4 of 5 effectively shipped (quick-open, open-buffers, find/replace, editor-commands incl. duplicate/move-line); the 5th (gutter annotations) + go-to-line are BOTH gated on upstream editor capabilities. Path if pursued: an upstream PR (bind moveLines, fix the cursor-set self-comparison, add a marker API) or a check-failures -> 'code --goto file:line' side panel (sidesteps the editor, uses the sanctioned VS Code escape hatch)."
+    at = "2026-09-05T21:59:21Z"
+
 [[phase]]
   title = "Siri+ / App Intents (voice + Shortcuts surface)"
   status = "next"
