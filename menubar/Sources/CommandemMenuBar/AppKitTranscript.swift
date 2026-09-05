@@ -74,6 +74,14 @@ struct AppKitTranscriptView: NSViewRepresentable {
     var findScrollTarget: UUID?
     /// The bubble-color pref, so the document matches the old renderer's look.
     var bubbleColorName: String = "Blue"
+    /// Jump-to-latest (regression fix after the 229x document conversion: the
+    /// old SwiftUI transcript had a jump pill; follow-mode alone left no way
+    /// BACK to the newest message once you scrolled up). Reports the
+    /// scrolled-up state (flips only at the bottom boundary, not per tick) so a
+    /// SwiftUI overlay can show the pill; a change in scrollToLatestToken scrolls
+    /// to the bottom. Both stay OUT of the document rebuild (the key guard).
+    var onScrolledUpChanged: ((Bool) -> Void)? = nil
+    var scrollToLatestToken: Int = 0
 
     private var style: TranscriptDoc.Style {
         .init(bodySize: ChatAppearancePrefs.size(fontSizeName),
@@ -110,6 +118,12 @@ struct AppKitTranscriptView: NSViewRepresentable {
         var windowBase = 0
         var loadingMore = false
         var scrollObserver: NSObjectProtocol?
+        /// Jump-to-latest state, owned HERE (like expansion + infinite scroll)
+        /// so reporting it never re-renders the pane on a scroll tick -- only a
+        /// bottom-boundary CROSSING calls back.
+        var scrolledUp = false
+        var onScrolledUpChanged: ((Bool) -> Void)?
+        var lastScrollToLatestToken = 0
         /// Set by the representable so a click can rebuild the document with
         /// the new expansion state without waiting for a SwiftUI update.
         var rebuild: (() -> Void)?
@@ -160,6 +174,29 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 scroll.contentView.scroll(to: NSPoint(x: 0, y: y + gained))
                 scroll.reflectScrolledClipView(scroll.contentView)
             }
+        }
+
+        /// Report whether the reader has scrolled UP off the bottom. Same
+        /// geometry read as followBottom's wasAtBottom (24pt slack), called from
+        /// the scroll notification; fires the callback ONLY when the boundary is
+        /// crossed, so the pane re-renders at most twice per scroll gesture.
+        func reportScrolledUp(_ scroll: NSScrollView) {
+            guard let doc = scroll.documentView else { return }
+            let atBottom = scroll.documentVisibleRect.maxY >= doc.bounds.height - 24
+            let up = !atBottom
+            if up != scrolledUp {
+                scrolledUp = up
+                onScrolledUpChanged?(up)
+            }
+        }
+
+        /// Jump to the newest message (the jump-to-latest pill's action).
+        func scrollToLatest(_ scroll: NSScrollView) {
+            guard let doc = scroll.documentView else { return }
+            let y = max(0, doc.bounds.height - scroll.contentView.bounds.height)
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            reportScrolledUp(scroll)
         }
 
         /// Briefly show that a copy landed. Paint-only: it toggles a flag the
@@ -351,6 +388,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
             object: scroll.contentView, queue: .main) { [weak scroll, weak c] _ in
             guard let scroll, let c else { return }
             c.maybeLoadMore(scroll)
+            c.reportScrolledUp(scroll)
         }
         return scroll
     }
@@ -402,6 +440,14 @@ struct AppKitTranscriptView: NSViewRepresentable {
         let _ = RenderWatch.tick("AppKitTranscript")
         guard let tv = scroll.documentView as? NSTextView else { return }
         let c = context.coordinator
+        // Jump-to-latest wiring, handled BEFORE the key guard so a pill tap
+        // (token bump) or a callback change is honored even when the document
+        // content is unchanged (the guard would otherwise early-return).
+        c.onScrolledUpChanged = onScrolledUpChanged
+        if scrollToLatestToken != c.lastScrollToLatestToken {
+            c.lastScrollToLatestToken = scrollToLatestToken
+            c.scrollToLatest(scroll)
+        }
         c.actions = actions
         c.messages = messages
         c.canRetry = canRetry
@@ -484,6 +530,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
                     }
                     scroll.reflectScrolledClipView(scroll.contentView)
                 }
+                c.reportScrolledUp(scroll) // new content landed at the bottom -> hide the pill
             }
         }
     }
