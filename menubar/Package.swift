@@ -35,7 +35,13 @@ let package = Package(
         // Local stub overriding the upstream CodeEditSymbols (same package
         // identity), whose asset-catalog Bundle.module doesn't build under Swift
         // 6.3 SwiftPM. See vendor/CodeEditSymbols/Package.swift.
-        .package(path: "vendor/CodeEditSymbols")
+        .package(path: "vendor/CodeEditSymbols"),
+        // Local no-op stub of the SwiftLint plugin the CodeEdit deps pull in
+        // to lint their own sources: SwiftPM 6.3 runs prebuild commands with
+        // an empty environment, which breaks the prebuilt swiftlint binary's
+        // sourcekitd load and killed every cold build. Same override
+        // mechanism. See vendor/SwiftLintPlugin/Package.swift.
+        .package(path: "vendor/SwiftLintPlugin")
     ],
     targets: [
         .executableTarget(
