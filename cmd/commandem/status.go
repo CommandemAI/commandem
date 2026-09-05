@@ -1034,6 +1034,11 @@ type projectWithBucket struct {
 	// (additive; rules.SmartMatch, computed per tick so every shell
 	// inherits the same sections). omitempty keeps old consumers clean.
 	SmartGroups []string `json:"smart_groups,omitempty"`
+	// Stalled: a Claude session commandem owns went quiet past its window
+	// (rules.Stalled). Carried so the sidebar row template's {stall} token
+	// renders without the menubar re-deriving the stall heuristic. Additive/
+	// omitempty; no schema bump (consumers ignore unknown keys).
+	Stalled bool `json:"stalled,omitempty"`
 }
 
 // marshalProjectsWithBucket marshals the snapshot project list with each
@@ -1054,7 +1059,7 @@ func marshalProjectsWithBucket(projects []project.Project) []byte {
 	wrapped := make([]projectWithBucket, len(projects))
 	for i, p := range projects {
 		b := rules.Bucket(p)
-		wb := projectWithBucket{Project: p, Bucket: b}
+		wb := projectWithBucket{Project: p, Bucket: b, Stalled: rules.Stalled(p)}
 		if len(filters) > 0 {
 			sg := rules.SmartGroupsFor(p, filters)
 			sort.Strings(sg)

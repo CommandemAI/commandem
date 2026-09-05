@@ -368,6 +368,10 @@ struct CommandemProject: Codable, Identifiable, Hashable {
     // rules.Urgency (Go-computed): higher = more urgent. Ranks the attention
     // list most-urgent-first. nil/0 for non-attention or an older Go binary.
     var urgency: Int? = nil
+    // rules.Stalled (Go-computed): a Claude session commandem owns went quiet
+    // past its window. Drives the row template's {stall} token. nil/false from
+    // an older Go binary or a non-stalled project.
+    var stalled: Bool? = nil
     // Cached link-check result (from links.json, merged Go-side). Present
     // only when the project declares links_check_command. Broken links also
     // drive the bucket; this carries the detail (count) for the UI.
