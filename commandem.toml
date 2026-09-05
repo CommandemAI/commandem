@@ -1219,6 +1219,10 @@ check_interval_minutes = 15
   milestone = "Ship v1.0 to friends & family"
   issue = 0
 
+  [[phase.comment]]
+    text = "Item 1 (smart-groups sidebar SECTION UI) VERIFIED SHIPPED: CommandemWindow.swift renders ForEach(smartGroupNames) as sidebar sections (prefix '◈ ') above the status buckets, membership read from each project's Go-computed smart_groups, empty groups omitted; smartGroupNames computed once per body eval. So item 1 is fully done (core + wire + section UI). Items (2) Home section layout + (3) named workspace layouts remain."
+    at = "2026-09-05T23:20:38Z"
+
 [[phase]]
   title = "Custom commands + templates (palette, row, statusline)"
   status = "done"
