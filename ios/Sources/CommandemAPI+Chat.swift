@@ -58,7 +58,7 @@ extension CommandemAPI {
     // The idempotencyKey dedupes a retry so a flaky link can't double-spend a
     // turn. Returns an AsyncThrowingStream the view consumes.
     func chatStream(project: String, resume: String, message: String, mode: String = "",
-                    idempotencyKey: String) -> AsyncThrowingStream<ChatEvent, Error> {
+                    idempotencyKey: String, approve: Bool = false) -> AsyncThrowingStream<ChatEvent, Error> {
         AsyncThrowingStream { continuation in
             Task {
                 if demo {
@@ -77,10 +77,14 @@ extension CommandemAPI {
                 req.timeoutInterval = 300
                 req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
                 req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                let body: [String: Any] = [
+                var body: [String: Any] = [
                     "project": project, "resume": resume, "message": message,
                     "mode": mode, "idempotency_key": idempotencyKey,
                 ]
+                // STEERING: arm interactive approval so a tool that needs
+                // permission emits a `confirm` the phone answers via
+                // /api/chat/decision, instead of the turn dead-ending.
+                if approve { body["approve"] = true }
                 req.httpBody = try? JSONSerialization.data(withJSONObject: body)
                 do {
                     let (bytes, resp) = try await URLSession.shared.bytes(for: req)
@@ -100,6 +104,23 @@ extension CommandemAPI {
                     continuation.finish(throwing: error)
                 }
             }
+        }
+    }
+
+    // chatDecision answers a `confirm` event from a running approve=true turn:
+    // Allow/Deny a tool call from the phone (mobile STEERING). `key` is the
+    // turn's idempotency key (the decision channel), confirmID from the event.
+    func chatDecision(key: String, confirmID: String, decision: String) async throws {
+        guard let url = URL(string: base + "/api/chat/decision") else { throw APIError.badURL }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(
+            withJSONObject: ["key": key, "confirm_id": confirmID, "decision": decision])
+        let (_, resp) = try await URLSession.shared.data(for: req)
+        if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
+            throw APIError.status(http.statusCode)
         }
     }
 

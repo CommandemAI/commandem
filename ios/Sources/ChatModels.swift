@@ -51,14 +51,22 @@ struct SessionMessagesResponse: Codable {
 // vocabulary is broad; the client only needs a few kinds to render a live turn
 // (text deltas, the assistant's final text, the session id, errors).
 struct ChatEvent: Codable {
-    let event: String?       // "delta" | "assistant" | "result" | "session" | "error" | ...
+    let event: String?       // "delta" | "assistant" | "result" | "session" | "error" | "confirm" | ...
     let text: String?        // delta / assistant text
     let sessionId: String?   // the (possibly new) session id to resume next
     let message: String?     // error message
+    // confirm: a tool wants approval. tool = name, toolInput = input preview,
+    // confirmId = the id to answer via /api/chat/decision (mobile steering).
+    // Defaulted so existing constructors (DemoData) need no change.
+    var tool: String? = nil
+    var toolInput: String? = nil
+    var confirmId: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case event, text, message
+        case event, text, message, tool
         case sessionId = "session_id"
+        case toolInput = "tool_input"
+        case confirmId = "confirm_id"
     }
 }
 

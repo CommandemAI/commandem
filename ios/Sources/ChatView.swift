@@ -130,6 +130,17 @@ struct ChatSessionView: View {
     @State private var streamText = ""       // the assistant turn accumulating live
     @State private var loadError: String?
     @State private var sendError: String?
+    // Mobile STEERING: a tool wants approval mid-turn. The turn is paused
+    // server-side until we POST a decision; this drives the Allow/Deny sheet.
+    @State private var pendingApproval: PendingApproval?
+
+    struct PendingApproval: Identifiable {
+        let id = UUID()
+        let confirmID: String
+        let key: String        // the turn's idempotency key = the decision channel
+        let tool: String
+        let input: String
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -157,6 +168,21 @@ struct ChatSessionView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadTranscript() }
+        .sheet(item: $pendingApproval) { a in
+            ApprovalSheet(approval: a,
+                          onAllow: { decide(a, "allow") },
+                          onDeny: { decide(a, "deny") })
+                .presentationDetents([.height(280)])
+        }
+    }
+
+    // decide answers the pending tool-approval and resumes the paused turn.
+    private func decide(_ a: PendingApproval, _ decision: String) {
+        pendingApproval = nil
+        Task {
+            do { try await api.chatDecision(key: a.key, confirmID: a.confirmID, decision: decision) }
+            catch { sendError = "approval failed: \(error.localizedDescription)" }
+        }
     }
 
     private var composer: some View {
@@ -198,7 +224,8 @@ struct ChatSessionView: View {
         sendError = nil
         let key = UUID().uuidString // idempotency: a retry of THIS turn won't double-spend
         do {
-            for try await ev in api.chatStream(project: project, resume: sessionID, message: text, idempotencyKey: key) {
+            for try await ev in api.chatStream(project: project, resume: sessionID, message: text,
+                                               idempotencyKey: key, approve: true) {
                 switch ev.event {
                 case "delta":
                     if let t = ev.text { streamText += t }
@@ -206,6 +233,14 @@ struct ChatSessionView: View {
                     if let t = ev.text, !t.isEmpty { streamText = t }
                 case "session", "result":
                     if let sid = ev.sessionId, !sid.isEmpty { sessionID = sid }
+                case "confirm":
+                    // A tool wants permission; pause with an Allow/Deny sheet.
+                    // The turn stays open server-side until we POST the decision.
+                    if let cid = ev.confirmId {
+                        pendingApproval = PendingApproval(
+                            confirmID: cid, key: key,
+                            tool: ev.tool ?? "a tool", input: ev.toolInput ?? "")
+                    }
                 case "error":
                     sendError = ev.message ?? "The turn failed."
                 default:
@@ -252,5 +287,41 @@ struct MessageBubble: View {
             if !isUser { Spacer(minLength: 40) }
         }
         .id("\(role)-\(text.hashValue)")
+    }
+}
+
+// ApprovalSheet -- the mobile STEERING Allow/Deny prompt for a tool call the
+// agent wants to run mid-turn. Deny is the safe default (destructive styling);
+// the turn resumes the instant a decision is POSTed.
+struct ApprovalSheet: View {
+    let approval: ChatSessionView.PendingApproval
+    let onAllow: () -> Void
+    let onDeny: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "hand.raised.fill")
+                .font(.largeTitle).foregroundStyle(.orange)
+            Text("Allow this tool?").font(.headline)
+            Text(approval.tool).font(.system(.body, design: .monospaced)).bold()
+            if !approval.input.isEmpty {
+                Text(approval.input)
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(.secondary).lineLimit(5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+                    .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            }
+            HStack(spacing: 12) {
+                Button(role: .destructive, action: onDeny) {
+                    Text("Deny").frame(maxWidth: .infinity)
+                }.buttonStyle(.bordered)
+                Button(action: onAllow) {
+                    Text("Allow").frame(maxWidth: .infinity)
+                }.buttonStyle(.borderedProminent)
+            }
+        }
+        .padding()
+        .interactiveDismissDisabled()  // a decision is required; no swipe-away
     }
 }
