@@ -556,7 +556,13 @@ section above or in `commandem <verb> -h`.
   `pull` git
   pull across projects; `rewind` branch a chat session rewound to before
   message N (the edit/rewind engine).
-- **Agent runtime:** `enqueue` queue a task; `handoff` hand a task from
+- **Agent runtime:** `enqueue` queue a task; `saturate` the quota-maximizing
+  worker -- propose (and `--stage` plan-only) roadmap-derived agent work sized
+  to your UNUSED weekly Claude allowance (reads the exact statusLine headroom
+  else the weekly traffic light; walks the cross-project roadmap now-before-next;
+  dry-run by default, nothing runs until `commandem runner`; the INVERSE of a
+  budget cap -- fills the allowance you already pay for; sizing is a disclosed
+  flat-plan heuristic, not an invoice); `handoff` hand a task from
   this project (cwd/`--from`) to another -- stages an unattended run on the
   target with the origin's context attached AND posts a board handoff note
   (agent-to-agent interop via the shared queue+board substrate, phase 157;

@@ -170,7 +170,7 @@ var verbGroupID = map[string]string{
 	"deploy":  "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
-	"enqueue": "agent", "handoff": "agent", "queue": "agent", "runner": "agent", "kill": "agent", "fleet": "agent",
+	"enqueue": "agent", "saturate": "agent", "handoff": "agent", "queue": "agent", "runner": "agent", "kill": "agent", "fleet": "agent",
 	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "nudge": "agent",
 	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
@@ -422,6 +422,17 @@ func subcommands() []*cobra.Command {
 				fs.String("group", "", "Queue the task for every project in this group (no <pattern> then).")
 				fs.String("verify", "", "Gate applied after execution: this check must pass; non-zero marks the run failed. Per-task; runner --verify is the global fallback.")
 			}, cmdEnqueue)),
+		leafCobra("saturate [flags]", "Quota-maximizing worker: propose (and --stage plan-only) roadmap-derived agent work sized to your UNUSED weekly Claude allowance. Dry-run by default; nothing runs until `commandem runner`. See also: enqueue, runner, usage.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("stage", false, "Enqueue the proposed tasks plan-only (still nothing runs until `commandem runner`).")
+				fs.IntP("n", "n", 0, "Cap the number of proposed tasks (0 = size to headroom).")
+				fs.String("group", "", "Draw roadmap work only from projects in this group.")
+				fs.String("tag", "", "Draw roadmap work only from projects with this tag.")
+				fs.Float64("avg-cost", 0.5, "Assumed $/run for the batch-cost estimate (flat-plan heuristic).")
+				fs.Int("runs-per-week", 40, "Assumed runs a full week of allowance affords (the sizing base).")
+				fs.Bool("force", false, "Stage even for projects whose checks are failing.")
+				fs.Bool("json", false, "Machine-readable output.")
+			}, cmdSaturate),
 		withProjectCompletion(leafCobra("handoff [flags] <target> <task...>", "Hand a task from this project (cwd, or --from) to another: stages an unattended run on the target with the origin's context attached AND posts a board handoff note. Pull-based (nothing runs until the runner). See also: enqueue, tell, board.",
 			func(fs *pflag.FlagSet) {
 				fs.String("from", "", "Origin project (default: the cwd's project; the owner if none).")
