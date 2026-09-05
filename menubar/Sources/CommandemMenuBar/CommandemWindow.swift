@@ -400,6 +400,9 @@ struct CommandemWindowView: View {
     @AppStorage("commandem.kb.openSelected") private var kbOpenRaw = "cmd+o"
     @AppStorage("commandem.kb.ackSelected") private var kbAckRaw = "cmd+d"
     @AppStorage("commandem.kb.snoozeSelected") private var kbSnoozeRaw = "cmd+e"
+    @AppStorage("commandem.kb.commandPalette") private var kbPaletteRaw = "cmd+p"
+    @AppStorage("commandem.kb.prevProject") private var kbPrevRaw = "cmd+["
+    @AppStorage("commandem.kb.nextProject") private var kbNextRaw = "cmd+]"
     @State private var showShortcuts = false
     @State private var showHelp = false
 
@@ -722,6 +725,9 @@ struct CommandemWindowView: View {
         let openB = kbBinding(kbOpenRaw, .openSelected)
         let ackB = kbBinding(kbAckRaw, .ackSelected)
         let snoozeB = kbBinding(kbSnoozeRaw, .snoozeSelected)
+        let paletteB = kbBinding(kbPaletteRaw, .commandPalette)
+        let prevB = kbBinding(kbPrevRaw, .prevProject)
+        let nextB = kbBinding(kbNextRaw, .nextProject)
         Group {
             Button("") {
                 actOnSelection { p in
@@ -747,7 +753,7 @@ struct CommandemWindowView: View {
             // ⌘P quick-switcher: opens the command palette (also ⌘K), the
             // conventional quick-open shortcut for jump-to-project.
             Button("") { showPalette = true }
-                .keyboardShortcut("p", modifiers: .command)
+                .keyboardShortcut(paletteB.keyEquivalent, modifiers: paletteB.modifiers)
             // ⌃⌘1/2/3: switch the sidebar filter. Moved off plain ⌘1-3 so it no
             // longer collides with the detail-tab ⌘1-9 accelerators (which win
             // the digit chord -- one chord, one meaning).
@@ -755,8 +761,8 @@ struct CommandemWindowView: View {
             Button("") { filter = .attention }.keyboardShortcut("2", modifiers: [.command, .control])
             Button("") { filter = .active }.keyboardShortcut("3", modifiers: [.command, .control])
             // ⌘[ / ⌘]: move the sidebar selection to the prev/next project.
-            Button("") { moveSelection(-1) }.keyboardShortcut("[", modifiers: .command)
-            Button("") { moveSelection(1) }.keyboardShortcut("]", modifiers: .command)
+            Button("") { moveSelection(-1) }.keyboardShortcut(prevB.keyEquivalent, modifiers: prevB.modifiers)
+            Button("") { moveSelection(1) }.keyboardShortcut(nextB.keyEquivalent, modifiers: nextB.modifiers)
             // ⌘⇧[ / ⌘⇧]: prev/next detail tab (reaches all 13 tabs, incl. the
             // ones past ⌘9, and gives keyboard tab navigation like Cursor).
             // Cmd+Opt+[ / ] (was Cmd+Shift+[ / ]): the shift chord is macOS's

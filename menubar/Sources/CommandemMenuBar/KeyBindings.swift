@@ -12,6 +12,7 @@ import SwiftUI
 
 enum KBAction: String, CaseIterable, Identifiable {
     case openSelected, ackSelected, snoozeSelected
+    case commandPalette, prevProject, nextProject
     var id: String { rawValue }
 
     var title: String {
@@ -19,6 +20,9 @@ enum KBAction: String, CaseIterable, Identifiable {
         case .openSelected:   return "Open selected project"
         case .ackSelected:    return "Dismiss selected from attention"
         case .snoozeSelected: return "Snooze selected (24h)"
+        case .commandPalette: return "Open command palette"
+        case .prevProject:    return "Select previous project"
+        case .nextProject:    return "Select next project"
         }
     }
 
@@ -27,6 +31,9 @@ enum KBAction: String, CaseIterable, Identifiable {
         case .openSelected:   return KeyBinding(key: "o", cmd: true)
         case .ackSelected:    return KeyBinding(key: "d", cmd: true)
         case .snoozeSelected: return KeyBinding(key: "e", cmd: true)
+        case .commandPalette: return KeyBinding(key: "p", cmd: true)
+        case .prevProject:    return KeyBinding(key: "[", cmd: true)
+        case .nextProject:    return KeyBinding(key: "]", cmd: true)
         }
     }
 }
