@@ -2340,4 +2340,10 @@ check_interval_minutes = 15
   status = "done"
   note = "SHIPPED a5de43e7: commandem saturate. Reads weekly headroom (statusLine harvest / traffic light / disclosed fallback), walks cross-project roadmap now-before-next, proposes tasks sized to headroom. Dry-run default; --stage enqueues plan-only; nothing runs until runner. Flat-plan heuristic disclosed. Tests + golden + docs. The remaining app-side surface (a Settings/Home button) is optional follow-up."
   issue = 0
+
+[[phase]]
+  title = "Extension surfaces development (MCP-first): expand the MCP tool surface, recipe versioning + research tier, skills install/sync, plugin moderation"
+  status = "next"
+  note = "From the 2026-09-05 extension-surfaces audit. RANKED PLAN: (1) MCP FIRST -- add commandem_saturate + commandem_inbox + commandem_measure tools + commandem://recipes + commandem://skills resources (agents fall back to shelling CLI wherever a verb isn't an MCP tool; MCP is the fleet seam, route-never-rebuild). (2) Recipes -- research-repro starter (academic/ML positioning gap) + recipe versioning (immutable per-version like plugins) + data-pipeline starter + compliance-audit analysis recipe. (3) Skills -- commandem skills install <name> [--all/--group/--tag] fleet sync (drift is visible but unfixable today; reuse orchestrateAcross), then skills search registry wiring + a measurement harness. (4) Plugins -- activate the server-side MODERATION queue (infra ~90% in code, lands 'approved' immediately today; a plugin runs with full user privileges so source audit before first install is non-negotiable) + plugins init scaffold. MCP is the best first investment: stateless tools, no moderation/marketplace/measurement dependencies, and every downstream recipe/skill/plugin is only agent-discoverable via MCP."
+  issue = 0
 # <<< commandem roadmap <<<
