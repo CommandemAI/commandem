@@ -624,6 +624,10 @@ struct CommandemApp: App {
                         model.updateAvailable = true
                         model.flash("\u{2191} New build installed. Relaunch to update.")
                     }
+                    // App-wide progress watcher (phase 322): completion
+                    // follow-up + a periodic FREE status ping on the
+                    // AutoContinue cadence, independent of any open pane.
+                    ProgressWatch.start(model: model)
                     // The poll above fires at most ONCE per process by design
                     // (staleness cannot un-happen), which makes it a single
                     // point of failure: miss that one firing and the app never
