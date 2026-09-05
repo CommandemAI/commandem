@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 func TestReadTranscriptMessages(t *testing.T) {
@@ -246,5 +249,118 @@ func TestChatIdempotency(t *testing.T) {
 	}
 	if !s.idem.claim("turn-2") {
 		t.Fatal("a different key is independent")
+	}
+}
+
+// fakeClaudeScript is a stand-in `claude` for the /api/chat live-turn test: no
+// network, no quota. It reads the one stream-json user turn off stdin (so the
+// proxy's stdin writer never hits a broken pipe), then emits a scripted turn in
+// claude's stream-json wire shape -- session-init (carries the session id), one
+// content_block_delta token, the completed assistant message, and a result.
+// agents.mapClaudeEvent translates those into the ChatEvents the phone renders.
+const fakeClaudeScript = `#!/bin/sh
+IFS= read -r _ || true
+printf '%s\n' '{"type":"system","subtype":"init","session_id":"fake-e2e-session","model":"claude-fake","slash_commands":["help"]}'
+printf '%s\n' '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hello"}}}'
+printf '%s\n' '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Hello from the fake claude."}]}}'
+printf '%s\n' '{"type":"result","subtype":"success","total_cost_usd":0,"is_error":false,"result":"Hello from the fake claude.","stop_reason":"end_turn","session_id":"fake-e2e-session","usage":{"input_tokens":5,"output_tokens":7}}'
+`
+
+func writeFakeClaude(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "claude")
+	if err := os.WriteFile(path, []byte(fakeClaudeScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func parseNDJSONEvents(t *testing.T, body string) []agents.ChatEvent {
+	t.Helper()
+	var events []agents.ChatEvent
+	for _, line := range strings.Split(strings.TrimSpace(body), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var e agents.ChatEvent
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatalf("NDJSON line is not a ChatEvent: %v\nline: %s", err, line)
+		}
+		events = append(events, e)
+	}
+	return events
+}
+
+// TestWebChatLiveTurn drives a full /api/chat turn end to end against a FAKE
+// claude pinned via COMMANDEM_CLAUDE_BIN -- so the NDJSON delta/assistant/result
+// round-trip AND the idempotency 409 are proven WITHOUT spending real quota.
+// This closes the gap TestChatIdempotency called out: a live turn needs a
+// registered project (the 404 fires before the idem check), which this sets up,
+// so the guard is exercised through the real handler, not just the unit method.
+func TestWebChatLiveTurn(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	// A registered project with a real working dir: agents.Chat spawns claude
+	// with c.Dir = WorkingDir, so the dir must exist.
+	repo := filepath.Join(home, "acme")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.Register(registry.ProjectConfig{Name: "acme", WorkingDir: repo}); err != nil {
+		t.Fatalf("register: %v", err)
+	}
+
+	// Pin the fake so the turn never reaches the real, quota-spending claude
+	// (claudebin.Path() checks /opt/homebrew/bin first, so a PATH-only fake
+	// would be shadowed on a dev machine -- the override is the deterministic
+	// seam).
+	t.Setenv("COMMANDEM_CLAUDE_BIN", writeFakeClaude(t))
+
+	s := newTestWebServer(t) // AllowDispatch on by default
+
+	const body = `{"project":"acme","message":"hi","idempotency_key":"turn-live-1"}`
+	w := webReq(t, s, "POST", "/api/chat", "test-web-token", body)
+	if w.Code != http.StatusOK {
+		t.Fatalf("chat turn = %d, want 200; body:\n%s", w.Code, w.Body.String())
+	}
+	if ct := w.Header().Get("Content-Type"); ct != "application/x-ndjson" {
+		t.Errorf("content-type = %q, want application/x-ndjson", ct)
+	}
+
+	// The round-trip: a token delta, the completed assistant message, a result.
+	var sawDelta, sawAssistant, sawResult bool
+	for _, e := range parseNDJSONEvents(t, w.Body.String()) {
+		switch e.Event {
+		case "delta":
+			if e.Text != "" {
+				sawDelta = true
+			}
+		case "message":
+			if e.Role == "assistant" && strings.Contains(e.Text, "fake claude") {
+				sawAssistant = true
+			}
+		case "result":
+			sawResult = true
+		case "error":
+			t.Errorf("unexpected error event in the stream: %s", e.Message)
+		}
+	}
+	if !sawDelta || !sawAssistant || !sawResult {
+		t.Fatalf("missing round-trip events (delta=%v assistant=%v result=%v):\n%s",
+			sawDelta, sawAssistant, sawResult, w.Body.String())
+	}
+
+	// Idempotency guard: the SAME key within the TTL is a 409 (the flaky-link
+	// retry contract), not a second claude spawn.
+	if w2 := webReq(t, s, "POST", "/api/chat", "test-web-token", body); w2.Code != http.StatusConflict {
+		t.Fatalf("duplicate idempotency key = %d, want 409", w2.Code)
+	}
+
+	// A FRESH key runs another live turn: the guard is per-key, never a global
+	// block on the endpoint.
+	const body2 = `{"project":"acme","message":"hi again","idempotency_key":"turn-live-2"}`
+	if w3 := webReq(t, s, "POST", "/api/chat", "test-web-token", body2); w3.Code != http.StatusOK {
+		t.Fatalf("second fresh-key turn = %d, want 200; body:\n%s", w3.Code, w3.Body.String())
 	}
 }

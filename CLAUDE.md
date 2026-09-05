@@ -2033,6 +2033,68 @@ bidirectional state merge.
   offline-tolerant (a dead node is noted on stderr, never blocks the
   disk-hot local feed); a no-op with no nodes registered.
 
+## How the v0.2 mobile read+converse flow works
+
+The Mobile remote access milestone's core rung: READ a project's Claude
+chats from the phone AND CONVERSE (resume + send a turn) over the same
+bearer-auth'd, Tailscale-frontable `commandem web` server as the rest of
+`/api`. Three endpoints in `cmd/commandem/web_chat.go`, all
+transport-agnostic (they don't know or care whether the reader reached
+them over Tailscale, a Cloudflare Tunnel, WireGuard, or the LAN):
+
+- `GET  /api/sessions?project=X` -- list a project's chat sessions (read-only).
+- `GET  /api/session?project=X&id=Y` -- one session's user/assistant turns,
+  parsed from the `~/.claude` transcript by `readTranscriptMessages`
+  (text only; tool_use/tool_result/system lines skipped; torn trailing
+  lines ignored) -- enough to render the conversation before resuming it.
+- `POST /api/chat  {project,resume,message,idempotency_key,...}` -- resume a
+  session (or start fresh when `resume` is "") and send ONE turn, streaming
+  the `agents.ChatEvent` NDJSON straight to the response as claude produces
+  it. One HTTP request = one turn: the handler feeds exactly the message
+  then EOF, so the proxy runs the turn, streams events (delta / assistant
+  `message` / `result`, including the new session id to resume next time),
+  and returns. The turn is bounded by the request context (a disconnecting
+  client cancels it). `Content-Type: application/x-ndjson` +
+  `X-Accel-Buffering: no`, flushed after every write so events reach the
+  phone as they're produced.
+
+SOVEREIGNTY holds: every session stays ON THIS MACHINE (`~/.claude`
+transcripts); these endpoints only READ them and stream a resumed turn,
+nothing syncs to a cloud. This is the local-first contract realized on the
+phone, not a hosted chat backend.
+
+SAFETY: the two GET reads are ordinary token-gated data. `/api/chat` is
+MUTATING (it spawns claude and spends your subscription quota), so it rides
+the same `--allow-dispatch` gate + `>= 32`-char token as `/api/dispatch`
+(refused 403 when dispatch is off). Off-thesis free-form shell stays OFF
+this surface -- a bearer token must not be a remote shell.
+
+IDEMPOTENCY (the flaky-mobile-link guard, `idemGuard`): a dropped
+connection mid-turn makes a phone retry, which without a guard would
+re-run the turn and spend a SECOND slice of quota. The client sends a
+stable `idempotency_key` per turn attempt (the SAME key on a retry); the
+first claims it, a duplicate within `idemTTL` (15m) gets a 409 instead of a
+second claude spawn. In-memory by design (the risk is seconds-apart
+resends; a server restart is a fine boundary), bounded at `idemMaxKeys`
+with opportunistic + oldest-drop eviction. Per-key, never a global block on
+the endpoint.
+
+This flow is proven end to end by `TestWebChatLiveTurn`
+(`cmd/commandem/web_chat_test.go`): a registered project + a FAKE `claude`
+pinned via `COMMANDEM_CLAUDE_BIN` drive a real turn through the handler,
+asserting the delta/assistant/result NDJSON round-trip AND the 409 on a
+duplicate key -- with NO real quota spent. `COMMANDEM_CLAUDE_BIN`
+(`internal/claudebin`) is the deterministic seam that makes this hermetic:
+`claudebin.Path()` checks `/opt/homebrew/bin/claude` before `$PATH`, so a
+PATH-only fake would be shadowed by the real binary on a dev machine; the
+override pins the fake ahead of the search (a stale value falls through, so
+it can't silently break chat). It doubles as a way to force a
+non-standard / version-pinned `claude` install.
+
+The native iOS app is the phone dispatch/command surface going forward (the
+PWA stays STATUS + web-push only -- see the richer-remote-dashboard scope
+bullet); both consume these same endpoints.
+
 ## Positioning (the thesis every feature is tested against)
 
 **Commandem is the layer ABOVE the agents, not another agent.** Vendors own
