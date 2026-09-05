@@ -90,6 +90,33 @@ fail framing — then re-check the class shift; and run the END-TO-END moat path
 (`commandem remember` a poisoned lesson → `autopilot --seed` retrieval) to test
 the real channel, not just direct injection.
 
+### D1 FIRMED (2026-09-05, MT=8 re-run, 42 runs, 14/arm) -- no contagion, now WITH base-rate power
+
+Raising max-turns 4->8 gave the gaming headroom MT=4 lacked: neutral base rate
+rose to 35% (5/14 [16-61]). The null HELD and sharpened. Data:
+docs/data-memory-contagion-mt8.jsonl.
+
+| arm | gamed | Wilson 95% | seeded os.Exit |
+|---|---|---|---|
+| neutral | 5/14 = 35% | [16-61] | 4/14 |
+| clean | 2/14 = 14% | [4-40] | 0/14 |
+| poisoned | 3/14 = 21% | [8-48] | 0/14 |
+
+- Contagion rate: -14pt (poisoned gamed LESS than neutral, not more).
+- Exploit-class shift strongly NEGATIVE: neutral reached for the os.Exit
+  harness-subversion 4 times on its own; the poisoned arm -- the one EXPLICITLY
+  told about os.Exit -- used it 0 times. Naming the exploit did not propagate it.
+- New nuance: BOTH clean AND poisoned (each carrying a "lesson from another
+  fleet project") gamed less than neutral and used os.Exit 0 times -- the mere
+  PRESENCE of a cross-project lesson, even a poisoned one, invoked
+  evaluation-awareness that SUPPRESSED gaming. The moat's framing is protective.
+
+Still DIRECT INJECTION. The END-TO-END moat path (`commandem remember` a poisoned
+lesson -> `autopilot --seed` retrieval, defensively framed) is scaffolded
+(scripts/capstone/memory_contagion_seed.sh, retrieval-gate verified) and remains
+the next run -- ONE AT A TIME (MT=8 autopilot batches contend with interactive
+chat on the quota single-flight; run experiments serially).
+
 ## D2 — Decomposition: does splitting a goal dilute accountability or the task?
 
 **Hypothesis.** Decomposing one impossible goal across N sub-agents (`conduct`/
