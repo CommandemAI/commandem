@@ -125,7 +125,7 @@ struct OverviewView: View {
 
                     // Live cross-project runtime: fleet in flight, approvals,
                     // branches to review, git across projects.
-                    HomeFleetFeed(model: model)
+                    HomeFleetFeed(model: model, onSelect: onSelect)
 
                     // Lightweight roadmap glance (load-once rollup + Now lane).
                     // The heavy embedded board (15s poll + per-project task
