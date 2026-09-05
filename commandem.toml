@@ -2337,7 +2337,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Quota-maximizing worker: propose + queue roadmap work to USE unused weekly allowance (opt-in)"
-  status = "next"
-  note = "TRIGGER: owner -- 'a new feature for workers like trying to queue up a roadmap that could get them to use more of their weekly limits'. THESIS-FIT: power dev on Max 20x with headroom; the fleet should turn idle quota into shipped roadmap progress. DESIGN: read remaining weekly allowance (claude_usage.json harvest / statusline), estimate headroom, and from the cross-project ROADMAP (now/next phases) PROPOSE a batch of autopilot/conduct tasks sized to consume ~the remaining budget -- surfaced for REVIEW, staged plan-only via enqueue (NEVER auto-dispatched; guardrails-before-autonomy + no-silent-execution hold). Distinct from IDX 182 (per-project budget LIMITS/alerts): this MAXIMIZES use of the allowance rather than capping it. Opt-in, user-invoked, one-shot. Honest caveat: quota telemetry is estimate-not-invoice on a flat plan (see tokens verb); size conservatively."
+  status = "done"
+  note = "SHIPPED a5de43e7: commandem saturate. Reads weekly headroom (statusLine harvest / traffic light / disclosed fallback), walks cross-project roadmap now-before-next, proposes tasks sized to headroom. Dry-run default; --stage enqueues plan-only; nothing runs until runner. Flat-plan heuristic disclosed. Tests + golden + docs. The remaining app-side surface (a Settings/Home button) is optional follow-up."
   issue = 0
 # <<< commandem roadmap <<<
