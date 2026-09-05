@@ -1914,6 +1914,29 @@ and **no silent execution**:
   the line held deliberately: broadcast a bounded, isolated, reviewable
   fan-out YES; a self-starting auto-merging swarm NO.
 
+**Fan-out operating policy (learned from the 2026-09-05 5-task run, ~$13.40).**
+When dispatching an `orchestrate`/`conduct` worktree fan-out of ROADMAP
+(feature-building) tasks, three rules — the first is the important one:
+- **The `--verify` gate must assert the DELIVERABLE, not just repo health.**
+  `go build ./... && go test ./...` PASSES ON THE UNCHANGED REPO, so it accepts
+  a no-op: in the 2026-09-05 run one sub-task (`pair --json`) reported "goal
+  complete, no changes" and the vacuous gate let it through (a real
+  false-completion; the capstone verifier-design thesis, in the wild). The gate
+  a task is graded on must fail when the work is absent — e.g.
+  `commandem <newverb> --help` exits 0, `grep -q <newsymbol> <file>`, or a NEW
+  named test the task must add and run. "The repo still builds" is not "the
+  feature was built." See [[feedback-fanout-gate-and-budget]].
+- **Do not under-budget.** The orchestrate/conduct default is already
+  `--max-budget-usd 10`; lowering it to 5 (as that run did) budget-capped 3 of
+  5 tasks mid-work. Feature tasks want ~$10-15 / 30+ turns, or slice them to one
+  file/verb.
+- **Review branches before trusting the receipt or merging.** Receipts can read
+  `error $0/1t` while the branch holds a 400-line working diff; always
+  `git worktree add --detach <wt> <branch> && (cd <wt> && go build ./... &&
+  go test ...)` and grade by what compiles + passes. Never auto-merge — it is a
+  review-then-finish pipeline (3 of the 5 branches merged clean after a
+  hand-finish; the other 2 were "already existed" and "genuinely missing").
+
 State lives in `agents.json` (schema v2: per-project `State`
 unchanged for back-compat + a `runs` array).
 
