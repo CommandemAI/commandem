@@ -157,7 +157,7 @@ struct WorkspacePopoverButton: View {
                         }
                     }
                 }
-            }.frame(maxHeight: 180)
+            }.frame(maxHeight: 180)  // bounded-scroller: one Toggle per project name (~dozens), own create-sheet host, no streaming churn
             HStack {
                 Button("Cancel") { creating = false; newName = ""; picked = [] }
                 Spacer()
@@ -208,7 +208,7 @@ struct CreateWorkspaceSheet: View {
                         }
                     }
                 }
-            }.frame(maxHeight: 240)
+            }.frame(maxHeight: 240)  // bounded-scroller: one Toggle per project name (~dozens), own edit-sheet host, no streaming churn
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }

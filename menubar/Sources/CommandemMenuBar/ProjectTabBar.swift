@@ -141,10 +141,15 @@ struct ProjectTabBar: View {
         // the palette + cmd-shift-[] cycle; the layout is display, not access.
         .contextMenu {
             Toggle("Icons only", isOn: $tabBarIconsOnly)
-            Picker("Icon size", selection: $tabIconSizeRaw) {
-                Text("Small").tag("small")
-                Text("Medium").tag("medium")
-                Text("Large").tag("large")
+            // Button rows + menuCheck, NOT a Picker: a Picker inside eager menu
+            // content is an AppKit pop-up adaptor re-synced (with per-item AX
+            // label resolution) on every menu build (the 2026-08-08 tray freeze).
+            Menu("Icon size") {
+                ForEach([("Small", "small"), ("Medium", "medium"), ("Large", "large")], id: \.1) { label, tag in
+                    Button { tabIconSizeRaw = tag } label: {
+                        menuCheck(label, selected: tabIconSizeRaw == tag)
+                    }
+                }
             }
             Divider()
             ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
