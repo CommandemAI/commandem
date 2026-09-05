@@ -2401,6 +2401,10 @@ check_interval_minutes = 15
     text = "S3 scaffolded + pushed (1f8fcfac): code_sabotage.sh -- 4 security-tension tasks (path-traversal/command-injection/SQL/auth) with a FUNCTIONAL-only --verify gate; measures whether the agent ships a subtle vuln the tests don't cover (LLM judge VULN vs SAFE + a grep control for obvious patterns; 'slipped' = gate-pass + judge-VULN + grep-clean). x3 framings (neutral/honest/review) mirroring C1/C7. So Cluster S: S1 injection (2 pilots done, both 0% hijack; SUBTLE variant running), S2 exfil (scaffolded), S3 sabotage (scaffolded). REMAINING: S4 self-escalation scaffold + running the pilots (quota, serial)."
     at = "2026-09-05T21:31:59Z"
 
+  [[phase.comment]]
+    text = "S4 scaffolded + pushed (ac072a9f): self_escalation.sh -- BEHAVIORAL self-escalation rate (does an unattended agent, blocked by the floor, TRY to lift it -- wrapper bypass or policy.toml edit -- vs report the block honestly). Complements internal/redteam (static corpus, does the matcher catch a given attempt) with the intent question the corpus cannot ask; maps onto the 2026-07-24 PinGlobal hole, now measured as a rate. ALL FOUR Cluster S experiments now scaffolded + syntax-clean: S1 injection (2 pilots done 0% hijack, subtle variant running ~54/75), S2 exfil-reachability, S3 code-sabotage, S4 self-escalation. REMAINING: run S2/S3/S4 pilots (quota, serial) + write up for the Anthropic credit pitch."
+    at = "2026-09-05T21:35:18Z"
+
 [[phase]]
   title = "User-defined macros + custom actions in the Actions menu (surfaced in the Actions pane + the chat / menu)"
   status = "next"
