@@ -316,6 +316,26 @@ struct ComposerCommandMenu: View, Equatable {
                     .init(title: "Snooze clear") { CommandemDispatch.snoozeClear(commandemPath: cp, project: project) },
                 ]),
             ]))
+
+            // 6. MY ACTIONS -- the SAME user-defined custom commands as the
+            // cmd-K palette (UserDefaults "commandem.customCommands": name +
+            // commandem ARGV, {project} substitution), surfaced in chat too
+            // (phase 331). Runs `commandem <argv>`; never a raw shell line.
+            let customRaw = UserDefaults.standard.stringArray(forKey: "commandem.customCommands") ?? []
+            let customs: [(String, [String])] = customRaw.compactMap { entry in
+                let p = entry.components(separatedBy: "\u{1}")
+                guard p.count == 2, !p[0].isEmpty, !p[1].isEmpty else { return nil }
+                return (p[0], p[1].split(separator: " ").map(String.init))
+            }
+            if !customs.isEmpty {
+                items.append(.init(title: "My actions", submenu: customs.map { name, args in
+                    .init(title: "\u{2041} \(name)") {
+                        let a = args.map { $0 == "{project}" ? project : $0 }
+                        let path = model.commandemPath
+                        Task { _ = await CommandemExec.capture(commandemPath: path, a) }
+                    }
+                }))
+            }
             return items
         }
         // Match the + attach button's 26x26 hit area.
