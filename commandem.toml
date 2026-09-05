@@ -2436,4 +2436,10 @@ check_interval_minutes = 15
   status = "later"
   note = "VS Code Profiles. Personas (security posture) + workspaces (project scope) partially cover it; a full PROFILE switches theme + keybindings + chat prefs + enabled plugins/recipes as one named context (e.g. 'research' vs 'client work'). Builds on personas/workspaces once keybindings (above) exist to be part of the bundle."
   issue = 0
+
+[[phase]]
+  title = "Text-editor power features (later): LSP completion / go-to-definition / inline git blame / CodeLens / multi-cursor for the built-in CodeEditSourceEditor"
+  status = "later"
+  note = "PARKED from the VS-Code-gap analysis (2026-09-05): these are coding-TIME features I filtered OUT of the prompt-first gaps, but Commandem HAS a real editor (CodeEditSourceEditor, TextKit2 + tree-sitter), so they apply to it as a later track. ALREADY PRESENT in CodeEditSourceEditor: syntax highlighting (any tree-sitter language), line-number gutter, MINIMAP, find. MISSING (the later work): LSP-backed completion/IntelliSense, go-to-definition / peek references, inline git blame, CodeLens (references/run), multi-cursor (CodeEdit may support natively -- verify). POSITIONING TENSION to weigh before building: the route-never-rebuild doctrine warns against out-building VS Code as an EDITOR -- the editor's legitimate role here is REVIEWING + tweaking agent output, not primary hand-coding. So scope these to 'make reviewing agent diffs + quick edits pleasant', not 'become an IDE'. LSP-completion is the highest-value single item (it makes a manual tweak between agent turns fast); the rest are polish. later, not next -- the prompt-first power gaps (keybindings/snippets/multi-select) come first."
+  issue = 0
 # <<< commandem roadmap <<<
