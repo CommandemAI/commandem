@@ -1088,6 +1088,10 @@ check_interval_minutes = 15
     title = "usage_auto_refresh: keep exact rate-limit % fresh automatically — SHIPPED"
     done = true
 
+  [[phase.comment]]
+    text = "knownPrefs completeness quick-win DONE + made durable: all scalar Preferences fields (incl. chat_allow_override, local_llm_url/model/tier, statusline_format, snooze_duration, forge, usage_auto_refresh) are present in knownPrefs, now GUARDED by a reflection drift test (TestKnownPrefsCoversEveryScalarField) so a future pref can't silently skip the settable/showable/resettable surface."
+    at = "2026-09-05T22:27:31Z"
+
 [[phase]]
   title = "Perf round 4 A/B verdict + stall-sampler first catch"
   status = "done"
