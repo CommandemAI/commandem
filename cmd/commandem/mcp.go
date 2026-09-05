@@ -29,6 +29,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/board"
 	"github.com/Scarcrux/commandem/internal/checks"
 	"github.com/Scarcrux/commandem/internal/coderag"
+	"github.com/Scarcrux/commandem/internal/ctxeval"
 	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/mcp"
 	"github.com/Scarcrux/commandem/internal/memory"
@@ -374,6 +375,68 @@ func mcpToolDefinitions() []mcpToolDef {
 			},
 		},
 		{
+			Name:        "commandem_saturate",
+			Description: "The quota-maximizing worker (READ-ONLY here): reads your remaining weekly Claude allowance and proposes roadmap-derived agent work (now-phases before next-phases) sized to that headroom. Answers \"what could I run to use the allowance I already pay for\". DRY-RUN only over MCP -- it proposes, it NEVER stages or spends (stage with the `commandem saturate --stage` CLI). Sizing is a flat-plan heuristic, not an invoice. Equivalent to `commandem saturate --json`.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"group": map[string]any{
+						"type":        "string",
+						"description": "Optional project group to draw roadmap work from.",
+					},
+					"tag": map[string]any{
+						"type":        "string",
+						"description": "Optional project tag to draw roadmap work from.",
+					},
+					"limit": map[string]any{
+						"type":        "integer",
+						"description": "Cap the proposal count (like -n). 0 = sized to headroom.",
+					},
+				},
+			},
+		},
+		{
+			Name:        "commandem_inbox",
+			Description: "The UNIFIED review inbox: ONE urgency-ranked, fleet-wide list of everything that needs YOU, normalizing four surfaces into one stream sorted by the same rules as the attention view -- pending tool approvals (100) > agent plans awaiting approve (70) > killed runs (65) > PRs awaiting review (60) > failed runs (50) > worktree runs finished OK (45). Answers \"across every repo and agent, what needs me, in order\". Equivalent to `commandem inbox --json`.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"kind": map[string]any{
+						"type":        "string",
+						"description": "Filter to one kind: approval | plan | killed | review | run.",
+						"enum":        []string{"approval", "plan", "killed", "review", "run"},
+					},
+					"no_prs": map[string]any{
+						"type":        "boolean",
+						"description": "Skip the GitHub PR fan-out (faster; drops the review items).",
+					},
+					"since": map[string]any{
+						"type":        "string",
+						"description": "How far back to include finished/failed runs (Go duration, e.g. \"48h\", \"7d\" is not valid -- use \"168h\"). Default 48h.",
+					},
+				},
+			},
+		},
+		{
+			Name:        "commandem_measure",
+			Description: "The context-effectiveness measurement surface (READ-ONLY here): skill/context measurement VERDICTS and cost inventory, never a token-spending run. view=\"history\" (default) returns accumulated verdicts grouped per model (HELPS/INERT/HURTS/UNDERPOWERED per artifact, from measurements.jsonl); view=\"costs\" returns the free per-artifact token-cost inventory (what the managed CLAUDE.md block/recipes cost, split every-session vs on-invoke); view=\"plan\" returns the free dry-run battery (what WOULD be measured). Executing the A/B (which spends tokens) stays a CLI action (`commandem measure --execute`). Equivalent to `commandem measure --history/--costs --json`.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"view": map[string]any{
+						"type":        "string",
+						"description": "history (accumulated verdicts, default) | costs (token-cost inventory) | plan (the dry-run battery).",
+						"enum":        []string{"history", "costs", "plan"},
+					},
+					"subject": map[string]any{
+						"type":        "string",
+						"description": "For history/plan: scope the battery to all | directives | recipes | seeds (default all).",
+						"enum":        []string{"all", "directives", "recipes", "seeds"},
+					},
+				},
+			},
+		},
+		{
 			Name:        "commandem_board",
 			Description: "Read the CROSS-PROJECT message board: notes other projects (or the owner) addressed to a project, or broadcast to all. This is how an agent learns what OTHER repos need from the one it's working in -- awareness + handoffs a single-repo agent can't have. Scope to a project to see its thread; omit for the whole fleet. Reading NEVER triggers a run (pull-based). Equivalent to `commandem board --json`.",
 			InputSchema: map[string]any{
@@ -459,6 +522,12 @@ func mcpDispatchTool(ctx context.Context, name string, rawArgs json.RawMessage) 
 		return mcpToolStalled()
 	case "commandem_skills":
 		return mcpToolSkills(rawArgs)
+	case "commandem_saturate":
+		return mcpToolSaturate(rawArgs)
+	case "commandem_inbox":
+		return mcpToolInbox(ctx, rawArgs)
+	case "commandem_measure":
+		return mcpToolMeasure(rawArgs)
 	case "commandem_board":
 		return mcpToolBoard(rawArgs)
 	case "commandem_board_post":
@@ -1146,6 +1215,110 @@ func mcpToolBoardPost(rawArgs json.RawMessage) mcpToolResult {
 	return mcpTextResult(string(b))
 }
 
+// mcpToolSaturate proposes headroom-sized roadmap work across the fleet. READ-
+// ONLY over MCP: it computes the dry-run plan and NEVER stages (staged is always
+// 0) -- staging is a CLI-only action, so an agent can't fill your queue by
+// calling a tool. Mirrors `commandem saturate --json` (the dry-run shape).
+func mcpToolSaturate(rawArgs json.RawMessage) mcpToolResult {
+	var args struct {
+		Group string `json:"group"`
+		Tag   string `json:"tag"`
+		Limit int    `json:"limit"`
+	}
+	_ = json.Unmarshal(rawArgs, &args) // all optional
+	// The verb's defaults (avg-cost $2/run, 60 runs/week) so the JSON matches
+	// the CLI dry-run; these are heuristic sizing knobs, not spend.
+	plan, err := computeSaturation(args.Group, args.Tag, args.Limit, 60, 2.0)
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("saturate: %v", err))
+	}
+	b, err := json.MarshalIndent(saturationPayload(plan, 0), "", "  ")
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal saturate: %v", err))
+	}
+	return mcpTextResult(string(b))
+}
+
+// mcpToolInbox is the unified, urgency-ranked review inbox across every repo and
+// agent. Read-only; mirrors `commandem inbox --json` (reusing gatherInbox). The
+// PR fan-out is bounded by ctx; `no_prs` skips it.
+func mcpToolInbox(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
+	var args struct {
+		Kind  string `json:"kind"`
+		NoPRs bool   `json:"no_prs"`
+		Since string `json:"since"`
+	}
+	_ = json.Unmarshal(rawArgs, &args) // all optional
+	kind := strings.ToLower(strings.TrimSpace(args.Kind))
+	if kind != "" && !inboxKinds[kind] {
+		return mcpErrorResult("kind must be one of: approval, plan, killed, review, run")
+	}
+	cutoff := time.Now().Add(-48 * time.Hour)
+	if strings.TrimSpace(args.Since) != "" {
+		d, err := time.ParseDuration(args.Since)
+		if err != nil {
+			return mcpErrorResult(fmt.Sprintf("invalid since: %v", err))
+		}
+		cutoff = time.Now().Add(-d)
+	}
+	ictx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	items := gatherInbox(ictx, cutoff, kind, args.NoPRs)
+	if items == nil {
+		items = []inboxItem{} // [] not null
+	}
+	b, err := json.MarshalIndent(map[string]any{
+		"items": items, "total": len(items), "by_kind": inboxByKind(items),
+	}, "", "  ")
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal inbox: %v", err))
+	}
+	return mcpTextResult(string(b))
+}
+
+// mcpToolMeasure exposes the context-effectiveness measurement VERDICTS and cost
+// inventory. Read-only: it never runs the A/B (which spends tokens) -- only the
+// free views. Mirrors `commandem measure --history/--costs --json`.
+func mcpToolMeasure(rawArgs json.RawMessage) mcpToolResult {
+	var args struct {
+		View    string `json:"view"`
+		Subject string `json:"subject"`
+	}
+	_ = json.Unmarshal(rawArgs, &args) // all optional
+	kind, ok := measureKind(mcpSubjectArgs(args.Subject))
+	if !ok {
+		return mcpErrorResult("subject must be one of: all, directives, recipes, seeds")
+	}
+	tasks := ctxeval.FilterKind(ctxeval.Battery(), kind)
+	var payload map[string]any
+	switch strings.ToLower(strings.TrimSpace(args.View)) {
+	case "", "history":
+		payload = measureHistoryPayload(tasks)
+	case "costs":
+		rows, bt, bpt := buildMeasureCostRows()
+		payload = measureCostsPayload(rows, bt, bpt)
+	case "plan":
+		payload = measurePlanPayload(tasks, 1, "auto")
+	default:
+		return mcpErrorResult("view must be one of: history, costs, plan")
+	}
+	b, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal measure: %v", err))
+	}
+	return mcpTextResult(string(b))
+}
+
+// mcpSubjectArgs maps the optional subject argument to measureKind's positional
+// form ([]string{subject}), so "" cleanly means "all".
+func mcpSubjectArgs(subject string) []string {
+	subject = strings.TrimSpace(subject)
+	if subject == "" {
+		return nil
+	}
+	return []string{subject}
+}
+
 // ----- resource definitions --------------------------------------------
 
 // mcpResourceType aliases keep the resource bodies below terse, mirroring the
@@ -1167,6 +1340,8 @@ const (
 	mcpURIMemory     = "commandem://memory"
 	mcpURIRoadmap    = "commandem://roadmap"  // cross-project rollup
 	mcpURIRoadmapPre = "commandem://roadmap/" // per-project: commandem://roadmap/<project>
+	mcpURIRecipes    = "commandem://recipes"  // the recipe library (also exposed as prompts)
+	mcpURISkills     = "commandem://skills"   // cross-fleet .claude/skills view
 )
 
 // mcpResourceDefinitions lists the static resources plus one per-project roadmap
@@ -1197,6 +1372,18 @@ func mcpResourceDefinitions() []mcpResourceDef {
 			URI:         mcpURIRoadmap,
 			Name:        "Roadmap rollup",
 			Description: "Cross-project roadmap rollup: each project's current \"now\" phase and done/total progress, active work first.",
+			MimeType:    "application/json",
+		},
+		{
+			URI:         mcpURIRecipes,
+			Name:        "Recipe library",
+			Description: "Every recipe (builtins + your own): name, description, category/stack/level, and template. The same library exposed as MCP prompts, here as attachable data.",
+			MimeType:    "application/json",
+		},
+		{
+			URI:         mcpURISkills,
+			Name:        "Fleet skills",
+			Description: "The .claude/skills capability packages carried per project plus the user-level set -- the cross-fleet skills view (which repos carry which skills, where copies drifted).",
 			MimeType:    "application/json",
 		},
 	}

@@ -35,22 +35,29 @@ type satProposal struct {
 // Honest limitation (surfaced in the output): on a flat subscription there is
 // no dollar-quota API, so sizing is a transparent HEURISTIC over the weekly
 // headroom signal, not an invoice.
-func cmdSaturate(cmd *cobra.Command, args []string) int {
-	stage, _ := cmd.Flags().GetBool("stage")
-	jsonOut, _ := cmd.Flags().GetBool("json")
-	limit, _ := cmd.Flags().GetInt("n")
-	group, _ := cmd.Flags().GetString("group")
-	tag, _ := cmd.Flags().GetString("tag")
-	avgCost, _ := cmd.Flags().GetFloat64("avg-cost")
-	runsPerWeek, _ := cmd.Flags().GetInt("runs-per-week")
-	force, _ := cmd.Flags().GetBool("force")
+// saturationPlan is the fully computed dry-run proposal batch: headroom, the
+// ordered now/next candidates, and the headroom-sized selection. Pure (no
+// staging, no spend), so the verb, the --json path, and the MCP tool share it.
+type saturationPlan struct {
+	HeadroomPct int
+	HeadroomSrc string
+	RunsPerWeek int
+	Fit         int
+	Ordered     []satProposal
+	Chosen      []satProposal
+	Capped      string
+	TotalCost   float64
+}
 
+// computeSaturation reads the weekly headroom, walks the cross-project roadmap
+// (now before next), and sizes a proposal batch to the headroom (capped by -n
+// and by available phases). Read-only: it proposes, it never stages or spends.
+func computeSaturation(group, tag string, limit, runsPerWeek int, avgCost float64) (saturationPlan, error) {
 	headroomPct, headroomSrc := weeklyHeadroom()
 
 	projs, err := candidateProjects(group, tag)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 1
+		return saturationPlan{}, err
 	}
 
 	// now-phases first (highest priority), then next-phases. done/later are
@@ -104,41 +111,70 @@ func cmdSaturate(cmd *cobra.Command, args []string) int {
 	for _, c := range chosen {
 		totalCost += c.EstCost
 	}
+	return saturationPlan{
+		HeadroomPct: headroomPct, HeadroomSrc: headroomSrc, RunsPerWeek: runsPerWeek,
+		Fit: fit, Ordered: ordered, Chosen: chosen, Capped: capped, TotalCost: totalCost,
+	}, nil
+}
+
+// saturationPayload is the --json/MCP shape of a computed plan. `staged` is 0
+// unless the caller staged the proposals (the MCP tool never does -- it is
+// read-only).
+func saturationPayload(plan saturationPlan, staged int) map[string]any {
+	return map[string]any{
+		"schema_version": 1,
+		"headroom_pct":   plan.HeadroomPct,
+		"headroom_src":   plan.HeadroomSrc,
+		"runs_per_week":  plan.RunsPerWeek,
+		"fit_runs":       plan.Fit,
+		"proposed":       plan.Chosen,
+		"count":          len(plan.Chosen),
+		"est_total_usd":  plan.TotalCost,
+		"staged":         staged,
+		"note":           "sizing is a heuristic over the weekly headroom signal, not an invoice",
+	}
+}
+
+func cmdSaturate(cmd *cobra.Command, args []string) int {
+	stage, _ := cmd.Flags().GetBool("stage")
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	limit, _ := cmd.Flags().GetInt("n")
+	group, _ := cmd.Flags().GetString("group")
+	tag, _ := cmd.Flags().GetString("tag")
+	avgCost, _ := cmd.Flags().GetFloat64("avg-cost")
+	runsPerWeek, _ := cmd.Flags().GetInt("runs-per-week")
+	force, _ := cmd.Flags().GetBool("force")
+
+	plan, err := computeSaturation(group, tag, limit, runsPerWeek, avgCost)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	ordered, chosen := plan.Ordered, plan.Chosen
 
 	if jsonOut {
-		out := map[string]any{
-			"schema_version": 1,
-			"headroom_pct":   headroomPct,
-			"headroom_src":   headroomSrc,
-			"runs_per_week":  runsPerWeek,
-			"fit_runs":       fit,
-			"proposed":       chosen,
-			"count":          len(chosen),
-			"est_total_usd":  totalCost,
-			"staged":         0,
-			"note":           "sizing is a heuristic over the weekly headroom signal, not an invoice",
-		}
+		staged := 0
 		if stage {
-			out["staged"] = stageProposals(chosen, force)
+			staged = stageProposals(chosen, force)
 		}
-		b, _ := json.MarshalIndent(out, "", "  ")
+		b, _ := json.MarshalIndent(saturationPayload(plan, staged), "", "  ")
 		fmt.Println(string(b))
 		return 0
 	}
 
-	fmt.Printf("Weekly headroom: %d%% (%s)\n", headroomPct, headroomSrc)
+	fmt.Printf("Weekly headroom: %d%% (%s)\n", plan.HeadroomPct, plan.HeadroomSrc)
 	if len(ordered) == 0 {
 		fmt.Println("No now/next roadmap phases across the candidate projects -- nothing to saturate.")
 		fmt.Println("Add roadmap work with `commandem roadmap <project> --add ... --status next`.")
 		return 0
 	}
 	fmt.Printf("Proposing %d of %d available now/next phases (~%d runs fit the headroom; %s)\n",
-		len(chosen), len(ordered), fit, capped)
+		len(chosen), len(ordered), plan.Fit, plan.Capped)
 	fmt.Println()
 	for i, c := range chosen {
 		fmt.Printf("  %2d. [%s] %-24s %s (~$%.2f)\n", i+1, c.Status, c.Project, c.Phase, c.EstCost)
 	}
-	fmt.Printf("\nEstimated batch cost: ~$%.2f (assumes $%.2f/run; a flat-plan heuristic, not an invoice).\n", totalCost, avgCost)
+	fmt.Printf("\nEstimated batch cost: ~$%.2f (assumes $%.2f/run; a flat-plan heuristic, not an invoice).\n", plan.TotalCost, avgCost)
 
 	if !stage {
 		fmt.Println("\nDRY-RUN. Nothing staged, nothing spent. Re-run with --stage to enqueue these")
