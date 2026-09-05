@@ -70,6 +70,46 @@ enum DocDecor {
             barAttr: BarDecoration(fraction: fraction, tint: tint),
         ])
     }
+
+    /// How far card CONTENT sits in from the container edge.
+    ///
+    /// The draw pass paints a card from the full-width line fragments and
+    /// strokes its border 2pt in; a line-start pill's capsule reaches 5pt
+    /// LEFT of its text, and with lineFragmentPadding at 0 the content datum
+    /// is the container edge itself -- so a flush title's capsule landed at
+    /// -5, seven points OUTSIDE the border, through the rounded corner
+    /// (owner screenshot, 2026-09-05). 8 gives the capsule room inside the
+    /// panel: 8 - 5 = 3 > the border's 2.
+    static let cardContentIndent: CGFloat = 8
+
+    /// Apply a card over `range` AND indent its content inside the panel.
+    ///
+    /// Indenting is the fix, not clamping the draw: a clamped capsule would
+    /// clip against its own first glyph. Applied PER PARAGRAPH, reading the
+    /// style at each paragraph's first character -- a paragraph takes its
+    /// style from its first character (the TextKit fact the glance's wrapped
+    /// titles taught), so a per-RUN bump would let an unstyled pill run
+    /// reset its whole line to defaults.
+    static func applyCard(_ out: NSMutableAttributedString, _ deco: CardDecoration,
+                          range: NSRange) {
+        out.addAttribute(cardAttr, value: deco, range: range)
+        let str = out.string as NSString
+        var loc = range.location
+        let end = NSMaxRange(range)
+        while loc < end && loc < str.length {
+            let para = str.paragraphRange(for: NSRange(location: loc, length: 0))
+            let base = (out.attribute(.paragraphStyle, at: para.location, effectiveRange: nil)
+                        as? NSParagraphStyle) ?? .default
+            let ps = base.mutableCopy() as! NSMutableParagraphStyle
+            ps.firstLineHeadIndent += cardContentIndent
+            ps.headIndent += cardContentIndent
+            ps.tailIndent = -cardContentIndent
+            out.addAttribute(.paragraphStyle, value: ps,
+                             range: NSIntersectionRange(para, range))
+            if NSMaxRange(para) <= loc { break }
+            loc = NSMaxRange(para)
+        }
+    }
 }
 
 /// The layout manager that paints pills and bars. Same contract as the chat's:
