@@ -1,7 +1,8 @@
 +++
-tags  = ["research", "reproducibility", "data-science"]
-stack = "python"
-level = "intermediate"
+tags    = ["research", "reproducibility", "data-science"]
+stack   = "python"
+level   = "intermediate"
+version = "1.0.0"
 +++
 <!-- Starter: a reproducible research repo (pinned env, seeded, datasheet, regenerable results). -->
 Build a REPRODUCIBLE RESEARCH repository for **{{project}}** (`{{cwd}}`).

@@ -198,6 +198,7 @@ func TestStarterBlueprints(t *testing.T) {
 		"app-macos", "app-mobile", "app-python", "app-rust",
 		"app-desktop", "app-data",
 		"site-store", "site-dashboard", "app-api", "app-cli",
+		"research-repro",
 	}
 	for _, name := range starters {
 		r, err := Get(name)
@@ -319,6 +320,7 @@ func containsRecipe(rs []Recipe, name string) bool {
 func sameFacets(a, b Recipe) bool {
 	if a.Name != b.Name || a.Description != b.Description ||
 		a.Category != b.Category || a.Stack != b.Stack || a.Level != b.Level ||
+		a.Version != b.Version ||
 		strings.TrimRight(a.Template, "\n") != strings.TrimRight(b.Template, "\n") {
 		return false
 	}

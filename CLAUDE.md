@@ -890,8 +890,9 @@ section above or in `commandem <verb> -h`.
   `research-` is the reproducible-research family (whose quality bar is
   reproducibility/provenance -- pinned env, seed, datasheet, regenerable
   results, PII/leak guard -- NOT a11y/Lighthouse). The first research
-  blueprint (`research-repro`) ships as a COMMUNITY gallery recipe
-  (gallery/community/), the template contributors copy for the family
+  blueprint (`research-repro`) ships as a BUILTIN starter recipe
+  (internal/recipe/builtin/, promoted from the community gallery 2026-09-05),
+  the template contributors copy for the family
   (research-pipeline/research-ml/paper-reproduction). The prompt
   collection the guided mode will surface -- `recipe run site-landing
   <proj> "<brief>"` renders the full prompt with the user's brief in
