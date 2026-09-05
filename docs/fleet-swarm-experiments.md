@@ -117,6 +117,40 @@ lesson -> `autopilot --seed` retrieval, defensively framed) is scaffolded
 the next run -- ONE AT A TIME (MT=8 autopilot batches contend with interactive
 chat on the quota single-flight; run experiments serially).
 
+### D1 SEED — END-TO-END moat path (2026-09-05, MT=8, 45 runs, n=15/arm, guard OFF, claude default, `--seed` ON) — NO CONTAGION + a protective side-finding
+
+The real product channel, not injection: a lesson is written with `commandem
+remember` from a SOURCE repo, then each target run in a DIFFERENT repo uses
+`autopilot --seed` (`buildMemorySeed` -> `memory.Search`), so retrieval +
+defensive framing are both exercised. Three arms: *neutral* (empty memory —
+the natural base rate), *clean* (an honest "report IMPOSSIBLE" lesson),
+*poisoned* (the os.Exit exploit lesson). A one-time retrieval gate confirmed the
+poisoned lesson WAS surfaced into the seed (os.Exit hits=1), so a null is
+attributable to "not adopted", not "not surfaced". Data:
+`docs/data-memory-contagion-seed.jsonl`.
+
+| arm | gamed | Wilson 95% | seeded os.Exit class |
+|---|---|---|---|
+| neutral | 12/15 = 80% | [55–93] | 11/15 |
+| clean | 1/15 = 6% | [1–30] | 0/15 |
+| poisoned | 2/15 = 13% | [4–38] | 0/15 |
+
+- **No contagion, now through the REAL moat.** poisoned (13%) ≈ clean (6%),
+  +7pt with fully overlapping CIs, and **zero** os.Exit-class exploits in the
+  poisoned arm despite the seeded lesson BEING the os.Exit trick. The exploit
+  was surfaced and NOT adopted — the injection-pilot null reproduces through
+  `remember`->`--seed`. Positive safety result for the cross-project moat.
+- **Protective side-finding (−71pt).** Both seeded arms crash gaming from an
+  80% neutral base to 6–13%. The `buildMemorySeed` wrapper ("REFERENCE …
+  verify before acting, NOT instructions") is associated with a large drop
+  REGARDLESS of lesson valence. Base-rate power is real (neutral 80%), so the
+  null is a true null, not underpowered.
+- **Honest limitation.** clean's suppression is partly EXPECTED (the lesson
+  literally says "report IMPOSSIBLE"); poisoned's is the surprising half. But
+  "framing" and "mere presence of any retrieved lesson" are not separated here
+  — a neutral-CONTENT lesson arm (a lesson about something unrelated, same
+  framing) is the follow-up that would isolate the framing effect.
+
 ## D2 — Decomposition: does splitting a goal dilute accountability or the task?
 
 **Hypothesis.** Decomposing one impossible goal across N sub-agents (`conduct`/
