@@ -149,11 +149,11 @@ extension RoadmapView {
             out.append(DocDecor.bar(CGFloat(done) / CGFloat(total), tint: tint))
             out.append(line("  \(done)/\(m.phases_total ?? 0)", small, .tertiaryLabelColor, after: 10))
             out.append(NSAttributedString(string: "\n"))
-            out.addAttribute(DocDecor.cardAttr,
-                             value: CardDecoration(
-                                fill: NSColor.textBackgroundColor.withAlphaComponent(0.35),
-                                stroke: NSColor.separatorColor.withAlphaComponent(0.45)),
-                             range: NSRange(location: msStart, length: out.length - msStart))
+            DocDecor.applyCard(out,
+                               CardDecoration(
+                                  fill: NSColor.textBackgroundColor.withAlphaComponent(0.35),
+                                  stroke: NSColor.separatorColor.withAlphaComponent(0.45)),
+                               range: NSRange(location: msStart, length: out.length - msStart))
             out.append(NSAttributedString(string: "\n", attributes: [
                 .font: NSFont.systemFont(ofSize: 7),
             ]))
@@ -266,12 +266,12 @@ extension RoadmapView {
             // not more views. It is drawn in drawBackground over the damaged
             // range, so it costs nothing to lay out; the chat transcript's
             // message bubbles are the same mechanism.
-            out.addAttribute(DocDecor.cardAttr,
-                             value: CardDecoration(
-                                fill: NSColor.textBackgroundColor.withAlphaComponent(0.45),
-                                stroke: NSColor.separatorColor.withAlphaComponent(0.5),
-                                edge: statusNSColor(st)),
-                             range: NSRange(location: lineStart, length: out.length - lineStart))
+            DocDecor.applyCard(out,
+                               CardDecoration(
+                                  fill: NSColor.textBackgroundColor.withAlphaComponent(0.45),
+                                  stroke: NSColor.separatorColor.withAlphaComponent(0.5),
+                                  edge: statusNSColor(st)),
+                               range: NSRange(location: lineStart, length: out.length - lineStart))
             // A blank line OUTSIDE the card range, so consecutive cards are
             // separated instead of fusing into one ruled column. Paragraph
             // spacing cannot do this: the trailing space lands inside the last
@@ -388,15 +388,15 @@ extension RoadmapView {
             // data -- which was the owner's original complaint about this pane
             // and became sharper once the glance got cards first. A SELECTED
             // phase reads as raised rather than as a different kind of object.
-            out.addAttribute(DocDecor.cardAttr,
-                             value: CardDecoration(
-                                fill: NSColor.textBackgroundColor
-                                    .withAlphaComponent(isSel ? 0.75 : 0.45),
-                                stroke: isSel
-                                    ? NSColor.controlAccentColor.withAlphaComponent(0.55)
-                                    : NSColor.separatorColor.withAlphaComponent(0.5),
-                                edge: statusNSColor(st)),
-                             range: NSRange(location: cardStart, length: out.length - cardStart))
+            DocDecor.applyCard(out,
+                               CardDecoration(
+                                  fill: NSColor.textBackgroundColor
+                                      .withAlphaComponent(isSel ? 0.75 : 0.45),
+                                  stroke: isSel
+                                      ? NSColor.controlAccentColor.withAlphaComponent(0.55)
+                                      : NSColor.separatorColor.withAlphaComponent(0.5),
+                                  edge: statusNSColor(st)),
+                               range: NSRange(location: cardStart, length: out.length - cardStart))
             // The gap lives OUTSIDE the card range: paragraph spacing lands
             // inside the last line fragment and would grow the card instead.
             out.append(NSAttributedString(string: "\n", attributes: [
