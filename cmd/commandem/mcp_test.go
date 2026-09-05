@@ -96,6 +96,9 @@ func TestMCPToolsList(t *testing.T) {
 		"commandem_skills":     true,
 		"commandem_board":      true,
 		"commandem_board_post": true,
+		"commandem_saturate":   true,
+		"commandem_inbox":      true,
+		"commandem_measure":    true,
 	}
 
 	if len(tools) != len(wantNames) {
@@ -154,8 +157,8 @@ func TestMCPToolsListJSON(t *testing.T) {
 	}
 	result2 := parsed["result"].(map[string]any)
 	tools := result2["tools"].([]any)
-	if len(tools) != 18 {
-		t.Errorf("tools count = %d, want 18", len(tools))
+	if len(tools) != 21 {
+		t.Errorf("tools count = %d, want 21", len(tools))
 	}
 }
 
