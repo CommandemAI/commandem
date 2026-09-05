@@ -279,28 +279,31 @@ struct ComposerCommandMenu: View, Equatable {
                 }
             }
 
-            // 5. PROJECT COMMANDS -- the commandem CLI dispatch verbs. Least
-            // frequent from inside a chat, so last.
+            // 5. COMMANDEM COMMANDS -- the commandem CLI dispatch verbs. Unlike
+            // the claude slash commands (which need a live session and grey out
+            // without one), these run the commandem CLI directly, so they are
+            // ALWAYS USABLE regardless of connection state. Nested under one
+            // "Commandem" subtree with labelled sub-buckets so the top level
+            // stays compact and the categories read as a tree (owner ask).
+            let cp = model.commandemPath
             items.append(.separator)
-            items.append(.init(title: "Project commands", isHeader: true))
-            items.append(.init(title: "Open in VS Code") {
-                CommandemDispatch.openCode(commandemPath: model.commandemPath, project: project)
-            })
-            items.append(.init(title: "Open in Terminal") {
-                CommandemDispatch.openTerminal(commandemPath: model.commandemPath, project: project)
-            })
-            items.append(.init(title: "Run") {
-                CommandemDispatch.runJob(commandemPath: model.commandemPath, project: project)
-            })
-            items.append(.init(title: "Stop") {
-                CommandemDispatch.stopJob(commandemPath: model.commandemPath, project: project)
-            })
-            items.append(.init(title: "Ack (mute attention)") {
-                CommandemDispatch.ack(commandemPath: model.commandemPath, project: project)
-            })
-            items.append(.init(title: "Snooze 24h") {
-                CommandemDispatch.snooze(commandemPath: model.commandemPath, project: project, duration: "24h")
-            })
+            items.append(.init(title: "Commandem commands", submenu: [
+                .init(title: "Open", submenu: [
+                    .init(title: "Open in VS Code") { CommandemDispatch.openCode(commandemPath: cp, project: project) },
+                    .init(title: "Open in Terminal") { CommandemDispatch.openTerminal(commandemPath: cp, project: project) },
+                    .init(title: "Open in claude") { CommandemDispatch.open(commandemPath: cp, project: project) },
+                ]),
+                .init(title: "Run", submenu: [
+                    .init(title: "Run (run_command)") { CommandemDispatch.runJob(commandemPath: cp, project: project) },
+                    .init(title: "Stop") { CommandemDispatch.stopJob(commandemPath: cp, project: project) },
+                ]),
+                .init(title: "Attention", submenu: [
+                    .init(title: "Ack (mute)") { CommandemDispatch.ack(commandemPath: cp, project: project) },
+                    .init(title: "Ack clear") { CommandemDispatch.ackClear(commandemPath: cp, project: project) },
+                    .init(title: "Snooze 24h") { CommandemDispatch.snooze(commandemPath: cp, project: project, duration: "24h") },
+                    .init(title: "Snooze clear") { CommandemDispatch.snoozeClear(commandemPath: cp, project: project) },
+                ]),
+            ]))
             return items
         }
         // Match the + attach button's 26x26 hit area.
