@@ -1345,6 +1345,7 @@ func renderRowTemplate(_ tpl: String, _ p: CommandemProject, active: Bool) -> St
         "{action}": lastActionLine(p, active: active),
         "{ago}": recencyText(p),
         "{tags}": (p.tags ?? []).joined(separator: ","),
+        "{stall}": (p.stalled ?? false) ? "⏳stalled" : "",
     ]
     for (k, v) in repl { out = out.replacingOccurrences(of: k, with: v) }
     return out.replacingOccurrences(of: "  ", with: " ")

@@ -389,7 +389,7 @@ struct SettingsWindowView: View {
                 // Custom sidebar-row template (Row status -> Custom template
                 // in the sidebar options menu). Tokens substitute per row;
                 // unknown tokens pass through literally so typos are visible.
-                TextField("Row template ({name} {branch} {ahead} {behind} {dirty} {action} {ago} {tags})",
+                TextField("Row template ({name} {branch} {ahead} {behind} {dirty} {stall} {action} {ago} {tags})",
                           text: Binding(
                             get: { UserDefaults.standard.string(forKey: "commandem.rowTemplate") ?? "{action}" },
                             set: { UserDefaults.standard.set($0, forKey: "commandem.rowTemplate") }))
