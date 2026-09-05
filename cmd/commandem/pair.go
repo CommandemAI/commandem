@@ -30,7 +30,7 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 
 	if list {
-		return pairList()
+		return pairList(jsonOut)
 	}
 	if revoke != "" {
 		return pairRevoke(revoke)
@@ -77,11 +77,34 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 	return 0
 }
 
-func pairList() int {
+func pairList(jsonOut bool) int {
 	ds, err := loadDevices()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
+	}
+	if jsonOut {
+		// The Mac pairing panel renders the device list; never leak the token
+		// hash (device identity is name + timestamps).
+		type dev struct {
+			Name     string `json:"name"`
+			Created  string `json:"created"`
+			LastSeen string `json:"last_seen,omitempty"`
+		}
+		out := struct {
+			SchemaVersion int   `json:"schema_version"`
+			Devices       []dev `json:"devices"`
+		}{SchemaVersion: 1, Devices: []dev{}}
+		for _, d := range ds.Devices {
+			e := dev{Name: d.Name, Created: d.Created.UTC().Format(time.RFC3339)}
+			if !d.LastSeen.IsZero() {
+				e.LastSeen = d.LastSeen.UTC().Format(time.RFC3339)
+			}
+			out.Devices = append(out.Devices, e)
+		}
+		b, _ := json.MarshalIndent(out, "", "  ")
+		fmt.Println(string(b))
+		return 0
 	}
 	if len(ds.Devices) == 0 {
 		fmt.Println("No paired devices. Run `commandem pair` to pair one.")

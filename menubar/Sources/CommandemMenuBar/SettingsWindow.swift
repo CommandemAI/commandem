@@ -529,6 +529,10 @@ struct SettingsWindowView: View {
                 BackupExportSection(model: model)
             }
             }
+            if showsTab("system") { Section("Devices & pairing") {
+                PairingSection(model: model)
+            }
+            }
             if showsTab("system") { Section("Integrations") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
