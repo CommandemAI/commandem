@@ -436,7 +436,15 @@ enum TranscriptDoc {
             // on the leading edge in a quiet neutral bubble. Alignment is a
             // paragraph attribute and the bubble is a drawing attribute --
             // neither costs layout.
-            let align: NSTextAlignment = isUser ? .right : .natural
+            // A LONG user message (a pasted diff/plan/commit) as a full
+            // saturated bubble is an ugly WALL (owner 2026-09-05) -- the same
+            // problem the carried-summary path above already dodges. Over a
+            // threshold it gets a subtle treatment (gLongUserBubbleStyle);
+            // `document` also LEFT-aligns it (a shared document, not a bubble).
+            let isLongUser = isUser && m.text.count > 500
+            let align: NSTextAlignment =
+                (isLongUser && gLongUserBubbleStyle == .document) ? .natural
+                : (isUser ? .right : .natural)
             // THE HEADER, and when there ISN'T one (owner 2026-08-19: "weird
             // how it says who sent the message repeatedly"). Three rules:
             //   - GROUPED turns (same speaker, inside the window) carry NO
@@ -509,11 +517,15 @@ enum TranscriptDoc {
                 bodyBuf.string, NSRange(location: 0, length: bodyBuf.length))
             if bodyRange.length > 0 {
                 if isUser {
+                    // Long messages get a subtle treatment + normal label text
+                    // (see isLongUser above); short ones keep the iMessage pop
+                    // (white on the saturated gradient).
                     bodyBuf.addAttributes([
                         bubbleAttr: BubbleDecoration(fill: bubbleNSColor(style.bubbleName),
                                                      isUser: true, messageID: m.id,
-                                                     foldable: ChatMessageRow.shouldFold(m.text)),
-                        .foregroundColor: NSColor.white,
+                                                     foldable: ChatMessageRow.shouldFold(m.text),
+                                                     long: isLongUser),
+                        .foregroundColor: isLongUser ? NSColor.labelColor : NSColor.white,
                     ], range: bodyRange)
                 } else {
                     bodyBuf.addAttribute(bubbleAttr,
@@ -548,7 +560,12 @@ enum TranscriptDoc {
                     // edge. Only such control headers arrive already right-aligned.
                     if ps.alignment == .right { return }
                     ps.alignment = align
-                    if isUser {
+                    if isLongUser && gLongUserBubbleStyle == .document {
+                        // Document style: full-width, left-aligned (a shared
+                        // document, not a right-column bubble). Only a small
+                        // tail indent to clear the scroller.
+                        ps.tailIndent = -12
+                    } else if isUser {
                         ps.headIndent = max(ps.headIndent, bubbleInset)
                         ps.firstLineHeadIndent = max(ps.firstLineHeadIndent, bubbleInset)
                         // Stop the TEXT short of the container edge so the
@@ -1273,6 +1290,19 @@ enum TranscriptDoc {
     }
 }
 
+/// How a LONG user message renders, so a pasted diff/plan doesn't become an
+/// ugly saturated-blue WALL (owner 2026-09-05). Short user messages always keep
+/// the full gradient pop. Selected via the `commandem.longUserBubbleStyle` pref;
+/// the snapshot harness sets it per render to preview the choices.
+enum LongUserBubbleStyle: String { case pills, block, document }
+nonisolated(unsafe) var gLongUserBubbleStyle: LongUserBubbleStyle = {
+    switch UserDefaults.standard.string(forKey: "commandem.longUserBubbleStyle") {
+    case "pills": return .pills
+    case "document": return .document
+    default: return .block
+    }
+}()
+
 /// One message's bubble treatment. An NSObject so it can ride as an attribute
 /// value; identity comparison is DESIRED -- two adjacent user messages hold
 /// distinct instances, so they stay distinct runs and draw as two bubbles.
@@ -1287,11 +1317,17 @@ final class BubbleDecoration: NSObject {
     /// head/tail memo bug.
     let messageID: UUID?
     let foldable: Bool
-    init(fill: NSColor, isUser: Bool, messageID: UUID? = nil, foldable: Bool = false) {
+    /// A LONG user message: drawn with a subtle tint instead of the full
+    /// saturated gradient, so a pasted diff/plan doesn't become an ugly blue
+    /// wall (owner, 2026-09-05). Short bubbles keep the iMessage pop.
+    let long: Bool
+    init(fill: NSColor, isUser: Bool, messageID: UUID? = nil, foldable: Bool = false,
+         long: Bool = false) {
         self.fill = fill
         self.isUser = isUser
         self.messageID = messageID
         self.foldable = foldable
+        self.long = long
     }
 }
 
@@ -1448,6 +1484,33 @@ final class BubbleLayoutManager: NSLayoutManager {
     private func drawBubble(_ path: NSBezierPath, deco: BubbleDecoration) {
         // (see the no-tail note below)
         if deco.isUser {
+            // A LONG user message (pasted diff/plan): a SUBTLE tint, not a
+            // saturated gradient wall (owner 2026-09-05). Still yours -- tinted
+            // + right-aligned -- but it reads as text, not a blue block. Paired
+            // with label-color text at build time (the white-on-gradient text
+            // would vanish on a faint fill).
+            if deco.long {
+                let b = path.bounds
+                switch gLongUserBubbleStyle {
+                case .pills:
+                    // Per-line hug (the shared bubble path), subtle tint.
+                    deco.fill.withAlphaComponent(0.16).setFill()
+                    path.fill()
+                case .block:
+                    // ONE cohesive rounded rect over the whole message.
+                    deco.fill.withAlphaComponent(0.16).setFill()
+                    NSBezierPath(roundedRect: b, xRadius: bubbleRadius, yRadius: bubbleRadius).fill()
+                case .document:
+                    // A faint block + an accent LEFT stripe -- a shared document,
+                    // not a chat bubble (paired with left alignment at build).
+                    deco.fill.withAlphaComponent(0.08).setFill()
+                    NSBezierPath(roundedRect: b, xRadius: 6, yRadius: 6).fill()
+                    deco.fill.withAlphaComponent(0.7).setFill()
+                    NSBezierPath(roundedRect: NSRect(x: b.minX, y: b.minY, width: 3, height: b.height),
+                                 xRadius: 1.5, yRadius: 1.5).fill()
+                }
+                return
+            }
             // A vertical gradient reads as depth without a shadow's cost.
             let top = deco.fill.blended(withFraction: 0.12, of: .white) ?? deco.fill
             let bottom = deco.fill.blended(withFraction: 0.16, of: .black) ?? deco.fill

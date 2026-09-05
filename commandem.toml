@@ -2320,4 +2320,9 @@ check_interval_minutes = 15
   title = "Fix: chat gate reads power_mode/allow_override pref at spawn (toggle works without app relaunch)"
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "Fix: long user messages no longer render as ugly saturated-blue walls (subtle 'block' tint over a threshold; pref-selectable pills/block/document)"
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<

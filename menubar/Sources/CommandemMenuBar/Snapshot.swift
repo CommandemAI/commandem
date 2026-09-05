@@ -1113,18 +1113,34 @@ enum Snapshot {
             let rows = messages.suffix(60)
             ```
             """)
+            // A LONG user message (pasted diff/commit) -- the "ugly blue wall"
+            // case (owner 2026-09-05). Over 500 chars it draws as a subtle tint
+            // + label text, not a saturated gradient.
+            let longUser = CommandemChat.ChatMessage(role: "user", text: """
+            here's the commit I'm talking about, can you review it:
+
+            commit 97247f37 fix(agents): chat gate honors the pref without a relaunch
+            - internal/agents/chat.go: resolveChatArm reads the on-disk pref as a
+              fallback when the env is unset, so a Settings toggle takes effect on
+              the next chat spawn instead of needing a full app relaunch.
+            - override_test.go: TestResolveChatArm pins env-wins / pref-fallback.
+            the diff also removed the old paneKeyFields(project) helper and keyed
+            both panes on the declared name. does that look right to you, or did I
+            miss a case where the resolved struct was actually needed for identity?
+            """)
             let fresh = CommandemChat.ChatMessage(role: "user", text: "and the roadmap?")
             // Top-anchored scroll: the doc reports full content height, so a
             // bare frame would center-crop it (the fold contract itself is
             // unit-pinned; this case is for the SHAPES).
             return ScrollView {
-                TranscriptDocView(messages: [old, tool, reply, fresh],
+                TranscriptDocView(messages: [old, tool, reply, longUser, fresh],
                                   fontSizeName: "100",
                                   fontDesignName: "System",
                                   newMarker: Date(timeIntervalSinceNow: -60))
                     .padding(Space.md)
             }
         }
+
 
         // The FULL document chat renderer (stage 2, with the per-message
         // action link runs) -- the branch that shipped default-ON for four
