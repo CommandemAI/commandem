@@ -980,6 +980,16 @@ struct ActionsPaneView: View {
             commandemManifestExists(inDir: workingDir)
     }
 
+    // The user's cmd-K custom commands (commandem.customCommands), parsed to
+    // (name, commandem argv). Shared with the palette + chat / menu -- one store.
+    private func customCommandsList() -> [(name: String, args: [String])] {
+        (UserDefaults.standard.stringArray(forKey: "commandem.customCommands") ?? []).compactMap { entry in
+            let p = entry.components(separatedBy: "\u{1}")
+            guard p.count == 2, !p[0].isEmpty, !p[1].isEmpty else { return nil }
+            return (p[0], p[1].split(separator: " ").map(String.init))
+        }
+    }
+
     var body: some View {
         ScrollView {
         VStack(alignment: .leading, spacing: Space.md) {
@@ -993,6 +1003,27 @@ struct ActionsPaneView: View {
                 }
                 Button("Open Terminal") {
                     CommandemDispatch.openTerminal(commandemPath: model.commandemPath, project: project)
+                }
+            }
+            // My actions -- the SAME user-defined custom commands as the cmd-K
+            // palette + chat / menu (commandem.customCommands: name + commandem
+            // ARGV, {project} substitution), surfaced as buttons here too (phase
+            // 331). Runs `commandem <argv>`; never a raw shell line.
+            let customActions = customCommandsList()
+            if !customActions.isEmpty {
+                Divider()
+                Text("My actions").font(.headline)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 6)], alignment: .leading, spacing: 6) {
+                    ForEach(customActions, id: \.name) { act in
+                        Button("\u{2041} \(act.name)") {
+                            let a = act.args.map { $0 == "{project}" ? project : $0 }
+                            let path = model.commandemPath
+                            Task {
+                                let r = await CommandemExec.capture(commandemPath: path, a)
+                                model.flash(r.ok ? "Ran \(act.name)" : "\(act.name) failed")
+                            }
+                        }
+                    }
                 }
             }
             Divider()
