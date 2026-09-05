@@ -986,7 +986,12 @@ struct HomeFleetFeed: View {
 
     private func pollFast() async {
         // Only the queue is polled now; approvals come from the stream.
-        let nr = await fetch(["queue", "--json"], as: [AgentRunJSON].self)
+        // `queue --json` is an OBJECT envelope ({"runs":[...]}) since 18b8049a;
+        // decodeRuns tolerates that AND a bare array (the pre-envelope shape a
+        // stale decode expected -- this call decoded the array directly and had
+        // gone silently empty).
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath, ["queue", "--json"])
+        let nr = ProgressWatch.decodeRuns(r.output)
         if let nr, nr != runs { runs = nr }
         // Prune optimistic-dismiss ids the stream has already dropped, so the
         // set can't grow unbounded.

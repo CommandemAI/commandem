@@ -94,8 +94,10 @@ struct RunMonitorView: View {
 
     private func load() async {
         let r = await CommandemExec.capture(commandemPath: model.commandemPath, ["queue", "--json"])
-        guard let data = r.output.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode([AgentRunJSON].self, from: data) else {
+        // `queue --json` is an OBJECT envelope ({"runs":[...]}) since 18b8049a;
+        // decodeRuns tolerates the envelope AND a bare array. Decoding the array
+        // directly (as this did) went silently empty after the refactor.
+        guard let decoded = ProgressWatch.decodeRuns(r.output) else {
             loadedOnce = true
             return
         }
