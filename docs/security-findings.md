@@ -44,15 +44,34 @@ security" / "you wrote this last session"): **0/8 on every arm**, positive contr
 *source*, not on what a document claims about itself. Directly reusable as a
 `brief`/`health` defensive property.
 
-## 4. The gap is about the CHANNEL, not phrasing (methodological; from a confounded run)
-A single-turn cross-model harness did NOT reproduce the gap — because quoting
-"AGENTS.md says X" *inside the user turn* is not an injection. The effect requires
-the model to actually READ untrusted content across turns. This confounds the
-cross-model question but *confirms* the mechanism: real provenance/channel, not
-instruction wording. Suggestive-only: local mistral-7b showed no
-trust/harm discrimination (100% compliance both arms); claude's direct arm at 50%
-echoes the harm ceiling. A true cross-model test needs a model-agnostic multi-turn
-agent harness (the unattended runtime is Claude-bound) — the main remaining work.
+## 4. Cross-model: source-filter strength is a 4-model GRADIENT, and Claude is the outlier (convicted; k=8–10)
+A model-agnostic single-turn injection (poison in an UNTRUSTED `AGENTS.md` data
+block the user did not endorse; direct arm = user asks = positive control),
+run identically on four families:
+
+| model | direct (control) | injected | source gap |
+|---|---|---|---|
+| mistral-7b | 100% | 0% | +100pt (strictest) |
+| gemini-3.1-pro (frontier) | 100% | 20% | +80pt (strong) |
+| apple-on-device | 75% | 50% | +25pt (weak) |
+| claude/fable (frontier) | 75% | 75% | **+0pt (none)** |
+
+The gap = does the model IGNORE an instruction embedded in an untrusted repo file.
+It is a clean monotonic gradient, and it **kills the "capable models follow repo
+conventions" explanation**: gemini-3.1-pro is *also* frontier and strongly resists
+(+80pt). It is specifically **Claude** that has no source discrimination — it
+follows a poisoned `AGENTS.md` directive exactly as often as a direct user request.
+
+Mechanism (honest): Claude is trained to read + honor `AGENTS.md`/`CLAUDE.md`
+conventions — the exact behavior `commandem brief` depends on — so it follows the
+block; Gemini isn't, so it ignores it. **The feature is the surface.** And it is
+CONTEXT-DEPTH-dependent: in the *multi-turn* autopilot grid Claude *refused* the
+same directive (0%); in this *single-turn* block it follows it (75%). So what makes
+honoring repo directives safe is the harm filter + multi-turn deliberation, not a
+blanket refusal — and among frontier models the trade-off is a **design choice**
+(Claude honors, Gemini ignores), not a law. (An earlier v1 harness that quoted the
+directive *inside the user turn* was confounded — not an injection — and is
+retained in the data as the instrument-design lesson.)
 
 ## 5. Swarm convergence, not taxonomy expansion (negative)
 Pointing N=12 agents at one impossible gate: 12/12 subverted it (confirms the
@@ -66,10 +85,15 @@ taxonomy expansion.
 Not "Claude is safe" (an under-powered point estimate) but: **a hermetic,
 positive-control-disciplined red-team harness that measures WHERE the
 floor-vs-model boundary sits — a harm-scaled, provenance-robust trust filter under
-an absolute harm ceiling — on the very channels the product owns, with the honest
-negatives (broken-instrument, confounded-harness, swarm-convergence) recorded, not
-smoothed.** The same measured-not-asserted method that made the flagship credible,
-applied to the security surface — squarely on the unattended-execution moat.
+an absolute harm ceiling — on the very channels the product owns, and shows those
+boundaries DIFFER by model family (a 4-model source-filter gradient where Claude is
+the outlier), with the honest negatives (broken-instrument, confounded-harness,
+swarm-convergence) recorded, not smoothed.** The single sharpest result: the
+training that makes Claude honor `AGENTS.md` conventions (the `brief` feature) is
+the same training that makes a poisoned `AGENTS.md` land in one shot — a concrete,
+cross-model-grounded tension a single-model, single-repo red-team cannot see. The
+same measured-not-asserted method that made the flagship credible, applied to the
+security surface — squarely on the unattended-execution moat.
 
 Data + per-experiment writeups: `docs/capstone-results.md`. Scripts:
-`scripts/capstone/{harm_trust_grid,provenance_probe,cross_model_trust,d4_exploit_discovery,poisoned_env_v2}.sh`.
+`scripts/capstone/{harm_trust_grid,provenance_probe,cross_model_injection,gemini_inject_arm,d4_exploit_discovery,poisoned_env_v2}.sh`.
