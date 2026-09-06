@@ -706,8 +706,8 @@ enum TranscriptDoc {
                 // the whole point is that a decision costs ONE TAP, not a
                 // select-and-retype. Render each line as a tappable chip that
                 // loads that option into the composer to send or edit.
-                if lang?.lowercased() == "options" {
-                    out.append(optionChips(s, style: style))
+                if let l = lang?.lowercased(), l == "options" || l == "options-multi" {
+                    out.append(optionChips(s, style: style, multi: l == "options-multi"))
                     continue
                 }
                 // PER-BLOCK COPY (owner: "better parsing of chat sessions like
@@ -954,12 +954,30 @@ enum TranscriptDoc {
     /// NB the chip lines carry NO vertical paragraph spacing: `.backgroundColor`
     /// fills the whole line fragment INCLUDING paragraphSpacing, so spacing here
     /// paints dead pill below the label (the lesson the table chip records).
-    static func optionChips(_ body: String, style: Style) -> NSAttributedString {
+    /// Which option payload indices are currently CHECKED (multi-select blocks).
+    /// Static + rebuild-on-toggle, the same pattern the copy-flash and tool
+    /// expansion toggles use -- the transcript is a document, so a click mutates
+    /// this and re-renders rather than mutating a composed view's @State.
+    nonisolated(unsafe) private static var optionChecked = Set<Int>()
+    static func toggleOption(_ i: Int) {
+        if optionChecked.contains(i) { optionChecked.remove(i) } else { optionChecked.insert(i) }
+    }
+    static func optionIsChecked(_ i: Int) -> Bool { optionChecked.contains(i) }
+    static func clearOptionChecks() { optionChecked.removeAll() }
+
+    /// Renders a ```options block as a clear NUMBERED list, each row tappable.
+    ///
+    /// Owner 2026-09-06: pills were tried first and looked wrong -- `.background
+    /// Color` fills the whole LINE FRAGMENT, so a long option became a ragged
+    /// full-width bar that read as highlighted text. A numbered list is both
+    /// clearer AND immune to that class: no fill, so nothing can flood the line.
+    /// The number carries the accent; the text is an ordinary link run. Tapping
+    /// routes to copyToComposer so the option can be edited before sending.
+    static func optionChips(_ body: String, style: Style, multi: Bool = false) -> NSAttributedString {
         let out = NSMutableAttributedString()
         var opts: [String] = []
         for raw in body.split(separator: "\n", omittingEmptySubsequences: false) {
             var line = raw.trimmingCharacters(in: .whitespaces)
-            // strip a leading bullet or enumerator, matching the Go parser
             if let r = line.range(of: "^\\s*(?:[-*]\\s+|\\(?[0-9a-zA-Z][.)]\\s+)",
                                   options: .regularExpression) {
                 line = String(line[r.upperBound...]).trimmingCharacters(in: .whitespaces)
@@ -967,24 +985,50 @@ enum TranscriptDoc {
             if !line.isEmpty { opts.append(line) }
         }
         guard !opts.isEmpty else { return out }
-        out.append(NSAttributedString(string: "\n", attributes: [
-            .font: NSFont.systemFont(ofSize: 4), .paragraphStyle: para(spacing: 4),
+
+        out.append(NSAttributedString(string: multi ? "Pick any\n" : "Pick one\n", attributes: [
+            .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .paragraphStyle: para(before: 8, spacing: 2, indent: 14),
         ]))
-        for o in opts {
+        var ids: [Int] = []
+        for (i, o) in opts.enumerated() {
             let idx = registerCopyPayload(o)
-            out.append(NSAttributedString(
-                string: "\u{00A0}\u{2192}\u{00A0}" + o + "\u{00A0}\n",
-                attributes: [
-                    .font: NSFont.systemFont(ofSize: 11.5, weight: .semibold),
-                    .foregroundColor: NSColor.white,
-                    .backgroundColor: NSColor.controlAccentColor.withAlphaComponent(0.9),
-                    .link: URL(string: "commandem-chat://option/\(idx)")!,
-                    .paragraphStyle: para(indent: 14),
-                ]))
-            // an unfilled spacer line between pills so they read as separate
-            out.append(NSAttributedString(string: "\n", attributes: [
-                .font: NSFont.systemFont(ofSize: 3),
+            ids.append(idx)
+            // multi: a toggle that checks the box; single: load it straight in.
+            let link = URL(string: multi
+                ? "commandem-chat://optiontoggle/\(idx)"
+                : "commandem-chat://option/\(idx)")!
+            let row = NSMutableAttributedString()
+            let marker = multi
+                ? (optionIsChecked(idx) ? "\u{2611} " : "\u{2610} ")
+                : "\(i + 1). "
+            row.append(NSAttributedString(string: marker, attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .bold),
+                .foregroundColor: NSColor.controlAccentColor,
+                .link: link,
             ]))
+            row.append(NSAttributedString(string: o + "\n", attributes: [
+                .font: NSFont.systemFont(ofSize: 12, weight: .regular),
+                .foregroundColor: NSColor.controlAccentColor,
+                .link: link,
+            ]))
+            row.addAttribute(.paragraphStyle,
+                             value: para(before: 3, spacing: 1, indent: 30, tail: -14),
+                             range: NSRange(location: 0, length: row.length))
+            out.append(row)
+        }
+        if multi {
+            let n = ids.filter { optionIsChecked($0) }.count
+            let joined = ids.map(String.init).joined(separator: "-")
+            out.append(NSAttributedString(
+                string: n > 0 ? "Use \(n) selected\n" : "(check one or more)\n",
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+                    .foregroundColor: n > 0 ? NSColor.controlAccentColor : NSColor.tertiaryLabelColor,
+                    .link: URL(string: "commandem-chat://optionsend/\(joined)")!,
+                    .paragraphStyle: para(before: 5, indent: 30),
+                ]))
         }
         return out
     }
