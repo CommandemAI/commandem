@@ -1034,6 +1034,7 @@ func subcommands() []*cobra.Command {
 			"Per-project scratchpad: append, show, or clear timestamped notes.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("clear", false, "Clear all notes for the matched project.")
+				fs.Bool("json", false, "Emit a project's notes as JSON (the app's Notes pane).")
 			}, cmdNotes)),
 		withProjectCompletion(leafCobra("roadmap [flags] <pattern>",
 			"Show or edit a project's roadmap: its milestones/goals and the phases that support them.",
