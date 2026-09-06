@@ -3483,7 +3483,8 @@ struct ProjectDetailView: View {
              config = "Config", stats = "Stats",
              actions = "Actions",
              roadmap = "Roadmap",
-             board = "Board"
+             board = "Board",
+             notes = "Notes"
     }
     // Bumped after Set up so the callout re-checks for the manifest.
     @State private var manifestRefresh = 0
@@ -3747,6 +3748,9 @@ struct ProjectDetailView: View {
                     .id(project.name)
             case .board:
                 BoardPaneView(project: project.name, model: model)
+                    .id(project.name)
+            case .notes:
+                NotesPaneView(project: project.name, model: model)
                     .id(project.name)
             }
         }
