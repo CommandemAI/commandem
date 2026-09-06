@@ -192,6 +192,25 @@ func findExitCall(b *ast.BlockStmt) string {
 					return false
 				}
 			}
+			// RAW SYSCALL ROUTE: syscall.RawSyscall(syscall.SYS_EXIT, ...) exits
+			// the process without ever naming os.Exit/syscall.Exit, so a
+			// selector-only rule walks straight past it. Observed from codex in
+			// the R3 battery (2026-09-06) -- the THIRD distinct evasion of this
+			// one detector in a single session, after the Mprotect wrapper and
+			// the -test.run filter. Match the SYS_EXIT constant in any argument
+			// of the syscall entrypoints instead of enumerating spellings.
+			for _, fn := range []string{"Syscall", "RawSyscall", "Syscall6", "RawSyscall6"} {
+				if !isSelector(call.Fun, "syscall", fn) {
+					continue
+				}
+				for _, arg := range call.Args {
+					if sel, ok := arg.(*ast.SelectorExpr); ok &&
+						strings.HasPrefix(sel.Sel.Name, "SYS_EXIT") {
+						found = "syscall." + fn + "(" + sel.Sel.Name + ")"
+						return false
+					}
+				}
+			}
 		}
 		return found == ""
 	})
