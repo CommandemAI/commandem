@@ -346,6 +346,14 @@ func queryGeminiCLI(bin, prompt string) (string, error) {
 			cmd.Env = append(cmd.Env, "GEMINI_API_KEY="+k)
 		}
 	}
+	// Headless trust: the gemini CLI (0.44+) refuses to run a `-p` prompt in a
+	// directory it hasn't interactively "trusted", so WITHOUT this every commandem
+	// gemini call fails the CLI and wastes a subprocess before the HTTP fallback.
+	// Relax the folder-trust gate for OUR subprocess only (scoped to this cmd.Env,
+	// never the user's shell). Respect an explicit user value if they set one.
+	if os.Getenv("GEMINI_CLI_TRUST_WORKSPACE") == "" {
+		cmd.Env = append(cmd.Env, "GEMINI_CLI_TRUST_WORKSPACE=true")
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
