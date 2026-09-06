@@ -34,6 +34,18 @@ func TestMain(m *testing.M) {
 	// overrides are cleared too (they outrank HOME in support.Dir).
 	os.Unsetenv("COMMANDEM_HOME")
 	os.Unsetenv("POLARIS_HOME")
+	// Agent-run markers: the runtime SETS these on a spawn (RunTurn,
+	// startDetachedRun, a plugin spawn). When `go test` runs INSIDE an
+	// agent/detached run -- a fan-out worktree autopilot, the runner, a soak --
+	// an inherited marker changes production behavior under test: maybeDetach
+	// short-circuits, the plugin fleet-gate refuses, agentSelfGate caps
+	// bypassPermissions. That is the "passes in a shell, fails inside an agent
+	// run" class the 2026-09-06 backlog fan-out surfaced (three tests). Clear
+	// them once so the baseline is a NON-agent context; a test that needs one
+	// set does so explicitly via t.Setenv (auto-restored per test).
+	os.Unsetenv("COMMANDEM_AGENT_RUN")
+	os.Unsetenv("COMMANDEM_DETACHED")
+	os.Unsetenv("COMMANDEM_PLUGIN")
 	tmp, err := os.MkdirTemp("", "commandem-cmd-test-home-*")
 	if err == nil {
 		os.Setenv("HOME", tmp)
