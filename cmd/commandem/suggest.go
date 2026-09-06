@@ -192,9 +192,17 @@ func suggestReplies(cfg *registry.ProjectConfig, model string, n int, jsonOut bo
 		return emitReplies(cfg, nil, jsonOut) // nothing to reply to
 	}
 
-	// A deterministic option MENU wins outright: it's already contextual, free,
-	// instant, and matches the exact choices offered (one chip per option). Only
-	// a NON-menu message routes to the model below.
+	// HIGHEST priority: the agent's DIRECTED, machine-readable ```options block
+	// (the brief directive tells it to emit one when offering a choice). Exact,
+	// free, instant -- no parsing guesswork, no model. This is the reliable answer
+	// to "make LLMs provide options in a format we can select/edit".
+	if chips := suggest.OptionBlockChips(msg, n); len(chips) > 0 {
+		return emitReplies(cfg, chips, jsonOut)
+	}
+
+	// A deterministic option MENU (prose bulleted list) wins next: contextual,
+	// free, instant, matches the exact choices offered. Only a NON-menu message
+	// routes to the model below.
 	if chips := suggest.MenuChips(msg, n); len(chips) > 0 {
 		return emitReplies(cfg, chips, jsonOut)
 	}
@@ -232,14 +240,32 @@ func suggestReplies(cfg *registry.ProjectConfig, model string, n int, jsonOut bo
 	// heuristic is the no-model fallback below.
 	var prov llm.Provider
 	if model != "" && !strings.EqualFold(model, "auto") {
-		p, rerr := llm.Resolve(model) // explicit --model: paid spend is a choice
+		p, rerr := llm.Resolve(model) // explicit --model
 		if rerr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", rerr)
 			return 1
 		}
 		prov = p
-	} else if p, ok := freeProvider(); ok {
-		prov = p
+	} else {
+		// Default routing is QUALITY-FIRST (best available: claude > openai >
+		// gemini > local > apple). The old free-only cap was REMOVED (owner
+		// 2026-09-06): forcing the small on-device model made replies weak, which
+		// was the whole "suggestions are terrible" complaint. Falls back to a free
+		// provider only if the router finds nothing. NB this now spends provider
+		// quota per completed turn; POLARIS_SUGGEST_MODEL / an explicit --model can
+		// pin a cheaper model.
+		if m := strings.TrimSpace(os.Getenv("POLARIS_SUGGEST_MODEL")); m != "" {
+			if p, rerr := llm.Resolve(m); rerr == nil {
+				prov = p
+			}
+		}
+		if prov == nil {
+			if p, _, rerr := llm.Route(llm.RoutePref{}); rerr == nil {
+				prov = p
+			} else if p, ok := freeProvider(); ok {
+				prov = p
+			}
+		}
 	}
 
 	if prov != nil {
