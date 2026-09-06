@@ -2088,9 +2088,13 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Projects: notes UI — surface the existing 'commandem notes' per-project scratchpad in a detail pane (markdown editor), no app UI today"
-  status = "next"
+  status = "done"
   milestone = "Reach native parity across every surface"
   issue = 0
+
+  [[phase.comment]]
+    text = "DONE 2026-09-06: Insights > Notes tab (NotesPane.swift) surfacing 'commandem notes' + the new notes --json backend. Document-render per the scroll doctrine; snapshot 26-notes visually verified."
+    at = "2026-09-06T06:33:39Z"
 
 [[phase]]
   title = "Projects: pinned links — per-project pinned URLs (docs/dashboards/tickets): manifest [[link]] + CLI add/list + a clickable UI strip"
