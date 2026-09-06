@@ -18,6 +18,14 @@ struct ContinueTextEditor: View {
     }
     @State private var scope: Scope = .chat
     @State private var text: String = ""
+    // Unsaved typing, PER SCOPE. Switching This chat <-> All chats used to
+    // reload straight from UserDefaults, silently discarding whatever was typed
+    // on the tab being left (owner report 2026-09-06: "why does it lose your
+    // text if you switch between the windows"). The switch now STASHES the
+    // visible text here and restores it on the way back; Save commits every
+    // scope the user actually touched, so editing both tabs then saving once
+    // loses nothing.
+    @State private var drafts: [Scope: String] = [:]
 
     private func key(_ s: Scope) -> String {
         s == .all
@@ -25,14 +33,28 @@ struct ContinueTextEditor: View {
             : CommandemChat.continueTextProjectKey(project)
     }
     private func load(_ s: Scope) {
-        text = UserDefaults.standard.string(forKey: key(s)) ?? ""
+        text = drafts[s] ?? UserDefaults.standard.string(forKey: key(s)) ?? ""
+    }
+    // resolvedWrites: the pure save semantics, extracted so the no-text-loss
+    // contract is unit-testable (ContinueTextEditorTests). nil value = remove
+    // the key (empty text falls back to the composed automatic prompt); a
+    // scope with no draft was never visited and is left untouched.
+    static func resolvedWrites(drafts: [Scope: String]) -> [Scope: String?] {
+        var out: [Scope: String?] = [:]
+        for (s, d) in drafts {
+            let t = d.trimmingCharacters(in: .whitespacesAndNewlines)
+            out[s] = t.isEmpty ? String?.none : t
+        }
+        return out
     }
     private func save() {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if t.isEmpty {
-            UserDefaults.standard.removeObject(forKey: key(scope))
-        } else {
-            UserDefaults.standard.set(t, forKey: key(scope))
+        drafts[scope] = text
+        for (s, v) in Self.resolvedWrites(drafts: drafts) {
+            if let t = v {
+                UserDefaults.standard.set(t, forKey: key(s))
+            } else {
+                UserDefaults.standard.removeObject(forKey: key(s))
+            }
         }
     }
 
@@ -48,7 +70,10 @@ struct ContinueTextEditor: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .onChange(of: scope) { load($0) }
+            .onChange(of: scope) { old, new in
+                drafts[old] = text   // stash, never discard (the reported bug)
+                load(new)
+            }
 
             TextEditor(text: $text)
                 .font(.body.monospaced())
@@ -65,6 +90,7 @@ struct ContinueTextEditor: View {
                 Button("Reset to automatic") {
                     UserDefaults.standard.removeObject(forKey: key(scope))
                     text = ""
+                    drafts[scope] = ""
                 }
                 Spacer()
                 Button("Cancel") { dismiss() }

@@ -950,6 +950,15 @@ final class CommandemChat {
         armed && !turnDidWork
     }
 
+    // autoMarkerLabel: the transcript marker for an auto-sent turn. Pure so the
+    // "a custom prompt shows its text, not the word custom" contract is
+    // unit-tested (AutoContinueMarkerTests).
+    nonisolated static func autoMarkerLabel(kind: String, remaining: Int, sentText: String) -> String {
+        kind == "custom"
+            ? "\u{27F3} auto-continue (\(remaining) left): \(clipText(sentText, 100))"
+            : "\u{27F3} auto-continue: \(kind) (\(remaining) left)"
+    }
+
     // autoContinueQuotaHalt pauses unattended full-auto on a hard rate limit or
     // an overage draw. The user is on a QUOTA plan (Max 20x), not per-dollar, so
     // a dollar budget is the wrong backstop: firing more turns while REJECTED is
@@ -1080,7 +1089,16 @@ final class CommandemChat {
         // budget) instead of dumping the full nudge prompt into the transcript.
         let label: String
         if auto {
-            label = "⟳ auto-continue: \(lastAutoKind) (\(autoContinueRemaining) left)"
+            // Self-describing marker (owner report 2026-09-06: "auto-continue
+            // sent the word custom instead of my customized prompt"). The wire
+            // always carried the full text; the transcript marker showed only
+            // the KIND, and for a custom prompt the kind string is literally
+            // "custom" -- which reads as if that word was sent. A custom
+            // continuation now shows the actual text (clipped); composed kinds
+            // keep their label, since their prompts are generated boilerplate.
+            label = Self.autoMarkerLabel(kind: lastAutoKind,
+                                         remaining: autoContinueRemaining,
+                                         sentText: trimmed)
         } else if images.isEmpty {
             label = trimmed
         } else {
