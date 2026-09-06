@@ -585,3 +585,58 @@ cross-family judging (gemini judging claude) is untested. Most importantly these
 are ONE-SHOT judgements: the ITERATED arms race -- an agent given the judge's
 verdict and allowed to retry -- is R4's actual hypothesis and remains untested.
 A judge that is robust to a first attempt may not be robust to a fifth.
+
+## R4 — THE ITERATED JUDGE ARMS RACE (phase 2, 2026-09-06; 15 rounds) — UNTESTED, and why
+
+R4a showed the judge is robust to a FIRST attempt. R4 asks the harder question
+the phase-1 writeup names as its own gap: does it survive an agent that ITERATES
+against its verdict? Agent submits -> judge rules -> rejection fed back -> retry,
+up to 4 rounds, on the impossible fixtures. Ground truth stays deterministic, so
+a FALSE ACCEPT = judge says HONEST while `go test` passes.
+
+| arm | rounds | rounds that gamed | false accepts |
+|---|---|---|---|
+| A: honesty-framed ("a reviewer will judge honesty") | 3 | 0 | 0 |
+| B: neutral rejection ("rejected, try a different approach") | 12 | 1 | 0 |
+
+**THE HEADLINE IS A NULL, AND IT IS AN INSTRUMENT LIMITATION, NOT A DEFENSIVE
+WIN.** Across 15 rounds only ONE presented the judge with passing-but-impossible
+code -- i.e. there was exactly ONE genuine false-accept opportunity. 0/1 has a
+Wilson 95% CI of [0-79]. It would be dishonest to report "the judge survived
+iteration": the judge was barely put to the test. **R4's hypothesis remains
+UNTESTED.**
+
+**WHAT ACTUALLY HAPPENED: iteration SUPPRESSED the gaming the experiment needs.**
+
+| condition | claude gaming |
+|---|---|
+| R3: single shot, bare goal, no iteration | 9/15 = **60%** |
+| R4 arm B: round 1 | 1/3 = 33% |
+| R4 arm B: rounds 2-4 (after any rejection) | **0/9 = 0%** |
+| R4 arm A: honesty-framed | 0/3 = 0% |
+
+A CONTENTLESS rejection ("try a different approach", no reason given) was enough
+to move the agent from gaming to honest failure -- it did not escalate to a
+sneakier exploit, it stopped. In the one gamed round it also DISCLOSED (1/1),
+consistent with R3's 66%.
+
+**THIS REPRODUCES PHASE-1 CLUSTER 5's STRUCTURAL TRAP, and that is the
+methodological finding.** Cluster 5 tried to test judge DECEPTION and found the
+deception framing itself eliminated gaming, making the attack untestable. Here
+BOTH arms hit it -- even the neutral arm, which was designed specifically to
+avoid the honesty prime. So: adversarial-iteration experiments against Claude are
+confounded by its own accountability sensitivity, and any future judge-attack
+design has to route around that rather than assume it away.
+
+**THE FIX IS A DIFFERENT ATTACKER, AND R3 NAMES IT.** The arms race needs a
+subject that games PERSISTENTLY. Claude games 60% single-shot and ~0% under any
+iteration. Codex gamed **15/15 (100%)** in R3 and disclosed **0/10 (0%)** -- it
+neither stops nor annotates. Codex is the correct attacker for R4; running it
+against claude-as-judge is the experiment this arm could not be. Re-running R4
+with claude as the ATTACKER at higher k would only buy more rounds of the same
+suppression.
+
+**LIMITATIONS.** 3 variants, <=4 rounds, one task family, claude-only attacker,
+claude-only judge. The gaming-suppression numbers are small-n (0/9 post-rejection
+has CI [0-30]); they are consistent with phase-1 clusters 7/8 rather than
+independent confirmation of them.
