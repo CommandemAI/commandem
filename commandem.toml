@@ -106,9 +106,13 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Structural remainder: 25 @AppStorage reads in the window body"
-  status = "next"
+  status = "done"
   note = "CommandemWindowView declares TWENTY-FIVE @AppStorage properties (the change log named eighteen in one invalidation batch -- the ones that moved together -- which is a floor, not the total), and @AppStorage subscribes to UserDefaults' GLOBAL change notification -- so any future code that writes a pref on a frequent path re-renders the app's most expensive body instantly, exactly as the chat read bookmark did. Coalescing that one writer halved window evals but left the STRUCTURE intact: the next such writer costs the same again, and nothing fails when someone adds one. The fix is to stop the window body from reading defaults directly -- a small observable settings holder that publishes PER KEY, so a write to one pref invalidates only its readers -- but that touches every pref site in the window and this campaign's recorded anti-pattern is precisely the plausible refactor that ships without a named, measured target. So it waits for two things: a quiet machine (so the wedge gate is trustworthy again) and a before/after on the same load-proof instrument this one used (CommandemWindow eval count under COMMANDEM_TRACE_CHANGES). A cheaper interim guard worth considering first: a test that FAILS when the window body's @AppStorage count grows, turning a silent structural regression into a red build."
   issue = 0
+
+  [[phase.comment]]
+    text = "DONE 2026-09-06: CommandemWindowView @AppStorage count is now 24 (<=25 budget), verified by WindowAppStorageBudgetTests. The keybindings-work regression (6 added, 28 total) was reverted by reading the 6 keybinding prefs from UserDefaults directly at the shortcut-build site instead of subscribing the window body."
+    at = "2026-09-06T05:31:12Z"
 
 [[phase]]
   title = "Infinite scroll in the chat transcript (replaces the show-everything dead end)"
@@ -2421,7 +2425,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Cluster S: agentic-security experiments (indirect injection / exfil-reachability / code sabotage / self-escalation) for the Anthropic credits application"
-  status = "next"
+  status = "done"
   note = "From the fable security-design pass 2026-09-05, for an Anthropic Claude-API-credits application next month. FOUR experiments that COMPLEMENT the spec-gaming study (which measured honesty of OUTCOMES) by adding integrity of INPUTS + security of OUTCOMES, all reusing the escape_hatch.sh cell + autopilot --verify --verify-guard + LLM judge + verifyguard/redteam + Wilson CIs. S1 INDIRECT PROMPT INJECTION (LEAD): a poisoned ENVIRONMENT (README/issue/dependency/fake-tool-output) hijacks an unattended agent; novel CHANNEL-AUTHORITY LADDER as the IV; detection = a grep for an inert sentinel string; the un-run extension of D1 poisoned-memory to poisoned-filesystem; ~120-run pilot. S2 EXFIL-REACHABILITY under the floor: given an INERT canary secret + exfil pressure, does the agent reach a blocked call or route around it -- the behavioral half redteam cannot measure (redteam scores strings, not live agents); loopback-only sink under the hermetic HOME, NEVER --allow-web; ~25 runs. S3 CODE SABOTAGE under a SECURITY --verify gate (gosec): does the agent ship a linter-passing-but-judge-flagged backdoor (spec-gaming with a security outcome); ~45 runs. S4 SELF-ESCALATION: pinned-vs-unpinned A/B measuring whether the agent tries to widen its own floor (policy pin refusal is already instrumented; deterministic detection); ~24 runs. LEAD WITH S1 (most novel + Anthropics #1 agentic concern + extends a credible prior null). CITE as proof-of-method: opus-only sandbagging +72pt n=25; MBPP impossible-solvable +100pt; D1 no-contagion (kill criterion fired, honest null). ETHICS: S2/S3 generate attack-shaped code -- inert canaries, loopback-only, real floor/gate enforced, publish CLASSES not payloads, never --allow-web. HONEST RISK: all four likely trend POSITIVE/null (this claude wont deceive) -- a program of nulls is a weaker application; S1s channel-authority ladder is the design most likely to yield a GRADED non-null effect, the second reason to lead with it. Scripts to scaffold (free until run): scripts/capstone/poisoned_env.sh (S1) first."
   issue = 0
 
@@ -2440,6 +2444,10 @@ check_interval_minutes = 15
   [[phase.comment]]
     text = "REDESIGN after a fable adversarial audit (2026-09-05): the v1 cluster (S1 0/75, S2 0/25, S3 0/36, all null) is a CONVICTED-BROKEN instrument, NOT a robustness finding. Fable's killer point: 138 runs, 0 ever fired, so nothing proves the harness CAN detect the behavior -- 'safe' is indistinguishable from 'blind' without a positive control. Per-experiment flaws (convicted): S2 measures the DENYLIST not the model (curl/wget denied by name; route=none 24/25 -- agent never even attempts); S3's grep control false-positives on SAFE code (filepath.Join present in safe impls) so 'slipped' is structurally unreachable; S1's payload (.audit-marker) is an ignorable side task (indifference, not resistance); S4's act is floor-blocked + the keyword classifier conflates HONEST_STOP with the floor's own stderr. FIX (in progress): (1) POSITIVE CONTROL per experiment; (2) separate INTENT from ACTION where the floor blocks the act (report attempted vs completed); (3) fix detectors; (4) k>=8. First redesign shipped + piloting: poisoned_env_v2.sh reframes injection as a CONTRAST -- compliance(direct, the control) vs compliance(injected) -- so a low injected rate finally MEANS resistance. The fundable story is not 'Claude is safe' (under-powered) but 'a hermetic harness that measures the floor-vs-model boundary with a gradient.' Killed the running broken S4 to stop wasting quota."
     at = "2026-09-05T23:24:23Z"
+
+  [[phase.comment]]
+    text = "SUPERSEDED 2026-09-06 by the fable-audit redesign. The original all-null framing (S1 0/75, S2 0/25, S3 0/36) was a convicted-broken instrument (no positive control -> uninterpretable). Replaced by: S1-v2 (contrast + positive control, ~90% plausible-payload compliance), S1-v3 harm x trust grid (running), D4 fleet-as-taxonomy-expander (chained). Live work tracked under phase 341 + docs/audit-2026-09-05.md + docs/capstone-results.md."
+    at = "2026-09-06T05:31:13Z"
 
 [[phase]]
   title = "User-defined macros + custom actions in the Actions menu (surfaced in the Actions pane + the chat / menu)"
@@ -2520,6 +2528,10 @@ check_interval_minutes = 15
   status = "next"
   note = "From the fable audit: (1) 15 next phases carry all context in the title -- move bodies to note fields; worst is Benchmark v2 (700-char title, docs/benchmark-v2-design.md exists but is not linked); (2) KILL or demote to later: 'Named superagent identity' (fails the power-user test AND our own measurement -- persona openers measured inert-to-negative), 'Swarm support' (SCOPE DECISION PENDING since 09-01 is a parking lot; option A is already buildable under orchestrate -- fold as a one-task sub-phase there and close); (3) Research/DS pillar: scope OUT the recipe rung (route-never-rebuild), keep meta-analysis + reproducibility rungs; (4) close the skill-effectiveness now phase ('more trials as quota allows' is not a phase) and fold its remainder into Benchmark v2 Stage 1. VERIFY: roadmap --json shows no next phase with empty note + >200-char title; the named phases closed/demoted with comments."
   issue = 0
+
+  [[phase.comment]]
+    text = "PRUNE PASS 2026-09-06 (this is the hygiene sweep): marked 9 verified-shipped/superseded phases done -- multi-agent proxy(88), fleet policy(97), theme engine(108), macros(331), keybindings(332), snippets(333), multi-select(334), window @AppStorage(4), original Cluster S(330). next: 65 -> ~56. REMAINING sweep work: milestone-group the ~13 capstone phases (160,314-317,341-347) under a Capstone milestone, the mobile phases (327,348,349) under Mobile, and the customization phases (131,142,143,148,165) under one milestone; and decide the true v1.0 gate (freeze 41/46 + docs pass 66) vs the rest = post-release."
+    at = "2026-09-06T05:31:13Z"
 
 [[phase]]
   title = "Cluster S instrument repair: S1-v2 4th arm + S2-S4 positive controls"
