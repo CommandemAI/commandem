@@ -852,6 +852,13 @@ var knownClaudeTypes = map[string]bool{
 	"user":             true,
 	"result":           true,
 	"rate_limit_event": true,
+	// claude 2.1.2xx added tool_progress: an incremental progress ping for a
+	// long-running tool. We deliberately render nothing for it (the final
+	// tool_result still arrives, so no chat content is lost) -- it is listed
+	// here so it does NOT trip the drift alarm, whose "some chat updates may
+	// be missing" wording wrongly implied a broken session (owner screenshot
+	// 2026-09-06, after upgrading to claude 2.1.263).
+	"tool_progress": true,
 }
 
 // claudeEventType returns a line's top-level `type`, or "" if the line
@@ -1118,6 +1125,14 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 			// turn (external contract, pinned here; re-verify on upgrade).
 			Flagged: r.StopReason == claudeStopRefusal, StopReason: r.StopReason,
 		}}
+
+	case "tool_progress":
+		// Incremental progress for an in-flight tool (claude 2.1.2xx+). Not
+		// rendered: the transcript shows the tool row on tool_use and its output
+		// on tool_result, so a progress ping adds churn without content. If live
+		// progress is ever wanted, CAPTURE a real event first and map its fields
+		// -- do not guess the payload shape.
+		return nil
 
 	case "rate_limit_event":
 		// The only live headroom signal Anthropic exposes through the

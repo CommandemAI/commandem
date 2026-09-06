@@ -3217,6 +3217,22 @@ appear" is friction for information that could have been two taps.
 This is not license to ask more often. Decide what you can decide; when a
 question is genuinely the user's call, make it tappable.
 
+**Make the options machine-readable so the app can render them as chips.**
+Whenever you offer the user a choice, ALSO emit the options in a fenced
+` ```options ` block, one option per line (the prose version can stay above it
+for readability). Commandem parses that block and renders each line as a
+tappable chip the user selects or edits in one tap -- so a decision never
+requires typing. Example:
+
+```options
+Add tests now
+Refactor the tokenizer first
+Refactor, then tests
+```
+
+Keep each option short (it becomes a chip). Emit the block only for a real
+choice, not for open-ended questions that need a typed answer.
+
 ## Causal design: every change explains itself
 
 Work here is CAUSAL by requirement, not by habit: design, code, and
@@ -3250,7 +3266,7 @@ unconvicted fix regressed.
 
 ## Lessons from your own history
 
+- POSITIONING DECISION (owner, this session): Commandem will NOT be released publicly -- friends & family only. This invalidates the roadmap's central 'ship publicly is the #1 item / unlock the OSS ...
 - Cross-project session from the Scrubem (scarpelli-scrubber) agent on 2026-08-22 made these changes to commandem, all committed+pushed to main: (1) registry writer root-cause fix in ...
 - perf(ui): flatten the roadmap's outer lazy stack too (4x overall) The 20:28Z wedge, on a build that ALREADY had the inner stack flattened: load 5.68/16c again, 1644 of 4379 main samples in one ...
-- perf(ui): unnest the roadmap's lazy stack (2.2x cheaper to scroll) "Froze while browsing roadmap panel" -- and the phase-246 instrument fix paid for itself immediately: this wedge produced a sample ...
 <!-- commandem:managed:end -->

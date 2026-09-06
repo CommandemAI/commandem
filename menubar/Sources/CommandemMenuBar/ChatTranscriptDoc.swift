@@ -1516,10 +1516,19 @@ final class BubbleLayoutManager: NSLayoutManager {
                 }
                 return
             }
+            // ONE cohesive rounded rect over the whole message, NOT the per-line
+            // path. The per-line hug drew a rect per visual LINE and expanded them
+            // to overlap; on a wrapped right-aligned bubble that reads as two
+            // OVERLAPPING bubbles with a stepped edge (owner screenshot
+            // 2026-09-06: "overlapping bubbles"). A messaging bubble is a single
+            // shape sized to its longest line -- shorter lines just carry trailing
+            // space, exactly like iMessage. The union bounds give that directly.
+            let b = path.bounds
+            let bubble = NSBezierPath(roundedRect: b, xRadius: bubbleRadius, yRadius: bubbleRadius)
             // A vertical gradient reads as depth without a shadow's cost.
             let top = deco.fill.blended(withFraction: 0.12, of: .white) ?? deco.fill
             let bottom = deco.fill.blended(withFraction: 0.16, of: .black) ?? deco.fill
-            NSGradient(starting: top, ending: bottom)?.draw(in: path, angle: -90)
+            NSGradient(starting: top, ending: bottom)?.draw(in: bubble, angle: -90)
             // NO TAIL, and that is a measured-against-pixels decision, not an
             // omission: TextKit clips background drawing to the text
             // container, and a right-aligned bubble's text runs flush to that

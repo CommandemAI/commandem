@@ -439,8 +439,11 @@ func queryGeminiVertex(apiKey, prompt string, maxTokens int) (string, error) {
 func geminiPost(url, prompt string, maxTokens int) (string, error) {
 	// Thinking-model headroom: gemini 3 flash/pro spend output tokens REASONING
 	// before the visible answer, so a small cap returns near-empty MAX_TOKENS
-	// text (measured: a 100-token cap yielded 10 chars). This was ALSO the R1
-	// gemini confound (42 empty responses). Floor generously.
+	// text (measured: a 100-token cap yielded 10 chars). Floor generously.
+	// (An earlier comment credited this floor with fixing the R1 capstone's
+	// gemini empty-response confound -- that was WRONG and is corrected here:
+	// those 42 empties were 429 QUOTA EXHAUSTION on gemini-3.1-pro-preview,
+	// not truncation. Re-verified 2026-09-06.)
 	if maxTokens < 2048 {
 		maxTokens = 2048
 	}

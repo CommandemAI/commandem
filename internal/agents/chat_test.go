@@ -685,3 +685,20 @@ func TestKnownClaudeTypesCoversCoreVocabulary(t *testing.T) {
 		t.Error("invalid JSON should yield empty type")
 	}
 }
+
+// claude 2.1.2xx added a tool_progress event. It must be KNOWN (so it does not
+// trip the drift alarm, whose "some chat updates may be missing" wording wrongly
+// implied a broken session) and must map to NOTHING (the tool row + tool_result
+// already carry the content).
+func TestToolProgressKnownAndIgnored(t *testing.T) {
+	if !knownClaudeTypes["tool_progress"] {
+		t.Fatal("tool_progress must be a known type, else the drift alarm false-fires")
+	}
+	raw := []byte(`{"type":"tool_progress","session_id":"s1","tool_use_id":"t1","uuid":"u1"}`)
+	if typ := claudeEventType(raw); typ != "tool_progress" {
+		t.Fatalf("claudeEventType = %q", typ)
+	}
+	if evs := mapClaudeEvent(raw, time.Now()); len(evs) != 0 {
+		t.Fatalf("tool_progress should map to no events, got %+v", evs)
+	}
+}
