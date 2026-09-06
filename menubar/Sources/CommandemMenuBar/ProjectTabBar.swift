@@ -99,7 +99,7 @@ struct ProjectTabBar: View {
         Group(title: "Activity", icon: "clock",
               tabs: [.activity, .log, .history, .graph]),
         Group(title: "Insights", icon: "chart.bar",
-              tabs: [.stats, .config, .notes]),
+              tabs: [.stats, .config, .notes, .links]),
         Group(title: "Actions", icon: "bolt",
               tabs: [.actions]),
         Group(title: "Roadmap", icon: "map",

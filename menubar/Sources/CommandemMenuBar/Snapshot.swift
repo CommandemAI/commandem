@@ -344,6 +344,10 @@ enum Snapshot {
         shot("26-notes", into: dir, size: CGSize(width: 640, height: 480)) {
             NotesPaneView(project: "API Server", model: m)
         }
+        trace("27-links")
+        shot("27-links", into: dir, size: CGSize(width: 640, height: 480)) {
+            PinnedLinksPaneView(project: "API Server", model: m)
+        }
         // The composed CommandemWindowView (NavigationSplitView with
         // a sidebar + per-project detail) aborts under the
         // off-screen NSHostingView render in newer macOS SDKs --
