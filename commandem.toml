@@ -6,7 +6,6 @@ name = "Commandem"
 # working_dir is intentionally omitted: it defaults to this manifest's own
 # directory (the checkout path), so the committed manifest is portable
 # across machines/clones instead of pinning one author's absolute path.
-icon_emoji = "⭐"
 # agent: the coding-agent CLI `polaris open` launches for this project
 # (claude default; also codex / gemini / copilot / aider). Lets the command
 # center route a different best-in-class agent per project. `polaris open
@@ -18,8 +17,6 @@ icon_emoji = "⭐"
 # print a JSON array [{ "name": str, "ok": bool, "msg": str }] and
 # exit 0 iff every check passed (non-JSON output falls back to one
 # synthesized result keyed on exit code). See SPEC.md "Check output".
-check_command = "./scripts/commandem_check.sh"
-check_interval_minutes = 15
 
 # --- Mode B: long-running job ------------------------------------
 # Provide process_pattern to track a long-running job by pgrep. Add

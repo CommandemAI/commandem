@@ -148,3 +148,44 @@ check_command = "go test ./..."
 		t.Errorf("no-op write changed the file:\nwant %q\ngot  %q", body, string(out))
 	}
 }
+
+// Phase 288: pinned_links round-trips through Write/ReadManifestFields
+// comment-preservingly, exactly like tags.
+func TestPinnedLinksRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	// Seed a manifest with a comment + an existing key to prove preservation.
+	body := "# my project\nname = \"proj\"\nworking_dir = \"/tmp/proj\"\ncheck_command = \"go test ./...\"\n"
+	if err := os.WriteFile(ManifestPath(dir), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cur, err := ReadManifestFields(dir)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	cur.PinnedLinks = []string{"https://docs.example.com", "https://dash.example.com/x"}
+	if err := WriteManifestFields(dir, cur); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	got, err := ReadManifestFields(dir)
+	if err != nil {
+		t.Fatalf("reread: %v", err)
+	}
+	if len(got.PinnedLinks) != 2 || got.PinnedLinks[0] != "https://docs.example.com" ||
+		got.PinnedLinks[1] != "https://dash.example.com/x" {
+		t.Fatalf("pinned_links did not round-trip: %#v", got.PinnedLinks)
+	}
+	// Comment + the unmodeled check_command must survive the write.
+	raw, _ := os.ReadFile(ManifestPath(dir))
+	if !strings.Contains(string(raw), "# my project") || !strings.Contains(string(raw), "check_command") {
+		t.Fatalf("write did not preserve comments/other keys:\n%s", raw)
+	}
+	// Clearing removes the key.
+	got.PinnedLinks = nil
+	if err := WriteManifestFields(dir, got); err != nil {
+		t.Fatalf("clear write: %v", err)
+	}
+	raw2, _ := os.ReadFile(ManifestPath(dir))
+	if strings.Contains(string(raw2), "pinned_links") {
+		t.Fatalf("clearing pinned_links should remove the key:\n%s", raw2)
+	}
+}

@@ -95,6 +95,9 @@ func cmdManifest(cmd *cobra.Command, args []string) int {
 	if len(f.Tags) > 0 {
 		row("tags", strings.Join(f.Tags, ", "))
 	}
+	if len(f.PinnedLinks) > 0 {
+		row("pinned_links", strings.Join(f.PinnedLinks, ", "))
+	}
 	if f.CheckIntervalMinutes > 0 {
 		row("check_interval", fmt.Sprintf("%d min", f.CheckIntervalMinutes))
 	}
