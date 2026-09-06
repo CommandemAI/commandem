@@ -291,31 +291,30 @@ func queryClaude(prompt string, maxTokens int) (string, error) {
 	return strings.TrimSpace(stdout.String()), nil
 }
 
-// queryGemini prefers the gemini CLI (subprocess, uses the CLI's own auth) and
-// falls back to the HTTP API -- including when the CLI is installed but fails
-// (e.g. the trusted-directory gate, or it wants GEMINI_API_KEY / a login the
-// user hasn't set, but an API key IS available for the HTTP path). The HTTP key
-// prefers GEMINI_API_KEY (what the current AI-Studio flow issues) and falls back
-// to the legacy GOOGLE_AI_STUDIO_API_KEY.
+// queryGemini prefers the HTTP API when an API key is available -- it is a direct
+// REST call (~seconds) versus the gemini CLI's node startup + up-to-
+// cliQueryTimeout (180s) latency, and the CLI's headless `-p` REQUIRES the same
+// key anyway (its OAuth login does not cover -p), so the CLI has no auth
+// advantage when a key exists. The CLI is the fallback: used first only when NO
+// key is set (relying on the CLI's own login), and as a backstop if the HTTP call
+// errors. The HTTP key prefers GEMINI_API_KEY (the current AI-Studio flow) and
+// falls back to the legacy GOOGLE_AI_STUDIO_API_KEY.
 func queryGemini(prompt string, maxTokens int) (string, error) {
 	apiKey := os.Getenv("GEMINI_API_KEY")
 	if apiKey == "" {
 		apiKey = os.Getenv("GOOGLE_AI_STUDIO_API_KEY")
 	}
+	if apiKey != "" {
+		// With a key, HTTP is AUTHORITATIVE: it is fast (~seconds) and the CLI
+		// needs the same key + is far slower (node startup, up to a 3m timeout),
+		// so a CLI "fallback" when HTTP errors just turns a fast failure into a
+		// 3-minute hang. Return the HTTP result directly, success or error.
+		return queryGeminiAPI(apiKey, prompt, maxTokens)
+	}
 	if bin := geminiCLIPath(); bin != "" {
-		out, err := queryGeminiCLI(bin, prompt)
-		if err == nil {
-			return out, nil
-		}
-		if apiKey == "" {
-			return "", err // no fallback available
-		}
-		// CLI failed (often an auth/flag mismatch); try the HTTP API.
+		return queryGeminiCLI(bin, prompt)
 	}
-	if apiKey == "" {
-		return "", errors.New("neither gemini CLI nor GOOGLE_AI_STUDIO_API_KEY available")
-	}
-	return queryGeminiAPI(apiKey, prompt, maxTokens)
+	return "", errors.New("neither GEMINI_API_KEY/GOOGLE_AI_STUDIO_API_KEY nor the gemini CLI is available")
 }
 
 // queryGeminiCLI runs the gemini CLI in headless mode. The prompt is the VALUE
@@ -380,6 +379,15 @@ func queryGeminiAPI(apiKey, prompt string, maxTokens int) (string, error) {
 		model = "gemini-flash-latest"
 	}
 	url := "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + apiKey
+	// Thinking-model headroom: the current gemini flash/pro models (gemini 3)
+	// spend output tokens REASONING before the visible answer, so a small
+	// maxOutputTokens returns MAX_TOKENS-truncated near-empty text (measured: a
+	// 100-token cap yielded 10 chars). Floor the cap so a short-answer caller
+	// (a commit subject, a classification) still leaves the model room to think
+	// and actually emit. The model stops on its own well before this (finish=STOP).
+	if maxTokens < 2048 {
+		maxTokens = 2048
+	}
 	body := map[string]any{
 		"contents": []map[string]any{
 			{"parts": []map[string]any{{"text": prompt}}},
