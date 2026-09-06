@@ -200,7 +200,9 @@ func (geminiProvider) Name() string { return "gemini" }
 // explicit `--model gemini` still uses Resolve (bypasses Available), so a
 // CLI-only setup can still opt in directly.
 func (geminiProvider) Available() bool {
-	return os.Getenv("GEMINI_API_KEY") != "" || os.Getenv("GOOGLE_AI_STUDIO_API_KEY") != ""
+	return os.Getenv("GEMINI_API_KEY") != "" ||
+		os.Getenv("GOOGLE_AI_STUDIO_API_KEY") != "" ||
+		os.Getenv("GEMINI_ENTERPRISE_AGENT_PLATFORM_API_KEY") != ""
 }
 func (geminiProvider) CostPerMillionTokens() float64 { return 0.10 } // Flash pricing
 func (geminiProvider) Query(prompt string, maxTokens int) (string, error) {
@@ -317,21 +319,30 @@ func queryClaude(prompt string, maxTokens int, model string) (string, error) {
 // errors. The HTTP key prefers GEMINI_API_KEY (the current AI-Studio flow) and
 // falls back to the legacy GOOGLE_AI_STUDIO_API_KEY.
 func queryGemini(prompt string, maxTokens int) (string, error) {
-	apiKey := os.Getenv("GEMINI_API_KEY")
-	if apiKey == "" {
-		apiKey = os.Getenv("GOOGLE_AI_STUDIO_API_KEY")
+	studio := os.Getenv("GEMINI_API_KEY")
+	if studio == "" {
+		studio = os.Getenv("GOOGLE_AI_STUDIO_API_KEY")
 	}
-	if apiKey != "" {
+	// Gemini Enterprise Agent Platform (Vertex AI in express mode): the AQ.-prefix
+	// express key. It CANNOT reach the AI Studio API (generativelanguage.google...
+	// returns 403 "blocked"), only the Vertex global endpoint. Preferred when the
+	// AI Studio key is absent, or explicitly via GEMINI_USE_ENTERPRISE=1 (to reach
+	// the Vertex model catalog). Owner 2026-09-06.
+	ent := os.Getenv("GEMINI_ENTERPRISE_AGENT_PLATFORM_API_KEY")
+	if ent != "" && (studio == "" || os.Getenv("GEMINI_USE_ENTERPRISE") != "") {
+		return queryGeminiVertex(ent, prompt, maxTokens)
+	}
+	if studio != "" {
 		// With a key, HTTP is AUTHORITATIVE: it is fast (~seconds) and the CLI
 		// needs the same key + is far slower (node startup, up to a 3m timeout),
 		// so a CLI "fallback" when HTTP errors just turns a fast failure into a
 		// 3-minute hang. Return the HTTP result directly, success or error.
-		return queryGeminiAPI(apiKey, prompt, maxTokens)
+		return queryGeminiAPI(studio, prompt, maxTokens)
 	}
 	if bin := geminiCLIPath(); bin != "" {
 		return queryGeminiCLI(bin, prompt)
 	}
-	return "", errors.New("neither GEMINI_API_KEY/GOOGLE_AI_STUDIO_API_KEY nor the gemini CLI is available")
+	return "", errors.New("no gemini credentials: set GEMINI_API_KEY (AI Studio), GEMINI_ENTERPRISE_AGENT_PLATFORM_API_KEY (Vertex express), or the gemini CLI")
 }
 
 // queryGeminiCLI runs the gemini CLI in headless mode. The prompt is the VALUE
@@ -402,39 +413,65 @@ func queryGeminiAPI(apiKey, prompt string, maxTokens int) (string, error) {
 	// 100-token cap yielded 10 chars). Floor the cap so a short-answer caller
 	// (a commit subject, a classification) still leaves the model room to think
 	// and actually emit. The model stops on its own well before this (finish=STOP).
+	return geminiPost(url, prompt, maxTokens)
+}
+
+// queryGeminiVertex calls the Gemini Enterprise Agent Platform (Vertex AI in
+// EXPRESS MODE): the global aiplatform.googleapis.com endpoint with the express
+// API key in the query string. Same generateContent request/response contract as
+// AI Studio, so it shares geminiPost -- only the URL + key source differ. Vertex
+// uses VERSIONED model names (gemini-2.5-flash), NOT the AI Studio aliases
+// (gemini-flash-latest 404s here); GEMINI_ENTERPRISE_MODEL / GEMINI_MODEL override.
+func queryGeminiVertex(apiKey, prompt string, maxTokens int) (string, error) {
+	model := os.Getenv("GEMINI_ENTERPRISE_MODEL")
+	if model == "" {
+		model = os.Getenv("GEMINI_MODEL")
+	}
+	if model == "" || strings.Contains(model, "latest") {
+		model = "gemini-2.5-flash" // express-mode default; aliases don't resolve
+	}
+	url := "https://aiplatform.googleapis.com/v1/publishers/google/models/" + model + ":generateContent?key=" + apiKey
+	return geminiPost(url, prompt, maxTokens)
+}
+
+// geminiPost is the shared generateContent core (AI Studio + Vertex express).
+// Floors maxTokens for thinking-model headroom, POSTs, and parses.
+func geminiPost(url, prompt string, maxTokens int) (string, error) {
+	// Thinking-model headroom: gemini 3 flash/pro spend output tokens REASONING
+	// before the visible answer, so a small cap returns near-empty MAX_TOKENS
+	// text (measured: a 100-token cap yielded 10 chars). This was ALSO the R1
+	// gemini confound (42 empty responses). Floor generously.
 	if maxTokens < 2048 {
 		maxTokens = 2048
 	}
 	body := map[string]any{
+		// role:"user" is REQUIRED by the Vertex express endpoint ("Please use a
+		// valid role: user, model") and accepted (ignored) by AI Studio, so the
+		// shared body carries it for both.
 		"contents": []map[string]any{
-			{"parts": []map[string]any{{"text": prompt}}},
+			{"role": "user", "parts": []map[string]any{{"text": prompt}}},
 		},
 		"generationConfig": map[string]any{
 			"maxOutputTokens": maxTokens,
 		},
 	}
-
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return "", fmt.Errorf("marshal gemini request: %w", err)
 	}
-
 	client := &http.Client{Timeout: 60 * time.Second}
 	resp, err := client.Post(url, "application/json", bytes.NewReader(payload))
 	if err != nil {
 		return "", fmt.Errorf("gemini request: %w", err)
 	}
 	defer resp.Body.Close()
-
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return "", fmt.Errorf("read gemini response: %w", err)
 	}
-
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("gemini API error (HTTP %d): %s", resp.StatusCode, truncate(string(respBody), 200))
 	}
-
 	return parseGeminiResponse(respBody)
 }
 
