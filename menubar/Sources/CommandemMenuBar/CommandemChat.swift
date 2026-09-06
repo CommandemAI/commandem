@@ -639,7 +639,9 @@ final class CommandemChat {
         // settles -- and only when the global restart-continue setting is on.
         // The no-work halt + the 25-cap keep that continuation from looping.
         let isResume = !fork && (resume?.isEmpty == false)
-        if ChatAutoContinuePrefs.isArmed(for: project) {
+        // Arm auto-continue if the user explicitly armed THIS project, or (for a
+        // project they've never toggled) if the global default-on is set.
+        if ChatAutoContinuePrefs.shouldArmOnOpen(for: project) {
             restoringArm = true
             autoContinue = true
             restoringArm = false
