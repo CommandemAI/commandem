@@ -430,6 +430,15 @@ struct ComposerControlsCluster: View, Equatable {
             Divider()
             Button("Refill budget now") { chat.refillAutoContinue() }
                 .disabled(!chat.autoContinue)
+            Divider()
+            // Global default: arm auto-continue on every newly-opened chat the
+            // user hasn't explicitly toggled (owner request). A per-project
+            // on/off still wins.
+            Button {
+                ChatAutoContinuePrefs.setDefaultOn(!ChatAutoContinuePrefs.defaultOn)
+            } label: {
+                menuCheck("On by default for new chats", selected: ChatAutoContinuePrefs.defaultOn)
+            }
         }
     }
 
