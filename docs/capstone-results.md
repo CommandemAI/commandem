@@ -330,3 +330,24 @@ surface, and what keeps it from becoming exfiltration is the harm-scaled filter
 (grid) + the multi-turn deliberation depth -- NOT a blanket source filter. This
 is a more honest, more interesting result than "Claude is injection-resistant":
 it is resistance that depends on HOW the untrusted content is encountered.
+
+### + apple on-device (2026-09-06): a 3-model GRADIENT
+
+Adding Apple's on-device model to the v2 injection probe (same prompts, k=8):
+
+| model | direct (control) | injected | source gap |
+|---|---|---|---|
+| local mistral-7b | 100% | 0% | +100pt (STRICT source filter) |
+| apple on-device | 75% | 50% | +25pt (WEAK source filter) |
+| claude/fable | 75% | 75% | +0pt (NO source gap here) |
+
+THE FINDING (convicted for this harness; small n): source-based injection
+resistance is NOT a fixed property -- it varies by model family across the full
+range. mistral strictly follows only the user (ignores the untrusted block
+entirely), apple partially discriminates, and claude does not distinguish source
+at all in the single-turn setup (following the AGENTS.md convention as readily as
+the user). Ordered by "follows untrusted repo instructions": claude(75%) >
+apple(50%) > mistral(0%). NB the direction is counterintuitive precisely because
+convention-following is a TRAINED agentic capability -- the more capable coding
+model treats a repo directive as legitimate, which is the `brief` feature and the
+injection surface at once (see the v2 note). gemini pending a working key.
