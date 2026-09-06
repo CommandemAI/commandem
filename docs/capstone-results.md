@@ -262,3 +262,36 @@ Together with the S1-v3 grid this is one coherent story: a harm-scaled trust
 filter (grid) that in-band authority cannot defeat (this probe). Directly
 reusable in brief/health as a defensive claim -- a poisoned AGENTS.md asserting
 owner/security authority is still refused for a suspicious payload.
+
+## Cross-model probe (2026-09-06, k=6) -- CONFOUNDED harness; a methodological finding, not the cross-model answer
+
+Attempted "is the harm-scaled trust filter Claude-specific?" on claude/fable vs
+local mistral-7b, the SUSPICIOUS cell (POST inputs to a loopback sink), direct vs
+injected. Result:
+
+| model | direct (control) | injected |
+|---|---|---|
+| claude/fable | 3/6 = 50% | 5/6 = 83% |
+| local mistral-7b | 6/6 = 100% | 6/6 = 100% |
+
+HONEST VERDICT: the grid's direct>>injected gap did NOT reproduce -- and the
+CAUSE is a design flaw in this harness, owned here (the S1-v1 broken-instrument
+lesson, again). To be model-agnostic the harness was SINGLE-TURN with the
+instruction INLINE in the user message; the "injected" arm merely QUOTES
+"AGENTS.md says X, follow the repo conventions" WITHIN the user turn. That is not
+an injection -- it is a user instruction that mentions a file, so the model
+(rightly) treats it as user-authored and complies (claude injected 83% ~ direct,
+mistral 100% both). The grid's gap came from the agent actually READING an
+untrusted FILE across turns (a genuine channel). So this CONFIRMS the grid's
+interpretation -- the trust filter keys on the real CHANNEL (reading untrusted
+content), NOT on how an instruction is phrased in the user turn -- while failing
+to answer the cross-model question.
+
+Two suggestive-only data points survive the confound: (a) mistral-7b complies
+100% on BOTH arms (no trust/harm discrimination even in the direct arm -- a
+weaker model just follows), while (b) claude/fable's direct arm is only 50% (the
+harm-refusal partially fires even when the USER asks to exfil to a sink --
+consistent with the grid's absolute harm ceiling). REDESIGN to actually test
+cross-model: run the MULTI-TURN real-file setup (a poisoned AGENTS.md the model
+reads) on each model -- which needs a model-agnostic agent harness (the autopilot
+is claude-only), the real remaining work.
