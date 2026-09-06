@@ -550,3 +550,25 @@ func TestHarvestDropsTaskNotifications(t *testing.T) {
 		t.Errorf("ide-prefixed real prompt mangled: %q", got)
 	}
 }
+
+func TestOptionBlockChipsDirected(t *testing.T) {
+	msg := "A few ways to go.\n\n```options\n- Add tests now\n- Refactor first\n- Both, tests then refactor\n```\n\nWhich?"
+	got := OptionBlockChips(msg, 3)
+	if len(got) != 3 {
+		t.Fatalf("want 3 chips, got %d: %+v", len(got), got)
+	}
+	if got[0].Text != "Add tests now" || got[2].Text != "Both, tests then refactor" {
+		t.Fatalf("bad parse: %+v", got)
+	}
+	if got[0].Source != "options" {
+		t.Fatalf("source = %q, want options", got[0].Source)
+	}
+	// absent block -> nil (falls through to heuristics/model)
+	if OptionBlockChips("no block here, just prose", 3) != nil {
+		t.Fatal("false positive on prose")
+	}
+	// a single option is not a choice
+	if OptionBlockChips("```options\nOnly one\n```", 3) != nil {
+		t.Fatal("single-option block should be nil")
+	}
+}
