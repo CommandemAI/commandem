@@ -2107,6 +2107,10 @@ name = "Commandem"
   milestone = "Reach native parity across every surface"
   issue = 0
 
+  [[phase.comment]]
+    text = "Go BACKEND done 2026-09-06 (I did it after the fan-out agent no-op'd it): pinned_links manifest field end-to-end (tomlProject/ProjectConfig/ManifestFields, read+comment-preserving write, manifest --json + human row, TestPinnedLinksRoundTrip). REMAINING: the app UI (a per-project pinned-links section, tappable URLs) -- a Swift item I'll do with snapshot verification."
+    at = "2026-09-06T08:48:08Z"
+
 [[phase]]
   title = "Home: feature roadmap phase comments — surface recent phase comments on the home (they only live in the roadmap detail today)"
   status = "next"
