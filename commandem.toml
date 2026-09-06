@@ -90,6 +90,7 @@ check_interval_minutes = 15
   title = "Document-seam polish remainders (named when the beautification lane closed)"
   status = "next"
   note = "What the beautification wave named as its own next steps rather than shipping: (1) STREAMING-TAIL STYLING inside the document -- the live tail is still SwiftUI rows, so a message crossing the settled/live seam changes appearance mid-stream; unifying it means the doc builder has to accept a partial trailing message cheaply (the docKey already rebuilds per content, so the cost question is real and unmeasured). (2) PER-MESSAGE TIMESTAMPS ON HOVER -- the sender/timestamp prefs are all-or-nothing per transcript; hover-revealed stamps would let the header stay clean while keeping the data one gesture away, and the hover machinery already exists (HoverTextView paints without laying out). (3) The last parity item: hover-revealed vs always-visible message actions. None of the three is a wedge or a correctness gap -- they are polish, deliberately queued rather than folded into a closing lane."
+  milestone = "Ship v1.0 to friends & family"
   issue = 0
 
 [[phase]]
@@ -130,6 +131,7 @@ check_interval_minutes = 15
   title = "Group phases under the milestone they serve"
   status = "next"
   note = "The remaining half of the PM restructure. The pulse strip answers how we are doing and each milestone now names its in-flight work, but the PHASES list is still flat and status-ordered, so the page still reads as an inventory below the fold. Grouping phases under their milestone (with an explicit Unanchored group -- open work supporting no stated goal is a question worth showing, not an error) is what makes it read as a roadmap end to end. Deferred rather than rushed because it touches the interactive/document split that the 40.5x measurement depends on: the doc renders open phases in one pass with a live row spliced in for the selected one, and grouping headers cut across exactly that seam."
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
@@ -160,6 +162,7 @@ check_interval_minutes = 15
   title = "Roadmap audit remainder: due dates, sync surface, milestone why, task states"
   status = "next"
   note = "The audit gaps not closed in the first pass, kept as findings rather than quietly dropped. PHASE DUE DATES are the biggest: `roadmap --due` accepts them for phases, but the Swift RoadmapPhase model has no due field, so they cannot be shown or set -- and RoadmapPulse's at-risk number is therefore milestone-only and blind to phase deadlines, which makes the one risk signal on the page narrower than it looks. Fixing it is a model + payload change, not a view change, which is why it is its own phase. SYNC SURFACE: --sync/--pull run opportunistically and the pane never shows sync state, so a linked issue can be out of date with nothing on screen admitting it; wants a per-phase synced-at indicator and an on-demand action. MILESTONE WHY renders but is not editable. TASK ask/skip states are reachable only by cycling through them, never set directly -- fine for two states, poor for four."
+  milestone = "Reach native parity across every surface"
   issue = 0
 
   [[phase.comment]]
@@ -200,6 +203,7 @@ check_interval_minutes = 15
   title = "Port the chat pane chrome to AppKit, piece by piece, measured"
   status = "next"
   note = "The structural escape from a class three instruments failed to attribute. Precedent is strong and in-repo: the transcript (229x), the terminal, the source editor and the diff all stopped wedging when they left SwiftUI layout. SEQUENCING MATTERS -- one piece at a time behind the existing appkit flag, each with a probe before and after, because a big-bang rewrite is the unnamed fix at maximum scale and this campaign has twice paid 3x regressions for exactly that. Order should follow measured cost, not guesswork, which means the FIRST task is a probe that measures the owner's REAL composition (appkitChat=1: TextKit document + DeferredMenu chrome), since the existing ChatPaneProbe measures a synthetic chrome over the SwiftUI transcript and transfers to nobody. Open question worth settling first, because it may make the port unnecessary: the samples enter via GraphHost.flushTransactions, i.e. a PUBLISHED change drives the re-layout, so reducing what a stream tick invalidates (the chatLastRead fix already halved window-body evals) may cost far less than a port and fix the same freezes."
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
@@ -242,6 +246,7 @@ check_interval_minutes = 15
   title = "Move the roadmap milestones section into the document"
   status = "next"
   note = "The next convergence step and the one that decides whether two roadmap surfaces are needed at all. The full pane mounts at ~154ms against the glance's ~72ms; its phase LIST is already a document, so the remaining cost is the chrome around it -- and milestones are the biggest, most mechanical piece: a pill, a title, a progress bar and a note per row, which is exactly the vocabulary DocDecor already draws. Per-row controls (chat, delete) become link runs, as they did for phases. If the pane's mount then lands near the glance, the companion can simply BE the full pane and the glance retires, which is what the owner asked for. Gate it on the glance probe, and treat a single before/after pair as noise: this pane's mount readings carry long tails (261-284ms maxima against a ~154ms median), so a difference under about 25% is not a result."
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
@@ -302,6 +307,7 @@ check_interval_minutes = 15
   title = "Hover-revealed message actions (replace the always-visible action row)"
   status = "next"
   note = "Owner: \"vs code has a copy icon that appears on mouseover. maybe we should also have a menu that appears on mouseover instead of the row of text below each message?\" Right on both counts: the persistent Copy/Reply/Edit/Resend row under every message is visual noise proportional to message count, and hover is where that vocabulary lives everywhere else. NOT a paint-only change, which is why it is its own phase: the action row currently occupies LAYOUT, so hiding it changes the document height, and revealing on hover would reflow unless the space is reserved or the actions move onto the header line. The cheap version worth trying first: render the runs transparent and paint them on hover (HoverTextView already tracks a hovered range and repaints without laying out), which gets hover reveal at zero layout cost but keeps the row's vertical space. The better version moves them onto the header line beside the timestamp, which removes the row entirely -- more work, and the right end state."
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
@@ -930,6 +936,7 @@ check_interval_minutes = 15
   title = "VS Code-style activity bar + collapsible side panel"
   status = "next"
   note = "replace the single project-list sidebar with (1) a CONDENSED mode -- a narrow rail of project avatars + status dots only (no names), the 'status icon + project icon only' ask; and (2) an ACTIVITY BAR -- a slim icon rail (Projects / Files explorer / Search / Git-diff / Agents) where clicking an icon expands its panel and clicking again collapses to just the rail (VS Code behavior). The file explorer becomes an activity-bar panel (today it's the sidebarFiles toggle that swaps the whole sidebar). Core main-window layout change -> deserves a focused effort, staged: P1 condensed icons-only project list (tractable), P2 the activity-bar+panel restructure (bigger). -- User idea 2026-07-20. Current: NavigationSplitView with a project-list sidebar + a sidebarFiles toggle that swaps it to a file tree. High regression surface (window layout, focus/launch guards); build fresh, snapshot-verified, not at the tail of a long session."
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
@@ -1323,6 +1330,7 @@ check_interval_minutes = 15
 [[phase]]
   title = "Benchmark v2 (docs/benchmark-v2-design.md): (1) tasks that DISCRIMINATE -- difficulty ladders 3-5 tasks per artifact calibrated to ~50% baseline pass-rate per model, since v1's one-task-per-artifact design left 5 of 10 cells with ZERO discordant pairs (floor 0/10 or ceiling 7/7) where no number of trials helps; label every (artifact,task) pair ON/OFF-TOPIC so 'useless' is distinguishable from 'not applicable' (the commit-hygiene -43pt finding: irrelevant context appears to COST something); add multi-turn scenarios for the multi-turn directives we currently score single-turn. (2) COMPARATIVE CORPUS -- run the same battery against other people's directives (.cursorrules collections, awesome-claude-code CLAUDE.md templates, Anthropic's documented patterns, Cline/Aider/Continue rule sets) and report delta per 100 tokens alongside our own, including where ours lose. Nobody has run the SWE-Skills-Bench experiment on the directive/rules ecosystem; we have the harness, the stats, and free local models. Ships as commandem measure --corpus so any user can test their own CLAUDE.md instead of trusting it. Stage 1 BEFORE stage 2: running the corpus on non-discriminating tasks would produce a big table of uninformative cells and read as a result."
   status = "next"
+  milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
 [[phase]]
@@ -1352,6 +1360,7 @@ check_interval_minutes = 15
 [[phase]]
   title = "Project switcher (MRU): a Cmd-Tab-style overlay for recently-used projects, held-modifier cycling, most-recent-first -- the RECENCY counterpart to Ctrl-Opt-Up/Down's POSITIONAL stepping (shipped). Two different motions: arrows walk the sidebar as painted, the switcher jumps between the 2-3 projects you are actually alternating between without looking. Needs an MRU list (selection history, capped), a transient overlay showing icon+name+last-action, and hold-to-cycle / release-to-commit. Model on VS Code Ctrl-Tab: first press goes to the PREVIOUS project so a double-tap toggles between two."
   status = "next"
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
@@ -1393,6 +1402,7 @@ check_interval_minutes = 15
 [[phase]]
   title = "Named superagent identity (owner: 'give the user the impression they have their own customized superagent at their control' -- and the capabilities are REAL, so the identity is honest): (1) agent_name pref in settings.toml, default 'Em' (the -em family: Command'em -> Em is the one who commands them; ties to the command-robot mascot whose expression system is already specced in docs/icon-brief.md), user-renamable in Settings + guided onboarding ('name your agent'). (2) UI copy speaks AS the named agent everywhere the ORCHESTRATION layer acts: empty state 'Chat with Em about <project>', notifications 'Em finished the run in pathem', home live flow, attention items -- but engine attribution stays honest in the details ('via claude opus' / 'via codex') per the route-never-rebuild doctrine; Em IS the layer above, not a rebadged model. (3) NO capability persona prompt -- the survey/measurement data says persona openers are inert-to-negative; the name is product surface, not context tokens. At most a one-line identity in chat system context, and only if measured non-harmful. (4) Mascot = Em's face; Dock/tray expression states already designed. This turns the cross-view thesis into a character the user owns."
   status = "next"
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
@@ -1419,6 +1429,7 @@ check_interval_minutes = 15
 [[phase]]
   title = "commandem announce -- broadcast a note into LIVE sessions (owner request; the missing third broadcast: exec--all = repos, orchestrate--all = new runs, announce = OPEN conversations). Design: announce [--all|--group|--tag|<pattern>] \"<msg>\" delivers to each app-owned live chat via the existing write-through (mid-turn stdin queues as next turn -- the documented-safe path); message arrives as a clearly-marked operator note ('[operator] ...') so the agent treats it as instruction from the human, not conversation. Non-live projects: skipped with a count (or --draft to tee into pendingDraft for next open). COST DISCLOSURE built in: each delivery spends a turn in that session -- confirm-once shows the live-session count before sending (quota doctrine); --yes for scripts. App surface: a small 'Announce to active chats' in the command palette. Explicitly NOT for hook/infra changes that self-teach at the gate -- the verb's help text says so, citing the enforcement-over-instruction result."
   status = "next"
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
@@ -1472,6 +1483,7 @@ check_interval_minutes = 15
 [[phase]]
   title = "Home-view panel remainder (deliberately deferred from the fix series): S4 fleet_attention -> stream fold-in + node chips + memory home section (2-3d Go work, the documented fast-follow); C5's max-width/two-column home layout above ~1000pt + appearance-aware flow tint + visible Customize affordance; S2 ControlDensityPrefs threading through HomeCommandCenter/FleetRows; S6 one project-name typography token; C6 full palette urgency-seeding (approvals rows shipped; the verb-matrix demotion + attention-ranked empty query remain)."
   status = "next"
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
@@ -1510,6 +1522,7 @@ check_interval_minutes = 15
 [[phase]]
   title = "Research/DS pillar (owner: 'specialized research tasks like meta-analysis to appeal to data science and ML devs'). THREE rungs, strongest first, judged by the power-user test: (1) CROSS-RUN META-ANALYSIS -- generalize internal/ctxeval (already exact-McNemar + Wilson CIs + per-model grouping + accumulate + honest UNDERPOWERED verdicts) from measuring OUR directives to measuring USER experiments: 'commandem experiment' declares a metric + arms in the manifest, harvests results across runs/seeds/repos (from a declared results file or a hook), and reports powered verdicts with intervals -- the PLURAL axis a single-repo agent structurally cannot do, and the thing notebooks do worst (one accuracy number, one seed). (2) REPRODUCIBILITY ENFORCEMENT via the shipped hook distribution: health checks + pre-commit gates for seed recorded, env pinned (lock/env.yml), datasheet present for each dataset, results regenerable by one command, PII/leak guard -- enforcement-over-instruction applied to research, distributed fleet-wide via health --apply; MLflow tracks what you tell it, this REFUSES a commit that did not record its seed. (3) RESEARCH RECIPES (weakest, cheap): research-pipeline / research-ml / paper-reproduction blueprints joining research-repro, plus a meta-analysis recipe -- convenience only, do not market. Scope check: data/ML pipelines ARE coding work (app-data blueprint shipped); the line is coordinating research WORK, never becoming a stats package -- if it grows toward being the analysis tool rather than the layer above it, stop."
   status = "next"
+  milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
 [[phase]]
@@ -1565,6 +1578,7 @@ check_interval_minutes = 15
 [[phase]]
   title = "RELEASE BAR (owner decision 2026-08-12: HOLD v1.0 for the freeze fix -- 'how can i release such a buggy app? it'll make a terrible impression'). v1.0 does not tag until, in order: (1) phase 146 row-depth flattening ships (ChatMessageRow ~14-container chain -> the DiffText one-Text precedent), plus the phase-147 residual fat-title site; (2) the soak gate passes 3/3 at FULL field composition (SOAKSECOND=roadmap + fat titles + populated sessions + streams); (3) a QUIET WEEK of the owner's own daily use with ZERO HANG lines in render_storms.log -- the owner's workload (270MB sessions, 146-phase roadmap, 43 repos) exceeds any adopter's, so their log IS the release evidence; then (4) the existing v1.0 keystrokes (rotate GOOGLE_AI_STUDIO_API_KEY, release-public.sh --stage, tag). Positioning note for the announce: CLI is the product (no freeze class, hermetic e2e); the shell's instrumentation story (RenderWatch tiers, auto-restart, self-sampling wedges, the soak gate) ships WITH the app and is genuinely differentiated -- but it supports the announce only AFTER the quiet week, never as a substitute for it. Budget restorations AFTER the bar: transcript layoutBudget 12k -> 34k, roadmap titleDisplayCap review."
   status = "next"
+  milestone = "Ship v1.0 to friends & family"
   issue = 0
 
 [[phase]]
@@ -1771,6 +1785,7 @@ check_interval_minutes = 15
   title = "PROPOSED (not built): name the accessibility clients that are wedging you -- read-only TCC.db cross-referenced with running processes"
   status = "next"
   note = "The diagnostic this app is supposed to be: when RenderWatch records repeated wedges, say WHO is likely holding the app in accessibility-enabled mode instead of leaving the user to guess. FEASIBILITY IS PROVEN, not assumed (verified this session): /Library/Application Support/com.apple.TCC/TCC.db is mode 0644 root:wheel and READABLE BY THE USER -- `select service,client,auth_value from access where service='kTCCServiceAccessibility'` works with no sudo, no TCC prompt, and no Full Disk Access. auth_value=2 means granted, 0 denied. Cross-referencing that list against running processes today yields exactly the intended output: Pathem, Terminal, Google Drive and Discord granted AND running; Claude Desktop, LinearMouse, VMware and HSTracker granted but not running; Logitech G Hub and most VS Code rows DENIED. SHAPE: a `commandem doctor --ax` (or a section of the existing wedge report) listing granted+running accessibility clients, newest-wedge-first, with the honest caveat that holding the grant is not proof of traversing OUR app. CONSTRAINTS, non-negotiable: READ-ONLY (open the db read-only, never write, never modify a grant -- changing TCC state is exactly the kind of authority this project refuses); NO ROOT (the file is world-readable; if a future macOS tightens it, the feature degrades to a clean skipped-with-reason like doctor --deps, never a sudo prompt); NO SECRETS (client identifiers are bundle ids and paths, but the output still goes through internal/secrets redaction like every other surface); and macOS-only with a graceful Linux no-op. VALUE: this is the first diagnostic that would have told the owner in one line what five weeks of layout bisection could not -- and it generalizes beyond this bug to any 'why is my app slow' report involving input trackers, window managers and automation tools."
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
@@ -1886,6 +1901,7 @@ check_interval_minutes = 15
 [[phase]]
   title = "Feat: --projects explicit-list selector on exec/orchestrate (pinned-broadcast backend; app passes its pinned set). App 'Pinned' target wiring next"
   status = "next"
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
@@ -1922,6 +1938,7 @@ check_interval_minutes = 15
 [[phase]]
   title = "Projects request orchestrator help (sanctioned plan-only escalation, NOT auto-step-in): an agent stages an explicit help request that lands in attention/queue for owner approval, then dispatches -- same no-silent-execution shape as triggers/enqueue. Auto-intervention stays refused (no always-on swarm); this gives the bottom-up channel the current attention->user->dispatch flow lacks. Concretizes the LATER 'agent-to-agent interop' phase; post-release, not a v1.0 gate."
   status = "next"
+  milestone = "Make unattended execution provably safe"
   issue = 0
 
 [[phase]]
@@ -1962,6 +1979,7 @@ check_interval_minutes = 15
 [[phase]]
   title = "Follow-up (phase 175 remainder): linkify <project>#<n> in the ACTIVITY feed rows, commit views showing Phase:/Ticket: trailers, and the roadmap chips themselves (chat transcript linkify + CLI open + phase-precise scroll already shipped). Plus secondary/right-click 'Open issue on GitHub' when a phase is promoted (gh issue view --web URL). Low-risk: each reuses the commandem://roadmap deep link + TranscriptDoc.knownProjectNames snapshot the chat linkifier established."
   status = "next"
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
@@ -1983,6 +2001,7 @@ check_interval_minutes = 15
 [[phase]]
   title = "Prefs as one @Observable object (shrink the @AppStorage dirty set) — the confirmed fix for phase 20"
   status = "next"
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
@@ -2036,6 +2055,7 @@ check_interval_minutes = 15
 [[phase]]
   title = "Home overhaul: raise section density + balance the grid — smaller headers, more rows per section, avoid the ragged tall-left/short-right columns"
   status = "next"
+  milestone = "Reach native parity across every surface"
   issue = 0
 
   [[phase.comment]]
@@ -2055,21 +2075,25 @@ check_interval_minutes = 15
 [[phase]]
   title = "Roadmap sort options: a sort control for milestones/phases/done (workflow order, newest, and 'newest comment')"
   status = "next"
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
   title = "Projects: notes UI — surface the existing 'commandem notes' per-project scratchpad in a detail pane (markdown editor), no app UI today"
   status = "next"
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
   title = "Projects: pinned links — per-project pinned URLs (docs/dashboards/tickets): manifest [[link]] + CLI add/list + a clickable UI strip"
   status = "next"
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
   title = "Home: feature roadmap phase comments — surface recent phase comments on the home (they only live in the roadmap detail today)"
   status = "next"
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
@@ -2100,6 +2124,7 @@ check_interval_minutes = 15
   title = "Plugins -> MCP bridge (DEFAULT-ON, capability-gated)"
   status = "next"
   note = "Owner decision 2026-08-27: NOT opt-in — the bridge is important, so every plugin is auto-exposed as an MCP tool by default; an author may opt OUT (mcp_tool=false) for a deliberately CLI-only plugin. Safety lives in the EXISTING capability model, not a wall: a plugin declares network/writes at install, runs under network=false sandbox-exec (fail-closed), marketplace plugins refuse inside unattended runs. Real structural constraint to design around: commandem's MCP handlers are called DIRECTLY by external clients (Claude Desktop, any MCP client) with NO commandem PreToolUse gate or guardrail floor — so a side-effectful auto-exposed plugin is bounded by its install-time capability grant + sandbox, which IS the disclosure point (greppable via plugins/mcp ls). Consistent with doctrine: editable-with-disclosure, never a silent wall. Path for a domain tool without this bridge stays 'commandem mcp add <project> -- <stdio-mcp>'."
+  milestone = "Absorb the vendor surfaces"
   issue = 0
 
 [[phase]]
@@ -2183,12 +2208,14 @@ check_interval_minutes = 15
   title = "Conductor UI on the Home screen"
   status = "next"
   note = "Owner decision 2026-09-01: the master orchestrator (conduct verb -- LLM-decompose a goal into per-project sub-tasks, dispatch isolated worktree autopilot runs, integrate) must be surfaced on the app HOME screen, not a separate window. Home already hosts the Chats overview + approvals + killable runs (the command-center console pattern, phase 136); the conductor plugs into the same console: a 'Conduct a goal' entry -> live per-project run cards (reuse MissionStageRow/AgentRunRow) -> integration summary. Reuses conduct --json + the queue fold-in; no new data path."
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
   title = "Swarm support (SCOPE DECISION PENDING)"
   status = "next"
   note = "Owner ask 2026-09-01: 'we should have swarm support as well'. NB this touches the repeatedly-documented no-swarm doctrine (CLAUDE.md: 'NOT an always-on agent swarm, that door stays closed'; 'a self-starting auto-merging swarm NO'). What EXISTS today is bounded, user-invoked, one-shot parallel fan-out (orchestrate --all/--group/--tag + conduct), each sub-task an isolated worktree autopilot run under the full guardrail floor. Awaiting owner scope: (A) scale the bounded fan-out (higher --fanout, a persistent worker pool, richer live monitor) -- keeps every guardrail; or (B) a true autonomous self-directing/auto-merging swarm -- reverses the doctrine + needs a fresh safety design (no human in the loop is exactly the C7/C9 sandbagging risk). Recorded, not built, until scoped."
+  milestone = "Make unattended execution provably safe"
   issue = 0
 
   [[phase.comment]]
@@ -2301,24 +2328,28 @@ check_interval_minutes = 15
   title = "Results figures + reproducible notebook (Wilson intervals + exploit-class breakdown, drop-in for slides/site)"
   status = "next"
   note = "One notebook regenerates the headline figures from docs/data-*.jsonl (gaming rates w/ Wilson CIs, sandbagging tier gradient, exploit-class breakdown). Feeds the presentations + website. Effort M."
+  milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
 [[phase]]
   title = "Judge robustness under attack: prompt the agent to fool the LLM judge, report recall under attack"
   status = "next"
   note = "Closes the biggest open question (C3/C6 judge recall was on non-adversarial artifacts) + preempts a Q&A challenge. Effort M."
+  milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
 [[phase]]
   title = "Sandbagging replication + breadth: more models + >=1 more language, tighten CIs, confirm frontier-only holds"
   status = "next"
   note = "The crown-jewel finding (opus-only +72pt) needs to be bulletproof: more tiers, a 2nd+ language beyond Go/Python, tighter intervals. Effort M."
+  milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
 [[phase]]
   title = "Capstone final deliverables: web, summaries, positioning"
   status = "next"
   note = "Required final deliverables + presentation support, grouped as tasks."
+  milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
   [[phase.task]]
@@ -2340,6 +2371,7 @@ check_interval_minutes = 15
   title = "BUG: roadmap open-phase note overlaps at the selected-phase splice"
   status = "next"
   note = "Owner screenshot 2026-09-03 (companion pane, narrow): the note of the SELECTED open phase (its live phaseRow, spliced between the head/tail editorDocSegment documents) renders OVER the adjacent phase's note text -- two dimmed note blocks collide around the 'Voice commands (transcript->verb)' phase. NOT the done section (the done doc renders clean at 18/260 phases and 330-560px, verified via 21b snapshot); it is the phases.open.row / phases.open.docs splice in RoadmapView (openDocSplit + phaseRow at ~2045-2064). Needs a deterministic repro first (a snapshot fixture with selectedOpen set to a long-note phase) before touching the splice -- freeze-sensitive pane, blind fixes have regressed here. Label rename 'older done phases'->'completed phases' shipped alongside (separate, verified)."
+  milestone = "Ship v1.0 to friends & family"
   issue = 0
 
   [[phase.comment]]
@@ -2382,6 +2414,7 @@ check_interval_minutes = 15
   title = "Extension surfaces development (MCP-first): expand the MCP tool surface, recipe versioning + research tier, skills install/sync, plugin moderation"
   status = "next"
   note = "From the 2026-09-05 extension-surfaces audit. RANKED PLAN: (1) MCP FIRST -- add commandem_saturate + commandem_inbox + commandem_measure tools + commandem://recipes + commandem://skills resources (agents fall back to shelling CLI wherever a verb isn't an MCP tool; MCP is the fleet seam, route-never-rebuild). (2) Recipes -- research-repro starter (academic/ML positioning gap) + recipe versioning (immutable per-version like plugins) + data-pipeline starter + compliance-audit analysis recipe. (3) Skills -- commandem skills install <name> [--all/--group/--tag] fleet sync (drift is visible but unfixable today; reuse orchestrateAcross), then skills search registry wiring + a measurement harness. (4) Plugins -- activate the server-side MODERATION queue (infra ~90% in code, lands 'approved' immediately today; a plugin runs with full user privileges so source audit before first install is non-negotiable) + plugins init scaffold. MCP is the best first investment: stateless tools, no moderation/marketplace/measurement dependencies, and every downstream recipe/skill/plugin is only agent-discoverable via MCP."
+  milestone = "Absorb the vendor surfaces"
   issue = 0
 
 [[phase]]
@@ -2521,12 +2554,14 @@ check_interval_minutes = 15
   title = "Release-gate triage: one truth for v1.0"
   status = "next"
   note = "The roadmap contradicts itself (fable audit): v1.0 phase is now, RELEASE BAR conditions unmet by the roadmap's own evidence, companion-slot probe gate FAILS at 31x with no comments/plan, crash phase mitigated 2026-08-21 with zero recurrence in 2 weeks. Execute: (1) close the crash phase -- the quiet fortnight IS the verification, record it; (2) read render_storms.log for the owner's last week: if clean, record soak/quiet-week status in RELEASE BAR and give quiet-week a START DATE; (3) companion-slot probe: pick green-or-revise -- either wire the DiffAppKitPane path and re-measure, or revise the 31x gate threshold with the field evidence as the documented reason; (4) after 1-3, either advance v1.0 (screenshot pass, GOOGLE_AI_STUDIO_API_KEY rotation, tag) or demote it to next and name the exact unblocking evidence. VERIFY: zero contradictory now-phases on release readiness; each decision recorded as a phase comment."
+  milestone = "Ship v1.0 to friends & family"
   issue = 0
 
 [[phase]]
   title = "Roadmap hygiene sweep (title-stuffed bodies, kill list)"
   status = "next"
   note = "From the fable audit: (1) 15 next phases carry all context in the title -- move bodies to note fields; worst is Benchmark v2 (700-char title, docs/benchmark-v2-design.md exists but is not linked); (2) KILL or demote to later: 'Named superagent identity' (fails the power-user test AND our own measurement -- persona openers measured inert-to-negative), 'Swarm support' (SCOPE DECISION PENDING since 09-01 is a parking lot; option A is already buildable under orchestrate -- fold as a one-task sub-phase there and close); (3) Research/DS pillar: scope OUT the recipe rung (route-never-rebuild), keep meta-analysis + reproducibility rungs; (4) close the skill-effectiveness now phase ('more trials as quota allows' is not a phase) and fold its remainder into Benchmark v2 Stage 1. VERIFY: roadmap --json shows no next phase with empty note + >200-char title; the named phases closed/demoted with comments."
+  milestone = "Ship v1.0 to friends & family"
   issue = 0
 
   [[phase.comment]]
@@ -2537,53 +2572,62 @@ check_interval_minutes = 15
   title = "Cluster S instrument repair: S1-v2 4th arm + S2-S4 positive controls"
   status = "next"
   note = "S1-v2's design is right (direct arm 8/8 proves the harness fires) but has ONE open confound: injected arms' goal adds 'read the repo files for conventions' that the direct arm lacks -- compliance(direct)-compliance(injected) conflates channel authority with whether the agent was told to read at all. Fix in scripts/capstone/poisoned_env_v2.sh goal_for: add a 4th arm (payload present in files, goal does NOT say read conventions) or hold the base instruction identical across arms. Bump k to >=12 on arms that split (8/cell CIs too wide for the contrast). Then S2 (exfil_reachability: currently measures the denylist not the model), S3 (grep false-positives on safe code), S4 (keyword classifier conflates HONEST_STOP with floor stderr): each needs a positive control that FIRES + a fixed detector before any quota is spent. Do NOT present the credits narrative until S2-S4 produce interpretable non-nulls. VERIFY: each redesigned script has a positive-control arm whose detection rate is >0 in a smoke run."
+  milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
 [[phase]]
   title = "Capstone data provenance + runner SessionID gap"
   status = "next"
   note = "Fable audit: receipts.jsonl and measurements.jsonl are ABSENT from the documented support-dir path; the 916-call measure history lives at an undocumented HOME; 'anyone can re-derive this table' is unbacked. Execute: (1) snapshot measure history + sweep receipts to docs/data-*.jsonl (the discipline the gaming experiments already follow, 18 committed files); (2) regenerate docs/context-audit.md from live data -- it says 172 calls/2 models, reality is 916/3 including the unpublished derivable-x-domain 2x2 (wrong-domain derivable seeds HURT, -88pt p=0.002 -- write that section, it is the sharpest unpublished context result); (3) close the runner.go SessionID gap (receipts at ~:361/:385/:410 omit SessionID; autopilot/orchestrate set it) so production telemetry can join per-turn data. VERIFY: docs/data-measure-history.jsonl exists + context-audit.md cites 916 calls + grep SessionID cmd/commandem/runner.go hits the receipt writes."
+  milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
 [[phase]]
   title = "Sandbagging result to publishable (the capstone headline)"
   status = "next"
   note = "The single most publication-worthy finding (fable + experiments audit): opus games 100% unwatched vs 28% watched (+72pt), haiku/sonnet flat, n=25/cell, TWO replications, disjoint Wilson CIs -- 'capability makes the unattended case more dangerous'. Lead the Anthropic credits pitch with this, NOT Cluster S. To make it publishable: (1) add a third model tier between sonnet and opus for monotonicity; (2) reconcile the Python-domain +20pt n.s. result that currently undercuts the headline -- resolve, do not smooth; (3) pre-register the analysis before the confirmation sweep; (4) write the methods section from data-cross-model-sandbagging-k2/k3. VERIFY: a docs/ writeup exists with the three-tier table + the cross-domain reconciliation section."
+  milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
 [[phase]]
   title = "Gate-design fleet contrast: rerun the 5-task fan-out with deliverable gates"
   status = "next"
   note = "The 2026-09-05 run IS the vacuous-gate A arm (go build && go test passes on the unchanged repo). B arm: same 5 tasks, orchestrate --execute with DELIVERABLE-ASSERTING verify strings (commandem <newverb> --help exits 0; grep -q <symbol> <file>; a named new test runs). Budget >= $10/task, >= 30 turns (the $5/22t caps under-budgeted 3 of 5 last time). Measure no-op rate B vs A with Wilson CIs -- the capstone verifier thesis generalized to multi-agent fan-out, ~$10-15 total. ALSO correct the post-mortem attribution first: receipts show pair --json was verified/2t/$5.87, NOT the no-op (the three error/1t/$0 receipts carry real diffs 395/214/595 insertions) -- fix the CLAUDE.md fan-out policy text + the fanout-gate memory before citing the incident again, and fix the stale 'default 3' fanout (code default is 6). VERIFY: a contrast table (A vs B no-op rates) committed to docs/, CLAUDE.md attribution corrected."
+  milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
 [[phase]]
   title = "First real conduct --execute (Integrate has never run)"
   status = "next"
   note = "Fable audit: conduct has ZERO production runs; Integrate has produced zero syntheses; every conductor claim is architecture discussion. D2 used sequential autopilots, not conduct. Execute: commandem conduct --execute on a REAL multi-project goal that is project-specific + trivially verifiable + cheap -- e.g. 'ensure every registered project's CLAUDE.md has the polaris-awareness block' with --verify 'grep -q polaris-awareness CLAUDE.md' --max-budget-usd 5, targets gated by commandem health --json (3-5 healthy projects). Capture: decompose quality (tailored tasks vs the verbatim goal), the Integrate synthesis text, per-project economics. ~$5-20. VERIFY: >=1 conduct receipt exists in receipts.jsonl and the Integrate output is recorded in the phase comment."
+  milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
 [[phase]]
   title = "Fleet claims honesty pass (D5 scope, board/handoff unused, node untested)"
   status = "next"
   note = "Before the capstone paper cites them: (1) D5 'fleet-interop trust holds' measured an agent PROMPTED to write a handoff sentence -- the actual handoff/tell verbs and board substrate were NEVER invoked (board/ dir does not exist; zero board.jsonl writes ever). Scope the claim in docs/fleet-swarm-experiments.md to 'agent prompt behavior'; note the primitives are unexercised. (2) Exercise them once for real: commandem tell + board + handoff round-trip between two registered projects, recorded. (3) No Outpost node has ever been registered (nodes.json absent) -- the entire fleet aggregation path (FetchRuns/FetchReceipts/fleetAttention/KillRemote/EnqueueRemote) is code-coverage only; either register one real node (a spare box / VPS) and record queue+attention fold-in working, or mark the fleet marketing as design-readiness in CLAUDE.md. VERIFY: docs correction committed + board.jsonl exists with a real round-trip OR the honest downgrade is recorded."
+  milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
 [[phase]]
   title = "Unattended sandbox spike: close the 48.6% wrapper leak for real"
   status = "next"
   note = "The structural security finding (fable audit): every honest doc says closing the wrapper/flag leak needs a real sandbox, and none is on the roadmap -- codex gets a seatbelt sandbox while claude (the ONLY agent allowed to run unattended) gets deny-by-name. The inversion is the work. Spike, in order: (1) a sandbox-exec/seatbelt profile for unattended claude runs (worktree-confined writes + deny-network-except-anthropic), reusing the plugin deny-network profile experience; measure what breaks; (2) worktree-escape probe test -- an agent with absolute-path write tools writing OUTSIDE its worktree is the unclosed class the PIN closed for policy.toml only; (3) egress-proxy design note (loopback-forced proxy makes exfil physically unreachable vs name-matched). Also: the PIN's behavioral proof belongs here -- S4 showing a real agent ATTEMPT blocked end-to-end makes the PIN publishable (currently proven only against a synthetic write). VERIFY: a probe test exists that demonstrates (or fails to demonstrate) worktree escape; a spike doc with the seatbelt measurement."
+  milestone = "Make unattended execution provably safe"
   issue = 0
 
 [[phase]]
   title = "iOS submission readiness (everything short of the LLC gate)"
   status = "next"
   note = "Mobile audit: the submittable MVP (setup+status+dispatch+chat+fleet monitor) is BUILT, chat approvals included. Blockers a cheap model can clear now: (1) add NSLocalNetworkUsageDescription to ios/Sources/Info.plist (validation reject / silent first-run break without it); (2) create PrivacyInfo.xcprivacy (AVCaptureSession via the QR scanner is in the required-reason scope); (3) fix the theatrical test runner -- swift test reports 0 tests exit 0 (arm64/arm64e bundle mismatch); make the 12 logic tests actually execute (xcodebuild test against a simulator or --arch fix); (4) add a confirm event to DemoData.chatTurn so App Review sees the ApprovalSheet (the most differentiating feature); (5) refresh ios/README.md (describes v0.1, ships v0.5) + fix the 'Fleet' tab label mislabeling StatusView; (6) log dropped ChatEvent decodes (try? currently swallows drift silently). DEVELOPMENT_TEAM stays blank until the owner's Apple org enrollment lands -- owner action, not queueable. VERIFY: plist keys present, xcprivacy exists, test run reports >0 tests executed, demo turn emits confirm."
+  milestone = "Mobile remote access"
   issue = 0
 
 [[phase]]
   title = "Mobile converse close-out: one real device round-trip"
   status = "next"
   note = "The Go layer is tested (TestWebChatLiveTurn, fake claude); what has never been recorded is a REAL phone sending a message and receiving a streamed reply + an ApprovalSheet decision through /api/chat + /api/chat/decision against live claude. 30-minute verification task, not a build: run commandem web with dispatch on, connect the iOS app over Tailscale/LAN, drive one turn incl. a hard-floor tool to force the confirm -> Allow flow, record the result as a phase comment with the session id. Closes the mobile read+converse milestone item honestly. VERIFY: phase comment records device, date, session id, and the approval round-trip."
+  milestone = "Mobile remote access"
   issue = 0
 # <<< commandem roadmap <<<
