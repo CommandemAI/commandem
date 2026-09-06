@@ -1904,9 +1904,13 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Feat: --projects explicit-list selector on exec/orchestrate (pinned-broadcast backend; app passes its pinned set). App 'Pinned' target wiring next"
-  status = "next"
+  status = "done"
   milestone = "Reach native parity across every surface"
   issue = 0
+
+  [[phase.comment]]
+    text = "DONE 2026-09-06: --projects explicit-list selector now on ALL four cross-project fan-outs -- exec/orchestrate/conduct already had it; added it to recipe broadcast (threads through recipeBroadcast -> orchestrateAcross, same guardrails). Smoke-verified: 'recipe run <name> --projects commandem,beacon' targets exactly those two."
+    at = "2026-09-06T06:10:34Z"
 
 [[phase]]
   title = "Fix: home command-center inlet edits survive a tab/window switch (@SceneStorage instead of @State, since the overlay is torn down on switch)"
