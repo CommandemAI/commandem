@@ -900,6 +900,15 @@ struct ChatPaneView: View {
             let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
             draft = trimmed.isEmpty ? queued : trimmed + "\n" + queued
         }
+        // The auto-continue menu's "Edit continue text..." flips this flag; present
+        // the scoped (This chat / All chats) editor. Reads one non-hot @Observable
+        // property, so it costs nothing until the sheet is opened.
+        .sheet(isPresented: Binding(
+            get: { chat.showContinueEditor },
+            set: { chat.showContinueEditor = $0 }
+        )) {
+            ContinueTextEditor(chat: chat, project: project)
+        }
         .onDisappear {
             draftSaveTask?.cancel()
             ChatDraftPrefs.setDraft(draft, for: project)

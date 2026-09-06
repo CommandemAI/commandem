@@ -278,6 +278,58 @@ final class CommandemChat {
     // Manually refill the auto-continue budget to the current cap (the button's
     // context menu "Refill budget now"). A no-op unless auto-continue is armed.
     func refillAutoContinue() { if autoContinue { autoContinueRemaining = autoContinueCap } }
+    // Seconds to wait between auto-continue attempts (the "Time between attempts"
+    // menu). Read from UserDefaults directly (not an @Observable subscription on
+    // this hot object), clamped to a sane [0.2, 60] range. 0.5 when unset -- the
+    // original hardcoded beat that lets the finished turn paint first and keeps a
+    // burst from hammering the proxy.
+    static let autoContinueDelayKey = "commandem.chat.autoContinueDelaySec"
+    var autoContinueDelaySec: Double {
+        let v = UserDefaults.standard.object(forKey: Self.autoContinueDelayKey) as? Double ?? 0.5
+        return min(60, max(0.2, v))
+    }
+    // Save the CURRENT auto-continue configuration as the default for newly
+    // opened chats: the armed on/off state, the turn budget, and the inter-attempt
+    // delay. Cap + delay are already global keys (menu edits persist immediately);
+    // this also commits the armed state as the new-chat default and confirms it,
+    // so "save as default" is one legible action rather than three scattered ones.
+    func saveAutoContinueAsDefault() {
+        ChatAutoContinuePrefs.setDefaultOn(autoContinue)
+        // Re-affirm the tunables (idempotent -- the menu writes these live).
+        UserDefaults.standard.set(autoContinueCap, forKey: "commandem.chat.autoContinueCap")
+        UserDefaults.standard.set(autoContinueDelaySec, forKey: Self.autoContinueDelayKey)
+        let delayStr = autoContinueDelaySec == autoContinueDelaySec.rounded()
+            ? String(format: "%.0fs", autoContinueDelaySec)
+            : String(format: "%.1fs", autoContinueDelaySec)
+        notice = "Saved as default for new chats: auto-continue \(autoContinue ? "on" : "off"), \(autoContinueCap) turns, \(delayStr) apart."
+    }
+
+    // Custom auto-continue MESSAGE (the "continue text"): what the chat sends
+    // itself each auto-continue turn. A per-project override wins over a global
+    // ("all chats") default; both empty falls through to the composed
+    // ContinuationPrompt (goal + tail-classified next-step directive). Editable
+    // from the auto-continue button's menu ("Edit continue text...").
+    static let continueTextGlobalKey = "commandem.chat.continueTextGlobal"
+    static func continueTextProjectKey(_ p: String) -> String {
+        "commandem.chat.continueText.\(p)"
+    }
+    // Resolves the custom continuation text for the current project, or nil to
+    // use the composed default. Read from UserDefaults directly (not an
+    // @Observable subscription on this hot object).
+    func customContinuationText() -> String? {
+        let proj = startedProject
+        if !proj.isEmpty,
+           let v = UserDefaults.standard.string(forKey: Self.continueTextProjectKey(proj))?
+               .trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty {
+            return v
+        }
+        let g = (UserDefaults.standard.string(forKey: Self.continueTextGlobalKey) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return g.isEmpty ? nil : g
+    }
+    // Flipped true by the auto-continue menu to present the continue-text editor
+    // sheet (the chat pane observes it). Not a hot property -- flips on a tap.
+    var showContinueEditor = false
     // Tool uses in the CURRENT turn. Reset when a turn starts, incremented on
     // each tool event. At turn end it tells auto-continue whether the agent
     // actually DID anything: a turn with zero tool calls means the agent just
@@ -978,19 +1030,28 @@ final class CommandemChat {
         }
         autoContinueRemaining -= 1
         clearSmartReplies()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+        // Deferred by the user-tunable inter-attempt delay ("Time between
+        // attempts" in the button menu; 0.5s default). Re-checks the guards at
+        // fire time -- the user may have taken over during the wait.
+        DispatchQueue.main.asyncAfter(deadline: .now() + autoContinueDelaySec) { [weak self] in
             guard let self, self.autoContinue, self.process?.isRunning == true,
                   !self.busy, self.pendingConfirm == nil, self.pendingPlan == nil,
                   self.flaggedTurn == nil else { return }
-            // Composed continuation (ContinuationPrompt): the prompt carries
-            // the standing goal + a tail-classified directive (fix failure /
-            // next step / verify+close / continue) instead of the old generic
-            // constant, which re-poked idle agents with zero direction.
-            let (kind, text) = ContinuationPrompt.compose(
-                goal: ContinuationPrompt.goalFrom(self.messages),
-                lastAssistant: ContinuationPrompt.lastAssistantText(self.messages))
-            self.lastAutoKind = kind.rawValue
-            self.send(text, auto: true)
+            // A user-set custom continue text (per-project override, else the
+            // global "all chats" default) wins; otherwise the composed
+            // continuation (ContinuationPrompt) carries the standing goal + a
+            // tail-classified directive (fix failure / next step / verify+close /
+            // continue) instead of a generic constant that re-pokes idle agents.
+            if let custom = self.customContinuationText() {
+                self.lastAutoKind = "custom"
+                self.send(custom, auto: true)
+            } else {
+                let (kind, text) = ContinuationPrompt.compose(
+                    goal: ContinuationPrompt.goalFrom(self.messages),
+                    lastAssistant: ContinuationPrompt.lastAssistantText(self.messages))
+                self.lastAutoKind = kind.rawValue
+                self.send(text, auto: true)
+            }
         }
         return true
     }

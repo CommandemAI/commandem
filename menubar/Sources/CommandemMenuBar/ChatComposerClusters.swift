@@ -190,10 +190,12 @@ struct ComposerCommandMenu: View, Equatable {
                 .init(title: "Conversation", isHeader: true),
                 .init(title: "Attach image…") { attachImage() },
                 .init(title: "New conversation") { pick = .fresh },
-                // claude's /compact: condense the running conversation to
-                // free context; only when connected + idle.
+                // claude's /compact: condense the running conversation to free
+                // context. Allowed mid-turn -- claude auto-queues a stdin message
+                // sent during a turn as the NEXT turn (reference_claude_midturn_
+                // stdin_autoqueue), so it need not be greyed while busy.
                 .init(title: "Compact conversation",
-                      disabled: !state.connected || state.busy) { chat.send("/compact") },
+                      disabled: !state.connected) { chat.send("/compact") },
                 // Branch into a new session, leaving the original intact
                 // (claude --fork-session).
                 .init(title: "Fork conversation",
@@ -217,9 +219,14 @@ struct ComposerCommandMenu: View, Equatable {
                 let groups = Self.groupSlashCommands(state.slashCommands)
                 // A closure (not a local func) so it inherits the view body's
                 // @MainActor isolation -- chat.send is main-actor-isolated.
+                // Not greyed while busy: a slash command sent mid-turn is
+                // auto-queued by claude as the next turn (reference_claude_midturn_
+                // stdin_autoqueue), so requiring an idle session was needlessly
+                // restrictive -- the reported "claude commands greyed out during
+                // active sessions". Only a dead session (!connected) disables them.
                 let cmdItem: (String) -> DeferredMenu.Item = { cmd in
                     .init(title: "/\(cmd)",
-                          disabled: !state.connected || state.busy) { chat.send("/\(cmd)") }
+                          disabled: !state.connected) { chat.send("/\(cmd)") }
                 }
                 if groups.count == 1 {
                     // One bucket: nest the whole list in a single submenu so the
@@ -352,6 +359,11 @@ struct ComposerCommandMenu: View, Equatable {
 // change (or when the chat flags it reads flip, via its own subscription).
 struct ComposerControlsCluster: View, Equatable {
     let chat: CommandemChat
+    // A reference to the shared model, used only to raise the Settings super-pane
+    // via model.pendingWindowCommand (the codebase's existing one-shot signal) from
+    // the auto-continue menu's "Open settings". A singleton reference, so it is
+    // deliberately excluded from == (identity is always equal).
+    let model: CommandemModel
     @Binding var mode: String
     @Binding var pick: SessionPick
     let sessions: [CommandemSessions.SessionInfo]
@@ -414,32 +426,69 @@ struct ComposerControlsCluster: View, Equatable {
         .foregroundStyle(chat.autoContinue ? Color.accentColor : .secondary)
         .fixedSize()
         .help(chat.autoContinue
-            ? "Auto-continue ON: the agent keeps going after each turn (\(chat.autoContinueRemaining) left). Sending a message refills it; it stops on a question, an approval, or the cap. Right-click for the turn budget."
-            : "Auto-continue: keep the agent going after each turn without sending every message (bounded by a turn cap). Right-click to set the budget.")
-        // Right-click controls: the turn BUDGET a refill grants, and a manual
-        // refill. Button rows + menuCheck, never a Picker in menu content (the
-        // AppKit pop-up-adaptor tray-freeze class). The deeper autopilot controls
-        // (model / effort / verify-guard) live in Settings > Auto-continue.
-        .contextMenu {
-            Text("Auto-continue turn budget")
+            ? "Auto-continue ON: the agent keeps going after each turn (\(chat.autoContinueRemaining) left). Sending a message refills it; it stops on a question, an approval, or the cap. Right-click for retries, delay, defaults, and settings."
+            : "Auto-continue: keep the agent going after each turn without sending every message (bounded by a turn cap). Right-click for retries, delay, defaults, and settings.")
+        // Right-click controls: everything for the feature in one place -- retries
+        // (turn budget), time between attempts, a manual refill, the new-chat
+        // default, save-as-default, and a link to the full Settings page. Button
+        // rows + menuCheck, never a Picker in menu content (the AppKit pop-up-
+        // adaptor tray-freeze class). A contextMenu builds lazily on right-click,
+        // so the nested Menus here don't cost on every render. The deeper autopilot
+        // controls (model / effort / verify-guard) live in Settings > Auto-continue.
+        .contextMenu { autoContinueMenu }
+    }
+
+    // The full auto-continue control surface, built lazily when the button is
+    // right-clicked. Everything the user asked to reach here: retries, the delay
+    // between attempts, refill, the new-chat default, save-as-default, and the
+    // Settings link.
+    @ViewBuilder private var autoContinueMenu: some View {
+        Menu("Retries (turn budget)") {
             ForEach([10, 25, 50, 100], id: \.self) { n in
                 Button {
                     UserDefaults.standard.set(n, forKey: "commandem.chat.autoContinueCap")
                 } label: { menuCheck("\(n) turns", selected: chat.autoContinueCap == n) }
             }
-            Divider()
-            Button("Refill budget now") { chat.refillAutoContinue() }
-                .disabled(!chat.autoContinue)
-            Divider()
-            // Global default: arm auto-continue on every newly-opened chat the
-            // user hasn't explicitly toggled (owner request). A per-project
-            // on/off still wins.
-            Button {
-                ChatAutoContinuePrefs.setDefaultOn(!ChatAutoContinuePrefs.defaultOn)
-            } label: {
-                menuCheck("On by default for new chats", selected: ChatAutoContinuePrefs.defaultOn)
+        }
+        Menu("Time between attempts") {
+            ForEach([0.5, 1.0, 2.0, 5.0, 10.0], id: \.self) { s in
+                Button {
+                    UserDefaults.standard.set(s, forKey: CommandemChat.autoContinueDelayKey)
+                } label: {
+                    menuCheck(Self.delayLabel(s), selected: abs(chat.autoContinueDelaySec - s) < 0.01)
+                }
             }
         }
+        Button("Refill budget now") { chat.refillAutoContinue() }
+            .disabled(!chat.autoContinue)
+        Divider()
+        // Global default: arm auto-continue on every newly-opened chat the user
+        // hasn't explicitly toggled (owner request). A per-project on/off wins.
+        Button {
+            ChatAutoContinuePrefs.setDefaultOn(!ChatAutoContinuePrefs.defaultOn)
+        } label: {
+            menuCheck("On by default for new chats", selected: ChatAutoContinuePrefs.defaultOn)
+        }
+        // Snapshot THIS chat's on/off + budget + delay as the default for new chats.
+        Button("Save current as default for new chats") { chat.saveAutoContinueAsDefault() }
+        Divider()
+        // Edit the MESSAGE sent each auto-continue turn, scoped This chat / All
+        // chats (the editor sheet is presented by the chat pane).
+        Button("Edit continue text\u{2026}") { chat.showContinueEditor = true }
+        Button("Open Auto-continue settings\u{2026}") {
+            // Select the tab that holds the Auto-continue section, then raise the
+            // Settings super-pane via the existing one-shot signal the window
+            // already observes (.onChange(model.pendingWindowCommand) -> "settings").
+            // Reusing it avoids adding a modifier to CommandemWindow's body, which
+            // is already at the Swift type-checker's complexity ceiling.
+            UserDefaults.standard.set("agents", forKey: "commandem.settingsTab")
+            model.pendingWindowCommand = "settings"
+        }
+    }
+
+    /// Human label for an inter-attempt delay (whole seconds vs a fraction).
+    static func delayLabel(_ s: Double) -> String {
+        s == s.rounded() ? String(format: "%.0fs", s) : String(format: "%.1fs", s)
     }
 
     /// How many sessions the composer's resume menu lists.
