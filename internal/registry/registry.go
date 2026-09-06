@@ -265,6 +265,7 @@ type ProjectConfig struct {
 	LinksCheckCommand    string
 	MemLimitMB           int
 	Tags                 []string
+	PinnedLinks          []string // per-project pinned URLs (docs/dashboards/tickets)
 	Milestones           []Milestone
 	Phases               []Phase
 	RoadmapDoc           string // optional ROADMAP.md companion path (relative to WorkingDir)
@@ -315,6 +316,7 @@ type tomlProject struct {
 	LinksCheckCommand    string          `toml:"links_check_command"`
 	MemLimitMB           int             `toml:"mem_limit_mb"`
 	Tags                 []string        `toml:"tags"`
+	PinnedLinks          []string        `toml:"pinned_links"`
 	Attention            AttentionConfig `toml:"attention"`
 	Agent                string          `toml:"agent"`       // preferred agent CLI for `open` (P1)
 	Milestone            []Milestone     `toml:"milestone"`   // [[milestone]] goals array
@@ -425,6 +427,7 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 			LinksCheckCommand:    tp.LinksCheckCommand,
 			MemLimitMB:           tp.MemLimitMB,
 			Tags:                 tp.Tags,
+			PinnedLinks:          tp.PinnedLinks,
 			Attention:            tp.Attention,
 			Agent:                tp.Agent,
 			RoadmapDoc:           tp.RoadmapDoc,
