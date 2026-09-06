@@ -9,12 +9,12 @@ import (
 
 func TestMCPSpecFor(t *testing.T) {
 	// A lone http(s) target is a REMOTE server.
-	if s := mcpSpecFor([]string{"https://api.anthropic.com/v1/design/mcp"}); s["type"] != "http" ||
+	if s := mcpSpecFor([]string{"https://api.anthropic.com/v1/design/mcp"}, nil); s["type"] != "http" ||
 		s["url"] != "https://api.anthropic.com/v1/design/mcp" {
 		t.Errorf("remote spec = %+v", s)
 	}
 	// Anything else is a stdio command + args.
-	s := mcpSpecFor([]string{"npx", "-y", "@scope/pkg", "/data"})
+	s := mcpSpecFor([]string{"npx", "-y", "@scope/pkg", "/data"}, nil)
 	if s["command"] != "npx" {
 		t.Fatalf("stdio command = %v", s["command"])
 	}
@@ -23,7 +23,7 @@ func TestMCPSpecFor(t *testing.T) {
 		t.Errorf("stdio args = %+v", args)
 	}
 	// A bare command with no args carries no args key.
-	if s := mcpSpecFor([]string{"my-server"}); s["command"] != "my-server" || s["args"] != nil {
+	if s := mcpSpecFor([]string{"my-server"}, nil); s["command"] != "my-server" || s["args"] != nil {
 		t.Errorf("bare command spec = %+v", s)
 	}
 }
@@ -85,5 +85,22 @@ func TestEnsureMCPServerRefusesCorrupt(t *testing.T) {
 	after, _ := os.ReadFile(p)
 	if string(after) != string(corrupt) {
 		t.Error("corrupt .mcp.json was modified; it must be left untouched")
+	}
+}
+
+func TestMcpSpecForRemoteHeaders(t *testing.T) {
+	s := mcpSpecFor([]string{"https://aiplatform.googleapis.com/mcp"},
+		map[string]string{"Authorization": "Bearer tok123"})
+	if s["type"] != "http" || s["url"] != "https://aiplatform.googleapis.com/mcp" {
+		t.Fatalf("bad remote spec: %+v", s)
+	}
+	h, ok := s["headers"].(map[string]any)
+	if !ok || h["Authorization"] != "Bearer tok123" {
+		t.Fatalf("headers not written: %+v", s["headers"])
+	}
+	// stdio spec never carries headers
+	st := mcpSpecFor([]string{"npx", "-y", "@x/y"}, map[string]string{"K": "V"})
+	if _, has := st["headers"]; has {
+		t.Fatalf("stdio spec should not carry headers: %+v", st)
 	}
 }
