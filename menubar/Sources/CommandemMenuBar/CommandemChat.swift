@@ -997,7 +997,6 @@ final class CommandemChat {
         return "\(project)|\(resume ?? "")|\(mode)|\(agent)|\(tier)|\(arm)"
     }
 
-    @discardableResult
     // A turn just ended. Auto-continue's REAL job (owner, 2026-09-06): un-stick a
     // session that has gone STALE -- the agent stopped and is idle, because Claude
     // and other models are poor at continuing on their own. So we do NOT fire a

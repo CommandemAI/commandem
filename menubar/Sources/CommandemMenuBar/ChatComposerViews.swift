@@ -228,7 +228,7 @@ extension ChatPaneView {
                                     forkConversation: forkConversation,
                                     exportConversation: exportConversation)
                     .equatable()
-                usageRing
+                usageIndicator
                 Spacer(minLength: 8)
                 // The text-size (zoom) control lives with the bottom-bar
                 // controls (where utility buttons belong), left of mode/
@@ -395,30 +395,111 @@ extension ChatPaneView {
         }
     }
 
-    private var usageRing: some View {
-        let frac = min(max(ringPct / 100.0, 0), 1)
-        return ZStack {
-            Circle().stroke(Color.secondary.opacity(0.22), lineWidth: 2.5)
-            Circle()
-                .trim(from: 0, to: max(frac, 0.001))
-                .stroke(usageColor, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-        }
-        .frame(width: 15, height: 15)
-        .opacity(usage?.real == nil && usage?.window == nil
-                 && (usage?.windows?.isEmpty ?? true) && chat.rateLimit == nil ? 0.35 : 1)
-        .overlay {
-            if refreshingUsage {
-                ProgressView().controlSize(.mini).scaleEffect(0.6)
+    // BOTH quota windows at a glance (session 5h + weekly 7d), replacing the
+    // single cryptic ring that showed one number with no reset (owner: the
+    // indicator was "abysmal", "the info is not useful"). Exact % when harvested,
+    // else a traffic-light dot; a click opens the full breakdown with resets.
+    private var usageIndicator: some View {
+        Button { showUsageDetail.toggle() } label: {
+            HStack(spacing: 6) {
+                usageChip("5h", exact: usage?.real?.fiveHour?.usedPercentage, win: lightWindow("five_hour"))
+                usageChip("7d", exact: usage?.real?.sevenDay?.usedPercentage, win: lightWindow("seven_day"))
             }
         }
+        .buttonStyle(.plain)
+        .opacity(hasUsageData ? 1 : 0.35)
+        .overlay { if refreshingUsage { ProgressView().controlSize(.mini).scaleEffect(0.5) } }
         .help(usageHelp)
-        .accessibilityLabel("Claude usage \(Int(ringPct)) percent")
-        .contextMenu {
-            Button(refreshingUsage ? "Harvesting exact %…" : "Refresh exact usage %") {
-                refreshExactUsage()
+        .accessibilityLabel("Claude quota. \(usageHelp)")
+        .popover(isPresented: $showUsageDetail, arrowEdge: .bottom) { usageDetailPopover }
+    }
+
+    private var hasUsageData: Bool {
+        usage?.real != nil || usage?.window != nil
+            || !(usage?.windows?.isEmpty ?? true) || chat.rateLimit != nil
+    }
+
+    private func lightWindow(_ type: String) -> CommandemUsage.LightWindow? {
+        usage?.windows?.first { $0.type == type }
+    }
+
+    // A window's status color (green/yellow/orange/red), secondary when stale.
+    private func windowColor(_ w: CommandemUsage.LightWindow?) -> Color {
+        guard let w, !w.stale else { return .secondary }
+        if w.status == "rejected" { return .red }
+        if w.overage { return .orange }
+        if w.status == "allowed_warning" { return .yellow }
+        return .green
+    }
+
+    // One window's compact chip: tag + exact % (if harvested) else a status dot.
+    private func usageChip(_ tag: String, exact: Double?, win: CommandemUsage.LightWindow?) -> some View {
+        let color = windowColor(win)
+        return HStack(spacing: 3) {
+            Text(tag).font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+            if let p = exact {
+                Text("\(Int(p.rounded()))%")
+                    .font(.system(size: 10, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(color)
+            } else {
+                Circle().fill(color).frame(width: 6, height: 6)
             }
-            .disabled(refreshingUsage)
+        }
+    }
+
+    // The click-through breakdown: each window labeled with a bar + % + reset,
+    // per-model weekly when present, a staleness note, and the refresh action.
+    private var usageDetailPopover: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Claude subscription quota").font(.headline)
+            Text("Not the conversation context (that's the token meter, top-right).")
+                .font(.caption2).foregroundStyle(.secondary)
+            Divider()
+            usageWindowRow("Session (5h)", exact: usage?.real?.fiveHour?.usedPercentage, win: lightWindow("five_hour"))
+            usageWindowRow("Weekly (7d)", exact: usage?.real?.sevenDay?.usedPercentage, win: lightWindow("seven_day"))
+            if let o = usage?.real?.sevenDayOpus?.usedPercentage {
+                Text("Weekly by model: Opus \(Int(o.rounded()))% · Sonnet \(Int((usage?.real?.sevenDaySonnet?.usedPercentage ?? 0).rounded()))%")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            if let r = usage?.real, r.isStale {
+                Text("Exact % captured \(r.ageShort) — may be stale; run a chat/terminal to refresh.")
+                    .font(.caption2).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            } else if usage?.real == nil {
+                Text("Exact % needs an interactive terminal (statusLine). Showing live status only.")
+                    .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Divider()
+            Button(refreshingUsage ? "Harvesting exact %…" : "Refresh exact %") { refreshExactUsage() }
+                .disabled(refreshingUsage)
+        }
+        .padding(14)
+        .frame(width: 300)
+    }
+
+    private func usageWindowRow(_ label: String, exact: Double?, win: CommandemUsage.LightWindow?) -> some View {
+        let color = windowColor(win)
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text(label).font(.subheadline.weight(.semibold))
+                Spacer()
+                if let p = exact {
+                    Text("\(Int(p.rounded()))%").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(color)
+                } else if let w = win {
+                    Text(usageStatusWords(w.status)).font(.caption).foregroundStyle(color)
+                }
+            }
+            if let p = exact {
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.secondary.opacity(0.2))
+                        Capsule().fill(color).frame(width: g.size.width * min(max(p / 100, 0), 1))
+                    }
+                }.frame(height: 5)
+            }
+            if let w = win {
+                let r = usageResetPhrase(w.resetsAt, stale: w.stale)
+                if !r.isEmpty { Text(r).font(.caption2).foregroundStyle(.secondary) }
+            }
         }
     }
 
