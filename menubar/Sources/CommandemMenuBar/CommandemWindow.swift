@@ -393,16 +393,13 @@ struct CommandemWindowView: View {
     // Single-group focus: when non-empty, the sidebar shows only this
     // group's projects (across every sidebar mode). "" = all groups.
     @AppStorage("commandem.focusGroup") private var focusGroup = ""
-    // Customizable keyboard shortcuts (acting on the selected project).
-    // Stored as serialized strings; the editor sheet writes the same keys
-    // so these @AppStorage vars react and the hidden shortcut buttons
-    // re-bind live. Keys mirror KeyBindingsPrefs.storeKey(...).
-    @AppStorage("commandem.kb.openSelected") private var kbOpenRaw = "cmd+o"
-    @AppStorage("commandem.kb.ackSelected") private var kbAckRaw = "cmd+d"
-    @AppStorage("commandem.kb.snoozeSelected") private var kbSnoozeRaw = "cmd+e"
-    @AppStorage("commandem.kb.commandPalette") private var kbPaletteRaw = "cmd+p"
-    @AppStorage("commandem.kb.prevProject") private var kbPrevRaw = "cmd+["
-    @AppStorage("commandem.kb.nextProject") private var kbNextRaw = "cmd+]"
+    // Customizable keyboard shortcuts (acting on the selected project) are read
+    // from UserDefaults DIRECTLY at the use site, NOT via a stored property:
+    // keybindings change rarely, so they must not subscribe this window's
+    // expensive body to every global defaults write (the stored-pref budget;
+    // 2026-08-19 chatLastRead incident). A rebind takes effect on the next
+    // natural body eval, which is fine for a shortcut. Keys mirror
+    // KeyBindingsPrefs.storeKey(...).
     @State private var showShortcuts = false
     @State private var showHelp = false
 
@@ -722,12 +719,13 @@ struct CommandemWindowView: View {
     // selected project. opacity(0)+zero frame keeps them invisible while
     // still live (the shortcut fires when the window is key).
     @ViewBuilder private var shortcutButtons: some View {
-        let openB = kbBinding(kbOpenRaw, .openSelected)
-        let ackB = kbBinding(kbAckRaw, .ackSelected)
-        let snoozeB = kbBinding(kbSnoozeRaw, .snoozeSelected)
-        let paletteB = kbBinding(kbPaletteRaw, .commandPalette)
-        let prevB = kbBinding(kbPrevRaw, .prevProject)
-        let nextB = kbBinding(kbNextRaw, .nextProject)
+        let kbDefaults = UserDefaults.standard
+        let openB = kbBinding(kbDefaults.string(forKey: "commandem.kb.openSelected") ?? "cmd+o", .openSelected)
+        let ackB = kbBinding(kbDefaults.string(forKey: "commandem.kb.ackSelected") ?? "cmd+d", .ackSelected)
+        let snoozeB = kbBinding(kbDefaults.string(forKey: "commandem.kb.snoozeSelected") ?? "cmd+e", .snoozeSelected)
+        let paletteB = kbBinding(kbDefaults.string(forKey: "commandem.kb.commandPalette") ?? "cmd+p", .commandPalette)
+        let prevB = kbBinding(kbDefaults.string(forKey: "commandem.kb.prevProject") ?? "cmd+[", .prevProject)
+        let nextB = kbBinding(kbDefaults.string(forKey: "commandem.kb.nextProject") ?? "cmd+]", .nextProject)
         Group {
             Button("") {
                 actOnSelection { p in
