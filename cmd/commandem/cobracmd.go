@@ -1041,6 +1041,7 @@ func subcommands() []*cobra.Command {
 			"Show or edit a project's roadmap: its milestones/goals and the phases that support them.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the roadmap (milestones + phases) as JSON.")
+				fs.String("sort", "order", "With --json: sort the emitted phases -- name (by title), status (now->next->later->done), or order (authored order, the default).")
 				fs.String("add", "", "Append a phase with this title.")
 				fs.Int("set", 0, "Edit phase N (1-indexed): --status/--title/--note/--supports.")
 				fs.Int("rm", 0, "Remove phase N (1-indexed).")
