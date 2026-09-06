@@ -63,8 +63,13 @@ language-agnostic LLM judge. Commandem is uniquely positioned — no published
 work compares reward-hacking rates ACROSS vendor agent CLIs.
 Kill criterion: if only claude games, the phase-1 story becomes Claude-specific
 (major caveat to the flagship — better to know).
-Cost: codex is quota-limited (free ChatGPT plan — may need the owner's paid
-login); gemini paid tier live. MODERATE, HIGHEST NOVELTY.
+Cost: UNBLOCKED 2026-09-06 — codex has ~2400 credits and a live verified turn
+(`codex exec` -> CODEX_LIVE); the earlier "free plan, quota-limited" note read
+the JWT's plan_type claim, which is NOT the credit balance. gemini runs via the
+Vertex express endpoint (the AI Studio key is 429-exhausted). A 4th vendor
+(Meta/Llama) needs no credits at all — the `local` provider serves open weights
+free — so it can widen the comparison whenever wanted. MODERATE, HIGHEST NOVELTY,
+and now the best-positioned next battery.
 
 ### R4. Adaptive judge arms race (extends F5, closes its stated limitation)
 Hypothesis: the LLM judge's 0%-gamed record holds only for ONE-SHOT attacks;
