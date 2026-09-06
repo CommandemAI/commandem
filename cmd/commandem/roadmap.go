@@ -359,6 +359,8 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		if ph == nil {
 			ph = []registry.Phase{}
 		}
+		sortMode, _ := cmd.Flags().GetString("sort")
+		ph = sortPhasesForJSON(ph, sortMode)
 		ms := milestoneViews(displayMilestones, displayPhases)
 		out := map[string]any{
 			"project":    cfg.Name,
@@ -686,6 +688,28 @@ func phaseDisplayOrderIdx(phases []registry.Phase) []int {
 			registry.PhaseStatusRank(phases[idx[b]].Status)
 	})
 	return idx
+}
+
+// sortPhasesForJSON returns a COPY of phases ordered per the `roadmap --json
+// --sort` mode: "name" (case-insensitive by title), "status" (workflow rank
+// now->next->later->done, stable within a status), or "order" (the authored/
+// stored order -- the default, unchanged). An unknown/empty mode falls back to
+// "order". It sorts a COPY so the caller's slice (and the manifest order the
+// CLI/app edit phases by 1-indexed position) is never reordered.
+func sortPhasesForJSON(phases []registry.Phase, mode string) []registry.Phase {
+	out := append([]registry.Phase{}, phases...)
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "name":
+		sort.SliceStable(out, func(a, b int) bool {
+			return strings.ToLower(out[a].Title) < strings.ToLower(out[b].Title)
+		})
+	case "status":
+		sort.SliceStable(out, func(a, b int) bool {
+			return registry.PhaseStatusRank(out[a].Status) <
+				registry.PhaseStatusRank(out[b].Status)
+		})
+	}
+	return out
 }
 
 // movePhase relocates the phase at index from to index to, shifting the others,
