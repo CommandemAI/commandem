@@ -265,9 +265,11 @@ func recipeRun(cmd *cobra.Command, args []string) int {
 	all, _ := cmd.Flags().GetBool("all")
 	group, _ := cmd.Flags().GetString("group")
 	tag, _ := cmd.Flags().GetString("tag")
-	if all || group != "" || tag != "" {
+	projectsCSV, _ := cmd.Flags().GetString("projects")
+	explicitProjects := splitProjectsList(projectsCSV)
+	if all || group != "" || tag != "" || len(explicitProjects) > 0 {
 		input := strings.TrimSpace(strings.Join(args[1:], " "))
-		return recipeBroadcast(cmd, r, all, group, tag, input, custom)
+		return recipeBroadcast(cmd, r, all, group, tag, explicitProjects, input, custom)
 	}
 
 	if len(args) < 2 {
@@ -306,7 +308,7 @@ func recipeRun(cmd *cobra.Command, args []string) int {
 // kill`, per-run turn/budget caps, a receipt per project). The only difference
 // from a verbatim broadcast is `taskFor`, which renders each project's task
 // with its OWN {{project}}/{{cwd}} context.
-func recipeBroadcast(cmd *cobra.Command, r recipe.Recipe, all bool, group, tag, input string, custom map[string]string) int {
+func recipeBroadcast(cmd *cobra.Command, r recipe.Recipe, all bool, group, tag string, explicitProjects []string, input string, custom map[string]string) int {
 	execute, _ := cmd.Flags().GetBool("execute")
 	fanout, _ := cmd.Flags().GetInt("fanout")
 	maxTurns, _ := cmd.Flags().GetInt("max-turns")
@@ -327,7 +329,7 @@ func recipeBroadcast(cmd *cobra.Command, r recipe.Recipe, all bool, group, tag, 
 	}
 
 	return orchestrateAcross(orchestrateAcrossOpts{
-		all: all, group: group, tag: tag,
+		all: all, group: group, tag: tag, projects: explicitProjects,
 		fanout: fanout, execute: execute,
 		maxTurns: maxTurns, maxBudget: maxBudget,
 		model: model, effort: effort, verifyCmd: verifyCmd,
