@@ -259,3 +259,42 @@ func TestMergeSharedMilestonesDedup(t *testing.T) {
 		t.Fatalf("merge milestones = %+v; want [M1 M2]", got)
 	}
 }
+
+func TestSortPhasesForJSON(t *testing.T) {
+	// Authored order: statuses deliberately NOT in workflow order, titles NOT
+	// alphabetical, so each mode produces a distinct, checkable result.
+	authored := []registry.Phase{
+		{Title: "Charlie", Status: "done"},
+		{Title: "Alpha", Status: "next"},
+		{Title: "Bravo", Status: "now"},
+		{Title: "Delta", Status: "later"},
+	}
+
+	cases := []struct {
+		mode string
+		want string // concatenated titles in the resulting order
+	}{
+		// "order" (and the empty/unknown fallback) preserve authored order.
+		{"order", "CharlieAlphaBravoDelta"},
+		{"", "CharlieAlphaBravoDelta"},
+		{"bogus", "CharlieAlphaBravoDelta"},
+		// "name" sorts case-insensitively by title.
+		{"name", "AlphaBravoCharlieDelta"},
+		// "NAME" -- mode is case-insensitive.
+		{"NAME", "AlphaBravoCharlieDelta"},
+		// "status" sorts by workflow rank now->next->later->done.
+		{"status", "BravoAlphaDeltaCharlie"},
+	}
+	for _, c := range cases {
+		got := phaseTitles(sortPhasesForJSON(authored, c.mode))
+		if got != c.want {
+			t.Errorf("sortPhasesForJSON(mode=%q) = %q; want %q", c.mode, got, c.want)
+		}
+	}
+
+	// Invariant: the caller's slice is never reordered (a copy is sorted), so
+	// the manifest order the CLI edits phases by 1-indexed position is intact.
+	if got := phaseTitles(authored); got != "CharlieAlphaBravoDelta" {
+		t.Fatalf("sortPhasesForJSON mutated its input: authored is now %q", got)
+	}
+}
