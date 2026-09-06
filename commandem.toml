@@ -2546,13 +2546,17 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Chat gate honors disclosed policy (the overrides-not-armed bug)"
-  status = "now"
+  status = "done"
   note = "LIVE BUG (fable audit 2026-09-05, owner hitting it daily). Mechanism: chatperm.go:415 refuses hard-floor tools whenever g.allowOverride is false and NEVER consults the owner's persistent policy.toml (floor_mode=disclosed + unsafe_allow ssh) -- the posture is split across two stores (app UserDefaults -> env on app spawns only; settings.toml has NEITHER power_mode nor chat_allow_override). Fix: (1) at chatperm.go:415, before refusing, check g.policy.Test(cmd): a disclosed unsafe_allow lift allows, audited kind=override; (2) the not-armed refusal MUST appendAudit (today it is silent, which hid the bug for days); (3) unify stores: Settings toggle shells 'commandem prefs' / app seeds from prefs --json at launch. VERIFY (deliverable-asserting): new test in internal/agents proving a gate with allowOverride=false but policy disclosed+unsafe_allow(ssh) approves + audits; plus a test that the not-armed deny writes a policy_audit.jsonl entry. go test ./internal/agents."
   issue = 0
 
   [[phase.comment]]
     text = "INVESTIGATED 2026-09-06, NOT CONVICTED (causal-design: fix only what evidence convicts). Code-read the app->Go arming path end to end: the Settings 'Arm hard-floor overrides' toggle writes UserDefaults, and CommandemChat.swift:734-736 DOES set env COMMANDEM_CHAT_ALLOW_OVERRIDE=1 on the chat spawn (fresh AND resume paths share the arg-builder), which resolveChatArm (chat.go:1163/1401) reads -> armed. So the app-toggle path is wired correctly; I could NOT reproduce a bug by reading. The residual unaudited claim (policy.toml floor_mode=disclosed / unsafe_allow should arm INTERACTIVE overrides without the per-session toggle) is a DESIGN question, not a convicted bug, and needs a LIVE repro (spawn chat with a disclosed lift, trigger a hard-floor tool, observe prompt-vs-refuse) before any change to the floor. Deliberately NOT shipping a speculative guardrail change. Minor real gap noted: app UserDefaults vs settings.toml are two stores, so a CLI 'commandem chat' isn't armed by the app toggle (consistency, not a safety hole)."
     at = "2026-09-06T05:11:57Z"
+
+  [[phase.comment]]
+    text = "FIXED 2026-09-06. Root cause (convicted): chatperm.go:415 refused ANY hard-floor call at the gate when the per-session override toggle was off -- but a DISCLOSED policy lift (floor_mode=disclosed + global unsafe_allow) drops the tool from the argv wall (eff.Lifts), so it reaches the gate without the toggle and was wrongly refused 'overrides not armed'. Fix: floorDisclosedLift() -- the gate PROMPTS a disclosed-lifted floor tool (human approves per call), gated strictly on FloorMode==disclosed AND eff.Lifts membership. Reproducing test TestFloorDisclosedLift + the full agents/policy/redteam guardrail suites green. Invariants preserved: non-disclosed floor still denies, floor_mode=hard never lifts (RefusedLifts), user deny never in Lifts, unattended has no gate (hard wall stands)."
+    at = "2026-09-06T05:45:45Z"
 
 [[phase]]
   title = "Release-gate triage: one truth for v1.0"
