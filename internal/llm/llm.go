@@ -292,11 +292,16 @@ func queryClaude(prompt string, maxTokens int) (string, error) {
 }
 
 // queryGemini prefers the gemini CLI (subprocess, uses the CLI's own auth) and
-// falls back to the HTTP API with GOOGLE_AI_STUDIO_API_KEY -- including when the
-// CLI is installed but fails (e.g. it wants GEMINI_API_KEY / a login the user
-// hasn't set, but an API key IS available for the HTTP path).
+// falls back to the HTTP API -- including when the CLI is installed but fails
+// (e.g. the trusted-directory gate, or it wants GEMINI_API_KEY / a login the
+// user hasn't set, but an API key IS available for the HTTP path). The HTTP key
+// prefers GEMINI_API_KEY (what the current AI-Studio flow issues) and falls back
+// to the legacy GOOGLE_AI_STUDIO_API_KEY.
 func queryGemini(prompt string, maxTokens int) (string, error) {
-	apiKey := os.Getenv("GOOGLE_AI_STUDIO_API_KEY")
+	apiKey := os.Getenv("GEMINI_API_KEY")
+	if apiKey == "" {
+		apiKey = os.Getenv("GOOGLE_AI_STUDIO_API_KEY")
+	}
 	if bin := geminiCLIPath(); bin != "" {
 		out, err := queryGeminiCLI(bin, prompt)
 		if err == nil {
@@ -358,7 +363,15 @@ func queryGeminiCLI(bin, prompt string) (string, error) {
 }
 
 func queryGeminiAPI(apiKey, prompt string, maxTokens int) (string, error) {
-	url := "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=" + apiKey
+	// gemini-flash-latest is a stable ALIAS that always resolves to the current
+	// flash model, so it can't rot the way a pinned "gemini-2.0-flash" did (that
+	// version now 404s -- "no longer available to new users"). Override with
+	// GEMINI_MODEL for a specific/pro model.
+	model := os.Getenv("GEMINI_MODEL")
+	if model == "" {
+		model = "gemini-flash-latest"
+	}
+	url := "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + apiKey
 	body := map[string]any{
 		"contents": []map[string]any{
 			{"parts": []map[string]any{{"text": prompt}}},
