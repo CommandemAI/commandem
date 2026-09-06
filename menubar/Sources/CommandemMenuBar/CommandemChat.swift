@@ -278,16 +278,22 @@ final class CommandemChat {
     // Manually refill the auto-continue budget to the current cap (the button's
     // context menu "Refill budget now"). A no-op unless auto-continue is armed.
     func refillAutoContinue() { if autoContinue { autoContinueRemaining = autoContinueCap } }
-    // Seconds to wait between auto-continue attempts (the "Time between attempts"
-    // menu). Read from UserDefaults directly (not an @Observable subscription on
-    // this hot object), clamped to a sane [0.2, 60] range. 0.5 when unset -- the
-    // original hardcoded beat that lets the finished turn paint first and keeps a
-    // burst from hammering the proxy.
+    // How long a session must sit IDLE before auto-continue nudges it (the "Nudge
+    // after idle for" menu). This is a STALENESS threshold, not a between-turns
+    // delay: after a turn ends we arm a single timer, and nudge only if nothing
+    // has happened for this long. Minutes-scale by design (sub-minute would nudge
+    // an agent that's merely thinking -- the "spamming continue" bug). Read from
+    // UserDefaults directly (not an @Observable subscription on this hot object),
+    // clamped to [1min, 60min]. 3 min when unset.
     static let autoContinueDelayKey = "commandem.chat.autoContinueDelaySec"
     var autoContinueDelaySec: Double {
-        let v = UserDefaults.standard.object(forKey: Self.autoContinueDelayKey) as? Double ?? 0.5
-        return min(60, max(0.2, v))
+        let v = UserDefaults.standard.object(forKey: Self.autoContinueDelayKey) as? Double ?? 180
+        return min(3600, max(60, v))
     }
+    // The single outstanding idle-nudge timer (nil when none armed). Cancelled +
+    // re-armed on each turn end and cancelled on a user send, so an active session
+    // is never nudged and at most ONE nudge is ever pending.
+    private var idleNudgeItem: DispatchWorkItem?
     // Save the CURRENT auto-continue configuration as the default for newly
     // opened chats: the armed on/off state, the turn budget, and the inter-attempt
     // delay. Cap + delay are already global keys (menu edits persist immediately);
@@ -298,10 +304,8 @@ final class CommandemChat {
         // Re-affirm the tunables (idempotent -- the menu writes these live).
         UserDefaults.standard.set(autoContinueCap, forKey: "commandem.chat.autoContinueCap")
         UserDefaults.standard.set(autoContinueDelaySec, forKey: Self.autoContinueDelayKey)
-        let delayStr = autoContinueDelaySec == autoContinueDelaySec.rounded()
-            ? String(format: "%.0fs", autoContinueDelaySec)
-            : String(format: "%.1fs", autoContinueDelaySec)
-        notice = "Saved as default for new chats: auto-continue \(autoContinue ? "on" : "off"), \(autoContinueCap) turns, \(delayStr) apart."
+        let mins = Int((autoContinueDelaySec / 60).rounded())
+        notice = "Saved as default for new chats: auto-continue \(autoContinue ? "on" : "off"), nudge after \(mins) min idle, give up after \(autoContinueCap)."
     }
 
     // Custom auto-continue MESSAGE (the "continue text"): what the chat sends
@@ -994,23 +998,28 @@ final class CommandemChat {
     }
 
     @discardableResult
+    // A turn just ended. Auto-continue's REAL job (owner, 2026-09-06): un-stick a
+    // session that has gone STALE -- the agent stopped and is idle, because Claude
+    // and other models are poor at continuing on their own. So we do NOT fire a
+    // continuation after every turn (that was the "spamming continue" bug); we arm
+    // a SINGLE cancellable idle timer, and nudge ONCE only if the session is still
+    // idle after `autoContinueDelaySec` (a minutes-scale threshold). Any new turn
+    // or a user message cancels + re-arms it, so an actively-working or actively-
+    // chatted session is never nudged. Returns true if a nudge was armed (the
+    // caller then skips smart-replies for this turn).
+    @discardableResult
     func maybeAutoContinue(turnDidWork: Bool = true) -> Bool {
+        idleNudgeItem?.cancel(); idleNudgeItem = nil
         guard autoContinue, autoContinueRemaining > 0,
               pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil,
               process?.isRunning == true else { return false }
-        // EMERGENCY BRAKE: `commandem kill` halts GUI full-auto exactly as it
-        // halts the CLI runner/autopilot. Checked at the turn boundary so a
-        // runaway auto-continue loop stops even mid-session (the audit's "full
-        // auto is invisible to kill" gap). A manual send still works -- kill is
-        // for runaway automation, not the human.
+        // EMERGENCY BRAKE: `commandem kill` halts GUI auto-continue like the CLI.
         if KillSentinel.active {
             autoContinueRemaining = 0
             notice = "Auto-continue stopped: `commandem kill` is active. Run `commandem kill --clear` to resume."
             return false
         }
-        // QUOTA BACKSTOP: don't auto-fire into a hard rate limit or an
-        // unattended overage burn (the user is on quota, not per-dollar). A
-        // manual send overrides -- the human decides to push into overage.
+        // QUOTA BACKSTOP: don't nudge into a hard rate limit / overage burn.
         if Self.autoContinueQuotaHalt(rateLimit?.severity) {
             autoContinueRemaining = 0
             notice = rateLimit?.severity == .blocked
@@ -1018,30 +1027,21 @@ final class CommandemChat {
                 : "Auto-continue paused: drawing on overage quota. Send a message to keep going."
             return false
         }
-        // GRACEFUL STOP: the turn took no action -- the agent just talked
-        // (asked for a decision, said it's waiting, or declared done). Continuing
-        // would only burn another turn re-poking an idle agent (the exact waste
-        // that ran a babysitting session to thousands of poll calls). Halt the
-        // loop and tell the user why; a manual send re-arms it (send() refills).
-        if Self.autoContinueShouldHalt(armed: autoContinue, turnDidWork: turnDidWork) {
-            autoContinueRemaining = 0
-            notice = "Auto-continue paused: the agent took no action last turn (waiting on you or done). Send a message to resume."
-            return false
-        }
-        autoContinueRemaining -= 1
-        clearSmartReplies()
-        // Deferred by the user-tunable inter-attempt delay ("Time between
-        // attempts" in the button menu; 0.5s default). Re-checks the guards at
-        // fire time -- the user may have taken over during the wait.
-        DispatchQueue.main.asyncAfter(deadline: .now() + autoContinueDelaySec) { [weak self] in
-            guard let self, self.autoContinue, self.process?.isRunning == true,
-                  !self.busy, self.pendingConfirm == nil, self.pendingPlan == nil,
+        // NOTE: we deliberately do NOT halt on a no-work turn anymore. A stopped/
+        // idle agent is EXACTLY what auto-continue exists to un-stick. The turn
+        // budget (autoContinueRemaining) + the minutes-scale idle threshold bound
+        // it, so it can't devolve into the old rapid re-poke.
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, self.autoContinue, self.autoContinueRemaining > 0,
+                  self.process?.isRunning == true, !self.busy,
+                  self.pendingConfirm == nil, self.pendingPlan == nil,
                   self.flaggedTurn == nil else { return }
+            self.idleNudgeItem = nil
+            self.autoContinueRemaining -= 1
+            self.clearSmartReplies()
             // A user-set custom continue text (per-project override, else the
             // global "all chats" default) wins; otherwise the composed
-            // continuation (ContinuationPrompt) carries the standing goal + a
-            // tail-classified directive (fix failure / next step / verify+close /
-            // continue) instead of a generic constant that re-pokes idle agents.
+            // continuation carries the standing goal + a tail-classified directive.
             if let custom = self.customContinuationText() {
                 self.lastAutoKind = "custom"
                 self.send(custom, auto: true)
@@ -1053,14 +1053,17 @@ final class CommandemChat {
                 self.send(text, auto: true)
             }
         }
+        idleNudgeItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + autoContinueDelaySec, execute: item)
         return true
     }
 
     func send(_ text: String, images: [String] = [], auto: Bool = false) {
         commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
-        // A manual send means the human is participating: refill the
-        // auto-continue budget so answering a question doesn't count against
-        // the loop, and the loop resumes fresh from the user's new direction.
+        // Any send starts a turn, so cancel a pending idle nudge (the session is
+        // no longer stale). A MANUAL send also means the human is participating:
+        // refill the budget so answering a question doesn't count against the loop.
+        idleNudgeItem?.cancel(); idleNudgeItem = nil
         if !auto && autoContinue { autoContinueRemaining = autoContinueCap }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let stdin, !trimmed.isEmpty || !images.isEmpty else { return }

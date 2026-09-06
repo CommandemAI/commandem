@@ -426,8 +426,8 @@ struct ComposerControlsCluster: View, Equatable {
         .foregroundStyle(chat.autoContinue ? Color.accentColor : .secondary)
         .fixedSize()
         .help(chat.autoContinue
-            ? "Auto-continue ON: the agent keeps going after each turn (\(chat.autoContinueRemaining) left). Sending a message refills it; it stops on a question, an approval, or the cap. Right-click for retries, delay, defaults, and settings."
-            : "Auto-continue: keep the agent going after each turn without sending every message (bounded by a turn cap). Right-click for retries, delay, defaults, and settings.")
+            ? "Auto-continue is ON: if this chat goes quiet, it gets nudged to keep going (\(chat.autoContinueRemaining) nudges left). It won't nudge over a question or approval, and any message you send resets it. Right-click to set how long it waits before nudging."
+            : "Auto-continue: if a chat stalls (the agent stops on its own, which models often do mid-task), nudge it to keep going after it's been idle a while. Right-click to set the idle wait and turn it on by default.")
         // Right-click controls: everything for the feature in one place -- retries
         // (turn budget), time between attempts, a manual refill, the new-chat
         // default, save-as-default, and a link to the full Settings page. Button
@@ -443,39 +443,43 @@ struct ComposerControlsCluster: View, Equatable {
     // between attempts, refill, the new-chat default, save-as-default, and the
     // Settings link.
     @ViewBuilder private var autoContinueMenu: some View {
-        Menu("Retries (turn budget)") {
-            ForEach([10, 25, 50, 100], id: \.self) { n in
-                Button {
-                    UserDefaults.standard.set(n, forKey: "commandem.chat.autoContinueCap")
-                } label: { menuCheck("\(n) turns", selected: chat.autoContinueCap == n) }
-            }
-        }
-        Menu("Time between attempts") {
-            ForEach([0.5, 1.0, 2.0, 5.0, 10.0], id: \.self) { s in
-                Button {
-                    UserDefaults.standard.set(s, forKey: CommandemChat.autoContinueDelayKey)
-                } label: {
-                    menuCheck(Self.delayLabel(s), selected: abs(chat.autoContinueDelaySec - s) < 0.01)
+        // Plain-language header so the menu explains itself -- auto-continue is not
+        // obvious, and "attempts/budget" jargon confused the point (owner feedback).
+        Section("Nudges a chat that's gone quiet to keep going") {
+            // How long the session must sit idle before it gets one nudge.
+            Menu("Nudge after idle for") {
+                ForEach([60.0, 120.0, 180.0, 300.0, 600.0, 900.0, 1800.0], id: \.self) { s in
+                    Button {
+                        UserDefaults.standard.set(s, forKey: CommandemChat.autoContinueDelayKey)
+                    } label: { menuCheck(Self.delayLabel(s), selected: abs(chat.autoContinueDelaySec - s) < 0.01) }
                 }
             }
+            // How many nudges before it gives up on its own.
+            Menu("Give up after (nudges)") {
+                ForEach([10, 25, 50, 100], id: \.self) { n in
+                    Button {
+                        UserDefaults.standard.set(n, forKey: "commandem.chat.autoContinueCap")
+                    } label: { menuCheck("\(n) nudges", selected: chat.autoContinueCap == n) }
+                }
+            }
+            Button("Reset the nudge count") { chat.refillAutoContinue() }
+                .disabled(!chat.autoContinue)
         }
-        Button("Refill budget now") { chat.refillAutoContinue() }
-            .disabled(!chat.autoContinue)
         Divider()
         // Global default: arm auto-continue on every newly-opened chat the user
         // hasn't explicitly toggled (owner request). A per-project on/off wins.
         Button {
             ChatAutoContinuePrefs.setDefaultOn(!ChatAutoContinuePrefs.defaultOn)
         } label: {
-            menuCheck("On by default for new chats", selected: ChatAutoContinuePrefs.defaultOn)
+            menuCheck("Turn on automatically for new chats", selected: ChatAutoContinuePrefs.defaultOn)
         }
         // Snapshot THIS chat's on/off + budget + delay as the default for new chats.
-        Button("Save current as default for new chats") { chat.saveAutoContinueAsDefault() }
+        Button("Save these settings as the default") { chat.saveAutoContinueAsDefault() }
         Divider()
         // Edit the MESSAGE sent each auto-continue turn, scoped This chat / All
         // chats (the editor sheet is presented by the chat pane).
-        Button("Edit continue text\u{2026}") { chat.showContinueEditor = true }
-        Button("Open Auto-continue settings\u{2026}") {
+        Button("Edit the message it sends itself\u{2026}") { chat.showContinueEditor = true }
+        Button("More auto-continue settings\u{2026}") {
             // Select the tab that holds the Auto-continue section, then raise the
             // Settings super-pane via the existing one-shot signal the window
             // already observes (.onChange(model.pendingWindowCommand) -> "settings").
@@ -486,9 +490,13 @@ struct ComposerControlsCluster: View, Equatable {
         }
     }
 
-    /// Human label for an inter-attempt delay (whole seconds vs a fraction).
+    /// Human label for the between-turns wait: sub-minute as seconds, else minutes.
     static func delayLabel(_ s: Double) -> String {
-        s == s.rounded() ? String(format: "%.0fs", s) : String(format: "%.1fs", s)
+        if s < 60 {
+            return s == s.rounded() ? String(format: "%.0f sec", s) : String(format: "%.1f sec", s)
+        }
+        let m = s / 60
+        return m == m.rounded() ? String(format: "%.0f min", m) : String(format: "%.1f min", m)
     }
 
     /// How many sessions the composer's resume menu lists.
