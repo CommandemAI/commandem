@@ -626,7 +626,7 @@ func AnswerChips(assistantMsg string, n int) []Suggestion {
 // this is EXACT -- the agent self-structures its options, so commandem renders
 // them as tappable/editable chips with zero guessing and zero model call. Tolerant
 // of a leading language hint and CRLF.
-var optionBlockRE = regexp.MustCompile("(?is)```[ \\t]*options[ \\t]*\\r?\\n(.*?)\\r?\\n```")
+var optionBlockRE = regexp.MustCompile("(?is)```[ \\t]*options(?:-multi)?[ \\t]*\\r?\\n(.*?)\\r?\\n```")
 
 // optionEnumStripRE removes a leading list marker: "- ", "* ", "1. ", "2) ", "a) ".
 var optionEnumStripRE = regexp.MustCompile(`^\s*(?:[-*]\s+|\(?[0-9a-zA-Z][.)]\s+)`)

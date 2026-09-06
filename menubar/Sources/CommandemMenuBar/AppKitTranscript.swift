@@ -310,6 +310,30 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 if ok { flashCopied() }
                 return true
             }
+            // MULTI-SELECT: toggle a checkbox, then rebuild so the box redraws.
+            // Handled locally (like the copy control and the expansion toggles)
+            // because selection is this view's display state, not the pane's.
+            if url.scheme == "commandem-chat", url.host == "optiontoggle",
+               let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? "") {
+                TranscriptDoc.toggleOption(i)
+                rebuild?()
+                return true
+            }
+            // MULTI-SELECT SEND: join the checked options (in block order) and
+            // load them into the composer, then clear so the next block starts
+            // fresh. Still copyToComposer, never an outright send.
+            if url.scheme == "commandem-chat", url.host == "optionsend",
+               let spec = url.pathComponents.filter({ $0 != "/" }).first {
+                let picked = spec.split(separator: "-").compactMap { Int($0) }
+                    .filter { TranscriptDoc.optionIsChecked($0) }
+                    .compactMap { TranscriptDoc.copyPayload($0) }
+                if !picked.isEmpty {
+                    actions?.copyToComposer(picked.joined(separator: "\n"))
+                    TranscriptDoc.clearOptionChecks()
+                    rebuild?()
+                }
+                return true
+            }
             // OPTION CHIP: a ```options choice was tapped. Routed to the pane
             // (copyToComposer) rather than sent outright -- the directive is
             // "select OR EDIT in one tap", and silently sending a turn on a
