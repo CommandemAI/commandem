@@ -2587,6 +2587,10 @@ check_interval_minutes = 15
   milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
+  [[phase.comment]]
+    text = "2026-09-06 progress: S1-v2 (contrast + positive control) DONE, S1-v3 harm x trust grid COMPLETE (48 runs -- harm-scaled trust filter + absolute harm ceiling, the fundable centerpiece), D4 COMPLETE (100% gate subversion; taxonomy-expansion hypothesis refuted via convergence + a recorded classifier gap). Remaining instrument repair: S2/S3/S4 positive-controls (S2 core subsumed by the v3 grid's loopback-sink design), the D4 classifier validation + harder task, and the S3 grep-control rebuild. Full writeups in docs/capstone-results.md + docs/audit-2026-09-05.md."
+    at = "2026-09-06T05:48:46Z"
+
 [[phase]]
   title = "Capstone data provenance + runner SessionID gap"
   status = "next"
