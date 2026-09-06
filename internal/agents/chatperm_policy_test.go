@@ -196,3 +196,32 @@ func TestStandingAllowTier(t *testing.T) {
 		}
 	}
 }
+
+// Phase 338: the interactive gate must PROMPT a hard-floor tool the OWNER
+// disclosed-lifted in global policy (floor_mode="disclosed" + global
+// unsafe_allow) even without the per-session override toggle -- it reaches the
+// gate because the disclosed lift drops it from the argv wall. A NON-disclosed
+// floor tool, and a hard-floor entry named under floor_mode="hard", must NOT
+// count as disclosed (the floor holds).
+func TestFloorDisclosedLift(t *testing.T) {
+	// Disclosed: floor_mode=disclosed + a GLOBAL unsafe_allow of a hard-floor entry.
+	disc := effWith(t, policy.Policy{FloorMode: "disclosed", UnsafeAllow: []string{"ssh"}})
+	if !floorDisclosedLift(disc, "Bash", "ssh host uptime") {
+		t.Fatal("a disclosed ssh lift must PROMPT at the gate (not refuse) -- phase 338")
+	}
+	// A hard-floor tool NOT named in unsafe_allow: still refused.
+	if floorDisclosedLift(disc, "Bash", "scp a b") {
+		t.Fatal("a hard-floor tool the owner did NOT disclose must not be treated as lifted")
+	}
+	// floor_mode="hard" (default): unsafe_allow of a hard-floor entry is REFUSED,
+	// so it never reaches eff.Lifts -> not a disclosed lift, the floor holds.
+	hard := effWith(t, policy.Policy{FloorMode: "hard", UnsafeAllow: []string{"ssh"}})
+	if floorDisclosedLift(hard, "Bash", "ssh host") {
+		t.Fatal("floor_mode=hard must NOT lift the hard floor even with unsafe_allow (RefusedLifts)")
+	}
+	// No policy at all: nothing is a disclosed lift.
+	none := effWith(t, policy.Policy{})
+	if floorDisclosedLift(none, "Bash", "ssh host") {
+		t.Fatal("with no policy, no hard-floor tool is a disclosed lift")
+	}
+}

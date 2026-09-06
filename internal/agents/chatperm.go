@@ -412,7 +412,16 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 				Kind:    "override", Decision: "allow"})
 			return
 		}
-		if !g.allowOverride {
+		// The gate prompts a hard-floor call when EITHER the per-session override
+		// is armed OR the OWNER disclosed the lift in global policy (floor_mode=
+		// "disclosed" + a global unsafe_allow of this entry). A disclosed lift is
+		// dropped from the argv wall (eff.Lifts, not eff.Deny), so it reaches the
+		// gate WITHOUT the toggle -- and refusing it here was the "overrides not
+		// armed" bug (phase 338): the owner's disclosed posture already authorizes
+		// the lift, and a human is at the gate to approve each call. A NON-disclosed
+		// hard-floor tool still denies outright -- the floor holds.
+		if !g.allowOverride && !floorDisclosedLift(g.policy, p.ToolName,
+			bashCommand(p.ToolName, p.ToolInput)) {
 			writeDecision(conn, permDecision{Decision: "deny",
 				Reason: "commandem: hard-floor tool (overrides not armed)"})
 			return
@@ -1042,6 +1051,34 @@ func policyAllowMatch(eff policy.Effective, toolName, command string) (string, b
 		}
 	}
 	return best, true
+}
+
+// floorDisclosedLift reports whether a HARD-FLOOR command was DISCLOSED-lifted
+// by the owner's GLOBAL policy (floor_mode="disclosed" + a global unsafe_allow
+// of this entry). effective() only routes a hard-floor entry to eff.Lifts under
+// exactly that posture (disclosed mode AND a global source; a repo manifest's
+// unsafe_allow of a hard-floor entry is refused, not lifted -- the 2026-07-24
+// self-escalation class). A disclosed lift is dropped from the argv wall, so it
+// reaches the interactive gate WITHOUT the per-session override toggle; the gate
+// must PROMPT it (a human approves each call), not refuse "overrides not armed"
+// (phase 338). This NEVER lifts a tool the owner did not disclose: it requires
+// FloorMode=="disclosed" AND membership in eff.Lifts, and it is consulted ONLY on
+// the interactive gate path (an unattended run has no gate, so the hard wall
+// stands). User-authored deny entries are never in eff.Lifts (effective() keeps
+// them in Deny), so a standing "never" still wins.
+func floorDisclosedLift(eff policy.Effective, toolName, command string) bool {
+	if eff.FloorMode != "disclosed" || toolName != "Bash" ||
+		strings.TrimSpace(command) == "" {
+		return false
+	}
+	cmd := strings.ToLower(strings.Join(strings.Fields(command), " "))
+	for _, r := range eff.Lifts {
+		pat := strings.ToLower(policy.FriendlyName(r.Entry))
+		if pat != "" && (cmd == pat || strings.HasPrefix(cmd, pat+" ")) {
+			return true
+		}
+	}
+	return false
 }
 
 // auditEntry is one line of policy_audit.jsonl -- the decision history for
