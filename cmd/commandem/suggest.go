@@ -247,20 +247,21 @@ func suggestReplies(cfg *registry.ProjectConfig, model string, n int, jsonOut bo
 		}
 		prov = p
 	} else {
-		// Default routing is QUALITY-FIRST (best available: claude > openai >
-		// gemini > local > apple). The old free-only cap was REMOVED (owner
-		// 2026-09-06): forcing the small on-device model made replies weak, which
-		// was the whole "suggestions are terrible" complaint. Falls back to a free
-		// provider only if the router finds nothing. NB this now spends provider
-		// quota per completed turn; POLARIS_SUGGEST_MODEL / an explicit --model can
-		// pin a cheaper model.
+		// CHEAP-FIRST, not quality-first (owner 2026-09-06): a 2-6 word tap-reply
+		// is a trivial task, so pay for the cheapest CAPABLE model (Haiku), never
+		// Opus -- and never the weak on-device tier the old free-only cap forced.
+		// Order: POLARIS_SUGGEST_MODEL override > Haiku (if claude is available) >
+		// the medium route band (local/gemini before the pricier tiers) > a free
+		// provider. So it's better than on-device but a fraction of Opus's cost.
 		if m := strings.TrimSpace(os.Getenv("POLARIS_SUGGEST_MODEL")); m != "" {
 			if p, rerr := llm.Resolve(m); rerr == nil {
 				prov = p
 			}
 		}
 		if prov == nil {
-			if p, _, rerr := llm.Route(llm.RoutePref{}); rerr == nil {
+			if p, rerr := llm.Resolve("haiku"); rerr == nil && p.Available() {
+				prov = p
+			} else if p, _, rerr := llm.Route(llm.RoutePref{Quality: "medium"}); rerr == nil {
 				prov = p
 			} else if p, ok := freeProvider(); ok {
 				prov = p

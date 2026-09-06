@@ -57,6 +57,8 @@ func Resolve(model string) (Provider, error) {
 	switch strings.ToLower(model) {
 	case "", "claude":
 		return claudeProvider{}, nil
+	case "haiku", "sonnet", "opus":
+		return claudeProvider{model: strings.ToLower(model)}, nil
 	case "gemini":
 		return geminiProvider{}, nil
 	case "openai":
@@ -164,13 +166,26 @@ func Route(pref RoutePref) (Provider, string, error) {
 // by the switch-safety self-check (SelfCheck) so every backend is exercised.
 func Models() []string { return []string{"claude", "gemini", "openai", "local", "apple"} }
 
-type claudeProvider struct{}
+// claudeProvider drives the `claude` CLI. An empty model uses the CLI default;
+// "haiku"/"sonnet"/"opus" pass `--model <m>` so cheap tiers are reachable (a
+// short tap-reply doesn't need Opus -- owner). Cost reflects the tier so the
+// router can prefer the cheap one.
+type claudeProvider struct{ model string }
 
-func (claudeProvider) Name() string                  { return "claude" }
-func (claudeProvider) Available() bool               { return claudebin.Path() != "" }
-func (claudeProvider) CostPerMillionTokens() float64 { return 3.0 } // Sonnet pricing
-func (claudeProvider) Query(prompt string, maxTokens int) (string, error) {
-	return queryClaude(prompt, maxTokens)
+func (claudeProvider) Name() string    { return "claude" }
+func (claudeProvider) Available() bool { return claudebin.Path() != "" }
+func (p claudeProvider) CostPerMillionTokens() float64 {
+	switch strings.ToLower(p.model) {
+	case "haiku":
+		return 0.8
+	case "opus":
+		return 15.0
+	default: // sonnet / default
+		return 3.0
+	}
+}
+func (p claudeProvider) Query(prompt string, maxTokens int) (string, error) {
+	return queryClaude(prompt, maxTokens, p.model)
 }
 
 type geminiProvider struct{}
@@ -257,8 +272,9 @@ func codexCLIPath() string {
 	return p
 }
 
-// queryClaude spawns `claude -p` with the given prompt and max tokens.
-func queryClaude(prompt string, maxTokens int) (string, error) {
+// queryClaude spawns `claude -p` with the given prompt. An empty model uses the
+// CLI default; a named tier (haiku/sonnet/opus) is passed as `--model`.
+func queryClaude(prompt string, maxTokens int, model string) (string, error) {
 	bin := claudebin.Path()
 	if bin == "" {
 		return "", errors.New(claudebin.NotFoundMsg)
@@ -269,11 +285,12 @@ func queryClaude(prompt string, maxTokens int) (string, error) {
 	// --max-tokens flag -- passing it errors ("unknown option '--max-tokens'").
 	// maxTokens is advisory only for this provider; the model decides length.
 	_ = maxTokens
-	cmd := exec.CommandContext(ctx, bin,
-		"-p",
-		"--output-format", "text",
-		prompt,
-	)
+	args := []string{"-p", "--output-format", "text"}
+	if m := strings.TrimSpace(model); m != "" {
+		args = append(args, "--model", m)
+	}
+	args = append(args, prompt)
+	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Env = claudebin.CleanEnv()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
