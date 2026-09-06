@@ -114,6 +114,11 @@ func cmdMCPAttach(cmd *cobra.Command, args []string) (bool, int) {
 		return false, 0
 	}
 	action := args[0]
+	// `mcp catalog [--json]` is project-less -- the marketplace's data source.
+	if action == "catalog" {
+		jsonOut, _ := cmd.Flags().GetBool("json")
+		return true, cmdMCPCatalog(jsonOut)
+	}
 	switch action {
 	case "add", "ls", "list", "rm", "remove":
 	default:
@@ -188,8 +193,36 @@ func cmdMCPAttach(cmd *cobra.Command, args []string) (bool, int) {
 		return true, 0
 
 	default: // add
+		// PRESET form: `mcp add <project> <preset>` -- a curated catalog server
+		// (the preset name is both the server name and the source). Append
+		// --bearer for the ones that need auth.
+		if len(rest) == 2 {
+			if e := mcpCatalogLookup(rest[1]); e != nil {
+				headers, herr := mcpHeadersFromFlags(cmd)
+				if herr != nil {
+					fmt.Fprintf(os.Stderr, "commandem: %v\n", herr)
+					return true, 2
+				}
+				if e.NeedsToken && len(headers) == 0 {
+					fmt.Fprintf(os.Stderr, "commandem: %q needs a token -- add --bearer <token>.\n  %s\n", e.Name, e.TokenHint)
+					return true, 2
+				}
+				spec := mcpSpecFor(e.target(), headers)
+				wrote, err := ensureMCPServer(wd, e.Name, spec, force)
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+					return true, 1
+				}
+				if !wrote {
+					fmt.Printf("commandem: %s already has an MCP server named %q (use --force).\n", p.Name, e.Name)
+					return true, 0
+				}
+				fmt.Printf("commandem: wired %q (%s) into %s.\n  %s\n", e.Name, e.Title, p.Name, mcpSummary(spec))
+				return true, 0
+			}
+		}
 		if len(rest) < 3 {
-			fmt.Fprintln(os.Stderr, "commandem: `mcp add` needs <project> <name> <https://... | command args...>.")
+			fmt.Fprintln(os.Stderr, "commandem: `mcp add` needs <project> <name> <https://... | command args...>, or <project> <preset> (see `mcp catalog`).")
 			mcpUsage()
 			return true, 2
 		}
