@@ -65,9 +65,21 @@ func writeMCP(workDir string, root, servers map[string]any) error {
 
 // mcpSpecFor builds the server entry. A target starting with http(s):// is a
 // REMOTE server; anything else is a stdio server (a command plus its args).
-func mcpSpecFor(target []string) map[string]any {
+func mcpSpecFor(target []string, headers map[string]string) map[string]any {
 	if len(target) == 1 && (strings.HasPrefix(target[0], "https://") || strings.HasPrefix(target[0], "http://")) {
-		return map[string]any{"type": "http", "url": target[0]}
+		spec := map[string]any{"type": "http", "url": target[0]}
+		// Auth/other headers for an AUTHENTICATED remote MCP server (e.g. the
+		// Gemini Enterprise Agent Platform remote MCP: Streamable-HTTP + bearer).
+		// This is what lets commandem WIRE any frontier provider's MCP endpoint
+		// without reimplementing it (route, never rebuild).
+		if len(headers) > 0 {
+			h := make(map[string]any, len(headers))
+			for k, v := range headers {
+				h[k] = v
+			}
+			spec["headers"] = h
+		}
+		return spec
 	}
 	spec := map[string]any{"command": target[0]}
 	if len(target) > 1 {
@@ -182,7 +194,17 @@ func cmdMCPAttach(cmd *cobra.Command, args []string) (bool, int) {
 			return true, 2
 		}
 		name, target := rest[1], rest[2:]
-		spec := mcpSpecFor(target)
+		headers, herr := mcpHeadersFromFlags(cmd)
+		if herr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", herr)
+			return true, 2
+		}
+		spec := mcpSpecFor(target, headers)
+		if len(headers) > 0 {
+			if _, isHTTP := spec["url"]; !isHTTP {
+				fmt.Fprintln(os.Stderr, "commandem: --header/--bearer apply only to a remote (https://) MCP server; ignoring for a stdio command.")
+			}
+		}
 		wrote, err := ensureMCPServer(wd, name, spec, force)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -201,14 +223,45 @@ func cmdMCPAttach(cmd *cobra.Command, args []string) (bool, int) {
 	}
 }
 
-// mcpSummary renders a server entry for humans.
+// mcpHeadersFromFlags builds the header map for a remote MCP server from
+// --header "K: V" (repeatable) and the --bearer <token> shorthand.
+func mcpHeadersFromFlags(cmd *cobra.Command) (map[string]string, error) {
+	headers := map[string]string{}
+	raw, _ := cmd.Flags().GetStringArray("header")
+	for _, h := range raw {
+		k, v, ok := strings.Cut(h, ":")
+		if !ok || strings.TrimSpace(k) == "" {
+			return nil, fmt.Errorf("bad --header %q (want 'Key: Value')", h)
+		}
+		headers[strings.TrimSpace(k)] = strings.TrimSpace(v)
+	}
+	if b, _ := cmd.Flags().GetString("bearer"); strings.TrimSpace(b) != "" {
+		headers["Authorization"] = "Bearer " + strings.TrimSpace(b)
+	}
+	if len(headers) == 0 {
+		return nil, nil
+	}
+	return headers, nil
+}
+
+// mcpSummary renders a server entry for humans (header VALUES redacted -- they
+// carry tokens).
 func mcpSummary(v any) string {
 	m, ok := v.(map[string]any)
 	if !ok {
 		return "(unrecognized entry)"
 	}
 	if u, ok := m["url"].(string); ok {
-		return "http  " + u
+		s := "http  " + u
+		if h, ok := m["headers"].(map[string]any); ok && len(h) > 0 {
+			keys := make([]string, 0, len(h))
+			for k := range h {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			s += "  [headers: " + strings.Join(keys, ", ") + "]"
+		}
+		return s
 	}
 	c, _ := m["command"].(string)
 	parts := []string{c}

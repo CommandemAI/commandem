@@ -1025,6 +1025,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("print-config", false, "Print the Claude Desktop MCP config block (for manual paste) and exit.")
 				fs.Bool("json", false, "Emit machine-readable JSON (mcp ls).")
 				fs.Bool("force", false, "Replace an existing server of the same name (mcp add).")
+				fs.StringArray("header", nil, "Header for a REMOTE MCP server, repeatable (mcp add), e.g. --header 'Authorization: Bearer <tok>'.")
+				fs.String("bearer", "", "Shorthand for --header 'Authorization: Bearer <token>' on a remote MCP server (mcp add).")
 			}, cmdMCP),
 		withProjectCompletion(leafCobra("stash [flags] [<pattern>]",
 			"Show git stashes across all (or one) registered project(s).",
