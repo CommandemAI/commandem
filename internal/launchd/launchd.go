@@ -62,6 +62,8 @@ var (
 	SlackLabel = LabelPrefix() + ".slack"
 	// ClaudeCheckLabel is the periodic claude-CLI version watcher.
 	ClaudeCheckLabel = LabelPrefix() + ".claude-check"
+	// CLIsLabel is the daily health checkup across every CLI commandem drives.
+	CLIsLabel = LabelPrefix() + ".clis"
 	// LinksLabel is the periodic link-check routine.
 	LinksLabel = LabelPrefix() + ".links"
 )
@@ -152,6 +154,33 @@ func ClaudeCheckInstall(binPath string, intervalSeconds int) error {
 
 // ClaudeCheckUninstall stops + removes the watcher.
 func ClaudeCheckUninstall() error { return uninstallFor(ClaudeCheckLabel) }
+
+// clisSpec is the DAILY health checkup across every CLI commandem drives
+// (claude/codex/gemini/gh). Same one-shot shape as claudeCheckSpec -- it
+// exits each run, so StartInterval drives the cadence -- but it covers the
+// whole dependency set instead of one package, because three CLIs drifted
+// in one day (2026-09-06) and each was found by hand.
+func clisSpec(intervalSeconds int) agentSpec {
+	if intervalSeconds <= 0 {
+		intervalSeconds = 86400
+	}
+	return agentSpec{Label: CLIsLabel,
+		Args:          []string{"clis", "--notify"},
+		LogBase:       "commandem-clis.log",
+		KeepAlive:     false,
+		StartInterval: intervalSeconds}
+}
+
+// CLIsPlistPath returns the checkup's service-unit location.
+func CLIsPlistPath() (string, error) { return servicePathFor(CLIsLabel) }
+
+// CLIsInstall installs the daily CLI health checkup.
+func CLIsInstall(binPath string, intervalSeconds int) error {
+	return installSpec(clisSpec(intervalSeconds), binPath)
+}
+
+// CLIsUninstall stops + removes the checkup.
+func CLIsUninstall() error { return uninstallFor(CLIsLabel) }
 
 // linksSpec is the periodic link-check routine: a one-shot `commandem links`
 // re-run every intervalSeconds (RunAtLoad fires it once at install too).

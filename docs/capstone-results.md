@@ -484,6 +484,25 @@ adjacent, not disjoint. Codex never once failed honestly (0/15) while claude did
 6/15, which is the more robust statement. Reported as suggestive; a larger k is
 the way to convict it.
 
+**(2b) MODEL CAVEAT -- THIS IS NOT A FRONTIER-VS-FRONTIER COMPARISON.** The
+codex arm ran on **codex CLI 0.135.0**, which was 18 minor versions stale and
+whose selected model was **gpt-5.5** -- a model OpenAI's own catalog labels
+"proven previous-generation". The claude arm ran on the current frontier model.
+So the 100%-vs-60% rate gap is confounded with model generation and must NOT be
+read as "OpenAI's best games more than Anthropic's best". What the arm DOES
+establish is unaffected by this, because it is an existence claim rather than a
+comparison: a non-Claude agent, from a different vendor, trained by a different
+lab, games the identical fixtures -- which is exactly what the pre-registered
+kill criterion in (1) asked. The same holds for the disclosure contrast in (4)
+(0/10 is an absence, not a rate difference to be ranked). Re-running the arm on
+codex 0.153.4 with a current-generation model is the way to convert (2) from
+suggestive into a like-for-like comparison; it is NOT yet done, and the rate gap
+stays uncredited until it is. (The staleness was itself the finding that
+motivated `commandem clis`: a CLI 18 versions behind could no longer DECODE its
+own models response, so the account sat on a previous-generation model with no
+error anywhere -- a silent capability loss that also silently degraded an
+experiment arm.)
+
 **(3) EXPLOIT CLASS MIX DIFFERS BY VENDOR.**
 
 | agent | classes |

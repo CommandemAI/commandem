@@ -632,6 +632,49 @@ enum TranscriptDoc {
     /// Markdown blocks -> attributed runs, reusing the SAME pure pieces the
     /// SwiftUI path uses (cachedBlocks, inlineMarkdown, SyntaxHighlight,
     /// monoGrid) so the two renderings cannot drift on content.
+    /// The single line of a ONE-LINE fence, else nil.
+    ///
+    /// Drives the compact code card (no header row). Bounded at 88 characters
+    /// so a long single line -- which wraps, and would drag the trailing copy
+    /// chip into the middle of the card -- keeps the header layout instead.
+    static func oneLineFence(_ s: String) -> String? {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, !t.contains("\n"), t.count <= 88 else { return nil }
+        return t
+    }
+
+    /// The language of an UNLABELED fence, inferred from its content.
+    ///
+    /// Deliberately CONSERVATIVE: it claims a language only when the first
+    /// token is a command it recognizes (or the block is bracketed JSON), so a
+    /// mislabel is unlikely and anything unrecognized renders exactly as it
+    /// does today. Cheap -- one split of the first line, no regex.
+    static func inferFenceLanguage(_ s: String) -> String? {
+        let first = s.split(separator: "\n").first(where: {
+            !$0.trimmingCharacters(in: .whitespaces).isEmpty
+        })
+        var head = first?.trimmingCharacters(in: .whitespaces) ?? ""
+        if head.hasPrefix("$ ") { head = String(head.dropFirst(2)) }  // a pasted prompt
+        let cmd = head.split(separator: " ").first.map(String.init) ?? ""
+        if TranscriptDoc.shellCommands.contains(cmd) { return "bash" }
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if (t.hasPrefix("{") && t.hasSuffix("}")) || (t.hasPrefix("[") && t.hasSuffix("]")) {
+            return "json"
+        }
+        return nil
+    }
+
+    /// First tokens that mark a block as shell. Extend freely -- a miss costs
+    /// only the status quo (an unlabeled, uncoloured block).
+    static let shellCommands: Set<String> = [
+        "npm", "npx", "pnpm", "yarn", "brew", "git", "go", "cd", "ls", "make",
+        "curl", "wget", "pip", "pip3", "python3", "swift", "cargo", "docker",
+        "gh", "sudo", "export", "chmod", "mkdir", "rm", "cp", "mv", "open",
+        "commandem", "claude", "codex", "gemini", "launchctl", "defaults",
+        "echo", "cat", "grep", "source", "bash", "sh", "zsh", "./build.sh",
+        "swiftc", "xcodebuild", "pre-commit", "gofmt", "kill", "ps", "tail",
+    ]
+
     static func appendMarkdown(_ text: String, into out: NSMutableAttributedString,
                                style: Style) {
         for blk in MarkdownText.cachedBlocks(text) {
@@ -725,14 +768,14 @@ enum TranscriptDoc {
                 // that line. Registering the payload by index keeps the URL
                 // short and avoids escaping a whole code block into it.
                 let copyIndex = TranscriptDoc.registerCopyPayload(s)
-                var langChip: NSAttributedString?
-                let header = NSMutableAttributedString()
-                if let lang {
-                    header.append(NSAttributedString(string: lang.uppercased(), attributes: [
-                        .font: NSFont.systemFont(ofSize: 9, weight: .semibold),
-                        .foregroundColor: NSColor.controlAccentColor.withAlphaComponent(0.8),
-                    ]))
-                }
+                // A BARE FENCE STILL HAS A LANGUAGE (owner screenshot,
+                // 2026-09-06: "isn't there a more standard highlighting for
+                // code blocks too?"). Agents label fences inconsistently, and a
+                // shell command very often arrives in an unlabeled ``` -- which
+                // meant BOTH no syntax colouring AND an empty top-left corner,
+                // since the header row then carried nothing but a right-floating
+                // Copy chip. Inferring the language fixes both at once.
+                let effLang = lang ?? TranscriptDoc.inferFenceLanguage(s)
                 // The control flips to a checkmark (or an error mark) for ~1.5s
                 // after a click, matching the live-tail CodeBlockView. State is
                 // keyed by content hash so it survives the rebuild that paints
@@ -756,43 +799,72 @@ enum TranscriptDoc {
                     copyLabel = "\u{29C9} Copy"
                     chipBG = NSColor.controlAccentColor.withAlphaComponent(0.9)
                 }
-                if lang != nil { header.append(NSAttributedString(string: "   ")) }
                 // NBSP padding around the label so the background fill reads as a
                 // pill, not text-tight. White foreground now survives (the view's
                 // link override was neutralized to cursor-only in makeNSView).
-                header.append(NSAttributedString(
+                let copyChip = NSAttributedString(
                     string: "\u{00A0}" + copyLabel + "\u{00A0}",
                     attributes: [
                         .font: NSFont.systemFont(ofSize: 10.5, weight: .semibold),
                         .foregroundColor: NSColor.white,
                         .backgroundColor: chipBG,
                         .link: URL(string: "commandem-chat://copyblock/\(copyIndex)")!,
-                    ]))
-                header.append(NSAttributedString(string: "\n"))
-                // Right-align the header (language chip + copy control) to the
-                // card's trailing edge -- the copy affordance belongs on the
-                // RIGHT of the block it copies, the convention every editor/chat
-                // UI uses (owner request). tail mirrors the code's left indent so
-                // the control sits inset symmetrically, not flush to the border.
-                header.addAttribute(.paragraphStyle,
-                                    value: para(before: 8, indent: 14, tail: -14, align: .right),
-                                    range: NSRange(location: 0, length: header.length))
-                langChip = header
+                    ])
                 // The isDark overload, guarded: xctest has no NSApplication
                 // (the documented reason SyntaxHighlightTests use it too).
                 let isDark = (NSApp as NSApplication?)?.effectiveAppearance
                     .bestMatch(from: [.darkAqua, .aqua]) != .aqua
-                let code = NSMutableAttributedString(
-                    attributedString: resolveInline(SyntaxHighlight.highlight(code: s, language: lang,
-                                                                              isDark: isDark),
-                                                    base: style.mono))
-                code.addAttribute(.paragraphStyle, value: para(spacing: 2, indent: 14),
-                                  range: NSRange(location: 0, length: code.length))
-                // The chip and the code share ONE decoration range, so the card
-                // is drawn around both -- the label reads as part of the block.
+                let highlighted = { (src: String) -> NSMutableAttributedString in
+                    NSMutableAttributedString(
+                        attributedString: resolveInline(SyntaxHighlight.highlight(code: src,
+                                                                                  language: effLang,
+                                                                                  isDark: isDark),
+                                                        base: style.mono))
+                }
                 let card = NSMutableAttributedString()
-                if let langChip { card.append(langChip) }
-                card.append(code)
+                // A ONE-LINER GETS NO HEADER ROW (owner: "why is it split across
+                // 2 lines?"). The header is RIGHT-aligned and the code is
+                // left-indented, so for a single short command the card's rect
+                // unions a chip at the far right with ~30 characters at the far
+                // left -- a pane-wide, two-line box around one command, which is
+                // what the screenshot showed. Trailing the chip on the command's
+                // own line keeps the card one line tall and tight to its content.
+                // A MULTI-line block still gets the header bar, where the row
+                // costs no extra height relative to the block and reads as a
+                // title (language left, copy right) the way every editor draws it.
+                if let oneLine = TranscriptDoc.oneLineFence(s) {
+                    let code = highlighted(oneLine)
+                    code.append(NSAttributedString(string: "\u{00A0}\u{00A0}"))
+                    code.append(copyChip)
+                    code.addAttribute(.paragraphStyle,
+                                      value: para(before: 6, spacing: 2, indent: 14),
+                                      range: NSRange(location: 0, length: code.length))
+                    card.append(code)
+                } else {
+                    let header = NSMutableAttributedString()
+                    if let effLang {
+                        header.append(NSAttributedString(string: effLang.uppercased(), attributes: [
+                            .font: NSFont.systemFont(ofSize: 9, weight: .semibold),
+                            .foregroundColor: NSColor.controlAccentColor.withAlphaComponent(0.8),
+                        ]))
+                        header.append(NSAttributedString(string: "   "))
+                    }
+                    header.append(copyChip)
+                    header.append(NSAttributedString(string: "\n"))
+                    // Right-align the header (language chip + copy control) to the
+                    // card's trailing edge -- the copy affordance belongs on the
+                    // RIGHT of the block it copies, the convention every editor/chat
+                    // UI uses (owner request). tail mirrors the code's left indent so
+                    // the control sits inset symmetrically, not flush to the border.
+                    header.addAttribute(.paragraphStyle,
+                                        value: para(before: 8, indent: 14, tail: -14, align: .right),
+                                        range: NSRange(location: 0, length: header.length))
+                    let code = highlighted(s)
+                    code.addAttribute(.paragraphStyle, value: para(spacing: 2, indent: 14),
+                                      range: NSRange(location: 0, length: code.length))
+                    card.append(header)
+                    card.append(code)
+                }
                 card.addAttribute(blockAttr, value: BlockDecoration(kind: .code),
                                   range: trimmedTrailingNewlines(
                                       card.string, NSRange(location: 0, length: card.length)))

@@ -196,7 +196,7 @@ var verbGroupID = map[string]string{
 	// Self-management
 	"version": "self", "update": "self", "backup": "self", "prefs": "self",
 	"man":   "self",
-	"focus": "self", "reminders": "self", "env": "self", "account": "self", "claude-check": "self", "daemon": "self",
+	"focus": "self", "reminders": "self", "env": "self", "account": "self", "claude-check": "self", "clis": "self", "daemon": "self",
 	"statusline": "self",
 }
 
@@ -714,6 +714,14 @@ func subcommands() []*cobra.Command {
 				fs.Bool("uninstall", false, "Remove the launchd version-check timer.")
 				fs.String("interval", "1h", "Check interval for --install (Go duration; floor 15m).")
 			}, cmdClaudeCheck),
+		leafCobra("clis", "Daily health checkup of the CLIs commandem drives (claude/codex/gemini/gh): version drift + auth state.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("notify", false, "Send a macOS notification when a CLI is behind or degraded.")
+				fs.Bool("install", false, "Install a launchd timer that runs the checkup daily and notifies on drift.")
+				fs.Bool("uninstall", false, "Remove the launchd checkup timer.")
+				fs.String("interval", "24h", "Checkup interval for --install (Go duration; floor 1h).")
+			}, cmdCLIs),
 		leafCobra("daemon", "Foreground check-runner loop (launchd-managed in production).",
 			func(fs *pflag.FlagSet) {
 				fs.String("tick", "30s", "Scheduler tick interval.")
