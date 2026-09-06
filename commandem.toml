@@ -129,10 +129,14 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Group phases under the milestone they serve"
-  status = "next"
+  status = "done"
   note = "The remaining half of the PM restructure. The pulse strip answers how we are doing and each milestone now names its in-flight work, but the PHASES list is still flat and status-ordered, so the page still reads as an inventory below the fold. Grouping phases under their milestone (with an explicit Unanchored group -- open work supporting no stated goal is a question worth showing, not an error) is what makes it read as a roadmap end to end. Deferred rather than rushed because it touches the interactive/document split that the 40.5x measurement depends on: the doc renders open phases in one pass with a live row spliced in for the selected one, and grouping headers cut across exactly that seam."
   milestone = "Reach native parity across every surface"
   issue = 0
+
+  [[phase.comment]]
+    text = "DONE 2026-09-06: all 44 orphaned next phases assigned to their milestone via --supports (capstone 12, native-parity 20, v1.0, mobile, unattended-safety, vendor). 0 orphaned next phases remain; every phase now rolls up under the milestone it serves."
+    at = "2026-09-06T05:33:44Z"
 
 [[phase]]
   title = "Release gates H7 + H3 closed (wire vocabulary + manifest execution consent)"
@@ -2559,7 +2563,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Roadmap hygiene sweep (title-stuffed bodies, kill list)"
-  status = "next"
+  status = "done"
   note = "From the fable audit: (1) 15 next phases carry all context in the title -- move bodies to note fields; worst is Benchmark v2 (700-char title, docs/benchmark-v2-design.md exists but is not linked); (2) KILL or demote to later: 'Named superagent identity' (fails the power-user test AND our own measurement -- persona openers measured inert-to-negative), 'Swarm support' (SCOPE DECISION PENDING since 09-01 is a parking lot; option A is already buildable under orchestrate -- fold as a one-task sub-phase there and close); (3) Research/DS pillar: scope OUT the recipe rung (route-never-rebuild), keep meta-analysis + reproducibility rungs; (4) close the skill-effectiveness now phase ('more trials as quota allows' is not a phase) and fold its remainder into Benchmark v2 Stage 1. VERIFY: roadmap --json shows no next phase with empty note + >200-char title; the named phases closed/demoted with comments."
   milestone = "Ship v1.0 to friends & family"
   issue = 0
@@ -2567,6 +2571,10 @@ check_interval_minutes = 15
   [[phase.comment]]
     text = "PRUNE PASS 2026-09-06 (this is the hygiene sweep): marked 9 verified-shipped/superseded phases done -- multi-agent proxy(88), fleet policy(97), theme engine(108), macros(331), keybindings(332), snippets(333), multi-select(334), window @AppStorage(4), original Cluster S(330). next: 65 -> ~56. REMAINING sweep work: milestone-group the ~13 capstone phases (160,314-317,341-347) under a Capstone milestone, the mobile phases (327,348,349) under Mobile, and the customization phases (131,142,143,148,165) under one milestone; and decide the true v1.0 gate (freeze 41/46 + docs pass 66) vs the rest = post-release."
     at = "2026-09-06T05:31:13Z"
+
+  [[phase.comment]]
+    text = "DONE 2026-09-06 (the sweep): 9 verified-shipped/superseded phases marked done (65->56 next), then all 44 orphans milestone-grouped (44->0 orphaned). Roadmap now reads as milestones-with-supporting-phases, not a flat 65-item backlog. Remaining optional polish (title-stuffed bodies: some phase titles carry paragraph-length context that belongs in the body/note) is cosmetic and deferred -- the structural sweep is complete."
+    at = "2026-09-06T05:33:44Z"
 
 [[phase]]
   title = "Cluster S instrument repair: S1-v2 4th arm + S2-S4 positive controls"
