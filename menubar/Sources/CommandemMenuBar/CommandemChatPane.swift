@@ -150,6 +150,8 @@ struct ChatPaneView: View {
     // True while `usage --refresh` is harvesting the EXACT % (a brief self-run
     // terminal session, ~30s) so the ring menu can show progress + disable.
     @State var refreshingUsage = false
+    // Whether the quota-detail popover (both windows + resets) is open.
+    @State var showUsageDetail = false
     // Which tool rows are expanded (by message id) - collapsed by
     // default so big tool output never floods the transcript. Stays
     // pane-owned @State (the project-switch reset below clears it);
