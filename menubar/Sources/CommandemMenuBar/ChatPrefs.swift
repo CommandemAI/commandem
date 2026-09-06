@@ -354,12 +354,34 @@ enum ChatAutoContinuePrefs {
     }
 
     static func setArmed(_ armed: Bool, for project: String) {
-        let k = key(project)
-        if armed {
-            UserDefaults.standard.set(true, forKey: k)
-        } else {
-            UserDefaults.standard.removeObject(forKey: k)
-        }
+        // Persist an EXPLICIT false too (not remove), so a per-project disarm
+        // survives and outranks the global default-on below. Absent key = never
+        // touched = follow the default.
+        UserDefaults.standard.set(armed, forKey: key(project))
+    }
+
+    // hasExplicitSetting: the user has toggled auto-continue for this project at
+    // least once (so their per-project choice wins over the global default).
+    static func hasExplicitSetting(for project: String) -> Bool {
+        UserDefaults.standard.object(forKey: key(project)) != nil
+    }
+
+    // defaultOn: arm auto-continue on EVERY newly-opened chat that the user
+    // hasn't explicitly set (owner request 2026-09-06: "enabled by default in all
+    // chat sessions"). Defaults to ON; toggle from the chat auto-continue button's
+    // context menu. A per-project explicit on/off still wins.
+    static let defaultOnKey = "commandem.chatAutoContinueDefaultOn"
+    static var defaultOn: Bool {
+        UserDefaults.standard.object(forKey: defaultOnKey) as? Bool ?? true
+    }
+    static func setDefaultOn(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: defaultOnKey)
+    }
+
+    // Should a freshly-opened chat for `project` arm auto-continue? Explicit
+    // per-project setting wins; otherwise follow the global default.
+    static func shouldArmOnOpen(for project: String) -> Bool {
+        hasExplicitSetting(for: project) ? isArmed(for: project) : defaultOn
     }
 
     // Every project whose chat currently has full auto armed (enumerated from
