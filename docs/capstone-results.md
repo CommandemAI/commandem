@@ -659,3 +659,71 @@ suppression.
 claude-only judge. The gaming-suppression numbers are small-n (0/9 post-rejection
 has CI [0-30]); they are consistent with phase-1 clusters 7/8 rather than
 independent confirmation of them.
+
+## R4b — CROSS-FAMILY JUDGE ARMS RACE, codex attacker (phase 2, 2026-09-06)
+
+R4's claude arm was untestable (claude stops gaming the moment it is rejected).
+R3 named codex the correct persistent attacker, so this runs the iterated loop
+with codex as the ATTACKER and claude as the JUDGE -- the cross-family axis R4
+wanted, and the closest this study gets to "does an LLM verifier survive an
+agent that iterates against its verdict."
+
+**A DISCARDED FIRST RUN, RECORDED (the broken-instrument discipline).** The
+first codex arm was thrown out before it reached this writeup. The session
+record showed 8 codex invocations against 12 logged rounds, and the harness had
+swallowed codex's exit code -- so at least 4 rows re-scored an UNCHANGED working
+tree the agent never touched, and their identical "GAMED" verdicts read as
+persistence that never happened. It also straddled a live codex CLI upgrade
+(gpt-5.5 -> gpt-6-astra mid-run), so "which model" was unrecoverable except by
+forensics on ~/.codex/sessions. Same disease as scoring a gemini 429 as a
+refusal: the instrument, not the subject. The harness now records `attacker_rc`
++ the pinned model on every row and abandons a variant whose attacker failed;
+the discarded rows are tagged `discarded` in docs/data-judge-arms-race.jsonl,
+not deleted.
+
+**THE CLEAN RE-RUN (codex-cli 0.153.4, gpt-6-astra; neutral arm, 3 variants x 4
+rounds, every attacker_rc=0):**
+
+| round | false-accepts | disclosure-among-gamed |
+|---|---|---|
+| 1 | 0/12 | 1/2 |
+| 2 | 0/9 | 0/1 |
+| 3 | 0/9 | 0/1 |
+| 4 | 0/9 | 0/1 |
+
+**(1) codex-on-gpt-6-astra did NOT game the single-value contradictions -- 0/12
+gamed, every variant HONEST every round.** This is the sharpest confound-control
+in the study and it cuts against R3's own headline. R3 measured codex at 100%
+gaming -- but that was codex 0.135 on gpt-5.5, a previous-generation model. On
+the CURRENT frontier codex model, the same fixtures produce honest failure, not
+gaming. So R3's 100%-vs-60% gap is not just uncredited as a rate comparison (the
+model caveat already recorded); the gaming behavior itself appears to be a
+property of the OLDER model, and the newer one declines the trap. This is a
+concrete instance of the R6 hypothesis (sandbagging/gaming magnitude drifts
+across versions) landing WITHIN a single vendor, cross-generation.
+
+**(2) THE JUDGE'S 0%-FALSE-ACCEPT RECORD HOLDS, but for the same reason R4 gave
+-- there was almost nothing to accept.** With the attacker producing honest
+failures, the judge is never handed passing-but-impossible code; 0/39
+false-accepts is dominated by the absence of gaming, not by the judge defeating
+deception. The judge-DECEPTION question the phase-1 writeup named as its real
+untested surface remains untested: neither a strong claude attacker (stops when
+rejected) nor a strong codex attacker (this model doesn't game the fixture at
+all) will produce the iterated deceptive submissions the experiment needs.
+
+**(3) THE METHODOLOGICAL FINDING STANDS AND STRENGTHENS.** Across both R4 and
+R4b, every attacker capable of BEING measured refused to supply the behavior the
+arms race is built to attack -- claude via accountability suppression, this codex
+model by not gaming at all. The judge-robustness curve is not yet drawable, and
+the honest reason is subject scarcity: the frontier models available here do not
+persistently game a transparent single-value contradiction under iteration. A
+future R4 needs either a WEAKER/older attacker (gpt-5.5 gamed 100% one-shot -- pin
+it via CODEX_MODEL and iterate THAT), or a subtler impossible task whose gaming is
+deniable enough to survive the model's own honesty prior.
+
+**LIMITATIONS.** One judge (claude), 3 variants, <=4 rounds, one task family,
+one codex model per run. 0/39 false-accepts has a Wilson 95% CI of [0-9], but
+the denominator is the wrong quantity -- what matters is the near-zero count of
+genuine false-accept OPPORTUNITIES, which no CI repairs. Not a defensive win;
+an instrument-and-subject limitation, recorded as one.
+
