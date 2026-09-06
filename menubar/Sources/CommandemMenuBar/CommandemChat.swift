@@ -266,8 +266,18 @@ final class CommandemChat {
     // Set in start() when a RESUME should fire one continuation once the session
     // settles (full auto was armed + the restart-continue setting is on).
     private var resumeContinuationPending = false
-    let autoContinueCap = 25
+    // The turn budget an arm/refill grants. User-tunable from the chat
+    // auto-continue button's context menu (commandem.chat.autoContinueCap);
+    // read from UserDefaults directly so it is not an @Observable subscription
+    // on this hot object. 25 when unset/invalid.
+    var autoContinueCap: Int {
+        let v = UserDefaults.standard.integer(forKey: "commandem.chat.autoContinueCap")
+        return v > 0 ? v : 25
+    }
     private(set) var autoContinueRemaining = 0
+    // Manually refill the auto-continue budget to the current cap (the button's
+    // context menu "Refill budget now"). A no-op unless auto-continue is armed.
+    func refillAutoContinue() { if autoContinue { autoContinueRemaining = autoContinueCap } }
     // Tool uses in the CURRENT turn. Reset when a turn starts, incremented on
     // each tool event. At turn end it tells auto-continue whether the agent
     // actually DID anything: a turn with zero tool calls means the agent just
