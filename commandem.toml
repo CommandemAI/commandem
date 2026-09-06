@@ -704,7 +704,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Multi-agent chat proxy"
-  status = "next"
+  status = "done"
   note = "codex + gemini as first-class chat agents -- Engineering complete (codex verified end-to-end; gemini verified to the API boundary: routing, key preflight, spawn, mapping, all unit-tested). Re-ran the live canary 2026-07-16: claude/openai/apple OK, gemini still HTTP 429 (depleted AI Studio prepaid credits). The one open task is a USER billing top-up + a single live gemini turn to confirm assistant/result mapping -- not project work."
   milestone = "Absorb the vendor surfaces"
   issue = 0
@@ -739,6 +739,10 @@ check_interval_minutes = 15
   [[phase.task]]
     title = "Safety+honesty (project-audit): codex/gemini chat honors --mode (plan=>read-only), posture disclosed, README/CLAUDE.md denylist claim corrected; cwd .env restricted to secrets"
     done = true
+
+  [[phase.comment]]
+    text = "Verified shipped (internal/agents/agentproxy.go); marked done in the 2026-09-06 roadmap prune."
+    at = "2026-09-06T04:52:36Z"
 
 [[phase]]
   title = "Post-audit hardening"
@@ -829,7 +833,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Fleet policy"
-  status = "next"
+  status = "done"
   note = "an editable never/ask-first/allowed command policy applied across every repo and agent CLI (claude precise via --disallowedTools + the PreToolUse ask-gate; codex/gemini best-effort sandbox mapping, labeled). Three editable tiers: default floor (ships as DEFAULT policy, fully editable incl. unsafe_allow lifts -- per user decision the invariant is DISCLOSURE not immutability: lifts are explicit in config, disclosed at run start, stamped into receipts), user policy (global policy.toml + per-project [policy]), per-run flags. Surfaces: commandem policy ls/add/rm/test (test = inspectable like route), app Settings editor, denial audit into attention. No orchestrator on the market has fleet policy; passes the power-user test on the PLURAL + UNATTENDED axes. -- Approval fatigue is a top validated pain: Anthropic's own data says users approve 93% of CC prompts; issues #32973 (no persistent allow), #34106 (heuristics override allowlist), #11380 (re-asks after 'always allow'). A deterministic per-command deny/ask/allow policy synced across machines is the answer CC users hand-roll. Full research: memory project_competitor_painpoints_2026_07."
   issue = 0
 
@@ -910,7 +914,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Theme engine + VS Code theme import"
-  status = "next"
+  status = "done"
   note = "promote theming from preset (appearance mode + accent + bubble + status palette) to a FULL-PALETTE Theme model (background/surfaces/foreground/accent/status + the 16-color terminal ANSI palette + editor bg/fg + syntax token colors), and import VS Code themes (.json). Clean maps: VS Code terminal.ansi* <-> SwiftTerm's 16-color palette; editor.background/foreground <-> source editor + chrome; focusBorder/button.background -> accent. Harder (phase 2): tokenColors (TextMate scopes) -> tree-sitter captures for syntax. Power-dev 'make it yours' customization; user brings their own theme .json (attribution/licensing stays theirs). -- Theme engine DONE. Chrome pass: Phase A foundation (f311237) + Tier 1 structural surfaces (bb53507: sidebar/detail/overlays/7 bars, safe conditional seam) SHIPPED. REMAINING T2-T4 = ~40 translucent-tint sites (cards/rows/popovers/insets) needing per-site judgment (translucent overlays stay translucent; opaque cards->surface; fields->inset) + LIVE-window verification the snapshot harness can't give for window-level surfaces. Recommend: verify Tier 1 live + tune the surface ladder elevation steps if needed BEFORE grinding T2-4."
   issue = 0
 
@@ -2439,7 +2443,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "User-defined macros + custom actions in the Actions menu (surfaced in the Actions pane + the chat / menu)"
-  status = "next"
+  status = "done"
   note = "TRIGGER: owner idea raised in an earlier session, discussed but NEVER recorded or built (roadmap-currency miss). The prior response only inventoried adjacent surfaces (plugins = user executables with a full security model; recipes = agent-prompt templates) -- neither is the ask. THE ASK: let the user define named MACROS / custom actions that appear as buttons in the Actions menu. DESIGN: a hand-editable settings block (e.g. [[action]] entries: name, kind = shell|verb|recipe|prompt, command/template, scope = project|global, optional icon/shortcut) + a small in-app editor. Surfaced in TWO places: (1) the per-project Actions pane as buttons, (2) the chat / menu under a My actions subtree alongside the Commandem commands tree just shipped. Kinds: shell (run a user command, trusted as the user's own -- lighter than a plugin, no packaging/marketplace), verb (a commandem verb with the current project substituted), recipe (render+run a recipe), prompt (insert/send a chat prompt via pendingDraft). Distinct from PLUGINS (executables, moderated, sandboxed) and RECIPES (prompt library) -- a macro is a personal saved action, the user's own, no security ceremony. Guardrail note: a macro that dispatches an agent verb still rides the normal denylist/quota gates; a plain shell macro is the user's own command. Storage in settings.toml so it takes comments; app editor shells manifest --write comment-preservingly."
   issue = 0
 
@@ -2455,21 +2459,25 @@ check_interval_minutes = 15
     text = "Actions-pane surface SHIPPED: custom actions now appear in the per-project Actions pane (My actions grid) too. So the store is now surfaced in ALL THREE places (palette + chat menu + Actions pane). REMAINING: more KINDS (shell/recipe/prompt-insert) + a dedicated in-app editor (today custom commands are set via the palette add flow)."
     at = "2026-09-05T20:49:26Z"
 
+  [[phase.comment]]
+    text = "Shipped this session (CommandemPanes 'My actions' + chat menu customCommands); prune 2026-09-06."
+    at = "2026-09-06T04:52:36Z"
+
 [[phase]]
   title = "Customizable keybindings (rebind any action; prompt-first: broadcast-goal / next-attention / focus-composer / accept-reply / re-run-last)"
-  status = "next"
+  status = "done"
   note = "VS Code keybindings.json equivalent -- the #1 prompt-world power gap. Today ~42 keyboardShortcut sites are HARDCODED. DESIGN: a keybindings store (settings key or a hand-editable keybindings file) mapping a stable ACTION ID to a KeyEquivalent+modifiers; a KeybindingRegistry the shortcut sites read instead of literals; a Settings > Keybindings editor (list actions, record a chord, reset, detect conflicts). Start by giving each rebindable action a stable id + routing through the registry with the current default as fallback, so nothing changes until the user rebinds. Highest-value binds are the fleet verbs (broadcast a goal, open palette, jump to next attention item, focus the composer, accept a smart-reply, re-run last palette command)."
   issue = 0
 
 [[phase]]
   title = "Composer prompt-snippets (tab-expand reusable prompt fragments inline in the chat composer)"
-  status = "next"
+  status = "done"
   note = "VS Code snippets, for the prompt era. Recipes exist but are HEAVY (full templates, dispatched as a run); this is a LIGHTWEIGHT inline expansion in the chat composer -- type a trigger (e.g. ;fix, ;review, ;explain) and it expands to a saved prompt fragment, optionally with {project}/{diff} placeholders filled like recipes do. Stored user-level (settings) + a small editor. Distinct from the / slash menu (which runs claude/commandem commands) -- snippets INSERT text into the draft for the user to edit before sending. Backs the fast keyboard-first prompt authoring a power dev wants."
   issue = 0
 
 [[phase]]
   title = "Multi-select + bulk operations in the UI (select N projects/runs/sessions, act on all)"
-  status = "next"
+  status = "done"
   note = "VS Code multi-cursor, for the fleet. orchestrate --all is the CLI form; the UI has no interactive multi-select. DESIGN: shift/cmd-click selection in the sidebar project list + the queue/agents list; a bulk action bar (ack, snooze, enqueue a task, kill runs, add to group/workspace) operating on the selection. Reuses the existing dispatch verbs per selected item (bounded, confirm-once for mutating/outward actions). The interactive complement to the broadcast fan-out."
   issue = 0
 
