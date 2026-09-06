@@ -414,8 +414,23 @@ struct ComposerControlsCluster: View, Equatable {
         .foregroundStyle(chat.autoContinue ? Color.accentColor : .secondary)
         .fixedSize()
         .help(chat.autoContinue
-            ? "Auto-continue ON: the agent keeps going after each turn (\(chat.autoContinueRemaining) left). Sending a message refills it; it stops on a question, an approval, or the cap."
-            : "Auto-continue: keep the agent going after each turn without sending every message (bounded by a turn cap).")
+            ? "Auto-continue ON: the agent keeps going after each turn (\(chat.autoContinueRemaining) left). Sending a message refills it; it stops on a question, an approval, or the cap. Right-click for the turn budget."
+            : "Auto-continue: keep the agent going after each turn without sending every message (bounded by a turn cap). Right-click to set the budget.")
+        // Right-click controls: the turn BUDGET a refill grants, and a manual
+        // refill. Button rows + menuCheck, never a Picker in menu content (the
+        // AppKit pop-up-adaptor tray-freeze class). The deeper autopilot controls
+        // (model / effort / verify-guard) live in Settings > Auto-continue.
+        .contextMenu {
+            Text("Auto-continue turn budget")
+            ForEach([10, 25, 50, 100], id: \.self) { n in
+                Button {
+                    UserDefaults.standard.set(n, forKey: "commandem.chat.autoContinueCap")
+                } label: { menuCheck("\(n) turns", selected: chat.autoContinueCap == n) }
+            }
+            Divider()
+            Button("Refill budget now") { chat.refillAutoContinue() }
+                .disabled(!chat.autoContinue)
+        }
     }
 
     /// How many sessions the composer's resume menu lists.
