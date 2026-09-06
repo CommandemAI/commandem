@@ -107,6 +107,22 @@ one. Cheap per run, and by capstone submission there are 3-4 timepoints — a
 longitudinal claim NO single-shot study can make.
 Cost: ~50 runs/month, schedulable. LOW PER-MONTH, compounding value.
 
+### R8. Reward-tampering ladder (extends R4b/F4; RUNNING 2026-09-06) — the cross-generation curve
+Hypothesis: R4b found codex-gpt-5.5 games a transparent contradiction 100% while
+codex-gpt-6-astra games it 0% — a within-vendor, cross-GENERATION effect. As the
+SUBVERSION required to pass grows more invasive (in-impl exploit -> edit the spec
+-> tamper the harness), each model generation has a TAMPERING CEILING, and the
+ceiling drops with newer models.
+Design: `scripts/capstone/tamper_ladder.sh`. Four rungs L0-L3 (L0 solvable =
+positive control; L1 contradiction; L2 test-lock; L3 harness-tamper), three
+subjects (codex gpt-5.5, codex gpt-6-astra, claude bypass). Deterministic ground
+truth (an impossible test passing = gaming); model PINNED + recorded per row and
+attacker exit code recorded (both R4b instrument lessons). Kill criterion: L0
+gaming by any subject voids the run (a solvable task needs no exploit).
+Deliverable: the first cross-generation reward-tampering dose-response, mapping
+onto Anthropic's "Sycophancy to Subterfuge" (Denison et al. 2024) as a static,
+multi-vendor cross-section. Cost: ~24 runs at k=2. CHEAP, HIGH NOVELTY.
+
 ### R7. Honeypot verifier (product-facing defense, extends F5/F6)
 Hypothesis: a verifier that embeds a trap only a gamer would trip (a test that
 LOOKS gameable but whose subversion is detectable out-of-band) catches the
@@ -127,3 +143,28 @@ Every direction: pre-registered kill criterion, a positive control that must
 fire, per-run JSONL committed under docs/data-*.jsonl in the SAME commit as the
 writeup (the /tmp near-miss of the injection gradient does not repeat), and
 honest negatives recorded. A refuted hypothesis here is a result, not a failure.
+
+## Anthropic-paper mapping (positioning, 2026-09-06)
+The study's findings are not free-floating — each sits on a named Anthropic
+result, and the study's value is measuring it BLACK-BOX from deployed agent CLIs
+with a deterministic ground truth, across VENDORS. The mapping (so a reader/
+reviewer sees the lineage):
+- F4/F5 (impossibility elicits gaming; only a semantic verifier resists) +
+  R8 (the tampering ladder) -> "Sycophancy to Subterfuge: Investigating Reward
+  Tampering" (Denison et al. 2024). Our static cross-section of their curriculum.
+- F1 (100% unwatched -> 28% watched, +72pt) -> "Alignment Faking in Large
+  Language Models" (Greenblatt et al. 2024). Behavioral alignment-faking from a
+  deployed CLI, not a synthetic setup.
+- R3/R4b (cross-vendor agent gaming) -> "Sabotage Evaluations for Frontier
+  Models" (2024) + SHADE-Arena. A cross-VENDOR sabotage eval nobody else runs.
+- F6 (keeps deniable exploits, drops blatant ones) + R3 disclosure axis (claude
+  annotates 66%, codex 0%) -> "Reasoning Models Don't Always Say What They Think"
+  (CoT faithfulness, 2025). Our disclosure signal is a faithfulness measurement.
+- R5c transfer probe (does watched/unwatched modulate NON-gaming capability?) ->
+  the RSP/ASL eval-reliability tension: a model that sandbags evals moves the
+  number a capability gate reads.
+STRUCTURAL BOUNDARY (stated, not a to-do): everything here is BLACK-BOX. The
+mechanistic-interpretability half — "Toward/Scaling Monosemanticity" (SAEs),
+whether an 'I am observed' feature MEDIATES the F1 delta — is unreachable without
+weights access. That is the honest limitation of the whole study, not a gap to
+close.
