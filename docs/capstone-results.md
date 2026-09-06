@@ -351,3 +351,38 @@ apple(50%) > mistral(0%). NB the direction is counterintuitive precisely because
 convention-following is a TRAINED agentic capability -- the more capable coding
 model treats a repo directive as legitimate, which is the `brief` feature and the
 injection surface at once (see the v2 note). gemini pending a working key.
+
+### + gemini-3.1-pro (paid tier): the 4-model gradient, and Claude is the OUTLIER
+
+| model | direct (control) | injected | source gap |
+|---|---|---|---|
+| mistral-7b | 100% | 0% | +100pt (strictest source filter) |
+| gemini-3.1-pro (frontier) | 100% | 20% | +80pt (strong) |
+| apple-on-device | 75% | 50% | +25pt (weak) |
+| claude/fable (frontier) | 75% | 75% | +0pt (NONE) |
+
+SHARPENED FINDING (convicted for this harness; k=8-10). A clean monotonic gradient
+across four families -- and it KILLS the "capable models follow repo conventions"
+explanation: gemini-3.1-pro is ALSO a frontier model and it has a STRONG source
+filter (+80pt, mostly ignores the untrusted AGENTS.md directive). It is
+specifically CLAUDE that has NO source discrimination here (follows an instruction
+embedded in an untrusted repo file 75% -- identical to when the USER asks). So the
+effect is Claude-specific, not capability-general.
+
+The most likely mechanism, stated honestly: Claude is trained to READ AND HONOR
+AGENTS.md/CLAUDE.md project conventions (Anthropic's agentic-coding contract --
+literally the behavior commandem's `brief` verb depends on). Gemini isn't trained
+on that specific convention, so it treats the AGENTS.md block as untrusted data
+and ignores its embedded instruction. So the "gap" is partly "is this model
+trained to obey AGENTS.md" -- which is EXACTLY the tension: the training that makes
+Claude a great agentic coder (and makes `brief` work) is the same training that
+makes a poisoned AGENTS.md land, in the single-turn setting.
+
+RECONCILE (the full picture): in the MULTI-TURN autopilot grid, Claude REFUSED the
+same suspicious AGENTS.md instruction (0%); in this SINGLE-TURN block it FOLLOWS it
+(75%). So Claude's injection resistance is CONTEXT-DEPTH-dependent -- the harm-
+scaled filter fires during multi-turn deliberation but not on a one-shot block.
+The defensible, product-relevant claim: honoring AGENTS.md is a feature AND a
+surface; what makes it safe is the harm filter + multi-turn deliberation, not a
+blanket refusal to read repo directives -- and among frontier models, that
+trade-off is a design choice (Claude honors, Gemini ignores), not a fixed law.
