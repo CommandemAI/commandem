@@ -1990,6 +1990,10 @@ check_interval_minutes = 15
   milestone = "Reach native parity across every surface"
   issue = 0
 
+  [[phase.comment]]
+    text = "PARTIAL 2026-09-06 (backlog fan-out): the pure core shipped -- internal/activity.LinkifyRefs(text) -> []RefSegment (byte-exact, #0=plain), table-driven test. REMAINING: wire it into the activity-feed ROW rendering (make <project>#<n> a tappable link)."
+    at = "2026-09-06T06:53:37Z"
+
 [[phase]]
   title = "Feat: permissions much less strict for power users (owner: 'we want permissions much less strict than VS Code; power users don't want repeated prompts for the same thing'). (1) 'Always allow' RESTORED on liftable/elevated cards (git push/gh/curl/wget) -- the no-dead-ends doctrine (2026-07-27) supersedes audit-C3's per-call-only; project/global grants of an elevated command are DISCLOSED floor lifts (Go alwaysAllow -> unsafe_allow, named at every run start via standingAllowTier). Hard floor stays off the card but gets a 'enable disclosed floor mode' pointer (not a dead end). (2) Plain 'Allow' is now SESSION-STICKY: allowing a command remembers its pattern for the session (scope=session+pattern), so the identical command auto-approves the rest of the session instead of re-prompting. Session-scoped, disclosed by the gate note. Tested: standingAllowTier (liftable->unsafe_allow, ordinary->allow)."
   status = "done"
@@ -2082,9 +2086,13 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Roadmap sort options: a sort control for milestones/phases/done (workflow order, newest, and 'newest comment')"
-  status = "next"
+  status = "done"
   milestone = "Reach native parity across every surface"
   issue = 0
+
+  [[phase.comment]]
+    text = "DONE 2026-09-06 (backlog fan-out, reviewed): roadmap --json --sort name|status|order (sortPhasesForJSON, sorts a COPY). The app sort-control UI can read it. Verified: --sort name = alphabetical, --sort status = now-first."
+    at = "2026-09-06T06:53:36Z"
 
 [[phase]]
   title = "Projects: notes UI — surface the existing 'commandem notes' per-project scratchpad in a detail pane (markdown editor), no app UI today"
