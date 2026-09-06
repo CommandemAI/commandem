@@ -337,6 +337,13 @@ enum Snapshot {
         shot("19-terminal", into: dir, size: CGSize(width: 720, height: 560)) {
             ShellTab(project: "API Server", workingDir: "/Users/dev/api-server", model: m)
         }
+        // Notes pane (phase 287): the per-project scratchpad. Renders the
+        // composer bar + (empty-state under the harness, no CLI data) so a
+        // layout regression is eyeballable.
+        trace("26-notes")
+        shot("26-notes", into: dir, size: CGSize(width: 640, height: 480)) {
+            NotesPaneView(project: "API Server", model: m)
+        }
         // The composed CommandemWindowView (NavigationSplitView with
         // a sidebar + per-project detail) aborts under the
         // off-screen NSHostingView render in newer macOS SDKs --
