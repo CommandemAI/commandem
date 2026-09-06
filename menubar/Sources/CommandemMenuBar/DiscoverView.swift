@@ -19,7 +19,7 @@ struct DiscoverView: View {
     // blueprints + anything you imported), browsable + runnable with NO
     // registry -- the gap the registry-only Discover left open. Recipes/Plugins
     // browse a remote `commandem registry`.
-    enum Kind: String, CaseIterable { case library = "Library", recipes = "Recipes", plugins = "Plugins", skills = "Skills" }
+    enum Kind: String, CaseIterable { case library = "Library", recipes = "Recipes", plugins = "Plugins", skills = "Skills", mcp = "MCP" }
     @State private var kind: Kind = .library
     @State private var query = ""
     @State private var results: [DiscoverRecipe] = []
@@ -33,6 +33,9 @@ struct DiscoverView: View {
     @State private var reviewPlugin: DiscoverPlugin?
     @State private var skillResults: [DiscoverSkill] = []
     @State private var confirmSkill: DiscoverSkill?
+    @State private var mcpResults: [DiscoverMCP] = []
+    @State private var mcpAdd: MCPAddTarget?
+    @State private var mcpTokenInput = ""
 
     // LocalRecipe mirrors `commandem recipe ls --json` (builtin + your recipes).
     struct LocalRecipe: Decodable, Identifiable {
@@ -47,6 +50,31 @@ struct DiscoverView: View {
         var id: String { name }
     }
     private struct LibraryResult: Decodable { let recipes: [LocalRecipe] }
+
+    // An MCP catalog server (from `commandem mcp catalog --json`).
+    struct DiscoverMCP: Decodable, Identifiable {
+        let name: String
+        let title: String
+        let description: String
+        let category: String
+        let remote: Bool
+        let needsToken: Bool
+        let tokenHint: String?
+        let docsURL: String?
+        var id: String { name }
+        enum CodingKeys: String, CodingKey {
+            case name, title, description, category, remote
+            case needsToken = "needs_token"
+            case tokenHint = "token_hint"
+            case docsURL = "docs_url"
+        }
+    }
+    private struct MCPCatalogResult: Decodable { let servers: [DiscoverMCP] }
+    struct MCPAddTarget: Identifiable {
+        let server: DiscoverMCP
+        let project: String
+        var id: String { server.name + "|" + project }
+    }
 
     struct DiscoverRecipe: Decodable, Identifiable {
         let slug: String
@@ -121,6 +149,8 @@ struct DiscoverView: View {
             Divider()
             if kind == .library {
                 libraryContent
+            } else if kind == .mcp {
+                mcpContent
             } else if registry.isEmpty {
                 needsRegistry
             } else {
@@ -155,6 +185,30 @@ struct DiscoverView: View {
                               registry: registry, slug: p.slug) {
                 Task { await search() } // refresh downloads after an install
             }
+        }
+        .sheet(item: $mcpAdd) { t in
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Add \(t.server.title) to \(t.project)").font(.headline)
+                Text("This server needs a token.").font(.caption).foregroundStyle(.secondary)
+                if let hint = t.server.tokenHint, !hint.isEmpty {
+                    Text(hint).font(.caption2).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                SecureField("Token", text: $mcpTokenInput)
+                    .textFieldStyle(.roundedBorder).frame(minWidth: 360)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { mcpAdd = nil }
+                    Button("Add") {
+                        let srv = t.server, proj = t.project, tok = mcpTokenInput
+                        mcpAdd = nil
+                        Task { await doAddMCP(srv, project: proj, token: tok) }
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(mcpTokenInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .padding(20).frame(width: 460)
         }
     }
 
@@ -495,9 +549,93 @@ struct DiscoverView: View {
     private func loadForCurrentKind() async {
         if kind == .library {
             await loadLibrary()
+        } else if kind == .mcp {
+            await loadMCP()
         } else if !registry.isEmpty {
             await search()
         }
+    }
+
+    // MARK: - MCP catalog (route-never-rebuild: wire any provider's MCP server)
+
+    private func loadMCP() async {
+        loading = true
+        status = ""
+        defer { loading = false }
+        let r = await CommandemExec.capture(commandemPath: commandemPath, ["mcp", "catalog", "--json"])
+        guard r.ok, let data = r.output.data(using: .utf8),
+              let res = try? JSONDecoder().decode(MCPCatalogResult.self, from: data) else {
+            mcpResults = []
+            status = r.combined.isEmpty ? "Couldn't load the MCP catalog." : firstLine(r.combined)
+            return
+        }
+        mcpResults = res.servers
+    }
+
+    private var mcpContent: some View {
+        Group {
+            if mcpResults.isEmpty && !loading {
+                ContentUnavailableCompat(title: "No MCP servers", systemImage: "puzzlepiece.extension",
+                                         description: "The catalog is empty. `commandem mcp catalog` lists what's available.")
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        Text("Add a provider's MCP server to a project — the agent you dispatch (Claude / Codex / Gemini) then uses it natively. Commandem wires it; it never reimplements it.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 2)
+                        ForEach(mcpResults) { mcpRow($0) }
+                    }
+                    .padding(Space.md)
+                }
+            }
+        }
+        .task(id: kind) { if kind == .mcp { await loadMCP() } }
+    }
+
+    private func mcpRow(_ s: DiscoverMCP) -> some View {
+        HStack(alignment: .top, spacing: Space.md) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(s.title).font(.callout.bold())
+                    Text(s.category).font(.caption2).padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(Color.accentColor.opacity(0.18), in: Capsule())
+                    Text(s.remote ? "remote" : "stdio").font(.caption2).foregroundStyle(.tertiary)
+                    if s.needsToken {
+                        Label("token", systemImage: "key.fill").font(.caption2).foregroundStyle(.orange)
+                    }
+                }
+                Text(s.description).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let d = s.docsURL, let u = URL(string: d) {
+                    Link("docs", destination: u).font(.caption2)
+                }
+            }
+            Spacer(minLength: 8)
+            if model.projects.isEmpty {
+                Text("no projects").font(.caption2).foregroundStyle(.tertiary)
+            } else {
+                Menu("Add to…") {
+                    ForEach(model.projects.prefix(40), id: \.name) { p in
+                        Button(p.name) {
+                            if s.needsToken { mcpAdd = MCPAddTarget(server: s, project: p.name); mcpTokenInput = "" }
+                            else { Task { await doAddMCP(s, project: p.name, token: "") } }
+                        }
+                    }
+                }
+                .menuStyle(.borderlessButton).controlSize(.small).fixedSize()
+            }
+        }
+        .padding(Space.sm)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+    }
+
+    private func doAddMCP(_ s: DiscoverMCP, project: String, token: String) async {
+        var args = ["mcp", "add", project, s.name]
+        if !token.trimmingCharacters(in: .whitespaces).isEmpty {
+            args += ["--bearer", token.trimmingCharacters(in: .whitespaces)]
+        }
+        let r = await CommandemExec.capture(commandemPath: commandemPath, args)
+        model.flash(r.ok ? "Added \(s.title) to \(project)." : firstLine(r.combined))
     }
 
     private func loadLibrary() async {
