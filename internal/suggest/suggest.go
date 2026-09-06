@@ -620,6 +620,48 @@ func AnswerChips(assistantMsg string, n int) []Suggestion {
 // the NON-menu case to a contextual LLM reply instead of the generic yes/no
 // fallback (which reads as canned). Reply-bar quality: menus stay deterministic;
 // open questions get real answers when a free on-device model is available.
+// optionBlockRE matches the DIRECTED machine-readable option block: a fenced
+// ```options block the agent is instructed (by the brief directive) to emit when
+// it offers the user a choice. Unlike the prose heuristics (optionMenuChips etc.),
+// this is EXACT -- the agent self-structures its options, so commandem renders
+// them as tappable/editable chips with zero guessing and zero model call. Tolerant
+// of a leading language hint and CRLF.
+var optionBlockRE = regexp.MustCompile("(?is)```[ \\t]*options[ \\t]*\\r?\\n(.*?)\\r?\\n```")
+
+// optionEnumStripRE removes a leading list marker: "- ", "* ", "1. ", "2) ", "a) ".
+var optionEnumStripRE = regexp.MustCompile(`^\s*(?:[-*]\s+|\(?[0-9a-zA-Z][.)]\s+)`)
+
+// OptionBlockChips extracts the agent's DIRECTED option block into one chip per
+// line (leading bullet/number stripped). This is the reliable path the "provide
+// options in a parseable format" directive enables: nil when the block is absent,
+// so callers fall through to the prose heuristics + model.
+func OptionBlockChips(assistantMsg string, n int) []Suggestion {
+	if n <= 0 {
+		n = 3
+	}
+	m := optionBlockRE.FindStringSubmatch(assistantMsg)
+	if len(m) < 2 {
+		return nil
+	}
+	var res []Suggestion
+	seen := map[string]bool{}
+	for _, raw := range strings.Split(m[1], "\n") {
+		line := strings.TrimSpace(optionEnumStripRE.ReplaceAllString(strings.TrimSpace(raw), ""))
+		if line == "" || seen[strings.ToLower(line)] {
+			continue
+		}
+		seen[strings.ToLower(line)] = true
+		res = append(res, Suggestion{Text: line, Source: "options", Reason: "directed option"})
+		if len(res) >= 8 { // a real choice menu is short; hard cap
+			break
+		}
+	}
+	if len(res) < 2 { // a single "option" isn't a choice
+		return nil
+	}
+	return res
+}
+
 func MenuChips(assistantMsg string, n int) []Suggestion {
 	if n <= 0 {
 		n = 3
