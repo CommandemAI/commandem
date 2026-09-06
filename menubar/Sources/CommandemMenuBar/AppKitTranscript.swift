@@ -310,6 +310,16 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 if ok { flashCopied() }
                 return true
             }
+            // OPTION CHIP: a ```options choice was tapped. Routed to the pane
+            // (copyToComposer) rather than sent outright -- the directive is
+            // "select OR EDIT in one tap", and silently sending a turn on a
+            // single click is not a decision the user confirmed.
+            if url.scheme == "commandem-chat", url.host == "option",
+               let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? ""),
+               let text = TranscriptDoc.copyPayload(i) {
+                actions?.copyToComposer(text)
+                return true
+            }
             // ROADMAP REFERENCES: "phase 4", "#4.2", "M2" in prose. Routed to
             // the pane rather than handled here, because opening a tab and
             // selecting a row is the window's business, not the text view's.

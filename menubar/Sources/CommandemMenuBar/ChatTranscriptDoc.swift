@@ -698,6 +698,18 @@ enum TranscriptDoc {
                 out.append(chrome("\u{2500}\u{2500}\u{2500}\n", style: style,
                                   color: .tertiaryLabelColor))
             case .code(let s, let lang):
+                // A ```options FENCE IS A CHOICE, NOT CODE. The standing
+                // directive asks the agent to emit its choices in a machine-
+                // readable block; rendering that as a code card with a Copy
+                // button (owner screenshot 2026-09-06: "is that how the next
+                // step options are supposed to look?") buries the affordance --
+                // the whole point is that a decision costs ONE TAP, not a
+                // select-and-retype. Render each line as a tappable chip that
+                // loads that option into the composer to send or edit.
+                if lang?.lowercased() == "options" {
+                    out.append(optionChips(s, style: style))
+                    continue
+                }
                 // PER-BLOCK COPY (owner: "better parsing of chat sessions like
                 // when there's a message that's supposed to be copied").
                 //
@@ -929,6 +941,51 @@ enum TranscriptDoc {
             // No vertical spacing here -- the fill must hug the label.
             .paragraphStyle: para(tail: -14, align: .right),
         ]))
+        return out
+    }
+
+    /// Renders a ```options block as one tappable chip per option.
+    ///
+    /// Same button-chip vocabulary as the code-fence / table copy controls (a
+    /// LINK RUN with a pill fill), so there is one affordance language in the
+    /// transcript. Tapping routes to copyToComposer, which loads the option into
+    /// the draft -- select OR edit before sending, per the directive.
+    ///
+    /// NB the chip lines carry NO vertical paragraph spacing: `.backgroundColor`
+    /// fills the whole line fragment INCLUDING paragraphSpacing, so spacing here
+    /// paints dead pill below the label (the lesson the table chip records).
+    static func optionChips(_ body: String, style: Style) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        var opts: [String] = []
+        for raw in body.split(separator: "\n", omittingEmptySubsequences: false) {
+            var line = raw.trimmingCharacters(in: .whitespaces)
+            // strip a leading bullet or enumerator, matching the Go parser
+            if let r = line.range(of: "^\\s*(?:[-*]\\s+|\\(?[0-9a-zA-Z][.)]\\s+)",
+                                  options: .regularExpression) {
+                line = String(line[r.upperBound...]).trimmingCharacters(in: .whitespaces)
+            }
+            if !line.isEmpty { opts.append(line) }
+        }
+        guard !opts.isEmpty else { return out }
+        out.append(NSAttributedString(string: "\n", attributes: [
+            .font: NSFont.systemFont(ofSize: 4), .paragraphStyle: para(spacing: 4),
+        ]))
+        for o in opts {
+            let idx = registerCopyPayload(o)
+            out.append(NSAttributedString(
+                string: "\u{00A0}\u{2192}\u{00A0}" + o + "\u{00A0}\n",
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: 11.5, weight: .semibold),
+                    .foregroundColor: NSColor.white,
+                    .backgroundColor: NSColor.controlAccentColor.withAlphaComponent(0.9),
+                    .link: URL(string: "commandem-chat://option/\(idx)")!,
+                    .paragraphStyle: para(indent: 14),
+                ]))
+            // an unfilled spacer line between pills so they read as separate
+            out.append(NSAttributedString(string: "\n", attributes: [
+                .font: NSFont.systemFont(ofSize: 3),
+            ]))
+        }
         return out
     }
 
