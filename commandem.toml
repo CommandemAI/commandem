@@ -2392,6 +2392,10 @@ name = "Commandem"
   [[phase.task]]
     title = "Governance/sovereignty visible IN the demo: audit log + policy engine + local-only (plural/governed/open/sovereign)"
 
+  [[phase.comment]]
+    text = "2026-09-06: docs/security-findings.md written -- the pitch-ready Cluster S summary (harm-scaled trust filter + absolute harm ceiling + provenance-robustness, with the honest negatives: broken-instrument S1-v1, confounded cross-model, swarm convergence). The measured-not-asserted security narrative for the Anthropic credit application."
+    at = "2026-09-06T09:33:40Z"
+
 [[phase]]
   title = "BUG: roadmap open-phase note overlaps at the selected-phase splice"
   status = "next"
