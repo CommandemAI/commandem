@@ -41,6 +41,7 @@ type ManifestFields struct {
 	HealthURL            string   `json:"health_url"`
 	Agent                string   `json:"agent"`
 	Tags                 []string `json:"tags"`
+	PinnedLinks          []string `json:"pinned_links"`
 	MemLimitMB           int      `json:"mem_limit_mb"`
 }
 
@@ -68,6 +69,7 @@ func ReadManifestFields(repoPath string) (ManifestFields, error) {
 		HealthURL:            tp.HealthURL,
 		Agent:                tp.Agent,
 		Tags:                 tp.Tags,
+		PinnedLinks:          tp.PinnedLinks,
 		MemLimitMB:           tp.MemLimitMB,
 	}, nil
 }
@@ -130,6 +132,13 @@ func WriteManifestFields(repoPath string, f ManifestFields) error {
 			lines = removeTopLevelKey(lines, "tags")
 		} else {
 			lines = setTopLevelKey(lines, "tags", encTOMLStringArray(f.Tags))
+		}
+	}
+	if !equalStrings(f.PinnedLinks, cur.PinnedLinks) {
+		if len(f.PinnedLinks) == 0 {
+			lines = removeTopLevelKey(lines, "pinned_links")
+		} else {
+			lines = setTopLevelKey(lines, "pinned_links", encTOMLStringArray(f.PinnedLinks))
 		}
 	}
 
