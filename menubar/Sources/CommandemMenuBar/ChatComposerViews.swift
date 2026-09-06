@@ -234,7 +234,7 @@ extension ChatPaneView {
                 // controls (where utility buttons belong), left of mode/
                 // session; Send stays in the actual bottom-right corner.
                 appearanceMenu
-                ComposerControlsCluster(chat: chat, mode: $mode, pick: $pick,
+                ComposerControlsCluster(chat: chat, model: model, mode: $mode, pick: $pick,
                                         sessions: sessions, sessionLabel: sessionLabel)
                     .equatable()
                 sidecarButton
