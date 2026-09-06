@@ -158,6 +158,7 @@ Self-management:
   account                Show the active claude account / login state.
   backup                 Export all commandem state to a portable tar.gz archive (or restore from one).
   claude-check           Check the claude CLI version vs latest; --install an hourly notifier.
+  clis                   Daily health checkup of the CLIs commandem drives (claude/codex/gemini/gh): version drift + auth state.
   daemon                 Foreground check-runner loop (launchd-managed in production).
   env                    Manage per-directory trust for a cwd .env (direnv-style): a ./.env loads only after you --allow this dir.
   focus                  Start a focus session on a project (default 25m Pomodoro).

@@ -93,8 +93,14 @@ func cmdClaudeCheck(cmd *cobra.Command, _ []string) int {
 
 // latestClaudeVersion fetches the latest published CLI version from npm.
 func latestClaudeVersion() (string, error) {
+	return latestNPMVersion("@anthropic-ai/claude-code")
+}
+
+// latestNPMVersion reads a package's `latest` dist-tag. Shared by claude-check
+// and the all-CLI health checkup (`commandem clis`).
+func latestNPMVersion(pkg string) (string, error) {
 	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Get(claudeNPMLatestURL)
+	resp, err := client.Get("https://registry.npmjs.org/" + pkg + "/latest")
 	if err != nil {
 		return "", err
 	}

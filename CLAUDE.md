@@ -1065,7 +1065,16 @@ section above or in `commandem <verb> -h`.
   a guard); the support-dir `.env` stays always-trusted (`--revoke`,
   `--list`, `--json`); `account` claude login state; `claude-check`
   claude-version
-  watcher; `daemon` foreground check-runner loop; `statusline` Claude Code
+  watcher; `clis` the DAILY HEALTH CHECKUP across every CLI commandem drives
+  (claude/codex/gemini/gh): installed vs latest-published version, drift, and
+  auth/credential state, `--json`/`--notify`/`--install` (launchd, 24h
+  default). Exists because THREE of them drifted in one day (2026-09-06) and
+  each was found by hand, late: claude 2.1.263 added an unparsed
+  `tool_progress` event, codex sat 18 versions behind and could no longer
+  DECODE its own models response (silently stranding the account on a
+  previous-generation model), and the gemini key was 429-exhausted. A stale
+  agent CLI is a silent capability loss, so version drift is a first-class
+  health signal, not a cosmetic one; `daemon` foreground check-runner loop; `statusline` Claude Code
   statusLine provider (real subscription usage).
 
 Scale check (kept honest): the verb surface is now ~80 registered
