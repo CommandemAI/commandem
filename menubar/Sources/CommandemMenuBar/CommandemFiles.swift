@@ -411,6 +411,10 @@ struct FilesPaneView: View {
     @State private var editing = false
     @State private var editBuffer = ""
     @State private var editOriginal = ""
+    // Transient "Saved ✓" confirmation after a successful write, so a save is
+    // VISIBLE (the reported "no indicator of whether changes are saved"). Cleared
+    // after a short delay or on the next edit.
+    @State private var savedFlash = false
     // The file is text but too large to edit inline (see inlineEditCap); shown
     // read-only with a nudge to open it in VS Code.
     @State private var oversize = false
@@ -597,16 +601,30 @@ struct FilesPaneView: View {
                         .truncationMode(.middle)
                     Spacer()
                     if editing {
+                        // Explicit save-state: "Unsaved changes" when the buffer
+                        // differs from disk, a transient "Saved" right after a
+                        // write, so the state is never ambiguous before closing.
                         if editBuffer != editOriginal {
-                            Circle().fill(StatusPalette.warn).frame(width: 7, height: 7)
-                                .help("Unsaved changes")
+                            HStack(spacing: 4) {
+                                Circle().fill(StatusPalette.warn).frame(width: 7, height: 7)
+                                Text("Unsaved changes").font(.caption2)
+                                    .foregroundStyle(StatusPalette.warn)
+                            }
+                            .help("Unsaved changes — Cmd-S to save, or Revert to discard")
+                        } else if savedFlash {
+                            HStack(spacing: 4) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.caption2).foregroundStyle(.green)
+                                Text("Saved").font(.caption2).foregroundStyle(.secondary)
+                            }
                         }
                         Button { saveEdit(node) } label: {
                             Label("Save", systemImage: "checkmark")  // menucheck-exempt: a button, not a menu selection marker
                         }
                         .buttonStyle(.borderless)
                         .keyboardShortcut("s", modifiers: .command)
-                        .help("Save (Cmd-S)")
+                        .disabled(editBuffer == editOriginal)
+                        .help(editBuffer == editOriginal ? "No changes to save" : "Save (Cmd-S)")
                         if editBuffer != editOriginal {
                             Button { cancelEdit() } label: { Text("Revert") }
                                 .buttonStyle(.borderless)
@@ -801,6 +819,13 @@ struct FilesPaneView: View {
             editing = false
             editError = ""
             loadPreview(node)
+            // Flash "Saved" (loadPreview re-enters editing for a text file, so
+            // the buffer is now clean == disk and the flash shows there).
+            savedFlash = true
+            Task {
+                try? await Task.sleep(for: .seconds(2.5))
+                await MainActor.run { savedFlash = false }
+            }
         } catch {
             editError = "Save failed: \(error.localizedDescription)"
         }
