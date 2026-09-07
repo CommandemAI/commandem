@@ -12,7 +12,7 @@ unattended — isolated, tested, and informed by what you learned in every other
 repo.
 
 <!-- TODO(launch): replace with docs/demo.gif (the 60s autopilot demo) -->
-![Mission Control: plan a goal across the fleet, watch the conductor dispatch isolated worktree agents, review attention items, pending tool approvals, and agent branches awaiting merge](docs/img/mission-control.png)
+![Command Center: the fleet's live state in one pane -- running and queued agent runs, pending tool approvals you can allow or deny inline, open chats, and the cross-project git rollup](docs/img/command-center.png)
 
 > Not another coding agent. The command center that runs them — across all your
 > projects at once. Frontier models, your machine, your subscription: no hosted
@@ -216,8 +216,8 @@ evidence trail -- including the retractions, of which there are several -- is in
 
 | | |
 |:-:|:-:|
-| ![Overview: attention / active / idle counts, the projects that need you with why (checks failing, awaiting review), and quick actions](docs/img/overview.png) | ![Project detail: chat with the project's agent, with an agent plan awaiting approval and tabs for code, activity, insights, actions, and roadmap](docs/img/project-detail.png) |
-| ![Command Center: run a shell command across projects in parallel, queue a plan-only task to a group, or broadcast one goal across the fleet as isolated worktree agents](docs/img/command-center.png) | ![Roadmap board: cross-project kanban of roadmap phases (Later / Next / Now / Done) with task checklists and linked GitHub issues](docs/img/roadmap-board.png) |
+| ![Overview: attention / active / idle counts, the projects that need you with why (checks failing, awaiting review), and quick actions](docs/img/overview.png) | ![Project detail: chat with the project's agent, with the check status inline and tabs for code, shell, activity, insights, actions, roadmap and board](docs/img/project-detail.png) |
+| ![Broadcast: run a shell command across projects in parallel, queue a plan-only task to a group, or broadcast one goal across the fleet as isolated worktree agents](docs/img/broadcast.png) | ![Roadmap board: cross-project kanban of roadmap phases (Later / Next / Now / Done) with task checklists and linked GitHub issues](docs/img/roadmap-board.png) |
 
 ![Guided new project: pick a starter (landing page, blog, docs site, dashboard, API service, CLI tool) and Commandem scaffolds the conventions with it](docs/img/guided-new.png)
 
