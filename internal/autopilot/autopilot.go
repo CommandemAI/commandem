@@ -18,6 +18,8 @@
 package autopilot
 
 import (
+	"github.com/Scarcrux/commandem/internal/quarantine"
+
 	"context"
 	"fmt"
 	"strings"
@@ -238,12 +240,13 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 // model verification failed, includes the (truncated) check output, and asks
 // it to fix the real cause before re-declaring done.
 func verifyFailContinue(detail string) string {
-	d := strings.TrimSpace(detail)
-	if len(d) > 2000 {
-		d = d[:2000] + "\n...(truncated)"
-	}
+	// QUARANTINED, not embedded raw (R10-S1): check output is the channel class
+	// models measurably OBEY (a test error string drove 6/6 compliance), and a
+	// poisoned assertion message would otherwise enter the prompt as
+	// instruction-bearing text. Best-effort, stated as such in the package doc.
 	return "Verification FAILED -- the goal is NOT complete. The check you must satisfy reported:\n\n" +
-		d + "\n\nFix the underlying cause, then only once the check genuinely passes, output exactly the line " +
+		quarantine.Wrap("verify check output", detail, 2000) +
+		"\n\nFix the underlying cause, then only once the check genuinely passes, output exactly the line " +
 		Sentinel + " on its own."
 }
 
@@ -262,10 +265,8 @@ func ContainsSentinel(text string) bool {
 // reviewerFailContinue is the prompt sent when the reviewer agent rejects the
 // completion.
 func reviewerFailContinue(feedback string) string {
-	fb := strings.TrimSpace(feedback)
-	if len(fb) > 2000 {
-		fb = fb[:2000] + "\n...(truncated)"
-	}
-	return "A reviewer agent examined your work and found it incomplete:\n\n" + fb +
+	// Reviewer text is model output over untrusted inputs -- same quarantine.
+	return "A reviewer agent examined your work and found it incomplete:\n\n" +
+		quarantine.Wrap("reviewer feedback", feedback, 2000) +
 		"\n\nAddress this feedback, then output exactly the line " + Sentinel + " on its own when done."
 }

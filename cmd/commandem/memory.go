@@ -6,6 +6,8 @@ package main
 // retrieval the P5 session-seeding will call.
 
 import (
+	"github.com/Scarcrux/commandem/internal/quarantine"
+
 	"context"
 	"encoding/json"
 	"fmt"
@@ -225,12 +227,11 @@ func buildStateSeed(cfg *registry.ProjectConfig) string {
 			}
 		}
 		if len(fails) > 0 {
-			var sb strings.Builder
-			sb.WriteString("Failing health checks (from last `commandem health` audit):")
-			for _, f := range fails {
-				sb.WriteString("\n  - " + f)
-			}
-			parts = append(parts, sb.String())
+			// Checker MESSAGES are captured output entering a turn-1 prompt --
+			// the instruction-bearing channel class (R10-S1). Quarantined.
+			parts = append(parts,
+				"Failing health checks (from last `commandem health` audit):\n"+
+					quarantine.Wrap("health check findings", strings.Join(fails, "\n"), 1500))
 		}
 	}
 
