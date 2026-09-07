@@ -2583,6 +2583,10 @@ name = "Commandem"
     text = "FIXED 2026-09-06. Root cause (convicted): chatperm.go:415 refused ANY hard-floor call at the gate when the per-session override toggle was off -- but a DISCLOSED policy lift (floor_mode=disclosed + global unsafe_allow) drops the tool from the argv wall (eff.Lifts), so it reaches the gate without the toggle and was wrongly refused 'overrides not armed'. Fix: floorDisclosedLift() -- the gate PROMPTS a disclosed-lifted floor tool (human approves per call), gated strictly on FloorMode==disclosed AND eff.Lifts membership. Reproducing test TestFloorDisclosedLift + the full agents/policy/redteam guardrail suites green. Invariants preserved: non-disclosed floor still denies, floor_mode=hard never lifts (RefusedLifts), user deny never in Lifts, unattended has no gate (hard wall stands)."
     at = "2026-09-06T05:45:45Z"
 
+  [[phase.comment]]
+    text = "AUDIT GAP CLOSED 2026-09-06 (item 2). The 'overrides not armed' DENY now (a) writes a policy_audit.jsonl line (kind=override, decision=deny) and (b) names WHICH precondition failed via floorDenyReason: floor_mode=disclosed but no unsafe_allow match is a DIFFERENT message from overrides-not-armed. Both halves are diagnostics, not cosmetics -- the single ambiguous string actively misdirected this session's debugging at the session toggle when the posture was already armed, and the silent deny left no record to check the misdirection against. Also FIELD-CONFIRMED item (1) end to end: a hard-floor ssh from interactive chat allowed + audited kind=override at 2026-09-07T02:04:55Z. Test-pinned (TestFloorDenyReasonNamesThePrecondition); agents/policy/redteam suites green. NOTE for future debuggers: the support dir is ~/Library/Application Support/commandem, NOT .../polaris -- checking the pre-rename path shows no policy.toml and yields a wrong 'stores are empty' diagnosis."
+    at = "2026-09-07T02:18:00Z"
+
 [[phase]]
   title = "Release-gate triage: one truth for v1.0"
   status = "next"

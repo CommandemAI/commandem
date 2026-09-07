@@ -225,3 +225,25 @@ func TestFloorDisclosedLift(t *testing.T) {
 		t.Fatal("with no policy, no hard-floor tool is a disclosed lift")
 	}
 }
+
+// A hard-floor DENY must name which precondition failed. The single old message
+// ("overrides not armed") was emitted even when the owner HAD disclosed the
+// floor and only the entry match failed, which sent a real 2026-09-06 debugging
+// session at the session toggle instead of at the policy entry.
+func TestFloorDenyReasonNamesThePrecondition(t *testing.T) {
+	// Owner never disclosed the floor: the toggle IS the missing piece.
+	none := effWith(t, policy.Policy{})
+	if got := floorDenyReason(none); !strings.Contains(got, "overrides not armed") {
+		t.Fatalf("undisclosed floor should point at the override arm, got %q", got)
+	}
+	// Owner DID disclose, but this command matches no unsafe_allow entry --
+	// pointing at the arm here is a misdirection; point at the policy.
+	disc := effWith(t, policy.Policy{FloorMode: "disclosed", UnsafeAllow: []string{"ssh"}})
+	got := floorDenyReason(disc)
+	if !strings.Contains(got, "unsafe_allow") {
+		t.Fatalf("disclosed floor should point at the unsafe_allow entry, got %q", got)
+	}
+	if strings.Contains(got, "overrides not armed") {
+		t.Fatalf("disclosed floor must NOT blame the session toggle, got %q", got)
+	}
+}

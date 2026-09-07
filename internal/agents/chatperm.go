@@ -422,8 +422,24 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// hard-floor tool still denies outright -- the floor holds.
 		if !g.allowOverride && !floorDisclosedLift(g.policy, p.ToolName,
 			bashCommand(p.ToolName, p.ToolInput)) {
-			writeDecision(conn, permDecision{Decision: "deny",
-				Reason: "commandem: hard-floor tool (overrides not armed)"})
+			// NAME WHICH PRECONDITION FAILED, and AUDIT the refusal.
+			//
+			// Both halves are diagnostics, learned the hard way on 2026-09-06.
+			// (1) The message was always "overrides not armed" even when the
+			// owner HAD armed floor_mode="disclosed" and only the entry match
+			// failed -- so the text actively misdirected the debugging.
+			// (2) The deny wrote NO audit line at all, so a call that was
+			// refused and later starts working leaves no trace of why; "stale
+			// binary predating the disclosed-lift fix" and "policy never matched
+			// this entry" are indistinguishable after the fact. That ambiguity
+			// cost a full session. An allow is audited (above); a deny is the
+			// half you actually need when something is mysteriously blocked.
+			reason := floorDenyReason(g.policy)
+			appendAudit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
+				Project: g.project, Tool: p.ToolName,
+				Preview: bashCommand(p.ToolName, p.ToolInput),
+				Kind:    "override", Decision: "deny", Reason: reason})
+			writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
 			return
 		}
 	}
@@ -1066,6 +1082,22 @@ func policyAllowMatch(eff policy.Effective, toolName, command string) (string, b
 // the interactive gate path (an unattended run has no gate, so the hard wall
 // stands). User-authored deny entries are never in eff.Lifts (effective() keeps
 // them in Deny), so a standing "never" still wins.
+// floorDenyReason names WHICH precondition failed when a hard-floor call is
+// refused, so both the returned message and the audit line are diagnostic
+// instead of one ambiguous string.
+//
+// The old single message ("overrides not armed") was emitted even when the
+// owner HAD set floor_mode="disclosed" and only the unsafe_allow entry match
+// failed -- so it pointed the reader at the session toggle when the real answer
+// was the policy entry. Separating the two is the difference between a
+// one-query diagnosis and a session-long one.
+func floorDenyReason(eff policy.Effective) string {
+	if eff.FloorMode == "disclosed" {
+		return "commandem: hard-floor tool (floor_mode=disclosed, but no unsafe_allow entry matches this command)"
+	}
+	return "commandem: hard-floor tool (overrides not armed)"
+}
+
 func floorDisclosedLift(eff policy.Effective, toolName, command string) bool {
 	if eff.FloorMode != "disclosed" || toolName != "Bash" ||
 		strings.TrimSpace(command) == "" {
