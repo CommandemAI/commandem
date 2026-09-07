@@ -343,11 +343,11 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Register all discovered repos without prompting.")
 				fs.Bool("dry-run", false, "Preview what would be registered (with detected check_commands); register nothing.")
 			}, cmdScan),
-		leafCobra("import", "Bootstrap commandem from your claude history: register every project you've used claude in.",
+		fleetWide(leafCobra("import", "Bootstrap commandem from your claude history: register every project you've used claude in.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Register the discovered projects (default: dry-run list).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
-			}, cmdImport),
+			}, cmdImport)),
 		withProjectCompletion(leaf("remove", "Un-track a project from polaris's registry (in-repo polaris.toml kept).", cmdRemove)),
 		withProjectCompletion(leaf("rename <project> <new-name>", "Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).", cmdRename)),
 		withProjectCompletion(leaf("icon <project> <emoji>", "Set a project's avatar emoji (or --clear for the monogram).", cmdIcon)),
@@ -777,12 +777,12 @@ func subcommands() []*cobra.Command {
 				fs.Bool("anonymous", false, "publish: skip GitHub sign-in (submitter unverified).")
 				fs.Bool("reauth", false, "publish: force a fresh GitHub device-flow sign-in.")
 			}, cmdSkills)),
-		leafCobra("doctor", "Audit the registry for stale working_dirs; --apply writes the fixes. --deps preflights external tools.",
+		fleetWide(leafCobra("doctor", "Audit the registry for stale working_dirs; --apply writes the fixes. --deps preflights external tools.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Write the proposed working_dir fixes to the registry.")
 				fs.Bool("deps", false, "Preflight external tools (claude/git/gh/go) + auth instead of the registry.")
 				fs.Bool("json", false, "Emit machine-readable JSON (report only).")
-			}, cmdDoctor),
+			}, cmdDoctor)),
 		withProjectCompletion(leafCobra("health [pattern]", "Audit engineering hygiene across registered projects.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
