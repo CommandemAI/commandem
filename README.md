@@ -216,10 +216,8 @@ evidence trail -- including the retractions, of which there are several -- is in
 
 | | |
 |:-:|:-:|
-| ![Overview: attention / active / idle counts, the projects that need you with why (checks failing, awaiting review), and quick actions](docs/img/overview.png) | ![Project detail: chat with the project's agent, with the check status inline and tabs for code, shell, activity, insights, actions, roadmap and board](docs/img/project-detail.png) |
-| ![Broadcast: run a shell command across projects in parallel, queue a plan-only task to a group, or broadcast one goal across the fleet as isolated worktree agents](docs/img/broadcast.png) | ![Roadmap board: cross-project kanban of roadmap phases (Later / Next / Now / Done) with task checklists and linked GitHub issues](docs/img/roadmap-board.png) |
-
-![Guided new project: pick a starter (landing page, blog, docs site, dashboard, API service, CLI tool) and Commandem scaffolds the conventions with it](docs/img/guided-new.png)
+| ![Overview: attention / active / idle counts, the projects that need you and why (checks failing, awaiting review), and the command inlet -- broadcast a goal across the fleet, run a shell command in parallel, or queue a plan-only task](docs/img/overview.png) | ![Project detail: chat with the project's agent, with the check status inline and tabs for code, shell, activity, insights, actions, roadmap and board](docs/img/project-detail.png) |
+| ![Roadmap board: cross-project kanban of roadmap phases (Later / Next / Now / Done) with task checklists and linked GitHub issues](docs/img/roadmap-board.png) | ![Guided new project: pick a starter (landing page, blog, docs site, dashboard, API service, CLI tool) and Commandem scaffolds the conventions with it](docs/img/guided-new.png) |
 
 ## Install
 
