@@ -157,6 +157,13 @@ struct InboxView: View {
             case "review":
                 Button("Open project") { openProject(it.project) }
                 Button("Open PR") { openReview(it) }.buttonStyle(.borderedProminent)
+            case "killed", "run":
+                // A killed run left a partial diff; a "run" item is a failed run
+                // or a finished run with a worktree branch to merge ("merge
+                // branch X"). Both are LOCAL agent-generated changes to review,
+                // so lead to the change card, not the raw hunks.
+                Button("Open project") { openProject(it.project) }
+                Button("Review changes") { openChangeSurface(it) }.buttonStyle(.borderedProminent)
             default:
                 Button("Open project") { openProject(it.project) }.buttonStyle(.borderedProminent)
             }
@@ -196,6 +203,7 @@ struct InboxView: View {
         case "approval": allow(it)
         case "plan": approvePlan(it)
         case "review": openReview(it)
+        case "killed", "run": openChangeSurface(it)
         default: openProject(it.project)
         }
     }
@@ -229,6 +237,20 @@ struct InboxView: View {
         } else {
             openProject(it.project)
         }
+    }
+
+    // openChangeSurface deep-links a review-shaped item to the CHANGE CARD --
+    // the WHAT/WHY/RISK summary that leads with intent, not hunks. This is the
+    // edge the CodeRabbit "agentic change management" reading (roadmap phase
+    // 167) left open: triage (the inbox) and the intent-framed change surface
+    // both existed but were not connected, so triage did not LAND you on the
+    // review view. Setting the project's detail tab to .diff shows the card
+    // (DiffPaneView is card-first; the raw hunks are one drill-down beneath it),
+    // the same viewState().tab seam the sidebar's diff action and ChangeReview
+    // Card's own "review in chat" already use.
+    private func openChangeSurface(_ it: CommandemInbox.Item) {
+        ChatRegistry.shared.viewState(for: it.project).tab = .diff
+        openProject(it.project)
     }
 
     private func openProject(_ project: String) {
