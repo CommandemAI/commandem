@@ -42,7 +42,7 @@ final class HoverBarTests: XCTestCase {
     /// below each message", the owner's words).
     func testInlineActionRowIsOptIn() {
         let m = msg("user", "hello")
-        let policy = TranscriptDoc.ActionPolicy(canRetry: true, canRegenerate: true,
+        let policy = TranscriptDoc.ActionPolicy(canRetry: true,
                                                 expanded: [], expandedTools: [])
         var off = style; off.inlineActions = false
         let quiet = TranscriptDoc.buildWithRanges([m], style: off, newMarker: nil,
@@ -73,7 +73,7 @@ final class HoverBarTests: XCTestCase {
         c.messages = [user, long]
         c.actions = ChatRowActions(copy: { _ in }, reply: { _ in }, editRewind: { _ in },
                                    copyToComposer: { _ in }, resend: { _ in },
-                                   retry: {}, regenerate: {}, toggleTool: { _ in },
+                                   retry: {}, toggleTool: { _ in },
                                    openFile: { _ in })
         c.canRetry = true
         let u = c.barSpec(for: user.id)

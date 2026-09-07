@@ -11,7 +11,7 @@ import SwiftUI
 // DiffDoc precedent (per-hunk Stage/Discard): a link is an ATTRIBUTE on a
 // range of text, so per-message targeting costs NO layout, and NSTextView
 // hands back the click with its character index. Copy / Reply / Edit /
-// Resend / Retry / Regenerate / tool expand / open-file / show-earlier /
+// Resend / Retry / tool expand / open-file / show-earlier /
 // find-in-chat all work here now. A click rebuilds the text storage IN
 // PLACE, so expanding a message never re-renders the pane (which holds ~69
 // Pickers -- re-rendering it to open one disclosure would be the exact cost
@@ -61,7 +61,6 @@ struct AppKitTranscriptView: NSViewRepresentable {
     /// stage-1 read-only document (what the flag shipped with).
     var actions: ChatRowActions?
     var canRetry: Bool = false
-    var canRegenerate: Bool = false
     /// "Show N earlier messages" -- the escape hatch the clamp requires. nil
     /// when there is nothing hidden.
     /// The BUDGETED window size: how many of `messages` to paint before the
@@ -214,7 +213,6 @@ struct AppKitTranscriptView: NSViewRepresentable {
         }
 
         var canRetry = false
-        var canRegenerate = false
 
         /// ONE dispatch for both affordances. The hover bar and the (opt-in)
         /// inline link runs route through this same switch, so the two can
@@ -246,7 +244,6 @@ struct AppKitTranscriptView: NSViewRepresentable {
             case "edit": a.editRewind(m)
             case "resend": a.resend(m.text)
             case "retry": a.retry()
-            case "regenerate": a.regenerate()
             case "open": a.openFile(m.filePath)
             default: return false
             }
@@ -467,7 +464,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
             offset = out.length
         }
         let policy = actions == nil ? nil : TranscriptDoc.ActionPolicy(
-            canRetry: canRetry, canRegenerate: canRegenerate,
+            canRetry: canRetry,
             expanded: c.expanded, expandedTools: c.expandedTools)
         let built = TranscriptDoc.buildWithRanges(painted, style: style,
                                                   newMarker: newMarker, policy: policy)
@@ -495,7 +492,6 @@ struct AppKitTranscriptView: NSViewRepresentable {
         c.actions = actions
         c.messages = messages
         c.canRetry = canRetry
-        c.canRegenerate = canRegenerate
         if let htv = tv as? HoverTextView {
             htv.barSpecProvider = { [weak c] id in c?.barSpec(for: id) }
             htv.onBarAction = { [weak c] action, id in _ = c?.dispatch(action, id: id) }
@@ -522,7 +518,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
             scroll.reflectScrolledClipView(scroll.contentView)
         }
         var key = TranscriptDoc.docKey(messages, style: style, newMarker: newMarker)
-        key ^= (windowBase &* 31) ^ (canRetry ? 1 : 0) ^ (canRegenerate ? 2 : 0)
+        key ^= (windowBase &* 31) ^ (canRetry ? 1 : 0)
         key ^= (actions == nil ? 0 : 4)
         key ^= (ChatAppearancePrefs.showSender ? 8 : 0)
         key ^= (ChatAppearancePrefs.showTimestamp ? 16 : 0)

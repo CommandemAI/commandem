@@ -94,7 +94,6 @@ final class LayoutDepthProbeTests: XCTestCase {
                                    busy: false,
                                    toolExpanded: false,
                                    userIndex: nil,
-                                   canRegenerate: false,
                                    actions: actions)
                         .equatable()
                 }
@@ -144,7 +143,6 @@ final class LayoutDepthProbeTests: XCTestCase {
                                busy: false,
                                toolExpanded: false,
                                userIndex: nil,
-                               canRegenerate: false,
                                actions: actions)
                     .equatable()
             }
@@ -188,7 +186,6 @@ final class LayoutDepthProbeTests: XCTestCase {
                                busy: false,
                                toolExpanded: false,
                                userIndex: nil,
-                               canRegenerate: false,
                                actions: actions)
                     .equatable()
             }
@@ -332,7 +329,7 @@ final class FollowScrollPassProbeTests: XCTestCase {
                     ChatMessageRow(message: m, bubbleColorName: "Blue",
                                    fontDesignName: "System", fontSizeName: "100",
                                    busy: true, toolExpanded: false, userIndex: nil,
-                                   canRegenerate: false, actions: actions)
+                                   actions: actions)
                         .equatable()
                 }
                 ChatStreamingBubble(text: streaming, fontDesignName: "System",
@@ -421,7 +418,7 @@ final class FieldShapeProbeTests: XCTestCase {
                     ChatMessageRow(message: m, bubbleColorName: "Blue",
                                    fontDesignName: "System", fontSizeName: "100",
                                    busy: false, toolExpanded: false, userIndex: nil,
-                                   canRegenerate: false, actions: actions)
+                                   actions: actions)
                         .equatable()
                 }
             }
@@ -487,7 +484,7 @@ final class SplitReflowProbeTests: XCTestCase {
                     ChatMessageRow(message: m, bubbleColorName: "Blue",
                                    fontDesignName: "System", fontSizeName: "100",
                                    busy: false, toolExpanded: false, userIndex: nil,
-                                   canRegenerate: false, actions: actions)
+                                   actions: actions)
                         .equatable()
                 }
             }
@@ -565,7 +562,7 @@ final class SplitReflowCandidateTests: XCTestCase {
                     ChatMessageRow(message: m, bubbleColorName: "Blue",
                                    fontDesignName: "System", fontSizeName: "100",
                                    busy: false, toolExpanded: false, userIndex: nil,
-                                   canRegenerate: false, actions: actions)
+                                   actions: actions)
                         .equatable()
                 }
             }

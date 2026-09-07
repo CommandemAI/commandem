@@ -24,8 +24,8 @@ final class TranscriptDocActionsTests: XCTestCase {
         CommandemChat.ChatMessage(role: role, text: text)
     }
     private func policy(expanded: Set<UUID> = [], tools: Set<UUID> = [],
-                        retry: Bool = true, regen: Bool = true) -> TranscriptDoc.ActionPolicy {
-        .init(canRetry: retry, canRegenerate: regen, expanded: expanded, expandedTools: tools)
+                        retry: Bool = true) -> TranscriptDoc.ActionPolicy {
+        .init(canRetry: retry, expanded: expanded, expandedTools: tools)
     }
     private func links(_ s: NSAttributedString) -> [(String, UUID)] {
         var out: [(String, UUID)] = []
@@ -64,10 +64,10 @@ final class TranscriptDocActionsTests: XCTestCase {
                        "Regenerate was removed on purpose -- do not re-add it to the action line")
     }
 
-    func testRetryAndRegenerateFollowThePolicyNotTheRole() {
+    func testRetryFollowsThePolicyNotTheRole() {
         let a = msg("assistant", "answer")
         let none = links(TranscriptDoc.actionLine(a, style: style,
-                                                  policy: policy(retry: false, regen: false))).map(\.0)
+                                                  policy: policy(retry: false))).map(\.0)
         XCTAssertEqual(none, ["copy", "reply"], "a busy turn must not offer a retry it cannot honour")
     }
 
@@ -136,8 +136,11 @@ final class TranscriptDocActionsTests: XCTestCase {
     func testEveryActionInTheLineIsHandledByTheCoordinatorVocabulary() {
         // Guards the seam that a rename would silently break: a link the
         // coordinator does not switch on renders as a control and does nothing.
+        // "regenerate" is deliberately ABSENT: the coordinator no longer
+        // switches on it, so listing it here would let a re-added control look
+        // handled when it is not.
         let handled: Set<String> = ["copy", "reply", "edit", "resend", "retry",
-                                    "regenerate", "open", "fold", "tool"]
+                                    "open", "fold", "tool"]
         let u = msg("user", "u"), a = msg("assistant", "a")
         var t = msg("tool", ""); t.toolName = "Read"; t.toolResult = "r"; t.filePath = "/tmp/f"
         var emitted = Set<String>()

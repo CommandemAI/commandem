@@ -1062,7 +1062,7 @@ enum Snapshot {
             let noop = ChatRowActions(
                 copy: { _ in }, reply: { _ in }, editRewind: { _ in },
                 copyToComposer: { _ in }, resend: { _ in }, retry: {},
-                regenerate: {}, toggleTool: { _ in }, openFile: { _ in })
+                toggleTool: { _ in }, openFile: { _ in })
             let steering: CommandemChat.ChatMessage = {
                 var m = CommandemChat.ChatMessage(role: "user", text: "actually, focus on the parser first")
                 m.steering = true
@@ -1090,7 +1090,7 @@ enum Snapshot {
                     ChatMessageRow(message: msg, bubbleColorName: "Blue",
                                    fontDesignName: "System", fontSizeName: "100",
                                    busy: true, toolExpanded: false, userIndex: nil,
-                                   canRegenerate: false, actions: noop)
+                                   actions: noop)
                         .equatable()
                 }
             }
@@ -1164,7 +1164,7 @@ enum Snapshot {
             let noop = ChatRowActions(
                 copy: { _ in }, reply: { _ in }, editRewind: { _ in },
                 copyToComposer: { _ in }, resend: { _ in }, retry: {},
-                regenerate: {}, toggleTool: { _ in }, openFile: { _ in })
+                toggleTool: { _ in }, openFile: { _ in })
             var old = CommandemChat.ChatMessage(role: "user",
                 text: "why is the parser flaky on CI but not locally?")
             old.timestamp = Date(timeIntervalSinceNow: -3900)
@@ -1194,7 +1194,6 @@ enum Snapshot {
                                         newMarker: Date(timeIntervalSinceNow: -60),
                                         actions: noop,
                                         canRetry: true,
-                                        canRegenerate: true,
                                         onShowAllHistory: {})
         }
 
@@ -1208,7 +1207,7 @@ enum Snapshot {
             let noop = ChatRowActions(
                 copy: { _ in }, reply: { _ in }, editRewind: { _ in },
                 copyToComposer: { _ in }, resend: { _ in }, retry: {},
-                regenerate: {}, toggleTool: { _ in }, openFile: { _ in })
+                toggleTool: { _ in }, openFile: { _ in })
             func u(_ t: String, _ ago: TimeInterval) -> CommandemChat.ChatMessage {
                 var m = CommandemChat.ChatMessage(role: "user", text: t)
                 m.timestamp = Date(timeIntervalSinceNow: ago)
@@ -1219,7 +1218,7 @@ enum Snapshot {
                            u("keep cracking the 404", -20)],
                 fontSizeName: "100", fontDesignName: "System",
                 newMarker: nil, actions: noop,
-                canRetry: false, canRegenerate: false, onShowAllHistory: {})
+                canRetry: false, onShowAllHistory: {})
         }
 
         // THE WIDTH-BLOWOUT FIXTURE (field bug, 2026-08-21). A long Bash
@@ -1235,7 +1234,7 @@ enum Snapshot {
             let noop = ChatRowActions(
                 copy: { _ in }, reply: { _ in }, editRewind: { _ in },
                 copyToComposer: { _ in }, resend: { _ in }, retry: {},
-                regenerate: {}, toggleTool: { _ in }, openFile: { _ in })
+                toggleTool: { _ in }, openFile: { _ in })
             var wide = CommandemChat.ChatMessage(role: "tool", text: "",
                                                  toolID: "t2", toolName: "Bash")
             wide.toolInput = "echo \"=== ingest handler: what fields does the companion POST? ===\"; "
@@ -1253,7 +1252,7 @@ enum Snapshot {
                                    densityName: "Regular",
                                    busy: false, toolExpanded: false,
                                    userIndex: nil,
-                                   canRegenerate: false, actions: noop)
+                                   actions: noop)
                         .equatable()
                 }
             }
@@ -1330,7 +1329,7 @@ enum Snapshot {
             let noop = ChatRowActions(
                 copy: { _ in }, reply: { _ in }, editRewind: { _ in },
                 copyToComposer: { _ in }, resend: { _ in }, retry: {},
-                regenerate: {}, toggleTool: { _ in }, openFile: { _ in })
+                toggleTool: { _ in }, openFile: { _ in })
             let userLong = CommandemChat.ChatMessage(
                 role: "user",
                 text: "also the chat in the left pane is misaligned and the bubble runs off the right edge")
@@ -1342,7 +1341,7 @@ enum Snapshot {
                     ChatMessageRow(message: msg, bubbleColorName: "Blue",
                                    fontDesignName: "System", fontSizeName: "100",
                                    busy: false, toolExpanded: false, userIndex: 1,
-                                   canRegenerate: false, actions: noop)
+                                   actions: noop)
                         .equatable()
                 }
             }
@@ -1362,7 +1361,7 @@ enum Snapshot {
                 let noop = ChatRowActions(
                     copy: { _ in }, reply: { _ in }, editRewind: { _ in },
                     copyToComposer: { _ in }, resend: { _ in }, retry: {},
-                    regenerate: {}, toggleTool: { _ in }, openFile: { _ in })
+                    toggleTool: { _ in }, openFile: { _ in })
                 let user = CommandemChat.ChatMessage(
                     role: "user", text: "make the buttons bigger")
                 let asst = CommandemChat.ChatMessage(
@@ -1376,7 +1375,7 @@ enum Snapshot {
                                        densityName: density,
                                        busy: false, toolExpanded: false,
                                        userIndex: m.role == "user" ? 1 : nil,
-                                       canRegenerate: true, actions: noop)
+                                       actions: noop)
                             .equatable()
                     }
                 }
@@ -1643,7 +1642,7 @@ enum Snapshot {
         let noop = ChatRowActions(
             copy: { _ in }, reply: { _ in }, editRewind: { _ in },
             copyToComposer: { _ in }, resend: { _ in }, retry: {},
-            regenerate: {}, toggleTool: { _ in }, openFile: { _ in })
+            toggleTool: { _ in }, openFile: { _ in })
         let msgs: [CommandemChat.ChatMessage] = [
             CommandemChat.ChatMessage(role: "user", text: "can we set a chat background?"),
             CommandemChat.ChatMessage(role: "assistant",
@@ -1656,7 +1655,7 @@ enum Snapshot {
                     ChatMessageRow(message: m, bubbleColorName: "Blue",
                                    fontDesignName: "System", fontSizeName: "100",
                                    busy: false, toolExpanded: false, userIndex: nil,
-                                   canRegenerate: false, actions: noop)
+                                   actions: noop)
                         .equatable()
                 }
                 Spacer()
