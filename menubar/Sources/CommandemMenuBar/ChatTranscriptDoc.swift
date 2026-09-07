@@ -2197,6 +2197,15 @@ struct TranscriptDocView: NSViewRepresentable {
     /// this leaf renderer consumed the link and had no fold state at all).
     var expanded: Set<UUID> = []
     var onToggleFold: ((UUID) -> Void)? = nil
+    /// A tool row's underlined FILENAME was clicked. The document has always
+    /// painted that filename as a link run, but this leaf renderer consumed the
+    /// click ("file links aren't wired into this leaf renderer yet"), so the
+    /// affordance looked live and did nothing -- the same class of bug as the
+    /// un-expandable folds above (owner report 2026-09-06: "why can't i click
+    /// on this link within the chat to open it"). Carries the PATH, not the id:
+    /// updateNSView resolves id -> filePath where `messages` is in scope, so
+    /// the call site matches the existing `openFile: (String) -> Void` action.
+    var onOpenFile: ((String) -> Void)? = nil
 
     private var style: TranscriptDoc.Style {
         .init(bodySize: ChatAppearancePrefs.size(fontSizeName),
@@ -2221,6 +2230,9 @@ struct TranscriptDocView: NSViewRepresentable {
         // commandem-chat://copyblock/0") -- the reported copy failure. Real
         // http/https links (return false) still open normally.
         var onToggleFold: ((UUID) -> Void)?
+        /// Resolves a message id to its filePath and opens it (set each
+        /// updateNSView, where `messages` is in scope).
+        var onOpenFile: ((UUID) -> Void)?
 
         func textView(_ tv: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
             // The fold toggle (the elision line's "Show full message" / an
@@ -2229,6 +2241,14 @@ struct TranscriptDocView: NSViewRepresentable {
             if let url = link as? URL, let hit = TranscriptDoc.parseLink(url),
                hit.action == "fold" {
                 onToggleFold?(hit.id)
+                return true
+            }
+            // A tool row's filename. Same routing as the fold above; without it
+            // the click fell through the `commandem-chat` guard below and
+            // LEAKED to the OS as an unopenable `commandem-msg://` URL.
+            if let url = link as? URL, let hit = TranscriptDoc.parseLink(url),
+               hit.action == "open" {
+                onOpenFile?(hit.id)
                 return true
             }
             guard let url = link as? URL, url.scheme == "commandem-chat" else { return false }
@@ -2310,6 +2330,13 @@ struct TranscriptDocView: NSViewRepresentable {
                 TranscriptDoc.build(msgs, style: st, newMarker: nm, policy: policy))
         }
         context.coordinator.onToggleFold = onToggleFold
+        // Resolve id -> filePath HERE (msgs is in scope) so the call site keeps
+        // the same (String) -> Void shape the hover bar's openFile already uses.
+        let openCB = onOpenFile
+        context.coordinator.onOpenFile = { id in
+            guard let m = msgs.first(where: { $0.id == id }), !m.filePath.isEmpty else { return }
+            openCB?(m.filePath)
+        }
         // Fold the expansion set into the key: an expand/collapse must rebuild
         // (and re-measure -- heights cleared) even though messages/style/marker
         // are unchanged.

@@ -40,6 +40,16 @@ enum FileLinkOpen {
             NSLog("commandem-filelink: %@ (project %@) -> %@", absPath, project,
                   model.openFileRequest.map { "pane \($0.project):\($0.relativePath)" } ?? "external")
         }
+        // A screenshot / PDF / media file has no useful TEXT rendering: the
+        // in-app preview pane would slice it as text and `code --goto` opens a
+        // binary buffer. Hand those to the system default app (Preview,
+        // QuickTime, ...) under EITHER open-in mode -- clicking a file link
+        // should show you the file. Owner report 2026-09-06: clicking a
+        // Read tool's ".png" row did nothing useful.
+        if isOpaqueToTextViewers(absPath) {
+            NSWorkspace.shared.open(URL(fileURLWithPath: absPath))
+            return
+        }
         if mode() == "vscode" {
             openFileInVSCode(absPath, onError: { model.flash($0) })
             return
@@ -68,6 +78,24 @@ enum FileLinkOpen {
         openFileInVSCode(absPath, onError: { _ in
             NSWorkspace.shared.open(URL(fileURLWithPath: absPath))
         })
+    }
+
+    /// Extensions no TEXT viewer can render meaningfully. Deliberately a small
+    /// allowlist of things agents actually attach (screenshots, PDFs, media,
+    /// archives, sqlite) -- an unknown extension stays on the text path, which
+    /// is the safe default for source files with odd suffixes.
+    static let opaqueExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "bmp", "tiff", "tif",
+        "icns", "ico", "svg", "pdf",
+        "mov", "mp4", "m4v", "avi", "webm", "mp3", "wav", "aiff", "m4a",
+        "zip", "gz", "tgz", "bz2", "xz", "tar", "dmg", "pkg",
+        "sqlite", "sqlite3", "db", "woff", "woff2", "ttf", "otf",
+    ]
+
+    /// True when the path should bypass both text viewers and open in the
+    /// system default app.
+    static func isOpaqueToTextViewers(_ path: String) -> Bool {
+        opaqueExtensions.contains((path as NSString).pathExtension.lowercased())
     }
 
     /// relativePath strips a working-dir prefix, or nil if abs isn't under dir.
