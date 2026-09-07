@@ -44,4 +44,35 @@ final class EditorLineOpsTests: XCTestCase {
         XCTAssertEqual(EditorLineOps.duplicate("a", line: 9).text, "a")
         XCTAssertEqual(EditorLineOps.moveDown("a", line: 0).text, "a")
     }
+
+    // Go-to-line is the one editor command CodeEditSourceEditor ships nothing
+    // for. Resolution is pure so the CLAMP contract is pinned without a live
+    // editor: an out-of-range number is the END of the file, not an error.
+    func testResolveGoToLineClampsRatherThanRejecting() {
+        let text = "a\nb\nc"   // 3 lines
+        XCTAssertEqual(EditorLineOps.resolveGoToLine(text, input: "2"), 2)
+        XCTAssertEqual(EditorLineOps.resolveGoToLine(text, input: "1"), 1)
+        XCTAssertEqual(EditorLineOps.resolveGoToLine(text, input: "3"), 3)
+        // Past the end clamps to the last line -- "9999" means "the bottom",
+        // and bouncing it back as an error would be a pointless dead end.
+        XCTAssertEqual(EditorLineOps.resolveGoToLine(text, input: "9999"), 3)
+        // Surrounding whitespace is a typo, not a refusal.
+        XCTAssertEqual(EditorLineOps.resolveGoToLine(text, input: "  2 "), 2)
+    }
+
+    func testResolveGoToLineRejectsUnusableInput() {
+        let text = "a\nb\nc"
+        // nil means "leave the caret alone" -- never jump somewhere arbitrary.
+        XCTAssertNil(EditorLineOps.resolveGoToLine(text, input: ""))
+        XCTAssertNil(EditorLineOps.resolveGoToLine(text, input: "   "))
+        XCTAssertNil(EditorLineOps.resolveGoToLine(text, input: "abc"))
+        XCTAssertNil(EditorLineOps.resolveGoToLine(text, input: "0"))
+        XCTAssertNil(EditorLineOps.resolveGoToLine(text, input: "-4"))
+    }
+
+    func testResolveGoToLineHandlesAnEmptyBuffer() {
+        // An empty document still has line 1; count must never clamp to 0.
+        XCTAssertEqual(EditorLineOps.resolveGoToLine("", input: "5"), 1)
+        XCTAssertEqual(EditorLineOps.resolveGoToLine("", input: "1"), 1)
+    }
 }

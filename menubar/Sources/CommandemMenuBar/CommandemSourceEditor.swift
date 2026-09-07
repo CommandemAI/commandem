@@ -26,6 +26,9 @@ struct CommandemSourceEditor: View {
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "100"
 
     @State private var editorState = SourceEditorState()
+    // Go-to-line prompt state (Cmd-L). See goToLineField / jumpToLine.
+    @State private var showGoToLine = false
+    @State private var goToLineInput = ""
 
     private var isDark: Bool {
         switch AppearanceMode(rawValue: appearanceMode) {
@@ -87,9 +90,44 @@ struct CommandemSourceEditor: View {
                     .keyboardShortcut(.upArrow, modifiers: [.command, .control])
                 Button("") { applyLineOp(.moveDown) }
                     .keyboardShortcut(.downArrow, modifiers: [.command, .control])
+                // Go-to-line: the ONE editor command the dep ships nothing for
+                // (it handles comment-toggle and indent itself). Cmd-L is the
+                // conventional binding and is otherwise unclaimed in this app.
+                Button("") { goToLineInput = ""; showGoToLine = true }
+                    .keyboardShortcut("l", modifiers: .command)
             }
             .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
         }
+        // Anchored to the editor rather than presented as a sheet: a modal for
+        // "jump to line 40" is heavier than the action deserves, and a popover
+        // dismisses on Escape for free.
+        .popover(isPresented: $showGoToLine, arrowEdge: .top) {
+            goToLineField
+        }
+    }
+
+    @ViewBuilder private var goToLineField: some View {
+        HStack(spacing: Space.xs) {
+            Text("Line")
+                .font(.caption).foregroundStyle(.secondary)
+            TextField("", text: $goToLineInput)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 70)
+                .onSubmit(jumpToLine)
+            Button("Go", action: jumpToLine)
+                .keyboardShortcut(.defaultAction)
+                .disabled(EditorLineOps.resolveGoToLine(text, input: goToLineInput) == nil)
+        }
+        .padding(Space.sm)
+    }
+
+    // jumpToLine moves the caret via the editor's PUBLIC state binding -- no
+    // controller reference needed. Out-of-range input clamps to the last line
+    // (see resolveGoToLine); unusable input leaves the caret alone.
+    private func jumpToLine() {
+        defer { showGoToLine = false }
+        guard let line = EditorLineOps.resolveGoToLine(text, input: goToLineInput) else { return }
+        editorState.cursorPositions = [CursorPosition(line: line, column: 1)]
     }
 
     private enum LineOp { case duplicate, moveUp, moveDown }
