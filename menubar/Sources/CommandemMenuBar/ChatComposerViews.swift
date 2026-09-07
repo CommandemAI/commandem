@@ -277,15 +277,18 @@ extension ChatPaneView {
             .foregroundStyle(.orange)
             .padding(.horizontal, Space.md)
             .padding(.vertical, 5)
-        } else if !chat.busy, let ex = lastUserExchange(),
-                  chat.lastVisibleRole == "assistant" {
+        } else if !chat.busy, chat.lastVisibleRole == "assistant" {
+            // Regenerate REMOVED (owner, 2026-09-06: "what is the point of that
+            // stupid feature? i've never used it"). It fails the power-user test
+            // -- plain claude re-rolls a turn, so it was a pure convenience
+            // import from mass-market chat UX, where conversations are short and
+            // throwaway. Here a session runs for weeks (28k lines), so
+            // re-rolling the last turn is almost never wanted, and the control
+            // sat one position from Copy: a mis-click forked a month-long
+            // session into a near-empty branch that rendered blank, which read
+            // as total data loss. The rewind ENGINE stays -- Edit still uses
+            // editAndRewind, deliberately, because that one is chosen.
             HStack(spacing: 10) {
-                Button {
-                    editAndRewind(text: ex.text, beforeUserIndex: ex.index)
-                } label: {
-                    Label("Regenerate", systemImage: "arrow.clockwise")
-                }
-                .buttonStyle(.borderless)
                 Text("↑ to edit your last message")
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 4)

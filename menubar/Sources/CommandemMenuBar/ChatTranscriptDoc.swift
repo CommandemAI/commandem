@@ -1379,7 +1379,9 @@ enum TranscriptDoc {
             add("Resend", "resend")
         } else {
             if policy.canRetry { add("Retry", "retry") }
-            if policy.canRegenerate { add("Regenerate", "regenerate") }
+            // Regenerate removed from the document's action line (owner,
+            // 2026-09-06); policy.canRegenerate is retained but unread. See
+            // ChatTranscriptViews.footer() for why the field itself stays.
         }
         if ChatMessageRow.shouldFold(m.text) {
             add(policy.expanded.contains(m.id) ? "Fold" : "Show full message", "fold")

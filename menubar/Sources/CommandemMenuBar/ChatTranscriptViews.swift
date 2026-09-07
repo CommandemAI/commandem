@@ -615,12 +615,15 @@ struct ChatMessageRow: View, Equatable {
             Button("Resend") { actions.resend(text) }
         } else if !isSystem {
             Button("Retry") { actions.retry() }
-            // Regenerate: rewind to before the last user turn and resend it, so
-            // this answer is replaced (in a branched session) rather than a fresh
-            // turn appended. Reuses the edit/rewind engine.
-            if canRegenerate {
-                Button("Regenerate") { actions.regenerate() }
-            }
+            // Regenerate REMOVED here (owner, 2026-09-06). See the note on the
+            // composer's hint bar: a mass-market convenience that forked a
+            // month-long session on a mis-click next to Copy. The `regenerate`
+            // closure + canRegenerate flag remain WIRED BUT UNREACHABLE on
+            // purpose -- excising them touches ChatMessageRow's Equatable and
+            // the shared ActionPolicy, i.e. the row-skip machinery the render
+            // doctrine says not to churn for an unmeasured win. Removing the
+            // four trigger sites is what the owner asked for; the dead field
+            // costs one Bool compare.
         }
     }
 
@@ -685,9 +688,7 @@ struct ChatMessageRow: View, Equatable {
                             items.append(.init(title: "Resend") { actions.resend(message.text) })
                         } else if message.role != "system" {
                             items.append(.init(title: "Retry") { actions.retry() })
-                            if canRegenerate {
-                                items.append(.init(title: "Regenerate") { actions.regenerate() })
-                            }
+                            // Regenerate removed (owner, 2026-09-06) -- see footer().
                         }
                         return items
                     }

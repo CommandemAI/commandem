@@ -54,7 +54,14 @@ final class TranscriptDocActionsTests: XCTestCase {
         let ua = links(TranscriptDoc.actionLine(u, style: style, policy: policy())).map(\.0)
         let aa = links(TranscriptDoc.actionLine(a, style: style, policy: policy())).map(\.0)
         XCTAssertEqual(ua, ["copy", "reply", "edit", "resend"])
-        XCTAssertEqual(aa, ["copy", "reply", "retry", "regenerate"])
+        // Regenerate REMOVED 2026-09-06 (owner: never used it, and a mis-click
+        // beside Copy forked a 28k-line session into a blank-rendering branch
+        // that read as data loss). Asserted as ABSENT so it cannot creep back:
+        // the rewind engine it called is still live behind Edit, which is the
+        // deliberate, chosen path.
+        XCTAssertEqual(aa, ["copy", "reply", "retry"])
+        XCTAssertFalse(aa.contains("regenerate"),
+                       "Regenerate was removed on purpose -- do not re-add it to the action line")
     }
 
     func testRetryAndRegenerateFollowThePolicyNotTheRole() {
