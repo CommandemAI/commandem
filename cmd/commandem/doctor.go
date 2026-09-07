@@ -441,7 +441,11 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 	// Dry-run lists them; --apply removes (the real file is in git).
 	conflicts := sweepConflicts(projects, apply)
 
-	if !apply && (len(issues) > 0 || len(conflicts) > 0) {
+	// core.hooksPath left behind by a folder rename silently disables EVERY
+	// git hook in a repo (secret scan included). See brokenHooksPath.
+	brokenHooks := sweepHooksPath(projects, apply)
+
+	if !apply && (len(issues) > 0 || len(conflicts) > 0 || len(brokenHooks) > 0) {
 		fmt.Println()
 		fmt.Println("Re-run with --apply to write the suggested fixes.")
 	}
@@ -453,7 +457,10 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 		// surface; signal it in the exit code (they need a hand-fix).
 		return 1
 	}
-	if !apply && len(issues) > 0 {
+	// A broken hooksPath means the repo's guardrails are silently OFF, so it
+	// exits non-zero like any other unrepaired finding -- a scripted caller
+	// should be able to notice it.
+	if !apply && (len(issues) > 0 || len(brokenHooks) > 0) {
 		return 1
 	}
 	if applied > 0 {
@@ -493,6 +500,88 @@ func sweepConflicts(projects []registry.ProjectConfig, apply bool) []icloud.Conf
 				fmt.Println("   removed.")
 			}
 		}
+	}
+	return all
+}
+
+// hooksPathFinding is one repo whose core.hooksPath names a missing directory.
+type hooksPathFinding struct {
+	Name string
+	Dir  string
+	Path string
+}
+
+// brokenHooksPath reports whether core.hooksPath is set but names a directory
+// that does not exist -- the case where git silently runs NO hooks AT ALL.
+//
+// WHY THIS CHECK EXISTS (2026-09-06). Three repos in this fleet -- Commandem,
+// Cardem and McBotem -- each carried a core.hooksPath left behind by a FOLDER
+// RENAME, still pointing at its pre-rename path. Git does not warn when the
+// hooks directory is missing; it simply runs nothing. So each repo had no
+// pre-commit gofmt/vet, NO SECRET-SCAN GATE, no pre-push test gate and no
+// post-commit install -- while correct, executable hooks sat unused in
+// .git/hooks. Every guardrail was off and nothing said so. That invisibility is
+// exactly what doctor exists to surface, and the rename directive already
+// covers migrating chat history on a rename; this is the same class.
+//
+// There is a second-order trap worth knowing: `make hooks` resolves its target
+// with `git rev-parse --git-path hooks`, which RESPECTS core.hooksPath -- so
+// the documented repair would install into the missing directory and report
+// success. The config has to be unset first, which is what --apply does.
+//
+// A path that EXISTS is never reported, even when it points outside the repo:
+// .husky/_ and shared hook directories are legitimate setups. Same
+// only-when-provably-wrong discipline as sweepConflicts.
+func brokenHooksPath(repoDir, hooksPath string) bool {
+	hooksPath = strings.TrimSpace(hooksPath)
+	if hooksPath == "" {
+		return false
+	}
+	p := hooksPath
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(repoDir, p)
+	}
+	st, err := os.Stat(p)
+	return err != nil || !st.IsDir()
+}
+
+// sweepHooksPath lists repos whose core.hooksPath points nowhere; with
+// apply=true it unsets the key so the repo's own .git/hooks is authoritative
+// again. Unsetting is the right fix rather than rewriting the path: the value
+// is a leftover, and .git/hooks already holds the intended hooks.
+func sweepHooksPath(projects []registry.ProjectConfig, apply bool) []hooksPathFinding {
+	var all []hooksPathFinding
+	for _, p := range projects {
+		wd := p.WorkingDir
+		if wd == "" {
+			continue
+		}
+		// .git is a dir in a normal clone and a FILE in a worktree; Stat
+		// accepts both, and a non-repo simply has neither.
+		if _, err := os.Stat(filepath.Join(wd, ".git")); err != nil {
+			continue
+		}
+		hp := gitOut(wd, "config", "--get", "core.hooksPath")
+		if !brokenHooksPath(wd, hp) {
+			continue
+		}
+		all = append(all, hooksPathFinding{Name: p.Name, Dir: wd, Path: hp})
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	fmt.Println()
+	fmt.Printf("core.hooksPath points at a missing directory (%d) -- git runs NO hooks in these repos:\n", len(all))
+	for _, f := range all {
+		fmt.Printf("!  %s\n   %s\n   points at: %s (missing)\n", f.Name, f.Dir, f.Path)
+		if !apply {
+			continue
+		}
+		if err := exec.Command("git", "-C", f.Dir, "config", "--unset", "core.hooksPath").Run(); err != nil {
+			fmt.Fprintf(os.Stderr, "   unset FAILED: %v\n", err)
+			continue
+		}
+		fmt.Println("   unset -- .git/hooks is authoritative again.")
 	}
 	return all
 }
