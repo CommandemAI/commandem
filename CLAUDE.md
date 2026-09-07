@@ -3239,8 +3239,20 @@ Refactor the tokenizer first
 Refactor, then tests
 ```
 
-Keep each option short (it becomes a chip). Emit the block only for a real
-choice, not for open-ended questions that need a typed answer.
+Keep each option short (it becomes a row in the list). Emit the block only for a
+real choice, not for open-ended questions that need a typed answer.
+
+**When SEVERAL answers can apply at once, use ` ```options-multi ` instead.**
+Commandem renders that as CHECKBOXES with a "Use N selected" action, so the user
+can tick more than one and send them together:
+
+```options-multi
+Run the tests
+Update the docs
+Bump the version
+```
+
+Use `options` for a single choice and `options-multi` for "pick any that apply".
 
 ## Causal design: every change explains itself
 
@@ -3275,7 +3287,7 @@ unconvicted fix regressed.
 
 ## Lessons from your own history
 
+- Renaming a project FOLDER can silently disable every git hook in that repo. If .git/config has core.hooksPath set to an absolute path, the rename does NOT update it, and git runs NO hooks at all when ...
 - POSITIONING DECISION (owner, this session): Commandem will NOT be released publicly -- friends & family only. This invalidates the roadmap's central 'ship publicly is the #1 item / unlock the OSS ...
 - Cross-project session from the Scrubem (scarpelli-scrubber) agent on 2026-08-22 made these changes to commandem, all committed+pushed to main: (1) registry writer root-cause fix in ...
-- perf(ui): flatten the roadmap's outer lazy stack too (4x overall) The 20:28Z wedge, on a build that ALREADY had the inner stack flattened: load 5.68/16c again, 1644 of 4379 main samples in one ...
 <!-- commandem:managed:end -->
