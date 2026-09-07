@@ -88,7 +88,7 @@ final class ChatListProbeTests: XCTestCase {
                                                      fontDesignName: "System",
                                                      fontSizeName: "100",
                                                      densityName: "regular",
-                                                     busy: false, canRegenerate: false),
+                                                     busy: false),
                                 expandedTools: [], showAllHistory: true,
                                 findScrollTarget: nil, onShowAllHistory: {}, actions: actions)
 

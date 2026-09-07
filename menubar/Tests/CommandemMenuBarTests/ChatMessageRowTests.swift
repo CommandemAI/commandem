@@ -22,7 +22,6 @@ final class ChatMessageRowTests: XCTestCase {
             copyToComposer: { _ in _ = tag },
             resend: { _ in _ = tag },
             retry: { _ = tag },
-            regenerate: { _ = tag },
             toggleTool: { _ in _ = tag },
             openFile: { _ in _ = tag })
     }
@@ -35,7 +34,6 @@ final class ChatMessageRowTests: XCTestCase {
                      busy: Bool = false,
                      toolExpanded: Bool = false,
                      userIndex: Int? = nil,
-                     canRegenerate: Bool = false,
                      actionsTag: String = "a") -> ChatMessageRow {
         ChatMessageRow(message: message,
                        bubbleColorName: bubbleColorName,
@@ -45,7 +43,6 @@ final class ChatMessageRowTests: XCTestCase {
                        busy: busy,
                        toolExpanded: toolExpanded,
                        userIndex: userIndex,
-                       canRegenerate: canRegenerate,
                        actions: Self.actions(tag: actionsTag))
     }
 
@@ -88,7 +85,10 @@ final class ChatMessageRowTests: XCTestCase {
         XCTAssertNotEqual(base, row(message: m, busy: true))
         XCTAssertNotEqual(base, row(message: m, toolExpanded: true))
         XCTAssertNotEqual(base, row(message: m, userIndex: 2))
-        XCTAssertNotEqual(base, row(message: m, canRegenerate: true))
+        // A fourth flag (canRegenerate) was asserted here until 2026-09-06.
+        // Regenerate was removed, so ChatMessageRow no longer carries it and
+        // the assertion would compare `base` to itself -- a test that passes
+        // by construction and checks nothing. Dropped rather than left green.
     }
 
     func testNotEqualWhenAppearancePrefsDiffer() {
@@ -355,7 +355,6 @@ final class ChatMessageRowBodyEvalTests: XCTestCase {
                                busy: false,
                                toolExpanded: driver.toolExpanded,
                                userIndex: 1,
-                               canRegenerate: false,
                                actions: actions)
                     .equatable()
             }

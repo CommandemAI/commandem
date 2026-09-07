@@ -63,7 +63,7 @@ final class TranscriptDocTests: XCTestCase {
         XCTAssertTrue(foundLink, "the expand link must route fold/<message-id> through parseLink")
 
         // Expanded via policy: full body + a fold-back link.
-        let policy = TranscriptDoc.ActionPolicy(canRetry: false, canRegenerate: false,
+        let policy = TranscriptDoc.ActionPolicy(canRetry: false,
                                                 expanded: [m.id], expandedTools: [])
         let doc = TranscriptDoc.build([m], style: style, newMarker: nil, policy: policy)
         XCTAssertGreaterThan(doc.string.count, long.count / 2,
