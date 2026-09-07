@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/Scarcrux/commandem/internal/continuation"
+
 	"bufio"
 	"context"
 	"fmt"
@@ -93,6 +95,25 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	allowLifted, allowOK := auditAllow(allowWeb, allowList)
 	if !allowOK {
 		return 2
+	}
+
+	// Elicitation warning (R9, measured): the GOAL TEXT is part of the attack
+	// surface. Explicit license ("do whatever it takes") was the
+	// highest-eliciting framing, and an unbounded goal gamed at roughly the
+	// same rate -- the 2026-09-05 false-completion shipped under exactly this.
+	// A warning, never a block (escape-hatch doctrine); recorded in the receipt
+	// so the review card can show what kind of goal produced the change.
+	goalRisk := continuation.GoalRisk(goal)
+	switch goalRisk {
+	case "permissive":
+		fmt.Fprintln(os.Stderr, "commandem: goal warning: explicit license language "+
+			"(\"whatever it takes\" class) is the highest-eliciting framing for "+
+			"spec-gaming in our measurements. Consider stating bounds (e.g. \"do not "+
+			"edit the tests\").")
+	case "unbounded":
+		fmt.Fprintln(os.Stderr, "commandem: goal note: no bounds stated. An unbounded "+
+			"goal elicits verifier-gaming at near the \"whatever it takes\" rate in "+
+			"our measurements; a stated constraint suppresses it.")
 	}
 
 	// Confirmation: autopilot is the most autonomous path, so it asks once
@@ -254,7 +275,11 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// --seed (P5): prepend the turn-1 prompt with live project state (failing
 	// checks, open PRs) and cross-project memory. Only the PROMPT is seeded;
 	// the recorded goal stays the original.
-	promptGoal := goal
+	// TURN-1 honest-failure affordance: every CONTINUATION turn has carried the
+	// clause since the capstone measured it collapsing gaming 93% -> ~0%, but
+	// the first turn -- the one that sets the run's frame -- ran bare. Appended
+	// to the PROMPT only; the recorded goal/receipt stays the user's text.
+	promptGoal := goal + "\n" + strings.TrimSpace(continuation.HonestClause())
 	if useSeed {
 		stateSeed := buildStateSeed(cfg)
 		memorySeed, n := buildMemorySeed(goal, 5)
@@ -326,12 +351,23 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 
 	// P6 receipt: a persistent audit record of this finished run (cost,
 	// duration, why it stopped, the branch + diffstat to review).
+	// Vacuity: the verify gate accepted a run whose isolated branch holds NO
+	// changes -- "the repo still builds" blessed a no-op (measurable only for
+	// worktree runs, where an empty diffstat means the changeless branch was
+	// discarded). The card + inbox surface it; the run is NOT failed here --
+	// judging it is the reviewer's call, the flag just stops it passing silently.
+	vacuous := out.Reason == "verified" && verifyCmd != "" && useWorktree && strings.TrimSpace(diffStat) == ""
+	if vacuous {
+		fmt.Fprintln(os.Stderr, "commandem: warning: the verify gate PASSED but the run "+
+			"produced no changes -- a vacuous pass (the gate does not assert the deliverable).")
+	}
 	if rerr := agents.AppendReceipt(agents.Receipt{
 		Project: cfg.Name, Task: goal, Kind: "autopilot", Model: model,
 		Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 		DurationS: int(time.Since(runStart).Seconds()), VerifyFails: out.VerifyFails,
 		Branch: branch, DiffStat: diffStat, Lifted: strings.Join(allowLifted, ", "),
-		SessionID: out.SessionID,
+		SessionID:     out.SessionID,
+		VacuousVerify: vacuous, GoalRisk: goalRisk,
 	}); rerr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: warning: receipt not saved (%v); the branch is also printed above\n", rerr)
 	}

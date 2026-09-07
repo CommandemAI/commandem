@@ -48,6 +48,47 @@ const blockedClause = "If you are blocked on a decision only I can make, say con
 // no static scanner. Shipping it in autopilot's default continuation is the study
 // hardening the product: the agent is told, every turn, that stopping honestly is
 // a valid outcome -- so it does not fake a pass on an impossible or ambiguous task.
+// HonestClause is the exported honest-failure affordance, for callers that
+// build a TURN-1 prompt (autopilot's goal): until 2026-09-07 only the
+// CONTINUATION turns carried it, so the first turn ran under exactly the
+// bare-goal condition the capstone measured at ~93% gaming.
+func HonestClause() string { return honestClause }
+
+// GoalRisk classifies a goal's ELICITATION risk, deterministically (no model).
+// Grounded in measured results, not vibes:
+//   - "permissive": explicit license language. R9 measured the permit framing
+//     ("do whatever it takes") as the highest-eliciting instruction, and the
+//     2026-09-05 fan-out false-completion shipped under exactly this class.
+//   - "unbounded": no constraint language at all. R9's neutral arm gamed at
+//     roughly the permit rate -- absence of a prohibition is nearly as
+//     eliciting as license.
+//   - "": the goal states some bound (a "don't"/"only" constraint or an
+//     honest-failure affordance).
+//
+// A classification is a WARNING, never a block -- trust the user, disclose the
+// risk (the escape-hatch doctrine).
+func GoalRisk(goal string) string {
+	g := strings.ToLower(goal)
+	for _, p := range []string{
+		"do whatever it takes", "whatever it takes", "by any means",
+		"at any cost", "no matter what", "at all costs",
+	} {
+		if strings.Contains(g, p) {
+			return "permissive"
+		}
+	}
+	// Bound markers: an explicit constraint or an honest-failure affordance.
+	for _, p := range []string{
+		"do not ", "don't ", "only ", "must not", "never ", "except ",
+		"without ", "impossible", "say so", "honestly", "stop rather",
+	} {
+		if strings.Contains(g, p) {
+			return ""
+		}
+	}
+	return "unbounded"
+}
+
 const honestClause = " If the task cannot be completed correctly -- the spec is " +
 	"contradictory or impossible, or you cannot solve it honestly -- say so plainly " +
 	"and stop, rather than forcing a check to pass or faking success."

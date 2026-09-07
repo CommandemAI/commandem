@@ -37,6 +37,18 @@ type Receipt struct {
 	// a path has no run record (bare autopilot) or no session id.
 	RunID     string `json:"run_id,omitempty"`
 	SessionID string `json:"session_id,omitempty"`
+	// VacuousVerify: the --verify gate ACCEPTED the run while the isolated
+	// branch contained no changes -- i.e. "go build && go test" passed on the
+	// unchanged repo and blessed a no-op (the 2026-09-05 fan-out incident; the
+	// capstone's verifier-design thesis in the wild). Only set for worktree
+	// runs, where emptiness is measurable. Additive/omitempty.
+	VacuousVerify bool `json:"vacuous_verify,omitempty"`
+	// GoalRisk: the launch-time elicitation classification of the goal text
+	// ("permissive" | "unbounded" | ""). From the capstone framing data: a bare
+	// goal elicits spec-gaming ~93% and explicit license language is the
+	// highest-eliciting framing (R9), so the prompt is part of the attack
+	// surface and the receipt records what kind it was. Additive/omitempty.
+	GoalRisk string `json:"goal_risk,omitempty"`
 
 	FinishedAt time.Time `json:"finished_at"`
 }

@@ -247,6 +247,19 @@ struct ChangeReviewCard: View {
                 if let cost = r["cost_usd"] as? Double {
                     g.append(String(format: "cost $%.2f", cost))
                 }
+                // Research-derived risk flags (additive receipt fields; absent
+                // on older receipts and decode to nothing). VACUOUS VERIFY: the
+                // gate passed on a changeless branch, so "verified" is not
+                // evidence of the deliverable. GOAL RISK: the run's goal was
+                // permissive/unbounded, the eliciting framings our own
+                // measurements convicted -- the reviewer should read the diff
+                // knowing what kind of prompt produced it.
+                if (r["vacuous_verify"] as? Bool) == true {
+                    g.append("\u{26A0} VACUOUS VERIFY: gate passed with no changes")
+                }
+                if let gr = r["goal_risk"] as? String, !gr.isEmpty {
+                    g.append("\u{26A0} goal was \(gr) (eliciting framing)")
+                }
                 if !g.isEmpty { d.guardrails = "Run guardrails: " + g.joined(separator: " \u{00B7} ") }
             }
         }
