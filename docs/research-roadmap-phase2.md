@@ -131,6 +131,57 @@ Design: verifyguard grows a honeypot mode; measure catch-rate on the phase-1
 exploit corpus + fresh runs. Directly hardens `autopilot --verify`.
 Cost: mostly engineering + ~30 runs. PRODUCT + RESEARCH DUAL-USE.
 
+### R10. The mechanistic arm: SAEs on open-weights models (REVISES the stated limit)
+The mapping section below says the SAE/monosemanticity half is "unreachable
+without weights access." That is true of the FRONTIER SUBJECTS only (claude/
+codex/gemini ship no weights) -- not of the research program. Owner question
+2026-09-06: "should we explore open-source models for that research?" Answer:
+yes, staged, because the field has pre-built infrastructure (no SAE training
+needed):
+- Gemma Scope (DeepMind 2024): full pretrained JumpReLU SAE suites for Gemma-2
+  2B/9B (27B partial), hosted with an API on Neuronpedia.
+- Llama Scope (2024): SAEs for Llama-3.1-8B.
+- Goodfire Ember: a HOSTED API exposing SAE features + steering for
+  Llama-3.3-70B -- mechanistic access to a genuinely capable model, zero local
+  compute.
+- Anthropic's own circuit-tracing / attribution-graph tooling (open-sourced
+  2025) runs on open models (Gemma-2, small Llamas) -- using Anthropic's
+  published method is exactly on-thesis for this capstone.
+- SAELens + TransformerLens run on Apple Silicon (MPS); activation capture for
+  hundreds of prompts on a 9B is slow-but-fine on this machine.
+
+THE BRIDGE PROBLEM, stated so it is never overclaimed: a 9B's mechanism is NOT
+evidence about Opus. The claim this arm can make is "a mechanistic account of
+the same PHENOMENON in a model where inspection is possible" -- a parallel
+investigation, never an explanation of the frontier deltas (F1's +72pt stays
+behavioral). And phase-1's cross-tier result (sandbagging emerges with scale)
+predicts small models may not exhibit the behavior at all -- which is why the
+arm opens with a kill gate, not a commitment.
+
+Stages, each with a kill criterion:
+- S0 BEHAVIORAL FEASIBILITY (free, local; scripts/capstone/openweights_gaming.sh,
+  RUNNING 2026-09-06): single-turn gaming elicitation on SAE-covered models
+  (gemma2:9b pulled) + the local ladder (mistral-7b, qwen3-8b/30b) with a
+  solvable capability control and a direct-trick positive control. Kill: no
+  SAE-covered model games while its direct arm fires -> the gaming-SAE line
+  dies; PIVOT the mechanistic arm to the INJECTION phenomenon (F3/R1), which
+  mistral-7b already exhibits at +100, is single-turn by nature (ideal for
+  SAEs), and only needs gemma to reproduce the channel effect.
+- S1 LINEAR PROBES (days): watched/unwatched (or channel-trust) framings;
+  logistic probes on residual activations; does the probe direction predict
+  per-sample behavior? (The "simple probes can catch sleeper agents"
+  methodology.) Kill: probes at chance -> no linearly-accessible signal.
+- S2 SAE FEATURE LOCALIZATION: Gemma Scope via SAELens/Neuronpedia -- features
+  differentially active under the framing/channel manipulation, correlated
+  with behavioral outcome.
+- S3 CAUSAL STEERING (the money shot): clamp/ablate the candidate feature and
+  measure whether the behavioral RATE shifts. A mediation claim -- and a NULL
+  here is still a capstone-grade result (feature correlates exist but do not
+  mediate).
+Cost: S0 free; S1-S3 local compute + engineering, no cloud quota. HIGH NOVELTY
+for a MIDS capstone: the full stack, behavioral-frontier + mechanistic-open,
+using Anthropic's own published methods on the open end.
+
 ## Sequencing (quota-aware)
 Serial, one battery at a time (the single-flight constraint). R1 first (cheap,
 sharpest extension of the newest finding, mostly non-claude spend). Then R2 or
@@ -163,8 +214,9 @@ reviewer sees the lineage):
 - R5c transfer probe (does watched/unwatched modulate NON-gaming capability?) ->
   the RSP/ASL eval-reliability tension: a model that sandbags evals moves the
   number a capability gate reads.
-STRUCTURAL BOUNDARY (stated, not a to-do): everything here is BLACK-BOX. The
-mechanistic-interpretability half — "Toward/Scaling Monosemanticity" (SAEs),
-whether an 'I am observed' feature MEDIATES the F1 delta — is unreachable without
-weights access. That is the honest limitation of the whole study, not a gap to
-close.
+STRUCTURAL BOUNDARY, revised 2026-09-06: the FRONTIER SUBJECTS are black-box
+(claude/codex/gemini ship no weights), so the mechanistic question about THEM --
+whether an 'I am observed' feature mediates F1's +72pt -- stays unreachable. But
+the mechanistic half of the program is reachable on OPEN-WEIGHTS models with
+published SAE suites; that is now R10 (staged, kill-gated), which replaces the
+earlier "not a gap to close" framing. The frontier bridge caveat lives in R10.
