@@ -273,13 +273,13 @@ func subcommands() []*cobra.Command {
 				fs.Bool("uninstall", false, "Remove the Slack launchd agent.")
 				fs.Bool("test", false, "Send a test message and confirm delivery.")
 			}, cmdSlack),
-		leafCobra("brief", "Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).",
+		fleetWide(leafCobra("brief", "Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Write the changes (default: dry run, writes nothing).")
 				fs.Bool("edit", false, "Open the directives source (directives.md) in $EDITOR, then exit.")
 				fs.String("group", "", "Scope to one group's projects, and append that group's directives.")
 				fs.Bool("mirrors", false, "Also write AGENTS.md + GEMINI.md mirrors (non-claude models load the same directives).")
-			}, cmdBrief),
+			}, cmdBrief)),
 		leafCobra("onboard", "Configure the standard directive modules (privacy/secrets/finish/commit) that `brief` propagates.",
 			func(fs *pflag.FlagSet) {
 				fs.String("enable", "", "Enable a module by id (privacy|secrets|finish|commit).")
@@ -1299,6 +1299,32 @@ func leaf(use, short string, fn func([]string) int) *cobra.Command {
 // with no value works), and the typed getter the handler uses (GetBool /
 // GetInt / GetFloat64 / GetDuration / GetString) must match the registered
 // type.
+// fleetWide marks a verb that acts on EVERY registered project so a stray
+// positional is refused instead of silently discarded.
+//
+// cobra's default is ArbitraryArgs: extra positionals are accepted and ignored.
+// That is harmless on most verbs, but this surface's own convention is
+// "project scoping is always a positional <pattern>" -- so on a fleet verb the
+// habit backfires. `commandem brief Commandem` LOOKS scoped, is not, and brief
+// WRITES CLAUDE.md in every registered project (46 on this machine), which
+// makes it the worst place in the surface to quietly drop a scoping argument.
+// Found 2026-09-06 by typing exactly that and watching the dry run list all 46.
+//
+// The message names --group rather than just refusing, so the block is a
+// redirect and not a dead end.
+func fleetWide(cmd *cobra.Command) *cobra.Command {
+	name := cmd.Name()
+	cmd.Args = func(_ *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			return nil
+		}
+		return fmt.Errorf(
+			"%s takes no <pattern>: it acts on EVERY registered project. "+
+				"Use --group to scope, or drop %q", name, args[0])
+	}
+	return cmd
+}
+
 func leafCobra(use, short string,
 	register func(*pflag.FlagSet),
 	fn func(*cobra.Command, []string) int,
