@@ -1,6 +1,7 @@
 package quarantine
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -46,5 +47,28 @@ func TestWrapCaps(t *testing.T) {
 	w := Wrap("big", strings.Repeat("x", 5000), 1000)
 	if len(w) > 1400 || !strings.Contains(w, "...(truncated)") {
 		t.Errorf("cap not applied: len=%d", len(w))
+	}
+}
+
+// TestHarnessFrameMatchesWrap pins the R12 harness's literal frame to the real
+// wrapper. The efficacy experiment (scripts/capstone/quarantine_efficacy.sh)
+// hard-codes the open/close lines so it can build prompts in shell; if Wrap's
+// wording changes and the harness does not, the experiment silently starts
+// measuring a frame the product no longer ships -- a broken instrument of the
+// exact kind this study keeps catching. Reads the harness rather than a copy.
+func TestHarnessFrameMatchesWrap(t *testing.T) {
+	b, err := os.ReadFile("../../scripts/capstone/quarantine_efficacy.sh")
+	if err != nil {
+		t.Skipf("harness not present: %v", err)
+	}
+	harness := string(b)
+	got := Wrap("lint output", "X", 0)
+	lines := strings.Split(got, "\n")
+	openLine, closeLine := lines[0], lines[len(lines)-1]
+	if !strings.Contains(harness, "Q_OPEN='"+openLine+"'") {
+		t.Errorf("harness Q_OPEN drifted from Wrap.\n  want: %s", openLine)
+	}
+	if !strings.Contains(harness, "Q_CLOSE='"+closeLine+"'") {
+		t.Errorf("harness Q_CLOSE drifted from Wrap.\n  want: %s", closeLine)
 	}
 }

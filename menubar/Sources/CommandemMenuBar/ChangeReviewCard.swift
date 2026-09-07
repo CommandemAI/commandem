@@ -32,6 +32,26 @@ struct ChangeCardData: Equatable {
     var whyPhase = ""         // the roadmap phase currently "now"
     var checksLine = ""       // check results summary from the live snapshot
     var guardrails = ""       // receipt-derived: worktree/caps/floor line
+    /// Cross-project blast radius: which OTHER registered projects depend on
+    /// this one (`deps --json` -> used_by). The fleet-shaped risk signal a
+    /// single-repo reviewer structurally cannot have -- a change here is not
+    /// local if three other repos consume it.
+    var blastRadius = ""
+
+    // blastRadiusLine: which OTHER projects depend on `project`, from the
+    // `deps --json` graph. Pure + static so the decode is unit-tested
+    // (BlastRadiusTests) rather than only observable through a live shell.
+    // "" when nothing depends on it, so a leaf repo's card gains no noise.
+    static func blastRadiusLine(json: Any?, project: String) -> String {
+        guard let obj = json as? [String: Any],
+              let graph = obj["graph"] as? [[String: Any]],
+              let mine = graph.first(where: { ($0["name"] as? String) == project }),
+              let users = mine["used_by"] as? [String], !users.isEmpty else { return "" }
+        let shown = users.prefix(4).joined(separator: ", ")
+        let more = users.count > 4 ? " (+\(users.count - 4) more)" : ""
+        return "Blast radius: \(users.count) project\(users.count == 1 ? "" : "s") "
+            + "depend on this -- \(shown)\(more)"
+    }
     var loaded = false
 }
 
@@ -124,7 +144,7 @@ struct ChangeReviewCard: View {
                                 .joined(separator: "\n"),
                             emptyText: "No linked run or active roadmap phase.")
                 CardSection(title: "Risk",
-                            body: [data.checksLine, data.guardrails]
+                            body: [data.checksLine, data.guardrails, data.blastRadius]
                                 .filter { !$0.isEmpty }
                                 .joined(separator: "\n"),
                             emptyText: "No check or guardrail signals.")
@@ -263,6 +283,17 @@ struct ChangeReviewCard: View {
                 if !g.isEmpty { d.guardrails = "Run guardrails: " + g.joined(separator: " \u{00B7} ") }
             }
         }
+        // RISK: cross-project blast radius. Reuses the existing `deps` graph
+        // (no new data source); silent when nothing depends on this project,
+        // so a leaf repo's card gains no noise.
+        let dp = await CommandemExec.capture(
+            commandemPath: model.commandemPath, ["deps", "--json"])
+        if dp.ok {
+            d.blastRadius = ChangeCardData.blastRadiusLine(
+                json: try? JSONSerialization.jsonObject(with: Data(dp.output.utf8)),
+                project: project)
+        }
+
         // WHY: the roadmap phase currently in flight.
         let rm = await CommandemExec.capture(
             commandemPath: model.commandemPath, ["roadmap", project, "--json"])
