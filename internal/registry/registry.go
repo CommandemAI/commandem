@@ -132,6 +132,21 @@ type PhaseComment struct {
 	At   string `toml:"at,omitempty" json:"at,omitempty"`
 }
 
+// MilestoneComment is one entry in a MILESTONE's comment thread
+// ([[milestone.comment]]). Same shape as PhaseComment and deliberately a
+// distinct type rather than a shared one: the two live under different parent
+// tables, and keeping them separate means a future field on one (a GitHub
+// comment id, say) does not silently widen the other's TOML contract.
+//
+// Added 2026-09-07 (owner: "where are comments for milestones"). Until then a
+// milestone's only note field was Why -- a single definition-of-done string,
+// not a thread -- so there was nowhere to record how a GOAL evolved, while
+// every phase under it could be annotated. The asymmetry was the gap.
+type MilestoneComment struct {
+	Text string `toml:"text" json:"text"`
+	At   string `toml:"at,omitempty" json:"at,omitempty"`
+}
+
 // Milestone is a top-level GOAL a roadmap is organized around ([[milestone]] in
 // the managed block): a named outcome the phases roll up to. Deliberately
 // tracker-shaped (title + why/definition-of-done + status + optional target
@@ -143,6 +158,11 @@ type Milestone struct {
 	Why    string `toml:"why,omitempty" json:"why,omitempty"`
 	Status string `toml:"status,omitempty" json:"status,omitempty"` // now|next|later|done
 	Due    string `toml:"due,omitempty" json:"due,omitempty"`       // target date (YYYY-MM-DD)
+	// Comments is a per-milestone note THREAD ([[milestone.comment]]),
+	// mirroring Phase.Comments. Distinct from Why: Why states what "done"
+	// means, comments record how the goal EVOLVED. Additive + omitempty, so a
+	// manifest written before this field round-trips unchanged.
+	Comments []MilestoneComment `toml:"comment,omitempty" json:"comments,omitempty"`
 }
 
 // Roadmap is a project's full managed roadmap: the Milestones (goals) and the

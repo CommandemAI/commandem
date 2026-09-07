@@ -329,8 +329,9 @@ func stripStrayRoadmapArrays(s string) string {
 			case t == "[[phase]]" || t == "[[milestone]]":
 				skipping = true
 				continue
-			case skipping && (t == "[[phase.task]]" || t == "[[phase.comment]]"):
-				continue // nested task/comment belonging to a stray phase
+			case skipping && (t == "[[phase.task]]" || t == "[[phase.comment]]" ||
+				t == "[[milestone.comment]]"):
+				continue // nested task/comment belonging to a stray phase/milestone
 			default:
 				skipping = false // a different table starts; stop skipping
 			}
@@ -404,7 +405,13 @@ func dedupeMilestones(in []Milestone) []Milestone {
 	seen := make(map[string]struct{}, len(in))
 	out := make([]Milestone, 0, len(in))
 	for _, m := range in {
+		// The comment thread is part of identity: two milestones with the same
+		// title/why/status/due but different threads are NOT duplicates, and
+		// collapsing them would silently destroy one thread.
 		k := m.Title + "\x00" + m.Why + "\x00" + m.Status + "\x00" + m.Due
+		for _, c := range m.Comments {
+			k += "\x00" + c.At + "\x01" + c.Text
+		}
 		if _, ok := seen[k]; ok {
 			continue
 		}

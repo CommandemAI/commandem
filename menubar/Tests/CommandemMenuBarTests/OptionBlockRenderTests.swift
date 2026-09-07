@@ -100,4 +100,34 @@ final class OptionBlockRenderTests: XCTestCase {
             XCTAssertNil(v, "background fill at \(r) -- the line-fragment flood bug")
         }
     }
+
+    /// OWNER 2026-09-07: "why isn't there a line space after the code block or
+    /// table" -- prose ran flush against the card's bottom edge. All THREE
+    /// block kinds must close with a blank line; the options block had this
+    /// fix and the other two did not, so they are asserted together.
+    func testEveryBlockKindEndsWithABlankLine() {
+        let style = TranscriptDoc.Style(bodySize: 13, designName: "default")
+        let cases: [(String, String)] = [
+            ("code fence", "```bash\nnpm test\n```\n"),
+            ("table", "| a | b |\n| --- | --- |\n| 1 | 2 |\n"),
+            ("options", "```options\nAlpha\nBeta\n```\n"),
+        ]
+        for (name, md) in cases {
+            let out = NSMutableAttributedString()
+            TranscriptDoc.appendMarkdown(md, into: out, style: style)
+            XCTAssertTrue(out.string.hasSuffix("\n\n"),
+                          "\(name) does not close with a blank line: \(out.string.debugDescription)")
+        }
+    }
+
+    /// The spacer must be a real blank LINE, never paragraphSpacing on the
+    /// block's last paragraph -- a decorated block draws its card from the line
+    /// fragments, so spacing there would grow the card instead of separating it.
+    func testSpacerIsABlankLineNotParagraphSpacing() {
+        let sp = TranscriptDoc.blockSpacer()
+        XCTAssertEqual(sp.string, "\n")
+        let ps = sp.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+        XCTAssertEqual(ps?.paragraphSpacing ?? 0, 0,
+                       "spacer carries paragraphSpacing -- that inflates the card it should separate")
+    }
 }

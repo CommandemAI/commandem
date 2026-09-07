@@ -447,3 +447,88 @@ func TestSlug(t *testing.T) {
 		}
 	}
 }
+
+// TestMilestoneCommentsRoundTrip pins the [[milestone.comment]] thread added
+// 2026-09-07 (owner: "where are comments for milestones"). Until then a
+// milestone's only note was Why -- a single definition-of-done string, not a
+// thread -- so a GOAL could not be annotated while every phase under it could.
+func TestMilestoneCommentsRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	writePhasesFixture(t, dir)
+	r := Roadmap{
+		Milestones: []Milestone{{
+			Title:  "Ship v1",
+			Why:    "friends and family",
+			Status: "now",
+			Comments: []MilestoneComment{
+				{Text: "scope cut to F&F", At: "2026-09-07T00:00:00Z"},
+				{Text: "second thought"},
+			},
+		}},
+		Phases: []Phase{{Title: "a phase", Status: "now", Milestone: "Ship v1"}},
+	}
+	if err := WriteRoadmap(dir, r); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Milestones) != 1 {
+		t.Fatalf("want 1 milestone, got %d", len(cfg.Milestones))
+	}
+	got := cfg.Milestones[0].Comments
+	if len(got) != 2 {
+		t.Fatalf("comment thread lost: %+v", got)
+	}
+	if got[0].Text != "scope cut to F&F" || got[0].At != "2026-09-07T00:00:00Z" {
+		t.Errorf("comment 1 mangled: %+v", got[0])
+	}
+	if got[1].Text != "second thought" || got[1].At != "" {
+		t.Errorf("comment 2 mangled (omitempty At): %+v", got[1])
+	}
+	if len(cfg.Phases) != 1 || cfg.Phases[0].Milestone != "Ship v1" {
+		t.Errorf("phases disturbed: %+v", cfg.Phases)
+	}
+}
+
+// TestDedupeMilestonesKeepsDistinctThreads: two milestones identical except for
+// their comment thread are NOT duplicates. Collapsing them would silently
+// destroy one thread, so the thread is part of dedupe identity.
+func TestDedupeMilestonesKeepsDistinctThreads(t *testing.T) {
+	in := []Milestone{
+		{Title: "M", Why: "w", Status: "now", Comments: []MilestoneComment{{Text: "one"}}},
+		{Title: "M", Why: "w", Status: "now", Comments: []MilestoneComment{{Text: "two"}}},
+		{Title: "M", Why: "w", Status: "now", Comments: []MilestoneComment{{Text: "one"}}},
+	}
+	if out := dedupeMilestones(in); len(out) != 2 {
+		t.Fatalf("want 2 (true duplicate collapsed, distinct threads kept), got %d: %+v",
+			len(out), out)
+	}
+}
+
+// TestMilestoneWithoutCommentsEmitsNothing: the field is additive + omitempty,
+// so a milestone with no thread must not grow an empty table in the manifest.
+func TestMilestoneWithoutCommentsEmitsNothing(t *testing.T) {
+	dir := t.TempDir()
+	writePhasesFixture(t, dir)
+	if err := WriteRoadmap(dir, Roadmap{
+		Milestones: []Milestone{{Title: "Bare", Why: "w", Status: "next", Due: "2026-10-01"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, ManifestName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "milestone.comment") {
+		t.Fatalf("omitempty violated -- emitted an empty comment table:\n%s", b)
+	}
+	cfg, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Milestones) != 1 || cfg.Milestones[0].Comments != nil {
+		t.Fatalf("absent thread should stay nil, got %+v", cfg.Milestones[0])
+	}
+}

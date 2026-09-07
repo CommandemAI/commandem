@@ -614,6 +614,26 @@ extension RoadmapView {
         out.append(line("  \(doneN)/\(total) phases complete", small, .secondaryLabelColor, before: 6))
         out.append(NSAttributedString(string: "\n"))
 
+        // The milestone's own comment thread, above its phases: it is commentary
+        // on the GOAL, not on any one phase under it.
+        if let cs = m.comments, !cs.isEmpty {
+            out.append(line("COMMENTS  (\(cs.count))",
+                            .systemFont(ofSize: 9, weight: .semibold),
+                            .tertiaryLabelColor, before: 12, after: 4))
+            out.append(NSAttributedString(string: "\n"))
+            for c in cs {
+                if let at = c.at, !at.isEmpty {
+                    out.append(line(at, small, .tertiaryLabelColor, before: 6, indent: 8))
+                    out.append(NSAttributedString(string: "\n"))
+                }
+                out.append(line(c.text, body, .labelColor, indent: 8))
+                out.append(NSAttributedString(string: "\n"))
+            }
+        }
+        // NB the thread is emitted ABOVE this early return on purpose: a
+        // milestone can have comments and no phases yet (a goal recorded before
+        // any work is aligned to it), and returning first dropped the thread
+        // entirely -- caught by testMilestoneCommentThreadRendersInFull.
         if total == 0 {
             out.append(line("No phases are aligned to this milestone yet. Use a phase's milestone chip to align one.",
                             body, .tertiaryLabelColor, before: 10))
@@ -1648,6 +1668,13 @@ struct RoadmapView: View {
                            link: glanceLink("mdetail", mi)))
             if total > 0 {
                 out.append(run("   \(done)/\(total)", small, .tertiaryLabelColor))
+            }
+            // Comment-count badge, same vocabulary the phase rows use, so the
+            // thread is discoverable from the list rather than only inside the
+            // detail sheet.
+            if let cs = m.comments, !cs.isEmpty {
+                out.append(run("  \u{1F5E8} \(cs.count)", small, .tertiaryLabelColor,
+                               link: glanceLink("mdetail", mi)))
             }
             out.append(run("  \u{1F4AC}", small, .tertiaryLabelColor,
                            link: glanceLink("mchat", mi)))
@@ -3238,6 +3265,12 @@ struct RoadmapMilestone: Codable, Hashable {
     var due: String?
     var phases_done: Int?
     var phases_total: Int?
+    /// Per-milestone comment THREAD ([[milestone.comment]]), added 2026-09-07
+    /// (owner: "where are comments for milestones"). Additive decode, mirroring
+    /// RoadmapPhase.comments -- a manifest without one decodes to nil.
+    /// Distinct from `why`: why states what done MEANS, comments record how the
+    /// goal evolved.
+    var comments: [RoadmapComment]?
 }
 
 private struct RoadmapPayload: Codable {

@@ -870,8 +870,10 @@ enum TranscriptDoc {
                                       card.string, NSRange(location: 0, length: card.length)))
                 out.append(card)
                 out.append(NSAttributedString(string: "\n"))
+                out.append(blockSpacer())
             case .table(let tbl):
                 out.append(tableDoc(tbl, style: style))
+                out.append(blockSpacer())
             case .image(let alt, let src):
                 out.append(chrome("[image: \(alt.isEmpty ? src : alt)]\n", style: style))
             }
@@ -1045,6 +1047,21 @@ enum TranscriptDoc {
     /// clearer AND immune to that class: no fill, so nothing can flood the line.
     /// The number carries the accent; the text is an ordinary link run. Tapping
     /// routes to copyToComposer so the option can be edited before sending.
+    /// A blank line closing a BLOCK (code fence, table, options).
+    ///
+    /// OWNER: "why isn't there a line space after the code block or table" --
+    /// prose started flush against the card's bottom edge. It must be a real
+    /// blank LINE, not paragraphSpacing on the block's last paragraph: spacing
+    /// there lands inside that paragraph's line fragment, and a decorated block
+    /// draws its card from those fragments, so it would GROW THE CARD instead
+    /// of separating it. The roadmap card separator records the same fact.
+    ///
+    /// Shared by all three block kinds so they cannot drift apart again -- the
+    /// options block got this fix on its own earlier and the other two did not.
+    static func blockSpacer() -> NSAttributedString {
+        NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 8)])
+    }
+
     static func optionChips(_ body: String, style: Style, multi: Bool = false) -> NSAttributedString {
         let out = NSMutableAttributedString()
         var opts: [String] = []
@@ -1116,11 +1133,7 @@ enum TranscriptDoc {
         // row: spacing there lands inside that row's line fragment, so it would
         // grow the last chip instead of separating the block from what follows
         // -- the same distinction the roadmap card separator records.
-        defer {
-            out.append(NSAttributedString(string: "\n", attributes: [
-                .font: NSFont.systemFont(ofSize: 8),
-            ]))
-        }
+        defer { out.append(blockSpacer()) }
         if multi {
             let n = ids.filter { optionIsChecked($0) }.count
             let joined = ids.map(String.init).joined(separator: "-")

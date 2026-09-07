@@ -75,4 +75,34 @@ final class MilestoneDetailTests: XCTestCase {
         XCTAssertTrue(doc.contains("shipped thing"))
         XCTAssertTrue(doc.contains("the goal"), "milestone why missing")
     }
+
+    /// Milestone comments (owner: "where are comments for milestones"). Until
+    /// 2026-09-07 a milestone had only `why` -- one definition-of-done string,
+    /// not a thread -- while every phase under it could be annotated.
+    func testMilestoneCommentThreadRendersInFull() {
+        let m = RoadmapMilestone(title: "Ship v1", why: "the goal", status: "now",
+                                 due: nil, phases_done: nil, phases_total: nil,
+                                 comments: [RoadmapComment(text: "scope cut to F&F", at: "2026-09-07"),
+                                            RoadmapComment(text: "second thought", at: nil)])
+        let doc = RoadmapView.milestoneDetailDoc(m, index: 0, phases: []).string
+        XCTAssertTrue(doc.contains("COMMENTS  (2)"), doc)
+        XCTAssertTrue(doc.contains("scope cut to F&F"))
+        XCTAssertTrue(doc.contains("second thought"), "thread truncated: \(doc)")
+    }
+
+    /// A milestone with no thread must not grow an empty section.
+    func testNoCommentSectionWhenThreadIsEmpty() {
+        let m = RoadmapMilestone(title: "Bare", why: nil, status: nil, due: nil,
+                                 phases_done: nil, phases_total: nil, comments: nil)
+        XCTAssertFalse(RoadmapView.milestoneDetailDoc(m, index: 0, phases: []).string
+            .contains("COMMENTS"))
+    }
+
+    /// The decode is ADDITIVE: JSON written before the field must still parse.
+    func testDecodesMilestoneJSONWithoutTheCommentsField() throws {
+        let json = #"{"title":"Old","why":"w","status":"now"}"#
+        let m = try JSONDecoder().decode(RoadmapMilestone.self, from: Data(json.utf8))
+        XCTAssertEqual(m.title, "Old")
+        XCTAssertNil(m.comments)
+    }
 }

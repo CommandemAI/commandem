@@ -201,6 +201,21 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			due, _ := cmd.Flags().GetString("due")
 			milestones[i].Due = due
 		}
+		// Comment thread on this milestone, mirroring the phase thread (owner:
+		// "where are comments for milestones"). Works on a DONE milestone too,
+		// which is the point: a goal's record of how it evolved outlives it.
+		if addC, _ := cmd.Flags().GetString("add-comment"); addC != "" {
+			milestones[i].Comments = append(milestones[i].Comments, registry.MilestoneComment{
+				Text: addC, At: time.Now().UTC().Format(time.RFC3339)})
+		}
+		if rmC, _ := cmd.Flags().GetInt("rm-comment"); rmC > 0 {
+			if rmC > len(milestones[i].Comments) {
+				fmt.Fprintf(os.Stderr, "commandem: milestone %d has no comment %d.\n", mi, rmC)
+				return 1
+			}
+			milestones[i].Comments = append(milestones[i].Comments[:rmC-1],
+				milestones[i].Comments[rmC:]...)
+		}
 		mutated = true
 	}
 	if mi, _ := cmd.Flags().GetInt("rm-milestone"); mi > 0 {
