@@ -21,6 +21,27 @@ enum EditorLineOps {
         s.components(separatedBy: "\n")
     }
 
+    // resolveGoToLine turns what the user typed into a line to jump to, or nil
+    // when there is nothing sensible to do.
+    //
+    // Go-to-line is the one editor command CodeEditSourceEditor does not ship
+    // AT ALL (comment-toggle and indent it handles itself, via its own key
+    // monitor). It needs no controller though: SourceEditorState.cursorPositions
+    // is public and the wrapper already holds that state, so setting a position
+    // moves and scrolls the caret.
+    //
+    // CLAMPING rather than rejecting is deliberate: typing 9999 in a 40-line
+    // file means "the end", and bouncing that back as an error would be a
+    // pointless dead end (every editor clamps). Only genuinely unusable input
+    // -- empty, non-numeric, or <= 0 after parsing -- returns nil, so the caller
+    // can leave the caret alone instead of jumping somewhere arbitrary.
+    static func resolveGoToLine(_ text: String, input: String) -> Int? {
+        let trimmed = input.trimmingCharacters(in: .whitespaces)
+        guard let n = Int(trimmed), n > 0 else { return nil }
+        let count = max(split(text).count, 1)
+        return min(n, count)
+    }
+
     // duplicate copies the caret's line and inserts the copy directly below it;
     // the caret follows to the new copy (VS Code / Xcode behavior).
     static func duplicate(_ text: String, line: Int) -> Result {
