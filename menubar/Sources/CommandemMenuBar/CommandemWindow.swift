@@ -2858,10 +2858,18 @@ struct CommandemWindowView: View {
         if action == "sidebar-files" {
             sidebarFiles = true
         } else {
-            // Leaving the file-browser mode when the click means "open a tab" so
-            // the sidebar returns to the project list for a normal navigation.
-            sidebarFiles = false
-            SidebarClickAction.apply(action, to: project)
+            // Leave file-browser mode only for an action that actually
+            // NAVIGATES. "open" (the single-click default) is a no-op tab-wise,
+            // and clearing here broke double-click entirely: both gestures are
+            // simultaneousGesture, so a double-click ALSO fires the single-tap
+            // handler -- which ran this else-branch and set sidebarFiles=false
+            // right after the double-click set it true. The file browser opened
+            // and instantly closed (owner: "what happened to ... double-click
+            // opening up the file browser"). A no-op action must stay a no-op.
+            if action != "open" {
+                sidebarFiles = false
+                SidebarClickAction.apply(action, to: project)
+            }
         }
     }
 
