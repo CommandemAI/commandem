@@ -318,7 +318,17 @@ struct ChatPaneView: View {
                 // the samples say a wedge is made of (one transaction measured
                 // ~300ms; at that unit cost no frequency reduction can win).
                 ChatHeaderTelemetry(chat: chat)
-                if let sid = chat.sessionID, !sid.isEmpty {
+                // The live session id, but NOT when the label beside it already
+                // shows the same thing (owner: "it seems redundant to list the
+                // session twice" -- the header read "Session 44235611 ...
+                // 44235611"). The two have different SOURCES: the label is the
+                // session this pane was configured to drive, this is the id
+                // claude actually reported. They coincide on a resumed session,
+                // which is the redundant case -- but on "New conversation" or
+                // "Most recent" the label is a WORD and this is the only place
+                // the real id appears, so it is suppressed rather than removed.
+                if let sid = chat.sessionID, !sid.isEmpty,
+                   !sessionLabel.hasSuffix(sid.prefix(8)) {
                     Text(sid.prefix(8))
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)

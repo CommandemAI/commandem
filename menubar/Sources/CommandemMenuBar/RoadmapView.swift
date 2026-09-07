@@ -337,10 +337,16 @@ extension RoadmapView {
 
             out.append(run("  #\(idx + 1)", .systemFont(ofSize: style.bodySize - 1, weight: .medium),
                            .controlAccentColor, link: glanceLink("phase", idx)))
+            // The TITLE opens the PHASE DETAIL (owner: "being able to double
+            // click on a roadmap item to view a more detailed phase"). The
+            // NUMBER keeps toggling the inline live row, so the existing
+            // affordance is untouched and the two are distinguishable.
+            // Single click, matching the milestone precedent: a link run in a
+            // document is discoverable where a double-click on text is not.
             out.append(run("  " + String(ph.title.prefix(280))
                            + (ph.title.count > 280 ? "\u{2026}" : ""),
                            isSel ? .systemFont(ofSize: style.bodySize, weight: .semibold) : body,
-                           .labelColor, after: 3))
+                           .labelColor, after: 3, link: glanceLink("pdetail", idx)))
             // Per-phase actions, quiet until you look for them. All four read
             // as ONE cluster of glyphs rather than a word followed by three
             // symbols -- "edit ↑ ↓ ×" made the busiest line on the page look
@@ -458,6 +464,105 @@ extension RoadmapView {
             }
         }
         return (now, nxt, other, done)
+    }
+
+    /// The PHASE DETAIL document (owner: "being able to double click on a
+    /// roadmap item to view a more detailed phase"). The list view truncates
+    /// hard -- a 280-char title slice, a clipped note, a task COUNT, a comment
+    /// COUNT -- because it has to stay scannable at 190 phases. This is where
+    /// the untruncated content lives: the full title and note, every task with
+    /// its real state, and the whole comment thread.
+    ///
+    /// A document, not composed rows, for the same reason as everything else on
+    /// this surface: a phase can carry dozens of tasks and comments.
+    static func phaseDetailDoc(_ p: RoadmapPhase, index: Int,
+                               milestones: [RoadmapMilestone]) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        let small = NSFont.systemFont(ofSize: 10)
+        let body = NSFont.systemFont(ofSize: 12)
+
+        func line(_ s: String, _ f: NSFont, _ c: NSColor,
+                  before: CGFloat = 0, after: CGFloat = 0, indent: CGFloat = 0) -> NSAttributedString {
+            let ps = NSMutableParagraphStyle()
+            ps.paragraphSpacingBefore = before
+            ps.paragraphSpacing = after
+            ps.headIndent = indent
+            ps.firstLineHeadIndent = indent
+            return NSAttributedString(string: s, attributes: [
+                .font: f, .foregroundColor: c, .paragraphStyle: ps,
+            ])
+        }
+
+        let st = p.status ?? "later"
+        out.append(DocDecor.pill(st.uppercased(), fill: statusNSColor(st),
+                                 textColor: st == "later" ? .labelColor : .white))
+        out.append(line("  #\(index + 1)", .systemFont(ofSize: 11, weight: .bold), .controlAccentColor))
+        out.append(NSAttributedString(string: "\n"))
+        // FULL title -- the list slices at 280 chars, which is exactly what a
+        // detail view exists to undo.
+        out.append(line(p.title, .systemFont(ofSize: 14, weight: .semibold), .labelColor,
+                        before: 6, after: 6))
+        out.append(NSAttributedString(string: "\n"))
+
+        var meta: [String] = []
+        if let d = p.due, !d.isEmpty { meta.append("due \(d)") }
+        if let m = p.milestone, !m.isEmpty {
+            let n = milestones.firstIndex(where: { $0.title == m }).map { "M\($0 + 1) " } ?? ""
+            meta.append("supports \(n)\(m)")
+        }
+        if !meta.isEmpty {
+            out.append(line(meta.joined(separator: "   \u{00B7}   "), small, .tertiaryLabelColor, after: 8))
+            out.append(NSAttributedString(string: "\n"))
+        }
+
+        if let note = p.note, !note.isEmpty {
+            out.append(line("NOTE", .systemFont(ofSize: 9, weight: .semibold),
+                            .tertiaryLabelColor, before: 8, after: 4))
+            out.append(NSAttributedString(string: "\n"))
+            out.append(line(note, body, .labelColor, after: 6, indent: 8))
+            out.append(NSAttributedString(string: "\n"))
+        }
+
+        let tasks = p.tasks ?? []
+        if !tasks.isEmpty {
+            let done = tasks.filter { $0.effectiveState == "done" }.count
+            out.append(line("TASKS  (\(done)/\(tasks.count))",
+                            .systemFont(ofSize: 9, weight: .semibold),
+                            .tertiaryLabelColor, before: 12, after: 4))
+            out.append(NSAttributedString(string: "\n"))
+            for t in tasks {
+                let stt = t.effectiveState
+                let glyph = docTaskGlyph(stt)
+                let color: NSColor = stt == "done" ? .systemGreen
+                    : stt == "ask" ? .systemOrange
+                    : stt == "skip" ? .tertiaryLabelColor : .secondaryLabelColor
+                out.append(line("\(glyph)  " + t.title, body, color, indent: 8))
+                out.append(NSAttributedString(string: "\n"))
+            }
+        }
+
+        let comments = p.comments ?? []
+        if !comments.isEmpty {
+            out.append(line("COMMENTS  (\(comments.count))",
+                            .systemFont(ofSize: 9, weight: .semibold),
+                            .tertiaryLabelColor, before: 12, after: 4))
+            out.append(NSAttributedString(string: "\n"))
+            for c in comments {
+                if let at = c.at, !at.isEmpty {
+                    out.append(line(at, small, .tertiaryLabelColor, before: 6, indent: 8))
+                    out.append(NSAttributedString(string: "\n"))
+                }
+                out.append(line(c.text, body, .labelColor, indent: 8))
+                out.append(NSAttributedString(string: "\n"))
+            }
+        }
+
+        if (p.note ?? "").isEmpty && tasks.isEmpty && comments.isEmpty {
+            out.append(line("No note, tasks or comments on this phase yet.",
+                            body, .tertiaryLabelColor, before: 10))
+            out.append(NSAttributedString(string: "\n"))
+        }
+        return out
     }
 
     /// The MILESTONE DETAIL document (owner: "if i double click on a milestone
@@ -1024,6 +1129,9 @@ struct RoadmapView: View {
     /// milestone ... view all of the phases associated with it"). Identifiable
     /// wrapper so `.sheet(item:)` drives it -- nil means closed.
     @State private var detailMilestone: MilestoneRef?
+    /// The phase whose DETAIL sheet is open. Same Identifiable-wrapper pattern
+    /// as detailMilestone -- nil means closed.
+    @State private var detailPhase: PhaseRef?
 
     @State private var health: HealthSummary?
     @State private var suggestion: String?
@@ -1371,6 +1479,14 @@ struct RoadmapView: View {
                 ClickToAddField(placeholder: "Add a milestone…", text: $newMilestone,
                                 disabled: busy) { Task { await addMilestone() } }
                     .padding(.top, 2)
+            }
+            .sheet(item: $detailPhase) { ref in
+                PhaseDetailSheet(
+                    phase: phases[min(ref.index, max(0, phases.count - 1))],
+                    index: ref.index,
+                    milestones: milestones,
+                    onWorkOnIt: { detailPhase = nil; sendToChat(phasePrompt(ref.index)) },
+                    onClose: { detailPhase = nil })
             }
             .sheet(item: $detailMilestone) { ref in
                 MilestoneDetailSheet(
@@ -2326,6 +2442,8 @@ struct RoadmapView: View {
                 switch url.host {
                 case "phase":
                     selectedOpen = (selectedOpen == a) ? nil : a
+                case "pdetail":
+                    if a < phases.count { detailPhase = PhaseRef(index: a) }
                 case "status":
                     Task { await cycleStatusInEditor(a) }
                 case "task":
@@ -3100,6 +3218,12 @@ func taskStateGlyph(_ s: String) -> (symbol: String, color: Color, strike: Bool)
 
 // RoadmapMilestone mirrors the Go milestoneView JSON: a goal + its computed
 // supporting-phase progress.
+/// Identifies which phase's detail sheet is open.
+struct PhaseRef: Identifiable, Hashable {
+    let index: Int
+    var id: Int { index }
+}
+
 /// Identifies which milestone's detail sheet is open. A wrapper because
 /// `.sheet(item:)` needs Identifiable and a bare Int is not.
 struct MilestoneRef: Identifiable, Hashable {
