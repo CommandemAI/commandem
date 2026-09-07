@@ -476,11 +476,39 @@ struct DecoratedDocInlineView: NSViewRepresentable {
         Self.sizeMissesForTesting += 1
         #endif
         guard let container = tv.textContainer, let lm = tv.layoutManager else { return nil }
-        container.size = NSSize(width: w, height: .greatestFiniteMagnitude)
-        lm.ensureLayout(for: container)
-        let h = ceil(lm.usedRect(for: container).height)
+        let h = Self.fittedHeight(lm, container, width: w, inset: tv.textContainerInset)
         context.coordinator.heights[w] = h
         return CGSize(width: w, height: h)
+    }
+
+    /// The height this document needs at `width`, INCLUDING the text view's
+    /// container inset. Pure + static so the contract is testable
+    /// (DocHeightTests) rather than only observable as a layout artifact.
+    ///
+    /// THE BUG THIS FIXES (owner, three reports; finally localized 2026-09-07
+    /// from a screenshot showing open phases drawn ON TOP of the "Done (287)"
+    /// header and its rows). makeNSView sets textContainerInset = (8, 6), and
+    /// the old measurement ignored it in BOTH dimensions, each error
+    /// UNDER-reporting the height:
+    ///
+    ///   1. It never added the vertical inset -- 6pt top + 6pt bottom = 12pt
+    ///      the view occupies but did not report.
+    ///   2. It laid out at the FULL proposed width while the view actually
+    ///      renders at width - 2*inset.width (16pt narrower, since
+    ///      widthTracksTextView subtracts the inset). Measuring wider means
+    ///      measuring FEWER wrapped lines than really appear, so every card
+    ///      whose text wraps one extra line adds unreported height.
+    ///
+    /// SwiftUI then laid the next sibling out at the under-reported height and
+    /// the sections collided. Error 2 is the one that scales -- it grows with
+    /// the number of wrapping paragraphs, which is why a long roadmap
+    /// overlapped by many lines rather than by a fixed 12pt.
+    static func fittedHeight(_ lm: NSLayoutManager, _ container: NSTextContainer,
+                             width: CGFloat, inset: NSSize) -> CGFloat {
+        container.size = NSSize(width: max(1, width - inset.width * 2),
+                                height: .greatestFiniteMagnitude)
+        lm.ensureLayout(for: container)
+        return ceil(lm.usedRect(for: container).height) + inset.height * 2
     }
 }
 
