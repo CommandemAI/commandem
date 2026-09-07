@@ -774,6 +774,15 @@ func readInRepoWorkingDir(dir string) string {
 	if wd == "" {
 		return ""
 	}
+	// A "~/..." manifest value is idiomatic and must expand BEFORE the IsAbs
+	// check: filepath.IsAbs("~/x") is FALSE, so without this the tilde path is
+	// JOINED to dir, producing "/Users/me/Code/Proj/~/Code/Proj" -- a path that
+	// exists nowhere, so the entry reads as permanent "stale manifest" drift
+	// that doctor reports as UNFIXABLE and whose suggested fix is wrong.
+	// support.ExpandHome's own contract says "apply on READ so in-memory paths
+	// are ALWAYS absolute"; this read was the one that skipped it.
+	// (Field 2026-09-06: Oralbiome, working_dir = "~/Code/Oralbiome".)
+	wd = support.ExpandHome(wd)
 	// A relative in-repo working_dir (commonly ".") means "the directory this
 	// manifest lives in". Resolve it against dir so it compares equal to the
 	// registry's absolute path -- otherwise a "." manifest reads as drift and
