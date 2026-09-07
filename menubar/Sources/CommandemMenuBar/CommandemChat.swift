@@ -78,27 +78,17 @@ final class CommandemChat {
         // mutation makes it once-per-change instead of once-per-frame.
         var idx: [UUID: Int] = [:]
         var n = 0
-        var sawUser = false
         for m in messages where m.role == "user" {
             n += 1
             idx[m.id] = n
-            sawUser = true
         }
         userIndexByID = idx
-        if hasUserMessage != sawUser { hasUserMessage = sawUser }
     }
 
     /// 1-based ordinal of each user message, by id (for "edit & rewind to
     /// here"). Maintained on mutation; see syncMessageDerived.
     private(set) var userIndexByID: [UUID: Int] = [:]
 
-    /// Whether any user message exists. Separately tracked so a body can ask
-    /// without subscribing to the whole array.
-    ///
-    /// Its original consumer was Regenerate's enablement, removed 2026-09-06;
-    /// kept because it is a cheap, generally useful fact about the session and
-    /// nothing reads it now, so it costs no invalidation under @Observable.
-    private(set) var hasUserMessage = false
 
     // TouchedFile: one file a tool touched this session, for the "files
     // mentioned in chat" surface (the gap VS Code's Claude chat handles
