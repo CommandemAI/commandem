@@ -165,12 +165,32 @@ func cmdReviewStructured(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 
-	headB, _ := exec.Command("git", "-C", p.WorkingDir, "rev-parse", "HEAD").Output()
-	head := strings.TrimSpace(string(headB))
-	diff := getProjectDiffForReview(p.WorkingDir)
-	if strings.TrimSpace(diff) == "" {
-		return emit(StructuredReview{Available: false, Head: head,
-			Reason: "no uncommitted changes to analyze"})
+	// --range <base>..<branch> scopes the review to a branch's changes (the
+	// worktree-branch review surface); default is the uncommitted working tree.
+	rng, _ := cmd.Flags().GetString("range")
+	var head, diff string
+	if strings.TrimSpace(rng) != "" {
+		// Head = the branch tip's sha, so the cache key ties to the branch
+		// state exactly as the working-tree path ties to HEAD.
+		tip := rng
+		if i := strings.LastIndex(rng, "."); i >= 0 {
+			tip = rng[i+1:]
+		}
+		headB, _ := exec.Command("git", "-C", p.WorkingDir, "rev-parse", tip).Output()
+		head = strings.TrimSpace(string(headB))
+		diff = getRangeDiffForReview(p.WorkingDir, rng)
+		if strings.TrimSpace(diff) == "" {
+			return emit(StructuredReview{Available: false, Head: head,
+				Reason: "no changes in range " + rng})
+		}
+	} else {
+		headB, _ := exec.Command("git", "-C", p.WorkingDir, "rev-parse", "HEAD").Output()
+		head = strings.TrimSpace(string(headB))
+		diff = getProjectDiffForReview(p.WorkingDir)
+		if strings.TrimSpace(diff) == "" {
+			return emit(StructuredReview{Available: false, Head: head,
+				Reason: "no uncommitted changes to analyze"})
+		}
 	}
 	key := structuredCacheKey(head, diff)
 
@@ -236,6 +256,24 @@ func getProjectDiffForReview(dir string) string {
 		// A repo with no commits yet: fall back to the plain worktree diff.
 		out, _ = exec.Command("git", "-C", dir, "diff").Output()
 	}
+	return string(out)
+}
+
+// getRangeDiffForReview is the branch-scoped variant: the changes a branch
+// introduced since it diverged from base. THREE-DOT on purpose (base...branch =
+// branch-side changes since the merge-base), so unrelated commits that landed
+// on base after the branch forked are not counted as this branch's work -- the
+// same thing a merge/PR review shows. Used to give the worktree-branch review
+// surface (BranchReviewDialog) a real Change Stack, which the working-tree-only
+// path could not (roadmap phase 167's recorded gap: the card is project-scoped,
+// a branch row is a committed branch).
+func getRangeDiffForReview(dir, rng string) string {
+	// Normalize "base..branch" to the three-dot form; accept either as input.
+	spec := rng
+	if strings.Contains(rng, "..") && !strings.Contains(rng, "...") {
+		spec = strings.Replace(rng, "..", "...", 1)
+	}
+	out, _ := exec.Command("git", "-C", dir, "diff", spec).Output()
 	return string(out)
 }
 
