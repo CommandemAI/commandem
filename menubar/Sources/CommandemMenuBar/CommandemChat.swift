@@ -953,6 +953,56 @@ final class CommandemChat {
             : "\u{27F3} auto-continue: \(kind) (\(remaining) left)"
     }
 
+    /// Why auto-continue stopped itself. nil = keep going.
+    enum AutoHalt: String {
+        case awaitingDecision  // the agent asked the user to choose
+        case declaredComplete  // the agent said there is nothing left to do
+    }
+
+    /// Should auto-continue STOP because the agent has nothing left to continue?
+    ///
+    /// OWNER (2026-09-07, with a transcript): a finished task was nudged again
+    /// and again, each time answering "Complete. No next action." -- the agent
+    /// eventually wrote "If this prompt is firing automatically, it will keep
+    /// getting this answer." Every one of those turns spent real quota to be
+    /// told the same thing. "If we just keep spamming continue when the llm has
+    /// nothing to continue or report then that's wasteful."
+    ///
+    /// Two signals, deliberately ordered strongest-first:
+    ///
+    /// 1. STRUCTURAL -- an ```options fence. The standing directive tells agents
+    ///    to emit one whenever they need the user to choose, so its presence is
+    ///    a declaration of "waiting on you", not a guess about phrasing. This is
+    ///    the reliable half.
+    /// 2. LEXICAL -- a small set of high-specificity completion phrases. Kept
+    ///    narrow ON PURPOSE: halting a loop that should have continued is also a
+    ///    failure, so "complete" alone is NOT a trigger (a mid-work turn says
+    ///    "completed step 1, now step 2"). Only phrases that assert there is
+    ///    nothing left qualify.
+    ///
+    /// Pure + static so both the halt and the NON-halt cases are testable
+    /// without a live session (AutoContinueHaltTests).
+    nonisolated static func autoContinueHaltReason(lastAssistant: String?) -> AutoHalt? {
+        guard let raw = lastAssistant?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else { return nil }
+        // (1) The agent asked for a decision.
+        if raw.contains("```options") { return .awaitingDecision }
+        let low = raw.lowercased()
+        // (2) Declarations that nothing remains. High-specificity only.
+        let done = [
+            "no next action",
+            "no action to take",
+            "nothing further",
+            "nothing is outstanding",
+            "nothing outstanding",
+            "nothing to continue",
+            "nothing left to do",
+            "further action would be padding",
+            "it will keep getting this answer",
+        ]
+        return done.contains(where: low.contains) ? .declaredComplete : nil
+    }
+
     // autoContinueQuotaHalt pauses unattended full-auto on a hard rate limit or
     // an overage draw. The user is on a QUOTA plan (Max 20x), not per-dollar, so
     // a dollar budget is the wrong backstop: firing more turns while REJECTED is
@@ -1027,6 +1077,17 @@ final class CommandemChat {
             notice = rateLimit?.severity == .blocked
                 ? "Auto-continue paused: rate limited. Send a message when the window resets."
                 : "Auto-continue paused: drawing on overage quota. Send a message to keep going."
+            return false
+        }
+        // COMPLETION BACKSTOP: the agent says there is nothing to continue, or
+        // is waiting on a decision only the user can make. Nudging either is
+        // pure quota waste -- it gets the same answer every time.
+        if let why = Self.autoContinueHaltReason(
+            lastAssistant: ContinuationPrompt.lastAssistantText(messages)) {
+            autoContinueRemaining = 0
+            notice = why == .awaitingDecision
+                ? "Auto-continue paused: the agent is waiting on your decision. Pick an option or send a message to resume."
+                : "Auto-continue paused: the agent reported nothing left to do. Send a message to resume."
             return false
         }
         // NOTE: we deliberately do NOT halt on a no-work turn anymore. A stopped/
