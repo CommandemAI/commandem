@@ -199,13 +199,31 @@ final class TranscriptDocTests: XCTestCase {
 
     func testCodeBlockGetsSyntaxColorRuns() {
         let out = NSMutableAttributedString()
-        TranscriptDoc.appendMarkdown("```swift\nlet x = 1\n```", into: out, style: style)
+        // MULTI-line on purpose. A one-line fence takes the compact branch
+        // (code + copy chip, no header), so asserting the language label on a
+        // single-line block tested a path that by design never draws one --
+        // which is exactly how this test went stale: `oneLineFence` compaction
+        // landed after it was written, and it kept naming a label the compact
+        // branch deliberately omits. The label belongs to the header branch,
+        // so the fixture has to reach the header branch.
+        TranscriptDoc.appendMarkdown("```swift\nlet x = 1\nlet y = 2\n```", into: out, style: style)
         var colors = Set<NSColor>()
         out.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: out.length)) { v, _, _ in
             if let c = v as? NSColor { colors.insert(c) }
         }
         XCTAssertGreaterThan(colors.count, 1, "syntax coloring survives into the doc")
         XCTAssertTrue(out.string.contains("SWIFT"), "the language label renders")
+    }
+
+    /// The sibling branch, pinned so the two cannot silently merge: a SHORT
+    /// single-line fence renders compact, with no language header (a 9pt label
+    /// above one line of code is taller than the code it labels).
+    func testOneLineFenceRendersCompactWithNoLanguageHeader() {
+        let out = NSMutableAttributedString()
+        TranscriptDoc.appendMarkdown("```swift\nlet x = 1\n```", into: out, style: style)
+        XCTAssertTrue(out.string.contains("let x = 1"), "the code itself still renders")
+        XCTAssertFalse(out.string.contains("SWIFT"),
+                       "a one-line fence is compact -- no language header")
     }
 
     func testSettledSplitMath() {
