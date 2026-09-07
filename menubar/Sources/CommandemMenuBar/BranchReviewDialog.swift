@@ -32,6 +32,13 @@ struct BranchReviewView: View {
     @State private var expanded: String? = nil
     @State private var diffText: [String: String] = [:]
     @State private var summaries: [String: String] = [:]
+    // Per-branch Change Stack (review --structured --range HEAD...<branch>).
+    // The recorded phase-167 gap: this surface had a one-line on-device gloss
+    // but not the intent/contracts/risk framing the change card gives a
+    // project. Keyed by row.id; free-only + cached server-side, so opening the
+    // review costs nothing after the first run.
+    @State private var reviews: [String: StructuredReviewData] = [:]
+    @State private var reviewing: Set<String> = []
     @State private var notice = ""
     @State private var discardTarget: BranchRow? = nil
 
@@ -87,7 +94,10 @@ struct BranchReviewView: View {
                                 onDiff: { Task { await toggleDiff(row) } },
                                 onMerge: { Task { await merge(row) } },
                                 onDiscard: { discardTarget = row },
-                                onSummarize: { await summarize(row) })
+                                onSummarize: { await summarize(row) },
+                                review: reviews[row.id],
+                                reviewing: reviewing.contains(row.id),
+                                onReview: { Task { await reviewBranch(row) } })
                                 .equatable()
                         }
                     }
@@ -134,9 +144,13 @@ struct BranchReviewView: View {
         var onMerge: () -> Void = {}
         var onDiscard: () -> Void = {}
         var onSummarize: () async -> Void = {}
+        var review: StructuredReviewData? = nil
+        var reviewing: Bool = false
+        var onReview: () -> Void = {}
 
         static func == (a: Self, b: Self) -> Bool {
             a.row == b.row && a.busy == b.busy && a.gloss == b.gloss && a.diff == b.diff
+                && a.review == b.review && a.reviewing == b.reviewing
         }
 
         var body: some View {
@@ -155,6 +169,11 @@ struct BranchReviewView: View {
                     if busy {
                         ProgressView().controlSize(.small)
                     } else {
+                        if reviewing {
+                            ProgressView().controlSize(.small)
+                        } else if review == nil {
+                            Button("Review") { onReview() }
+                        }
                         Button("Diff") { onDiff() }
                         Button("Merge") { onMerge() }
                         Button("Discard", role: .destructive) { onDiscard() }
@@ -165,6 +184,24 @@ struct BranchReviewView: View {
                         Image(systemName: "sparkles").font(.caption2).foregroundStyle(StatusPalette.info)
                         Text(gloss).font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                // The branch Change Stack: intent + risks, the framing the
+                // project change card gives, now scoped to this branch. One
+                // Text per section (document, never rows).
+                if let rv = review, rv.loaded {
+                    if rv.available {
+                        if !rv.risksText.isEmpty {
+                            changeStackSection("Risk", rv.risksText, StatusPalette.warn)
+                        }
+                        if !rv.groupsText.isEmpty {
+                            changeStackSection("Intent", rv.groupsText, StatusPalette.info)
+                        }
+                        if !rv.contractsText.isEmpty {
+                            changeStackSection("Contracts", rv.contractsText, .secondary)
+                        }
+                    } else if !rv.reason.isEmpty {
+                        Text(rv.reason).font(.caption2).foregroundStyle(.tertiary)
                     }
                 }
                 if let d = diff {
@@ -186,12 +223,38 @@ struct BranchReviewView: View {
             .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.md))
             .task(id: row.id) { await onSummarize() }
         }
+
+        @ViewBuilder private func changeStackSection(_ title: String, _ body: String, _ tint: Color) -> some View {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title.uppercased())
+                    .font(.system(size: 9, weight: .semibold)).foregroundStyle(tint)
+                Text(body).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     // summarize glosses a branch's change in one line via the on-device model
     // (free, private, display-only). Lazy + cached per row; no-op when Apple
     // Intelligence isn't available (the row just shows no gloss). The diff is
     // clipped to fit the small on-device context window.
+    // reviewBranch runs the structured Change Stack for a branch: HEAD...<branch>
+    // (three-dot = the branch's changes since it diverged, base-agnostic).
+    // Free-only + cached server-side, exactly like the change card's auto-run.
+    private func reviewBranch(_ row: BranchRow) async {
+        guard previewRows == nil else { return }        // fixtures never shell
+        guard reviews[row.id] == nil, !reviewing.contains(row.id) else { return }
+        reviewing.insert(row.id)
+        defer { reviewing.remove(row.id) }
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath,
+            ["review", row.project, "--structured", "--json",
+             "--range", "HEAD..\(row.branch)"])
+        var parsed = StructuredReviewData.from(
+            json: try? JSONSerialization.jsonObject(with: Data(r.output.utf8)))
+        parsed.loaded = true
+        reviews[row.id] = parsed
+    }
+
     private func summarize(_ row: BranchRow) async {
         guard previewRows == nil else { return }   // snapshot fixtures never shell git
         guard FoundationModelSummarizer.isAvailable, summaries[row.id] == nil else { return }
