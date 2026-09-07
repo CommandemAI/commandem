@@ -1722,6 +1722,28 @@ final class CommandemChat {
                 pendingPlan = p
             }
         case "result":
+            // SALVAGE STREAMED TEXT THAT NO `message` EVENT EVER COMMITTED.
+            //
+            // claude ends a turn with a final non-delta `message` carrying the
+            // full assistant text; the deltas are only for live painting, and
+            // that handler clears streamingBuf -- so for claude this is a no-op.
+            // GEMINI DOES NOT. Verified live against gemini-cli 0.58
+            // (2026-09-07, the first live verification of that adapter -- the
+            // 0.44 attempt was 429-blocked): every assistant event arrives
+            // `delta:true` and no consolidated message is ever sent. The old
+            // code then cleared streamingBuf here, so a gemini turn STREAMED
+            // its reply into the transcript and lost it the moment the turn
+            // ended.
+            //
+            // Committing the remainder fixes the CLASS -- any agent that
+            // streams without a final message -- rather than special-casing
+            // gemini. Safe by construction: an agent that does send the final
+            // message has already emptied this buffer.
+            let tail = Self.cleanChatText(streamingBuf)
+            if !tail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                liveBuf.append(ChatMessage(role: "assistant", text: tail,
+                                           timestamp: parseEventTS(ev.ts)))
+            }
             commitLive()  // the turn is over: settle the transcript before the summary state lands
             if let c = ev.costUSD { costUSD = c }
             if let p = ev.promptTokens { promptTokens = p }

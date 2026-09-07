@@ -387,3 +387,101 @@ func TestGeminiToolResultCapped(t *testing.T) {
 		t.Errorf("small tool_result altered: %v", evts2)
 	}
 }
+
+// TestGeminiLiveContract058 pins the gemini-cli event shapes captured from a
+// REAL 0.58 turn on 2026-09-07 -- the first live verification of this adapter
+// (the 0.44 attempt was blocked by a 429, so the mapping shipped docs-grounded
+// but unconfirmed, a caveat CLAUDE.md recorded).
+//
+// The load-bearing observation: gemini emits assistant text ONLY as
+// delta:true and NEVER sends the consolidated non-delta message that claude
+// ends a turn with. The transcript cleared its stream buffer at `result`, so a
+// gemini turn streamed its reply and then lost it. If a future gemini version
+// starts sending a final message, TestGeminiTurnIsAllDeltas fails and the
+// result-time salvage in CommandemChat must be revisited for double-posting.
+func TestGeminiLiveContract058(t *testing.T) {
+	now := time.Now()
+	cases := []struct {
+		name string
+		line string
+		want func(t *testing.T, evs []ChatEvent, sid string)
+	}{
+		{"init carries the session id and paints nothing",
+			`{"type":"init","timestamp":"2026-09-07T12:20:58.065Z","session_id":"0fe25e1d-1865-4310-97aa-33c617223ea5","model":"auto"}`,
+			func(t *testing.T, evs []ChatEvent, sid string) {
+				if len(evs) != 0 {
+					t.Fatalf("init should emit no visible event, got %d", len(evs))
+				}
+				if sid != "0fe25e1d-1865-4310-97aa-33c617223ea5" {
+					t.Fatalf("session id = %q", sid)
+				}
+			}},
+		{"the echoed user turn is skipped",
+			`{"type":"message","timestamp":"t","role":"user","content":"Reply with exactly: HELLO"}`,
+			func(t *testing.T, evs []ChatEvent, _ string) {
+				if len(evs) != 0 {
+					t.Fatalf("user echo must not render, got %+v", evs)
+				}
+			}},
+		{"assistant content arrives as a delta",
+			`{"type":"message","timestamp":"t","role":"assistant","content":"HELLO","delta":true}`,
+			func(t *testing.T, evs []ChatEvent, _ string) {
+				if len(evs) != 1 || evs[0].Event != "delta" || evs[0].Text != "HELLO" {
+					t.Fatalf("want one delta HELLO, got %+v", evs)
+				}
+			}},
+		{"result carries 0.58's stats field names",
+			`{"type":"result","timestamp":"t","status":"success","stats":{"total_tokens":12720,"input_tokens":11661,"output_tokens":36,"cached":0,"duration_ms":8447,"tool_calls":0}}`,
+			func(t *testing.T, evs []ChatEvent, _ string) {
+				if len(evs) != 1 || evs[0].Event != "result" {
+					t.Fatalf("want one result, got %+v", evs)
+				}
+				if evs[0].PromptTokens != 11661 || evs[0].OutputTokens != 36 {
+					t.Fatalf("stats mismapped: prompt=%d output=%d", evs[0].PromptTokens, evs[0].OutputTokens)
+				}
+			}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			evs, sid := geminiAgent{}.MapEvent([]byte(tc.line), now)
+			tc.want(t, evs, sid)
+		})
+	}
+}
+
+// TestGeminiTurnIsAllDeltas asserts the whole-turn shape: deltas, no
+// consolidated assistant message. This is the premise the transcript's
+// result-time stream salvage depends on.
+func TestGeminiTurnIsAllDeltas(t *testing.T) {
+	turn := []string{
+		`{"type":"init","session_id":"s","model":"auto"}`,
+		`{"type":"message","role":"user","content":"Count from 1 to 12"}`,
+		`{"type":"message","role":"assistant","content":"1\n2\n3\n","delta":true}`,
+		`{"type":"message","role":"assistant","content":"4\n5\n","delta":true}`,
+		`{"type":"result","status":"success","stats":{"input_tokens":10,"output_tokens":4}}`,
+	}
+	var deltas, msgs, results int
+	for _, l := range turn {
+		evs, _ := geminiAgent{}.MapEvent([]byte(l), time.Now())
+		for _, e := range evs {
+			switch e.Event {
+			case "delta":
+				deltas++
+			case "message":
+				msgs++
+			case "result":
+				results++
+			}
+		}
+	}
+	if deltas != 2 {
+		t.Fatalf("want 2 deltas, got %d", deltas)
+	}
+	if results != 1 {
+		t.Fatalf("want 1 result, got %d", results)
+	}
+	if msgs != 0 {
+		t.Fatalf("gemini emitted %d consolidated message(s) -- the transcript's "+
+			"result-time salvage may now double-post; re-check CommandemChat", msgs)
+	}
+}
