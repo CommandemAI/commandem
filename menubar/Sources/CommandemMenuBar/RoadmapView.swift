@@ -442,6 +442,126 @@ extension RoadmapView {
         return (label, .tertiaryLabelColor)
     }
 
+    /// Every phase aligned to a milestone, grouped by status. Pure so the
+    /// association + grouping contract is testable without a view
+    /// (MilestoneDetailTests). Phases link to a milestone by TITLE
+    /// (RoadmapPhase.milestone), which is the registry's own model.
+    static func milestonePhases(_ m: RoadmapMilestone, _ phases: [RoadmapPhase])
+        -> (now: [Int], next: [Int], other: [Int], done: [Int]) {
+        var now: [Int] = [], nxt: [Int] = [], other: [Int] = [], done: [Int] = []
+        for (i, p) in phases.enumerated() where (p.milestone ?? "") == m.title {
+            switch p.status {
+            case "now":  now.append(i)
+            case "next": nxt.append(i)
+            case "done": done.append(i)
+            default:     other.append(i)
+            }
+        }
+        return (now, nxt, other, done)
+    }
+
+    /// The MILESTONE DETAIL document (owner: "if i double click on a milestone
+    /// ... view all of the phases associated with it, completed phases
+    /// associated with it, and a lot more detail"). A document, not composed
+    /// rows -- a milestone can carry dozens of phases, which is exactly the
+    /// scrolled-region case the doctrine binds.
+    static func milestoneDetailDoc(_ m: RoadmapMilestone, index: Int,
+                                   phases: [RoadmapPhase]) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        let small = NSFont.systemFont(ofSize: 10)
+        let body = NSFont.systemFont(ofSize: 12)
+
+        func line(_ s: String, _ f: NSFont, _ c: NSColor,
+                  before: CGFloat = 0, after: CGFloat = 0, indent: CGFloat = 0) -> NSAttributedString {
+            let ps = NSMutableParagraphStyle()
+            ps.paragraphSpacingBefore = before
+            ps.paragraphSpacing = after
+            ps.headIndent = indent
+            ps.firstLineHeadIndent = indent
+            return NSAttributedString(string: s, attributes: [
+                .font: f, .foregroundColor: c, .paragraphStyle: ps,
+            ])
+        }
+
+        let tint = statusNSColor(m.status ?? "")
+        let g = milestonePhases(m, phases)
+        let total = g.now.count + g.next.count + g.other.count + g.done.count
+
+        // Header: status pill + title.
+        out.append(DocDecor.pill((m.status ?? "next").uppercased(), fill: tint, textColor: .white))
+        out.append(line("  M\(index + 1)  " + m.title,
+                        .systemFont(ofSize: 14, weight: .semibold), .labelColor))
+        out.append(NSAttributedString(string: "\n"))
+
+        if let why = m.why, !why.isEmpty {
+            out.append(line(why, body, .secondaryLabelColor, before: 4, after: 4))
+            out.append(NSAttributedString(string: "\n"))
+        }
+        if let due = m.due, !due.isEmpty {
+            out.append(line("Due \(due)", small, .tertiaryLabelColor))
+            out.append(NSAttributedString(string: "\n"))
+        }
+
+        // Progress from the ACTUAL aligned phases, not the stored counters --
+        // the stored phases_done/total can drift; the phase list cannot.
+        let doneN = g.done.count
+        out.append(DocDecor.bar(total > 0 ? CGFloat(doneN) / CGFloat(total) : 0, tint: tint))
+        out.append(line("  \(doneN)/\(total) phases complete", small, .secondaryLabelColor, before: 6))
+        out.append(NSAttributedString(string: "\n"))
+
+        if total == 0 {
+            out.append(line("No phases are aligned to this milestone yet. Use a phase's milestone chip to align one.",
+                            body, .tertiaryLabelColor, before: 10))
+            out.append(NSAttributedString(string: "\n"))
+            return out
+        }
+
+        func section(_ label: String, _ idxs: [Int], _ color: NSColor) {
+            guard !idxs.isEmpty else { return }
+            out.append(line("\(label)  (\(idxs.count))",
+                            .systemFont(ofSize: 9, weight: .semibold),
+                            .tertiaryLabelColor, before: 12, after: 4))
+            out.append(NSAttributedString(string: "\n"))
+            for i in idxs {
+                let p = phases[i]
+                let start = out.length
+                out.append(line("#\(i + 1)  " + String(p.title.prefix(70)),
+                                body, .labelColor, indent: 8))
+                // Task + comment detail, the "a lot more detail" the owner asked for.
+                var bits: [String] = []
+                if let ts = p.tasks, !ts.isEmpty {
+                    let dn = ts.filter { $0.state == "done" }.count
+                    bits.append("\(dn)/\(ts.count) tasks")
+                }
+                if let cs = p.comments, !cs.isEmpty { bits.append("\(cs.count) comment\(cs.count == 1 ? "" : "s")") }
+                if let d = p.due, !d.isEmpty { bits.append("due \(d)") }
+                if !bits.isEmpty {
+                    out.append(NSAttributedString(string: "\n"))
+                    out.append(line(bits.joined(separator: "  \u{00B7}  "), small,
+                                    .tertiaryLabelColor, indent: 8))
+                }
+                out.append(NSAttributedString(string: "\n"))
+                // Whole entry is a link to that phase, so the detail navigates.
+                out.addAttribute(.link, value: URL(string: "commandem://phase/\(i)")!,
+                                 range: NSRange(location: start, length: out.length - start))
+                DocDecor.applyCard(out,
+                                   CardDecoration(
+                                      fill: NSColor.textBackgroundColor.withAlphaComponent(0.35),
+                                      stroke: NSColor.separatorColor.withAlphaComponent(0.4),
+                                      edge: color),
+                                   range: NSRange(location: start, length: out.length - start))
+                out.append(NSAttributedString(string: "\n", attributes: [
+                    .font: NSFont.systemFont(ofSize: 7),
+                ]))
+            }
+        }
+        section("IN PROGRESS", g.now, statusNSColor("now"))
+        section("NEXT", g.next, statusNSColor("next"))
+        section("LATER", g.other, statusNSColor(""))
+        section("COMPLETED", g.done, statusNSColor("done"))
+        return out
+    }
+
     static func statusNSColor(_ s: String) -> NSColor {
         switch s {
         case "done": return .systemGreen
@@ -900,6 +1020,10 @@ struct RoadmapView: View {
     // The one phase whose milestone-link popover is open (design (b): a single
     // shared presentation instead of a per-row eager Menu adaptor).
     @State private var supportsPickerFor: Int?
+    /// The milestone whose DETAIL sheet is open (owner: "double click on a
+    /// milestone ... view all of the phases associated with it"). Identifiable
+    /// wrapper so `.sheet(item:)` drives it -- nil means closed.
+    @State private var detailMilestone: MilestoneRef?
 
     @State private var health: HealthSummary?
     @State private var suggestion: String?
@@ -1216,6 +1340,8 @@ struct RoadmapView: View {
                             }
                         case "mchat":
                             if a < milestones.count { sendToChat(milestonePrompt(milestones[a])) }
+                        case "mdetail":
+                            if a < milestones.count { detailMilestone = MilestoneRef(index: a) }
                         case "mrm":
                             pendingDeleteMilestone = a
                         case "phase":
@@ -1245,6 +1371,17 @@ struct RoadmapView: View {
                 ClickToAddField(placeholder: "Add a milestone…", text: $newMilestone,
                                 disabled: busy) { Task { await addMilestone() } }
                     .padding(.top, 2)
+            }
+            .sheet(item: $detailMilestone) { ref in
+                MilestoneDetailSheet(
+                    milestone: milestones[min(ref.index, max(0, milestones.count - 1))],
+                    index: ref.index,
+                    phases: phases,
+                    onOpenPhase: { i in
+                        detailMilestone = nil
+                        selectedOpen = i
+                    },
+                    onClose: { detailMilestone = nil })
             }
         }
     }
@@ -1383,9 +1520,16 @@ struct RoadmapView: View {
             out.append(pill)
             out.append(run("  M\(mi + 1)", .systemFont(ofSize: 10, weight: .bold),
                            .controlAccentColor))
+            // The TITLE opens the milestone DETAIL (owner: "if i double click on
+            // a milestone ... view all of the phases associated with it,
+            // completed phases associated with it, and a lot more detail").
+            // A link run, so it costs one attribute and no layout -- and it is a
+            // SINGLE click, because a document link is already a discoverable
+            // affordance where a double-click on text is not.
             out.append(run("  " + String(m.title.prefix(90))
                            + (m.title.count > 90 ? "\u{2026}" : ""),
-                           .systemFont(ofSize: 12, weight: .semibold), .labelColor))
+                           .systemFont(ofSize: 12, weight: .semibold), .labelColor,
+                           link: glanceLink("mdetail", mi)))
             if total > 0 {
                 out.append(run("   \(done)/\(total)", small, .tertiaryLabelColor))
             }
@@ -2956,6 +3100,13 @@ func taskStateGlyph(_ s: String) -> (symbol: String, color: Color, strike: Bool)
 
 // RoadmapMilestone mirrors the Go milestoneView JSON: a goal + its computed
 // supporting-phase progress.
+/// Identifies which milestone's detail sheet is open. A wrapper because
+/// `.sheet(item:)` needs Identifiable and a bare Int is not.
+struct MilestoneRef: Identifiable, Hashable {
+    let index: Int
+    var id: Int { index }
+}
+
 struct RoadmapMilestone: Codable, Hashable {
     var title: String
     var why: String?
