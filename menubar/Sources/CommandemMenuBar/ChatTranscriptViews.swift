@@ -40,7 +40,6 @@ struct ChatRowActions {
     let copyToComposer: (String) -> Void
     let resend: (String) -> Void
     let retry: () -> Void
-    let regenerate: () -> Void
     let toggleTool: (UUID) -> Void
     // openFile opens a file a tool call touched (Read/Edit/Write/...) in the
     // editor. Excluded from the row's == like the other closures; the path is
@@ -80,7 +79,7 @@ struct ChatRowActions {
 // amplification this boundary exists to stop). Comparing ONLY the value
 // data restores row-skipping; it is safe because everything a closure
 // acts on is either part of the comparison (message, userIndex, busy,
-// toolExpanded, canRegenerate) or read live at tap time (see
+// toolExpanded) or read live at tap time (see
 // ChatRowActions). Apply with `.equatable()` at the use site.
 struct ChatMessageRow: View, Equatable {
     let message: CommandemChat.ChatMessage
@@ -105,7 +104,6 @@ struct ChatMessageRow: View, Equatable {
     // non-user rows) -- the rewind anchor, precomputed by the list.
     let userIndex: Int?
     // The Regenerate menu item's gate (idle + a user exchange exists).
-    let canRegenerate: Bool
     // Show the "dot + You/Claude" sender header above this bubble. Precomputed
     // by the list (showSender pref AND this row starts a new speaker group), so
     // the live rows match the document renderer. Defaulted for fixtures/tests.
@@ -251,7 +249,6 @@ struct ChatMessageRow: View, Equatable {
             && l.busy == r.busy
             && l.toolExpanded == r.toolExpanded
             && l.userIndex == r.userIndex
-            && l.canRegenerate == r.canRegenerate
             && l.showSenderHeader == r.showSenderHeader
     }
 
@@ -615,15 +612,13 @@ struct ChatMessageRow: View, Equatable {
             Button("Resend") { actions.resend(text) }
         } else if !isSystem {
             Button("Retry") { actions.retry() }
-            // Regenerate REMOVED here (owner, 2026-09-06). See the note on the
-            // composer's hint bar: a mass-market convenience that forked a
-            // month-long session on a mis-click next to Copy. The `regenerate`
-            // closure + canRegenerate flag remain WIRED BUT UNREACHABLE on
-            // purpose -- excising them touches ChatMessageRow's Equatable and
-            // the shared ActionPolicy, i.e. the row-skip machinery the render
-            // doctrine says not to churn for an unmeasured win. Removing the
-            // four trigger sites is what the owner asked for; the dead field
-            // costs one Bool compare.
+            // Regenerate REMOVED (owner, 2026-09-06): a mass-market chat
+            // convenience that forked a month-long session on a mis-click next
+            // to Copy, and that plain claude already does -- so it failed this
+            // project's power-user test. The flag, the closure and every call
+            // site are gone, not just the controls; ChatMessageRow's Equatable
+            // and the shared ActionPolicy each lost a field. The rewind ENGINE
+            // stays: Edit still uses editAndRewind, which is the chosen path.
         }
     }
 
@@ -1311,7 +1306,6 @@ struct ChatTranscriptView: View, Equatable {
         // Both were O(n) per render (userIndexByID also allocated a dict and
         // hashed every user message). They are now maintained on mutation --
         // same values, computed once per change instead of once per frame.
-        let canRegenerate = !busy && chat.hasUserMessage
         let userIdx = chat.userIndexByID
         return ScrollViewReader { proxy in
             ScrollView {
@@ -1421,7 +1415,6 @@ struct ChatTranscriptView: View, Equatable {
                                        busy: busy,
                                        toolExpanded: expandedTools.contains(m.id),
                                        userIndex: userIdx[m.id],
-                                       canRegenerate: canRegenerate,
                                        // Header on the FIRST message of each
                                        // speaker group (same rule as the doc's
                                        // `grouped`), gated on the pref + skipped
@@ -1640,11 +1633,6 @@ extension ChatPaneView {
             copyToComposer: { draft = $0 },
             resend: { chat.send($0) },
             retry: { if let last = lastUserText() { chat.send(last) } },
-            regenerate: {
-                if let ex = lastUserExchange() {
-                    editAndRewind(text: ex.text, beforeUserIndex: ex.index)
-                }
-            },
             toggleTool: { id in
                 if expandedTools.contains(id) { expandedTools.remove(id) }
                 else { expandedTools.insert(id) }

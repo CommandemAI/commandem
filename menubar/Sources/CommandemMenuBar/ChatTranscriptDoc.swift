@@ -1278,7 +1278,7 @@ enum TranscriptDoc {
     // cost (a link is an ATTRIBUTE, not a view).
     //
     // The affordances are DELIBERATELY the row's own vocabulary (Copy, Reply,
-    // Edit, Resend, Retry, Regenerate, tool expand, open file), so switching
+    // Edit, Resend, Retry, tool expand, open file), so switching
     // renderers is not a re-learn.
 
     static func linkURL(action: String, message id: UUID) -> URL {
@@ -1309,7 +1309,6 @@ enum TranscriptDoc {
     /// message would be worse than none).
     struct ActionPolicy {
         var canRetry: Bool
-        var canRegenerate: Bool
         /// Messages whose folded body is currently expanded.
         var expanded: Set<UUID>
         /// Tool rows currently expanded.
@@ -1368,9 +1367,8 @@ enum TranscriptDoc {
             add("Resend", "resend")
         } else {
             if policy.canRetry { add("Retry", "retry") }
-            // Regenerate removed from the document's action line (owner,
-            // 2026-09-06); policy.canRegenerate is retained but unread. See
-            // ChatTranscriptViews.footer() for why the field itself stays.
+            // Regenerate removed from the action line, and ActionPolicy no
+            // longer carries canRegenerate at all (owner, 2026-09-06).
         }
         if ChatMessageRow.shouldFold(m.text) {
             add(policy.expanded.contains(m.id) ? "Fold" : "Show full message", "fold")
@@ -1843,7 +1841,7 @@ final class HoverActionBar: NSView {
         for (i, item) in spec.items.enumerated() {
             // A hairline before the rewind/destructive group, so Copy and Edit
             // are not two identical adjacent squares.
-            if item.action == "edit" || item.action == "regenerate" {
+            if item.action == "edit" {
                 let sep = NSBox()
                 sep.boxType = .separator
                 sep.translatesAutoresizingMaskIntoConstraints = false
@@ -2303,7 +2301,7 @@ struct TranscriptDocView: NSViewRepresentable {
         // inlineActions stays false here). Built once and shared with the
         // copy-control rebuild so a mid-expansion copy doesn't collapse it.
         let policy = TranscriptDoc.ActionPolicy(
-            canRetry: false, canRegenerate: false,
+            canRetry: false,
             expanded: expanded, expandedTools: [])
         // Refresh the in-place rebuild closure every pass so the copy-control
         // flip repaints against the CURRENT messages/style (set before the

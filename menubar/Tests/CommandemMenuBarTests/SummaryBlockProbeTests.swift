@@ -41,7 +41,7 @@ final class SummaryBlockTests: XCTestCase {
 
     func testExpandedSummaryShowsFullTextStillNoBubble() {
         let m = CommandemChat.ChatMessage(role: "user", text: summary())
-        let policy = TranscriptDoc.ActionPolicy(canRetry: false, canRegenerate: false,
+        let policy = TranscriptDoc.ActionPolicy(canRetry: false,
                                                 expanded: [m.id], expandedTools: [])
         let doc = TranscriptDoc.build([m], style: style, newMarker: nil, policy: policy)
         var hasUserBubble = false

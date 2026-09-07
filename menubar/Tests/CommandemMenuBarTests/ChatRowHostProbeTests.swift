@@ -50,7 +50,7 @@ final class ChatRowHostProbeTests: XCTestCase {
     private static func row(_ m: CommandemChat.ChatMessage) -> ChatMessageRow {
         ChatMessageRow(message: m, bubbleColorName: "Blue", fontDesignName: "System",
                        fontSizeName: "100", densityName: "regular", busy: false,
-                       toolExpanded: false, userIndex: nil, canRegenerate: false,
+                       toolExpanded: false, userIndex: nil,
                        actions: ChatMessageRowTests.actions(tag: "rowhost"))
     }
 

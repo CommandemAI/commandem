@@ -102,7 +102,6 @@ struct ChatListStyle: Equatable, Hashable {
     var fontSizeName: String
     var densityName: String
     var busy: Bool
-    var canRegenerate: Bool
 }
 
 @MainActor
@@ -112,7 +111,7 @@ final class ChatListDocView: NSView {
     var items: [ChatListItem] = []
     var style = ChatListStyle(bubbleColorName: "Blue", fontDesignName: "System",
                               fontSizeName: "100", densityName: "regular",
-                              busy: false, canRegenerate: false)
+                              busy: false)
     var expandedTools: Set<UUID> = []
     var userIndex: [UUID: Int] = [:]
     var actions: ChatRowActions?
@@ -142,7 +141,7 @@ final class ChatListDocView: NSView {
     /// is asserted by the pane's own tests.
     static let noopActions = ChatRowActions(
         copy: { _ in }, reply: { _ in }, editRewind: { _ in }, copyToComposer: { _ in },
-        resend: { _ in }, retry: {}, regenerate: {}, toggleTool: { _ in }, openFile: { _ in })
+        resend: { _ in }, retry: {}, toggleTool: { _ in }, openFile: { _ in })
 
     // MARK: - measurement
 
@@ -202,7 +201,6 @@ final class ChatListDocView: NSView {
                            busy: style.busy,
                            toolExpanded: expandedTools.contains(m.id),
                            userIndex: userIndex[m.id],
-                           canRegenerate: style.canRegenerate,
                            actions: actions ?? Self.noopActions)
         case .earlierBanner(let n):
             Button { self.onShowAllHistory?() } label: {

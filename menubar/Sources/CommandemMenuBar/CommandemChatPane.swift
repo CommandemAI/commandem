@@ -445,8 +445,7 @@ struct ChatPaneView: View {
                                 fontDesignName: fontDesignName,
                                 fontSizeName: fontSizeName,
                                 densityName: ControlDensityPrefs.effective(controlDensityName),
-                                busy: chat.busy,
-                                canRegenerate: !chat.busy && chat.hasUserMessage),
+                                busy: chat.busy),
                              expandedTools: expandedTools,
                              showAllHistory: showAllHistory,
                              findScrollTarget: findScrollTarget,
@@ -478,7 +477,6 @@ struct ChatPaneView: View {
                     newMarker: nil,
                     actions: transcriptRowActions,
                     canRetry: !chat.busy,
-                    canRegenerate: !chat.busy && chat.hasUserMessage,
                     windowBase: showAllHistory ? chat.messages.count
                         : ChatTranscriptView.visibleCount(chat.messages),
                     onShowAllHistory: { showAllHistory = true },

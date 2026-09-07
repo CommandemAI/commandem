@@ -92,8 +92,12 @@ final class CommandemChat {
     /// here"). Maintained on mutation; see syncMessageDerived.
     private(set) var userIndexByID: [UUID: Int] = [:]
 
-    /// Whether any user message exists (gates "regenerate"). Separately
-    /// tracked so a body can ask without subscribing to the whole array.
+    /// Whether any user message exists. Separately tracked so a body can ask
+    /// without subscribing to the whole array.
+    ///
+    /// Its original consumer was Regenerate's enablement, removed 2026-09-06;
+    /// kept because it is a cheap, generally useful fact about the session and
+    /// nothing reads it now, so it costs no invalidation under @Observable.
     private(set) var hasUserMessage = false
 
     // TouchedFile: one file a tool touched this session, for the "files
