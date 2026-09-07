@@ -460,7 +460,7 @@ struct ChatPaneView: View {
                 // STAGE 2: the document carries the per-message actions as
                 // LINK RUNS (the DiffDoc precedent). This is what makes the
                 // 229x renderer a real choice instead of a trade -- Copy,
-                // Reply, Edit, Resend, Retry, Regenerate, tool expansion and
+                // Reply, Edit, Resend, Retry, tool expansion and
                 // open-file all work, and a click rebuilds the text storage in
                 // place rather than re-rendering this pane.
                 AppKitTranscriptView(
