@@ -275,10 +275,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 if canRetry {
                     items.append(.init(symbol: "arrow.clockwise", title: "Retry", action: "retry"))
                 }
-                if canRegenerate {
-                    items.append(.init(symbol: "arrow.triangle.2.circlepath",
-                                       title: "Regenerate", action: "regenerate"))
-                }
+                // Regenerate removed from the hover bar (owner, 2026-09-06).
+                // THIS is the site that caused the harm: it sat two controls
+                // from Copy, so a mis-click forked a 28k-line session into a
+                // near-empty branch that rendered blank and read as data loss.
             }
             if ChatMessageRow.shouldFold(m.text) {
                 items.append(.init(symbol: expanded.contains(id) ? "chevron.up" : "chevron.down",
