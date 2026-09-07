@@ -256,9 +256,9 @@ extension ChatPaneView {
 
     // rewindBar sits atop the composer. In edit-rewind mode it shows which
     // message will be branched, with a Cancel. Otherwise, when the last turn
-    // is a finished assistant reply, it surfaces the two inline actions Cursor
-    // users expect -- Regenerate, and a hint that Up edits your last message --
-    // so they aren't buried in the right-click menu.
+    // is a finished assistant reply, it shows a hint that Up edits your last
+    // message. It also carried a Regenerate button until 2026-09-06; see the
+    // note at the branch itself for why that was removed.
     @ViewBuilder
     private var rewindBar: some View {
         if let n = rewindBeforeIndex {

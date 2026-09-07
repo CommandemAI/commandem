@@ -94,7 +94,7 @@ struct ChatMessageRow: View, Equatable {
     // the row body itself does no UserDefaults read (Equatable-clean).
     // Defaulted so existing call sites (snapshots, tests) stay valid.
     var densityName: String = ControlDensityPrefs.defaultName
-    // A turn is in flight (gates Edit & rewind / Regenerate, exactly like
+    // A turn is in flight (gates Edit & rewind, exactly like
     // the old inline `!chat.busy` checks).
     let busy: Bool
     // expandedTools membership for THIS row, reduced to a Bool so another
@@ -103,7 +103,6 @@ struct ChatMessageRow: View, Equatable {
     // 1-based index among the conversation's user messages (nil for
     // non-user rows) -- the rewind anchor, precomputed by the list.
     let userIndex: Int?
-    // The Regenerate menu item's gate (idle + a user exchange exists).
     // Show the "dot + You/Claude" sender header above this bubble. Precomputed
     // by the list (showSender pref AND this row starts a new speaker group), so
     // the live rows match the document renderer. Defaulted for fixtures/tests.
@@ -1615,7 +1614,7 @@ extension ChatPaneView {
     // transcriptRowActions builds the closures ChatMessageRow fires. They
     // are recreated on every pane body eval (cheap) and excluded from the
     // Equatable comparisons; each acts on live state at tap time (e.g.
-    // Retry/Regenerate re-derive the last user turn when tapped, so a
+    // Retry re-derives the last user turn when tapped, so a
     // skipped row can't replay a stale exchange).
     var transcriptRowActions: ChatRowActions {
         ChatRowActions(
@@ -1657,19 +1656,6 @@ extension ChatPaneView {
     // lastUserText is the most recent user turn's text, for Retry.
     private func lastUserText() -> String? {
         chat.messages.last(where: { $0.role == "user" })?.text
-    }
-
-    // lastUserExchange is the last user turn's (1-based user index, text), for
-    // Regenerate -- rewind to before it, then resend, so the prior answer is
-    // replaced in a branched session rather than a new turn appended.
-    func lastUserExchange() -> (index: Int, text: String)? {
-        var n = 0
-        var result: (index: Int, text: String)?
-        for m in chat.messages where m.role == "user" {
-            n += 1
-            result = (index: n, text: m.text)
-        }
-        return result
     }
 
     // exportConversation renders the transcript to Markdown and writes it via
