@@ -82,6 +82,16 @@ enum DocDecor {
     /// panel: 8 - 5 = 3 > the border's 2.
     static let cardContentIndent: CGFloat = 8
 
+    /// The card's drawn box from its two unions: WIDTH from the line
+    /// fragments, HEIGHT from the used rects. Pure + shared with the geometry
+    /// test (CardOverlapTests) so the no-overlap contract is asserted against
+    /// the REAL formula rather than a copy that can silently drift.
+    static func cardBox(frags: NSRect, used: NSRect) -> NSRect? {
+        guard frags.width > 1, used.height > 1 else { return nil }
+        return NSRect(x: frags.minX, y: used.minY,
+                      width: frags.width, height: used.height)
+    }
+
     /// Apply a card over `range` AND indent its content inside the panel.
     ///
     /// Indenting is the fix, not clamping the draw: a clamped capsule would
@@ -239,16 +249,30 @@ final class DecoratedLayoutManager: NSLayoutManager {
                                _ origin: NSPoint) -> NSRect? {
         let glyphs = glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
         guard glyphs.length > 0 else { return nil }
-        // The LINE FRAGMENT rect, not the used rect: fragments span the
-        // container, so every card is the same width and they stack as a
-        // column. Used rects hug the text, which drew milestone cards narrow
-        // and phase cards ragged -- visibly wrong the moment it rendered.
-        var union = NSRect.zero
-        enumerateLineFragments(forGlyphRange: glyphs) { frag, _, _, _, _ in
-            union = union.isEmpty ? frag : union.union(frag)
+        // WIDTH from the LINE FRAGMENT rects, HEIGHT from the USED rects.
+        //
+        // Fragments span the container, so taking width from them keeps every
+        // card the same width and stacked as a column (used rects hug the text,
+        // which drew milestone cards narrow and phase cards ragged -- visibly
+        // wrong the moment it rendered).
+        //
+        // But a fragment rect INCLUDES the paragraph's spacing (both
+        // paragraphSpacing and paragraphSpacingBefore land inside the fragment),
+        // so a fragment-derived HEIGHT painted each card down into the gap that
+        // separates it from the next one -- and the draw pass then outset it a
+        // further 1pt top and bottom. Consecutive cards ate the 7pt separator
+        // line and visibly COLLIDED (owner: "there's still overlapping in the
+        // roadmap"). Used rects hug the glyphs and carry no paragraph spacing,
+        // so a used-derived height cannot reach into the gap by construction --
+        // the overlap class is closed rather than tuned away with a constant.
+        var frags = NSRect.zero
+        var used = NSRect.zero
+        enumerateLineFragments(forGlyphRange: glyphs) { frag, usedRect, _, _, _ in
+            frags = frags.isEmpty ? frag : frags.union(frag)
+            used = used.isEmpty ? usedRect : used.union(usedRect)
         }
-        guard union.width > 1, union.height > 1 else { return nil }
-        return union.offsetBy(dx: origin.x, dy: origin.y)
+        guard let box = DocDecor.cardBox(frags: frags, used: used) else { return nil }
+        return box.offsetBy(dx: origin.x, dy: origin.y)
     }
 }
 
