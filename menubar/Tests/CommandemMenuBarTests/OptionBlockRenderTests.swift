@@ -58,4 +58,46 @@ final class OptionBlockRenderTests: XCTestCase {
         XCTAssertTrue(s.contains("3. Gamma"), s)
         XCTAssertFalse(s.contains("- Alpha"), "bullet leaked through: \(s)")
     }
+
+    /// OWNER 2026-09-06: "there should be line spacing after the choices and
+    /// it's not really obvious that a choice can be selected."
+    /// The affordance is now THREE things, each pinned: an instruction in the
+    /// header, a per-row button outline, and a trailing chevron.
+    func testEachOptionRowCarriesItsOwnButtonDecoration() {
+        let s = render("Alpha\nBeta\nGamma", multi: false)
+        var chips: [ObjectIdentifier] = []
+        s.enumerateAttribute(TranscriptDoc.blockAttr,
+                             in: NSRange(location: 0, length: s.length)) { v, _, _ in
+            if let d = v as? BlockDecoration, d.kind == .option {
+                chips.append(ObjectIdentifier(d))
+            }
+        }
+        XCTAssertEqual(Set(chips).count, 3,
+                       "each option needs its OWN decoration instance or the rows fuse into one chip")
+    }
+
+    func testHeaderNamesTheAffordance() {
+        XCTAssertTrue(render("Alpha\nBeta", multi: false).string.contains("tap one"),
+                      "single-select header must say what to do")
+        XCTAssertTrue(render("Alpha\nBeta", multi: true).string.contains("tap to check"),
+                      "multi-select header must say what to do")
+    }
+
+    func testBlockEndsWithBreathingRoom() {
+        for multi in [false, true] {
+            let s = render("Alpha\nBeta", multi: multi).string
+            XCTAssertTrue(s.hasSuffix("\n\n"),
+                          "no trailing blank line after the choices (multi=\(multi)): \(s.debugDescription)")
+        }
+    }
+
+    /// The chip is a STROKE drawn in drawBackground, never a text background --
+    /// testNoBackgroundFillAnywhere already guards the fill, this guards that we
+    /// did not quietly reintroduce one while adding the button look.
+    func testChipsAreDecorationsNotTextBackgrounds() {
+        let s = render("A very long option that would smear across the whole pane if filled", multi: false)
+        s.enumerateAttribute(.backgroundColor, in: NSRange(location: 0, length: s.length)) { v, r, _ in
+            XCTAssertNil(v, "background fill at \(r) -- the line-fragment flood bug")
+        }
+    }
 }

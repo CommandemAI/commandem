@@ -1058,11 +1058,19 @@ enum TranscriptDoc {
         }
         guard !opts.isEmpty else { return out }
 
-        out.append(NSAttributedString(string: multi ? "Pick any\n" : "Pick one\n", attributes: [
-            .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
-            .foregroundColor: NSColor.secondaryLabelColor,
-            .paragraphStyle: para(before: 8, spacing: 2, indent: 14),
-        ]))
+        // The header SAYS what to do. "Pick one" alone described the situation
+        // without naming the affordance (owner: "it's not really obvious that a
+        // choice can be selected"), and a document has no hover state to teach
+        // it, so the instruction has to be written down.
+        out.append(NSAttributedString(
+            string: (multi ? "Pick any" : "Pick one")
+                + (multi ? "  \u{00B7}  tap to check, then send\n"
+                         : "  \u{00B7}  tap one to load it into the composer\n"),
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
+                .foregroundColor: NSColor.secondaryLabelColor,
+                .paragraphStyle: para(before: 8, spacing: 4, indent: 14),
+            ]))
         var ids: [Int] = []
         for (i, o) in opts.enumerated() {
             let idx = registerCopyPayload(o)
@@ -1080,15 +1088,38 @@ enum TranscriptDoc {
                 .foregroundColor: NSColor.controlAccentColor,
                 .link: link,
             ]))
-            row.append(NSAttributedString(string: o + "\n", attributes: [
+            row.append(NSAttributedString(string: o, attributes: [
                 .font: NSFont.systemFont(ofSize: 12, weight: .regular),
                 .foregroundColor: NSColor.controlAccentColor,
                 .link: link,
             ]))
+            // A trailing chevron: the same "this goes somewhere" glyph every
+            // list row uses, so the row reads as actionable at a glance.
+            row.append(NSAttributedString(string: "  \u{203A}\n", attributes: [
+                .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
+                .foregroundColor: NSColor.controlAccentColor.withAlphaComponent(0.7),
+                .link: link,
+            ]))
             row.addAttribute(.paragraphStyle,
-                             value: para(before: 3, spacing: 1, indent: 30, tail: -14),
+                             value: para(before: 5, spacing: 3, indent: 30, tail: -14),
                              range: NSRange(location: 0, length: row.length))
+            // A DISTINCT decoration instance per row -- fullAttributeRange
+            // merges by object identity, so sharing one would fuse every option
+            // into a single tall chip.
+            row.addAttribute(blockAttr, value: BlockDecoration(kind: .option),
+                             range: trimmedTrailingNewlines(
+                                row.string, NSRange(location: 0, length: row.length)))
             out.append(row)
+        }
+        // Breathing room BELOW the block (owner: "there should be line spacing
+        // after the choices"). A blank line, not paragraphSpacing on the last
+        // row: spacing there lands inside that row's line fragment, so it would
+        // grow the last chip instead of separating the block from what follows
+        // -- the same distinction the roadmap card separator records.
+        defer {
+            out.append(NSAttributedString(string: "\n", attributes: [
+                .font: NSFont.systemFont(ofSize: 8),
+            ]))
         }
         if multi {
             let n = ids.filter { optionIsChecked($0) }.count
@@ -1511,7 +1542,7 @@ final class BubbleDecoration: NSObject {
 
 /// An inner block (code fence, block quote) drawn INSIDE a message bubble.
 final class BlockDecoration: NSObject {
-    enum Kind { case code, quote }
+    enum Kind { case code, quote, option }
     let kind: Kind
     init(kind: Kind) { self.kind = kind }
 }
@@ -1585,6 +1616,22 @@ final class BubbleLayoutManager: NSLayoutManager {
                     NSBezierPath(roundedRect: NSRect(x: rect.minX, y: rect.minY,
                                                      width: 3, height: rect.height),
                                  xRadius: 1.5, yRadius: 1.5).fill()
+                case .option:
+                    // A real BUTTON outline (owner: "it's not really obvious
+                    // that a choice can be selected"). Deliberately a STROKE
+                    // plus a faint fill rather than `.backgroundColor`: a text
+                    // background fills the whole LINE FRAGMENT, which is what
+                    // made this block ship as ragged full-width bars twice.
+                    // drawBackground gets the row's real rect, so the chip hugs
+                    // its text and a long option cannot smear across the pane.
+                    let r = rect.insetBy(dx: -2, dy: 0)
+                    NSColor.controlAccentColor.withAlphaComponent(0.10).setFill()
+                    NSBezierPath(roundedRect: r, xRadius: 7, yRadius: 7).fill()
+                    NSColor.controlAccentColor.withAlphaComponent(0.55).setStroke()
+                    let outline = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5),
+                                               xRadius: 7, yRadius: 7)
+                    outline.lineWidth = 1
+                    outline.stroke()
                 case .quote:
                     NSColor.secondaryLabelColor.withAlphaComponent(0.45).setFill()
                     NSBezierPath(roundedRect: NSRect(x: rect.minX, y: rect.minY,
