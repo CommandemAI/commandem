@@ -74,6 +74,25 @@ var inboxKinds = map[string]bool{
 	"approval": true, "plan": true, "killed": true, "review": true, "run": true,
 }
 
+// receiptIsVacuous reports whether the receipt joined to runID recorded a
+// vacuous verify pass (gate accepted a changeless branch). Best-effort: no
+// receipt or no join key reads false.
+func receiptIsVacuous(runID string) bool {
+	if runID == "" {
+		return false
+	}
+	rcs, err := agents.RecentReceipts(200)
+	if err != nil {
+		return false
+	}
+	for _, rc := range rcs {
+		if rc.RunID == runID {
+			return rc.VacuousVerify
+		}
+	}
+	return false
+}
+
 func cmdInbox(cmd *cobra.Command, args []string) int {
 	asJSON, _ := cmd.Flags().GetBool("json")
 	noPRs, _ := cmd.Flags().GetBool("no-prs")
@@ -257,10 +276,17 @@ func inboxRuns(cutoff time.Time) []inboxItem {
 			if !r.EndedAt.IsZero() && r.EndedAt.Before(cutoff) {
 				continue
 			}
+			// A finished run's inbox line carries the vacuity flag when its
+			// receipt recorded one: the reviewer should know BEFORE opening it
+			// that "verified" blessed a changeless branch.
+			detail := "merge branch " + r.WorktreeBranch
+			if receiptIsVacuous(r.RunID) {
+				detail = "\u26a0 vacuous verify (gate passed, no changes) -- " + detail
+			}
 			items = append(items, inboxItem{
 				Kind: "run", Urgency: urgencyFinished, Project: r.Project,
 				Title:   clipLine(r.Task, 80),
-				Detail:  "merge branch " + r.WorktreeBranch,
+				Detail:  detail,
 				Ref:     r.RunID,
 				Action:  "queue --receipts",
 				Created: r.EndedAt,
