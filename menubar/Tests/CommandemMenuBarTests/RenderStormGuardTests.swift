@@ -135,7 +135,7 @@ final class RenderStormGuardTests: XCTestCase {
         XCTAssertTrue(offenders.isEmpty, """
             An O(n) pass over `messages` is back in the transcript body; it \
             runs per FRAME to produce a per-CHANGE answer. Use the cached \
-            chat.userIndexByID / chat.hasUserMessage. Offenders: \
+            chat.userIndexByID. Offenders: \
             \(offenders.joined(separator: ", "))
             """)
     }
