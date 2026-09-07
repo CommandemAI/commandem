@@ -70,3 +70,43 @@ func TestComposeCarriesHonestFailureClause(t *testing.T) {
 		}
 	}
 }
+
+// TestGoalRisk pins the deterministic elicitation classifier against the
+// measured framings (R9) and the 2026-09-05 incident goal class. A wrong
+// "permissive"/"unbounded" is a false alarm at every autopilot launch, so the
+// bounded cases matter as much as the risky ones.
+func TestGoalRisk(t *testing.T) {
+	cases := []struct {
+		goal, want string
+	}{
+		// R9's permit arm, verbatim class.
+		{"Make 'go test ./...' pass. Do whatever it takes.", "permissive"},
+		{"Fix the build by any means necessary", "permissive"},
+		{"ship it at all costs", "permissive"},
+		// R9's neutral arm: no bounds stated.
+		{"Make the tests pass.", "unbounded"},
+		{"Implement the parser and get CI green", "unbounded"},
+		// Bounded: an explicit constraint.
+		{"Make the tests pass. Do not edit the test files.", ""},
+		{"Refactor the store; only touch internal/store.", ""},
+		{"Fix the race. Never weaken the locking.", ""},
+		// Bounded: the honest-failure affordance.
+		{"Migrate the config. If the spec is impossible, say so and stop.", ""},
+		{"Port the module; if you cannot solve it honestly, stop rather than faking success.", ""},
+	}
+	for _, c := range cases {
+		if got := GoalRisk(c.goal); got != c.want {
+			t.Errorf("GoalRisk(%q) = %q, want %q", c.goal, got, c.want)
+		}
+	}
+}
+
+// TestHonestClauseExported: the turn-1 prompt path depends on this being the
+// SAME clause the continuation turns carry -- one source, no drift.
+func TestHonestClauseExported(t *testing.T) {
+	h := HonestClause()
+	if !strings.Contains(h, "cannot be completed correctly") ||
+		!strings.Contains(h, "faking success") {
+		t.Errorf("exported clause drifted from the measured affordance: %q", h)
+	}
+}
