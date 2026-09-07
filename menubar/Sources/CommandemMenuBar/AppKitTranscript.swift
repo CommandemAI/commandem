@@ -239,6 +239,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
             case "copy":
                 a.copy(m.text)
                 flashCopied()
+            case "share":
+                guard let s = a.share else { return false }
+                s(m.text)
             case "reply": a.reply(m.text)
             case "edit": a.editRewind(m)
             case "resend": a.resend(m.text)
@@ -258,6 +261,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 .init(symbol: "doc.on.doc", title: "Copy", action: "copy"),
                 .init(symbol: "arrowshape.turn.up.left", title: "Reply", action: "reply"),
             ]
+            // Share sits next to Copy because it answers the same question
+            // ("get this content OUT of the app") one step further -- copy goes
+            // to the clipboard, share goes to Messages/Mail/Notes/AirDrop.
+            // Omitted entirely when unwired, so fixtures show no dead control.
+            if actions?.share != nil {
+                items.append(.init(symbol: "square.and.arrow.up", title: "Share", action: "share"))
+            }
             if m.role == "user" {
                 items.append(.init(symbol: "pencil", title: "Edit and rewind", action: "edit"))
                 items.append(.init(symbol: "arrow.up.circle", title: "Resend", action: "resend"))

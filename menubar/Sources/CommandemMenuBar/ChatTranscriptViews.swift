@@ -56,6 +56,15 @@ struct ChatRowActions {
     /// struct is ALREADY passed, and it is built in a computed property, so
     /// the complexity lives outside the body where it costs nothing.
     var openRoadmapRef: ((TranscriptDoc.RoadmapRef) -> Void)?
+    /// Share this message's content through the system share sheet
+    /// (NSSharingServicePicker: Messages, Mail, Notes, AirDrop, ...).
+    ///
+    /// Optional + defaulted for exactly the reason openRoadmapRef above is:
+    /// the chat pane's body sits at the type checker's budget, and every
+    /// existing construction site (Snapshot fixtures, tests) keeps compiling
+    /// untouched. nil = the hover bar simply omits the Share control, which is
+    /// the right behavior for a fixture with no window to anchor a picker to.
+    var share: ((String) -> Void)?
 }
 
 // ChatMessageRow renders ONE transcript row -- a user/assistant/system
@@ -1355,7 +1364,12 @@ struct ChatTranscriptView: View, Equatable {
                                           onToggleFold: { id in
                                               if docExpanded.contains(id) { docExpanded.remove(id) }
                                               else { docExpanded.insert(id) }
-                                          })
+                                          },
+                                          // Route the doc's filename link through the
+                                          // SAME action the hover bar's "open" uses, so
+                                          // the settled region and the live tail behave
+                                          // identically instead of one silently no-oping.
+                                          onOpenFile: { actions.openFile($0) })
                             .id("settledDoc")
                         // The seam between the doc's last message and the
                         // first SwiftUI row (the doc can only check seams
@@ -1645,6 +1659,9 @@ extension ChatPaneView {
                 let vs = ChatRegistry.shared.viewState(for: project)
                 vs.roadmapFocus = ref
                 vs.tab = .roadmap
+            },
+            share: { text in
+                ShareContent.present(text)
             })
     }
 
