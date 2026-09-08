@@ -799,8 +799,8 @@ func writePNG(w http.ResponseWriter, b []byte) {
 // installable as a home screen app on iOS and Android. Icons are generated at
 // runtime (web_icons.go) and served from the paths below.
 var webManifestJSON = `{
-  "name": "Polaris",
-  "short_name": "Polaris",
+  "name": "Commandem",
+  "short_name": "Commandem",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -867,7 +867,7 @@ self.addEventListener('fetch', function(e) {
 self.addEventListener('push', function(e) {
   var data = {};
   try { data = e.data ? e.data.json() : {}; } catch (err) {}
-  var title = data.title || 'Polaris';
+  var title = data.title || 'Commandem';
   var body = data.body || 'A project needs attention.';
   e.waitUntil(self.registration.showNotification(title, {
     body: body,
