@@ -60,8 +60,14 @@ func TestWebRootServesHTML(t *testing.T) {
 	if !strings.HasPrefix(ct, "text/html") {
 		t.Errorf("Content-Type = %q, want text/html", ct)
 	}
-	if !strings.Contains(w.Body.String(), "Polaris") {
-		t.Error("HTML page should contain 'Polaris'")
+	// Brand assertion, updated with the Polaris -> Commandem rename. The
+	// manifest/title are what a phone shows on the home screen, so a stale
+	// brand here is user-visible, not cosmetic-internal.
+	if !strings.Contains(w.Body.String(), "Commandem") {
+		t.Error("HTML page should contain 'Commandem'")
+	}
+	if strings.Contains(w.Body.String(), "<title>Polaris") {
+		t.Error("pre-rename brand leaked back into the shell title")
 	}
 }
 
@@ -369,8 +375,11 @@ func TestWebManifestJSON(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
 		t.Fatalf("manifest is not valid JSON: %v", err)
 	}
-	if m["name"] != "Polaris" {
-		t.Errorf("name = %v, want Polaris", m["name"])
+	if m["name"] != "Commandem" {
+		t.Errorf("name = %v, want Commandem", m["name"])
+	}
+	if m["short_name"] != "Commandem" {
+		t.Errorf("short_name = %v, want Commandem", m["short_name"])
 	}
 	if m["display"] != "standalone" {
 		t.Errorf("display = %v, want standalone", m["display"])
