@@ -1101,6 +1101,29 @@ enum Snapshot {
         // role-labeled turns, a tool one-liner, syntax-colored code, the
         // mono table grid, a folded long message, and the New divider -- the
         // shapes settled history renders without SwiftUI rows.
+        // THE INLINE-CODE FILL BLEED (owner screenshot 2026-09-08:
+        // "highlighting that goes beyond message bubble edges"). A user bubble
+        // is RIGHT-aligned and drawn around the text's used width, but a
+        // `.backgroundColor` run that WRAPS is filled to the LINE FRAGMENT
+        // edges -- which span the whole container -- so the fill ran left past
+        // the bubble border. The spans below are chosen to be long enough to
+        // wrap at this width, which is what makes this a reproduction and not
+        // just a picture of inline code.
+        trace("43-inline-code-bleed")
+        shot("43-inline-code-bleed", into: dir, size: CGSize(width: 560, height: 300)) {
+            let m = CommandemChat.ChatMessage(role: "user", text:
+                "the default whenever a supported SDK exists is `anthropic, @anthropic-ai/sdk, "
+                + "com.anthropic.*` for the project, and please default to "
+                + "`thinking: {type: \"adaptive\"}` for anything remotely complicated")
+            return ScrollView {
+                TranscriptDocView(messages: [m],
+                                  fontSizeName: "100",
+                                  fontDesignName: "System",
+                                  newMarker: nil)
+                    .padding(Space.md)
+            }
+        }
+
         trace("34-transcript-doc")
         shot("34-transcript-doc", into: dir, size: CGSize(width: 560, height: 620)) {
             var tool = CommandemChat.ChatMessage(role: "tool", text: "",
