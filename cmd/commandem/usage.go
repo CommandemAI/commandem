@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/anthropicusage"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sources"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
@@ -138,6 +140,67 @@ type usageReport struct {
 	// Weekly activity analysis from claude's own stats-cache.json (the data
 	// behind its in-app /usage). Nil when the cache is absent/unreadable.
 	Activity *activityReport `json:"activity,omitempty"`
+	// GROUND-TRUTH API usage + cost from the Usage & Cost Admin API, for
+	// accounts whose traffic is billed to a Claude Console ORGANIZATION.
+	// Additive + omitempty: nil for everyone else, which is most people --
+	// a Pro/Max subscription has no organization and therefore nothing here.
+	// This is a DIFFERENT METER from everything above: it reports API
+	// pay-as-you-go spend, never subscription rate-limit windows.
+	Org *orgUsageReport `json:"org,omitempty"`
+}
+
+// orgUsageReport is the Admin API's answer, normalized for the wire.
+type orgUsageReport struct {
+	StartingAt    string           `json:"starting_at"`
+	EndingAt      string           `json:"ending_at"`
+	UncachedInput int64            `json:"uncached_input_tokens"`
+	CachedInput   int64            `json:"cached_input_tokens"`
+	CacheCreation int64            `json:"cache_creation_tokens"`
+	Output        int64            `json:"output_tokens"`
+	PerModel      map[string]int64 `json:"per_model,omitempty"`
+	// CostUSD is a POINTER: the cost report is a separate endpoint, and a
+	// plain 0 would be indistinguishable from "we did not ask" -- i.e. a
+	// confident $0.00 that only means the call was skipped or failed.
+	CostUSD *float64 `json:"cost_usd,omitempty"`
+	// Err records why the fetch failed, so a missing section explains itself
+	// instead of looking like "you spent nothing".
+	Err string `json:"error,omitempty"`
+}
+
+// fetchOrgUsage reads the Admin API when a credential exists. Returns nil (no
+// section, no noise) when there is none -- the quiet-skip doctrine: most users
+// are subscription-only and nagging them to configure an org they do not have
+// is the cry-wolf failure the deps preflight was just fixed for.
+func fetchOrgUsage(days int) *orgUsageReport {
+	if !anthropicusage.Available() {
+		return nil
+	}
+	if days <= 0 || days > 31 {
+		days = 7 // the endpoint caps 1d buckets at 31
+	}
+	to := time.Now().UTC()
+	from := to.AddDate(0, 0, -days)
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	c := anthropicusage.New()
+	out := &orgUsageReport{
+		StartingAt: from.Format(time.RFC3339), EndingAt: to.Format(time.RFC3339),
+	}
+	rep, err := c.Usage(ctx, from, to, "1d")
+	if err != nil {
+		out.Err = err.Error()
+		return out
+	}
+	t := rep.Totals()
+	out.UncachedInput, out.CachedInput = t.UncachedInput, t.CachedInput
+	out.CacheCreation, out.Output, out.PerModel = t.CacheCreation, t.Output, t.PerModel
+	// Cost is best-effort and SEPARATE: a usage report that succeeded is still
+	// worth showing if billing is unavailable (the docs note Priority Tier
+	// costs are excluded from this endpoint entirely).
+	if usd, cerr := c.Cost(ctx, from, to); cerr == nil {
+		out.CostUSD = &usd
+	}
+	return out
 }
 
 // activityReport is the weekly-usage-with-analysis derived from claude's
@@ -514,6 +577,11 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 		rep.Activity = buildActivityReport(sc)
 	}
 
+	// GROUND-TRUTH org API usage, when a Console admin credential exists.
+	// A network call, so it runs only when opted in -- Available() is false
+	// for every subscription-only account and the whole path is skipped.
+	rep.Org = fetchOrgUsage(7)
+
 	// Busiest first (by output tokens - the work the agent produced).
 	sort.Slice(rep.Projects, func(i, j int) bool {
 		return rep.Projects[i].OutputTokens > rep.Projects[j].OutputTokens
@@ -521,6 +589,32 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 
 	if jsonOut {
 		return emitJSON(rep)
+	}
+	if o := rep.Org; o != nil {
+		fmt.Println()
+		fmt.Println("  Organization API usage (ground truth, last 7d)")
+		if o.Err != "" {
+			// Never let a failed fetch read as "you spent nothing".
+			fmt.Printf("    unavailable: %s\n", o.Err)
+		} else {
+			total := o.UncachedInput + o.CachedInput + o.CacheCreation + o.Output
+			fmt.Printf("    tokens            %s (input %s, cache read %s, output %s)\n",
+				humanCount(total), humanCount(o.UncachedInput),
+				humanCount(o.CachedInput), humanCount(o.Output))
+			if o.CostUSD != nil {
+				fmt.Printf("    cost              $%.2f (billed, not an estimate)\n", *o.CostUSD)
+			}
+			for _, m := range sortedModelKeys(o.PerModel) {
+				fmt.Printf("      %-18s %s\n", m, humanCount(o.PerModel[m]))
+			}
+			if total == 0 {
+				// The expected result for a subscription user who set up an
+				// org: correct, and confusing unless it says so.
+				fmt.Println("    (no API traffic billed to this organization -- a Pro/Max")
+				fmt.Println("     subscription is a separate meter and is not reported here)")
+			}
+		}
+		fmt.Println()
 	}
 	if r := rep.Real; r != nil {
 		// Disclose the capture age: the harvest is a snapshot from the last
@@ -697,4 +791,14 @@ func humanCount(n int64) string {
 	default:
 		return commifyInt64(n)
 	}
+}
+
+// sortedModelKeys gives the per-model breakdown a stable, biggest-first order.
+func sortedModelKeys(m map[string]int64) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool { return m[keys[i]] > m[keys[j]] })
+	return keys
 }
