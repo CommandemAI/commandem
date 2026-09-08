@@ -754,6 +754,18 @@ struct HomeFleetFeed: View {
         }
     }
 
+    /// Queued rows shown before the fold. Running rows are NEVER capped -- a
+    /// live run is exactly what the command center exists to surface, and
+    /// stopping one needs its row on screen. Queued runs are inert until the
+    /// runner drains them, and they are what made Fleet the tallest section:
+    /// LazyVGrid gives every row in the grid the height of its tallest cell,
+    /// so five queued cards beside a two-row Chats section left a column of
+    /// dead space (owner: "that's very wasteful"). Capping the inert tail
+    /// shortens the whole grid row; the full queue stays one click away here
+    /// and complete in `commandem queue` / the Agents pane.
+    private static let fleetQueuedCap = 3
+    @State private var fleetShowAllQueued = false
+
     private var fleetSection: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: Space.sm) {
@@ -780,9 +792,26 @@ struct HomeFleetFeed: View {
                     MissionStageRow(run: r, live: true, onKill: { Task { await kill(r) } },
                                     onOpen: onSelect.map { sel in { openInChat(r.project, sel) } }).equatable()
                 }
-                ForEach(queued) { r in
+                let visibleQueued = fleetShowAllQueued
+                    ? queued : Array(queued.prefix(Self.fleetQueuedCap))
+                ForEach(visibleQueued) { r in
                     MissionStageRow(run: r, live: false, onKill: { Task { await kill(r) } },
                                     onOpen: onSelect.map { sel in { openInChat(r.project, sel) } }).equatable()
+                }
+                if queued.count > Self.fleetQueuedCap {
+                    Button {
+                        fleetShowAllQueued.toggle()
+                    } label: {
+                        Label(fleetShowAllQueued
+                              ? "Show fewer"
+                              : "Show \(queued.count - Self.fleetQueuedCap) more queued",
+                              systemImage: fleetShowAllQueued ? "chevron.up" : "chevron.down")
+                            .font(.caption)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(fleetShowAllQueued
+                                        ? "Show fewer queued runs"
+                                        : "Show \(queued.count - Self.fleetQueuedCap) more queued runs")
                 }
             }
         }
