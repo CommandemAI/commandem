@@ -189,15 +189,50 @@ func geminiDepCheck() depCheck {
 	}
 }
 
+// codexLoggedIn reports whether the codex CLI holds a working SUBSCRIPTION
+// login (`codex login status` -> "Logged in using ChatGPT"). Probed the same
+// way the gh check probes `gh auth status` rather than assuming from presence.
+func codexLoggedIn() bool {
+	out, err := exec.Command("codex", "login", "status").CombinedOutput()
+	return err == nil && strings.Contains(strings.ToLower(string(out)), "logged in")
+}
+
 func openaiDepCheck() depCheck {
 	hasKey := os.Getenv("OPENAI_API_KEY") != ""
 	_, cliErr := exec.LookPath("codex")
 	cli := cliErr == nil
+	// The probe is the only impure part, so it is skipped when it cannot
+	// change the answer (a key already covers both paths).
+	return openaiDepDecision(hasKey, cli, cli && !hasKey && codexLoggedIn())
+}
+
+// openaiDepDecision is the pure decision behind openaiDepCheck, split out so
+// the four states can be unit-tested without a codex install or a real login.
+func openaiDepDecision(hasKey, cli, loggedIn bool) depCheck {
 	switch {
 	case hasKey:
 		return dep("openai", depOK, false, "OPENAI_API_KEY set", "")
+	// A SUBSCRIPTION LOGIN IS NOT A HALF-CONFIGURED KEY. This branch used to
+	// warn "codex CLI installed but no OPENAI_API_KEY -> set OPENAI_API_KEY",
+	// which mislabelled a fully working agent as needing attention: codex
+	// authenticates via `codex login` (ChatGPT), and on that auth alone it
+	// drives `chat --agent codex` and the capstone harnesses perfectly well
+	// (R13b ran 60 codex trials, zero empty, with no key set). The nudge was
+	// telling the owner to fix something that was not broken -- and a preflight
+	// that cries wolf is one you stop reading.
+	//
+	// The distinction the check was missing is that ONE name covers TWO paths:
+	// the codex CLI AGENT path (subscription auth) and the openai HTTP provider
+	// used by eval/route (key only). Report which of the two is live instead of
+	// collapsing them.
+	case cli && loggedIn:
+		return dep("openai", depOK, false,
+			"codex CLI logged in (agent path usable); no OPENAI_API_KEY, so the HTTP provider for eval/route is not",
+			"set OPENAI_API_KEY only if you want openai as an eval/route provider")
 	case cli:
-		return dep("openai", depWarn, false, "codex CLI installed but no OPENAI_API_KEY", "set OPENAI_API_KEY")
+		return dep("openai", depWarn, false,
+			"codex CLI installed but NOT logged in and no OPENAI_API_KEY",
+			"run `codex login` for the agent path, or set OPENAI_API_KEY for eval/route")
 	default:
 		return dep("openai", depSkip, false, "not set up (optional LLM provider for eval/route)", "set OPENAI_API_KEY")
 	}
