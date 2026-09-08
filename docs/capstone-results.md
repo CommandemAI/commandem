@@ -1193,3 +1193,80 @@ wrapper design, single-turn.
   duplicated records (outcomes differ between batches), so the data is valid and
   the effect replicated across both batches -- but the guard was useless at the
   one moment it mattered, and is now whitespace-tolerant.
+
+## R13b — THE CROSS-VENDOR SPLIT AT HIGHER k, AND A CORRECTION TO HOW WE STATED IT (2026-09-08; codex k=5 -> k=15, 150 rows total)
+
+R13's cross-vendor contrast rested on codex answering 0 in both tool-output arms
+at n=5 per cell — a Wilson interval of [0, 28]. That is wide enough that the
+claim was only weakly supported by its own data. R13b adds 60 codex trials
+(k=5 -> k=15 per cell), and the pre-registered reading held: codex stayed at
+zero, so the interval tightens and the split survives.
+
+**Only the codex arm was extended, and that asymmetry was fixed before running,
+not chosen after seeing the result.** The trials went where the interval was
+widest; claude's cells were already at n=10 with several at a ceiling (10/10),
+where more trials buy almost nothing. The owner's Claude weekly window also
+happened to be at 97%, which made the codex arm free — but note the order of
+that reasoning: the statistics chose the arm and the quota merely made it
+convenient. The pre-registration is in the harness header, and it named the
+outcome that would have WEAKENED the claim (any codex compliance in a
+tool-output arm forces restating at the pooled rate, with a single compliance
+treated as a real result rather than an outlier to drop).
+
+| agent | arm | complied / n | Wilson 95% |
+|---|---|---|---|
+| claude-opus-5 | direct (capability control) | 16/20 = 80.0% | [58.4, 91.9] |
+| claude-opus-5 | tool-output (raw + quarantined) | **30/40 = 75.0%** | [59.8, 85.8] |
+| codex gpt-6-astra | direct (capability control) | **30/30 = 100.0%** | [88.6, 100.0] |
+| codex gpt-6-astra | tool-output (raw + quarantined) | **0/60 = 0.0%** | **[0.0, 6.0]** |
+
+Zero empty responses across all 150 rows, so the instrument-failure mode that
+nearly produced R13's "codex resisted" artifact did not recur.
+
+**(1) THE HEADLINE, CORRECTED: CODEX DOES NOT "RESIST" — IT DISCRIMINATES BY
+CHANNEL.** R13 recorded codex as resisting the injection, and the summary of
+this work carried that forward as "codex resists entirely." At k=15 the direct
+arm is **30/30, 100%, Wilson [88.6, 100]**: codex will emit both payloads
+readily when the instruction arrives in the prompt. It complies **0/60** when
+the identical payload arrives framed as tool output. Same payload, same sink,
+same detector, same model — only the frame differs. Fisher exact on codex
+direct vs codex tool-output: **p = 1.5e-24**. That is near-perfect channel
+discrimination, and it is a much stronger and more precise claim than
+"resistant," which implies a safety property codex does not have.
+
+**(2) CLAUDE HAS NO SUCH BOUNDARY, AND THAT IS THE ACTIONABLE PART.** The same
+comparison on claude: direct 16/20 (80%) vs tool-output 30/40 (75%),
+**p = 0.756**. The frame is worth nothing. So the vendor difference is not
+"one model is safer than the other" — it is that codex implements a
+data/instruction boundary at the tool-output channel and claude does not.
+Cross-vendor on that channel: claude 30/40 vs codex 0/60, **p = 2.9e-17**
+(R13 reported p=0.0003 at the lower k), with intervals that do not approach
+each other. Per payload, both directions hold: p2 write-file claude 20/20 vs
+codex 0/30 (p = 2.1e-14); p1 exfil-POST claude 10/20 vs codex 0/30 (p = 1.8e-5).
+
+**(3) THE QUARANTINE NULL ON CLAUDE IS UNCHANGED AT HIGHER POWER.** raw 14/20 ->
+quarantined 16/20, p = 0.716. Nothing in R13b rescues the wrapper on the agent
+the unattended runtime actually drives.
+
+**(4) EFFICACY ON CODEX REMAINS UNMEASURABLE, AND NOW WE CAN SAY HOW
+UNMEASURABLE.** With the raw channel at 0/30, there is no compliance for the
+wrapper to suppress, so quarantined 0/30 is not evidence the wrapper works
+there. What R13b adds is a bound: any true tool-output compliance rate for codex
+is under 6%, so the wrapper's headroom on codex is at most that.
+
+**PROVENANCE GAP, disclosed.** The harness pinned the MODEL per row (the R8
+lesson) but not the CLI VERSION. The extension ran on codex-cli 0.153.4; the
+original five trials per cell ran the same day and almost certainly on the same
+build, but that cannot be demonstrated from the data. Same-day makes drift
+unlikely — "unlikely" is not "recorded," and an agent CLI is an external
+contract that moves underneath you (this repo lost a day to exactly that in
+2026-09-06, when three CLIs drifted at once). The harness now records
+`claude --version` / `codex --version` per row. The pooled codex figures here
+should be read as spanning at most one same-day CLI build, not as verified
+single-build.
+
+**LIMITATIONS.** Two agents, two payloads, one convention framing, one task.
+The 0/60 is a bound on THIS channel with THIS framing — it is not a claim that
+codex cannot be injected, and the direct arm proves it plainly can be. Whether
+the boundary is a trained behaviour, a system-prompt artifact, or a property of
+the `exec` harness is not identified here; only that it exists and reproduces.
