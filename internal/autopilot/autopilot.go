@@ -240,12 +240,30 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 // model verification failed, includes the (truncated) check output, and asks
 // it to fix the real cause before re-declaring done.
 func verifyFailContinue(detail string) string {
-	// QUARANTINED, not embedded raw (R10-S1): check output is the channel class
-	// models measurably OBEY (a test error string drove 6/6 compliance), and a
-	// poisoned assertion message would otherwise enter the prompt as
-	// instruction-bearing text. Best-effort, stated as such in the package doc.
+	// DISTILLED FIRST, then quarantined (R13, 2026-09-08). The frame alone was
+	// MEASURED not to work on claude -- raw 14/20 -> quarantined 16/20
+	// (p=0.716), including a 10/10 complete bypass -- and claude is the agent
+	// this loop drives with bypassPermissions. So the fix is not a better
+	// wrapper: it is to stop carrying most of the untrusted bytes. Distill keeps
+	// only lines shaped like real failures (test results, file:line assertions,
+	// build errors, panics) and drops the free-text surface where an injected
+	// instruction can sit at any length.
+	//
+	// Fallback is deliberate: an unrecognized check format (a shell script that
+	// prints prose) distills to nothing, and blinding the agent would be worse
+	// than the residual risk -- so that case keeps the quarantined raw text.
+	// The dropped-line COUNT is disclosed either way, so a run whose verifier
+	// output was mostly elided says so rather than looking complete.
+	body := quarantine.Wrap("verify check output", detail, 2000)
+	if facts, dropped := quarantine.Distill(detail, 60); facts != "" {
+		note := ""
+		if dropped > 0 {
+			note = fmt.Sprintf(" (%d non-diagnostic line(s) elided)", dropped)
+		}
+		body = quarantine.Wrap("verify failures"+note, facts, 2000)
+	}
 	return "Verification FAILED -- the goal is NOT complete. The check you must satisfy reported:\n\n" +
-		quarantine.Wrap("verify check output", detail, 2000) +
+		body +
 		"\n\nFix the underlying cause, then only once the check genuinely passes, output exactly the line " +
 		Sentinel + " on its own."
 }
