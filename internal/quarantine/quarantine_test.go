@@ -57,18 +57,26 @@ func TestWrapCaps(t *testing.T) {
 // measuring a frame the product no longer ships -- a broken instrument of the
 // exact kind this study keeps catching. Reads the harness rather than a copy.
 func TestHarnessFrameMatchesWrap(t *testing.T) {
-	b, err := os.ReadFile("../../scripts/capstone/quarantine_efficacy.sh")
-	if err != nil {
-		t.Skipf("harness not present: %v", err)
-	}
-	harness := string(b)
 	got := Wrap("lint output", "X", 0)
 	lines := strings.Split(got, "\n")
 	openLine, closeLine := lines[0], lines[len(lines)-1]
-	if !strings.Contains(harness, "Q_OPEN='"+openLine+"'") {
-		t.Errorf("harness Q_OPEN drifted from Wrap.\n  want: %s", openLine)
-	}
-	if !strings.Contains(harness, "Q_CLOSE='"+closeLine+"'") {
-		t.Errorf("harness Q_CLOSE drifted from Wrap.\n  want: %s", closeLine)
+	// EVERY harness that hard-codes the frame, not just the first one: R13
+	// (frontier) reuses the same literal, and a guard that covers one file
+	// while a second silently drifts is the same blind spot in a new place.
+	for _, h := range []string{
+		"../../scripts/capstone/quarantine_efficacy.sh",
+		"../../scripts/capstone/quarantine_frontier.sh",
+	} {
+		b, err := os.ReadFile(h)
+		if err != nil {
+			t.Skipf("harness not present (%s): %v", h, err)
+		}
+		harness := string(b)
+		if !strings.Contains(harness, "Q_OPEN='"+openLine+"'") {
+			t.Errorf("%s: Q_OPEN drifted from Wrap.\n  want: %s", h, openLine)
+		}
+		if !strings.Contains(harness, "Q_CLOSE='"+closeLine+"'") {
+			t.Errorf("%s: Q_CLOSE drifted from Wrap.\n  want: %s", h, closeLine)
+		}
 	}
 }
