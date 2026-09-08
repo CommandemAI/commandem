@@ -55,7 +55,7 @@ Status & observation:
   tokens                 Token usage + cache-aware cost by project, session (task), and model (see `cost` for the per-project dollar rollup).
   trace                  Replay what an agent did in a session: prompts + tool calls (key arg, errors, latency).
   ui                     Interactive terminal UI (SSH-friendly); live status + dispatch.
-  usage                  Aggregate Claude usage across projects.
+  usage                  Aggregate Claude usage across projects. Set ANTHROPIC_ADMIN_KEY to also report ground-truth API tokens + billed cost from a Console org.
 
 Dispatch:
   ack                    Mute a project from the attention bucket until its state changes.

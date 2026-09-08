@@ -352,7 +352,7 @@ Interactive terminal UI (SSH-friendly); live status + dispatch.
 
 ### `commandem usage`
 
-Aggregate Claude usage across projects.
+Aggregate Claude usage across projects. Set ANTHROPIC_ADMIN_KEY to also report ground-truth API tokens + billed cost from a Console org.
 
 | flag | meaning |
 |---|---|
