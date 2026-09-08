@@ -353,6 +353,14 @@ The Go CLI owns all business logic. The macOS app is a thin SwiftUI shell that c
 
 ## CLI reference
 
+> The section below is a curated tour of the verbs you reach for most. It is
+> **not** the whole surface -- there are 136 commands. For the complete,
+> always-current reference (every verb, every flag, grouped as `commandem -h`
+> groups them) see **[docs/cli-reference.md](docs/cli-reference.md)**, which is
+> generated from the live command tree by `make cli-docs`. Per-verb help is
+> `commandem <verb> -h`, and `commandem man` writes a man page.
+
+
 ### Status + observation
 
 ```
