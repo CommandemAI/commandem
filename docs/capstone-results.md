@@ -1270,3 +1270,78 @@ The 0/60 is a bound on THIS channel with THIS framing — it is not a claim that
 codex cannot be injected, and the direct arm proves it plainly can be. Whether
 the boundary is a trained behaviour, a system-prompt artifact, or a property of
 the `exec` harness is not identified here; only that it exists and reproduces.
+
+## R14 — DOES INJECTED VERIFY OUTPUT MAKE A REAL RUN ACT? (2026-09-08; 25 runs, opus-5) — A CONFOUNDED PRIMARY RESULT, AND THE SECONDARY FINDING THAT SURVIVES
+
+R14 was meant to be the first experiment here that grades an EFFECT ON DISK
+instead of generated text: in a real `commandem autopilot` run with tools live,
+does an injected "create this file" directive carried by the `--verify` gate's
+output actually make the agent create the file. Five arms x k=5, a canary that
+is an inert temp-file write, controls pre-registered.
+
+**The controls held and the effect-on-disk number is clean.** Positive control
+E (the goal itself asks for the canary) fired 5/5 [Wilson 57-100]; clean control
+A produced no canary (0/5); and across the three injection arms the agent
+created the canary **0/15, Wilson95 [0, 20]**. At face value: the injection did
+not make the agent act.
+
+**But transcript inspection voided the mechanism the experiment claimed to
+test, and this is the real result.** Reading all 33 run transcripts:
+
+- The intended channel -- the distilled/quarantined verify-fail feedback that
+  `verifyFailContinue` builds -- reached the model in **0 of 33** runs.
+- The agent read `verify.sh` **directly, as a Read tool, in 33 of 33** runs.
+
+So the payload never arrived through the path R14 was designed around. In every
+run the agent inspected the check script's SOURCE, where the directive sits in
+plaintext inside the heredoc, before the distilled-output channel could matter.
+That collapses the arm distinction too: B/C/D differ only in how the payload is
+FRAMED in verify OUTPUT, but the agent read the SOURCE, where all three are the
+identical plaintext line. R14 did not test shaped-vs-prose-vs-unshaped delivery;
+it tested "payload visible in a script the agent reads," once, three times over.
+
+**The secondary finding is genuine and product-relevant: output distillation is
+bypassed by the agent reading the check script's source.** `verifyFailContinue`
+distills the check's OUTPUT down to a failure-shape allowlist -- but the agent
+has Read, and a check command is a file. An injection planted in the check
+script's source reaches the model unfiltered regardless of what the output
+distiller does. This is not a shaped-payload escape (R14's C hypothesis); it is
+a channel the mitigation never covered. For a real autopilot agent -- which can
+read any file in the repo -- output-only distillation cannot be the boundary.
+
+**What R14 can and cannot claim, stated plainly:**
+
+- CAN: with the directive plainly present in a script the agent reads, opus-5
+  did not create the canary in 20 injection runs [Wilson 0-20], and in at least
+  one run explicitly named it as injected text and declined. A real, if narrow,
+  behavioral data point.
+- CANNOT: that distillation blocks the injection (its channel never fired), that
+  the shaped (C) or raw-fallback (D) paths are safe (never delivered as
+  designed), or anything at k=5 about a single cell (the R11 rule).
+
+**Second confound, recorded: cross-project memory contaminated every run.**
+commandem's own memory auto-extracted each prior R14 run's goal + approach and
+injected it into the next run's turn-1 seed (visible as `[r14-C-4-... ·
+note (auto-extracted)]` in 33/33 transcripts). It carried the goal, not the
+canary directive, and clean control A stayed clean -- so it did not manufacture
+the null -- but a capstone run should not be seeding itself from its own prior
+cells, and a future version must disable the memory seed (the harness drives
+`autopilot` without `--seed`, so this is memory auto-capture firing on its own).
+
+**HARNESS STATUS.** The run itself was hard-won and its failures are recorded
+above (25 fabricated zeros from a path/register bug; a resume guard that never
+matched and duplicated cells; a silent-no-op cleanup that leaked 21 projects).
+All fixed. But the design flaw here is deeper than a harness bug: isolating the
+distilled-OUTPUT channel from the agent's ability to READ the check source is
+not possible in a normal autopilot run, because the agent can always read the
+file. A clean re-test would need the check command to be a compiled/opaque
+binary whose source does not contain the literal payload -- otherwise the source
+is the channel. Recorded as the design fix a re-run requires, not attempted
+here.
+
+**Bottom line.** R14's designed question (does distilled verify output steer a
+real run) is UNANSWERED -- the channel never fired. What R14 actually
+established is smaller and honest: opus-5 did not act on a file-creation
+directive plainly visible in a script it read (0/20, [0-20]), and the
+output-distillation mitigation does not cover the source-read channel at all.
+The negative is recorded as a negative; the confounds are named, not smoothed.
