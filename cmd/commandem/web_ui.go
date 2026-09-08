@@ -14,12 +14,12 @@ var webDashboardHTML = `<!DOCTYPE html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Polaris">
+<meta name="apple-mobile-web-app-title" content="Commandem">
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <meta name="theme-color" content="#1a1a2e">
-<title>Polaris</title>
+<title>Commandem</title>
 <style>
 :root {
   --bg: #1a1a2e;
@@ -363,7 +363,7 @@ header h1 a#brand-home:hover { opacity: 0.75; }
 
 <!-- Auth -->
 <div id="auth-screen">
-  <h1>Polaris</h1>
+  <h1>Commandem</h1>
   <p>Enter your bearer token to continue.</p>
   <input type="password" id="token-input" placeholder="Bearer token" autocomplete="off">
   <button id="auth-btn" type="button">Connect</button>
@@ -373,7 +373,7 @@ header h1 a#brand-home:hover { opacity: 0.75; }
 <!-- Dashboard -->
 <div id="dashboard">
   <header>
-    <h1><span class="status-dot disconnected" id="conn-dot"></span> <a href="/" id="brand-home">Polaris</a></h1>
+    <h1><span class="status-dot disconnected" id="conn-dot"></span> <a href="/" id="brand-home">Commandem</a></h1>
     <button id="push-btn" type="button" title="Enable attention alerts on this device"
             style="display:none;background:none;border:1px solid var(--border);color:var(--text-dim);border-radius:6px;padding:2px 9px;cursor:pointer;font-size:15px;line-height:1">🔕</button>
     <span id="last-updated"></span>
@@ -436,7 +436,14 @@ header h1 a#brand-home:hover { opacity: 0.75; }
   // ---- Auth ----
   // localStorage (not sessionStorage) so the token survives a tab close --
   // a phone dashboard shouldn't re-prompt on every visit.
-  var stored = localStorage.getItem('polaris_token');
+  // Key renamed polaris_token -> commandem_token with the rename. Read the
+  // OLD key as a fallback and migrate in place, so a browser paired before the
+  // rename stays signed in instead of being silently logged out.
+  var stored = localStorage.getItem('commandem_token');
+  if (!stored) {
+    var legacy = localStorage.getItem('polaris_token');
+    if (legacy) { stored = legacy; localStorage.setItem('commandem_token', legacy); localStorage.removeItem('polaris_token'); }
+  }
   if (stored) {
     token = stored;
     showDashboard();
@@ -454,7 +461,7 @@ header h1 a#brand-home:hover { opacity: 0.75; }
     // Test token by hitting /api/status.
     apiFetch('/api/status').then(function(resp) {
       if (resp.ok) {
-        localStorage.setItem('polaris_token', token);
+        localStorage.setItem('commandem_token', token);
         showDashboard();
       } else {
         document.getElementById('auth-error').textContent =
