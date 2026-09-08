@@ -98,13 +98,35 @@ ios-test-sim:
 # a debug build only; renders to $(SNAPDIR) (default ./menubar/.snapshots).
 # See "How the app is tested visually" in CLAUDE.md.
 SNAPDIR ?= menubar/.snapshots
+# HANG budgets, NOT render budgets -- the distinction is the bug these replace.
+# The old values (60s / 45s) were sized to how long a render happened to take
+# when they were written. The set grew, a full render reached 64s at 78 views,
+# and the 60s kill started severing the tail SILENTLY: the target reported its
+# partial count as though it were complete, which is how 41-change-card sat
+# unrendered while `make snapshots` printed a cheerful success line. It was also
+# a RACE, so the number of views lost varied with machine load.
+#
+# So these are now sized for "the process is wedged", not "the render is slow",
+# and a kill is a hard FAILURE with a named cause rather than a quiet shrug.
+# Raise them when the set genuinely grows; the target will tell you to.
+SNAPHANG ?= 300
+LIVEHANG ?= 180
 snapshots:
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all swift build -c debug
 	mkdir -p $(SNAPDIR)
 	rm -f $(SNAPDIR)/*.png
 	@COMMANDEM_SNAPSHOT=$(abspath $(SNAPDIR)) menubar/.build/debug/CommandemMenuBar >/dev/null 2>&1 & \
-	pid=$$!; for i in $$(seq 1 60); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; kill $$pid 2>/dev/null || true
-	@echo "commandem: rendered $$(ls -1 $(SNAPDIR)/*.png 2>/dev/null | wc -l | tr -d ' ') view(s) to $(SNAPDIR)"
+	pid=$$!; killed=0; \
+	for i in $$(seq 1 $(SNAPHANG)); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; \
+	if kill -0 $$pid 2>/dev/null; then kill $$pid 2>/dev/null; killed=1; fi; \
+	n=$$(ls -1 $(SNAPDIR)/*.png 2>/dev/null | wc -l | tr -d ' '); \
+	if [ $$killed = 1 ]; then \
+	  echo "commandem: TRUNCATED -- killed after $(SNAPHANG)s with $$n view(s) in $(SNAPDIR)."; \
+	  echo "  The render did not finish, so the set is INCOMPLETE and the missing"; \
+	  echo "  views are whichever render last. Raise SNAPHANG, or fix a genuine hang."; \
+	  exit 1; \
+	fi; \
+	echo "commandem: rendered $$n view(s) to $(SNAPDIR)"
 # `make live-snapshots` -- the OTHER visual harness: it launches the REAL
 # assembled app (window on screen, real registry) and captures the composite
 # window across driven states (sidebar+detail split, Settings tab filtering,
@@ -118,8 +140,15 @@ live-snapshots:
 	mkdir -p $(LIVEDIR)
 	rm -f $(LIVEDIR)/*.png
 	@COMMANDEM_LIVE_SNAPSHOT=$(abspath $(LIVEDIR)) menubar/.build/debug/CommandemMenuBar >/dev/null 2>&1 & \
-	pid=$$!; for i in $$(seq 1 45); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; kill $$pid 2>/dev/null || true
-	@echo "commandem: captured $$(ls -1 $(LIVEDIR)/*.png 2>/dev/null | wc -l | tr -d ' ') live window state(s) to $(LIVEDIR)"
+	pid=$$!; killed=0; \
+	for i in $$(seq 1 $(LIVEHANG)); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; \
+	if kill -0 $$pid 2>/dev/null; then kill $$pid 2>/dev/null; killed=1; fi; \
+	n=$$(ls -1 $(LIVEDIR)/*.png 2>/dev/null | wc -l | tr -d ' '); \
+	if [ $$killed = 1 ]; then \
+	  echo "commandem: TRUNCATED -- killed after $(LIVEHANG)s with $$n state(s) in $(LIVEDIR)."; \
+	  exit 1; \
+	fi; \
+	echo "commandem: captured $$n live window state(s) to $(LIVEDIR)"
 # `make soak` -- the INTERACTION soak, the third harness and the REQUIRED bar
 # for UI-perf changes. Doctrine: idle-clean is not evidence for typing-driven
 # classes; a UI-perf change ships only after soak passes. It launches the real
