@@ -322,7 +322,20 @@ struct ComposerCommandMenu: View, Equatable {
                     .init(title: "Snooze 24h") { CommandemDispatch.snooze(commandemPath: cp, project: project, duration: "24h") },
                     .init(title: "Snooze clear") { CommandemDispatch.snoozeClear(commandemPath: cp, project: project) },
                 ]),
-            ]))
+            ] + allVerbItems(project: project)))
+
+            // 5b. THE WHOLE TREE lives under the same subtree, one submenu per
+            // CLI group. The four buckets above stay because they DISPATCH
+            // directly (fire-and-forget, no arguments to decide); everything
+            // else DRAFTS an editable command line into the composer instead.
+            //
+            // That split is deliberate. The tree contains verbs that deploy,
+            // kill runs, serve a network surface and start unattended agents,
+            // and most verbs need arguments a menu cannot guess -- so a
+            // one-click execute would be both dangerous and usually wrong.
+            // Drafting reuses the app's existing hand-off (chat.pendingDraft,
+            // the roadmap and review-card path) and leaves the decision with
+            // the user.
 
             // 6. MY ACTIONS -- the SAME user-defined custom commands as the
             // cmd-K palette (UserDefaults "commandem.customCommands": name +
@@ -347,8 +360,33 @@ struct ComposerCommandMenu: View, Equatable {
         }
         // Match the + attach button's 26x26 hit area.
         .frame(width: 26, height: 26)
+        // Loaded OFF the render path: the menu is built at click time on main,
+        // so shelling the CLI there would block it. The section simply does not
+        // appear until the catalog lands (first open of a fresh launch).
+        .task { VerbCatalog.shared.loadIfNeeded(commandemPath: model.commandemPath) }
         .help("Commands: chat actions + project commands (commandem CLI)")
         .accessibilityLabel("Command menu")
+    }
+
+    /// One submenu per CLI group, each entry drafting its command line.
+    /// Empty until the catalog loads, which collapses the section rather than
+    /// showing a stub.
+    private func allVerbItems(project: String) -> [DeferredMenu.Item] {
+        let groups = VerbCatalog.shared.grouped
+        guard !groups.isEmpty else { return [] }
+        var out: [DeferredMenu.Item] = [.separator,
+                                        .init(title: "All commands (drafts into composer)", isHeader: true)]
+        for g in groups {
+            out.append(.init(title: "\(g.title) (\(g.verbs.count))", submenu: g.verbs.map { v in
+                // The short description rides along as the item's own text so
+                // the tree is browsable by someone who does not already know
+                // the verb -- the point of listing all of it.
+                .init(title: v.name) {
+                    chat.pendingDraft = VerbCatalog.draft(for: v, project: project)
+                }
+            }))
+        }
+        return out
     }
 }
 

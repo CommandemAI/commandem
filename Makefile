@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal test test-race e2e menubar-test ios-test ios-test-sim vet fmt lint coverage vulncheck hooks man recipes-index gallery snapshots live-snapshots soak
+.PHONY: build install universal test test-race e2e menubar-test ios-test ios-test-sim vet fmt lint coverage vulncheck hooks man recipes-index gallery snapshots live-snapshots soak cli-docs
 
 # Fast native single-arch build for local iteration.
 build:
@@ -98,6 +98,13 @@ ios-test-sim:
 # a debug build only; renders to $(SNAPDIR) (default ./menubar/.snapshots).
 # See "How the app is tested visually" in CLAUDE.md.
 SNAPDIR ?= menubar/.snapshots
+# `make cli-docs` -- regenerate the COMPLETE CLI reference from the live cobra
+# tree. The hand-maintained reference in README.md had drifted to 45 of ~132
+# verbs with nothing guarding it; this one cannot drift because nobody writes
+# it. Run it when the verb surface changes.
+cli-docs:
+	go run ./cmd/commandem man --markdown docs/cli-reference.md
+
 # HANG budgets, NOT render budgets -- the distinction is the bug these replace.
 # The old values (60s / 45s) were sized to how long a render happened to take
 # when they were written. The set grew, a full render reached 64s at 78 views,
