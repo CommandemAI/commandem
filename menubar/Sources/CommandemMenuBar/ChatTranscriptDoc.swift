@@ -1663,7 +1663,13 @@ final class BubbleLayoutManager: NSLayoutManager {
             return super.fillBackgroundRectArray(rectArray, count: rectCount,
                                                  forCharacterRange: charRange, color: color)
         }
-        color.setFill()
+        // BATCHED, like the implementation this overrides. The first version
+        // allocated an NSBezierPath per rect per draw, which is real work on a
+        // draw path -- inline code is dense in agent output, so this runs many
+        // times per scroll tick. NSRectFillListWithColor is what AppKit itself
+        // uses and costs one call for the whole run.
+        var clamped: [NSRect] = []
+        clamped.reserveCapacity(rectCount)
         for i in 0..<rectCount {
             let fill = rectArray[i]
             // Match each fill to the line it sits on by vertical overlap, then
@@ -1673,7 +1679,13 @@ final class BubbleLayoutManager: NSLayoutManager {
             else { continue }
             let r = Self.clampFill(fill, toLineUsed: NSRect(x: line.minX, y: fill.minY,
                                                             width: line.width, height: fill.height))
-            if !r.isEmpty { NSBezierPath(rect: r).fill() }
+            if !r.isEmpty { clamped.append(r) }
+        }
+        guard !clamped.isEmpty else { return }
+        color.setFill()
+        clamped.withUnsafeBufferPointer { buf in
+            guard let base = buf.baseAddress else { return }
+            __NSRectFillListUsingOperation(base, buf.count, .sourceOver)
         }
     }
 
