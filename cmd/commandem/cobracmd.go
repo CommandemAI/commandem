@@ -311,8 +311,11 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("restart-daemon", false, "Also `launchctl kickstart -k` the commandem daemon.")
 			}, cmdUpdate),
-		leafCobra("man [outfile]", "Generate a groff man page (commandem.1) for the command surface.",
-			func(fs *pflag.FlagSet) {}, cmdMan),
+		leafCobra("man [outfile]", "Generate a groff man page (commandem.1) for the command surface. --json emits the verb tree instead.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit the verb tree as JSON (name/short/group) instead of a man page.")
+				fs.Bool("markdown", false, "Emit the complete CLI reference as markdown instead of a man page.")
+			}, cmdMan),
 		leafCobra("projects", "List all projects in polaris's registry.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
