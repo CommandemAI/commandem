@@ -1608,8 +1608,77 @@ final class BubbleLayoutManager: NSLayoutManager {
     var bubbleRadius: CGFloat = 14
     /// Character range to flash after a find/jump lands.
     var flashRange: NSRange?
+    /// Draw origin captured in drawBackground, so fillBackgroundRectArray can
+    /// compare the rects AppKit hands it against layout-space geometry.
+    private var lastDrawOrigin: NSPoint = .zero
+
+    /// Clamp an AppKit background fill to the glyphs it belongs to.
+    ///
+    /// THE BUG (owner screenshot 2026-09-08: "highlighting that goes beyond
+    /// message bubble edges"). `.backgroundColor` is filled PER LINE FRAGMENT,
+    /// and a run that WRAPS is filled out to the fragment's edges -- to the
+    /// trailing edge on the line it leaves, from the leading edge on the line it
+    /// continues onto. A fragment spans the whole text container, but a bubble
+    /// is drawn around the text's USED width, so on a right-aligned user bubble
+    /// the fill ran left past the bubble border into empty margin.
+    ///
+    /// This is the third appearance of one hazard. The `.option` chip shipped as
+    /// ragged full-width bars TWICE for the same reason and was fixed by drawing
+    /// it here instead of using `.backgroundColor`; the code-fence copy chip
+    /// smeared its fill across a line for it too. Inline code cannot take the
+    /// same escape -- it is a text run, not a block -- so the fill is clamped
+    /// instead: intersect with the line's used rect, which hugs the glyphs.
+    ///
+    /// Pure + static so the geometry is testable without a text system.
+    static func clampFill(_ fill: NSRect, toLineUsed used: NSRect) -> NSRect {
+        let r = fill.intersection(used)
+        // An empty intersection means the fill sat entirely outside the glyphs
+        // (pure fragment padding) -- drop it rather than drawing a stray band.
+        return r.isNull ? .zero : r
+    }
+
+    /// Fill background runs clamped to their line's used rect.
+    override func fillBackgroundRectArray(_ rectArray: UnsafePointer<NSRect>, count rectCount: Int,
+                                          forCharacterRange charRange: NSRange, color: NSColor) {
+        guard rectCount > 0 else { return }
+        let glyphs = glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
+        guard glyphs.length > 0 else {
+            return super.fillBackgroundRectArray(rectArray, count: rectCount,
+                                                 forCharacterRange: charRange, color: color)
+        }
+        // The used rects for every line this run touches, in the SAME translated
+        // space as the rects AppKit passed us.
+        var used: [NSRect] = []
+        var g = glyphs.location
+        while g < NSMaxRange(glyphs) {
+            var eff = NSRange(location: 0, length: 0)
+            var u = lineFragmentUsedRect(forGlyphAt: g, effectiveRange: &eff)
+            u.origin.x += lastDrawOrigin.x
+            u.origin.y += lastDrawOrigin.y
+            used.append(u)
+            if eff.length == 0 { break }
+            g = NSMaxRange(eff)
+        }
+        guard !used.isEmpty else {
+            return super.fillBackgroundRectArray(rectArray, count: rectCount,
+                                                 forCharacterRange: charRange, color: color)
+        }
+        color.setFill()
+        for i in 0..<rectCount {
+            let fill = rectArray[i]
+            // Match each fill to the line it sits on by vertical overlap, then
+            // clamp horizontally to that line's glyphs.
+            guard let line = used.first(where: { $0.intersects(fill) })
+                    ?? used.min(by: { abs($0.midY - fill.midY) < abs($1.midY - fill.midY) })
+            else { continue }
+            let r = Self.clampFill(fill, toLineUsed: NSRect(x: line.minX, y: fill.minY,
+                                                            width: line.width, height: fill.height))
+            if !r.isEmpty { NSBezierPath(rect: r).fill() }
+        }
+    }
 
     override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
+        lastDrawOrigin = origin
         if let ts = textStorage, let tc = textContainers.first {
             let chars = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
 

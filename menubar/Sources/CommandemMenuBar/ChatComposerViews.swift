@@ -217,7 +217,6 @@ extension ChatPaneView {
 
             HStack(spacing: 6) {
                 attachButton
-                VoiceInputButton(draft: $draft)
                 ComposerCommandMenu(project: project, chat: chat,
                                     state: ComposerChatState(chat), model: model,
                                     chatAgent: $chatAgent, chatModel: $chatModel,
@@ -238,6 +237,11 @@ extension ChatPaneView {
                                         sessions: sessions, sessionLabel: sessionLabel)
                     .equatable()
                 sidecarButton
+                // Mic sits HERE, not in the left utility cluster (owner:
+                // "i don't like the positioning of the mic button"). Dictation
+                // produces the draft you are about to send, so it belongs
+                // beside the send action rather than next to attach/commands.
+                VoiceInputButton(draft: $draft)
                 composerActionButton(canSend: canSend)
             }
             .padding(.horizontal, Space.sm)
@@ -299,7 +303,7 @@ extension ChatPaneView {
         }
     }
 
-    // "Quick answer" (phase 30): a small secondary action shown ONLY while a
+    // "Quick Answer" (phase 30): a small secondary action shown ONLY while a
     // turn is running. Send (the primary action while busy) delivers your
     // message to the RUNNING AGENT -- it runs as the next turn, so a follow-up
     // instruction actually reaches the task. This button instead answers your
@@ -315,17 +319,26 @@ extension ChatPaneView {
             Button {
                 askOnSide()
             } label: {
-                Label("Quick answer", systemImage: "bolt.horizontal")
+                // ICON ONLY, name on hover (owner). The visible "Quick answer"
+                // text crowded the bar and pushed the PRIMARY action toward
+                // losing its own "Send" label -- and between the two, the
+                // primary one is the label worth spending width on. The name
+                // still exists, in the tooltip and to VoiceOver; it is the
+                // pixels that are gone, not the affordance.
+                //
+                // Kept as a Label (not a bare Image) with .iconOnly so the
+                // accessible title travels with it by construction.
+                Label("Quick Answer", systemImage: "bolt.horizontal")
                     .font(ChatAppearancePrefs.chromeFont(cd(13), weight: .medium))
-                    .labelStyle(.titleAndIcon)
-                    .padding(.horizontal, Space.sm).frame(height: cd(30))
+                    .labelStyle(.iconOnly)
+                    .frame(width: cd(30), height: cd(30))
                     .contentShape(Rectangle())
             }
             .buttonStyle(HoverFillButtonStyle())
             .foregroundStyle(hasDraft ? Color.accentColor : Color.secondary)
             .disabled(!hasDraft || !chat.connected)
-            .accessibilityLabel("Quick answer alongside the running task")
-            .help("Answer this now, alongside the running task, with a separate "
+            .accessibilityLabel("Quick Answer alongside the running task")
+            .help("Quick Answer \u{2014} answer this now, alongside the running task, with a separate "
                   + "one-shot agent (same model). It does NOT interrupt the task and "
                   + "the task will NOT see this message -- use plain Send to give the "
                   + "running agent a follow-up instruction.")
@@ -784,7 +797,7 @@ extension ChatPaneView {
 
     // askOnSide sends the current draft as a "quick answer" -- a one-shot
     // agent answers it alongside the running turn (phase 30) without the task
-    // seeing it -- and clears the composer. Fired only by the "Quick answer"
+    // seeing it -- and clears the composer. Fired only by the "Quick Answer"
     // button. No-op on an empty draft.
     private func askOnSide() {
         guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
