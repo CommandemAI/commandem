@@ -170,6 +170,15 @@ final class BlockCopyTests: XCTestCase {
                           "a copy must change the key so the cached fragment rebuilds")
     }
 
+    /// The chip's glyph and word are joined by NBSP (so the pill is an atomic
+    /// run that cannot break across lines). These assertions care about WHICH
+    /// state the control is in, not how it is spaced, so they match the two
+    /// pieces rather than a literal separator.
+    private func docContainsLabel(_ doc: NSAttributedString,
+                                  _ glyph: String, _ word: String) -> Bool {
+        doc.string.contains(glyph + "\u{00A0}" + word) || doc.string.contains(glyph + " " + word)
+    }
+
     func testDocumentRendersACheckmarkAfterASuccessfulCopy() {
         let code = "```sh\ndig NS example.com\n```"
         let m = msg(code)
@@ -178,9 +187,9 @@ final class BlockCopyTests: XCTestCase {
         let payload = TranscriptDoc.copyPayload(copyIds(doc0)[0])!
         TranscriptDoc.noteCopyResult(hash: payload.hashValue, ok: true)
         let doc = TranscriptDoc.build([m], style: style, newMarker: nil)
-        XCTAssertTrue(doc.string.contains("\u{2713} Copied"),
+        XCTAssertTrue(docContainsLabel(doc, "\u{2713}", "Copied"),
                       "a successful copy flips the control to a checkmark")
-        XCTAssertFalse(doc.string.contains("\u{29C9} Copy"),
+        XCTAssertFalse(docContainsLabel(doc, "\u{29C9}", "Copy"),
                        "the plain copy affordance is replaced while confirmed")
     }
 
@@ -190,9 +199,9 @@ final class BlockCopyTests: XCTestCase {
         let payload = TranscriptDoc.copyPayload(copyIds(doc0)[0])!
         TranscriptDoc.noteCopyResult(hash: payload.hashValue, ok: false)
         let doc = TranscriptDoc.build([m], style: style, newMarker: nil)
-        XCTAssertTrue(doc.string.contains("\u{26A0} Failed"),
+        XCTAssertTrue(docContainsLabel(doc, "\u{26A0}", "Failed"),
                       "a failed copy shows an error mark, never a checkmark")
-        XCTAssertFalse(doc.string.contains("\u{2713} Copied"))
+        XCTAssertFalse(docContainsLabel(doc, "\u{2713}", "Copied"))
     }
 
     /// After the confirmation clears, the fence returns to the plain control --
@@ -205,8 +214,8 @@ final class BlockCopyTests: XCTestCase {
         _ = TranscriptDoc.build([m], style: style, newMarker: nil) // shows checkmark
         TranscriptDoc.clearCopyResult()
         let doc = TranscriptDoc.build([m], style: style, newMarker: nil)
-        XCTAssertTrue(doc.string.contains("\u{29C9} Copy"),
+        XCTAssertTrue(docContainsLabel(doc, "\u{29C9}", "Copy"),
                       "clearing restores the plain copy control")
-        XCTAssertFalse(doc.string.contains("\u{2713} Copied"))
+        XCTAssertFalse(docContainsLabel(doc, "\u{2713}", "Copied"))
     }
 }

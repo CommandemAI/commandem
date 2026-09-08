@@ -1,11 +1,26 @@
 package main
 
-// The usage-refresh harvester. EXACT Claude subscription usage
-// (used_percentage) is exposed ONLY to an interactive-terminal statusLine --
-// never headlessly (phase 159 measured 0/681 headless events carried it). So
-// to get the real numbers into commandem without the user manually running
-// terminal claude, we run a BRIEF interactive claude session ourselves, under
-// a pseudo-terminal, in a dedicated pre-trusted probe directory, and let its
+// The usage-refresh harvester, now the FALLBACK path -- read the next
+// paragraph before reaching for it.
+//
+// SUPERSEDED PREMISE (2026-09-08). This existed because exact subscription
+// usage was exposed ONLY to an interactive-terminal statusLine and never
+// headlessly (phase 159 measured 0/681 headless events carrying it). That was
+// true when measured and is FALSE now: re-probing claude 2.1.263 showed
+// headless `rate_limit_event` carries `unifiedWindows` with per-window
+// `utilization`, so the ordinary chat proxy harvests usage on every turn
+// (agents.PersistRealUsage). That is the primary source -- continuous, free,
+// and requiring nothing of the user.
+//
+// This PTY probe is kept because it is the only harvester that works when no
+// chat turn has run yet (a cold cache, or a claude old enough to predate
+// unifiedWindows). It costs a forced Haiku turn, so it is the second choice.
+// The lesson is the standing one about external contracts: a measured "the CLI
+// cannot do X" is a fact about a VERSION, not a permanent property -- this one
+// silently became wrong and left the numbers ten days stale.
+//
+// How it works: run a BRIEF interactive claude session ourselves, under a
+// pseudo-terminal, in a dedicated pre-trusted probe directory, and let its
 // statusLine (`commandem statusline`) cache the rate_limits the same way a real
 // terminal session would.
 //

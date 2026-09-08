@@ -634,12 +634,26 @@ enum TranscriptDoc {
     /// monoGrid) so the two renderings cannot drift on content.
     /// The single line of a ONE-LINE fence, else nil.
     ///
-    /// Drives the compact code card (no header row). Bounded at 88 characters
-    /// so a long single line -- which wraps, and would drag the trailing copy
-    /// chip into the middle of the card -- keeps the header layout instead.
+    /// Drives the compact code card (no header row), where the copy chip
+    /// TRAILS the code on its own line.
+    ///
+    /// The cap exists because a line that wraps drags that chip into the middle
+    /// of the card -- which the original comment said, but 88 was never checked
+    /// against the chip's own width. 88 mono characters is already about a full
+    /// pane wide, so the chip had nowhere to go and wrapped (owner screenshot,
+    /// 2026-09-08: a 66-character line broke the pill in half). The budget is
+    /// the whole line: code + separator + chip, and the chip costs roughly
+    /// `oneLineChipBudget` characters' worth of width. Anything longer takes the
+    /// header layout instead, which right-aligns the chip on a line of its OWN
+    /// and is therefore correct at ANY pane width -- the property a character
+    /// cap can only ever approximate.
+    static let oneLineFenceCap = 60
+    /// Width the trailing chip + its separator occupy, in mono-character
+    /// equivalents (a ~10.5pt semibold pill against a ~12pt mono line).
+    static let oneLineChipBudget = 12
     static func oneLineFence(_ s: String) -> String? {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty, !t.contains("\n"), t.count <= 88 else { return nil }
+        guard !t.isEmpty, !t.contains("\n"), t.count <= oneLineFenceCap else { return nil }
         return t
     }
 
@@ -791,12 +805,20 @@ enum TranscriptDoc {
                 let copyLabel: String
                 let chipBG: NSColor
                 switch TranscriptDoc.copyResult(forHash: s.hashValue) {
+                // NBSP INSIDE the label, not a plain space (owner screenshot,
+                // 2026-09-08: the chip split across two lines with a blue bar
+                // trailing the first). A background-filled run breaks at any
+                // ordinary space, and when it does TextKit paints that fill
+                // across the REST of the line fragment -- so the pill lost its
+                // word to the next line and left what reads as a stray text
+                // selection behind it. NBSP makes the chip an atomic glyph run:
+                // it moves as one piece or not at all.
                 case .some(true):
-                    copyLabel = "\u{2713} Copied"; chipBG = .systemGreen
+                    copyLabel = "\u{2713}\u{00A0}Copied"; chipBG = .systemGreen
                 case .some(false):
-                    copyLabel = "\u{26A0} Failed"; chipBG = .systemRed
+                    copyLabel = "\u{26A0}\u{00A0}Failed"; chipBG = .systemRed
                 case .none:
-                    copyLabel = "\u{29C9} Copy"
+                    copyLabel = "\u{29C9}\u{00A0}Copy"
                     chipBG = NSColor.controlAccentColor.withAlphaComponent(0.9)
                 }
                 // NBSP padding around the label so the background fill reads as a
@@ -1006,7 +1028,7 @@ enum TranscriptDoc {
         out.append(NSAttributedString(string: "\n", attributes: [
             .font: NSFont.systemFont(ofSize: 4), .paragraphStyle: para(spacing: 4),
         ]))
-        out.append(NSAttributedString(string: "\u{00A0}\u{29C9} Copy table\u{00A0}\n", attributes: [
+        out.append(NSAttributedString(string: "\u{00A0}\u{29C9}\u{00A0}Copy\u{00A0}table\u{00A0}\n", attributes: [
             .font: NSFont.systemFont(ofSize: 10.5, weight: .semibold),
             .foregroundColor: NSColor.white,
             .backgroundColor: NSColor.controlAccentColor.withAlphaComponent(0.9),
