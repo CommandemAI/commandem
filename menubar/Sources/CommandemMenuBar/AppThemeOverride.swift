@@ -208,6 +208,16 @@ struct ThemeSettingsSection: View {
                     ForEach(themes, id: \.self) { Text($0).tag($0) }
                 }
                 .labelsHidden().fixedSize().disabled(busy)
+            }
+            // BUTTONS ON THEIR OWN ROW. They used to share the row with the
+            // picker, which is .fixedSize() and therefore demands the full
+            // width of "Presets (appearance + accent)" -- so both buttons were
+            // squeezed and truncated to "Impo…" and "Impor…", two different
+            // actions rendered as the same unreadable label (live-snapshot
+            // 2026-09-08). Shortening the titles would only move the failure to
+            // a narrower pane; giving them a row removes the competition.
+            HStack {
+                Spacer()
                 Button("Import…") { importPanel() }.disabled(busy)
                 Button("Import all from VS Code") { importAll() }.disabled(busy)
             }

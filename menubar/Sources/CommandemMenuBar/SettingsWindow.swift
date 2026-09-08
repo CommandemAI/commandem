@@ -221,10 +221,17 @@ struct SettingsWindowView: View {
                 Text(autonomyBlurb(chatAutonomy))
                     .font(.caption).foregroundStyle(chatAutonomy == "full" ? .orange : .secondary)
 
+                // SHORT OPTION LABELS. "Resume + continue ALL on launch" did
+                // not fit the row and rendered as "Resume + continue ALL on l…"
+                // -- so the CURRENT VALUE of a security-adjacent setting was
+                // unreadable (live-snapshot 2026-09-08). The caption below
+                // already spells out each mode in full, so the option text does
+                // not have to carry the explanation as well; it only has to
+                // distinguish the three, which it now does at any width.
                 Picker("Guarded auto after restart", selection: $fullAutoRestartMode) {
-                    Text("Resume + continue ALL on launch").tag("all")
-                    Text("Only the project I open").tag("current")
-                    Text("Resume only \u{2014} don't continue").tag("off")
+                    Text("Continue all armed").tag("all")
+                    Text("Only what I open").tag("current")
+                    Text("Resume, don't continue").tag("off")
                 }
                 Text(fullAutoRestartMode == "all"
                     ? "Aggressive: on every launch/reboot, EVERY chat that had full auto armed auto-resumes in the background and fires one continuation, so work picks back up with no clicks (staggered spawns; bounded by the turn cap + no-work halt). Best for frequent restarts; spawns one opus session per armed project."
@@ -297,9 +304,19 @@ struct SettingsWindowView: View {
                         .buttonStyle(.plain)
                         .help(icon.isEmpty ? "System spinner" : icon)
                     }
-                    TextField("Custom", text: $thinkingIcon)
+                }
+                // CUSTOM FIELD ON ITS OWN ROW. It used to sit after the seven
+                // icon buttons, and the row overflowed at the settings card's
+                // width -- the field's own placeholder broke mid-word into
+                // "Cust / om" (live-snapshot 2026-09-08). Widening the field
+                // would just push the icons out instead; the row simply has one
+                // control too many for the space, so the field gets its own.
+                HStack {
+                    Text("Custom icon").foregroundStyle(.secondary)
+                    Spacer()
+                    TextField("emoji", text: $thinkingIcon)
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 64)
+                        .frame(width: 96)
                         .help("Any emoji or short text; empty = the system spinner")
                 }
                 HStack {
