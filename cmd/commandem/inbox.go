@@ -68,6 +68,13 @@ type inboxItem struct {
 	Age     string    `json:"age,omitempty"`
 	Created time.Time `json:"created,omitempty"`
 	Node    string    `json:"node,omitempty"` // remote Outpost origin, if any
+	// Risk orders items WITHIN their urgency tier (never across tiers -- the
+	// tier chain mirrors rules.Urgency and stays authoritative). Derived
+	// deterministically from the run's own receipt: no model, no spend, no
+	// cache dependency. RiskWhy names the reason so a bumped item explains
+	// itself rather than just appearing higher.
+	Risk    int    `json:"risk,omitempty"`
+	RiskWhy string `json:"risk_why,omitempty"`
 }
 
 var inboxKinds = map[string]bool{
@@ -77,20 +84,68 @@ var inboxKinds = map[string]bool{
 // receiptIsVacuous reports whether the receipt joined to runID recorded a
 // vacuous verify pass (gate accepted a changeless branch). Best-effort: no
 // receipt or no join key reads false.
-func receiptIsVacuous(runID string) bool {
+// runRisk scores an agent run for REVIEW RISK from its own receipt, and names
+// the reason. Deterministic and free -- these are facts the run already
+// recorded, not an analysis. Ordering uses it only WITHIN an urgency tier.
+//
+// Weights reflect how badly the signal undermines trust in the result:
+// a vacuous verify means "verified" is actively misleading (the gate passed on
+// no changes), which is worse than a merely eliciting goal, which is worse than
+// a run that just had to retry.
+// sortInboxItems orders the queue: most urgent tier first, then RISK within
+// the tier, then newest, then project. Extracted so the "risk never crosses a
+// tier" contract is unit-testable rather than only observable in output.
+func sortInboxItems(items []inboxItem) {
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].Urgency != items[j].Urgency {
+			return items[i].Urgency > items[j].Urgency
+		}
+		// WITHIN a tier only: the tier chain mirrors rules.Urgency and stays
+		// authoritative, so a risky finished run never outranks a blocking
+		// approval -- it just leads the other runs.
+		if items[i].Risk != items[j].Risk {
+			return items[i].Risk > items[j].Risk
+		}
+		if !items[i].Created.Equal(items[j].Created) {
+			return items[i].Created.After(items[j].Created)
+		}
+		return items[i].Project < items[j].Project
+	})
+}
+
+func runRisk(runID string) (int, string) {
 	if runID == "" {
-		return false
+		return 0, ""
 	}
 	rcs, err := agents.RecentReceipts(200)
 	if err != nil {
-		return false
+		return 0, ""
 	}
 	for _, rc := range rcs {
-		if rc.RunID == runID {
-			return rc.VacuousVerify
+		if rc.RunID != runID {
+			continue
 		}
+		score, why := 0, []string{}
+		if rc.VacuousVerify {
+			score += 20
+			why = append(why, "vacuous verify (gate passed, no changes)")
+		}
+		switch rc.GoalRisk {
+		case "permissive":
+			score += 10
+			why = append(why, "permissive goal")
+		case "unbounded":
+			score += 5
+			why = append(why, "unbounded goal")
+		}
+		if rc.VerifyFails > 0 {
+			score += 3
+			why = append(why, fmt.Sprintf("%d verify retr%s", rc.VerifyFails,
+				map[bool]string{true: "y", false: "ies"}[rc.VerifyFails == 1]))
+		}
+		return score, strings.Join(why, "; ")
 	}
-	return false
+	return 0, ""
 }
 
 func cmdInbox(cmd *cobra.Command, args []string) int {
@@ -181,16 +236,7 @@ func gatherInbox(ctx context.Context, cutoff time.Time, kind string, noPRs bool)
 		items = filtered
 	}
 
-	// Most urgent first; within a tier, newest first, then project.
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].Urgency != items[j].Urgency {
-			return items[i].Urgency > items[j].Urgency
-		}
-		if !items[i].Created.Equal(items[j].Created) {
-			return items[i].Created.After(items[j].Created)
-		}
-		return items[i].Project < items[j].Project
-	})
+	sortInboxItems(items)
 	return items
 }
 
@@ -244,8 +290,10 @@ func inboxRuns(cutoff time.Time) []inboxItem {
 				Node:    r.Node,
 			})
 		case agents.Killed:
+			krisk, kwhy := runRisk(r.RunID)
 			items = append(items, inboxItem{
 				Kind: "killed", Urgency: urgencyKilled, Project: r.Project,
+				Risk: krisk, RiskWhy: kwhy,
 				Title:   clipLine(r.Task, 80),
 				Detail:  clipLine(r.Err, 120),
 				Ref:     r.RunID,
@@ -257,8 +305,10 @@ func inboxRuns(cutoff time.Time) []inboxItem {
 			if !r.EndedAt.IsZero() && r.EndedAt.Before(cutoff) {
 				continue
 			}
+			frisk, fwhy := runRisk(r.RunID)
 			items = append(items, inboxItem{
 				Kind: "run", Urgency: urgencyFailed, Project: r.Project,
+				Risk: frisk, RiskWhy: fwhy,
 				Title:   clipLine(r.Task, 80),
 				Detail:  "failed: " + clipLine(r.Err, 110),
 				Ref:     r.RunID,
@@ -280,11 +330,13 @@ func inboxRuns(cutoff time.Time) []inboxItem {
 			// receipt recorded one: the reviewer should know BEFORE opening it
 			// that "verified" blessed a changeless branch.
 			detail := "merge branch " + r.WorktreeBranch
-			if receiptIsVacuous(r.RunID) {
-				detail = "\u26a0 vacuous verify (gate passed, no changes) -- " + detail
+			risk, why := runRisk(r.RunID)
+			if why != "" {
+				detail = "\u26a0 " + why + " -- " + detail
 			}
 			items = append(items, inboxItem{
 				Kind: "run", Urgency: urgencyFinished, Project: r.Project,
+				Risk: risk, RiskWhy: why,
 				Title:   clipLine(r.Task, 80),
 				Detail:  detail,
 				Ref:     r.RunID,
