@@ -1590,12 +1590,45 @@ enum Snapshot {
         changeCardAI.cached = true
         changeCardAI.provider = "apple"
         changeCardAI.groupsText = "\u{25B8} Tighten urgency tie-break\n   Approvals now outrank stalled sessions at equal urgency.\n   files: internal/rules/urgency.go\n\u{25B8} Pin the new ordering\n   Table-driven cases for every reason pair.\n   files: internal/rules/urgency_test.go"
+        // The STRUCTURED groups behind the same text -- without these the lens
+        // buttons do not render, so a snapshot of the card would silently omit
+        // the affordance it exists to show.
+        changeCardAI.groups = [
+            .init(intent: "Tighten urgency tie-break",
+                  summary: "Approvals now outrank stalled sessions at equal urgency.",
+                  files: ["internal/rules/urgency.go"]),
+            .init(intent: "Pin the new ordering",
+                  summary: "Table-driven cases for every reason pair.",
+                  files: ["internal/rules/urgency_test.go"]),
+        ]
         changeCardAI.contractsText = "\u{2022} rules.Urgency ordering (stream consumers sort by it)"
         changeCardAI.risksText = "\u{2022} status --top output order changes for mixed-reason projects"
+        // The intent-group LENS banner, both states: a clean filter, and one
+        // where the model named a file that is not in the diff -- the case the
+        // banner exists for, since a lens must never quietly show less than it
+        // claims.
+        trace("42-diff-lens-banner")
+        shot("42-diff-lens-banner", into: dir, size: CGSize(width: 620, height: 120)) {
+            VStack(spacing: 10) {
+                DiffLensBanner(
+                    intent: "Tighten urgency tie-break",
+                    slice: DiffLens.Slice(diff: "", matchedFiles: ["internal/rules/urgency.go"],
+                                          unmatched: [], totalFiles: 5),
+                    onClear: {})
+                DiffLensBanner(
+                    intent: "Pin the new ordering",
+                    slice: DiffLens.Slice(diff: "", matchedFiles: ["internal/rules/urgency_test.go"],
+                                          unmatched: ["internal/rules/ordering_test.go"], totalFiles: 5),
+                    onClear: {})
+            }
+            .padding()
+            .frame(width: 620)
+        }
+
         trace("41-change-card")
         shot("41-change-card", into: dir, size: CGSize(width: 640, height: 760)) {
             ChangeReviewCard(project: "commandem", workingDir: "/Users/dev/commandem",
-                             model: m, onShowDiff: {},
+                             model: m, onShowDiff: { _, _ in },
                              fixture: (changeCardData, changeCardAI))
         }
     }

@@ -63,6 +63,23 @@ struct StructuredReviewData: Equatable {
     var provider = ""
     var reason = ""
     var groupsText = ""     // pre-composed document text (pure builder below)
+    /// The same groups, STRUCTURED. groupsText remains the rendered document
+    /// (list-shaped content stays a document, never rows); this carries the
+    /// file lists the intent-group LENS needs, since a composed string cannot
+    /// be clicked back apart. A handful of groups is exactly the "short and
+    /// shallow list" exception to the document rule, so the lens buttons below
+    /// are rows without reopening the row-architecture hazard.
+    var groups: [Group] = []
+
+    struct Group: Equatable, Identifiable {
+        let id = UUID()
+        var intent = ""
+        var summary = ""
+        var files: [String] = []
+        static func == (a: Group, b: Group) -> Bool {
+            a.intent == b.intent && a.summary == b.summary && a.files == b.files
+        }
+    }
     var contractsText = ""
     var migrationsText = ""
     var risksText = ""
@@ -86,10 +103,13 @@ struct StructuredReviewData: Equatable {
                 let intent = g["intent"] as? String ?? ""
                 guard !intent.isEmpty else { continue }
                 lines.append("\u{25B8} " + intent)
-                if let s = g["summary"] as? String, !s.isEmpty { lines.append("   " + s) }
-                if let f = g["files"] as? [String], !f.isEmpty {
-                    lines.append("   files: " + f.joined(separator: ", "))
+                let summary = g["summary"] as? String ?? ""
+                if !summary.isEmpty { lines.append("   " + summary) }
+                let files = (g["files"] as? [String]) ?? []
+                if !files.isEmpty {
+                    lines.append("   files: " + files.joined(separator: ", "))
                 }
+                d.groups.append(Group(intent: intent, summary: summary, files: files))
             }
             d.groupsText = lines.joined(separator: "\n")
         }
@@ -107,7 +127,9 @@ struct ChangeReviewCard: View {
     let project: String
     let workingDir: String
     let model: CommandemModel
-    let onShowDiff: () -> Void
+    /// Files to lens the raw diff to; EMPTY means the whole diff, so the
+    /// plain "Show raw diff" button and a group click are one path.
+    let onShowDiff: (_ intent: String, _ files: [String]) -> Void
 
     @State private var data = ChangeCardData()
     @State private var ai = StructuredReviewData()
@@ -115,7 +137,7 @@ struct ChangeReviewCard: View {
     private let isFixture: Bool
 
     init(project: String, workingDir: String, model: CommandemModel,
-         onShowDiff: @escaping () -> Void,
+         onShowDiff: @escaping (_ intent: String, _ files: [String]) -> Void,
          fixture: (ChangeCardData, StructuredReviewData)? = nil) {
         self.project = project
         self.workingDir = workingDir
@@ -187,6 +209,38 @@ struct ChangeReviewCard: View {
             let src = ai.provider + (ai.cached ? " \u{00B7} cached" : "")
             CardSection(title: "Intent groups (\(src))", body: ai.groupsText,
                         emptyText: ai.raw.isEmpty ? "No groups returned." : ai.raw)
+            // THE LENS. The card already said the change set has N intents;
+            // without this, acting on that meant scrolling the whole raw diff
+            // matching paths by eye. Only groups that NAME files get a button
+            // -- a lens with nothing to filter to would be a dead control.
+            let lensable = ai.groups.filter { !$0.files.isEmpty }
+            if !lensable.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Show just one intent")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    ForEach(lensable) { g in
+                        Button {
+                            onShowDiff(g.intent, g.files)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "line.3.horizontal.decrease.circle")
+                                Text(g.intent).lineLimit(1)
+                                Text("\(g.files.count) file\(g.files.count == 1 ? "" : "s")")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Filter the raw diff to this intent's files")
+                    }
+                }
+                .padding(Space.sm)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // Same chrome as CardSection: without it the block sat on bare
+                // background between two carded sections and read as belonging
+                // to neither (snapshot 41-change-card).
+                .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.4)))
+            }
             CardSection(title: "Contracts affected", body: ai.contractsText, collapsesWhenEmpty: true)
             CardSection(title: "Migrations / integrations", body: ai.migrationsText, collapsesWhenEmpty: true)
             CardSection(title: "Risk flags", body: ai.risksText, collapsesWhenEmpty: true)
@@ -200,7 +254,7 @@ struct ChangeReviewCard: View {
 
     private var actions: some View {
         HStack(spacing: Space.sm) {
-            Button("Show raw diff") { onShowDiff() }
+            Button("Show raw diff") { onShowDiff("", []) }
                 .accessibilityLabel("Show raw diff")
             Button(deepRunning ? "Deep review running\u{2026}" : "Deep review (Claude, spends)") {
                 Task { await deepReview() }
