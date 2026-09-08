@@ -33,6 +33,29 @@ final class ChangeReviewCardTests: XCTestCase {
         XCTAssertTrue(d.risksText.contains("concurrency"))
     }
 
+    /// The lens needs the groups STRUCTURED, not only composed into the
+    /// document -- a joined string cannot be clicked back apart. Both
+    /// representations must come from the same decode pass or the buttons and
+    /// the text they sit under can disagree about what a group contains.
+    func testDecodeAlsoKeepsGroupsStructuredForTheLens() {
+        let d = decode(#"""
+        {"structured_review":{"available":true,
+         "groups":[{"intent":"fix race","files":["a.go","b.go"],"summary":"locks the map"},
+                   {"intent":"add tests"}]}}
+        """#)
+        XCTAssertEqual(d.groups.count, 2)
+        XCTAssertEqual(d.groups[0].intent, "fix race")
+        XCTAssertEqual(d.groups[0].files, ["a.go", "b.go"])
+        XCTAssertEqual(d.groups[0].summary, "locks the map")
+        // A group naming no files gets no lens button (it would filter to
+        // nothing), but it must still DECODE -- it belongs in the document.
+        XCTAssertTrue(d.groups[1].files.isEmpty)
+        XCTAssertEqual(d.groups.filter { !$0.files.isEmpty }.count, 1,
+                       "only file-bearing groups are lensable")
+        // The two representations must agree on membership.
+        for g in d.groups { XCTAssertTrue(d.groupsText.contains(g.intent)) }
+    }
+
     func testDecodeUnavailableAndGarbage() {
         let un = decode(#"{"structured_review":{"available":false,"reason":"no free provider"}}"#)
         XCTAssertTrue(un.loaded)

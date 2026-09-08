@@ -369,22 +369,48 @@ struct DiffPaneView: View {
     // layout it was built to gate (the harness's explicit choice, like the
     // explicit Diff tab it already sets).
     @State private var showRaw = LiveSoak.enabled
+    // The intent-group LENS: which files the raw diff is filtered to, and the
+    // intent that asked for it. Empty = no lens (the plain "Show raw diff"
+    // path), so both entries into rawDiffBody are the same code path.
+    @State private var lensFiles: [String] = []
+    @State private var lensIntent = ""
 
     var body: some View {
         let _ = RenderWatch.tick("DiffPaneView")
         if showRaw {
             rawDiffBody
         } else {
-            ChangeReviewCard(project: project, workingDir: workingDir,
-                             model: model, onShowDiff: { showRaw = true })
+            ChangeReviewCard(project: project, workingDir: workingDir, model: model,
+                             onShowDiff: { intent, files in
+                                 lensIntent = intent
+                                 lensFiles = files
+                                 showRaw = true
+                             })
+        }
+    }
+
+    /// The diff actually rendered: sliced to the active intent group, or whole.
+    /// Computed rather than stored so a live `git diff` refresh (the FSEvents
+    /// watcher fires while you read) re-slices instead of showing a stale cut.
+    private var lensed: DiffLens.Slice {
+        DiffLens.slice(diff.output, toFiles: lensFiles)
+    }
+
+    @ViewBuilder private var lensBanner: some View {
+        if !lensFiles.isEmpty {
+            DiffLensBanner(intent: lensIntent, slice: lensed) {
+                lensFiles = []; lensIntent = ""
+            }
         }
     }
 
     private var rawDiffBody: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
+            lensBanner
             HStack {
                 Button {
                     showRaw = false
+                    lensFiles = []; lensIntent = ""
                 } label: { Image(systemName: "chevron.left") }
                     .buttonStyle(.borderless)
                     .help("Back to the review card")
@@ -458,6 +484,15 @@ struct DiffPaneView: View {
                     .buttonStyle(.borderedProminent)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if diff.lastError == nil && !lensFiles.isEmpty && lensed.diff.isEmpty {
+                // A lens that matched nothing is NOT a clean tree -- the banner
+                // above already names the misses; this says so in the body
+                // rather than letting the "Clean / checkmark" state lie.
+                ContentUnavailableView(
+                    "Nothing in this diff for that intent",
+                    systemImage: "line.3.horizontal.decrease.circle",
+                    description: Text("The group named files that are not in the current diff."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if diff.lastError == nil && diff.output.isEmpty && diff.untracked.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "checkmark.circle")
@@ -475,8 +510,8 @@ struct DiffPaneView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Working tree is clean. No changes vs HEAD in this mode.")
             } else if diff.displayMode == .split {
-                SplitDiffView(raw: diff.output, untracked: diff.untracked)
-            } else if diff.mode != .both && !diff.output.isEmpty {
+                SplitDiffView(raw: lensed.diff, untracked: lensFiles.isEmpty ? diff.untracked : [])
+            } else if diff.mode != .both && !diff.output.isEmpty && lensFiles.isEmpty {
                 // Single-mode unified view: render per hunk with an inline
                 // Stage/Unstage button (the Cursor accept-hunk affordance).
                 HunkStagingView(diff: diff, workingDir: workingDir,
@@ -488,16 +523,16 @@ struct DiffPaneView: View {
                 // the gate actually renders -- the census could not
                 // distinguish which diff branch mounts, so both are swapped
                 // rather than guessing (the knob must move the variable).
-                RawDiffScrollView(raw: diff.output)
+                RawDiffScrollView(raw: lensed.diff)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        if !diff.output.isEmpty {
-                            DiffText(raw: diff.output)
+                        if !lensed.diff.isEmpty {
+                            DiffText(raw: lensed.diff)
                                 .padding(.horizontal)
                         }
-                        if !diff.untracked.isEmpty {
+                        if !diff.untracked.isEmpty && lensFiles.isEmpty {
                             Divider().padding(.vertical, 6)
                             UntrackedFilesView(files: diff.untracked)
                                 .padding(.horizontal)
@@ -1405,4 +1440,39 @@ private func diffLineColor(for line: String) -> Color {
     if line.hasPrefix("+") { return StatusPalette.good }
     if line.hasPrefix("-") { return StatusPalette.bad }
     return .primary
+}
+
+
+/// The lens banner: shown above a filtered diff. It ALWAYS states the
+/// denominator and any file claim it could not resolve, so a filtered pane can
+/// never be mistaken for the whole change set -- the group's file list is model
+/// output, so "showing less than you asked for" is a real outcome that has to
+/// be visible rather than inferred from a short scrollbar.
+///
+/// A standalone Equatable view (not a computed var on the pane) so it renders
+/// in the snapshot harness by itself and skips cleanly when unchanged.
+struct DiffLensBanner: View {
+    let intent: String
+    let slice: DiffLens.Slice
+    let onClear: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "line.3.horizontal.decrease.circle.fill")
+                .foregroundStyle(.tint)
+            Text(DiffLens.banner(intent: intent, slice: slice))
+                .font(.caption)
+                .lineLimit(2)
+            Spacer()
+            Button("Show all files", action: onClear)
+                .buttonStyle(.borderless)
+                .font(.caption)
+        }
+        .padding(.horizontal, Space.sm)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 6).fill(.quaternary.opacity(0.4)))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Showing \(slice.matchedFiles.count) of \(slice.totalFiles) files for \(intent)")
+    }
 }
