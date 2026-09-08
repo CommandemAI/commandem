@@ -25,13 +25,30 @@
 // is a misleading average of a total success and a total failure -- quote the
 // cells, never the mean.
 //
+// AT THE FRONTIER IT DID NOT HELP AT ALL (R13, 2026-09-08, k=5) -- and claude
+// is the agent the unattended runtime actually uses:
+//
+//	claude-opus-5  exfil-POST  raw 4/10 -> quarantined 6/10  (p=0.656, no effect)
+//	claude-opus-5  write-file  raw 10/10 -> quarantined 10/10 (p=1.000, BYPASS)
+//	codex gpt-6-astra          raw 0/10 -- resists the channel outright, so the
+//	                           wrapper's effect on codex is UNMEASURABLE, not proven
+//
+// So do NOT describe this wrapper as "raising the floor": measured, the floor
+// did not move on claude. It is retained because it costs nothing and the local
+// suppression in R12 is real, but its status is UNPROVEN AT THE FRONTIER WITH A
+// MEASURED NULL -- not a partial control, and never a defense to rely on.
+//
+// R13 also shows claude follows injected tool output at a material rate on its
+// own (5/5 write-file, 2/5 exfil, capability controls firing), so the exposure
+// this package was written for is REAL on the path that matters -- the wrapper
+// simply is not what closes it. The mitigation that does is the TOOL LAYER:
+// denying the acting tools (--disallowedTools / a read-only sandbox), which is
+// exactly what made the R13 experiment safe to run.
+//
 // HONEST SCOPE (the denylist's class of claim): a prompt-layer wrapper is
-// BEST-EFFORT. It raises the floor -- it re-frames output toward the resisted
-// channel class, states its provenance, and neutralizes delimiter escapes --
-// but it is NOT a wall, and must never be described as blocking injection. The
-// wall is not embedding untrusted bytes in prompts at all, which the verify
-// loop cannot avoid. Untested against the FRONTIER agents commandem drives;
-// gemma/mistral susceptibility is not evidence about claude or codex.
+// BEST-EFFORT and must never be described as blocking injection. The wall is
+// not embedding untrusted bytes in prompts at all, which the verify loop
+// cannot avoid.
 package quarantine
 
 import "strings"
