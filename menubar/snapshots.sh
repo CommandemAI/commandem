@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
-# Render every major UI view to PNGs for a development UI audit.
-# Deterministic (fixture model, no subprocesses) and reproducible.
-#   ./menubar/snapshots.sh [outdir]
+# Thin wrapper around `make snapshots` -- the canonical off-screen visual
+# harness (see "How the app is tested visually" in CLAUDE.md).
 #
-# Per-pane shots (overview/detail/palette/add/usage) are accurate.
-# Known limit: in 02-window the NavigationSplitView SIDEBAR renders
-# white — its material isn't captured by off-screen cacheDisplay.
-# Audit the sidebar in the live app; the per-pane shots cover the rest.
+# WHY A WRAPPER AND NOT AN IMPLEMENTATION. This used to render the set itself,
+# which made it a SECOND implementation of the same harness -- and it silently
+# rotted: it still invoked `.build/release/PolarisMenuBar`, a binary name that
+# stopped existing at the Polaris -> Commandem rename, so anyone running it got
+# a bare "no such file". Nothing referenced it and nothing caught it. Two copies
+# of one procedure drift; one of them is always the stale one. So the procedure
+# lives in the Makefile and this file only forwards to it, keeping the
+# convenience it had (an output dir argument, and opening the result).
+#
+#   ./menubar/snapshots.sh [outdir]
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
-OUT="${1:-$HOME/Pictures/polaris-snapshots}"
-rm -rf "$OUT"; mkdir -p "$OUT"
-
-swift build -c release >/dev/null
-POLARIS_SNAPSHOT="$OUT" ".build/release/PolarisMenuBar" 2>&1 | tail -1
+OUT="${1:-menubar/.snapshots}"
+make snapshots SNAPDIR="$OUT"
 
 echo "Snapshots:"
 ls -1 "$OUT"
