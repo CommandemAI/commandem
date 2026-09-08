@@ -14,6 +14,8 @@ package agents
 // even for an embedded chat.
 
 import (
+	"math"
+
 	"bufio"
 	"bytes"
 	"context"
@@ -1144,6 +1146,18 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 				ResetsAt       int64  `json:"resetsAt"`
 				RateLimitType  string `json:"rateLimitType"`
 				IsUsingOverage bool   `json:"isUsingOverage"`
+				// unifiedWindows carries the REAL per-window subscription
+				// utilization (0..1). Added by claude at some point before
+				// 2.1.263 and re-probed 2026-09-08: the long-standing
+				// "real usage is statusLine-only" finding is now OBSOLETE --
+				// headless stream-json exposes it, which matters because
+				// commandem drives claude headlessly and the statusLine only
+				// fires in an interactive terminal (the harvest had gone ten
+				// days stale for exactly that reason).
+				UnifiedWindows map[string]struct {
+					Utilization float64 `json:"utilization"`
+					ResetsAt    int64   `json:"resetsAt"`
+				} `json:"unifiedWindows"`
 			} `json:"rate_limit_info"`
 		}
 		if json.Unmarshal(raw, &rl) != nil || rl.Info.Status == "" {
@@ -1152,6 +1166,20 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 		resets := ""
 		if rl.Info.ResetsAt > 0 {
 			resets = time.Unix(rl.Info.ResetsAt, 0).UTC().Format(time.RFC3339)
+		}
+		// Persist real usage on every turn, so the Usage view / composer ring
+		// stay fresh from ordinary chat instead of depending on the user
+		// opening an interactive claude. Best-effort: a write failure must
+		// never break a turn.
+		if len(rl.Info.UnifiedWindows) > 0 {
+			w := make(map[string]RateWindowUsage, len(rl.Info.UnifiedWindows))
+			for k, v := range rl.Info.UnifiedWindows {
+				w[k] = RateWindowUsage{
+					UsedPercentage: int(math.Round(v.Utilization * 100)),
+					ResetsAt:       v.ResetsAt,
+				}
+			}
+			PersistRealUsage(w)
 		}
 		return []ChatEvent{{
 			Event: "ratelimit", Ts: ts,
