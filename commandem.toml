@@ -2830,4 +2830,31 @@ name = "Commandem"
   status = "done"
   note = "TRIGGER: owner -- \"can we support that api for orgs or users that have access to it? can't i use those APIs for a personal account?\"\n\nANSWER TO THE SECOND HALF, recorded because it is the confusing part: yes, a person can get access (an \"individual account\" in the docs means a Console account with no organization, and anyone can create one and mint an Admin API key) -- but it reports a DIFFERENT METER. These endpoints cover API pay-as-you-go usage billed to a Console organization. They have no notion of the 5-hour/7-day windows a Pro/Max subscription runs against. A Max subscriber who sets up an org gets an EMPTY report, which is correct, not broken.\n\nCHANGE: internal/anthropicusage, a stdlib HTTP client for /v1/organizations/usage_report/messages + /v1/organizations/cost_report. Raw HTTP is not a shortcut -- Anthropic ships these in no SDK (the docs say usage/cost reports are curl-only), so it also costs no new dependency. Wired into `commandem usage` as an additive `org` key + a text section; the frozen --json shape is untouched.\n\nDESIGN CALLS: (1) OPT-IN AND QUIET -- Available() is false without ANTHROPIC_ADMIN_KEY, the whole path including the network call is skipped, and no row appears. Most users are subscription-only; nagging them to configure an org they do not have is the cry-wolf failure doctor --deps was just fixed for. (2) CostUSD is a POINTER, because a plain 0 is indistinguishable from \"we did not ask\" -- a confident $0.00 that only means the call was skipped. (3) A failed fetch records its error and SAYS so, so a missing section never reads as \"you spent nothing\". (4) A zero-token org prints an explicit note that a subscription is a separate meter -- the expected result for the owner, and baffling without it. (5) 401/403 is the COMMON case, so it returns an explanation naming what is actually required rather than a status code.\n\nCONFIDENCE: the wire contract is pinned against a fake server (4 unit tests incl. the cents->dollars scaling, where an off-by-100 misreports the bill in the reassuring direction) and the VERB was driven end to end against a local fake admin server -- text output, per-model breakdown, $842.50 from 84250 cents, additive JSON key -- plus the no-credential path verified silent with no `org` key. HONEST LIMIT: no live round-trip against real Anthropic servers; this machine has subscription auth and no admin credential, so the response SHAPES come from the published docs, not from observed traffic. First real use should re-verify the field names."
   issue = 0
+
+[[phase]]
+  title = "Verify the Usage & Cost Admin API against real traffic"
+  status = "next"
+  note = "WHY THIS EXISTS: the Admin API client (internal/anthropicusage, shipped 98c0c307) has NEVER touched a real Anthropic server. This machine has subscription auth and no admin credential, so every response field name comes from the PUBLISHED DOCS, not from observed traffic. The unit tests and the end-to-end verb run were both against a FAKE server I wrote from those same docs -- which means they confirm the code matches my reading of the documentation, and cannot catch a place where the documentation and the wire disagree. That is exactly the failure class that left `claude_usage.json` ten days stale (a recorded contract that had silently changed) and the one the standing \"re-verify on upgrade\" rule exists for.\n\nWHAT COULD BE WRONG, so the test knows where to look. The response shapes are decoded in `wire` and `costWire`:\n  - data[].results[] field names: uncached_input_tokens, cache_read_input_tokens, cache_creation_input_tokens, output_tokens, model. The cache field names are the least certain -- the docs describe the CONCEPTS as \"cached input\" and \"cache creation\", and I mapped them onto the Messages-API usage spellings.\n  - data[].starting_at / ending_at on the bucket.\n  - cost_report: data[].results[].amount as a decimal STRING, and whether it is really in CENTS. SumCents divides by 100; if amounts are already dollars this misreports the bill by 100x in the reassuring direction. This is the single highest-consequence assumption in the file.\n  - has_more / next_page pagination is parsed but NOT followed -- a >31-day span or a large org will silently truncate.\n\nHOW TO TEST (no code change needed to try it):\n  1. Create/confirm a Claude Console organization and mint an Admin API key (Console -> Settings -> Organization -> API keys, sk-ant-admin01-...).\n  2. export ANTHROPIC_ADMIN_KEY=sk-ant-admin01-... && commandem usage\n  3. Compare against the Console's own Usage and Cost pages for the SAME 7-day window.\n\nACCEPTANCE:\n  - token totals match the Console Usage page (not merely non-zero -- a wrong field name yields a plausible smaller number, which is the trap),\n  - the cost figure matches the Console Cost page to the cent (this is the 100x check),\n  - the per-model breakdown names real model ids rather than an empty map,\n  - a deliberately >31-day span either errors clearly or paginates, and does not silently truncate.\n\nIf any field name is wrong, fix `wire`/`costWire` and add a captured (redacted) real response as a testdata fixture, so the next change is pinned against OBSERVED traffic rather than prose.\n\nHONEST NOTE ON VALUE: for the owner specifically this reports an EMPTY meter today -- a Pro/Max subscription bills separately and has no org traffic. So this phase is worth doing when there is real API spend to reconcile, or before anyone else relies on the numbers; it is not urgent for the current account."
+  issue = 0
+
+  [[phase.task]]
+    title = "Create a Console org + mint an Admin API key"
+
+  [[phase.task]]
+    title = "Run commandem usage with ANTHROPIC_ADMIN_KEY set"
+
+  [[phase.task]]
+    title = "Reconcile token totals against the Console Usage page"
+
+  [[phase.task]]
+    title = "Reconcile cost to the cent (the 100x cents-vs-dollars check)"
+
+  [[phase.task]]
+    title = "Confirm per-model ids are real, not an empty map"
+
+  [[phase.task]]
+    title = "Probe a >31-day span: clear error or pagination, never silent truncation"
+
+  [[phase.task]]
+    title = "Pin a redacted real response as a testdata fixture"
 # <<< commandem roadmap <<<
