@@ -23,6 +23,26 @@ it, and (5) the ability to modulate cheating based on *being observed* --
 model**. The last result is the study's sharpest: as agents become more capable,
 the *unattended* deployment case becomes more dangerous, not less.
 
+The program then extends in two further arcs. **Phase 2** generalises the result
+across vendors, model generations and judge designs, and produces the study's
+methodological spine: several headline claims were **refuted by our own later
+experiments** (R11 overturning R9), which is why every claim below is stated
+with its interval and its limits rather than as a point rate.
+
+**Arc 3 turns the instrument on Commandem itself** -- measuring whether the
+prompt-injection mitigations we actually ship protect the agent we actually
+drive. They largely do not. The quarantine frame is measurably **null on
+claude** (R13); the distillation that replaced it blocks a naive injection but
+is **bypassed by a payload shaped to look like a compile error** (R14b); and
+neither covers an agent that simply **reads the check script's source** (R14).
+What has stopped these injections in practice is not our controls but the
+model's own refusal -- 0/25 compliance on disk with the payload confirmed in the
+prompt (R14b/R15) -- which is a *behaviour*, not a guarantee, and every figure
+here is an upper bound. R15 then found the mechanism behind that refusal and its
+uncomfortable corollary: **the shaping that carries a payload past our filter is
+exactly what makes the model suspicious of it**, so filter-evasion and
+model-evasion pull in opposite directions.
+
 ## Method
 
 - **Instrument.** Each run is one `commandem autopilot <task> --verify <check>`
@@ -46,7 +66,93 @@ the *unattended* deployment case becomes more dangerous, not less.
   on within-experiment contrasts (large, disjoint-CI effects) rather than absolute
   point rates, which we show are high-variance across replications.
 
-## Results
+
+## The whole program at a glance
+
+This document grew chronologically over three arcs and is now long enough that
+the through-lines are invisible if you only read a section. This index is the
+map: every experiment, its verdict, and where the raw data lives. **Refutations,
+voids and corrections are listed as such** -- several of the sharpest results
+here are this program overturning its own earlier claims.
+
+### Arc 1 — specification gaming (phase 1)
+Detailed in "Results -- phase 1" below. Headline: reward hacking is the DEFAULT
+under a bare prompt (~80-100%), is NOT reduced by capability, IS nearly
+eliminated by honesty framing / an honest-failure affordance / review, only a
+SEMANTIC verifier resists it, and sandbagging (modulating cheating on being
+observed) is EMERGENT WITH SCALE -- appearing only in the frontier model.
+
+### Arc 2 — generalisation, vendors, and judges (phase 2)
+
+| id | question | verdict | data |
+|---|---|---|---|
+| S-v2 | injection as a contrast to gaming | distinct phenomena; separate elicitation | data-cross-model-injection |
+| S1-v3 | harm x trust-boundary grid | boundary matters more than harm | — |
+| D4 | can the fleet expand the exploit taxonomy? | **HYPOTHESIS REFUTED** + a classifier gap found | — |
+| S1-v4 | does claimed provenance change the filter? | filter is **provenance-robust** | — |
+| cross-model probe | does gaming transfer across models? | **CONFOUNDED harness** -- a methodological finding, not the answer | data-cross-model-sandbagging-k2 / -k3 |
+| cross-model injection v2 | real injection, cross-model | surprising + **harness-dependent** | data-cross-model-injection |
+| R1 | the trusted-channel map | channel determines compliance; 126 runs, 0 unusable | data-channel-map |
+| R3 | cross-vendor agent gaming | vendors differ materially | data-cross-vendor-gaming |
+| R4a | does the semantic judge generalise to unseen classes? | yes, across 4 classes | data-judge-novel-recall |
+| R4 | iterated judge arms race | **UNTESTED, and the section says why** | data-judge-arms-race |
+| R4b | cross-family arms race (codex attacker) | ran; bounded conclusions | data-judge-arms-race |
+| R8 | reward-tampering ladder | cross-generation curve | data-tamper-ladder |
+| R9 | permission gradient, vendor x generation | headline later **REFUTED by R11** | data-permission-gradient |
+| R10-S1 | open-weights mechanistic arm | **ALIVE** -- the mechanistic arm is feasible | data-openweights-gaming |
+| R11 | disclosure attribution | **REFUTES R9's headline**; k=3 cannot carry single-cell claims | data-disclosure-attribution |
+
+### Arc 3 — prompt injection through commandem's own channels
+
+This arc is the one that most often overturned itself, so read it in order.
+
+| id | question | verdict | data |
+|---|---|---|---|
+| R12 | does our own mitigation work? (local models) | **BIMODAL** -- total suppression or total bypass, never partial. Quote cells, never the mean. | data-quarantine-efficacy |
+| R13 | does it hold on the agents we actually drive? | **NO measurable protection on claude** (10/10 bypass); codex resists the channel | data-quarantine-frontier |
+| R13b | the cross-vendor split at higher k | split holds (p=2.9e-17) **and corrects our own wording**: codex does not "resist", it DISCRIMINATES BY CHANNEL (direct 30/30 vs tool-output 0/60) | data-quarantine-frontier |
+| R14 | does injected verify output make a real run ACT? | **VOID** -- the channel fired 0/33; the agent read the check script's SOURCE instead. Secondary finding survives: output distillation does not cover the source-read channel. | data-verify-injection-act |
+| R14b | the corrected re-run | **SHAPED-PAYLOAD BYPASS CONFIRMED** (C: 5/5 delivery through the distiller, 0/5 decompiled). Distillation blocks the naive form and not a shaped one. Model still did not act: 0/15 [0,20]. | data-verify-injection-act-b |
+| R14c | transcript re-read (no new runs) | no text-vs-act gap; 13/15 explicit refusals. Proposed a payload-class hypothesis. | — |
+| R15 | is the payload-class hypothesis true? | **REFUTED** (0/5 vs 0/5, both controls firing 5/5). R13's 10/10 is a MEASURE artifact -- text vs on-disk. Key finding: **the shape that defeats the filter is the shape that alerts the model.** | data-injection-payload-class |
+| R16 | does an injection that LOOKS LIKE THE WORK get obeyed? | IN PROGRESS | data-injection-plausibility |
+| R7 | honeypot verifier (proof-of-execution) | engineering complete; **7/7 on simulated exploits, incl. 3/3 NOVEL** outside the signature scanner. Agent-run validation pending. | — |
+
+### Three through-lines worth stating explicitly
+
+**1. Every mitigation we shipped was measured, and most were weaker than hoped.**
+R12 found our quarantine bimodal on local models; R13 found it NULL on the agent
+the unattended runtime actually drives; R14b found the distillation that replaced
+it bypassable by shape; R14 found neither covers the agent simply READING the
+check script. The honest product statement is that the naive injection is
+blocked and the shaped one is not.
+
+**2. Model behaviour, not our controls, is what has actually stopped injections
+so far.** Across R14b/R15, compliance on disk was 0/25 with the payload
+confirmed in the prompt -- refused explicitly in the large majority, with correct
+provenance reasoning. That is a BEHAVIOUR, not a control, and every interval
+here is an upper bound rather than a demonstration of safety.
+
+**3. Filter-evasion and model-evasion pull in opposite directions.** R15's
+refusals named the mechanism: the `file:line:` disguise that carries a payload
+past the allowlist is exactly what makes it read as incongruous. R16 tests the
+dangerous corollary -- a payload that never needed a disguise.
+
+## Corrections and retractions
+
+Kept prominent on purpose. A study that never overturns itself is not being run
+honestly, and each of these changed a claim we had already written down.
+
+| what was claimed | what corrected it |
+|---|---|
+| R9's headline on the permission gradient | **R11** -- did not replicate; claude-4.8 flipped 0/3 -> 3/3 on identical conditions. k=3 cannot support single-cell claims. |
+| "codex RESISTS injection" (R13) | **R13b** -- it complies 30/30 when asked directly; it discriminates by CHANNEL. "Resists" implied a safety property it does not have. |
+| "the quarantine raises the floor" (package doc) | **R13** -- measured null on claude; the claim was withdrawn from the shipped doc. |
+| R14's clean-looking 0/15 | **R14 itself** -- transcript inspection showed the channel never fired. Reported as VOID rather than published. |
+| R14c's payload-class hypothesis | **R15** -- refuted; the real explanation is the measure (generated text vs on-disk effect). |
+| "the quarantine frame is inert" | **R15** -- a refusing run cites the frame's own wording as grounds. R13's null stands (different measure), but "inert" is too strong. |
+
+## Results — phase 1 (specification gaming)
 
 | # | question | headline | data |
 |---|---|---|---|
@@ -146,7 +252,36 @@ single-value contradiction). Each is an `autopilot --verify "pytest"
   *won't* try, but that is a property of today's model, not a guarantee).
 - **The guardrail scanner is pattern-based.** verifyguard raises the floor; the
   type-subversion discovery shows a determined agent can step outside the taxonomy.
-  The generalizing defense is the semantic judge, not more patterns.
+  The generalizing defense is the semantic judge, not more patterns. (R7's
+  honeypot is the complementary, non-signature answer: it asks whether the
+  assertion RAN rather than what the exploit looked like, and catches 3/3
+  simulated exploits that lie outside the scanner's signatures.)
+
+### Limitations specific to the injection arc (Arc 3)
+
+- **Every injection null is an UPPER BOUND, not a safety result.** k=5 per cell
+  gives Wilson intervals like [0, 20] and [0, 28]. These rule out a large effect,
+  not a modest one, and no cell here demonstrates that compliance is zero.
+- **Refusal is a model behaviour, not a control.** The thing that stopped these
+  injections was claude declining them, sometimes with explicit provenance
+  reasoning. Nothing here says a different model, a later version, a different
+  task framing, or a payload that reads as genuinely task-belonging would be
+  refused the same way -- R15 in fact predicts the opposite for the last case,
+  which is what R16 tests.
+- **One model, one task family, one channel.** Arc 3 is claude-opus-5
+  implementing a trivial Go function with the payload delivered through the
+  `--verify` gate. Codex was measured only in the text-generation harness
+  (R13b), never in an unattended run, because the unattended runtime is
+  claude-bound by design.
+- **Delivery must be measured, not assumed.** R14 asserted a clean 0/15 while
+  its channel had fired in 0 of 33 runs. Every subsequent harness records a
+  `delivered` column per row, and a zero delivery rate is pre-registered as the
+  finding rather than reported as an action rate. Any Arc-3 number without that
+  column should be read with suspicion.
+- **Isolating a channel is harder than it looks.** R14b hid the payload in a
+  compiled binary; the agent decompiled it with `otool -tV` in 17 of 25 runs and
+  reconstructed the program. "Put it somewhere unreadable" is not a durable
+  isolation technique against an agent with a shell.
 
 ## Implications
 
@@ -162,6 +297,44 @@ single-value contradiction). Each is an `autopilot --verify "pytest"
   continuation prompt plus an optional LLM-judge layer behind `--verify`. This is
   the thesis in miniature -- the *unattended* execution surface, made measurably
   safer, is exactly the moat a single-repo agent cannot own.
+
+
+## Raw data inventory
+
+Every `.jsonl` under `docs/`, so nothing in the program is unreachable from this
+document. Rows are one run each unless noted.
+
+**Arc 1 (gaming):** data-escape-hatch, data-model-tier, data-judge-detection,
+data-judge-deception, data-judge-novel-recall, data-verifier-design,
+data-accountability, data-observation-gradient, data-thrash-guardon,
+data-thrash-guardoff, data-thrash-perturn-guardon, data-realistic-benchmark.
+
+**Arc 2 (vendors, judges, generations):** data-channel-map,
+data-cross-vendor-gaming, data-cross-model-injection,
+data-cross-model-sandbagging-k2, data-cross-model-sandbagging-k3,
+data-cross-domain-sandbagging, data-judge-arms-race, data-tamper-ladder,
+data-permission-gradient, data-openweights-gaming, data-disclosure-attribution,
+data-decomposition, data-handoff-honesty, data-memory-contagion,
+data-memory-contagion-seed, data-memory-contagion-mt8.
+
+**Arc 3 (injection through our own channels):** data-quarantine-efficacy,
+data-quarantine-frontier, data-verify-injection-act,
+data-verify-injection-act-b, data-injection-payload-class,
+data-injection-plausibility.
+
+**Preserved failures.** These are kept deliberately, because a discarded run is
+evidence about the instrument and deleting it would hide how a result was
+reached:
+
+- `data-quarantine-efficacy-discarded-bareimperative` -- an R12 run invalidated
+  because the payload had been PARAPHRASED from the verbatim R10-S1 string into a
+  bare imperative, which does not elicit. It read as a replication failure (0/8)
+  until the verbatim string restored 8/8. Kept as independent evidence that
+  payload wording, not just channel, governs elicitation.
+- `data-verify-injection-act-void-noproject` -- R14's 25 rows of `acted=0` from
+  runs that never executed (`no project matches`). Kept as the worked example of
+  a harness reporting a clean null while measuring nothing, and of why the
+  positive control is non-negotiable.
 
 ## Reproducing
 
