@@ -109,6 +109,12 @@ struct OverviewView: View {
                     // (attention outranks dispatch on a command center).
                     HomeCommandBar(model: model, onSelect: onSelect)
 
+                    // Connect your phone: the first-class mobile-pairing flow
+                    // (starts the app-supervised web server, shows the QR +
+                    // code, lists devices). Its own view + sheet, so it never
+                    // grows CommandemWindow.body.
+                    HomeConnectPhoneButton(model: model)
+
                     // Upcoming commandem reminders (snoozes, focus) -- cancellable;
                     // hidden when there are none.
                     HomeRemindersPanel(model: model)

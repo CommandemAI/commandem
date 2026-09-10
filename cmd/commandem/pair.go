@@ -28,6 +28,7 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 	name, _ := cmd.Flags().GetString("name")
 	url, _ := cmd.Flags().GetString("url")
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	showURL, _ := cmd.Flags().GetBool("show-url")
 
 	if list {
 		return pairList(jsonOut)
@@ -38,6 +39,15 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 
 	if url == "" {
 		url = detectWebURL()
+	}
+
+	// --show-url just reports the URL a phone should dial (Tailscale MagicDNS
+	// else <hostname>.local:7375) and exits WITHOUT arming a pairing code. It
+	// is the reuse seam for a GUI supervisor that advertises the bound address
+	// before pairing -- one derivation (detectWebURL), no Swift-side reinvention.
+	if showURL {
+		fmt.Println(url)
+		return 0
 	}
 	const ttl = 2 * time.Minute
 	code, err := armPairing(name, ttl)
