@@ -1,0 +1,160 @@
+// Package announce is the cross-process store for OPERATOR NOTES staged by
+// `commandem announce` and DELIVERED by the menubar app into live chat
+// sessions.
+//
+// The direction is the mirror image of internal/approvals: there the
+// app-spawned chat proxy WRITES an entry and any process READS/answers it;
+// here the CLI WRITES a record and the APP reads and delivers it. The two
+// processes are separate (the CLI can't reach into the app's live claude
+// stdin), and only the app knows which sessions are live (ChatRegistry is
+// in-memory, app-side), so the CLI STAGES the note and the app resolves
+// live-vs-non-live at drain time. That is the whole IPC:
+//
+//   - CLI: `commandem announce <targets> "<msg>"` resolves the target set
+//     (the same selector exec/orchestrate --all use) and writes one Record
+//     per targeted project here. It executes nothing and spends nothing.
+//   - APP: a background watcher (AnnounceWatch) polls this directory. Per
+//     record, if that project's chat is LIVE it delivers the note as the
+//     next turn via the existing write-through ("[operator] ..."); if not
+//     live it tees the note into pendingDraft when Draft is set, else drops
+//     it. Each record is delivered ONCE, then removed (idempotent).
+//
+// Like internal/approvals it is a DIRECTORY of one-file-per-record
+// (announce/<id>.json), not a single shared file: the CLI creates each and
+// the app removes it after delivery, so there is exactly one writer per file
+// and no lock is needed. A corrupt file is QUARANTINED on read (renamed
+// aside via store.QuarantineCorrupt) rather than silently dropped or allowed
+// to poison the listing.
+package announce
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
+)
+
+// Record is one staged operator note for one project.
+type Record struct {
+	ID string `json:"id"`
+	// Project is the registered project name whose chat should receive the
+	// note. Liveness is resolved by the APP at delivery time.
+	Project string `json:"project"`
+	// Message is the RAW operator note, without the "[operator]" marker: the
+	// marker is applied by the delivering app so live-send and pendingDraft
+	// are marked identically and the CLI stays a dumb stager.
+	Message string `json:"message"`
+	// Draft tees the note into the project's pendingDraft when the project
+	// has no live session (picked up next time its chat opens), instead of
+	// dropping it. False = skip a non-live project.
+	Draft     bool      `json:"draft,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	// AuthorPID is informational (which process staged it); not load-bearing.
+	AuthorPID int `json:"author_pid,omitempty"`
+}
+
+// Dir is the store directory: ~/Library/Application Support/commandem/announce/.
+func Dir() string { return support.Path("announce") }
+
+func recordPath(id string) string {
+	d := Dir()
+	if d == "" {
+		return ""
+	}
+	return filepath.Join(d, sanitize(id)+".json")
+}
+
+// Write stages one record. AuthorPID/CreatedAt default to the caller/now when
+// unset. The file is owner-only (0600), consistent with the rest of the
+// support-dir state.
+func Write(r Record) error {
+	p := recordPath(r.ID)
+	if p == "" {
+		return errors.New("announce: could not resolve support dir")
+	}
+	if strings.TrimSpace(r.Project) == "" {
+		return errors.New("announce: record needs a project")
+	}
+	if r.AuthorPID == 0 {
+		r.AuthorPID = os.Getpid()
+	}
+	if r.CreatedAt.IsZero() {
+		r.CreatedAt = time.Now().UTC()
+	}
+	data, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		return err
+	}
+	return store.WriteAtomic(p, data, 0o600)
+}
+
+// Remove unlinks a record by id. Missing is not an error.
+func Remove(id string) {
+	if p := recordPath(id); p != "" {
+		_ = os.Remove(p)
+	}
+}
+
+// List returns every staged record, OLDEST first (delivery order). A file
+// that fails to decode is quarantined aside (store.QuarantineCorrupt) and
+// skipped, never returned as empty-then-overwritten and never left to
+// re-poison the next listing.
+func List() ([]Record, error) {
+	d := Dir()
+	if d == "" {
+		return nil, errors.New("announce: could not resolve support dir")
+	}
+	des, err := os.ReadDir(d)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var out []Record
+	for _, de := range des {
+		if de.IsDir() || filepath.Ext(de.Name()) != ".json" {
+			continue
+		}
+		p := filepath.Join(d, de.Name())
+		b, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		var r Record
+		if json.Unmarshal(b, &r) != nil || r.ID == "" {
+			// Corrupt/incomplete: quarantine so it can't block delivery of the
+			// rest AND is recoverable, rather than a silent drop.
+			_, _ = store.QuarantineCorrupt(p)
+			continue
+		}
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
+	return out, nil
+}
+
+// sanitize maps an id to a filename-safe slug (defensive; ids are alnum +
+// dash in practice).
+func sanitize(id string) string {
+	var b strings.Builder
+	for _, r := range id {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('-')
+		}
+	}
+	s := b.String()
+	if s == "" {
+		return "x"
+	}
+	return s
+}

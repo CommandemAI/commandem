@@ -166,7 +166,7 @@ var verbGroupID = map[string]string{
 	"digest": "status", "cost": "status", "tokens": "status", "projects": "status",
 	// Dispatch
 	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
-	"run": "dispatch", "stop": "dispatch", "exec": "dispatch", "next": "dispatch", "ask": "dispatch",
+	"run": "dispatch", "stop": "dispatch", "exec": "dispatch", "announce": "dispatch", "next": "dispatch", "ask": "dispatch",
 	"deploy":  "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
@@ -377,6 +377,34 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Skip the multi-project confirmation.")
 				fs.Bool("json", false, "Emit per-project results as JSON.")
 			}, cmdExec),
+		withLong(leafCobra("announce [--all|--group G|--tag T|<pattern>] \"<message>\"",
+			"Broadcast an operator note into LIVE chat sessions (the missing third broadcast: exec=repos, orchestrate=new runs, announce=OPEN conversations).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("all", false, "Announce to every registered project (in the active workspace).")
+				fs.String("group", "", "Announce to every project in this group.")
+				fs.String("tag", "", "Announce to every project with this tag.")
+				fs.String("projects", "", "Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here).")
+				fs.Bool("draft", false, "Tee the note into a NON-LIVE project's composer (pendingDraft) for next open, instead of skipping it.")
+				fs.Bool("dry-run", false, "List the target projects; stage nothing.")
+				fs.Bool("yes", false, "Skip the cost/blast-radius confirmation.")
+				fs.Bool("json", false, "Emit the staged records as JSON (machine mode; no interactive confirm).")
+			}, cmdAnnounce),
+			"Broadcast an operator note into LIVE chat sessions -- the missing third\n"+
+				"broadcast: `exec --all` acts across repos, `orchestrate --all` spawns a\n"+
+				"new run per repo, and `announce` speaks into OPEN conversations.\n\n"+
+				"It STAGES the note (executing nothing); the menubar app delivers it to\n"+
+				"each LIVE chat as the next turn via the documented-safe mid-turn stdin\n"+
+				"write-through, marked \"[operator] ...\" so the agent treats it as your\n"+
+				"instruction, not conversation. A non-live project is skipped (with a\n"+
+				"count), or --draft tees the note into its composer for next open.\n\n"+
+				"Each live delivery SPENDS A TURN in that session, so a run confirms once\n"+
+				"(showing the targeted count -- the app resolves the live/non-live split)\n"+
+				"unless --yes; --json is machine mode.\n\n"+
+				"NOT for hook/infra changes that must self-teach AT THE GATE. A note is an\n"+
+				"instruction an agent may ignore; ENFORCEMENT (a denylist/hook the agent\n"+
+				"actually hits, or a standing directive) beats instruction -- the\n"+
+				"enforcement-over-instruction result. For those, use `commandem policy`,\n"+
+				"`commandem brief`, or a repo hook, not an announce."),
 		withProjectCompletion(leafCobra("deploy [flags] <pattern>", "Run the pre-deploy readiness gate (git clean, tests, health), then the project's deploy_command.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("check", false, "Gate only: report readiness and exit (0 ready, 1 not); never deploy.")

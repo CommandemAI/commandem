@@ -1,0 +1,165 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/commandem/internal/announce"
+	"github.com/Scarcrux/commandem/internal/registry"
+)
+
+// cmdAnnounce broadcasts an OPERATOR NOTE into live chat sessions -- the
+// missing third broadcast alongside `exec --all` (a command across repos) and
+// `orchestrate --all` (a new run per repo). Where those two act on repos and
+// spawn fresh work, `announce` speaks into OPEN conversations: the note lands
+// in each app-owned live chat as the next turn, clearly marked "[operator]"
+// so the agent treats it as an instruction from the human.
+//
+// STAGE-ONLY by design (the IPC crux): the CLI cannot reach into the menubar
+// app's live claude stdin, and only the app knows which sessions are live
+// (ChatRegistry is in-memory, app-side). So `announce` resolves the target set
+// and WRITES one announce.Record per project to the cross-process store
+// (internal/announce), executing nothing and spending nothing. The app's
+// background watcher drains the store and does the delivery: a "[operator]"
+// write-through into each LIVE session, a pendingDraft tee for a non-live
+// project when --draft is set, else a counted skip.
+//
+// Because each delivery SPENDS A TURN in that live session, a multi-project
+// announce confirms once (blast radius + quota) unless --yes. The CLI shows
+// the number of projects TARGETED; the live/non-live split is resolved by the
+// app at delivery, so the confirm is an upper bound (only live sessions cost a
+// turn).
+//
+// It is deliberately NOT for hook/infra changes that self-teach at the gate.
+func cmdAnnounce(cmd *cobra.Command, args []string) int {
+	all, _ := cmd.Flags().GetBool("all")
+	group, _ := cmd.Flags().GetString("group")
+	tag, _ := cmd.Flags().GetString("tag")
+	projectsCSV, _ := cmd.Flags().GetString("projects")
+	draft, _ := cmd.Flags().GetBool("draft")
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	yes, _ := cmd.Flags().GetBool("yes")
+	jsonOut, _ := cmd.Flags().GetBool("json")
+
+	explicit := splitProjectsList(projectsCSV)
+	broadcast := all || group != "" || tag != "" || len(explicit) > 0
+	var pattern string
+	var msgArgs []string
+	if broadcast {
+		msgArgs = args
+	} else {
+		if len(args) < 2 {
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem announce [--all|--group G|--tag T] \"<message>\"  (or `commandem announce <pattern> \"<message>\"`)")
+			return 2
+		}
+		pattern = args[0]
+		msgArgs = args[1:]
+	}
+	message := strings.TrimSpace(strings.Join(msgArgs, " "))
+	if message == "" {
+		fmt.Fprintln(os.Stderr, "commandem: announce needs a message, e.g. `commandem announce --all \"pausing pushes, hold\"`.")
+		return 2
+	}
+
+	projects, err := selectExecProjectsList(all, tag, group, pattern, explicit)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if len(projects) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: no matching projects.")
+		return 1
+	}
+	sort.Slice(projects, func(i, j int) bool { return projects[i].Name < projects[j].Name })
+
+	if dryRun {
+		if jsonOut {
+			return emitJSON(map[string]any{
+				"message": message, "projects": projectNames(projects),
+				"draft": draft, "dry_run": true,
+			})
+		}
+		fmt.Printf("Would stage an operator note for %d project(s):\n  %q\n", len(projects), message)
+		for _, p := range projects {
+			fmt.Printf("  - %s\n", p.Name)
+		}
+		return 0
+	}
+
+	// COST DISCLOSURE + blast-radius confirm (quota doctrine): each delivery
+	// into a LIVE session spends one turn. The CLI can't know the live count
+	// (the app resolves it), so it discloses the upper bound -- the targeted
+	// set -- before staging. --yes skips for scripts; --json is machine mode
+	// (no interactive confirm), like exec/conduct.
+	if !yes && !jsonOut {
+		disp := "each currently-live chat spends one turn; non-live are skipped"
+		if draft {
+			disp = "each currently-live chat spends one turn; non-live get a draft for next open"
+		}
+		fmt.Printf("Announce to %d project(s) (%s)?\n  %q\n[y/N] ", len(projects), disp, message)
+		if !confirmYes() {
+			fmt.Println("commandem: aborted.")
+			return 1
+		}
+	}
+
+	var ids []string
+	for _, p := range projects {
+		rec := announce.Record{
+			ID:        newAnnounceID(),
+			Project:   p.Name,
+			Message:   message,
+			Draft:     draft,
+			CreatedAt: time.Now().UTC(),
+		}
+		if err := announce.Write(rec); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: stage %s: %v\n", p.Name, err)
+			return 1
+		}
+		ids = append(ids, rec.ID)
+	}
+
+	if jsonOut {
+		return emitJSON(map[string]any{
+			"message":  message,
+			"projects": projectNames(projects),
+			"draft":    draft,
+			"staged":   len(ids),
+			"ids":      ids,
+		})
+	}
+	fmt.Printf("Staged an operator note for %d project(s).\n", len(ids))
+	fmt.Println("The menubar app delivers it to each LIVE chat as the next turn (marked \"[operator]\").")
+	if draft {
+		fmt.Println("A non-live project gets the note as a draft, picked up next time its chat opens.")
+	} else {
+		fmt.Println("A non-live project is skipped (add --draft to tee it into the composer for next open).")
+	}
+	return 0
+}
+
+// projectNames extracts the sorted-input names for JSON output.
+func projectNames(projects []registry.ProjectConfig) []string {
+	names := make([]string, len(projects))
+	for i, p := range projects {
+		names[i] = p.Name
+	}
+	return names
+}
+
+// newAnnounceID mints a collision-resistant record id (unix seconds + random),
+// the same shape as the agent-run ids.
+func newAnnounceID() string {
+	var b [6]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return fmt.Sprintf("%d-%s", time.Now().Unix(), hex.EncodeToString(b[:]))
+}

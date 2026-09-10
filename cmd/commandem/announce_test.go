@@ -1,0 +1,135 @@
+package main
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/Scarcrux/commandem/internal/announce"
+)
+
+// TestAnnounceStagesAcrossTargets: `announce --all --json` resolves the
+// target set (the shared exec/orchestrate selector) and STAGES one record per
+// project -- writing to the cross-process store, spending nothing.
+func TestAnnounceStagesAcrossTargets(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	registerForTest(t, "repoA", t.TempDir())
+	registerForTest(t, "repoB", t.TempDir())
+
+	code, out := execVerb(t, "announce", "--all", "pausing pushes, hold", "--json")
+	if code != 0 {
+		t.Fatalf("announce --all --json exit %d\n%s", code, out)
+	}
+
+	var res struct {
+		Message  string   `json:"message"`
+		Projects []string `json:"projects"`
+		Draft    bool     `json:"draft"`
+		Staged   int      `json:"staged"`
+		IDs      []string `json:"ids"`
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("json: %v\n%s", err, out)
+	}
+	if res.Staged != 2 || len(res.IDs) != 2 {
+		t.Fatalf("want 2 staged, got staged=%d ids=%v", res.Staged, res.IDs)
+	}
+	if res.Message != "pausing pushes, hold" {
+		t.Errorf("message = %q", res.Message)
+	}
+	// The records actually landed in the store, one per project, raw message
+	// (the "[operator]" marker is applied by the delivering app).
+	recs, err := announce.List()
+	if err != nil {
+		t.Fatalf("store list: %v", err)
+	}
+	if len(recs) != 2 {
+		t.Fatalf("want 2 records on disk, got %d", len(recs))
+	}
+	got := map[string]bool{}
+	for _, r := range recs {
+		got[r.Project] = true
+		if r.Message != "pausing pushes, hold" {
+			t.Errorf("record message = %q (marker must not be baked in)", r.Message)
+		}
+		if strings.HasPrefix(r.Message, "[operator]") {
+			t.Errorf("record should carry the RAW message, got %q", r.Message)
+		}
+	}
+	if !got["repoA"] || !got["repoB"] {
+		t.Errorf("both projects should have a record: %v", got)
+	}
+}
+
+// TestAnnouncePatternAndDraft: a positional pattern targets the matching
+// project(s) and --draft rides onto the record.
+func TestAnnouncePatternAndDraft(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	registerForTest(t, "repoA", t.TempDir())
+	registerForTest(t, "repoB", t.TempDir())
+
+	code, out := execVerb(t, "announce", "repoA", "note for A", "--draft", "--json")
+	if code != 0 {
+		t.Fatalf("announce repoA exit %d\n%s", code, out)
+	}
+	recs, _ := announce.List()
+	if len(recs) != 1 || recs[0].Project != "repoA" || !recs[0].Draft {
+		t.Fatalf("want one draft record for repoA, got %+v", recs)
+	}
+}
+
+// TestAnnounceDryRunStagesNothing: --dry-run previews the targets and writes
+// no records.
+func TestAnnounceDryRunStagesNothing(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	registerForTest(t, "repoA", t.TempDir())
+
+	code, out := execVerb(t, "announce", "--all", "x", "--dry-run", "--json")
+	if code != 0 {
+		t.Fatalf("dry-run exit %d\n%s", code, out)
+	}
+	if !strings.Contains(out, "\"dry_run\": true") {
+		t.Errorf("dry-run json missing dry_run flag:\n%s", out)
+	}
+	if recs, _ := announce.List(); len(recs) != 0 {
+		t.Fatalf("dry-run should stage nothing, got %d records", len(recs))
+	}
+}
+
+// TestAnnounceConfirmGate: WITHOUT --yes and WITHOUT --json the verb prompts;
+// the test's stdin is not a "y", so it aborts (exit 1) and stages nothing.
+// This is the load-bearing cost/quota gate.
+func TestAnnounceConfirmGate(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	registerForTest(t, "repoA", t.TempDir())
+
+	code, out := execVerb(t, "announce", "--all", "should abort")
+	if code != 1 {
+		t.Fatalf("confirm-declined exit = %d, want 1\n%s", code, out)
+	}
+	if !strings.Contains(out, "spends one turn") {
+		t.Errorf("confirm prompt should disclose the per-live-session turn cost:\n%s", out)
+	}
+	if recs, _ := announce.List(); len(recs) != 0 {
+		t.Fatalf("aborted announce must stage nothing, got %d records", len(recs))
+	}
+}
+
+// TestAnnounceEmptyMessageRejected: no message -> usage error, exit 2.
+func TestAnnounceEmptyMessageRejected(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	registerForTest(t, "repoA", t.TempDir())
+	if code, _ := execVerb(t, "announce", "--all", "   "); code != 2 {
+		t.Fatalf("blank message exit = %d, want 2", code)
+	}
+}
+
+// TestAnnounceNoMatchingProjects: an unmatched pattern is a clean exit-1
+// error, not a panic or a zero-record success.
+func TestAnnounceNoMatchingProjects(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	registerForTest(t, "repoA", t.TempDir())
+	if code, _ := execVerb(t, "announce", "nonesuch", "hi", "--yes", "--json"); code != 1 {
+		t.Fatalf("no-match exit = %d, want 1", code)
+	}
+}

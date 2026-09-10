@@ -546,7 +546,20 @@ section above or in `commandem <verb> -h`.
   `--dry-run` previews targets, a multi-project run confirms once unless
   `--yes`, output secret-redacted like log/diff/search, `--json`); it runs a
   command you typed, not an agent task, so no denylist/quota -- you own the
-  command; `deploy` pre-deploy readiness gate (git clean + tests +
+  command; `announce` broadcast an OPERATOR NOTE into LIVE chat sessions
+  (the missing third broadcast: exec=repos, orchestrate=new runs,
+  announce=OPEN conversations) -- `announce [--all|--group|--tag|<pattern>]
+  "<msg>"` STAGES the note to the cross-process `internal/announce` store;
+  the menubar app's watcher drains it and delivers "[operator] <msg>" into
+  each LIVE session as the next turn (the documented-safe mid-turn stdin
+  write-through), tees a non-live project's note into `pendingDraft` with
+  `--draft` else skips it. Each live delivery SPENDS A TURN, so it confirms
+  once (targeted-count upper bound, since the app resolves live-vs-non-live)
+  unless `--yes`; `--json`/`--dry-run` machine/preview. Refused for
+  plugin/unattended-agent invocations (it steers live human sessions) and
+  NOT exposed over MCP. Explicitly NOT for hook/infra changes that must
+  self-teach AT THE GATE (enforcement beats instruction); `deploy`
+  pre-deploy readiness gate (git clean + tests +
   health) then run deploy_command (`--check` gate-only, `--force`,
   `--skip-tests`, `--yes`, `--json`); `next` dequeue queue_file;
   `ask` headless plan agent;

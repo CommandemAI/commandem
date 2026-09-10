@@ -107,6 +107,11 @@ var pluginExecutionVerbs = map[string]bool{
 	// 2026-07-28): it is the most direct execution surface in the binary
 	// and was the one verb missing from this list.
 	"exec": true,
+	// announce injects an operator turn into live chat sessions (spending
+	// quota and steering a human's conversation). A plugin may OBSERVE and
+	// stage-dispatch the fleet, never fire a note into live sessions as a
+	// silent trigger -- the same boundary the MCP server holds.
+	"announce": true,
 }
 
 // agentSelfVerbs are refused for a commandem invoked from INSIDE an
@@ -126,7 +131,10 @@ var pluginExecutionVerbs = map[string]bool{
 var agentSelfVerbs = map[string]bool{
 	"exec": true, "autopilot": true, "nudge": true, "runner": true,
 	"web": true, "control": true, "node": true, "deploy": true,
-	"policy": true, "prefs": true, "persona": true, "env": true,
+	// announce spends quota by injecting a turn into live chat sessions; an
+	// unattended run must not steer live human conversations mid-flight.
+	"announce": true,
+	"policy":   true, "prefs": true, "persona": true, "env": true,
 	// The approval gate itself (audit H1): an agent could answer its OWN
 	// pending prompt by shelling `commandem approve-tool <id> --allow`,
 	// making the human gate self-approvable by the party it gates. The
