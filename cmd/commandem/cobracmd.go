@@ -647,8 +647,9 @@ func subcommands() []*cobra.Command {
 			}, cmdRemember)),
 		leafCobra("recall \"<query>\"", "Search memory across every project (the cross-project moat).",
 			func(fs *pflag.FlagSet) {
-				fs.Int("limit", 10, "Max results.")
+				fs.IntP("limit", "n", 10, "Max results (default 6 with --recent).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("recent", false, "List the newest lessons across every project (no query needed).")
 				fs.Bool("reindex", false, "Backfill semantic embeddings for entries that lack them (needs COMMANDEM_EMBED_MODEL), then exit.")
 				fs.Bool("graph", false, "Render the cross-project memory GRAPH (lessons as nodes, similar/shared-tag edges) instead of searching.")
 				fs.Bool("dot", false, "With --graph: emit graphviz DOT (pipe to 'dot -Tpng' to render); default is a text adjacency view, or use --json.")
