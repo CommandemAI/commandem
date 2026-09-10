@@ -1176,6 +1176,54 @@ enum TranscriptDoc {
         return out
     }
 
+    /// PLAIN-CLICK OPTION RESOLUTION -- the pure, testable core of "a click
+    /// anywhere on an option chip loads it, like a button" (owner: "why do i
+    /// need to click the numbers instead of anywhere within the options as if
+    /// they're buttons on a website or app?").
+    ///
+    /// The marker ("1. ") and trailing chevron carry the `.link`; the label
+    /// text between them deliberately does NOT (NSTextView turns a drag begun
+    /// inside a `.link` range into a link-drag, so a linked label could never be
+    /// selected -- a prior owner report). That left the LABEL, most of the
+    /// chip's area, inert to a click. This resolves the row's option link for a
+    /// click that lands ANYWHERE in the option row, so the hosting text view can
+    /// fire the same handler a marker click fires.
+    ///
+    /// Returns nil (do NOT fire) when the click is not a plain option load:
+    ///  - `index` is out of range,
+    ///  - the character already carries a `.link` (the link machinery handles
+    ///    it; firing here too would double-fire -- and for a multi-select
+    ///    `optiontoggle` a second fire would silently cancel the toggle), or
+    ///  - the character is not inside an option `BlockDecoration` row.
+    ///
+    /// Single-select rows resolve their `option` link; multi-select rows resolve
+    /// their `optiontoggle` link identically, so a plain click checks the box.
+    ///
+    /// Pure + static so click-vs-fire is unit-tested (OptionChipClickTests)
+    /// rather than only observable through a live mouse event.
+    static func optionURLForPlainClick(in text: NSAttributedString, at index: Int) -> URL? {
+        guard index >= 0, index < text.length else { return nil }
+        // On an actual link run: leave it to the link machinery (no double-fire).
+        if text.attribute(.link, at: index, effectiveRange: nil) != nil { return nil }
+        // The character must sit inside an option row. Each row carries its OWN
+        // BlockDecoration(kind: .option) instance, so the longest effective
+        // range of blockAttr at this index is exactly that one row.
+        var rowRange = NSRange(location: 0, length: 0)
+        guard let deco = text.attribute(blockAttr, at: index,
+                                        longestEffectiveRange: &rowRange,
+                                        in: NSRange(location: 0, length: text.length))
+                as? BlockDecoration, deco.kind == .option else { return nil }
+        // The row's marker/chevron carry the option (or optiontoggle) link.
+        var found: URL?
+        text.enumerateAttribute(.link, in: rowRange) { value, _, stop in
+            guard let u = value as? URL, u.scheme == "commandem-chat",
+                  u.host == "option" || u.host == "optiontoggle" else { return }
+            found = u
+            stop.pointee = true
+        }
+        return found
+    }
+
     // MARK: - Whole document
 
     // MARK: - Roadmap references as LINK RUNS
@@ -2295,6 +2343,53 @@ final class HoverTextView: NSTextView {
         guard let lm = layoutManager as? BubbleLayoutManager else { return }
         lm.hoveredRange = nil
         updateBar(range: nil)
+    }
+
+    /// PLAIN CLICK ANYWHERE ON AN OPTION CHIP -> LOAD IT (owner: "why do i need
+    /// to click the numbers instead of anywhere within the options as if they're
+    /// buttons on a website or app?").
+    ///
+    /// The chip's marker and chevron are links; its LABEL is deliberately plain
+    /// text so it stays selectable (a linked label becomes an unselectable
+    /// link-drag). That made a click on the label -- most of the chip -- do
+    /// nothing. Here a PLAIN single click anywhere in an option row fires the
+    /// row's link exactly as a marker click does, while a drag still selects
+    /// text and a double/triple click still selects a word or paragraph.
+    ///
+    /// DISCRIMINATION WITHOUT A HAND-ROLLED TRACKING LOOP: super.mouseDown runs
+    /// NSTextView's own selection/link modal tracking and returns on mouse-up.
+    /// AFTER it, a DRAG has left a non-empty selection and a word/paragraph
+    /// select (clickCount > 1) has too, so a plain click is exactly
+    /// "clickCount == 1 and the selection is empty". A click that hit a real
+    /// link (marker/chevron) already fired via super, and optionURLForPlainClick
+    /// returns nil on a `.link` character, so this never double-fires -- which
+    /// matters for a multi-select toggle, where a second fire would cancel it.
+    ///
+    /// The character is resolved by the GLYPH under the point (AppKit's own link
+    /// hit-test basis via glyphIndex), not characterIndexForInsertion, so the
+    /// `.link` check agrees with the decision super already made at the
+    /// marker/label boundary.
+    override func mouseDown(with event: NSEvent) {
+        let downPoint = convert(event.locationInWindow, from: nil)
+        let clicks = event.clickCount
+        super.mouseDown(with: event)
+        guard clicks == 1, selectedRange().length == 0, let ts = textStorage,
+              let idx = characterIndexForClick(downPoint),
+              let url = TranscriptDoc.optionURLForPlainClick(in: ts, at: idx) else { return }
+        _ = delegate?.textView?(self, clickedOnLink: url, at: idx)
+    }
+
+    /// The character index under a point, via the glyph nearest the point --
+    /// the same basis AppKit uses to decide a link click, so the `.link` guard
+    /// in optionURLForPlainClick agrees with what super already handled. Returns
+    /// nil only when the document is empty.
+    private func characterIndexForClick(_ point: NSPoint) -> Int? {
+        guard let lm = layoutManager, let tc = textContainer, lm.numberOfGlyphs > 0 else { return nil }
+        let origin = textContainerOrigin
+        let p = NSPoint(x: point.x - origin.x, y: point.y - origin.y)
+        var frac: CGFloat = 0
+        let glyph = lm.glyphIndex(for: p, in: tc, fractionOfDistanceThroughGlyph: &frac)
+        return lm.characterIndexForGlyph(at: glyph)
     }
 }
 
