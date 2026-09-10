@@ -71,6 +71,17 @@ type Preferences struct {
 	// segment layout with a token template ({model} {5h} {7d} {cost}).
 	StatuslineFormat string `json:"statusline_format,omitempty" toml:"statusline_format,omitempty"`
 
+	// AgentName is the user-facing NAME of the fleet orchestration agent -- the
+	// identity the app speaks AS in the copy commandem itself owns (the chat
+	// empty state, fleet notifications). Empty means the built-in default "Em"
+	// (the -em family: "Command'em" -> the one who commands them). This is
+	// PRODUCT SURFACE, not a persona prompt: it is substituted into UI copy only
+	// and is NEVER injected into a model invocation, and it NEVER renames engine
+	// attribution ("via claude opus" / "via codex" stays honest). The app reads
+	// it through `prefs --json` at launch (PrefsSync) so the CLI and the menubar
+	// agree on the name.
+	AgentName string `json:"agent_name,omitempty" toml:"agent_name,omitempty"`
+
 	// PowerMode: the gate becomes a POLICY ENFORCEMENT POINT everywhere --
 	// every chat call the policy permits auto-approves with no card, in
 	// every mode; prompts surface ONLY for policy-ask entries and the
@@ -146,6 +157,22 @@ type HooksPref struct {
 	RoadmapPushBinding *bool `json:"roadmap_push_binding,omitempty" toml:"roadmap_push_binding"`
 	MemoryCaptureHook  *bool `json:"memory_capture_hook,omitempty" toml:"memory_capture_hook"`
 	TicketStampHook    *bool `json:"ticket_stamp_hook,omitempty" toml:"ticket_stamp_hook"`
+}
+
+// DefaultAgentName is the built-in name of the fleet orchestration agent when
+// AgentName is unset. "Em" is the -em family identity ("Command'em" -> "Em",
+// the one who commands them); it ties to the command-robot mascot.
+const DefaultAgentName = "Em"
+
+// MaxAgentNameLen bounds the display name (it is chrome, not prose).
+const MaxAgentNameLen = 40
+
+// AgentNameOr returns the configured AgentName, or DefaultAgentName when unset.
+func (p Preferences) AgentNameOr() string {
+	if n := strings.TrimSpace(p.AgentName); n != "" {
+		return n
+	}
+	return DefaultAgentName
 }
 
 // SettingsPath returns the absolute path to settings.toml.
@@ -282,6 +309,16 @@ func SavePreferences(p Preferences) error {
 	if f := strings.ToLower(strings.TrimSpace(p.Forge)); f != "" && f != "github" && f != "none" {
 		return fmt.Errorf("invalid forge %q (want \"github\" or \"none\")", p.Forge)
 	}
+	if n := strings.TrimSpace(p.AgentName); n != "" {
+		// A display name only: single line, bounded. Reject control chars (a
+		// newline would corrupt the TOML line edit) and an over-long value.
+		if strings.ContainsAny(n, "\n\r\t") {
+			return fmt.Errorf("invalid agent_name (must be a single line)")
+		}
+		if len([]rune(n)) > MaxAgentNameLen {
+			return fmt.Errorf("invalid agent_name (max %d characters)", MaxAgentNameLen)
+		}
+	}
 	path := SettingsPath()
 	if path == "" {
 		return errors.New("could not determine settings path")
@@ -343,6 +380,7 @@ func SavePreferences(p Preferences) error {
 	setStr("lang", p.Lang, cur.Lang)
 	setStr("autonomy", p.Autonomy, cur.Autonomy)
 	setStr("statusline_format", p.StatuslineFormat, cur.StatuslineFormat)
+	setStr("agent_name", strings.TrimSpace(p.AgentName), strings.TrimSpace(cur.AgentName))
 	setStr("forge", p.Forge, cur.Forge)
 	setStr("agent", p.Agent, cur.Agent)
 	setStr("snooze_duration", p.SnoozeDuration, cur.SnoozeDuration)
