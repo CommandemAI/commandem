@@ -2716,6 +2716,7 @@ struct CommandemWindowView: View {
                 if !reg.trayMinimized && reg.liveWindows().isEmpty {
                     chatRegistry.stopAll()
                     TerminalRegistry.shared.stopAll()
+                    WebServerSupervisor.shared.stopAll()
                 }
             }
         }

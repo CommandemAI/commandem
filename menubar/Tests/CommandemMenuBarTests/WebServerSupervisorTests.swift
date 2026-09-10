@@ -1,0 +1,181 @@
+import XCTest
+@testable import CommandemMenuBar
+
+// The "Connect your phone" flow's PURE logic, unit-tested without spawning a
+// real server (the phase's verify bar): token generation (length/charset/
+// idempotent-reuse + 0600), the bound-URL derivation (Tailscale-else-hostname),
+// and the supervisor STATE MACHINE (stopped->starting->running->stopped) with
+// the process injected via a fake launcher.
+
+// MARK: - Fake launcher + handle
+
+private final class FakeHandle: WebProcessHandle {
+    var running = true
+    var terminateCount = 0
+    var isRunning: Bool { running }
+    func terminate() { terminateCount += 1; running = false }
+}
+
+@MainActor
+private final class FakeLauncher: WebProcessLauncher {
+    var launched = 0
+    var lastTokenFile = ""
+    let handle = FakeHandle()
+    var onExit: ((Int32) -> Void)?
+    func launch(commandemPath: String, tokenFile: String,
+                onExit: @escaping (Int32) -> Void) throws -> WebProcessHandle {
+        launched += 1
+        lastTokenFile = tokenFile
+        self.onExit = onExit
+        return handle
+    }
+}
+
+final class WebServerSupervisorTests: XCTestCase {
+
+    // MARK: token
+
+    func testGenerateIsLongHex() {
+        let t = WebToken.generate()
+        XCTAssertEqual(t.count, 64, "32 bytes -> 64 hex chars")
+        XCTAssertGreaterThanOrEqual(t.count, WebToken.minLength)
+        XCTAssertTrue(t.allSatisfy { $0.isHexDigit }, "token must be pure hex")
+        XCTAssertTrue(WebToken.isValid(t))
+        // Two draws differ (CSPRNG, not constant).
+        XCTAssertNotEqual(t, WebToken.generate())
+    }
+
+    func testIsValidFloor() {
+        XCTAssertFalse(WebToken.isValid(""))
+        XCTAssertFalse(WebToken.isValid(String(repeating: "a", count: 31)))
+        XCTAssertTrue(WebToken.isValid(String(repeating: "a", count: 32)))
+    }
+
+    func testEnsureIsIdempotentAndOwnerOnly() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("commandem-webtoken-\(UUID().uuidString)")
+        let file = dir.appendingPathComponent("web-dispatch-token")
+
+        let first = try WebToken.ensure(at: file)
+        XCTAssertTrue(WebToken.isValid(first))
+
+        // Idempotent: a second call returns the SAME token (a paired phone keeps
+        // working), not a fresh one.
+        let second = try WebToken.ensure(at: file)
+        XCTAssertEqual(first, second, "ensure must reuse an existing valid token")
+
+        // 0600: owner read/write only.
+        let attrs = try FileManager.default.attributesOfItem(atPath: file.path)
+        let perms = (attrs[.posixPermissions] as? NSNumber)?.intValue
+        XCTAssertEqual(perms, 0o600, "token file must be 0600")
+
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    func testEnsureReplacesInvalidContent() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("commandem-webtoken-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("web-dispatch-token")
+        try "short".write(to: file, atomically: true, encoding: .utf8)
+
+        let t = try WebToken.ensure(at: file)
+        XCTAssertTrue(WebToken.isValid(t), "a too-short existing token must be replaced by a valid one")
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    // MARK: bound URL (twin of Go detectWebURL)
+
+    func testDerivePrefersTailscaleAndTrimsDot() {
+        XCTAssertEqual(
+            WebBoundURL.derive(tailscaleDNSName: "mac.tailnet.ts.net.", hostname: "mac"),
+            "http://mac.tailnet.ts.net:7375")
+    }
+
+    func testDeriveFallsBackToHostnameWithLocalSuffix() {
+        XCTAssertEqual(
+            WebBoundURL.derive(tailscaleDNSName: nil, hostname: "studio"),
+            "http://studio.local:7375")
+        // Empty tailscale is treated as absent.
+        XCTAssertEqual(
+            WebBoundURL.derive(tailscaleDNSName: "  ", hostname: "studio"),
+            "http://studio.local:7375")
+    }
+
+    func testDeriveLeavesDottedHostname() {
+        XCTAssertEqual(
+            WebBoundURL.derive(tailscaleDNSName: nil, hostname: "box.example.com"),
+            "http://box.example.com:7375")
+    }
+
+    // MARK: state machine
+
+    @MainActor
+    func testStartRunningStopCycle() {
+        let sup = WebServerSupervisor()
+        let launcher = FakeLauncher()
+        XCTAssertEqual(sup.state, .stopped)
+
+        sup.start(commandemPath: "/usr/bin/true", boundURL: "http://mac.local:7375",
+                  launcher: launcher)
+        XCTAssertEqual(launcher.launched, 1)
+        XCTAssertEqual(sup.state, .starting, "spawn moves to starting, not running")
+
+        // The port answers -> running with the advertised URL.
+        sup.noteReachable(true)
+        XCTAssertEqual(sup.state, .running(url: "http://mac.local:7375"))
+
+        // Start is idempotent while active (no double-spawn).
+        sup.start(commandemPath: "/usr/bin/true", boundURL: "http://x", launcher: launcher)
+        XCTAssertEqual(launcher.launched, 1, "start must be a no-op while active")
+
+        // Explicit stop terminates the child and returns to stopped.
+        sup.stop()
+        XCTAssertEqual(launcher.handle.terminateCount, 1)
+        XCTAssertEqual(sup.state, .stopped)
+    }
+
+    @MainActor
+    func testNoteReachableIgnoredWhenProcessDead() {
+        let sup = WebServerSupervisor()
+        let launcher = FakeLauncher()
+        sup.start(commandemPath: "/usr/bin/true", boundURL: "http://mac.local:7375",
+                  launcher: launcher)
+        launcher.handle.running = false  // child died
+        sup.noteReachable(true)
+        XCTAssertEqual(sup.state, .starting, "a dead child must not be reported running")
+    }
+
+    @MainActor
+    func testUnexpectedExitIsFailed() {
+        let sup = WebServerSupervisor()
+        let launcher = FakeLauncher()
+        sup.start(commandemPath: "/usr/bin/true", boundURL: "http://mac.local:7375",
+                  launcher: launcher)
+        // Simulate the process exiting non-zero WITHOUT a user stop.
+        launcher.onExit?(1)
+        if case .failed = sup.state {} else {
+            XCTFail("an unexpected non-zero exit must surface as .failed, got \(sup.state)")
+        }
+    }
+
+    @MainActor
+    func testStopAllTearsDown() {
+        let sup = WebServerSupervisor()
+        let launcher = FakeLauncher()
+        sup.start(commandemPath: "/usr/bin/true", boundURL: "http://mac.local:7375",
+                  launcher: launcher)
+        sup.stopAll()
+        XCTAssertEqual(launcher.handle.terminateCount, 1)
+        XCTAssertEqual(sup.state, .stopped)
+    }
+
+    @MainActor
+    func testMissingBinaryFails() {
+        let sup = WebServerSupervisor()
+        sup.start(commandemPath: nil, boundURL: "http://x")
+        if case .failed = sup.state {} else {
+            XCTFail("a nil binary path must fail, got \(sup.state)")
+        }
+    }
+}
