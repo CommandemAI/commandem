@@ -1,0 +1,127 @@
+import SwiftUI
+import XCTest
+@testable import CommandemMenuBar
+
+// Tests for the unified notification center (phase 138): the pure merge that
+// folds every source into ONE ranked stream, and the Equatable row boundary
+// (the same contract PaneRowBoundaryTests pins -- a row whose value data did
+// not change compares equal, so the poll/stream churn can skip its body).
+final class NotificationCenterTests: XCTestCase {
+
+    // MARK: fixtures
+
+    static func attn(_ name: String, urgency: Int, suggest: String) -> CommandemProject {
+        var p = CommandemProject(
+            name: name, workingDir: "/tmp/\(name)", isPeriodic: true,
+            checkOK: false, checkResults: nil, error: nil, runningPID: nil,
+            lastCompletion: nil, git: nil, gh: nil, agent: nil, claude: nil,
+            vscodeOpen: nil, tags: nil, group: nil, bucket: "attention",
+            suggest: suggest, links: nil)
+        p.urgency = urgency
+        return p
+    }
+
+    static func inboxItem(kind: String, urgency: Int, project: String,
+                          ref: String) -> CommandemInbox.Item {
+        .init(kind: kind, urgency: urgency, project: project,
+              title: "\(kind) in \(project)", detail: nil, ref: ref,
+              action: "x", url: nil, age: nil, node: nil)
+    }
+
+    static func approval(_ id: String, project: String,
+                         pattern: String? = "npm") -> ApprovalItem {
+        ApprovalItem(id: id, project: project, tool: "Bash",
+                     preview: "rm -rf build", pattern: pattern)
+    }
+
+    static func fleet(run: String, phase: String) -> FleetAttnItem {
+        FleetAttnItem(run: run, node: "box", project: "demo", task: "ship it",
+                      phase: phase, reason: phase, err: nil)
+    }
+
+    static func denial(_ command: String) -> NotificationCenterView.DenialRow {
+        NotificationCenterView.DenialRow(id: command, project: "demo", tool: "Bash",
+                                         command: command, ts: "2026-09-10T04:11:00Z")
+    }
+
+    // MARK: merge ranking
+
+    func testUpdatePinnedTopThenUrgencyOrder() {
+        let items = NotificationCenterView.merge(
+            inbox: [Self.inboxItem(kind: "plan", urgency: 70, project: "p1", ref: "r1"),
+                    Self.inboxItem(kind: "review", urgency: 60, project: "p2", ref: "42")],
+            approvals: [Self.approval("a1", project: "berkeleybot")],
+            attention: [Self.attn("landscape", urgency: 40, suggest: "monitor down")],
+            fleet: [Self.fleet(run: "box:9", phase: "failed")],
+            denials: [Self.denial("git push origin main")],
+            updateAvailable: true)
+
+        // Update first (urgency 130), then approval (100), then plan (70),
+        // review (60), fleet-failed (50), attention (40), blocked (30).
+        let kinds = items.map(\.kind)
+        XCTAssertEqual(kinds, [.update, .approval, .plan, .review, .fleet, .attention, .blocked],
+                       "the merged stream must rank most-urgent first, update pinned")
+    }
+
+    func testNoUpdateRowWhenNotAvailable() {
+        let items = NotificationCenterView.merge(
+            inbox: [], approvals: [], attention: [], fleet: [], denials: [],
+            updateAvailable: false)
+        XCTAssertTrue(items.isEmpty, "nothing pending -> an empty stream (clear state)")
+    }
+
+    // A project already surfaced by a precise inbox/approval row must NOT also
+    // appear as a duplicate generic attention row.
+    func testAttentionDedupedByInboxAndApprovals() {
+        let items = NotificationCenterView.merge(
+            inbox: [Self.inboxItem(kind: "plan", urgency: 70, project: "covered-by-inbox", ref: "r1")],
+            approvals: [Self.approval("a1", project: "covered-by-approval")],
+            attention: [
+                Self.attn("covered-by-inbox", urgency: 90, suggest: "x"),
+                Self.attn("covered-by-approval", urgency: 90, suggest: "y"),
+                Self.attn("only-attention", urgency: 40, suggest: "checks failing"),
+            ],
+            fleet: [], denials: [], updateAvailable: false)
+
+        let attentionRows = items.filter { $0.kind == .attention }.map(\.project)
+        XCTAssertEqual(attentionRows, ["only-attention"],
+                       "an inbox/approval-covered project must not double as an attention row")
+    }
+
+    // Fleet awaiting-approval outranks a fleet failure (70 vs 50), mirroring the
+    // local plan-vs-failed tiers.
+    func testFleetAwaitingOutranksFailed() {
+        let items = NotificationCenterView.merge(
+            inbox: [], approvals: [],
+            attention: [],
+            fleet: [Self.fleet(run: "box:1", phase: "failed"),
+                    Self.fleet(run: "box:2", phase: "awaiting-approval")],
+            denials: [], updateAvailable: false)
+        XCTAssertEqual(items.first?.ref, "box:2",
+                       "an awaiting-approval fleet run must sort above a failed one")
+    }
+
+    // MARK: denial pattern derivation
+
+    func testDenialPatternTakesTwoTokensForGitGh() {
+        XCTAssertEqual(Self.denial("git push origin main").pattern, "git push")
+        XCTAssertEqual(Self.denial("gh pr merge 5").pattern, "gh pr")
+        XCTAssertEqual(Self.denial("curl https://x").pattern, "curl")
+    }
+
+    // MARK: row boundary (== excludes nothing here -- the row is display-only)
+
+    func testNotifRowEquality() {
+        let a = NotifItem(id: "x", kind: .plan, urgency: 70, project: "p",
+                          title: "t", detail: "d", age: "", ref: "r",
+                          url: nil, node: nil, pattern: nil)
+        XCTAssertEqual(NotifRow(item: a, focused: false), NotifRow(item: a, focused: false))
+        XCTAssertNotEqual(NotifRow(item: a, focused: false), NotifRow(item: a, focused: true),
+                          "focusing a row must re-render it (the action bar appears)")
+        let b = NotifItem(id: "x", kind: .plan, urgency: 70, project: "p",
+                          title: "t2", detail: "d", age: "", ref: "r",
+                          url: nil, node: nil, pattern: nil)
+        XCTAssertNotEqual(NotifRow(item: a, focused: false), NotifRow(item: b, focused: false),
+                          "a changed title must re-render the row")
+    }
+}
