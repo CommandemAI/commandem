@@ -43,6 +43,14 @@ struct HomeCommandBar: View {
             .filter { !$0.isEmpty }
     }
 
+    // Control density (Settings > Appearance): read ONCE at the pane level and
+    // routed into the inlet's spacing/padding via dim(). Observed here so a
+    // density change re-renders the inlet; dim() composes the harness override.
+    @AppStorage(ControlDensityPrefs.key) private var densityRaw = ControlDensityPrefs.defaultName
+    private func dim(_ base: CGFloat) -> CGFloat {
+        ControlDensityPrefs.scaled(base, for: ControlDensityPrefs.effective(densityRaw))
+    }
+
     // The user-input fields are @SceneStorage, NOT @State: the home command
     // center is an overlay gated on `homeActive`, so switching to a project /
     // tab / window tears it down and a plain @State draft died with it ("my
@@ -91,7 +99,7 @@ struct HomeCommandBar: View {
 
     var body: some View {
         let _ = RenderWatch.tick("HomeCommandBar")
-        VStack(alignment: .leading, spacing: Space.sm) {
+        VStack(alignment: .leading, spacing: dim(Space.sm)) {
             HStack(spacing: 6) {
                 Image(systemName: "wave.3.forward").foregroundStyle(StatusPalette.info)
                 Text("Command inlet").font(.headline)
@@ -146,7 +154,7 @@ struct HomeCommandBar: View {
             // selection it doesn't show.
             if !availableScopes.contains(scope) { scope = availableScopes.first ?? .group }
         }
-        .padding(Space.md)
+        .padding(dim(Space.md))
         .background(StatusPalette.info.opacity(0.06),
                     in: RoundedRectangle(cornerRadius: Radius.md))
         // The 6% fill nearly vanishes in light mode, leaving the pickers weakly
@@ -456,6 +464,9 @@ struct HomeFleetFixture {
     // Remote-node attention chips (S4) for the harness -- the section is
     // otherwise invisible off-screen (it needs a live fleet + stream).
     var fleetNodes: [FleetAttnItem] = []
+    // Recent cross-project lessons for the harness (the memory section is
+    // otherwise invisible off-screen -- it needs a populated memory store).
+    var lessons: [RecentLesson] = []
 }
 
 // The standing guardrail posture shown in the Fleet header: active persona,
@@ -517,6 +528,10 @@ struct HomeFleetFeed: View {
     // Fleet-wide message board (recent notes flowing between projects). Refreshed
     // on open + on the slow tick (board changes rarely -- no per-tick spawn).
     @State private var boardMessages: [CommandemBoard.Message] = []
+    // Recent cross-project lessons (the memory moat, visible at home; phase 184
+    // S4). Read-only via `recall --recent --json`; refreshed on open + the slow
+    // tick (memory changes rarely -- no per-tick spawn).
+    @State private var lessons: [RecentLesson] = []
     // The standing guardrail posture (persona + floor + lifts), fetched once
     // on open. Review C1 (thesis #5): the home acts on guardrails, so it must
     // STATE the rules in force -- "under which rules" is a third of the
@@ -582,9 +597,20 @@ struct HomeFleetFeed: View {
     // "git" is no longer a section -- it folded into the at-a-glance bar
     // (home overhaul #283). An older homeOrder/homeHidden pref naming it is
     // ignored gracefully.
-    static let sectionIDs = ["fleet", "approvals", "chats", "messages", "flow", "branches"]
+    static let sectionIDs = ["fleet", "approvals", "chats", "messages", "memory", "flow", "branches"]
     @AppStorage("commandem.homeHidden") private var homeHiddenRaw = ""
     @AppStorage("commandem.homeOrder") private var homeOrderRaw = ""
+
+    // Control density (Settings > Appearance): read ONCE at the pane level and
+    // handed DOWN into the rows (never @AppStorage in a row body -- that
+    // subscribes to every defaults write). dim() routes a base dimension
+    // through the pref + the harness override; effectiveDensity is the name
+    // the rows compare in ==.
+    @AppStorage(ControlDensityPrefs.key) private var densityRaw = ControlDensityPrefs.defaultName
+    private var effectiveDensity: String { ControlDensityPrefs.effective(densityRaw) }
+    private func dim(_ base: CGFloat) -> CGFloat {
+        ControlDensityPrefs.scaled(base, for: effectiveDensity)
+    }
 
     // The upper bound on the home content width (C5). Past this a wider window
     // adds margin, not card width -- readable cards over an edge-to-edge sprawl.
@@ -620,6 +646,7 @@ struct HomeFleetFeed: View {
         case "approvals": if !approvals.isEmpty { approvalsSection }
         case "chats": liveChatsSection
         case "messages": if !boardMessages.isEmpty { messagesSection }
+        case "memory": if !lessons.isEmpty { memorySection }
         case "flow": LiveChatFlow(model: model, onOpen: { proj in
             model.navigate(to: proj)
             ChatRegistry.shared.viewState(for: proj).tab = .chat
@@ -639,7 +666,7 @@ struct HomeFleetFeed: View {
 
     var body: some View {
         let _ = RenderWatch.tick("HomeFleetFeed")
-        VStack(alignment: .leading, spacing: Space.md) {
+        VStack(alignment: .leading, spacing: dim(Space.md)) {
             atAGlance          // always visible -> reads as a command center even when idle
             // Remote-node attention (S4): failed / awaiting-approval runs on a
             // `commandem fleet` node, folded into the SAME home the local runtime
@@ -668,8 +695,8 @@ struct HomeFleetFeed: View {
             // maximum bounds column width so a very wide window gives more
             // columns instead of ever-wider ones.
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 420, maximum: 700),
-                                         spacing: Space.md, alignment: .leading)],
-                      alignment: .leading, spacing: Space.md) {
+                                         spacing: dim(Space.md), alignment: .leading)],
+                      alignment: .leading, spacing: dim(Space.md)) {
                 ForEach(orderedVisibleSections, id: \.self) { id in
                     homeSection(id)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -699,13 +726,14 @@ struct HomeFleetFeed: View {
         .task {
             if let f = fixture {
                 runs = f.runs; fixtureApprovals = f.approvals; receipts = f.receipts; git = f.git
-                posture = f.posture
+                posture = f.posture; lessons = f.lessons
                 loaded = true; return
             }
             await refreshGit() // expensive (git across every repo): once on open
             await refreshReceipts() // once on open; then only on the slow tick
             await refreshPosture() // static per session: once on open
             await refreshBoard() // cheap; on open + the slow tick
+            await refreshLessons() // memory changes rarely; on open + the slow tick
             var tick = 0
             while !Task.isCancelled {
                 await pollFast()
@@ -716,7 +744,7 @@ struct HomeFleetFeed: View {
                 // exception, so this alone cuts the queue poll ~75% at idle. The
                 // receipts (finished-run history) refresh on the slow multiple.
                 let live = !running.isEmpty || !queued.isEmpty
-                if tick % 4 == 0 { await refreshReceipts(); await refreshBoard() }
+                if tick % 4 == 0 { await refreshReceipts(); await refreshBoard(); await refreshLessons() }
                 // PRESSURE-AWARE: when the machine is CPU-saturated (the "laggy
                 // with multiple agents" case), a live poll every 5s just steals
                 // cores from the agents AND each spawn is slow under load. Back
@@ -833,13 +861,15 @@ struct HomeFleetFeed: View {
             } else {
                 ForEach(running) { r in
                     MissionStageRow(run: r, live: true, onKill: { Task { await kill(r) } },
-                                    onOpen: onSelect.map { sel in { openInChat(r.project, sel) } }).equatable()
+                                    onOpen: onSelect.map { sel in { openInChat(r.project, sel) } },
+                                    density: effectiveDensity).equatable()
                 }
                 let visibleQueued = fleetShowAllQueued
                     ? queued : Array(queued.prefix(Self.fleetQueuedCap))
                 ForEach(visibleQueued) { r in
                     MissionStageRow(run: r, live: false, onKill: { Task { await kill(r) } },
-                                    onOpen: onSelect.map { sel in { openInChat(r.project, sel) } }).equatable()
+                                    onOpen: onSelect.map { sel in { openInChat(r.project, sel) } },
+                                    density: effectiveDensity).equatable()
                 }
                 if queued.count > Self.fleetQueuedCap {
                     Button {
@@ -940,7 +970,7 @@ struct HomeFleetFeed: View {
                     CommandemDispatch.approveTool(commandemPath: model.commandemPath,
                                                   id: a.id, allow: true)
                     answeredApprovals.insert(a.id)
-                }, focused: a.id == focusedApprovalID).equatable()
+                }, focused: a.id == focusedApprovalID, density: effectiveDensity).equatable()
             }
             if approvals.count > 6 {
                 Button("+\(approvals.count - 6) more in the approval inbox") {
@@ -986,8 +1016,32 @@ struct HomeFleetFeed: View {
         }
     }
 
+    // Recent cross-project lessons: the memory MOAT made visible at home (a
+    // single-repo agent can't know how you solved the same thing in a sibling
+    // repo; commandem surfaces the newest lessons across every project). Read-
+    // only (`recall --recent --json`); a short flat list (prefix 6, the render-
+    // doctrine short-list exception), each row jumps to its source project.
+    private var memorySection: some View {
+        VStack(alignment: .leading, spacing: dim(Space.sm)) {
+            HStack(spacing: 6) {
+                Image(systemName: "brain").foregroundStyle(.secondary)
+                Text("Recent lessons").font(.headline)
+                Text("\(lessons.count)").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+            }
+            ForEach(lessons.prefix(6)) { l in
+                MemoryLessonRow(lesson: l, density: effectiveDensity, onOpen: {
+                    let proj = l.project
+                    guard !proj.isEmpty,
+                          model.projects.contains(where: { $0.name == proj }) else { return }
+                    model.navigate(to: proj)
+                }).equatable()
+            }
+        }
+    }
+
     private var branchesSection: some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
+        VStack(alignment: .leading, spacing: dim(Space.sm)) {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.triangle.merge").foregroundStyle(.secondary)
                 Text("Branches to review").font(.headline)
@@ -1091,6 +1145,17 @@ struct HomeFleetFeed: View {
             boardMessages = msgs
         }
     }
+    // Recent cross-project lessons via `recall --recent --json`. Assigns @State
+    // only on change (an unchanged poll is a render no-op). Capped at 8 (the
+    // section shows 6; the extra couple absorb a churny store without a re-fetch
+    // widening the request).
+    private func refreshLessons() async {
+        if let env = await fetch(["recall", "--recent", "-n", "8", "--json"],
+                                 as: RecentLessonEnvelope.self),
+           env.lessons != lessons {
+            lessons = env.lessons
+        }
+    }
     // The standing posture: floor mode + lifts from `policy --json`, the
     // active persona from `persona --json`. One-shot (policy edits are rare;
     // reopening home refreshes).
@@ -1143,6 +1208,77 @@ struct HomeFleetFeed: View {
 // HomeBoardRow is one fleet-wide message on the home Messages section: a compact
 // "sender -> recipient: body" line, unread in accent, tap to jump to the Board.
 // Equatable (closure excluded) so a poll that returns unchanged data skips it.
+// One recent cross-project lesson (`recall --recent --json`): the embedding
+// vector is dropped server-side, so this decodes the small display projection.
+struct RecentLesson: Decodable, Identifiable, Equatable {
+    let id: String
+    let project: String
+    let kind: String
+    let text: String
+    var tags: [String]? = nil
+    var source: String? = nil
+    let age: String
+}
+
+// Matches `recall --recent --json`: {"lessons":[...]} (object-not-array, the
+// frozen-shapes rule). A missing key decodes to [] via the defaulted init.
+struct RecentLessonEnvelope: Decodable {
+    var lessons: [RecentLesson] = []
+}
+
+// One recent lesson in the home Memory section: the source project + a bounded
+// snippet + its age. Equatable (closure excluded from ==) so an unchanged poll
+// skips it; density is passed in from the pane. The snippet is CAPPED (a read
+// cap is not a render cap -- a lesson can be a paragraph) and clamped to two
+// lines so one long lesson can't grow the card.
+struct MemoryLessonRow: View, Equatable {
+    let lesson: RecentLesson
+    var density: String = ControlDensityPrefs.defaultName
+    let onOpen: () -> Void
+
+    static var bodyEvalProbe: ((RecentLesson) -> Void)?
+
+    static func == (a: MemoryLessonRow, b: MemoryLessonRow) -> Bool {
+        a.lesson == b.lesson && a.density == b.density
+    }
+
+    // Display cap: bound the laid-out characters (SwiftUI can't virtualize
+    // within a Text). 240 chars is ~two dense lines; the full lesson stays in
+    // the store and in `commandem recall`.
+    private static let displayCap = 240
+    private var snippet: String {
+        let t = lesson.text.replacingOccurrences(of: "\n", with: " ")
+        return t.count > Self.displayCap ? String(t.prefix(Self.displayCap)) + "…" : t
+    }
+
+    var body: some View {
+        let _ = RenderWatch.tick("MemoryLessonRow")
+        let _ = Self.bodyEvalProbe?(lesson)
+        let pad = ControlDensityPrefs.scaled(Space.sm, for: density)
+        return Button(action: onOpen) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(lesson.project).font(Typography.projectNameCompact)
+                        .lineLimit(1).truncationMode(.tail)
+                    Text(lesson.kind).font(.caption2).foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Text(lesson.age).font(.caption2).foregroundStyle(.secondary)
+                }
+                Text(snippet)
+                    .font(.caption).foregroundStyle(.primary)
+                    .lineLimit(2).truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .contentShape(Rectangle())
+            .padding(pad)
+            .background(Color.secondary.opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: Radius.sm))
+        }
+        .buttonStyle(.plain)
+        .help("Recorded in \(lesson.project). Open the project, or see all with commandem recall.")
+    }
+}
+
 struct HomeBoardRow: View, Equatable {
     let message: CommandemBoard.Message
     let onOpen: () -> Void

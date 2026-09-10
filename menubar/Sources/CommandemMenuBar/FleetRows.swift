@@ -21,6 +21,11 @@ struct MissionStageRow: View, Equatable {
     // context menu"). Optional + excluded from == like onKill, so it adds no
     // render-identity churn. nil hides the open-in-chat item.
     var onOpen: (() -> Void)? = nil
+    // The effective control density, PASSED IN from the pane (never read via
+    // @AppStorage in a row body -- that would subscribe the row to every
+    // defaults write, the render-storm class). It IS in == so a density change
+    // re-renders the row; the pane reads the pref once and hands it down.
+    var density: String = ControlDensityPrefs.defaultName
 
     // Test-only body-eval probe (PaneRowBoundaryTests): counts body
     // evaluations so the boundary is provable at runtime. nil in
@@ -28,15 +33,16 @@ struct MissionStageRow: View, Equatable {
     static var bodyEvalProbe: ((AgentRunJSON) -> Void)?
 
     static func == (l: MissionStageRow, r: MissionStageRow) -> Bool {
-        l.run == r.run && l.live == r.live
+        l.run == r.run && l.live == r.live && l.density == r.density
     }
 
     var body: some View {
         let _ = RenderWatch.tick("MissionStageRow")
         let _ = Self.bodyEvalProbe?(run)
         let r = run
+        let pad = ControlDensityPrefs.scaled(Space.sm, for: density)
         return VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: Space.sm) {
+            HStack(spacing: pad) {
                 Circle().fill(live ? StatusPalette.info : StatusPalette.warn)
                     .frame(width: 7, height: 7)
                 Text(r.project).font(Typography.projectName)
@@ -60,7 +66,7 @@ struct MissionStageRow: View, Equatable {
                     .lineLimit(1).truncationMode(.tail)
             }
         }
-        .padding(Space.sm)
+        .padding(pad)
         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
         .contextMenu {
             if let onOpen { Button("Open \(r.project) in chat") { onOpen() } }
@@ -93,12 +99,16 @@ struct MissionApprovalRow: View, Equatable {
     // Keyboard target (review S3): the row cmd-return/cmd-delete acts on,
     // shown as an accent ring. Value data, so == picks up the change.
     var focused: Bool = false
+    // Effective control density, passed in from the pane (never @AppStorage in
+    // a row body); in == so a density change re-renders.
+    var density: String = ControlDensityPrefs.defaultName
     @State private var expanded = false
 
     static var bodyEvalProbe: ((ApprovalEntryJSON) -> Void)?
 
     static func == (l: MissionApprovalRow, r: MissionApprovalRow) -> Bool {
         l.approval == r.approval && l.expanded == r.expanded && l.focused == r.focused
+            && l.density == r.density
     }
 
     // The pattern an Always action writes: the Go gate's own derivation when
@@ -136,7 +146,8 @@ struct MissionApprovalRow: View, Equatable {
         let _ = RenderWatch.tick("MissionApprovalRow")
         let _ = Self.bodyEvalProbe?(approval)
         let a = approval
-        return HStack(alignment: .center, spacing: Space.sm) {
+        let pad = ControlDensityPrefs.scaled(Space.sm, for: density)
+        return HStack(alignment: .center, spacing: pad) {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: Space.xs) {
                     Text(a.project).font(Typography.projectNameCompact)
@@ -201,7 +212,7 @@ struct MissionApprovalRow: View, Equatable {
             .layoutPriority(1)
             .fixedSize()
         }
-        .padding(Space.sm)
+        .padding(pad)
         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
         .overlay(RoundedRectangle(cornerRadius: Radius.sm)
             .strokeBorder(Color.accentColor.opacity(focused ? 0.6 : 0), lineWidth: 1.5))
