@@ -47,6 +47,7 @@ func TestNewJSONVerbsEmitEmptyArray(t *testing.T) {
 		key  string
 	}{
 		{"recall", []string{"recall", "nonexistent-xyzzy", "--json"}, "results"},
+		{"recall --recent", []string{"recall", "--recent", "--json"}, "lessons"},
 		{"queue --receipts", []string{"queue", "--receipts", "--json"}, "receipts"},
 	}
 	for _, c := range cases {

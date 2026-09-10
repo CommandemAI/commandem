@@ -24,9 +24,24 @@ import (
 	"github.com/Scarcrux/commandem/internal/memory"
 	"github.com/Scarcrux/commandem/internal/polarisignore"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/strutil"
 )
+
+// recentLesson is the JSON/display projection for `recall --recent`: a memory
+// entry WITHOUT its (large) embedding vector, plus a human-readable age. The
+// key is object-not-array + additive (the frozen-shapes rule).
+type recentLesson struct {
+	ID        string    `json:"id"`
+	Project   string    `json:"project"`
+	Kind      string    `json:"kind"`
+	Text      string    `json:"text"`
+	Tags      []string  `json:"tags,omitempty"`
+	Source    string    `json:"source,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	Age       string    `json:"age"`
+}
 
 func cmdRemember(cmd *cobra.Command, args []string) int {
 	kind, _ := cmd.Flags().GetString("kind")
@@ -88,11 +103,56 @@ func cmdRemember(cmd *cobra.Command, args []string) int {
 func cmdRecall(cmd *cobra.Command, args []string) int {
 	limit, _ := cmd.Flags().GetInt("limit")
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	recent, _ := cmd.Flags().GetBool("recent")
 	reindex, _ := cmd.Flags().GetBool("reindex")
 	graph, _ := cmd.Flags().GetBool("graph")
 	dot, _ := cmd.Flags().GetBool("dot")
 	if limit == 0 {
 		limit = 10
+	}
+
+	// --recent lists the newest lessons across every project with NO query --
+	// the no-query listing behind the home "recent lessons" section (phase 184
+	// S4). Recency is the whole ordering (memory.Recent), a smaller default cap
+	// than search, and snippet text is secret-redacted like every other display
+	// surface (a lesson can quote a config line).
+	if recent {
+		n := limit
+		if !cmd.Flags().Changed("limit") {
+			n = 6
+		}
+		entries, err := memory.Recent(n)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		lessons := make([]recentLesson, 0, len(entries))
+		for _, e := range entries {
+			text, _ := secrets.Redact(e.Text)
+			lessons = append(lessons, recentLesson{
+				ID: e.ID, Project: e.Project, Kind: e.Kind, Text: text,
+				Tags: e.Tags, Source: e.Source, CreatedAt: e.CreatedAt,
+				Age: memoryAge(e.CreatedAt),
+			})
+		}
+		if jsonOut {
+			return emitJSON(map[string]any{"lessons": lessons})
+		}
+		if len(lessons) == 0 {
+			fmt.Println("commandem: no memory yet. `commandem remember <project> \"<lesson>\"` to add one.")
+			return 0
+		}
+		for _, l := range lessons {
+			src := ""
+			if l.Source != "" && l.Source != "manual" {
+				src = " · auto-extracted"
+			}
+			fmt.Printf("• [%s] %s · %s%s\n  %s\n", l.Project, l.Kind, l.Age, src, l.Text)
+			if len(l.Tags) > 0 {
+				fmt.Printf("  tags: %s\n", strings.Join(l.Tags, ", "))
+			}
+		}
+		return 0
 	}
 
 	// --graph renders the whole cross-project memory as a relationship graph

@@ -113,6 +113,41 @@ func TestSearchNoMatches(t *testing.T) {
 
 // TopForProject backs the managed CLAUDE.md block's per-project lessons
 // section (brief C1): project-scoped, newest first, capped.
+func TestRecent(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	// Empty store -> empty, no error.
+	if none, err := Recent(6); err != nil || len(none) != 0 {
+		t.Fatalf("empty store: len=%d err=%v", len(none), err)
+	}
+
+	base := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
+	mustAdd(t, Entry{Project: "alpha", Text: "oldest", CreatedAt: base})
+	mustAdd(t, Entry{Project: "beta", Text: "middle", CreatedAt: base.Add(2 * time.Hour)})
+	mustAdd(t, Entry{Project: "gamma", Text: "newest", CreatedAt: base.Add(4 * time.Hour)})
+
+	// Cross-project, newest first.
+	got, err := Recent(10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("len = %d, want 3", len(got))
+	}
+	if got[0].Text != "newest" || got[1].Text != "middle" || got[2].Text != "oldest" {
+		t.Errorf("order = %q / %q / %q, want newest/middle/oldest", got[0].Text, got[1].Text, got[2].Text)
+	}
+
+	// Cap applies.
+	capped, err := Recent(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(capped) != 2 || capped[0].Text != "newest" || capped[1].Text != "middle" {
+		t.Errorf("capped = %+v, want [newest middle]", capped)
+	}
+}
+
 func TestTopForProject(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	base := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)

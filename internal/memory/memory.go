@@ -195,6 +195,25 @@ func TopForProject(project string, limit int) ([]Entry, error) {
 	return pool, nil
 }
 
+// Recent returns up to limit lessons across EVERY project, newest first --
+// the no-query cross-project listing behind the home "recent lessons" section
+// (phase 184 S4). It is the fleet-wide analog of TopForProject: at home there
+// is no goal to score term overlap against, so recency is the whole ordering.
+// A missing store is empty, not an error.
+func Recent(limit int) ([]Entry, error) {
+	all, err := All()
+	if err != nil {
+		return nil, err
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		return all[i].CreatedAt.After(all[j].CreatedAt)
+	})
+	if limit > 0 && len(all) > limit {
+		all = all[:limit]
+	}
+	return all, nil
+}
+
 // Reindex computes + persists embeddings for every entry that lacks one (e.g.
 // entries recorded before embeddings were configured), upgrading them from the
 // keyword fallback to true semantic ranking. Returns how many were embedded; a
