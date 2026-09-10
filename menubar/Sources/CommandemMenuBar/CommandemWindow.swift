@@ -2409,10 +2409,21 @@ struct CommandemWindowView: View {
                 }
                 .overlay {
                     if settingsActive { settingsSuperPane }
+                    // Recent-project switcher HUD (phase 165). Folded into this
+                    // EXISTING overlay closure rather than added as a new
+                    // .overlay modifier, so CommandemWindow.body does not grow
+                    // (the type-check ceiling). The overlay is always present
+                    // and self-observes its state, so the window body never
+                    // reads the switcher state and activation re-renders only
+                    // the HUD leaf.
+                    ProjectSwitcherOverlay(state: ProjectSwitcherState.shared, model: model)
                 }
         }
         .onAppear {
             model.refreshThemes() // populate the menu-bar Theme switcher
+            // Install the recent-project switcher key monitor (phase 165).
+            // Idempotent + skipped under the snapshot harness.
+            ProjectSwitcherController.shared.start(model: model)
             LiveSnapshot.run(model: model) // COMMANDEM_LIVE_SNAPSHOT: drive + capture the real window, then quit
             LiveSoak.run(model: model) // COMMANDEM_SOAK: typing+churn soak, verdict from RenderWatch, then quit
             // Full Dock app: ensure the Dock icon + menu bar are present
@@ -2474,6 +2485,10 @@ struct CommandemWindowView: View {
                 // Per-switch latency probe: stamp the moment the switch
                 // lands; the transcript's first committed frame closes it.
                 SwitchProbe.begin(sel)
+                // Recency history for the Ctrl-Tab project switcher (phase 165).
+                // O(1) splice on a plain (non-@Published) store -- recording a
+                // visit must NOT invalidate this body, per the render doctrine.
+                ProjectMRU.shared.record(sel)
             }
             updateDisplayedChats()
             // Companion-follow: a second pane showing the project you were JUST
@@ -2659,6 +2674,15 @@ struct CommandemWindowView: View {
                 if cmd.hasPrefix("tab:"), let s = selection,
                    let t = ProjectDetailView.Tab(rawValue: String(cmd.dropFirst(4))) {
                     chatRegistry.viewState(for: s).tab = t
+                }
+                // "switchProject:<name>" commits the recent-project switcher's
+                // choice (phase 165). Routed through this one-shot so the
+                // controller never touches the @SceneStorage selection directly.
+                else if cmd.hasPrefix("switchProject:") {
+                    let name = String(cmd.dropFirst("switchProject:".count))
+                    if model.projects.contains(where: { $0.name == name }) {
+                        selection = name
+                    }
                 }
             }
         }
