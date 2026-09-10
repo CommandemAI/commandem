@@ -13,6 +13,13 @@ import SwiftUI
 enum KBAction: String, CaseIterable, Identifiable {
     case openSelected, ackSelected, snoozeSelected
     case commandPalette, prevProject, nextProject
+    // projectSwitcher is the RECENCY sibling of prev/nextProject: prev/next walk
+    // the sidebar as PAINTED (positional), the switcher jumps between the 2-3
+    // projects you are actually alternating between (MRU), Cmd-Tab style. Its
+    // binding is a HELD chord (default ⌃⇥): the first press jumps to the
+    // previous project, holding ⌃ and repeating ⇥ advances down the MRU list,
+    // releasing ⌃ commits. See ProjectSwitcher.swift.
+    case projectSwitcher
     var id: String { rawValue }
 
     var title: String {
@@ -23,6 +30,7 @@ enum KBAction: String, CaseIterable, Identifiable {
         case .commandPalette: return "Open command palette"
         case .prevProject:    return "Select previous project"
         case .nextProject:    return "Select next project"
+        case .projectSwitcher: return "Recent-project switcher (hold to cycle)"
         }
     }
 
@@ -34,6 +42,10 @@ enum KBAction: String, CaseIterable, Identifiable {
         case .commandPalette: return KeyBinding(key: "p", cmd: true)
         case .prevProject:    return KeyBinding(key: "[", cmd: true)
         case .nextProject:    return KeyBinding(key: "]", cmd: true)
+        // ⌃⇥ (Ctrl-Tab): VS Code's "Open Previous Editor in MRU" chord, free in
+        // this app (Cmd-Tab is the OS app switcher; Ctrl-Tab isn't used here).
+        // Ctrl is the held modifier whose release commits the selection.
+        case .projectSwitcher: return KeyBinding(key: "tab", ctrl: true)
         }
     }
 }
@@ -52,6 +64,7 @@ struct KeyBinding: Equatable {
         switch key {
         case "return": return .return
         case "space": return .space
+        case "tab": return .tab
         default:
             return KeyEquivalent(key.lowercased().first ?? "?")
         }
@@ -83,7 +96,7 @@ struct KeyBinding: Equatable {
         // The key must be a single character or a known named key — this
         // rejects malformed forms like "cmd+" (where split drops the
         // trailing empty and "cmd" would masquerade as the key).
-        guard key.count == 1 || key == "return" || key == "space" else { return nil }
+        guard key.count == 1 || key == "return" || key == "space" || key == "tab" else { return nil }
         var b = KeyBinding(key: key)
         for p in parts.dropLast() {
             switch p {
@@ -107,6 +120,7 @@ struct KeyBinding: Equatable {
         switch key {
         case "return": s += "⏎"
         case "space": s += "␣"
+        case "tab": s += "⇥"
         default: s += key.uppercased()
         }
         return s
@@ -255,7 +269,12 @@ private struct KBRow: View {
 
     private func load() {
         binding = KeyBindingsPrefs.binding(for: action)
-        keyText = binding.key == "return" ? "⏎" : (binding.key == "space" ? "␣" : binding.key.uppercased())
+        switch binding.key {
+        case "return": keyText = "⏎"
+        case "space":  keyText = "␣"
+        case "tab":    keyText = "⇥"
+        default:       keyText = binding.key.uppercased()
+        }
     }
 
     private func commitKey() {
