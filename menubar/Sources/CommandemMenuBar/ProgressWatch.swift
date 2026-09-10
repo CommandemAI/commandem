@@ -63,7 +63,10 @@ enum ProgressWatch {
         if cadenceMin > 0, !inFlight.isEmpty,
            Date().timeIntervalSince(lastPing) >= Double(cadenceMin) * 60 {
             lastPing = Date()
-            await emit(statusLine(inFlight), title: "Agents in progress", model: model)
+            // Speak as the fleet agent (Em by default): the orchestration layer
+            // reporting on its in-flight runs. The body carries the per-run
+            // facts (project/phase/tokens); engine attribution is unchanged.
+            await emit(statusLine(inFlight), title: AgentIdentityPrefs.name, model: model)
         }
     }
 

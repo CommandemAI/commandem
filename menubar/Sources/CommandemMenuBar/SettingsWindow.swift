@@ -48,6 +48,11 @@ struct SettingsWindowView: View {
     @AppStorage(CustomMessages.thinkingWordsKey) private var thinkingWords = ""
     @AppStorage(CustomMessages.replyingLabelKey) private var replyingLabel = ""
     // Chat behavior (previously reachable only from the composer bar).
+    // The fleet agent's display name (default "Em"). Product surface only:
+    // substituted into chat + notification copy, never a model persona prompt,
+    // never renames engine attribution. Two-way synced with settings.toml
+    // `agent_name` (adopt at launch via PrefsSync; write-through on commit).
+    @AppStorage(AgentIdentityPrefs.key) private var agentName = AgentIdentityPrefs.defaultName
     @AppStorage("commandem.chatModelNudge") private var modelNudge = true
     @AppStorage("commandem.chatSuggestions") private var chatSuggestions = true
     @AppStorage("commandem.chatSmartReplies") private var smartReplies = false
@@ -112,7 +117,7 @@ struct SettingsWindowView: View {
     private static let searchKeywords: [String: [String]] = [
         "chat-defaults": ["chat", "model", "agent", "mode", "effort", "font", "bubble",
                           "color", "size", "message", "render", "markdown", "suggestion",
-                          "reply", "nudge", "speed", "resume"],
+                          "reply", "nudge", "speed", "resume", "name", "identity", "em"],
         "agents": ["agent", "security", "autonomy", "elevated", "override", "power",
                    "directive", "brief", "floor", "guardrail", "approve"],
         "appearance": ["appearance", "theme", "color", "accent", "dark", "light",
@@ -162,6 +167,23 @@ struct SettingsWindowView: View {
             .frame(width: 168)
             Divider()
             Form {
+            if showsTab("chat-defaults") { Section("Agent identity") {
+                HStack {
+                    TextField("Agent name", text: $agentName,
+                              prompt: Text(AgentIdentityPrefs.defaultName))
+                        .onSubmit { syncAgentName() }
+                    if agentName.trimmingCharacters(in: .whitespacesAndNewlines) != AgentIdentityPrefs.defaultName {
+                        Button("Reset") {
+                            agentName = AgentIdentityPrefs.defaultName
+                            syncAgentName()
+                        }
+                    }
+                }
+                Text("The name your fleet orchestrator goes by across the app (chat, notifications). \"\(AgentIdentityPrefs.defaultName)\" commands the engines under it. This is a display name only \u{2014} it never changes which model runs, and attribution like \"via claude opus\" stays honest.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            }
             if showsTab("chat-defaults") { Section("Chat defaults") {
                 Picker("Default agent", selection: Binding(
                     get: { UserDefaults.standard.string(forKey: ChatAgentPrefs.defaultKey) ?? "claude" },
@@ -727,6 +749,24 @@ struct SettingsWindowView: View {
             return "TRUE FULL AUTO: every action is auto-approved, including irreversible ones (push, publish, history rewrite, cloud CLIs). Nothing is blocked and nothing prompts. Use only where you fully trust the work; each irreversible action is still logged."
         default:
             return "Standard: in Guarded auto, outward/irreversible tools are silently BLOCKED (no prompt). The most conservative tier. Switch to Guarded to be prompted instead of walled."
+        }
+    }
+
+    // syncAgentName writes the chosen name through to settings.toml so the CLI
+    // agrees with the app (the `commandem model`/default_mode precedent: TOML is
+    // the store both the shell and the GUI can see). The @AppStorage mirror is
+    // already live in-app; this is fire-and-forget on commit (Enter / Reset).
+    // An empty or default value clears the key. AgentIdentityPrefs.setName also
+    // normalizes the mirror so an empty field reads back as the default.
+    private func syncAgentName() {
+        AgentIdentityPrefs.setName(agentName)
+        let trimmed = agentName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let path = model.commandemPath
+        let args = (trimmed.isEmpty || trimmed == AgentIdentityPrefs.defaultName)
+            ? ["prefs", "agent_name", "--clear"]
+            : ["prefs", "agent_name", trimmed]
+        Task.detached(priority: .utility) {
+            _ = await CommandemExec.capture(commandemPath: path, args)
         }
     }
 }

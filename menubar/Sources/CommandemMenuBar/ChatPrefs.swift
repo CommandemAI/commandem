@@ -110,6 +110,41 @@ struct ModeMenu: View {
     }
 }
 
+// AgentIdentityPrefs holds the user-facing NAME of the fleet orchestration
+// agent (default "Em" -- the -em family, "Command'em" -> the one who commands
+// them; it ties to the command-robot mascot). This is PRODUCT SURFACE, not
+// context tokens: the name is substituted into the copy commandem itself owns
+// (the chat empty state, fleet notifications), while ENGINE attribution ("via
+// claude opus", "via codex") stays honest and is never renamed, and NOTHING is
+// injected into a model invocation.
+//
+// `name` is a DIRECT UserDefaults read (one dictionary lookup, not an
+// @AppStorage subscription), so it is safe to call from a render leaf -- reading
+// it does not subscribe the caller to the global defaults-write notification
+// that the render-perf doctrine warns about. It is seeded from settings.toml
+// `agent_name` at launch by PrefsSync so the CLI and the app agree.
+enum AgentIdentityPrefs {
+    static let key = "commandem.agentName"
+    static let defaultName = "Em"
+
+    static var name: String {
+        let n = (UserDefaults.standard.string(forKey: key) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return n.isEmpty ? defaultName : n
+    }
+
+    /// Persist a chosen name. Empty or the default removes the key so the file
+    /// stays minimal (the built-in default then applies).
+    static func setName(_ n: String) {
+        let t = n.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty || t == defaultName {
+            UserDefaults.standard.removeObject(forKey: key)
+        } else {
+            UserDefaults.standard.set(t, forKey: key)
+        }
+    }
+}
+
 // ChatAppearancePrefs: GLOBAL chat look (not per-project). The
 // default is deliberately simple - solid iMessage-style blue sent
 // bubbles - with optional advanced color/font/size knobs surfaced in
