@@ -948,7 +948,18 @@ enum Snapshot {
                                  diff_stat: "3 files changed, 41 insertions(+)", finished_at: nil),
                 ],
                 git: ReposSummary(total: 6, git: 6, dirty: 2, ahead: 1, behind: 0, extra_branches: 1),
-                posture: PostureInfo(persona: "balanced", floorMode: "", lifts: 0)))
+                posture: PostureInfo(persona: "balanced", floorMode: "", lifts: 0),
+                lessons: [
+                    RecentLesson(id: "m1", project: "API Server", kind: "fix",
+                                 text: "A stale core.hooksPath silently disables every git hook after a folder rename; unset it, do not repoint.",
+                                 tags: ["git", "hooks"], source: "commit:abc1234", age: "2d ago"),
+                    RecentLesson(id: "m2", project: "Design System", kind: "pattern",
+                                 text: "A scrolled region renders as one document, never a stack of composed rows: 229x faster and no layout wedge.",
+                                 tags: ["swiftui", "perf"], source: "manual", age: "5d ago"),
+                    RecentLesson(id: "m3", project: "Data Pipeline", kind: "decision",
+                                 text: "Route trivial tasks to the on-device model; reserve frontier quota for the concurrency refactors that need it.",
+                                 tags: ["llm", "routing"], source: "manual", age: "1w ago"),
+                ]))
             .padding()
         }
 

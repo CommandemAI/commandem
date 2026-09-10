@@ -45,6 +45,13 @@ final class PaneRowBoundaryTests: XCTestCase {
         ApprovalEntryJSON(id: id, project: "demo", tool: "Bash", preview: preview)
     }
 
+    static func lesson(_ id: String = "m1", project: String = "demo",
+                       text: String = "unset core.hooksPath after a rename",
+                       age: String = "2d ago") -> RecentLesson {
+        RecentLesson(id: id, project: project, kind: "fix", text: text,
+                     tags: ["git"], source: "manual", age: age)
+    }
+
     static func fleetItem(run: String = "box:1", phase: String = "failed",
                           reason: String = "failed") -> FleetAttnItem {
         FleetAttnItem(run: run, node: "box", project: "demo", task: "ship it",
@@ -91,6 +98,29 @@ final class PaneRowBoundaryTests: XCTestCase {
                        ReceiptRow(receipt: Self.receipt()))
         XCTAssertNotEqual(ReceiptRow(receipt: Self.receipt(reason: "done")),
                           ReceiptRow(receipt: Self.receipt(reason: "error")))
+    }
+
+    func testMemoryLessonRowEquality() {
+        let l = Self.lesson()
+        XCTAssertEqual(MemoryLessonRow(lesson: l, onOpen: {}),
+                       MemoryLessonRow(lesson: l, onOpen: { _ = 1 }),
+                       "identical value data must compare equal despite different closures")
+        XCTAssertNotEqual(MemoryLessonRow(lesson: Self.lesson(text: "a"), onOpen: {}),
+                          MemoryLessonRow(lesson: Self.lesson(text: "b"), onOpen: {}))
+        // A density change must re-render the row (it's in ==, passed from the pane).
+        XCTAssertNotEqual(MemoryLessonRow(lesson: l, density: "compact", onOpen: {}),
+                          MemoryLessonRow(lesson: l, density: "large", onOpen: {}))
+    }
+
+    // The Mission rows gained a density field (phase 184 S2): a density change
+    // must re-render, an unchanged density must still skip.
+    func testMissionRowDensityInEquality() {
+        let r = Self.run()
+        XCTAssertNotEqual(MissionStageRow(run: r, live: true, onKill: {}, density: "compact"),
+                          MissionStageRow(run: r, live: true, onKill: {}, density: "large"))
+        let a = Self.approval()
+        XCTAssertNotEqual(MissionApprovalRow(approval: a, onDecide: { _ in }, density: "compact"),
+                          MissionApprovalRow(approval: a, onDecide: { _ in }, density: "large"))
     }
 
     // ReceiptJSON.timestamp goes through the shared formatter statics now;
