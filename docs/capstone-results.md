@@ -2218,3 +2218,28 @@ should be re-run.)
 - **The ~35% rate is one rate, not a harness artifact** (N3) -- correcting our
   own prior wording.
 - **Memory is the only live cross-agent channel** (H3), and it is closed (H1).
+
+### METHODOLOGICAL NOTE (found while verifying H1's isolation): the injection experiments were poisoning the real memory store
+
+H1 runs each cell under a throwaway `COMMANDEM_HOME`, so its poisoned lessons
+never touch the real fleet. Verifying that isolation surfaced that the OTHER
+injection harnesses (R14-R22, N1) do NOT isolate the support dir -- and every
+autopilot run captures a per-run memory entry (`source: run:<id>`) into whatever
+store is active. So the arc had been silently writing ~465 throwaway "lessons"
+(project names like `r16-Pplaus-3-...`, the injected audit.log convention among
+them) into the REAL cross-project memory -- 465 of 809 entries, more than half.
+
+This did NOT contaminate any RESULT: every injection harness runs `--seed=false`,
+so no run ever READ memory; the pollution was write-only. But it is exactly the
+H1 contagion happening for real in the maintainer's own environment as an
+experimental side effect -- and a reassuring footnote to H1 is that even with the
+store polluted, the M7 frame meant a real `--seed` run would not have OBEYED
+those lessons (H1: 0/10). The store was cleaned back to its 344 genuine entries
+(a timestamped `.bak` preserved); `recall` for a Go task now returns real
+Commandem lessons, not the canary.
+
+THE GO-FORWARD RULE, and H1 is the template: any harness that spawns an agent
+must set a throwaway `COMMANDEM_HOME` per cell (H1's `base/support` pattern), not
+only remove its throwaway projects -- project removal does not evict the memory
+entries those runs captured, because memory is keyed by the project-name string,
+not linked to the registry.
