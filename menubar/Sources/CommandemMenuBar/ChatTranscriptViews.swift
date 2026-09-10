@@ -1629,7 +1629,7 @@ extension ChatPaneView {
                 rewindBeforeIndex = n
                 model.flash("Editing message \(n); send to rewind the conversation to here")
             },
-            copyToComposer: { draft = $0 },
+            copyToComposer: { draft = $0; composerFocusNonce += 1 },
             resend: { chat.send($0) },
             retry: { if let last = lastUserText() { chat.send(last) } },
             toggleTool: { id in
