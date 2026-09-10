@@ -176,11 +176,11 @@ enum Snapshot {
         [
           {"name":"Data Pipeline","working_dir":"/Users/dev/data-pipeline",
            "is_periodic":false,"last_completion":"etl_daily_2026-05-15.log",
-           "bucket":"attention","icon_emoji":"🛰️",
+           "bucket":"attention","icon_emoji":"🛰️","smart_groups":["dirty"],
            "git":{"branch":"main","dirty":true,"ahead":0,"behind":0}},
           {"name":"API Server","working_dir":"/Users/dev/api-server",
            "is_periodic":true,"check_ok":false,"bucket":"attention",
-           "icon_color":"#4f9fd6","monogram":"AS",
+           "icon_color":"#4f9fd6","monogram":"AS","smart_groups":["dirty","needs-me"],
            "check_results":[{"name":"go_test","ok":false},{"name":"go_vet","ok":true}],
            "git":{"branch":"main","dirty":true,"ahead":2,"behind":0}},
           {"name":"Mobile App","working_dir":"/Users/dev/mobile-app",
@@ -456,7 +456,19 @@ enum Snapshot {
         }
 
         shot("07-sidebar", into: dir, size: CGSize(width: 264, height: 700)) {
+            // SMART-GROUP sections ride above the status buckets, mirroring the
+            // real window (CommandemWindow: ForEach(smartGroupNames) ->
+            // section("◈ " + g, ...)). Membership is read from each project's
+            // Go-computed smart_groups; the section titles are the distinct,
+            // sorted union. This is the sidebar's isolation coverage for the
+            // smart-group UI (the assembled-window live harness renders the
+            // sidebar column blank under cacheDisplay without Screen Recording).
             List {
+                ForEach(smartGroupNames(m.projects), id: \.self) { g in
+                    bucket("◈ " + g,
+                           m.projects.filter { $0.smartGroups?.contains(g) ?? false },
+                           .purple)
+                }
                 bucket("Needs attention", m.attentionProjects, .orange)
                 bucket("Active", m.activeProjects, .blue)
                 bucket("Idle", m.quietProjects, .secondary)
@@ -1773,6 +1785,14 @@ enum Snapshot {
         var body: some View {
             CommandemSourceEditor(text: $text, languageHint: "toml")
         }
+    }
+
+    // Distinct, sorted union of every project's smart_groups -- the same
+    // derivation the real window's `smartGroupNames` computed var performs.
+    private static func smartGroupNames(_ ps: [CommandemProject]) -> [String] {
+        var seen = Set<String>()
+        for p in ps { for g in p.smartGroups ?? [] { seen.insert(g) } }
+        return seen.sorted()
     }
 
     @ViewBuilder
