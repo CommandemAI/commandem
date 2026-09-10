@@ -146,7 +146,7 @@ struct AgentRunRow: View, Equatable {
             HStack(spacing: Space.sm) {
                 Circle().fill(live ? StatusPalette.info : StatusPalette.warn)
                     .frame(width: 7, height: 7)
-                Text(r.project).font(.callout.weight(.semibold))
+                Text(r.project).font(Typography.projectName)
                 Text(r.phase).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 if let m = r.model, !m.isEmpty { Text(m).font(.caption2).foregroundStyle(.secondary) }

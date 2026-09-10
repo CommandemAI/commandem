@@ -261,6 +261,22 @@ enum Radius {
     static let pill: CGFloat = 999
 }
 
+// Typography is the app's small SEMANTIC font scale -- the same rationale as
+// Space/Radius: the project NAME label was being hand-picked inline as
+// `.callout.weight(.semibold)` / `.callout.bold()` on ~10 row surfaces (fleet,
+// git rollup, run monitor, receipts, monitor, activity, agents, health) and as
+// `.caption.weight(.semibold)` on the denser home rows. That is one identity
+// rendered a dozen slightly-different ways. `projectName` is the ONE token every
+// surface that labels a project references, so a future restyle is one edit and
+// the fleet reads consistently. `projectNameCompact` is the same identity at the
+// caption scale for tight rows (home chat/flow/approval/branch lines) -- one
+// family, two densities. Values match the dominant existing choice, so adopting
+// them is visually a no-op where the surface was already on-scale.
+enum Typography {
+    static let projectName = Font.callout.weight(.semibold)
+    static let projectNameCompact = Font.caption.weight(.semibold)
+}
+
 // ControlDensityPrefs is the global CONTROL DENSITY: one scale for buttons,
 // chips, and click targets (glyph size + padded hit area), ORTHOGONAL to the
 // chat text-size zoom (ChatAppearancePrefs) -- density sizes what you CLICK,

@@ -36,11 +36,32 @@ struct CommandPaletteView: View {
         let run: () -> Void
     }
 
-    // baseItems are always searchable + shown by default: pending approvals
-    // first (review S3/C6: a pending approval blocks an agent's turn and
-    // tops rules.Urgency, yet the palette listed "Snooze 24h" and no
-    // approvals), then app commands, then each project's go/verbs.
-    private var baseItems: [Item] {
+    // rankedProjectNames orders projects for the EMPTY-query default list
+    // (C6): the surfaces that need you rise to the top -- attention first,
+    // then active, then the rest, each tier alphabetical. Pure (takes the two
+    // bucket sets, not the model) so the ordering is unit-tested without any
+    // live state (CommandPaletteRankTests). rules.Bucket is the Go authority
+    // for what "attention"/"active" mean; this only mirrors the ordering the
+    // sidebar already renders.
+    static func rankedProjectNames(_ names: [String],
+                                   attention: Set<String>,
+                                   active: Set<String>) -> [String] {
+        func tier(_ n: String) -> Int {
+            if attention.contains(n) { return 0 }
+            if active.contains(n) { return 1 }
+            return 2
+        }
+        return names.sorted { a, b in
+            let ta = tier(a), tb = tier(b)
+            if ta != tb { return ta < tb }
+            return a < b
+        }
+    }
+
+    // approvalItems + appItems are the high-signal head shared by BOTH the
+    // empty-query default list and the search set: a pending approval blocks
+    // an agent's turn and tops rules.Urgency (review S3/C6), so it leads.
+    private var approvalItems: [Item] {
         var out: [Item] = []
         for a in model.pendingApprovals.prefix(4) {
             let short = a.preview.count > 40
@@ -58,33 +79,69 @@ struct CommandPaletteView: View {
                 model.flash("Denied \(a.tool) in \(a.project)")
             })
         }
-        out += appCommands.map { c in Item(title: c.title, hint: "command", run: c.action) }
+        return out
+    }
+    private var appItems: [Item] {
+        appCommands.map { c in Item(title: c.title, hint: "command", run: c.action) }
+    }
+
+    // projectVerbItems is the full per-project verb matrix (open/run/stop/...).
+    // It is DEMOTED (C6): folded into the SEARCH set only, never the empty
+    // default. On an empty query, seven verbs times N projects buried the
+    // approvals + the "go to" navigation under a wall of "Snooze 24h" rows;
+    // typing a project name still surfaces every verb via Fuzzy.rank.
+    private func projectVerbItems(_ n: String) -> [Item] {
+        [
+            Item(title: "\(n) - Open in claude", hint: "open") {
+                CommandemDispatch.open(commandemPath: model.commandemPath, project: n)
+                model.flash("Opening \(n) in claude")
+            },
+            Item(title: "\(n) - Open in VS Code", hint: "open") {
+                CommandemDispatch.openCode(commandemPath: model.commandemPath, project: n)
+            },
+            Item(title: "\(n) - Run", hint: "verb") {
+                CommandemDispatch.runJob(commandemPath: model.commandemPath, project: n)
+                model.flash("Started \(n)")
+            },
+            Item(title: "\(n) - Stop", hint: "verb") {
+                CommandemDispatch.stopJob(commandemPath: model.commandemPath, project: n)
+                model.flash("Stopping \(n)")
+            },
+            Item(title: "\(n) - Dismiss", hint: "verb") {
+                CommandemDispatch.ack(commandemPath: model.commandemPath, project: n)
+                model.flash("Dismissed \(n)")
+            },
+            Item(title: "\(n) - Snooze 24h", hint: "verb") {
+                CommandemDispatch.snooze(commandemPath: model.commandemPath, project: n, duration: "24h")
+                model.flash("Snoozed \(n) 24h")
+            },
+        ]
+    }
+
+    // defaultItems is the EMPTY-query list: approvals, app commands, then ONE
+    // attention-ranked "Go to" row per project (C6). High-signal, no verb wall.
+    private var defaultItems: [Item] {
+        var out = approvalItems + appItems
+        let names = Self.rankedProjectNames(model.projects.map(\.name),
+                                            attention: model.attentionNames,
+                                            active: model.activeNames)
+        for n in names {
+            let hint = model.attentionNames.contains(n) ? "attention"
+                : (model.activeNames.contains(n) ? "active" : "project")
+            out.append(Item(title: "Go to \(n)", hint: hint) { selection = n })
+        }
+        return out
+    }
+
+    // searchItems is the full searchable set: the shared head PLUS every
+    // project's "Go to" and full verb matrix (the demoted rows stay reachable
+    // by typing) PLUS the selected project's files (folded in filtered()).
+    private var searchItems: [Item] {
+        var out = approvalItems + appItems
         for p in model.projects.sorted(by: { $0.name < $1.name }) {
             let n = p.name
             out.append(Item(title: "Go to \(n)", hint: "project") { selection = n })
-            out.append(Item(title: "\(n) - Open in claude", hint: "open") {
-                CommandemDispatch.open(commandemPath: model.commandemPath, project: n)
-                model.flash("Opening \(n) in claude")
-            })
-            out.append(Item(title: "\(n) - Open in VS Code", hint: "open") {
-                CommandemDispatch.openCode(commandemPath: model.commandemPath, project: n)
-            })
-            out.append(Item(title: "\(n) - Run", hint: "verb") {
-                CommandemDispatch.runJob(commandemPath: model.commandemPath, project: n)
-                model.flash("Started \(n)")
-            })
-            out.append(Item(title: "\(n) - Stop", hint: "verb") {
-                CommandemDispatch.stopJob(commandemPath: model.commandemPath, project: n)
-                model.flash("Stopping \(n)")
-            })
-            out.append(Item(title: "\(n) - Dismiss", hint: "verb") {
-                CommandemDispatch.ack(commandemPath: model.commandemPath, project: n)
-                model.flash("Dismissed \(n)")
-            })
-            out.append(Item(title: "\(n) - Snooze 24h", hint: "verb") {
-                CommandemDispatch.snooze(commandemPath: model.commandemPath, project: n, duration: "24h")
-                model.flash("Snoozed \(n) 24h")
-            })
+            out += projectVerbItems(n)
         }
         return out
     }
@@ -127,8 +184,8 @@ struct CommandPaletteView: View {
             return convItems
         }
         let q = query.trimmingCharacters(in: .whitespaces)
-        if q.isEmpty { return Array(baseItems.prefix(50)) }
-        let all = baseItems + fileItems
+        if q.isEmpty { return Array(defaultItems.prefix(50)) }
+        let all = searchItems + fileItems
         let byTitle = Dictionary(all.map { ($0.title, $0) }, uniquingKeysWith: { a, _ in a })
         return Fuzzy.rank(q, all.map { $0.title }, limit: 60).compactMap { byTitle[$0] }
     }
