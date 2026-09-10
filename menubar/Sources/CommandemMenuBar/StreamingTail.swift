@@ -214,8 +214,13 @@ struct TranscriptEmptyOverlay: View {
                 // to Claude ABOUT the project -- the composer placeholder one
                 // inch below ("What's next for <project>?") already frames it
                 // correctly; this now agrees with it.
+                // Em is the ORCHESTRATION layer the user is talking to; the
+                // underlying engine (claude/codex/gemini) stays named in the
+                // attribution detail lines, not here. AgentIdentityPrefs.name
+                // is a cheap direct-defaults read (no @AppStorage subscription),
+                // safe in this leaf.
                 Text(isResume ? "No messages to show yet"
-                              : "Chat with Claude about \(project)")
+                              : "Chat with \(AgentIdentityPrefs.name) about \(project)")
                     .font(.callout).foregroundStyle(.secondary)
                 Text(isResume
                      ? "This session had no replayable messages. Send a message to continue it."
@@ -223,7 +228,7 @@ struct TranscriptEmptyOverlay: View {
                     .font(.caption).foregroundStyle(.tertiary)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(isResume ? "No messages to show yet" : "Chat with Claude about \(project)")
+            .accessibilityLabel(isResume ? "No messages to show yet" : "Chat with \(AgentIdentityPrefs.name) about \(project)")
         }
     }
 }

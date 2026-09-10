@@ -505,7 +505,12 @@ private func notifyAttention(project: String, reason: String) {
     // Posted through NotificationManager so a CLICK activates Commandem, not
     // Script Editor (the old osascript-attribution bug). It falls back to
     // osascript when there's no usable app bundle / authorization.
-    NotificationManager.shared.post(title: "Commandem",
+    //
+    // The title is the ORCHESTRATION voice: the fleet agent (Em by default) is
+    // the proactive layer telling you what needs you, so it speaks AS the named
+    // agent. The body stays the factual reason. AgentIdentityPrefs.name is read
+    // at post time, so a rename in Settings flows here immediately.
+    NotificationManager.shared.post(title: AgentIdentityPrefs.name,
                                     body: project + " " + reason)
 }
 
