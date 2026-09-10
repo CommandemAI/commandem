@@ -204,7 +204,9 @@ extension ChatPaneView {
                           onRecallForward: historyNext,
                           onRecallCancel: historyCancel,
                           isRecalling: isRecallingHistory,
-                          focusKey: project) // auto-focus on project switch (VS Code-style)
+                          // project switch (VS Code-style) OR a composer load
+                          // (option chip / copy-to-composer) both change the key.
+                          focusKey: "\(project)#\(composerFocusNonce)")
                 // No flex frame here: ComposerField now sizes itself
                 // deterministically (sizeThatFits, clamped 24...120). Wrapping
                 // it in .frame(minHeight:maxHeight:) re-adds the flex-frame
