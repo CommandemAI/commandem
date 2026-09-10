@@ -88,6 +88,11 @@ var knownPrefs = []struct {
 		Desc: "statusline template ({model} {5h} {7d} {cost}); empty = the standard segments",
 	},
 	{
+		Key: "agent_name",
+		Desc: "display name of your fleet orchestration agent (default \"Em\"); shown in chat + " +
+			"notifications. Display copy only -- never a persona prompt, never renames engine attribution.",
+	},
+	{
 		Key:  "ntfy_topic",
 		Desc: "ntfy.sh topic for `commandem digest --send ntfy` (overridden by COMMANDEM_NTFY_TOPIC env)",
 	},
@@ -263,6 +268,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return prefs.LocalLLMTier
 	case "statusline_format":
 		return prefs.StatuslineFormat
+	case "agent_name":
+		return prefs.AgentName
 	case "ntfy_topic":
 		return prefs.NtfyTopic
 	case "lang":
@@ -335,6 +342,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.LocalLLMTier = value
 	case "statusline_format":
 		prefs.StatuslineFormat = value
+	case "agent_name":
+		prefs.AgentName = value // SavePreferences validates length + single-line
 	case "ntfy_topic":
 		prefs.NtfyTopic = value
 	case "lang":
@@ -377,6 +386,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.LocalLLMTier = ""
 	case "statusline_format":
 		prefs.StatuslineFormat = ""
+	case "agent_name":
+		prefs.AgentName = ""
 	case "ntfy_topic":
 		prefs.NtfyTopic = ""
 	case "lang":

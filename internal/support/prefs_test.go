@@ -256,6 +256,46 @@ func TestHooksPrefParse(t *testing.T) {
 	}
 }
 
+// agent_name is the display identity of the fleet orchestrator (default "Em").
+// It round-trips, defaults via AgentNameOr, and is bounded/single-line.
+func TestAgentNameRoundTripAndDefault(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	// Unset -> the built-in default.
+	if got := (Preferences{}).AgentNameOr(); got != DefaultAgentName {
+		t.Errorf("AgentNameOr() with empty = %q, want %q", got, DefaultAgentName)
+	}
+
+	if err := SavePreferences(Preferences{AgentName: "Rex"}); err != nil {
+		t.Fatalf("save agent_name: %v", err)
+	}
+	raw, _ := os.ReadFile(SettingsPath())
+	if !strings.Contains(string(raw), `agent_name = "Rex"`) {
+		t.Errorf("agent_name not TOML-shaped:\n%s", raw)
+	}
+	got, err := LoadPreferences()
+	if err != nil || got.AgentName != "Rex" || got.AgentNameOr() != "Rex" {
+		t.Fatalf("agent_name did not round-trip: %+v (err %v)", got, err)
+	}
+
+	// Clearing removes the key (built-in default applies again).
+	if err := SavePreferences(Preferences{}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = LoadPreferences()
+	if got.AgentName != "" || got.AgentNameOr() != DefaultAgentName {
+		t.Errorf("clearing agent_name failed: %+v", got)
+	}
+
+	// A multi-line or over-long name is rejected (it is chrome, not prose).
+	if err := SavePreferences(Preferences{AgentName: "bad\nname"}); err == nil {
+		t.Error("multi-line agent_name accepted, want a validation error")
+	}
+	if err := SavePreferences(Preferences{AgentName: strings.Repeat("x", MaxAgentNameLen+1)}); err == nil {
+		t.Error("over-long agent_name accepted, want a validation error")
+	}
+}
+
 // chat_resume_pick is validated because a typo would silently change WHICH
 // conversation the app reopens -- a confusing failure with no error message.
 func TestChatResumePickValidation(t *testing.T) {
