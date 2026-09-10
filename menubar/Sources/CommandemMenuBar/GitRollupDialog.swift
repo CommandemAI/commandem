@@ -74,7 +74,7 @@ struct GitRollupView: View {
     private func repoRow(_ r: RepoState) -> some View {
         HStack(spacing: Space.sm) {
             Circle().fill(r.stateColor).frame(width: 7, height: 7)
-            Text(r.project).font(.callout.weight(.semibold)).frame(width: 200, alignment: .leading)
+            Text(r.project).font(Typography.projectName).frame(width: 200, alignment: .leading)
                 .lineLimit(1).truncationMode(.tail)
             Text(r.branch ?? "").font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
                 .frame(width: 120, alignment: .leading).lineLimit(1)

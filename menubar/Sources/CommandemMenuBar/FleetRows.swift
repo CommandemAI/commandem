@@ -39,7 +39,7 @@ struct MissionStageRow: View, Equatable {
             HStack(spacing: Space.sm) {
                 Circle().fill(live ? StatusPalette.info : StatusPalette.warn)
                     .frame(width: 7, height: 7)
-                Text(r.project).font(.callout.weight(.semibold))
+                Text(r.project).font(Typography.projectName)
                 Text(r.phase).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 if let t = r.out_tokens, t > 0 {
@@ -139,7 +139,7 @@ struct MissionApprovalRow: View, Equatable {
         return HStack(alignment: .center, spacing: Space.sm) {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: Space.xs) {
-                    Text(a.project).font(.caption.weight(.semibold))
+                    Text(a.project).font(Typography.projectNameCompact)
                     Text(a.tool).font(.caption).foregroundStyle(.secondary)
                     if heightened {
                         Text((a.kind ?? "") == "override" ? "hard floor" : "elevated")

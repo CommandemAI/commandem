@@ -117,6 +117,14 @@ final class CommandemModel {
     // wholesale each time it changes).
     var pendingApprovals: [ApprovalItem] = []
 
+    // Remote execution-surface (Outpost fleet node) runs that need YOU --
+    // failed or awaiting-approval, folded into the SAME attention view as
+    // local work (S4). Rides the stream's `snapshot` event under the additive
+    // `fleet_attention` key (internal/stream SnapshotFull), so the home shows
+    // node attention with no extra subprocess poll. Empty in the common case
+    // (no `commandem fleet` nodes registered); guarded-assigned on change.
+    var fleetAttention: [FleetAttnItem] = []
+
     // An undoable action just ran (a bulk dismiss/snooze/group change):
     // shows an "… · Undo" banner that reverses it. Auto-clears after a
     // few seconds. The closure captures whatever's needed to undo.

@@ -332,6 +332,13 @@ final class CommandemStream {
                     model.projects = snap.projects
                     changed = true
                 }
+                // Fleet-node attention rides the same snapshot event (S4).
+                // Guarded assign under @Observable so an unchanged tick (the
+                // common no-nodes case: always []) publishes nothing.
+                if snap.fleetAttention != model.fleetAttention {
+                    model.fleetAttention = snap.fleetAttention
+                    changed = true
+                }
                 // A lossy decode kept the good projects; report any dropped
                 // ones instead of clearing the error. Guard the write: an
                 // unconditional `= nil` still fires objectWillChange.
@@ -472,13 +479,22 @@ private struct SnapshotPayload: Decodable {
     // How many array elements failed to decode (schema drift on a single
     // project). Surfaced as a soft error; the good projects still render.
     let dropped: Int
+    // Remote-node runs that need you (S4). Additive/omitted-when-empty, so an
+    // absent key -> []; a decode failure on this optional field must never
+    // blank the whole snapshot, hence the tolerant try?.
+    let fleetAttention: [FleetAttnItem]
 
-    enum CodingKeys: String, CodingKey { case projects }
+    enum CodingKeys: String, CodingKey {
+        case projects
+        case fleetAttention = "fleet_attention"
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         var arr = try c.nestedUnkeyedContainer(forKey: .projects)
         (projects, dropped) = try decodeLossyArray(CommandemProject.self, from: &arr)
+        fleetAttention = (try? c.decodeIfPresent([FleetAttnItem].self,
+                                                 forKey: .fleetAttention)) ?? []
     }
 }
 

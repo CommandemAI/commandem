@@ -267,7 +267,7 @@ struct HomeCommandBar: View {
             }
             ForEach(plan) { p in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(p.project).font(.caption.weight(.semibold))
+                    Text(p.project).font(Typography.projectNameCompact)
                     Text(p.task).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -453,6 +453,9 @@ struct HomeFleetFixture {
     // flow section appeared in no snapshot because no fixture could seed it).
     var flow: [LiveChatFlow.FlowEntry] = []
     var posture: PostureInfo? = nil
+    // Remote-node attention chips (S4) for the harness -- the section is
+    // otherwise invisible off-screen (it needs a live fleet + stream).
+    var fleetNodes: [FleetAttnItem] = []
 }
 
 // The standing guardrail posture shown in the Fleet header: active persona,
@@ -583,6 +586,33 @@ struct HomeFleetFeed: View {
     @AppStorage("commandem.homeHidden") private var homeHiddenRaw = ""
     @AppStorage("commandem.homeOrder") private var homeOrderRaw = ""
 
+    // The upper bound on the home content width (C5). Past this a wider window
+    // adds margin, not card width -- readable cards over an edge-to-edge sprawl.
+    static let homeContentMaxWidth: CGFloat = 1400
+
+    // The section show/hide/reorder controls, shared by the right-click menu
+    // and the visible "Customize" affordance (C5). One source so the two entry
+    // points can never drift.
+    @ViewBuilder private var homeCustomizeMenu: some View {
+        ForEach(Self.sectionIDs, id: \.self) { id in
+            Menu(id.capitalized) {
+                Button {
+                    var hidden = Set(TabLayoutPrefs.list(homeHiddenRaw))
+                    if hidden.contains(id) { hidden.remove(id) } else { hidden.insert(id) }
+                    homeHiddenRaw = hidden.sorted().joined(separator: "\n")
+                } label: {
+                    if !Set(TabLayoutPrefs.list(homeHiddenRaw)).contains(id) {
+                        menuCheck("Shown", selected: true)
+                    } else { Text("Shown") }
+                }
+                Button("Move up") { moveHomeSection(id, by: -1) }
+                Button("Move down") { moveHomeSection(id, by: 1) }
+            }
+        }
+        Divider()
+        Button("Reset Home layout") { homeHiddenRaw = ""; homeOrderRaw = "" }
+    }
+
     @ViewBuilder
     private func homeSection(_ id: String) -> some View {
         switch id {
@@ -611,6 +641,15 @@ struct HomeFleetFeed: View {
         let _ = RenderWatch.tick("HomeFleetFeed")
         VStack(alignment: .leading, spacing: Space.md) {
             atAGlance          // always visible -> reads as a command center even when idle
+            // Remote-node attention (S4): failed / awaiting-approval runs on a
+            // `commandem fleet` node, folded into the SAME home the local runtime
+            // uses. Above the columns so cross-surface attention leads; empty
+            // (and free) in the common no-nodes case.
+            let nodes = fixture?.fleetNodes ?? model.fleetAttention
+            if !nodes.isEmpty {
+                HomeFleetNodesSection(items: nodes, commandemPath: model.commandemPath,
+                                      onFlash: { model.flash($0) })
+            }
             // COLUMNS, not full-width rows (owner: "so much wasted space with
             // those rows extending across the whole pane").
             //
@@ -648,25 +687,15 @@ struct HomeFleetFeed: View {
         // they exist only while approvals are pending.
         .background(approvalShortcuts)
         // Right-click anywhere on Home to customize it, like the tab strip.
-        .contextMenu {
-            ForEach(Self.sectionIDs, id: \.self) { id in
-                Menu(id.capitalized) {
-                    Button {
-                        var hidden = Set(TabLayoutPrefs.list(homeHiddenRaw))
-                        if hidden.contains(id) { hidden.remove(id) } else { hidden.insert(id) }
-                        homeHiddenRaw = hidden.sorted().joined(separator: "\n")
-                    } label: {
-                        if !Set(TabLayoutPrefs.list(homeHiddenRaw)).contains(id) {
-                            menuCheck("Shown", selected: true)
-                        } else { Text("Shown") }
-                    }
-                    Button("Move up") { moveHomeSection(id, by: -1) }
-                    Button("Move down") { moveHomeSection(id, by: 1) }
-                }
-            }
-            Divider()
-            Button("Reset Home layout") { homeHiddenRaw = ""; homeOrderRaw = "" }
-        }
+        // The SAME items back the visible "Customize" affordance in the
+        // at-a-glance bar (C5) -- right-click was the only entry point, and an
+        // invisible affordance is not one.
+        .contextMenu { homeCustomizeMenu }
+        // Cap the content width so an ultra-wide window doesn't stretch the
+        // columns edge to edge (C5): the grid still fills up to the cap and
+        // flows two-plus columns above ~1000pt, but past the cap it left-aligns
+        // instead of sprawling into unreadably wide cards.
+        .frame(maxWidth: Self.homeContentMaxWidth, alignment: .leading)
         .task {
             if let f = fixture {
                 runs = f.runs; fixtureApprovals = f.approvals; receipts = f.receipts; git = f.git
@@ -751,6 +780,20 @@ struct HomeFleetFeed: View {
                 Text("\(g.git)/\(g.total) repos")
                     .font(.caption2).foregroundStyle(.secondary)
             }
+            // A VISIBLE customize entry point (C5): the show/hide/reorder was
+            // reachable only by right-click, which no affordance advertised.
+            Menu {
+                homeCustomizeMenu
+            } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Customize Home: show, hide, or reorder its sections")
+            .accessibilityLabel("Customize Home layout")
         }
     }
 
@@ -962,7 +1005,7 @@ struct HomeFleetFeed: View {
                     model.pendingWindowCommand = "reviewMerge"
                 } label: {
                     HStack(spacing: Space.sm) {
-                        Text(r.project).font(.caption.weight(.semibold))
+                        Text(r.project).font(Typography.projectNameCompact)
                             .frame(width: 150, alignment: .leading).lineLimit(1).truncationMode(.tail)
                         Text("\(r.branch ?? "")  \(r.diff_stat ?? "")")
                             .font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary)
@@ -1316,6 +1359,13 @@ struct LiveChatFlow: View {
                                      onSend: send)
                 }
             }
+            .padding(Space.sm)
+            // Appearance-aware flow tint (C5): the merged live conversation gets
+            // a gentle accent wash that marks it as the active stream and reads
+            // correctly in both light and dark -- accentColor + a plain opacity
+            // resolve per appearance/theme, so no light/dark-specific value.
+            .background(Color.accentColor.opacity(0.05),
+                        in: RoundedRectangle(cornerRadius: Radius.md))
         }
     }
 
@@ -1402,7 +1452,7 @@ private struct LiveChatFlowRow: View, Equatable {
                               size: 14)
                     .equatable()
                 Text(entry.project)
-                    .font(.caption.weight(.semibold))
+                    .font(Typography.projectNameCompact)
                     .foregroundStyle(projectTint(entry))
                     .lineLimit(1)
                     .layoutPriority(1)

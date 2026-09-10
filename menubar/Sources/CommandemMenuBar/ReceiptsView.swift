@@ -127,7 +127,7 @@ struct ReceiptRow: View, Equatable {
                 Circle()
                     .fill(receiptReasonColor(r.reason))
                     .frame(width: 7, height: 7)
-                Text(r.project).font(.callout.weight(.semibold))
+                Text(r.project).font(Typography.projectName)
                 Text(r.kind).font(.caption2)
                     .padding(.horizontal, 5).padding(.vertical, 1)
                     .background(Capsule().fill(Color.secondary.opacity(0.12)))
