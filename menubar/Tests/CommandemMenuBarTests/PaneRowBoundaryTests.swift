@@ -45,6 +45,12 @@ final class PaneRowBoundaryTests: XCTestCase {
         ApprovalEntryJSON(id: id, project: "demo", tool: "Bash", preview: preview)
     }
 
+    static func fleetItem(run: String = "box:1", phase: String = "failed",
+                          reason: String = "failed") -> FleetAttnItem {
+        FleetAttnItem(run: run, node: "box", project: "demo", task: "ship it",
+                      phase: phase, reason: reason, err: nil)
+    }
+
     // MARK: == excludes closures, compares value data
 
     func testAgentRunRowEquality() {
@@ -240,6 +246,31 @@ final class PaneRowBodyEvalTests: XCTestCase {
         let b = PaneRowBoundaryTests.receipt(reason: "error")
         try probeEvals("ReceiptRow", evals: { count }) { variant in
             ReceiptRow(receipt: variant ? b : a)
+        }
+    }
+
+    // S4: the fleet-node attention chip is a live home row, so it holds the
+    // same Equatable boundary -- the path/onFlash closure are excluded from ==,
+    // and a change to the run's own value data (its reason/phase) re-renders it.
+    func testFleetNodeChipEquality() {
+        let a = PaneRowBoundaryTests.fleetItem()
+        XCTAssertEqual(FleetNodeChip(item: a, commandemPath: nil, onFlash: { _ in }),
+                       FleetNodeChip(item: a, commandemPath: "/x", onFlash: { _ in _ = 1 }),
+                       "identical item compares equal even with a different path/closure")
+        XCTAssertNotEqual(
+            FleetNodeChip(item: PaneRowBoundaryTests.fleetItem(phase: "failed", reason: "failed"), commandemPath: nil),
+            FleetNodeChip(item: PaneRowBoundaryTests.fleetItem(phase: "awaiting-approval", reason: "awaiting approval"), commandemPath: nil),
+            "a run moving from failed to awaiting-approval must re-render its chip")
+    }
+
+    func testFleetNodeChipReevaluatesOnInputChange() throws {
+        var count = 0
+        FleetNodeChip.bodyEvalProbe = { _ in count += 1 }
+        defer { FleetNodeChip.bodyEvalProbe = nil }
+        let a = PaneRowBoundaryTests.fleetItem(reason: "failed")
+        let b = PaneRowBoundaryTests.fleetItem(reason: "awaiting approval")
+        try probeEvals("FleetNodeChip", evals: { count }) { variant in
+            FleetNodeChip(item: variant ? b : a, commandemPath: nil)
         }
     }
 }
