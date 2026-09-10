@@ -13,6 +13,9 @@ import SwiftUI
 enum KBAction: String, CaseIterable, Identifiable {
     case openSelected, ackSelected, snoozeSelected
     case commandPalette, prevProject, nextProject
+    // notificationCenter opens the unified notification center super-pane
+    // (phase 138) -- one ranked stream of everything that needs you.
+    case notificationCenter
     // projectSwitcher is the RECENCY sibling of prev/nextProject: prev/next walk
     // the sidebar as PAINTED (positional), the switcher jumps between the 2-3
     // projects you are actually alternating between (MRU), Cmd-Tab style. Its
@@ -31,6 +34,7 @@ enum KBAction: String, CaseIterable, Identifiable {
         case .prevProject:    return "Select previous project"
         case .nextProject:    return "Select next project"
         case .projectSwitcher: return "Recent-project switcher (hold to cycle)"
+        case .notificationCenter: return "Open notification center"
         }
     }
 
@@ -46,6 +50,8 @@ enum KBAction: String, CaseIterable, Identifiable {
         // this app (Cmd-Tab is the OS app switcher; Ctrl-Tab isn't used here).
         // Ctrl is the held modifier whose release commits the selection.
         case .projectSwitcher: return KeyBinding(key: "tab", ctrl: true)
+        // ⌘⇧B (bell): free -- ⌘B is the sidebar toggle, ⌘⇧B is unused.
+        case .notificationCenter: return KeyBinding(key: "b", cmd: true, shift: true)
         }
     }
 }
