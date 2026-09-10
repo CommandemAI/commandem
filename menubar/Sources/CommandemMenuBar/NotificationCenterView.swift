@@ -1,21 +1,84 @@
+import AppKit
 import SwiftUI
 
-// NotificationCenterView: ONE chronological panel for everything that wants
-// you (the queued phase; replaces the scattered peer-review / approvals /
-// update buttons). Rows are ACTIONABLE inline -- the Home-console pattern
-// generalized -- and every denial lands here too, which is where the
-// no-dead-ends story completes: a blocked action becomes a row with
-// Allow once / Always allow / Deny instead of a dead end in a transcript.
+// NotificationCenterView (roadmap phase 138): ONE chronological, urgency-ranked
+// panel folding every scattered inbox into a single inline-actionable stream --
+// the Home console pattern generalized. It invents no new event stream (the
+// constrained-trigger doctrine); every source is already computed by commandem:
 //
-// Sources are the ones commandem already computes; this invents no new
-// event stream (the constrained-trigger doctrine applies here as well).
+//   - `commandem inbox --json`  : agent plans awaiting approve, killed/failed/
+//                                 worktree-done runs, PRs awaiting review
+//                                 (Go-ranked by rules.Urgency; consumed verbatim
+//                                 via CommandemInbox, never recomputed Swift-side)
+//   - model.pendingApprovals    : pending tool approvals from any live chat (the
+//                                 stream `approvals` event -- live, and carrying
+//                                 the always-allow pattern + edit diff the inbox
+//                                 JSON does not, so approvals are sourced HERE and
+//                                 the inbox `approval` kind is dropped to dedupe)
+//   - model.attentionProjects   : failing checks / monitor-down / broken-links /
+//                                 error / stalled (the stream `bucket` field),
+//                                 folded ONLY for projects no inbox/approval row
+//                                 already covers, so a pending-approval project
+//                                 shows its precise Allow/Deny row, not a
+//                                 duplicate generic "needs you" row
+//   - model.fleetAttention      : remote Outpost runs that failed / await approve
+//                                 (the stream `fleet_attention` key)
+//   - model.updateAvailable     : a newer build is installed (AppUpdateWatch) ->
+//                                 a pinned top Relaunch row (the fix for the
+//                                 "stale build ran nine hours" incident)
+//   - `commandem policy audit`  : recently-blocked actions -> the no-dead-ends
+//                                 Allow-here / Allow-everywhere offers
+//
+// Hosted as a SUPER-PANE over the panes (CommandemWindow.notificationCenterSuperPane),
+// the same host as Home/Settings -- NOT a modal sheet. Rows are composed EQUATABLE
+// child structs (the inbox is the deliberate DOCUMENT exception in CLAUDE.md:
+// per-row identity + inline actions ARE the affordance, so it is NOT converted to
+// a TextKit document like the sidebar). Only the `inbox --json` fetch is a
+// subprocess, so it polls on open + a modest interval + a manual refresh, NEVER
+// per stream tick; the model-sourced folds re-render reactively for free.
+
+enum NotifKind: String {
+    case update, approval, plan, fleet, attention, killed, review, run, blocked
+}
+
+// NotifItem is one thing that wants you, normalized across the folded sources.
+// A pure value type so the merge is unit-testable and the display row is
+// Equatable without carrying any closures.
+struct NotifItem: Identifiable, Equatable {
+    let id: String
+    let kind: NotifKind
+    let urgency: Int
+    let project: String
+    let title: String
+    let detail: String
+    let age: String
+    let ref: String        // approval id / run id / PR number / node:run / pattern
+    let url: String?       // review items: the PR URL
+    let node: String?      // remote Outpost origin, if any
+    let pattern: String?   // approval always-allow pattern, or denial command pattern
+}
+
 struct NotificationCenterView: View {
     let model: CommandemModel
     let onOpenProject: (String) -> Void
+    // Fixture seam for the snapshot harness (renders without a live fetch).
+    var preview: [NotifItem]? = nil
 
-    @Environment(\.dismiss) private var dismiss
+    // Live subprocess-sourced pieces (the model folds are read reactively in the
+    // computed merge). @State so a poll assigns only on change.
+    @State private var inboxItems: [CommandemInbox.Item] = []
     @State private var denials: [DenialRow] = []
     @State private var loading = true
+    @State private var highlight = 0
+    // Coalescing guard: the last time the inbox subprocess was fetched, so a
+    // burst of stream-driven refresh requests collapses to one fetch per window.
+    @State private var lastFetch = Date.distantPast
+
+    // Poll cadence for the inbox subprocess. The model folds (approvals /
+    // attention / fleet / update) are already live off the stream; this only
+    // refreshes the plan/killed/review/run set, which changes slowly.
+    private static let pollInterval: TimeInterval = 25
+    private static let coalesceWindow: TimeInterval = 2
 
     struct DenialRow: Identifiable, Equatable {
         let id: String
@@ -32,125 +95,265 @@ struct NotificationCenterView: View {
         }
     }
 
+    // The single merged, ranked stream. Computed (not stored) so a change to any
+    // reactive model fold re-renders the list without a subprocess fetch.
+    private var items: [NotifItem] {
+        if let preview { return preview }
+        return Self.merge(
+            inbox: inboxItems,
+            approvals: model.pendingApprovals,
+            attention: model.attentionProjects,
+            fleet: model.fleetAttention,
+            denials: denials,
+            updateAvailable: model.updateAvailable)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Label("Notifications", systemImage: "bell.badge").font(.title3.bold())
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
-            }
-            .padding()
+            toolbar
             Divider()
+            content
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task { await poll() }
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 8) {
+            if !items.isEmpty {
+                Text("\(items.count)")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(Capsule().fill(Color.secondary.opacity(0.2)))
+            }
+            Text("Everything that needs you, most urgent first.")
+                .font(.caption).foregroundStyle(.secondary)
+            Spacer()
+            Button {
+                Task { await refresh(force: true) }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+            }
+            .keyboardShortcut("r", modifiers: .command)
+            .help("Refresh")
+        }
+        .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+    }
+
+    @ViewBuilder private var content: some View {
+        if loading && items.isEmpty {
+            ProgressView("Gathering what needs you...")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if items.isEmpty {
+            clearState
+        } else {
+            list
+        }
+    }
+
+    private var clearState: some View {
+        VStack(spacing: Space.sm) {
+            Image(systemName: "checkmark.circle")
+                .font(.largeTitle)
+                .foregroundStyle(StatusPalette.good)
+            Text("You are all caught up")
+                .foregroundStyle(.secondary)
+            Text("Approvals, agent plans, finished runs, PRs, attention, and blocked actions land here.")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(40)
+    }
+
+    private var list: some View {
+        ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: Space.md) {
-                    // Update-ready folds in here too (#138): a newer build is
-                    // installed but this process is still running the old code.
-                    // Surfacing it as a top notification row is the fix for the
-                    // "stale build silently ran for nine hours" incident -- one
-                    // place, one relaunch, never killed mid-thought.
-                    if model.updateAvailable {
-                        HStack(spacing: 8) {
-                            Image(systemName: "arrow.up.circle.fill").foregroundStyle(.tint)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("Update ready").font(.headline)
-                                Text("A newer build is installed. Relaunch to run it.")
-                                    .font(.caption).foregroundStyle(.secondary)
+                LazyVStack(spacing: Space.sm) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { idx, it in
+                        VStack(spacing: 6) {
+                            NotifRow(item: it, focused: idx == highlight)
+                                .contentShape(Rectangle())
+                                .onTapGesture { highlight = idx }
+                            // Actions on the FOCUSED row only -- discoverable +
+                            // keyboard-parity, and no eager per-row Menu content
+                            // (the render doctrine: a Menu builds eagerly).
+                            if idx == highlight {
+                                actionBar(it)
                             }
-                            Spacer()
-                            Button("Relaunch") { AppUpdateWatch.relaunch() }
-                                .buttonStyle(.borderedProminent)
                         }
-                        .padding(10)
-                        .background(Color.accentColor.opacity(0.10),
-                                    in: RoundedRectangle(cornerRadius: Radius.md))
-                    }
-                    section("Needs you", model.attentionProjects.map(\.name)) { p in
-                        Button("Open") { onOpenProject(p); dismiss() }
-                        Button("Dismiss") {
-                            CommandemDispatch.ack(commandemPath: model.commandemPath, project: p)
-                        }
-                    }
-                    if !model.pendingApprovals.isEmpty {
-                        Text("Tool approvals").font(.headline)
-                        ForEach(model.pendingApprovals) { a in
-                            HStack(spacing: 8) {
-                                Text(a.project).font(.caption.weight(.semibold))
-                                Text(a.tool).font(.caption.monospaced())
-                                    .foregroundStyle(.secondary).lineLimit(1)
-                                Spacer()
-                                Button("Allow") {
-                                    CommandemDispatch.approveTool(commandemPath: model.commandemPath,
-                                                                  id: a.id, allow: true)
-                                }
-                                Button("Deny") {
-                                    CommandemDispatch.approveTool(commandemPath: model.commandemPath,
-                                                                  id: a.id, allow: false)
-                                }
-                            }
-                            .controlSize(.small)
-                        }
-                    }
-                    // THE no-dead-ends rows: recent policy denials, each one
-                    // an offer rather than a wall.
-                    Text("Recently blocked").font(.headline)
-                    if loading {
-                        ProgressView().controlSize(.small)
-                    } else if denials.isEmpty {
-                        Text("Nothing has been blocked recently.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        ForEach(denials) { d in
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "hand.raised.fill")
-                                        .font(.caption2).foregroundStyle(StatusPalette.warn)
-                                    Text(d.project).font(.caption.weight(.semibold))
-                                    Text(d.command.isEmpty ? d.tool : d.command)
-                                        .font(.caption.monospaced()).lineLimit(1)
-                                    Spacer()
-                                    Text(d.ts.prefix(16)).font(.caption2).foregroundStyle(.tertiary)
-                                }
-                                HStack(spacing: 6) {
-                                    Spacer()
-                                    Button("Always allow \"\(d.pattern)\" here") {
-                                        allow(d.pattern, project: d.project)
-                                    }
-                                    Button("Allow everywhere") {
-                                        allow(d.pattern, project: nil)
-                                    }
-                                }
-                                .controlSize(.small)
-                            }
-                            .padding(.vertical, 2)
-                        }
-                        Text("These write policy rules (`commandem policy`), disclosed at every run start.")
-                            .font(.caption2).foregroundStyle(.secondary)
+                        .id(idx)
                     }
                 }
                 .padding()
             }
-        }
-        .frame(width: 620, height: 500)
-        .task { await loadDenials() }
-    }
-
-    @ViewBuilder
-    private func section(_ title: String, _ items: [String],
-                         @ViewBuilder actions: @escaping (String) -> some View) -> some View {
-        if !items.isEmpty {
-            Text(title).font(.headline)
-            ForEach(items, id: \.self) { p in
-                HStack {
-                    Text(p).font(.callout)
-                    Spacer()
-                    actions(p)
+            .background(keyHandler(proxy))
+            .onChange(of: highlight) { _, h in
+                withAnimation(Motion.animation(.easeOut(duration: 0.12))) {
+                    proxy.scrollTo(h, anchor: .center)
                 }
-                .controlSize(.small)
             }
         }
+        // A stream-driven change to the live approval set is the one delta worth
+        // a (coalesced) inbox refetch -- an answered approval can flip a run's
+        // phase. Attention/fleet fold in reactively with no fetch.
+        .onChange(of: model.pendingApprovals.count) { _, _ in
+            Task { await refresh(force: false) }
+        }
     }
 
-    private func allow(_ pattern: String, project: String?) {
+    // actionBar shows the focused item's inline actions (plain buttons; the one
+    // Menu -- Always allow -- rides only the focused approval row).
+    @ViewBuilder private func actionBar(_ it: NotifItem) -> some View {
+        HStack {
+            Spacer()
+            switch it.kind {
+            case .update:
+                Button("Relaunch") { AppUpdateWatch.relaunch() }
+                    .buttonStyle(.borderedProminent)
+            case .approval:
+                if let pat = it.pattern, !pat.isEmpty {
+                    Menu("Always allow") {
+                        Button("This session") { always(it, "session", pat) }
+                        Button("This project") { always(it, "project", pat) }
+                        Button("All projects") { always(it, "global", pat) }
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                }
+                Button("Deny", role: .destructive) { deny(it) }.tint(StatusPalette.bad)
+                Button("Allow") { allow(it) }.buttonStyle(.borderedProminent)
+            case .plan:
+                Button("Approve run") { approvePlan(it) }.buttonStyle(.borderedProminent)
+            case .review:
+                Button("Open project") { openProject(it.project) }
+                Button("Open PR") { openReview(it) }.buttonStyle(.borderedProminent)
+            case .fleet:
+                Button("Open project") { openProject(it.project) }
+                Button("Stop run", role: .destructive) { killRun(it) }.tint(StatusPalette.bad)
+            case .attention:
+                Button("Dismiss") { dismissAttention(it) }
+                Button("Open") { openProject(it.project) }.buttonStyle(.borderedProminent)
+            case .killed, .run:
+                Button("Open project") { openProject(it.project) }
+                Button("Review changes") { openChangeSurface(it) }.buttonStyle(.borderedProminent)
+            case .blocked:
+                Button("Allow here") { policyAllow(it.pattern ?? "", project: it.project) }
+                Button("Allow everywhere") { policyAllow(it.pattern ?? "", project: nil) }
+            }
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 4)
+    }
+
+    // Keyboard-first navigation, mirroring InboxView (macOS 13 has no
+    // .onKeyPress): j/k or arrows move, Return runs the primary action,
+    // Delete denies a focused approval.
+    private func keyHandler(_ proxy: ScrollViewProxy) -> some View {
+        ZStack {
+            NotifKeyHandler(
+                onUp: { move(-1) },
+                onDown: { move(1) },
+                onPrimary: { if let it = focusedItem { primary(it) } },
+                onDeny: { if let it = focusedItem, it.kind == .approval { deny(it) } }
+            )
+            Button("") { if let it = focusedItem { primary(it) } }
+                .keyboardShortcut(.return, modifiers: .command).opacity(0)
+            Button("") { if let it = focusedItem, it.kind == .approval { deny(it) } }
+                .keyboardShortcut(.delete, modifiers: .command).opacity(0)
+        }
+        .frame(width: 0, height: 0)
+    }
+
+    private var focusedItem: NotifItem? {
+        items.indices.contains(highlight) ? items[highlight] : nil
+    }
+
+    private func primary(_ it: NotifItem) {
+        switch it.kind {
+        case .update: AppUpdateWatch.relaunch()
+        case .approval: allow(it)
+        case .plan: approvePlan(it)
+        case .review: openReview(it)
+        case .fleet: openProject(it.project)
+        case .attention: openProject(it.project)
+        case .killed, .run: openChangeSurface(it)
+        case .blocked: policyAllow(it.pattern ?? "", project: it.project)
+        }
+    }
+
+    private func move(_ delta: Int) {
+        guard !items.isEmpty else { return }
+        highlight = max(0, min(items.count - 1, highlight + delta))
+    }
+
+    // MARK: - Actions (all thin dispatchers; the Go side owns the effect)
+
+    private func allow(_ it: NotifItem) {
+        CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: it.ref, allow: true)
+        model.pendingApprovals.removeAll { $0.id == it.ref }
+        model.flash("Allowed \(it.title) in \(it.project)")
+        reindex()
+    }
+
+    private func deny(_ it: NotifItem) {
+        CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: it.ref, allow: false)
+        model.pendingApprovals.removeAll { $0.id == it.ref }
+        model.flash("Denied \(it.title) in \(it.project)")
+        reindex()
+    }
+
+    private func always(_ it: NotifItem, _ scope: String, _ pattern: String) {
+        CommandemDispatch.approveToolAlways(commandemPath: model.commandemPath,
+                                            id: it.ref, scope: scope, pattern: pattern)
+        model.pendingApprovals.removeAll { $0.id == it.ref }
+        let where_ = scope == "session" ? "this session"
+            : (scope == "project" ? it.project : "all projects")
+        model.flash("Always allowing \(it.title) (\(where_))")
+        reindex()
+    }
+
+    private func approvePlan(_ it: NotifItem) {
+        CommandemDispatch.approveRun(commandemPath: model.commandemPath, runID: it.ref)
+        model.flash("Approving run in \(it.project)")
+        inboxItems.removeAll { $0.ref == it.ref }
+        reindex()
+    }
+
+    private func openReview(_ it: NotifItem) {
+        if let s = it.url, let u = URL(string: s) {
+            NSWorkspace.shared.open(u)
+        } else {
+            openProject(it.project)
+        }
+    }
+
+    private func killRun(_ it: NotifItem) {
+        // Fleet kill-through: the namespaced <node>:<run_id> is the ref.
+        Task { _ = await CommandemExec.capture(commandemPath: model.commandemPath,
+                                               ["kill", "--run", it.ref]) }
+        model.flash("Stopping \(it.ref)")
+    }
+
+    private func dismissAttention(_ it: NotifItem) {
+        CommandemDispatch.ack(commandemPath: model.commandemPath, project: it.project)
+        model.flash("Dismissed \(it.project)")
+    }
+
+    // openChangeSurface deep-links a run item to the CHANGE CARD (the intent-led
+    // WHAT/WHY/RISK view), the same viewState().tab = .diff seam InboxView uses.
+    private func openChangeSurface(_ it: NotifItem) {
+        ChatRegistry.shared.viewState(for: it.project).tab = .diff
+        openProject(it.project)
+    }
+
+    private func openProject(_ project: String) {
+        onOpenProject(project)
+    }
+
+    private func policyAllow(_ pattern: String, project: String?) {
+        guard !pattern.isEmpty else { return }
         var args = ["policy", "add", "allow", pattern]
         if let project { args.append(project) }
         model.runCaptured(args, path: model.commandemPath,
@@ -159,10 +362,45 @@ struct NotificationCenterView: View {
         Task { await loadDenials() }
     }
 
+    // Keep the highlight in range after an optimistic removal.
+    private func reindex() {
+        if highlight >= items.count { highlight = max(0, items.count - 1) }
+    }
+
+    // MARK: - Fetch
+
+    private func poll() async {
+        await refresh(force: true)
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: UInt64(Self.pollInterval * 1_000_000_000))
+            if Task.isCancelled { break }
+            await refresh(force: true)
+        }
+    }
+
+    // refresh re-fetches the subprocess-sourced pieces (inbox + denials),
+    // coalescing bursts: a non-forced request within the coalesce window is
+    // dropped so a flurry of stream deltas can't spawn a fetch storm.
+    private func refresh(force: Bool) async {
+        if preview != nil { loading = false; return }
+        if !force, Date().timeIntervalSince(lastFetch) < Self.coalesceWindow { return }
+        lastFetch = Date()
+        loading = true
+        async let inbox = CommandemInbox.fetch(commandemPath: model.commandemPath)
+        await loadDenials()
+        if let report = await inbox {
+            // Drop the inbox `approval` kind -- approvals are sourced live from
+            // model.pendingApprovals (with the always-allow pattern + diff), so
+            // keeping the JSON copy too would double-count.
+            inboxItems = report.items.filter { $0.kind != "approval" }
+            reindex()
+        }
+        loading = false
+    }
+
     private func loadDenials() async {
         let r = await CommandemExec.capture(commandemPath: model.commandemPath,
                                             ["policy", "audit", "-n", "20", "--json"])
-        defer { loading = false }
         guard r.ok, let data = r.output.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let rows = obj["audit"] as? [[String: Any]] else { return }
@@ -174,6 +412,245 @@ struct NotificationCenterView: View {
                 tool: e["tool"] as? String ?? "",
                 command: e["preview"] as? String ?? "",
                 ts: e["ts"] as? String ?? "")
+        }
+    }
+
+    // MARK: - Merge (pure + testable)
+
+    // Urgency slots the folded sources into the same chain rules.Urgency uses for
+    // the inbox items (approval 100 > plan 70 > killed 65 > review 60 > failed 50
+    // > finished 45), so ONE ranked stream reads top-down like `commandem status`.
+    static let urgencyUpdate = 130
+    static let urgencyApproval = 100
+    static let urgencyFleetAwaiting = 70
+    static let urgencyFleetFailed = 50
+    static let urgencyBlocked = 30
+
+    static func merge(inbox: [CommandemInbox.Item],
+                      approvals: [ApprovalItem],
+                      attention: [CommandemProject],
+                      fleet: [FleetAttnItem],
+                      denials: [DenialRow],
+                      updateAvailable: Bool) -> [NotifItem] {
+        var out: [NotifItem] = []
+
+        // Update-ready: pinned top.
+        if updateAvailable {
+            out.append(NotifItem(
+                id: "update", kind: .update, urgency: urgencyUpdate, project: "",
+                title: "Update ready",
+                detail: "A newer build is installed. Relaunch to run it.",
+                age: "", ref: "", url: nil, node: nil, pattern: nil))
+        }
+
+        // Tool approvals (live off the stream, with the always-allow pattern).
+        for a in approvals {
+            let title = a.preview.isEmpty ? a.tool : "\(a.tool): \(a.preview)"
+            out.append(NotifItem(
+                id: "approval:\(a.project):\(a.id)", kind: .approval, urgency: urgencyApproval,
+                project: a.project, title: title, detail: "", age: "",
+                ref: a.id, url: nil, node: nil, pattern: a.pattern))
+        }
+
+        // The Go-ranked inbox remainder (plan/killed/review/run). The `approval`
+        // kind was filtered out at fetch (sourced live above).
+        for it in inbox {
+            let kind = NotifKind(rawValue: it.kind) ?? .run
+            out.append(NotifItem(
+                id: "\(it.kind):\(it.project):\(it.ref)", kind: kind, urgency: it.urgency,
+                project: it.project, title: it.title, detail: it.detail ?? "",
+                age: it.age ?? "", ref: it.ref, url: it.url, node: it.node, pattern: nil))
+        }
+
+        // Fleet attention (always additive -- the inbox is local only).
+        for f in fleet {
+            let awaiting = f.phase != "failed"
+            out.append(NotifItem(
+                id: "fleet:\(f.run)", kind: .fleet,
+                urgency: awaiting ? urgencyFleetAwaiting : urgencyFleetFailed,
+                project: f.project,
+                title: f.task ?? (awaiting ? "run awaiting approval" : "run failed"),
+                detail: [f.reason, f.err ?? ""].filter { !$0.isEmpty }.joined(separator: " -- "),
+                age: "", ref: f.run, url: nil, node: f.node, pattern: nil))
+        }
+
+        // Attention entries, folded ONLY for projects no precise inbox/approval
+        // row already covers (so a pending-approval project shows its Allow/Deny
+        // row, not a duplicate generic "needs you"). This is where failing
+        // checks / monitor-down / broken-links / error / stalled surface -- the
+        // reasons the inbox does not carry.
+        var covered = Set(approvals.map(\.project))
+        covered.formUnion(inbox.map(\.project))
+        for p in attention where !covered.contains(p.name) {
+            out.append(NotifItem(
+                id: "attention:\(p.name)", kind: .attention, urgency: p.urgency ?? 40,
+                project: p.name,
+                title: p.suggest ?? "Needs attention",
+                detail: "", age: "", ref: p.name, url: nil, node: nil, pattern: nil))
+        }
+
+        // Recently-blocked denials: the no-dead-ends offers, at the bottom.
+        for d in denials {
+            out.append(NotifItem(
+                id: "blocked:\(d.id)", kind: .blocked, urgency: urgencyBlocked,
+                project: d.project,
+                title: d.command.isEmpty ? d.tool : d.command,
+                detail: "Blocked. Allow it here or everywhere (writes policy).",
+                age: String(d.ts.prefix(16)), ref: d.pattern, url: nil, node: nil,
+                pattern: d.pattern))
+        }
+
+        // Most-urgent first; stable by project then id within a tier.
+        out.sort {
+            if $0.urgency != $1.urgency { return $0.urgency > $1.urgency }
+            if $0.project != $1.project { return $0.project < $1.project }
+            return $0.id < $1.id
+        }
+        return out
+    }
+}
+
+// NotifRow is a pure Equatable child struct (== over value data, no closures) so
+// a live refresh re-renders only the rows whose value changed -- the render
+// doctrine for a pane holding polled + streamed state.
+struct NotifRow: View, Equatable {
+    let item: NotifItem
+    let focused: Bool
+
+    static func == (a: NotifRow, b: NotifRow) -> Bool {
+        a.item == b.item && a.focused == b.focused
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: glyph)
+                .foregroundStyle(tint)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(kindLabel)
+                        .font(.system(.caption2, design: .rounded).weight(.semibold))
+                        .foregroundStyle(tint)
+                    if !projectLabel.isEmpty {
+                        Text(projectLabel)
+                            .font(.system(.caption, design: .rounded))
+                            .foregroundStyle(.secondary)
+                    }
+                    if !item.age.isEmpty {
+                        Text(item.age).font(.caption2).foregroundStyle(.tertiary)
+                    }
+                    Spacer()
+                }
+                Text(item.title)
+                    .font(.body.weight(.medium))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if !item.detail.isEmpty {
+                    Text(item.detail)
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: Radius.md)
+                .fill(focused ? tint.opacity(0.14) : Color.secondary.opacity(0.05))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Radius.md)
+                .stroke(focused ? tint.opacity(0.5) : Color.clear, lineWidth: 1.5)
+        )
+    }
+
+    private var projectLabel: String {
+        guard !item.project.isEmpty else { return "" }
+        return item.node.map { "\($0):\(item.project)" } ?? item.project
+    }
+
+    private var kindLabel: String {
+        switch item.kind {
+        case .update: return "UPDATE"
+        case .approval: return "APPROVAL"
+        case .plan: return "PLAN"
+        case .fleet: return "FLEET"
+        case .attention: return "ATTENTION"
+        case .killed: return "KILLED"
+        case .review: return "REVIEW"
+        case .run: return "RUN"
+        case .blocked: return "BLOCKED"
+        }
+    }
+
+    private var glyph: String {
+        switch item.kind {
+        case .update: return "arrow.up.circle.fill"
+        case .approval: return "hand.raised.fill"
+        case .plan: return "checklist"
+        case .fleet: return "server.rack"
+        case .attention: return "exclamationmark.triangle.fill"
+        case .killed: return "xmark.octagon.fill"
+        case .review: return "arrow.triangle.pull"
+        case .run: return "bolt.horizontal.circle"
+        case .blocked: return "nosign"
+        }
+    }
+
+    // Tint follows the urgency semantics: red at the top (approvals/attention),
+    // amber for plans/killed/blocked, blue for review/finished/update.
+    private var tint: Color {
+        switch item.kind {
+        case .approval, .attention: return StatusPalette.bad
+        case .plan, .killed, .blocked: return StatusPalette.warn
+        case .fleet: return item.urgency >= NotificationCenterView.urgencyFleetAwaiting
+            ? StatusPalette.warn : StatusPalette.bad
+        case .review, .update: return StatusPalette.info
+        case .run: return .secondary
+        }
+    }
+}
+
+// NotifKeyHandler routes up/down/j/k/Return/Delete for the keyboard-first list
+// (macOS 13 has no .onKeyPress). Mirrors InboxView's handler.
+private struct NotifKeyHandler: NSViewRepresentable {
+    let onUp: () -> Void
+    let onDown: () -> Void
+    let onPrimary: () -> Void
+    let onDeny: () -> Void
+
+    func makeNSView(context: Context) -> KeyView {
+        let v = KeyView()
+        v.wire(onUp, onDown, onPrimary, onDeny)
+        return v
+    }
+    func updateNSView(_ v: KeyView, context: Context) {
+        v.wire(onUp, onDown, onPrimary, onDeny)
+    }
+
+    final class KeyView: NSView {
+        private var onUp: (() -> Void)?
+        private var onDown: (() -> Void)?
+        private var onPrimary: (() -> Void)?
+        private var onDeny: (() -> Void)?
+
+        func wire(_ up: @escaping () -> Void, _ down: @escaping () -> Void,
+                  _ primary: @escaping () -> Void, _ deny: @escaping () -> Void) {
+            onUp = up; onDown = down; onPrimary = primary; onDeny = deny
+        }
+
+        override var acceptsFirstResponder: Bool { true }
+        override func keyDown(with event: NSEvent) {
+            switch event.keyCode {
+            case 126: onUp?()          // up arrow
+            case 40: onUp?()           // k
+            case 125: onDown?()        // down arrow
+            case 38: onDown?()         // j
+            case 36, 76: onPrimary?()  // return / keypad enter
+            case 51, 117: onDeny?()    // delete / forward-delete
+            default: super.keyDown(with: event)
+            }
         }
     }
 }

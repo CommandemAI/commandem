@@ -243,7 +243,17 @@ enum LiveSnapshot {
                 log("skip project-switcher: MRU has \(mru.count) entries (<2)")
             }
 
-            // Settings super-pane + each tab. Cycling the persisted tab key and
+            // Notification center super-pane (phase 138): the unified ranked
+            // stream, driven open through the SAME production command the menu +
+            // toolbar bell fire, so the capture eyeballs the real assembled pane
+            // (rows + inline actions) over the panes -- the window-level
+            // structural verification the off-screen 43 case cannot give.
+            model.pendingWindowCommand = "notifications"
+            await settle(1.2) // super-pane transition + first inbox fetch
+            capture("live-09-notification-center")
+
+            // Settings super-pane + each tab. Opening settings closes the notif
+            // center (the command cases are mutually exclusive). Cycling the
             // re-capturing is the direct verification of the filter that shipped
             // broken (scrollTo-in-Form): each capture must show a DIFFERENT
             // section group, proving the sidebar selection swaps content.

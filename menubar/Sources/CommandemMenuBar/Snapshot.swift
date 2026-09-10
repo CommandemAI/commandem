@@ -1619,6 +1619,41 @@ enum Snapshot {
             ])
         }
 
+        // The unified notification center (phase 138): one ranked, inline-
+        // actionable stream folding every source. Fixture-populated so the
+        // harness never shells commandem (preview skips the .task fetch).
+        trace("43-notification-center")
+        shot("43-notification-center", into: dir, size: CGSize(width: 620, height: 520)) {
+            NotificationCenterView(model: m, onOpenProject: { _ in }, preview: [
+                .init(id: "update", kind: .update, urgency: 130, project: "",
+                      title: "Update ready",
+                      detail: "A newer build is installed. Relaunch to run it.",
+                      age: "", ref: "", url: nil, node: nil, pattern: nil),
+                .init(id: "approval:berkeleybot:a1", kind: .approval, urgency: 100,
+                      project: "berkeleybot", title: "Bash: rm -rf build/ && npm run docs",
+                      detail: "", age: "", ref: "a1", url: nil, node: nil, pattern: "npm"),
+                .init(id: "plan:pathem:r2", kind: .plan, urgency: 70, project: "pathem",
+                      title: "Refactor the parser to a table-driven scanner",
+                      detail: "adds a lookup table; splits the 400-line switch",
+                      age: "", ref: "r2", url: nil, node: nil, pattern: nil),
+                .init(id: "fleet:mini:r9", kind: .fleet, urgency: 50, project: "hearthsim",
+                      title: "regenerate the fixtures", detail: "failed -- exit 1",
+                      age: "", ref: "mini:r9", url: nil, node: "mini", pattern: nil),
+                .init(id: "review:leakcheck:42", kind: .review, urgency: 60, project: "leakcheck",
+                      title: "#42 Fix the connection-pool leak on retry",
+                      detail: "fix/pool-leak", age: "2d ago", ref: "42",
+                      url: "https://github.com/x/leakcheck/pull/42", node: nil, pattern: nil),
+                .init(id: "attention:scarcrux-landscape", kind: .attention, urgency: 40,
+                      project: "scarcrux-landscape",
+                      title: "monitor down (3+ consecutive). Investigate the endpoint.",
+                      detail: "", age: "", ref: "scarcrux-landscape", url: nil, node: nil, pattern: nil),
+                .init(id: "blocked:x", kind: .blocked, urgency: 30, project: "pathem",
+                      title: "git push origin main",
+                      detail: "Blocked. Allow it here or everywhere (writes policy).",
+                      age: "2026-09-10T04:11", ref: "git push", url: nil, node: nil, pattern: "git push"),
+            ])
+        }
+
         // The review-shaped change surface (phase 167): the card that now
         // leads the Diff tab, fixture-populated (the harness never shells
         // commandem; fixture skips the .task loads by construction).

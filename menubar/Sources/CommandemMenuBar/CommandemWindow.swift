@@ -342,7 +342,9 @@ struct CommandemWindowView: View {
     @State private var showActivity = false
     @State private var showHealth = false
     @State private var showMonitor = false
-    @State private var showNotifications = false
+    // The unified notification center (phase 138) is hosted as a SUPER-PANE
+    // over the panes (like Home/Settings), not a modal sheet.
+    @State private var notifCenterActive = false
     @State private var showApprovals = false
     @State private var showInbox = false
     @State private var showReviews = false
@@ -726,6 +728,7 @@ struct CommandemWindowView: View {
         let paletteB = kbBinding(kbDefaults.string(forKey: "commandem.kb.commandPalette") ?? "cmd+p", .commandPalette)
         let prevB = kbBinding(kbDefaults.string(forKey: "commandem.kb.prevProject") ?? "cmd+[", .prevProject)
         let nextB = kbBinding(kbDefaults.string(forKey: "commandem.kb.nextProject") ?? "cmd+]", .nextProject)
+        let notifB = kbBinding(kbDefaults.string(forKey: "commandem.kb.notificationCenter") ?? "cmd+shift+b", .notificationCenter)
         Group {
             Button("") {
                 actOnSelection { p in
@@ -793,6 +796,10 @@ struct CommandemWindowView: View {
                 .keyboardShortcut("o", modifiers: [.command, .shift])
             Button("") { if selection != nil { showQuickOpen = true } }
                 .keyboardShortcut("p", modifiers: .command)
+            // Notification center (phase 138), rebindable via the keybindings
+            // registry (default ⌘⇧B). Read from prefs like the other bindings.
+            Button("") { openNotificationCenter() }
+                .keyboardShortcut(notifB.keyEquivalent, modifiers: notifB.modifiers)
         }
         .opacity(0)
         .frame(width: 0, height: 0)
@@ -817,16 +824,16 @@ struct CommandemWindowView: View {
     private var paletteCommands: [PaletteCommand] {
         [
             PaletteCommand(title: "Overview") { selection = nil },
-            PaletteCommand(title: "Notifications (everything that needs you)") { showNotifications = true },
+            PaletteCommand(title: "Notifications (everything that needs you)") { openNotificationCenter() },
             PaletteCommand(title: "Peer review inbox") { showReviews = true },
             PaletteCommand(title: "Roadmap board") { showRoadmapBoard = true },
             PaletteCommand(title: "Agent runs") { showAgents = true },
             PaletteCommand(title: "Runner control") { showRunner = true },
-            PaletteCommand(title: "Home (command center)") { homeActive = true },
+            PaletteCommand(title: "Home (command center)") { notifCenterActive = false; homeActive = true },
             // Review C3: "Broadcast" IS the home inlet -- one canonical
             // broadcast surface, so every entry point focuses it.
             PaletteCommand(title: "Broadcast (run/queue/goal across projects)") {
-                homeActive = true; model.pendingInletMode = "goal"
+                notifCenterActive = false; homeActive = true; model.pendingInletMode = "goal"
             },
             PaletteCommand(title: "Review & merge agent branches") { showBranchReview = true },
             PaletteCommand(title: "Agent runs (live monitor)") { showRunMonitor = true },
@@ -835,7 +842,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Engineering health") { showHealth = true },
             PaletteCommand(title: "HTTP monitor") { showMonitor = true },
             PaletteCommand(title: "Claude usage") { showUsage = true },
-            PaletteCommand(title: "Settings (default model, appearance)") { homeActive = false; settingsActive = true },
+            PaletteCommand(title: "Settings (default model, appearance)") { homeActive = false; notifCenterActive = false; settingsActive = true },
             PaletteCommand(title: "Activity chart") { showInsights = true },
             PaletteCommand(title: "Activity log") { showActivity = true },
             PaletteCommand(title: "Tool approvals") { showApprovals = true },
@@ -1471,6 +1478,7 @@ struct CommandemWindowView: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 340)
             Button {
+                notifCenterActive = false
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { homeActive = true }
             } label: {
                 Label("Open Command Center", systemImage: "square.stack.3d.up")
@@ -1568,6 +1576,51 @@ struct CommandemWindowView: View {
         }
         .shadow(color: .black.opacity(0.18), radius: 16, x: -2)
         .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    // notificationCenterSuperPane presents the unified notification center
+    // (phase 138) as an elevated pane over the detail, the SAME host pattern as
+    // Home/Settings -- one ranked, inline-actionable stream of everything that
+    // needs you (approvals, plans, runs, PRs, attention, fleet, update-ready,
+    // blocked actions). Opening a project from a row closes the pane. Esc / the ×
+    // / the bell dismiss.
+    @ViewBuilder private var notificationCenterSuperPane: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Image(systemName: "bell.badge.fill").foregroundStyle(Color.accentColor)
+                Text("Notifications").font(.headline)
+                Spacer()
+                Button {
+                    withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { notifCenterActive = false }
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).font(.title3)
+                }
+                .buttonStyle(.borderless)
+                .keyboardShortcut(.cancelAction)
+                .help("Close notifications (Esc)")
+            }
+            .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+            Divider()
+            NotificationCenterView(model: model) { proj in
+                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { notifCenterActive = false }
+                model.navigate(to: proj)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .themedSurface(.surface, fallback: .regularMaterial)
+        .overlay(alignment: .leading) {
+            Rectangle().fill(.black.opacity(0.12)).frame(width: 0.5)
+        }
+        .shadow(color: .black.opacity(0.18), radius: 16, x: -2)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    // openNotificationCenter shows the center super-pane, closing the sibling
+    // super-panes first so only one is up at a time.
+    private func openNotificationCenter() {
+        homeActive = false
+        settingsActive = false
+        withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { notifCenterActive = true }
     }
 
     @ViewBuilder private func secondaryPane(_ content: PaneContent) -> some View {
@@ -1872,13 +1925,14 @@ struct CommandemWindowView: View {
             .help("Claude usage (incl. the weekly breakdown)")
             Button {
                 homeActive = false
+                notifCenterActive = false
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { settingsActive = true }
             } label: {
                 Image(systemName: "gearshape")
             }
             .help("Settings: default model, appearance, launch at login")
             Menu {
-                Button { showNotifications = true } label: {
+                Button { openNotificationCenter() } label: {
                     Label("Notifications (needs you, approvals, blocked)", systemImage: "bell.badge")
                 }
                 Button { showReviews = true } label: { Label("Peer review", systemImage: "checkmark.seal") }
@@ -1895,8 +1949,8 @@ struct CommandemWindowView: View {
                 Divider()
                 Button { showAgents = true } label: { Label("Agents", systemImage: "brain") }
                 Button { showRunner = true } label: { Label("Runner", systemImage: "play.circle") }
-                Button { homeActive = true } label: { Label("Home (command center)", systemImage: "house") }
-                Button { homeActive = true; model.pendingInletMode = "goal" } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
+                Button { notifCenterActive = false; homeActive = true } label: { Label("Home (command center)", systemImage: "house") }
+                Button { notifCenterActive = false; homeActive = true; model.pendingInletMode = "goal" } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
                 Button { showDiscover = true } label: { Label("Discover recipes", systemImage: "square.grid.2x2") }
                 Button { showBranchReview = true } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
                 Button { showRunMonitor = true } label: { Label("Agent runs", systemImage: "gauge.with.dots.needle.67percent") }
@@ -1955,6 +2009,7 @@ struct CommandemWindowView: View {
                     Button("More theme options…") {
                         UserDefaults.standard.set("appearance", forKey: "commandem.settingsTab")
                         homeActive = false
+                        notifCenterActive = false
                         settingsActive = true
                     }
                 } label: {
@@ -2120,11 +2175,6 @@ struct CommandemWindowView: View {
             // content area.
             .safeAreaInset(edge: .top, spacing: 0) {
                 UpdateBanner(model: model) { showChangelog = true }
-            }
-            .sheet(isPresented: $showNotifications) {
-                NotificationCenterView(model: model) { proj in
-                    model.navigate(to: proj)
-                }
             }
             .sheet(isPresented: $showQuickOpen) {
                 if let sel = selection,
@@ -2409,6 +2459,10 @@ struct CommandemWindowView: View {
                 }
                 .overlay {
                     if settingsActive { settingsSuperPane }
+                    // Notification center super-pane (phase 138). Folded into this
+                    // EXISTING overlay closure (NOT a new .overlay modifier) so
+                    // CommandemWindow.body does not grow past the type-check ceiling.
+                    if notifCenterActive { notificationCenterSuperPane }
                     // Recent-project switcher HUD (phase 165). Folded into this
                     // EXISTING overlay closure rather than added as a new
                     // .overlay modifier, so CommandemWindow.body does not grow
@@ -2647,7 +2701,7 @@ struct CommandemWindowView: View {
             case "runner": showRunner = true
             case "runMonitor": showRunMonitor = true
             case "receipts": showReceipts = true
-            case "commandCenter": homeActive = true; model.pendingInletMode = "goal"
+            case "commandCenter": notifCenterActive = false; homeActive = true; model.pendingInletMode = "goal"
             case "brief": showBrief = true
             case "discover": showDiscover = true
             case "changelog": showChangelog = true
@@ -2656,12 +2710,13 @@ struct CommandemWindowView: View {
             case "manageGroups": showManageGroups = true
             case "shortcuts": showShortcuts = true
             case "help": showHelp = true
-            case "settings": settingsActive = true
-            case "missionControl": homeActive = true
+            case "settings": notifCenterActive = false; settingsActive = true
+            case "notifications": openNotificationCenter()
+            case "missionControl": notifCenterActive = false; homeActive = true
             // The assembled home (the command-center super-pane over a cleared
             // selection). Used by the live-snapshot harness to capture the
             // real OverviewView in its shipped host.
-            case "overview": selection = nil; homeActive = true
+            case "overview": selection = nil; notifCenterActive = false; homeActive = true
             // Navigation.
             case "nextProject": moveSelection(1)
             case "prevProject": moveSelection(-1)
@@ -2765,6 +2820,7 @@ struct CommandemWindowView: View {
                     // panes (sidebar stays). Right beside the search pill; tinted
                     // when it's up. Cmd-Shift-H.
                     Button {
+                        notifCenterActive = false
                         withAnimation(Motion.animation(.easeInOut(duration: 0.18))) { homeActive.toggle() }
                     } label: {
                         Image(systemName: homeActive ? "house.fill" : "house")
@@ -2773,6 +2829,21 @@ struct CommandemWindowView: View {
                     .foregroundStyle(homeActive ? Color.accentColor : .secondary)
                     .keyboardShortcut("h", modifiers: [.command, .shift])
                     .help("Home: the command center over your panes (broadcast goals/commands, message any project, watch the fleet live). Cmd-Shift-H")
+                    // Notification center (phase 138): one ranked stream of
+                    // everything that needs you. Tinted when up; the rebindable
+                    // shortcut lives in the hidden accelerator group.
+                    Button {
+                        if notifCenterActive {
+                            withAnimation(Motion.animation(.easeInOut(duration: 0.18))) { notifCenterActive = false }
+                        } else {
+                            openNotificationCenter()
+                        }
+                    } label: {
+                        Image(systemName: notifCenterActive ? "bell.badge.fill" : "bell.badge")
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(notifCenterActive ? Color.accentColor : .secondary)
+                    .help("Notifications: everything that needs you in one ranked, inline-actionable stream. Cmd-Shift-B")
                     TitlebarPalettePill(action: { showPalette = true })
                 }
             },
