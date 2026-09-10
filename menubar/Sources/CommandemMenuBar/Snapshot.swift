@@ -122,6 +122,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             ChatLastRead.flushAll()
             ChatRegistry.shared.stopAll()
             TerminalRegistry.shared.stopAll()
+            WebServerSupervisor.shared.stopAll()
             CommandemStream.active?.stop()
             CommandemStream.active = nil
         }
