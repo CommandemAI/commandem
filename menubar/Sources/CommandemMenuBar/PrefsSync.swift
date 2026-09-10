@@ -91,9 +91,28 @@ final class PrefsSync {
         struct Settings: Decodable {
             let defaultMode: String?
             let focusWindow: String?
+            let agentName: String?
         }
         let settings: Settings
         enum CodingKeys: String, CodingKey { case settings }
+    }
+
+    // adoptAgentName reconciles settings.toml `agent_name` with the app's
+    // @AppStorage mirror (commandem.agentName). TOML wins at rest; when only the
+    // app has a non-default name, the TOML side is seeded once. Never writes the
+    // mirror on every launch (idempotent), so it does not thrash the defaults
+    // notification the render doctrine watches.
+    private func adoptAgentName(_ toml: String) {
+        let mirror = UserDefaults.standard.string(forKey: AgentIdentityPrefs.key) ?? ""
+        if !toml.isEmpty, toml != mirror {
+            UserDefaults.standard.set(toml, forKey: AgentIdentityPrefs.key)
+        } else if toml.isEmpty, !mirror.isEmpty, mirror != AgentIdentityPrefs.defaultName {
+            let path = commandemPath?()
+            Task.detached(priority: .utility) {
+                _ = await CommandemExec.capture(commandemPath: path,
+                                                ["prefs", "agent_name", mirror])
+            }
+        }
     }
 
     private func adoptFromToml() async {
@@ -109,6 +128,10 @@ final class PrefsSync {
             if let fw = env.settings.focusWindow, let secs = Self.parseGoDuration(fw) {
                 Self.focusWindowSeconds = secs
             }
+            // agent_name: TOML wins at rest (adopt into the @AppStorage mirror);
+            // if only the app side has a non-default name, seed the TOML once so
+            // the CLI agrees from now on. Same two-way discipline as default_mode.
+            adoptAgentName(env.settings.agentName ?? "")
             let toml = env.settings.defaultMode ?? ""
             let mirror = UserDefaults.standard.string(forKey: ChatModePrefs.defaultKey) ?? ""
             if !toml.isEmpty, toml != mirror {
