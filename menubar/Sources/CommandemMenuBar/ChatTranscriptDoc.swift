@@ -1103,8 +1103,8 @@ enum TranscriptDoc {
         // it, so the instruction has to be written down.
         out.append(NSAttributedString(
             string: (multi ? "Pick any" : "Pick one")
-                + (multi ? "  \u{00B7}  tap to check, then send\n"
-                         : "  \u{00B7}  tap one to load it into the composer\n"),
+                + (multi ? "  \u{00B7}  tap a box to check, then send\n"
+                         : "  \u{00B7}  tap \u{2116} or \u{203A} to load it  \u{00B7}  text is selectable\n"),
             attributes: [
                 .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
                 .foregroundColor: NSColor.secondaryLabelColor,
@@ -1127,10 +1127,15 @@ enum TranscriptDoc {
                 .foregroundColor: NSColor.controlAccentColor,
                 .link: link,
             ]))
+            // DELIBERATELY NOT A LINK. NSTextView treats a drag that begins
+            // inside a .link range as a link-drag, never a text selection, so
+            // while the label carried .link the option text could not be
+            // selected or copied by hand (owner report). The marker and the
+            // chevron stay links, so the row is still tap-to-load; only the
+            // prose in between becomes ordinary selectable text.
             row.append(NSAttributedString(string: o, attributes: [
                 .font: NSFont.systemFont(ofSize: 12, weight: .regular),
                 .foregroundColor: NSColor.controlAccentColor,
-                .link: link,
             ]))
             // A trailing chevron: the same "this goes somewhere" glyph every
             // list row uses, so the row reads as actionable at a glance.

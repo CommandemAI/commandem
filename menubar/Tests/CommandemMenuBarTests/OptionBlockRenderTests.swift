@@ -77,10 +77,32 @@ final class OptionBlockRenderTests: XCTestCase {
     }
 
     func testHeaderNamesTheAffordance() {
-        XCTAssertTrue(render("Alpha\nBeta", multi: false).string.contains("tap one"),
-                      "single-select header must say what to do")
-        XCTAssertTrue(render("Alpha\nBeta", multi: true).string.contains("tap to check"),
-                      "multi-select header must say what to do")
+        // Assert the SEMANTICS (a tap verb + what it does), not the exact
+        // sentence -- the wording moved once already when the label stopped
+        // being a link, and a literal-substring guard just breaks on copy edits.
+        let single = render("Alpha\nBeta", multi: false).string
+        XCTAssertTrue(single.contains("tap"), "single-select header must name a tap action")
+        XCTAssertTrue(single.contains("load it"), "single-select header must say what the tap does")
+        let multi = render("Alpha\nBeta", multi: true).string
+        XCTAssertTrue(multi.contains("tap"), "multi-select header must name a tap action")
+        XCTAssertTrue(multi.contains("check"), "multi-select header must say what the tap does")
+    }
+
+    // The label run must NOT be a link: NSTextView turns a drag that starts in
+    // a .link range into a link-drag, so a linked label can never be selected.
+    // The marker/chevron stay links, which is what keeps the row tappable.
+    func testOptionLabelIsSelectableNotALink() {
+        let s = render("Alpha\nBeta", multi: false)
+        let full = NSRange(location: 0, length: s.length)
+        var labelWasLinked = false
+        s.enumerateAttribute(.link, in: full) { v, range, _ in
+            guard v != nil else { return }
+            if s.attributedSubstring(from: range).string.contains("Alpha") { labelWasLinked = true }
+        }
+        XCTAssertFalse(labelWasLinked, "option label must be plain text so it can be selected")
+        var anyLink = false
+        s.enumerateAttribute(.link, in: full) { v, _, _ in if v != nil { anyLink = true } }
+        XCTAssertTrue(anyLink, "the marker/chevron must still be links or the row is not tappable")
     }
 
     func testBlockEndsWithBreathingRoom() {

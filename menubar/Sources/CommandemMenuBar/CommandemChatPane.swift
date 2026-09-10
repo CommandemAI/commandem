@@ -93,6 +93,11 @@ struct ChatPaneView: View {
     @State var composerHeight: CGFloat = 132
 
     @State var draft = ""
+    // Bumped whenever something LOADS the composer (an option chip, a
+    // "copy to composer"). ComposerField focuses on any focusKey CHANGE,
+    // so folding this into the key makes a tap leave the caret in the
+    // field -- press Enter to send, no second click (owner request).
+    @State var composerFocusNonce = 0
     @State var draftSaveTask: Task<Void, Never>?
     // Cheaper-model nudge (composer): a quiet, dismissible chip that appears
     // when the FREE `commandem complexity` estimator judges the draft simpler
