@@ -2942,4 +2942,9 @@ name = "Commandem"
   title = "Chat option chips: full-row click target (SHIPPED ee5e4a49). A plain click anywhere on an option row loads it via click-vs-drag discrimination (clickCount==1 && empty selection) on the chip's BlockDecoration rect; drag still selects, double-click word-select preserved, marker/chevron links do not double-fire. Closes the owner report 'why do i need to click the numbers instead of anywhere within the options as if they were buttons'. Decision logic is the pure OptionChipClickTests-covered helper."
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "Connect your phone: first-class mobile-pairing flow. Today pairing is buried (Settings > System > Devices & pairing) AND non-functional without a manually-started web server (no GUI starts it) -- a 3-step scavenger hunt for a marquee feature (owner: 'why is that buried?'). Ship ONE entry point that (1) generates+persists a >=32-char dispatch token (0600, support dir, gitignored), (2) starts/stops an app-supervised 'commandem web --allow-dispatch' bound to Tailscale MagicDNS else <host>.local:7375, showing live server status + the bound address (disclosed: reachable on LAN/Tailscale), (3) shows the QR + one-time code (reuse pair --json) and the device list/revoke. Prominent entry (Home command center), reusing the existing PairingSection UI. Server torn down on app quit."
+  status = "next"
+  issue = 0
 # <<< commandem roadmap <<<
