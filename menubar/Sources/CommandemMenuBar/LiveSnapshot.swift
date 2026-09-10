@@ -212,6 +212,37 @@ enum LiveSnapshot {
                 capture("live-07-chat-document")
             }
 
+            // PROJECT SWITCHER overlay (phase 165). The Ctrl-Tab MRU switcher
+            // is hosted in CommandemWindow's existing settings `.overlay` and
+            // driven by an AppKit LOCAL NSEvent monitor whose COMMIT fires on
+            // key-UP (a `.flagsChanged` with Ctrl cleared). A scripted harness
+            // cannot reliably synthesize that release into a local monitor, so
+            // instead of faking modifier events we drive the SAME production
+            // presentation path the controller uses on a real Ctrl-Tab:
+            // populate the MRU by visiting a few projects (the real selection
+            // onChange the app records from -> ProjectMRU.record), then call
+            // the identical ProjectSwitcherState.open the controller calls in
+            // `activate` with the same MRU snapshot. This renders the overlay's
+            // REAL SwiftUI, not a stand-in, and it is not a runtime seam: the
+            // call is reachable only from here, and this whole run() body is
+            // guarded by `enabled` (COMMANDEM_LIVE_SNAPSHOT), so it can never
+            // fire in normal app use.
+            let switcherNames = Array(model.projects.map(\.name).prefix(3))
+            for name in switcherNames {
+                model.navigate(to: name)
+                await settle(0.5) // let selection onChange fire -> ProjectMRU.record
+            }
+            let mru = ProjectMRU.shared.snapshot()
+            if mru.count >= 2 {
+                ProjectSwitcherState.shared.open(entries: mru) // == controller.activate
+                await settle(0.6) // activation + the easeOut(0.12) opacity transition
+                capture("live-08-project-switcher")
+                ProjectSwitcherState.shared.close()
+                await settle(0.3)
+            } else {
+                log("skip project-switcher: MRU has \(mru.count) entries (<2)")
+            }
+
             // Settings super-pane + each tab. Cycling the persisted tab key and
             // re-capturing is the direct verification of the filter that shipped
             // broken (scrollTo-in-Form): each capture must show a DIFFERENT
