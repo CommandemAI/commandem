@@ -33,11 +33,11 @@ func socketPeerPID(conn net.Conn) int {
 	return pid
 }
 
-// peerPgid returns the process group id of pid via `ps` (no cgo). Darwin has
-// no getpgid-by-arbitrary-pid without the syscall, and `ps -o pgid=` is the
-// portable read the rest of the codebase already uses for proc facts.
-func peerPgid(pid int) (int, error) {
-	out, err := exec.Command("ps", "-o", "pgid=", "-p", strconv.Itoa(pid)).Output()
+// peerPPID returns the parent pid of pid via `ps` (no cgo), for the lineage
+// walk that binds a caller to its run supervisor (design attack #12). `ps -o
+// ppid=` is the portable proc read the rest of the codebase already uses.
+func peerPPID(pid int) (int, error) {
+	out, err := exec.Command("ps", "-o", "ppid=", "-p", strconv.Itoa(pid)).Output()
 	if err != nil {
 		return 0, err
 	}
