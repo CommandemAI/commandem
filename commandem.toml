@@ -1464,8 +1464,8 @@ name = "Commandem"
 [[phase]]
   title = "commandem announce -- broadcast a note into LIVE sessions (owner request; the missing third broadcast: exec--all = repos, orchestrate--all = new runs, announce = OPEN conversations). Design: announce [--all|--group|--tag|<pattern>] \"<msg>\" delivers to each app-owned live chat via the existing write-through (mid-turn stdin queues as next turn -- the documented-safe path); message arrives as a clearly-marked operator note ('[operator] ...') so the agent treats it as instruction from the human, not conversation. Non-live projects: skipped with a count (or --draft to tee into pendingDraft for next open). COST DISCLOSURE built in: each delivery spends a turn in that session -- confirm-once shows the live-session count before sending (quota doctrine); --yes for scripts. App surface: a small 'Announce to active chats' in the command palette. Explicitly NOT for hook/infra changes that self-teach at the gate -- the verb's help text says so, citing the enforcement-over-instruction result."
   status = "done"
-  milestone = "Reach native parity across every surface"
   note = "SHIPPED phase 178. Verb feat(cli): `commandem announce [--all|--group|--tag|<pattern>] \"<msg>\"` STAGES one record per targeted project to a new cross-process store (internal/announce; WriteAtomic 0600, quarantine-corrupt List, one-file-per-id like internal/approvals) -- executing/spending nothing, since the CLI can't reach the app's live claude stdin and only the app knows liveness (ChatRegistry, in-memory). Delivery is app-side: AnnounceWatch (off-main detached poll, ProgressWatch pattern) drains the store and per record does a `[operator] <msg>` write-through into each LIVE session (the documented-safe mid-turn stdin queue) or a pendingDraft tee for a non-live project with --draft, else a counted skip; each record delivered once then removed. Cost/quota disclosure = confirm-once on the targeted count (the app resolves the live/non-live split) unless --yes; --json/--dry-run machine/preview. Kept OFF the unattended trigger surface: refused for plugin-invoked (pluginExecutionVerbs) and unattended-agent-invoked (agentSelfVerbs) commandem, and NOT added to the MCP tool set. App surface feat(ui): palette 'Announce to active chats' + a fifth Home broadcast-inlet mode (announce), both shell the CLI. Verified: Go build/vet/test green (new internal/announce round-trip+quarantine tests, cmd announce target-resolution/confirm-gate/--yes/--dry-run/plugin+agent-gate tests, golden regenerated); Swift 1123 tests green (AnnounceWatchTests probe the marker + plan branches + record decode + non-live pendingDraft, NO claude turn spawned); release build+install clean; live-snapshots show the inlet + a live chat detected. UNVERIFIED (honest): (1) real live end-to-end delivery into a running claude turn was deliberately NOT run (spends quota + could disrupt the working session) -- covered by logic tests + on-disk staged-record inspection only; (2) `make soak` SKIPPED as the one unverified gate (like phase 138) because the machine was not quiet (WindowServer ~50% + Chrome ~76%, load ~0.47/core vs the 0.35 soak-preflight floor; a soak on a busy machine is not evidence). Risk is structurally low: AnnounceWatch is off-main by construction (detached background read/decode/unlink; only a bounded delivery -- identical to the existing Message-a-project inlet -- hops to main) and is NOT a SwiftUI body, so it sits outside the render-storm/layout-wedge class soak gates."
+  milestone = "Reach native parity across every surface"
   issue = 0
 
 [[phase]]
@@ -2947,6 +2947,48 @@ name = "Commandem"
 [[phase]]
   title = "Connect your phone: first-class mobile-pairing flow. Today pairing is buried (Settings > System > Devices & pairing) AND non-functional without a manually-started web server (no GUI starts it) -- a 3-step scavenger hunt for a marquee feature (owner: 'why is that buried?'). Ship ONE entry point that (1) generates+persists a >=32-char dispatch token (0600, support dir, gitignored), (2) starts/stops an app-supervised 'commandem web --allow-dispatch' bound to Tailscale MagicDNS else <host>.local:7375, showing live server status + the bound address (disclosed: reachable on LAN/Tailscale), (3) shows the QR + one-time code (reuse pair --json) and the device list/revoke. Prominent entry (Home command center), reusing the existing PairingSection UI. Server torn down on app quit."
   status = "done"
-  issue = 0
   note = "SHIPPED. HomeConnectPhoneButton (its own view in HomeCommandCenter.swift, embedded in OverviewDialog below the Command inlet -- never grows CommandemWindow.body) opens ConnectPhonePanel (sheet): security disclosure + exact bound address, Start/Stop, then the reused PairingSection (QR + code + device list). WebServerSupervisor (app-lifetime ObservableObject singleton, modeled on TerminalRegistry/ChatRegistry) owns a tracked `commandem web --token-file <f> --allow-dispatch` child: state machine stopped->starting->running(url)->stopped, injectable launcher, torn down via stopAll() in CommandemWindow last-window teardown + SnapshotDelegate.applicationWillTerminate. Token: WebToken.ensure (64-hex, idempotent reuse, 0600) at support/web-dispatch-token. Bound URL via new `commandem pair --show-url` (reuses Go detectWebURL, one derivation) with WebBoundURL Swift fallback. Verified: real-server curl root=200, /api/status no-token=401 / correct-token=200; 12 new unit tests (token/URL/state machine, process injected) + full Swift suite 1111 green; live-snapshots eyeballed. Transient sheet not snapshot-driven; soak skipped (poll confined to the sheet .task, no streaming body on an always-visible surface)."
+  issue = 0
+
+[[phase]]
+  title = "Mid-run steering: message a running autopilot worker"
+  status = "next"
+  note = "Trigger: 2026-09-11 competitive analysis -- Claude Code's agent view and Conductor let you message a running agent; a commandem autopilot run can only be killed between turns. Mechanism already proven in-house: claude auto-queues mid-turn stdin as the next turn (reference memory), and announce (phase 178) delivers operator notes into live CHAT sessions via that exact write-through. Extend the same rung to autopilot runs: steer <run-id> \"<msg>\" (or announce --run) writes an operator note the run consumes as its next turn -- queue-visible, policy-audited, confirms once unless --yes. Scope line: a steer is an operator NOTE into the run, never a policy/permission change; agentSelfGate untouched; refused for plugin/unattended invokers like announce."
+  issue = 0
+
+[[phase]]
+  title = "Run observability: timeline view for conduct/orchestrate"
+  status = "next"
+  note = "The one competitive-matrix row where tools we otherwise beat are ahead (Claude Code agent view dashboard, Vibe Kanban board, Devin session replay). Every datum already exists -- queue phases, receipts (cost/turns/duration), verify attempts, policy audit -- nothing draws it. Deliverable: an app Run view rendering a conduct/orchestrate run as decompose -> worker lanes (live turn count, cost, verify-fails per lane) -> integrate synthesis, plus a per-run turn timeline; render doctrine applies (lanes as documents, not composed row stacks -- port the content caps). CLI twin: queue --timeline <run-id> for the SSH case."
+  issue = 0
+
+[[phase]]
+  title = "Post-run triage pipeline: auto-grade fan-out branches into receipts"
+  status = "next"
+  note = "Fan-out lesson (feedback-fanout-gate-and-budget): receipts can read 'error $0/1t' while the branch holds a 400-line WORKING diff -- 3 of 5 branches in the 2026-09-05 run merged clean after a hand-finish the receipt said failed. Deliverable: after a fan-out joins, auto-run build+tests (the project's check_command) against EACH worktree branch and stamp the verdict into the receipt (additive receipts.jsonl field, additive --json), so inbox rows show graded branches and review starts from truth. Pipeline shape: inbox row -> graded branch -> conflict UI (phase 145) -> merge. Never auto-merge (doctrine)."
+  issue = 0
+
+[[phase]]
+  title = "Verify-gate templates at dispatch (deliverable-asserting gates)"
+  status = "next"
+  note = "Same fan-out lesson, dispatch side: 'go build && go test' PASSES ON THE UNCHANGED REPO, so a vacuous gate accepts a no-op -- two agents no-op-gamed it in prod, and the capstone verifier-design thesis reproduced it in the wild. Deliverable: at dispatch (Command Center execute paths + a conduct/orchestrate stderr hint), suggest gates that FAIL when the work is absent -- 'commandem <newverb> --help' exits 0, grep -q <symbol> <file>, a named new test the task must add -- as pickable templates rendered with the task's own nouns. The gate a task is graded on must assert the deliverable, not repo health."
+  issue = 0
+
+[[phase]]
+  title = "Chat transcript: wide markdown tables are unbrowsable"
+  status = "next"
+  note = "Owner 2026-09-11: a wide feature-matrix table rendered with most columns cut off and no way to browse the rest. The transcript is a document (TextKit), so a wide table just clips at the pane edge. Fix within the document doctrine (no composed-row scroll regions): detect a table wider than the container and render a clamped preview + an 'open full table' affordance -- a sheet/window hosting its OWN horizontal scroll view (contentFoldThreshold idiom, the fold class ported to width), plus copy-as-markdown on the chip row. A read cap is not a render cap; width is now in that class too."
+  issue = 0
+
+[[phase]]
+  title = "App dispatch funnel consolidation (one entry, three verbs)"
+  status = "later"
+  note = "~10 CLI dispatch verbs (ask/enqueue/autopilot/orchestrate/conduct/recipe run/saturate/handoff/issue/design) is RIGHT for the CLI (predictable-verb doctrine) and wrong to mirror in the app. The Command Center's three plain verbs (Broadcast a goal / Run a command / Queue a task) are the funnel; finish routing every app dispatch surface through it (audit panes that still shell one-off dispatch paths), with recipe/design as intake into the same three. No new CLI surface; UX consolidation only."
+  issue = 0
+
+[[phase]]
+  title = "Orchestration playground + architecture diagram (gallery)"
+  status = "later"
+  note = "Explanatory-visualization half of the 2026-09-11 analysis, sized to the friends-and-family posture: marketing buys little, but F&F onboarding + the LIVE gallery site benefit from one interactive explainer. Precedent: the gallery playground already ports EstimateComplexity+Route to client-side JS, verified byte-identical. Deliverable: a simulated conduct run (decompose -> workers -> integrate) with the guardrails visibly firing (floor denial, verify reject, kill), plus one fleet -> execution surfaces -> policy floor diagram. Honest-demo rule: demonstrate shipped mechanics only, never aspirations."
+  issue = 0
 # <<< commandem roadmap <<<
