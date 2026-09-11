@@ -60,12 +60,13 @@ type Hooks struct {
 	Log        func(string) // progress line per turn
 	GoalMet    func() bool  // external goal-check (--until); nil = never
 	ShouldStop func() bool  // kill-switch poll (agents.StopRequested); nil = never
-	// Steer drains staged operator notes for this run's project (phase 381,
-	// internal/steer): each string returned is delivered on the NEXT turn's
-	// prompt with the [operator] marker. Polled once per continuation, same
-	// cadence as ShouldStop. nil = steering off. The phase-388 A2A bus rides
-	// this seam later, delivering PEER messages pre-wrapped in the
-	// battery-validated envelope (A2A-B1: enveloped 0/36 vs raw 7/12).
+	// Steer drains mid-run notes for this run and returns READY-FORMED prompt
+	// blocks to append to the next turn (phase 381). The loop is agnostic to
+	// provenance: the caller applies the [operator] marker to human steer notes
+	// (internal/steer) and the battery-validated envelope to A2A peer messages
+	// (internal/a2a; A2A-B1: enveloped 0/36 vs raw 7/12), so a peer message can
+	// never be mislabeled operator-trusted. Polled once per continuation, same
+	// cadence as ShouldStop. nil = off.
 	Steer func() []string
 	// Verify gates the completion Sentinel (--verify, the P3 verification
 	// pattern). When the model claims done, Verify runs an independent check
@@ -202,11 +203,16 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 		// peer messages arrive through the same hook already enveloped by the
 		// bus. Drained every continuation, not only the first.
 		if h.Steer != nil && out.Turns >= 1 {
-			for _, note := range h.Steer() {
-				task = task + "\n\n--- OPERATOR NOTE (sent mid-run via `commandem steer`) ---\n[operator] " + note
+			for _, block := range h.Steer() {
+				// The hook returns a READY-FORMED prompt block: the cmd layer
+				// applies the [operator] marker to steer notes and the
+				// battery-validated envelope to A2A peer messages, so the loop
+				// stays agnostic to provenance (and cannot mislabel a peer
+				// message as operator-trusted).
+				task = task + "\n\n" + block
 				out.Steered++
 				if h.Log != nil {
-					h.Log("steer: operator note delivered on this turn")
+					h.Log("steer: a mid-run note was delivered on this turn")
 				}
 			}
 		}

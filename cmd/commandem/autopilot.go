@@ -18,6 +18,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/a2a"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/reseed"
@@ -197,12 +198,16 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		// the autopilot package's tests). Project-keyed v1 -- see the steer
 		// package doc for the fan-out first-consumer caveat.
 		Steer: func() []string {
-			recs := steer.Drain(cfg.Name, time.Now().UTC())
-			var msgs []string
-			for _, r := range recs {
-				msgs = append(msgs, r.Message)
+			var blocks []string
+			// Operator notes are TRUSTED (a human typed them): the [operator]
+			// marker, not the untrusted envelope.
+			for _, r := range steer.Drain(cfg.Name, time.Now().UTC()) {
+				blocks = append(blocks, "--- OPERATOR NOTE (sent mid-run via `commandem steer`) ---\n[operator] "+r.Message)
 			}
-			return msgs
+			// A2A peer messages arrive already wrapped in the battery-validated
+			// envelope (a2a.Drain), and only when the bus is armed (default off).
+			blocks = append(blocks, a2a.Drain(cfg.Name, time.Now().UTC())...)
+			return blocks
 		},
 	}
 	// P4: recover context a mid-run auto-compaction drops, so a long unattended

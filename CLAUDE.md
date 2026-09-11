@@ -585,7 +585,17 @@ section above or in `commandem <verb> -h`.
   target with the origin's context attached AND posts a board handoff note
   (agent-to-agent interop via the shared queue+board substrate, phase 157;
   pull-based, nothing runs until the runner); `queue` list runs; `runner`
-  plan-only queue drainer; `kill` hard-stop the runtime; `nudge`
+  plan-only queue drainer; `kill` hard-stop the runtime; `a2a` the
+  governed agent-to-agent bus (phase 388) -- `a2a send <to-project> "<msg>"`
+  stages a Tier-1 ADVISORY peer message, `a2a log` reads the append-only audit
+  ledger. CLOSED BY DEFAULT: a staged message is delivered (wrapped in the
+  A2A-B1-validated envelope, onto the recipient run's next turn via the
+  steering seam) only when COMMANDEM_A2A is armed AND the recipient is a
+  running claude autopilot; staging is always audited. Tier-1 is advisory
+  only, tasking/authorizing a peer (Tier-3) is permanently refused, and the
+  run-to-run channel does not open until the release-gate battery re-runs
+  through the real bus at k>=17 (refused for plugins + unattended runs until
+  then); `nudge`
   auto-continue a STALLED session commandem OWNS (resume-by-id + a bounded
   continuation, one-shot unless `--watch`) -- reuses the autopilot
   guardrails (RiskyToolDenylist floor + per-turn quota flock via RunTurn,
