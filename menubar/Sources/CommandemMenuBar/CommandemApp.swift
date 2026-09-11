@@ -1189,7 +1189,19 @@ struct MenuContent: View {
             Button("Open Terminal") { dispatch { CommandemDispatch.openTerminal(commandemPath: $0, project: p.name) } }
             Divider()
             Button("Dismiss") { dispatch { CommandemDispatch.ack(commandemPath: $0, project: p.name) } }
-            Button("Snooze 24h") { dispatch { CommandemDispatch.snooze(commandemPath: $0, project: p.name, duration: "24h") } }
+            Menu("Snooze") {
+                // Default first (the adopted settings.toml pref), then the set.
+                let def = SnoozePrefs.defaultDuration
+                Button("Snooze \(SnoozePrefs.label(for: def)) (default)") {
+                    dispatch { CommandemDispatch.snooze(commandemPath: $0, project: p.name, duration: def) }
+                }
+                Divider()
+                ForEach(SnoozePrefs.options.filter { $0.duration != def }, id: \.duration) { opt in
+                    Button("Snooze \(opt.label)") {
+                        dispatch { CommandemDispatch.snooze(commandemPath: $0, project: p.name, duration: opt.duration) }
+                    }
+                }
+            }
         } label: {
             HStack {
                 Image(systemName: icon)

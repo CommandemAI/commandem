@@ -297,7 +297,7 @@ struct OverviewView: View {
                         },
                         onSnooze: {
                             CommandemDispatch.snooze(commandemPath: model.commandemPath,
-                                                     project: p.name, duration: "24h")
+                                                     project: p.name, duration: SnoozePrefs.defaultDuration)
                             model.flash("Snoozed \(p.name) 24h")
                         })
                         .equatable()

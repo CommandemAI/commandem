@@ -112,7 +112,7 @@ struct CommandPaletteView: View {
                 model.flash("Dismissed \(n)")
             },
             Item(title: "\(n) - Snooze 24h", hint: "verb") {
-                CommandemDispatch.snooze(commandemPath: model.commandemPath, project: n, duration: "24h")
+                CommandemDispatch.snooze(commandemPath: model.commandemPath, project: n, duration: SnoozePrefs.defaultDuration)
                 model.flash("Snoozed \(n) 24h")
             },
         ]
