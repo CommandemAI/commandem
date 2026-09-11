@@ -367,6 +367,12 @@ struct PolicyEditorSheet: View {
                 .padding(Space.md)
             }
 
+            Divider()
+            // Hard-floor authorization (CapBroker): enroll the Touch ID / passphrase
+            // factor from the app, not only the CLI. Self-contained child view so it
+            // does not add to this pane's body type-check load.
+            CapBrokerSettingsSection(commandemPath: commandemPath, fixture: fixture)
+
             if !status.isEmpty {
                 Divider()
                 Text(status).font(.caption)

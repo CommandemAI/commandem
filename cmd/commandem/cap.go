@@ -133,6 +133,16 @@ func capPassphrase(cmd *cobra.Command) int {
 		fmt.Println("commandem: no cap passphrase enrolled (run `commandem cap passphrase`).")
 		return 1
 	}
+	// --stdin: the GUI path (the menubar app pipes the passphrase from a
+	// SecureField). [new] to enroll, [current, new] to replace, newline-separated.
+	if useStdin, _ := cmd.Flags().GetBool("stdin"); useStdin {
+		if err := capbroker.EnrollPassphraseStdin(os.Stdin); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		fmt.Println("commandem: cap passphrase enrolled.")
+		return 0
+	}
 	if err := capbroker.PromptEnroll(); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1

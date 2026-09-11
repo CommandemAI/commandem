@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -285,6 +286,44 @@ func PromptEnroll() error {
 		return errors.New("passphrases did not match")
 	}
 	return Enroll(string(a))
+}
+
+// EnrollPassphraseStdin enrolls a passphrase read from r (newline-separated),
+// the GUI path -- the menubar app has a SecureField, not a controlling
+// terminal, so it can't use PromptEnroll's term.ReadPassword. r carries [new]
+// for a first enrollment, or [current, new] to REPLACE an existing seal (the
+// current must verify, matching the CLI overwrite gate). Still refuses inside an
+// agent run. This does NOT weaken the factor: the passphrase seal is already
+// agent-deletable (the un-forgeable guarantee is Touch ID); this only lets a
+// human enroll it from the app instead of the terminal.
+func EnrollPassphraseStdin(r io.Reader) error {
+	if unattended() {
+		return errors.New("refusing to enroll a cap passphrase inside an agent run")
+	}
+	data, err := io.ReadAll(io.LimitReader(r, 4096))
+	if err != nil {
+		return err
+	}
+	lines := strings.Split(strings.TrimRight(string(data), "\r\n"), "\n")
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], "\r")
+	}
+	var pass string
+	if Enrolled() {
+		if len(lines) < 2 {
+			return errors.New("replacing a passphrase needs the current one then the new one (two lines)")
+		}
+		if !verifyPassphrase(lines[0]) {
+			return errors.New("current passphrase incorrect; enrollment unchanged")
+		}
+		pass = lines[1]
+	} else {
+		if len(lines) < 1 || lines[0] == "" {
+			return errors.New("no passphrase provided")
+		}
+		pass = lines[0]
+	}
+	return Enroll(pass)
 }
 
 // silence unused-import guards in builds where bufio isn't otherwise pulled.
