@@ -1654,6 +1654,35 @@ enum Snapshot {
             ])
         }
 
+        // Phase 382: the run-observability timeline document (lanes by kind,
+        // receipt join, grade badges) with fixture rows -- the doc builder is
+        // pure, so the snapshot needs no subprocess.
+        trace("44-run-timeline")
+        shot("44-run-timeline", into: dir, size: CGSize(width: 680, height: 360)) {
+            let rows: [RunTimelineDoc.Row] = [
+                .init(run: .init(run_id: "1699999999-abcdef012345", project: "beacon",
+                                 task: "add the parser", phase: "done", kind: "conduct"),
+                      receipt: .init(turns: 7, cost_usd: 1.25, duration_s: 90,
+                                     verify_fails: 2, branch: "orch-beacon-1", graded: "pass")),
+                .init(run: .init(run_id: "r2", project: "pathem", task: "tidy the imports",
+                                 phase: "failed", kind: "conduct"),
+                      receipt: .init(turns: 3, cost_usd: 0.4, duration_s: 45,
+                                     verify_fails: 0, branch: "orch-pathem-2", graded: "fail")),
+                .init(run: .init(run_id: "r3", project: "leakcheck", task: "solo autopilot run",
+                                 phase: "executing", kind: nil), receipt: nil),
+            ]
+            return VStack(alignment: .leading, spacing: 8) {
+                Text("Timeline (turns · cost · verify · branch grade)")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(RunTimelineDoc.docText(rows).text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(Color.secondary.opacity(0.05),
+                                in: RoundedRectangle(cornerRadius: Radius.md))
+            }
+            .padding()
+        }
+
         // The review-shaped change surface (phase 167): the card that now
         // leads the Diff tab, fixture-populated (the harness never shells
         // commandem; fixture skips the .task loads by construction).

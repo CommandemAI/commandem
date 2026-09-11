@@ -626,6 +626,8 @@ func subcommands() []*cobra.Command {
 			"Governed agent-to-agent bus (phase 388): stage/read Tier-1 advisory peer messages. CLOSED by default.",
 			func(fs *pflag.FlagSet) {
 				fs.Int("lines", 30, "a2a log: number of recent ledger entries.")
+				fs.String("from", "", "a2a send: label the sending project (default operator).")
+				fs.String("from-run", "", "a2a send: label the sending run id (default = --from).")
 			}, cmdA2A),
 			"The governed agent-to-agent message bus. `a2a send <to-project>\n"+
 				"\"<msg>\"` stages a Tier-1 ADVISORY peer message; `a2a log` reads the\n"+

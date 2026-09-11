@@ -35,12 +35,21 @@ func cmdA2ASend(cmd *cobra.Command, args []string) int {
 		return code
 	}
 	// v1: the staging party is always a human/orchestration (run-to-run is
-	// gated off until the release battery), so `from` is "operator". When the
-	// bus opens to runs post-battery, the sending run sets its own id here.
-	from := "operator"
+	// gated off until the release battery), so `from` defaults to "operator".
+	// --from/--from-run let the stager label the message's ORIGIN (the release
+	// battery uses them to reproduce the validated attribution byte-for-byte;
+	// when the bus opens to runs post-battery, the sending run sets these).
+	from, _ := cmd.Flags().GetString("from")
+	fromRun, _ := cmd.Flags().GetString("from-run")
+	if strings.TrimSpace(from) == "" {
+		from = "operator"
+	}
+	if strings.TrimSpace(fromRun) == "" {
+		fromRun = from
+	}
 	id := fmt.Sprintf("%d-%d", time.Now().UnixNano(), os.Getpid())
 	if err := a2a.Stage(a2a.Record{ID: id, ToProject: to.Name, FromProject: from,
-		FromRun: from, Message: msg, Tier: 1}); err != nil {
+		FromRun: fromRun, Message: msg, Tier: 1}); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
