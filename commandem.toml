@@ -1314,7 +1314,7 @@ name = "Commandem"
 
 [[phase]]
   title = "Minor-edit parity: 3 of 5 shipped"
-  status = "now"
+  status = "done"
   note = "SHIPPED: quick-open (38ce460, Cmd-Shift-O primary per Xcode Open Quickly; Cmd-P alias), open-buffers strip (8fc86fe, cross-project MRU + dirty dots), in-file find/replace (buffer-only, Save/Revert stays the commit point). REMAINING: editor commands audit (comment-toggle/go-to-line/duplicate-line -- verify what CodeEditSourceEditor ships free, wire the gaps) and check-failure gutter annotations (map check output file:line into the editor)."
   milestone = "Ship v1.0 to friends & family"
   issue = 0
@@ -1342,6 +1342,10 @@ name = "Commandem"
   [[phase.comment]]
     text = "GO-TO-LINE SHIPPED 2026-09-06 -- the audit's one real gap, now closed. Cmd-L opens a small popover (not a sheet: a modal for 'jump to line 40' is heavier than the action deserves, and a popover gets Escape-to-dismiss free); submitting sets editorState.cursorPositions = [CursorPosition(line:column:)], which moves AND scrolls the caret. No controller reference and no dep fork needed -- SourceEditorState is public and the wrapper already held it, exactly as the audit predicted. Resolution lives in EditorLineOps.resolveGoToLine as a PURE function so the contract is unit-tested without a live editor, matching the existing duplicate/moveUp/moveDown pattern in that file. CONTRACT DECISION worth recording: out-of-range input CLAMPS to the last line rather than erroring -- typing 9999 in a 40-line file means 'the end', and every editor clamps; bouncing it back would be a dead end in the no-dead-ends sense. Only genuinely unusable input (empty, whitespace, non-numeric, <= 0) returns nil, in which case the caret is left ALONE rather than jumped somewhere arbitrary. An empty buffer still resolves to line 1 (the count never clamps to 0). Cmd-L was verified unclaimed before binding it. 1021 tests / 0 failures (3 new). HONEST SCOPE: the pure resolution is test-covered; the KEY BINDING and popover presentation are not runtime-verified -- same caveat EditorLineOps already carries for duplicate/move-line ('only the keyboard wiring needs a click-through'). PHASE REMAINDER after this: check-failure gutter annotations (map check output file:line into the editor) is now the only outstanding item of the five; comment-toggle needed nothing (see the correction above)."
     at = "2026-09-07T06:03:27Z"
+
+  [[phase.comment]]
+    text = "2026-09-11 PHASE CLOSED (batch 5). Editor-commands AUDIT resolved by verification: comment-toggle is DEP-NATIVE (CodeEditSourceEditor handles Cmd-/ in its own keyDown monitor, Lifecycle.swift:251) and go-to-line (Cmd-L) / duplicate (Cmd-Shift-D) / move-lines (Cmd-Ctrl-arrows) were already wrapper-wired via EditorLineOps -- nothing to build, split documented in code comments. GUTTER ANNOTATIONS shipped as a FINDINGS BAR in our chrome (the dep has NO diagnostics API -- audited; route-never-rebuild says annotate in our chrome, not fork their gutter): check --last (new, reads the STORED report incl. per-result msgs + raw_output, NEVER re-runs -- e2e-pinned) -> CheckFindings parser (compiler/test file:line grammar, failing-results-only, deduped, suffix-component file matching so pkg/a/util.go never matches pkg/b/util.go) -> CheckFindingsBar above the Files editor, each finding one click from its line via a new external jumpLine binding on CommandemSourceEditor (consumes on change AND appear). 4 parser probes + snapshot 47 eyeballed + Go suite green + Swift 1142 green."
+    at = "2026-09-11T12:45:28Z"
 
 [[phase]]
   title = "Siri+ / App Intents (voice + Shortcuts surface)"

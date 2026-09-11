@@ -409,6 +409,10 @@ struct FilesPaneView: View {
     // Edit mode: the full file (NOT the 256KB-truncated preview -- saving a
     // truncated buffer would destroy the file) loaded into an editable buffer.
     @State private var editing = false
+    // Phase 153: last-check findings for the file being edited + the pending
+    // external jump the editor consumes (set by the findings bar).
+    @State private var fileFindings: [CheckFindings.Finding] = []
+    @State private var findingsJump: Int?
     @State private var editBuffer = ""
     @State private var editOriginal = ""
     // Transient "Saved ✓" confirmation after a successful write, so a save is
@@ -677,10 +681,18 @@ struct FilesPaneView: View {
                         Text(editError).font(.caption).foregroundStyle(.red)
                             .padding(.horizontal, Space.md).padding(.top, 6)
                     }
+                    // Phase 153: last-check failures for THIS file, one click
+                    // from their line. Loaded from the stored report (a read,
+                    // never a re-run); empty when the check passed.
+                    CheckFindingsBar(findings: fileFindings) { line in
+                        findingsJump = line
+                    }
                     CommandemSourceEditor(
                         text: $editBuffer,
-                        fileURL: URL(fileURLWithPath: "\(workingDir)/\(node.relativePath)"))
+                        fileURL: URL(fileURLWithPath: "\(workingDir)/\(node.relativePath)"),
+                        jumpLine: $findingsJump)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .task(id: node.relativePath) { await loadFindings(for: node.relativePath) }
                 } else if previewLoading {
                     Spacer()
                     HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }
@@ -812,6 +824,18 @@ struct FilesPaneView: View {
 
 
     // saveEdit atomically writes the buffer back and refreshes the read-only view.
+    /// loadFindings shells `check <project> --last --json` (a stored-report
+    /// READ, never a re-run) and keeps the findings matching the open file.
+    /// Empty on a passing check, a missing report, or no matches -- the bar
+    /// renders nothing then.
+    private func loadFindings(for relativePath: String) async {
+        fileFindings = []
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath,
+                                            ["check", project, "--last", "--json"])
+        let all = CheckFindings.parse(reportJSON: Data(r.output.utf8))
+        fileFindings = CheckFindings.matching(all, openRelativePath: relativePath)
+    }
+
     private func saveEdit(_ node: FileNode) {
         let path = "\(workingDir)/\(node.relativePath)"
         do {

@@ -76,3 +76,14 @@ func TestA2AAskNeverTasks(t *testing.T) {
 		t.Errorf("ask with no question exited %d, want 2", code)
 	}
 }
+
+// Phase 153: `check --last` is a stored-report READ -- with no stored report
+// it errors cleanly and, critically, RUNS NOTHING.
+func TestCheckLastReadsNeverRuns(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("lastproj")
+	_, errb, code := c.run("check", "lastproj", "--last")
+	if code != 1 || !strings.Contains(errb, "no stored check report") {
+		t.Errorf("exit=%d stderr=%q, want 1 + no-stored-report", code, errb)
+	}
+}

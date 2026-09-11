@@ -683,6 +683,49 @@ func cmdCheck(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 
+	// --last READS the stored report from check_state.json without running
+	// anything (phase 153: the app's check-findings bar shells this to map
+	// failure file:line into the editor -- a passive read must never re-run
+	// tests). Includes per-result msgs + raw_output, the file:line carriers.
+	if last, _ := cmd.Flags().GetBool("last"); last {
+		if len(args) != 1 {
+			fmt.Fprintln(os.Stderr, "commandem: `check --last` takes a single project pattern.")
+			return 2
+		}
+		cfg, err := checks.MatchConfig(args[0], configs)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		store, serr := checks.LoadStore()
+		if serr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", serr)
+			return 1
+		}
+		rep := store.Get(cfg.Name)
+		if rep == nil {
+			fmt.Fprintf(os.Stderr, "commandem: no stored check report for %s (run `commandem check %s` first).\n", cfg.Name, cfg.Name)
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(map[string]any{"report": rep})
+		}
+		fmt.Printf("%s: last check %s (exit %d, %s)\n", cfg.Name,
+			map[bool]string{true: "PASSED", false: "FAILED"}[rep.AllOK()],
+			rep.ExitCode, rep.StartedAt.Local().Format("01-02 15:04"))
+		for _, r := range rep.Results {
+			mark := "ok"
+			if !r.OK {
+				mark = "FAIL"
+			}
+			fmt.Printf("  [%s] %s\n", mark, r.Name)
+			if !r.OK && r.Msg != "" {
+				fmt.Printf("       %s\n", strings.ReplaceAll(strings.TrimSpace(r.Msg), "\n", "\n       "))
+			}
+		}
+		return 0
+	}
+
 	// --tag/--group run checks across the matching set (finishes the
 	// "operate on a group" workflow without a shell loop).
 	if tag != "" || group != "" {

@@ -18,6 +18,11 @@ import SwiftUI
 struct CommandemSourceEditor: View {
     @Binding var text: String
     var fileURL: URL? = nil
+
+    /// External jump request (phase 153: the check-findings bar sets it; the
+    /// editor consumes + clears). Optional so every existing call site is
+    /// untouched.
+    var jumpLine: Binding<Int?>? = nil
     var languageHint: String? = nil // extension-like hint when there's no URL
 
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
@@ -104,6 +109,10 @@ struct CommandemSourceEditor: View {
         .popover(isPresented: $showGoToLine, arrowEdge: .top) {
             goToLineField
         }
+        // External jumps (check-findings bar): consume on change AND on
+        // appear, so a jump requested before the editor mounted still lands.
+        .onChange(of: jumpLine?.wrappedValue) { _, _ in consumeExternalJump() }
+        .onAppear { consumeExternalJump() }
     }
 
     @ViewBuilder private var goToLineField: some View {
@@ -124,6 +133,12 @@ struct CommandemSourceEditor: View {
     // jumpToLine moves the caret via the editor's PUBLIC state binding -- no
     // controller reference needed. Out-of-range input clamps to the last line
     // (see resolveGoToLine); unusable input leaves the caret alone.
+    private func consumeExternalJump() {
+        guard let b = jumpLine, let line = b.wrappedValue else { return }
+        editorState.cursorPositions = [CursorPosition(line: line, column: 1)]
+        b.wrappedValue = nil
+    }
+
     private func jumpToLine() {
         defer { showGoToLine = false }
         guard let line = EditorLineOps.resolveGoToLine(text, input: goToLineInput) else { return }
