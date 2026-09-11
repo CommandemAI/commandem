@@ -68,6 +68,12 @@ struct NotificationCenterView: View {
     // computed merge). @State so a poll assigns only on change.
     @State private var inboxItems: [CommandemInbox.Item] = []
     @State private var denials: [DenialRow] = []
+    /// Blocked rows the user dismissed THIS SESSION. The audit log is
+    /// append-only (a denial happened; the record stands), so dismissal is
+    /// view state -- the row clears without rewriting history, and a fresh
+    /// window shows the recent tail again (phase 139: a lingering denial row
+    /// with no way to clear it is itself a small dead-end).
+    @State private var dismissedDenials: Set<String> = []
     @State private var loading = true
     @State private var highlight = 0
     // Coalescing guard: the last time the inbox subprocess was fetched, so a
@@ -105,6 +111,7 @@ struct NotificationCenterView: View {
             attention: model.attentionProjects,
             fleet: model.fleetAttention,
             denials: denials,
+            dismissedDenials: dismissedDenials,
             updateAvailable: model.updateAvailable)
     }
 
@@ -241,6 +248,7 @@ struct NotificationCenterView: View {
             case .blocked:
                 Button("Allow here") { policyAllow(it.pattern ?? "", project: it.project) }
                 Button("Allow everywhere") { policyAllow(it.pattern ?? "", project: nil) }
+                Button("Dismiss") { dismissDenial(it) }
             }
         }
         .controlSize(.small)
@@ -256,11 +264,19 @@ struct NotificationCenterView: View {
                 onUp: { move(-1) },
                 onDown: { move(1) },
                 onPrimary: { if let it = focusedItem { primary(it) } },
-                onDeny: { if let it = focusedItem, it.kind == .approval { deny(it) } }
+                onDeny: {
+                    guard let it = focusedItem else { return }
+                    if it.kind == .approval { deny(it) }
+                    if it.kind == .blocked { dismissDenial(it) }
+                }
             )
             Button("") { if let it = focusedItem { primary(it) } }
                 .keyboardShortcut(.return, modifiers: .command).opacity(0)
-            Button("") { if let it = focusedItem, it.kind == .approval { deny(it) } }
+            Button("") {
+                guard let it = focusedItem else { return }
+                if it.kind == .approval { deny(it) }
+                if it.kind == .blocked { dismissDenial(it) }
+            }
                 .keyboardShortcut(.delete, modifiers: .command).opacity(0)
         }
         .frame(width: 0, height: 0)
@@ -334,6 +350,11 @@ struct NotificationCenterView: View {
         Task { _ = await CommandemExec.capture(commandemPath: model.commandemPath,
                                                ["kill", "--run", it.ref]) }
         model.flash("Stopping \(it.ref)")
+    }
+
+    private func dismissDenial(_ it: NotifItem) {
+        dismissedDenials.insert(String(it.id.dropFirst("blocked:".count)))
+        model.flash("Dismissed blocked \(it.title.prefix(30))")
     }
 
     private func dismissAttention(_ it: NotifItem) {
@@ -431,6 +452,7 @@ struct NotificationCenterView: View {
                       attention: [CommandemProject],
                       fleet: [FleetAttnItem],
                       denials: [DenialRow],
+                      dismissedDenials: Set<String> = [],
                       updateAvailable: Bool) -> [NotifItem] {
         var out: [NotifItem] = []
 
@@ -490,7 +512,7 @@ struct NotificationCenterView: View {
         }
 
         // Recently-blocked denials: the no-dead-ends offers, at the bottom.
-        for d in denials {
+        for d in denials where !dismissedDenials.contains(d.id) {
             out.append(NotifItem(
                 id: "blocked:\(d.id)", kind: .blocked, urgency: urgencyBlocked,
                 project: d.project,

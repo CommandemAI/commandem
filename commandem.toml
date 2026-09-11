@@ -1192,10 +1192,14 @@ name = "Commandem"
 
 [[phase]]
   title = "No dead ends: overridable blocks as the marquee feature"
-  status = "next"
+  status = "done"
   note = "Owner positioning decision 2026-07-27: every blocked agent action is a DECISION, never a wall -- the differentiator vs competitors whose agents hit walls and die (maps to the approval-fatigue pain-point research). Pieces already live: denial explainer, one-time overrides, acceptEdits live gate, floor_mode personas, Home console inline Allow/Deny. To build: every denial lands in the unified notification center as an actionable row -- Allow once / Always allow (writes policy) / Deny -- plus README+site positioning leading with it. CapBroker pause-and-page is the unattended half."
   milestone = "Ship v1.0 to friends & family"
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-11 CLOSED (batch 5), verified against reality first: the core was ALREADY BUILT -- policy audit denials feed the notification center as .blocked rows with Allow here (project policy write) + Allow everywhere (global). Two real gaps closed: (1) Dismiss as the third action (view-state only, the append-only audit log untouched; keyboard Deny clears a focused blocked row too; merge stays pure with dismissedDenials param + probe test) -- a lingering denial row with no clear path was itself a small dead-end; (2) README positioning: the Agent safety model now LEADS with a 'No dead ends' section naming only shipped mechanics (denial explainer, actionable rows, one-time overrides, personas) under the disclosure-not-immutability invariant. SITE half not done: commandem.app redeploy needs CF access absent from this env (same blocker as #295); noted, not silently skipped. Swift suite 1138 green."
+    at = "2026-09-11T12:26:51Z"
 
 [[phase]]
   title = "Unbounded-render worklist (19 remaining of 20 audited)"

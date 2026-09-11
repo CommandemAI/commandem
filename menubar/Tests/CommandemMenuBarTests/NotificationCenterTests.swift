@@ -125,3 +125,23 @@ final class NotificationCenterTests: XCTestCase {
                           "a changed title must re-render the row")
     }
 }
+
+extension NotificationCenterTests {
+    // Phase 139: a dismissed denial clears from the merged feed (view state
+    // only -- the audit log is append-only and untouched); undismissed
+    // denials stay. The third action on a blocked row, so a denial is never
+    // a lingering wall: Allow here / Allow everywhere / Dismiss.
+    func testDismissedDenialClearsFromFeed() {
+        let d1 = NotificationCenterView.DenialRow(
+            id: "t1-git push", project: "demo", tool: "Bash", command: "git push", ts: "t1")
+        let d2 = NotificationCenterView.DenialRow(
+            id: "t2-curl x", project: "demo", tool: "Bash", command: "curl x", ts: "t2")
+        let items = NotificationCenterView.merge(
+            inbox: [], approvals: [], attention: [], fleet: [],
+            denials: [d1, d2], dismissedDenials: ["t1-git push"],
+            updateAvailable: false)
+        let blocked = items.filter { $0.kind == .blocked }
+        XCTAssertEqual(blocked.count, 1, "\(blocked)")
+        XCTAssertEqual(blocked.first?.title, "curl x")
+    }
+}

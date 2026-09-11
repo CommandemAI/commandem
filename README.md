@@ -447,6 +447,30 @@ Full command set: `commandem --help` or any `commandem <verb> --help`.
 
 The agent runtime (`commandem runner`) executes queued tasks unattended. Safety is structural, not advisory:
 
+### No dead ends
+
+The organizing principle of the whole gate surface, and the difference from
+tools whose agents hit a wall and die there: **every blocked action is a
+decision, never a dead end.** Each shipped mechanic below closes one way a
+block used to strand you:
+
+- **The denial explainer** -- a refused command says *why* and names the
+  exact path to change the posture, on stderr where the refusal happened.
+- **Denials land in the notification center as actionable rows** -- each
+  recently-blocked action offers *Allow here* (writes this project's
+  policy), *Allow everywhere* (writes the global policy), or *Dismiss*.
+  The audit record stays (the log is append-only); only the row clears.
+- **One-time overrides** (`chat --allow-override`) -- a live human at the
+  gate can approve a single hard-floor call, logged as "ran ONCE because
+  you said so," without granting anything standing.
+- **Security personas** (`commandem persona`) -- the floor, the directive
+  modules, and the autonomy tier move together as one named posture, so
+  loosening for a solo repo is a decision, not a pile of flags.
+
+The invariant underneath is DISCLOSURE, not immutability: everything that
+lifts is greppable in policy.toml and printed at spawn; nothing escalates
+silently.
+
 - **Plan-only by default.** `commandem runner` generates plans; `--auto-execute` is an explicit opt-in.
 Agent safety model (accurate as of 2026-07-28): unattended agent runs
 carry a DEFAULT DENY floor over the egress + history-rewrite categories
