@@ -108,3 +108,25 @@ func WrapWriteConfined(name string, args, writable []string) (string, []string, 
 	prof := WriteConfinedProfile(writable)
 	return sandboxExecPath, append([]string{"-p", prof, name}, args...), true
 }
+
+// ConfinedProfile is BOTH walls in one seatbelt profile (phase 347
+// productionization): writes confined to the given subpaths (plus /dev) AND
+// network confined to loopback -- so a run under it can reach only the local
+// egress proxy (which whitelists the model API) and can write only its own
+// worktree. The two denials compose without interaction: file-write* and
+// network-outbound are independent seatbelt operation families, each with its
+// own re-allow list (measured in docs/sandbox-spike.md; probe-tested here).
+func ConfinedProfile(writable []string) string {
+	return WriteConfinedProfile(writable) +
+		`(deny network-outbound)(allow network-outbound (remote ip "localhost:*"))`
+}
+
+// WrapConfined returns the argv running name+args under ConfinedProfile.
+// ok=false (original argv) when the sandbox is unavailable; the caller owns
+// fail-closed, exactly like the sibling wrappers.
+func WrapConfined(name string, args, writable []string) (string, []string, bool) {
+	if !Available() {
+		return name, args, false
+	}
+	return sandboxExecPath, append([]string{"-p", ConfinedProfile(writable), name}, args...), true
+}

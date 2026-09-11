@@ -440,6 +440,7 @@ func subcommands() []*cobra.Command {
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("force", false, "Dispatch even if the project's checks are failing.")
 				fs.Bool("worktree", false, "Isolate the run in a throwaway git worktree on a fresh branch (review/merge/discard after; never touches your working tree).")
+				fs.Bool("sandbox", false, "FULL OS confinement (macOS): writes only under the run dir, egress loopback-only via the model-API proxy. Fail-closed if sandbox-exec is unavailable. Composes with --worktree.")
 				fs.Bool("seed", true, "Prepend the prompt with live project state (failing checks, open PRs) and cross-project lessons (commandem memory). Use --no-seed to disable.")
 			}, cmdAsk)),
 		withProjectCompletion(leafCobra("approve", "Execute the plan a prior `ask` stored, or runner-awaiting runs.",
