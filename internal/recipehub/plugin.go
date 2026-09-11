@@ -74,6 +74,10 @@ type PluginManifest struct {
 	License     string             `json:"license,omitempty" toml:"license"`
 	Changelog   string             `json:"changelog,omitempty" toml:"changelog"`
 	Caps        PluginCapabilities `json:"capabilities" toml:"capabilities"`
+	// MCPTool opts a plugin OUT of the default-on MCP bridge (phase 294):
+	// nil/true = auto-exposed as an MCP tool; false = deliberately CLI-only.
+	// Additive/optional so every existing manifest keeps the default.
+	MCPTool *bool `json:"mcp_tool,omitempty" toml:"mcp_tool"`
 }
 
 // LintFinding is one advisory lint hit on a submitted script.

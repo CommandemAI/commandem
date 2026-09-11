@@ -4,6 +4,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/BurntSushi/toml"
+	"github.com/Scarcrux/commandem/internal/recipehub"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -287,6 +290,26 @@ const sandboxExecPath = "/usr/bin/sandbox-exec"
 // Hand-dropped plugins (not in the lockfile) keep the original permissive
 // behavior: they are the user's own executables -- the escape hatch stays.
 func execPlugin(path string, args []string) int {
+	return runPlugin(path, args, os.Stdin, os.Stdout, os.Stderr)
+}
+
+// installedManifest reads a marketplace plugin's sidecar manifest; nil for a
+// hand-dropped plugin (no sidecar) or an unreadable one.
+func installedManifest(name string) *recipehub.PluginManifest {
+	p := filepath.Join(pluginDir(), "manifests", name+".toml")
+	var m recipehub.PluginManifest
+	if _, err := toml.DecodeFile(p, &m); err != nil {
+		return nil
+	}
+	return &m
+}
+
+// runPlugin is execPlugin with the streams parameterized (phase 294: the MCP
+// bridge needs CAPTURED output while the CLI keeps the passthrough). Every
+// hardening rail lives HERE so both callers inherit it by construction:
+// lost-lockfile refusal, agent-run refusal, sha re-verify, minimal env,
+// fail-closed deny-network sandbox.
+func runPlugin(path string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	name := stripPluginPrefix(filepath.Base(path))
 	lock := loadPluginLock()
 	entry, managed := lock.Plugins[name]
@@ -297,7 +320,7 @@ func execPlugin(path string, args []string) int {
 	// drop the sha-verify + env allowlist + sandbox + agent gate). Refuse.
 	if !managed {
 		if _, err := os.Stat(filepath.Join(pluginDir(), "manifests", name+".toml")); err == nil {
-			fmt.Fprintf(os.Stderr, "commandem: %q was marketplace-installed but its lockfile entry is missing (corrupt/lost lockfile); refusing to run it unhardened. Reinstall it or remove it.\n", name)
+			fmt.Fprintf(stderr, "commandem: %q was marketplace-installed but its lockfile entry is missing (corrupt/lost lockfile); refusing to run it unhardened. Reinstall it or remove it.\n", name)
 			return 1
 		}
 	}
@@ -308,17 +331,17 @@ func execPlugin(path string, args []string) int {
 
 	if managed {
 		if os.Getenv("COMMANDEM_AGENT_RUN") == "1" {
-			fmt.Fprintf(os.Stderr, "commandem: plugin %q refused inside an unattended agent run (marketplace plugins are human-invoked; see docs/plugin-security.md).\n", name)
+			fmt.Fprintf(stderr, "commandem: plugin %q refused inside an unattended agent run (marketplace plugins are human-invoked; see docs/plugin-security.md).\n", name)
 			return 1
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "commandem: cannot read plugin %q: %v\n", name, err)
+			fmt.Fprintf(stderr, "commandem: cannot read plugin %q: %v\n", name, err)
 			return 1
 		}
 		sum := sha256.Sum256(data)
 		if hex.EncodeToString(sum[:]) != entry.SHA256 {
-			fmt.Fprintf(os.Stderr, "commandem: plugin %q on-disk bytes differ from the installed v%s (run `commandem plugins verify`); refusing to run.\n", name, entry.Version)
+			fmt.Fprintf(stderr, "commandem: plugin %q on-disk bytes differ from the installed v%s (run `commandem plugins verify`); refusing to run.\n", name, entry.Version)
 			return 1
 		}
 		env = minimalPluginEnv(entry.Caps.Env)
@@ -327,11 +350,11 @@ func execPlugin(path string, args []string) int {
 				cmdArgs = append([]string{"-p", denyNetworkProfile, path}, args...)
 				cmdPath = sandboxExecPath
 			} else if os.Getenv("COMMANDEM_NO_SANDBOX") == "1" {
-				fmt.Fprintf(os.Stderr, "commandem: WARNING: sandbox-exec unavailable; running %q WITHOUT the promised network denial (COMMANDEM_NO_SANDBOX=1 override).\n", name)
+				fmt.Fprintf(stderr, "commandem: WARNING: sandbox-exec unavailable; running %q WITHOUT the promised network denial (COMMANDEM_NO_SANDBOX=1 override).\n", name)
 			} else {
 				// Fail CLOSED: the install screen promised network denial; if we
 				// can't keep the promise we refuse rather than silently degrade.
-				fmt.Fprintf(os.Stderr, "commandem: plugin %q declares network = false but sandbox-exec is unavailable to enforce it; refusing to run (set COMMANDEM_NO_SANDBOX=1 to override explicitly).\n", name)
+				fmt.Fprintf(stderr, "commandem: plugin %q declares network = false but sandbox-exec is unavailable to enforce it; refusing to run (set COMMANDEM_NO_SANDBOX=1 to override explicitly).\n", name)
 				return 1
 			}
 		}
@@ -340,9 +363,9 @@ func execPlugin(path string, args []string) int {
 	}
 
 	cmd := exec.Command(cmdPath, cmdArgs...)
-	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+	cmd.Stdin = stdin
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
 	cmd.Env = env
 	if err := cmd.Run(); err != nil {
 		if exitErr, ok := err.(*exec.ExitError); ok {

@@ -2211,10 +2211,14 @@ name = "Commandem"
 
 [[phase]]
   title = "Plugins -> MCP bridge (DEFAULT-ON, capability-gated)"
-  status = "next"
+  status = "done"
   note = "Owner decision 2026-08-27: NOT opt-in — the bridge is important, so every plugin is auto-exposed as an MCP tool by default; an author may opt OUT (mcp_tool=false) for a deliberately CLI-only plugin. Safety lives in the EXISTING capability model, not a wall: a plugin declares network/writes at install, runs under network=false sandbox-exec (fail-closed), marketplace plugins refuse inside unattended runs. Real structural constraint to design around: commandem's MCP handlers are called DIRECTLY by external clients (Claude Desktop, any MCP client) with NO commandem PreToolUse gate or guardrail floor — so a side-effectful auto-exposed plugin is bounded by its install-time capability grant + sandbox, which IS the disclosure point (greppable via plugins/mcp ls). Consistent with doctrine: editable-with-disclosure, never a silent wall. Path for a domain tool without this bridge stays 'commandem mcp add <project> -- <stdio-mcp>'."
   milestone = "Absorb the vendor surfaces"
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-11 SHIPPED (batch 4): every installed plugin auto-exposes as MCP tool plugin_<name> (default-on per the 2026-08-27 owner decision); manifest mcp_tool=false opts out and binds BOTH the listing and the call (a remembered tool name cannot bypass a later opt-out). Execution routes through runPlugin -- execPlugin's hardened core extracted with parameterized streams -- so marketplace rails are inherited by construction (sha re-verify, minimal env, fail-closed deny-network sandbox, lost-lockfile refusal); hand-dropped plugins run as the user's own files with 'unmanaged' provenance disclosed in the tool description; managed descriptions restate the capability grant (the disclosure point, since MCP handlers have no PreToolUse gate -- the phase's recorded structural constraint). Listing is computed per tools/list so a new install appears without restart. Unit tests (listing, opt-out at list+call, captured round-trip, unknown-plugin error, builtin fallthrough) + a blackbox stdio proof (initialize -> tools/list shows plugin_probe -> tools/call round-trips output). Full Go suite green."
+    at = "2026-09-11T09:24:07Z"
 
 [[phase]]
   title = "Unified fleet-capability marketplace (recipes + plugins + skills)"
