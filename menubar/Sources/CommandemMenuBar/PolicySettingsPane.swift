@@ -132,6 +132,13 @@ let policyCatalog: [PolicyCategory] = [
                        .init(pattern: "gcloud", title: "gcloud", desc: "Google Cloud CLI.", hardFloor: true),
                        .init(pattern: "az", title: "az", desc: "Azure CLI.", hardFloor: true),
                    ]),
+    PolicyCategory(id: "agents", title: "Nested agents",
+                   subtitle: "An unattended run must not respawn a bare agent (it would inherit none of this run's wall).",
+                   commands: [
+                       .init(pattern: "claude", title: "claude", desc: "Spawn a nested claude — would run OUTSIDE this run's tool denylist (floor-laundering).", hardFloor: true),
+                       .init(pattern: "codex", title: "codex", desc: "Spawn a nested codex agent — runs outside this run's wall.", hardFloor: true),
+                       .init(pattern: "gemini", title: "gemini", desc: "Spawn a nested gemini agent — runs outside this run's wall.", hardFloor: true),
+                   ]),
 ]
 
 private let catalogPatterns: Set<String> = Set(policyCatalog.flatMap { $0.commands.map(\.pattern) })

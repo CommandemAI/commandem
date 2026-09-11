@@ -38,6 +38,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/log"
+
 	"crypto/rand"
 	"encoding/hex"
 	"github.com/Scarcrux/commandem/internal/approvals"
@@ -240,6 +242,13 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		Pattern string `json:"pattern"`
 	}
 	if json.Unmarshal(line, &dec) == nil && dec.Type == "decision" {
+		// CapBroker phase 0: log the decision's origin. The socket is
+		// same-uid (0600), so peer-pid is DIAGNOSTIC, not an auth factor --
+		// the nonce below is the auth. Recorded so a self-approval attempt
+		// leaves a trace with WHO dialed, documenting the current trust model
+		// (a full peer-pgid *gate* is the cap socket's own job, not this one).
+		log.Infof("chatperm: socket decision id=%s decision=%s peer_pid=%d",
+			dec.ID, dec.Decision, socketPeerPID(conn))
 		// Authenticate (audit H1): the nonce is published only in the 0600
 		// approvals entry, so a decision must come from a surface that
 		// could read it. An unauthenticated allow is refused; a DENY is

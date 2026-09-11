@@ -75,6 +75,9 @@
     ]
   },
   "hard_floor": [
+    "Bash(claude:*)",
+    "Bash(codex:*)",
+    "Bash(gemini:*)",
     "Bash(git reset:*)",
     "Bash(git rebase:*)",
     "Bash(git filter-repo:*)",

@@ -393,3 +393,43 @@ func TestShellQuote(t *testing.T) {
 		}
 	}
 }
+
+// CapBroker phase 0: document the socket-decision trust model. The nonce
+// (published only in the 0600 approvals entry) is the auth; an allow without
+// it is refused so a rogue same-uid process cannot answer the human's gate.
+// Pins that model in place as the cap work builds a stricter socket beside it.
+func TestSocketDecisionTrustModel(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	ev := make(chan ChatEvent, 8)
+	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "trustproj")
+	if err != nil {
+		t.Fatalf("newPermGate: %v", err)
+	}
+	defer g.close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go g.serve(ctx)
+
+	hook := dialHook(t, g,
+		`{"tool_name":"Bash","tool_input":{"command":"echo hi"},"tool_use_id":"d1"}`)
+	defer hook.Close()
+	if e := waitConfirm(t, ev); e.ConfirmID != "d1" {
+		t.Fatalf("bad confirm: %+v", e)
+	}
+
+	// An ALLOW with the WRONG nonce is refused over the socket (the
+	// un-self-approvable property, still holding under the phase-0 changes).
+	dc, derr := net.Dial("unix", g.sock)
+	if derr != nil {
+		t.Fatalf("dial: %v", derr)
+	}
+	defer dc.Close()
+	if _, err := dc.Write([]byte(`{"type":"decision","id":"d1","decision":"allow","nonce":"wrong"}` + "\n")); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	buf := make([]byte, 256)
+	n, _ := dc.Read(buf)
+	if !strings.Contains(string(buf[:n]), "deny") {
+		t.Errorf("unauthenticated allow was not refused: %q", buf[:n])
+	}
+}
