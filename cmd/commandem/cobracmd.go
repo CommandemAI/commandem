@@ -635,7 +635,8 @@ func subcommands() []*cobra.Command {
 				fs.Int("lines", 40, "cap audit: recent ledger entries.")
 				fs.Bool("json", false, "cap audit: machine-readable JSON.")
 				fs.String("cap", "", "cap test: the pattern to check an argv against.")
-				fs.Bool("check", false, "cap passphrase: report whether a factor is enrolled (no prompt).")
+				fs.Bool("check", false, "cap passphrase/touchid: report whether a factor is enrolled (no prompt).")
+				fs.Bool("stdin", false, "cap passphrase: enroll from stdin (the GUI path) -- [new] or [current\\nnew] to replace; needs an interactive human, not an agent.")
 			}, cmdCap),
 		withLong(leafCobra("a2a <send|ask|log> ...",
 			"Governed agent-to-agent bus (phase 388): stage Tier-1 advisories, ask Tier-2 read-only questions, read the audit ledger.",
