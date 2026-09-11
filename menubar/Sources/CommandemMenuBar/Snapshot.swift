@@ -1654,6 +1654,13 @@ enum Snapshot {
             ])
         }
 
+        // Phase 144: the tag-release sheet (fixture context; the .task loads
+        // run real git against cwd-less state and settle to placeholders).
+        trace("46-tag-release")
+        shot("46-tag-release", into: dir, size: CGSize(width: 480, height: 300)) {
+            TagReleaseSheet(project: "beacon", workingDir: "/tmp/nonexistent-fixture") { _ in }
+        }
+
         // Phase 385: the full-table window content -- the wide-table browse
         // path (its own two-axis scroller + copy-as-markdown).
         trace("45-full-table")

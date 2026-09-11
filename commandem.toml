@@ -1231,10 +1231,14 @@ name = "Commandem"
 
 [[phase]]
   title = "Release ops affordances (push visibility, tag/release UI)"
-  status = "next"
+  status = "done"
   note = "From the dev-ops support map: push works via lift but has no UI affordance (a Push button on Review & Merge rows with ahead-count); release tagging is CLI-only (a small Tag Release action on the repos rollup: git describe context + annotated tag + optional gh release). Rebase/conflict lands with the conflict-resolution UI in the minor-edit-parity phase."
   milestone = "Ship v1.0 to friends & family"
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-11 SHIPPED (batch 5): (1) Push affordance on the git-rollup rows -- shown exactly where the ahead-count lives ('Push +N', prominent, one-at-a-time, git's own non-FF error surfaced rather than pre-blocked); a USER click through the app's sanctioned git side-channel, no agent/floor involvement. (2) TagReleaseSheet: per-row Tag action -- git-describe context + last tag loaded async, annotated tag via git tag -a, optional gh release behind an explicit toggle that self-disables when gh is absent; the gh path pushes ONLY the tag ref first (minimal), each failure step surfaced precisely (tag-created-but-push-failed vs pushed-but-release-failed). Create button IS the confirm (dialog = review). Snapshot 46-tag-release eyeballed; Swift suite 1138 green. Rebase/conflict half already landed with #145's ConflictResolveSheet as the phase noted."
+    at = "2026-09-11T12:34:33Z"
 
 [[phase]]
   title = "Merge-conflict resolution UI (own phase; queued as agent run)"
