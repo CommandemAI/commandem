@@ -2446,7 +2446,7 @@ name = "Commandem"
 
 [[phase]]
   title = "BUG: roadmap open-phase note overlaps at the selected-phase splice"
-  status = "next"
+  status = "done"
   note = "Owner screenshot 2026-09-03 (companion pane, narrow): the note of the SELECTED open phase (its live phaseRow, spliced between the head/tail editorDocSegment documents) renders OVER the adjacent phase's note text -- two dimmed note blocks collide around the 'Voice commands (transcript->verb)' phase. NOT the done section (the done doc renders clean at 18/260 phases and 330-560px, verified via 21b snapshot); it is the phases.open.row / phases.open.docs splice in RoadmapView (openDocSplit + phaseRow at ~2045-2064). Needs a deterministic repro first (a snapshot fixture with selectedOpen set to a long-note phase) before touching the splice -- freeze-sensitive pane, blind fixes have regressed here. Label rename 'older done phases'->'completed phases' shipped alongside (separate, verified)."
   milestone = "Ship v1.0 to friends & family"
   issue = 0
@@ -2454,6 +2454,10 @@ name = "Commandem"
   [[phase.comment]]
     text = "REPRO ATTEMPTED (2026-09-04): added RoadmapView.previewSelect seam + 21g-roadmap-selected-splice snapshot (mid-list phase selected between two long-note editorDocSegment docs, narrow companion width). The STATIC render is CLEAN -- no overlap -- so the bug is NOT static: the selected live-row + long-note doc segments do NOT overlap off-screen. Conclusion: the overlap is dynamic (a selection-change/scroll frame) or specific to the live composited companion pane + ScrollView, which the off-screen harness structurally cannot render (NavigationSplitView asserts off-screen). NEXT: drive it via the composite LIVE-snapshot with a scripted select+scroll on the companion, OR sample the live app when it recurs; DecoratedDocInlineView.sizeThatFits looks correct (lays out at proposed width, caches per width, clears on content change) so a blind fix stays off-limits."
     at = "2026-09-04T05:12:36Z"
+
+  [[phase.comment]]
+    text = "2026-09-11 CLOSED AS FIXED-BY-191fb5e3 (2026-09-07 'roadmap sections overlapped -- the doc height ignored its container inset'), evidence chain: (1) the symptom screenshot (2026-09-03) PREDATES the fix and was one of the three owner reports that motivated it; (2) mechanism matches exactly -- DecoratedDocInlineView.sizeThatFits under-reported height (no inset term + measured at full width instead of inset-reduced), so SwiftUI laid the NEXT SIBLING over the segment: the splice IS doc->row->doc, the shape that collides; (3) NEW TEST testSpliceSegmentWasUnderMeasuredByTheOldFormula builds the 21g splice content (wrapping titles + paragraph notes) at companion width 360 and proves old-formula height < fixed height by MORE than the constant 12pt inset term -- the width-dependent wrapping error the field showed is present for this exact content. Why 21g's static render was clean pre-fix: off-screen NSHostingView snapshots do not drive the live width-proposal negotiation (the recorded off-screen blind spot), which is why the closure pins the FORMULA, not a picture. Residual, honestly: no post-fix field capture of the exact splice frame; if the owner sees it again, reopen with a LiveSnapshot scripted companion state."
+    at = "2026-09-11T08:38:54Z"
 
 [[phase]]
   title = "Workspace export/import bundle + GUI (backup by workspace, not all-or-nothing)"

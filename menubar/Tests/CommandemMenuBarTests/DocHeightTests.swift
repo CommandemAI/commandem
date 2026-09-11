@@ -78,3 +78,49 @@ final class DocHeightTests: XCTestCase {
         XCTAssertGreaterThan(container.size.width, 0, "container width clamped to a positive value")
     }
 }
+
+// Phase 318 closure evidence: the SPLICE's own content. The owner's
+// 2026-09-03 screenshot (selected-phase note over the adjacent phase's note,
+// narrow companion) predates the 191fb5e3 height fix; this test proves the
+// old formula UNDER-REPORTED for exactly the splice's document segments --
+// the long-note editorDoc content at companion width -- so the collision
+// class the fix closed is the one the phase reported. Static off-screen
+// renders were clean (21g, pre-fix) because NSHostingView snapshots do not
+// drive the live width-proposal negotiation -- the recorded off-screen
+// blind spot, which is why this pins the FORMULA rather than a picture.
+extension DocHeightTests {
+    func testSpliceSegmentWasUnderMeasuredByTheOldFormula() {
+        // The 21g fixture's shape: wrapping titles + paragraph notes.
+        let phases = (0..<3).map { i in
+            RoadmapPhase(
+                title: "Open phase \(i): voice commands (transcript to verb, cost-first routing) with a title long enough to wrap",
+                status: "now",
+                note: "decision \(i): a paragraph of decision history, roots, and incident references long enough to wrap across several lines and stress the document segment's measured height, which is exactly where the note overlap appeared in the field.",
+                milestone: nil)
+        }
+        let doc = RoadmapView.editorDoc(phases: phases, order: [0, 1, 2], selected: nil)
+        let storage = NSTextStorage(attributedString: doc)
+        let lm = DecoratedLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        storage.addLayoutManager(lm)
+        lm.addTextContainer(container)
+
+        let inset = NSSize(width: 8, height: 6)
+        let companionWidth: CGFloat = 360
+        // The OLD formula: full proposed width, no inset accounting.
+        container.size = NSSize(width: companionWidth, height: CGFloat.greatestFiniteMagnitude)
+        lm.ensureLayout(for: container)
+        let oldReported = ceil(lm.usedRect(for: container).height)
+        // The SHIPPED formula.
+        let fixed = DecoratedDocInlineView.fittedHeight(lm, container,
+                                                        width: companionWidth, inset: inset)
+        XCTAssertGreaterThan(fixed, oldReported,
+            "the splice content is not under-measured by the old formula; the 318 mechanism attribution does not hold")
+        // The error must exceed the fixed 12pt inset term -- i.e. the
+        // WIDTH-dependent wrapping term (the one that scales with notes) is
+        // present for this content, matching the field's many-line overlap.
+        XCTAssertGreaterThan(fixed - oldReported, 12,
+            "only the constant inset term differs; the wrapping under-measure the field showed is absent")
+    }
+}
