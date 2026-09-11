@@ -219,6 +219,27 @@ struct AppKitTranscriptView: NSViewRepresentable {
         /// never drift apart in behavior -- the reason the bar synthesizes
         /// the document's own action vocabulary instead of growing its own.
         func dispatch(_ action: String, id: UUID) -> Bool {
+            // Phase 385: the wide-table chip. "table-N" opens the full table
+            // in its own window (its own scroll view -- the browse path the
+            // clipped pane render lacks); "tablecopy-N" copies regenerated
+            // GFM markdown. Handled before the switches: needs the message
+            // but not the actions struct (the window presenter is global,
+            // the copy goes straight to the pasteboard + copied flash).
+            for prefix in ["table-", "tablecopy-"] where action.hasPrefix(prefix) {
+                guard let ordinal = Int(action.dropFirst(prefix.count)),
+                      let m = message(id),
+                      let tbl = TranscriptDoc.tableAt(m.text, ordinal: ordinal)
+                else { return false }
+                if prefix == "tablecopy-" {
+                    let md = TranscriptDoc.tableMarkdown(tbl)
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(md, forType: .string)
+                    flashCopiedPublic()
+                } else {
+                    FullTableWindow.show(table: tbl)
+                }
+                return true
+            }
             switch action {
             case "fold":
                 if expanded.contains(id) { expanded.remove(id) } else { expanded.insert(id) }

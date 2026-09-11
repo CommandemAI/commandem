@@ -98,3 +98,84 @@ final class TableAndCopyTests: XCTestCase {
                        "an empty copy must not clear what was already on the pasteboard")
     }
 }
+
+// Phase 385: the wide-table browse chip -- the fold class ported to width.
+@MainActor
+final class WideTableChipTests: XCTestCase {
+    private var style: TranscriptDoc.Style { .init(bodySize: 14, designName: "System") }
+
+    private func wideTable() -> MarkdownText.ParsedTable {
+        // 8 columns of real words: natural width far past tableWideBudget.
+        MarkdownText.ParsedTable(
+            headers: ["capability", "commandem", "claude code", "cursor", "devin", "conductor", "vibe kanban", "notes"],
+            alignments: Array(repeating: .leading, count: 8),
+            rows: [["fleet view", "yes", "no", "no", "no", "partial", "partial",
+                    "a single-repo agent cannot tell you which of 44 repos is broken"]])
+    }
+
+    func testWideTableGetsTheChipWithLinkRuns() {
+        let mid = UUID()
+        let doc = TranscriptDoc.tableDoc(wideTable(), style: style, message: mid, ordinal: 2)
+        let s = doc.string
+        XCTAssertTrue(s.contains("Open full table"), s)
+        XCTAssertTrue(s.contains("Copy markdown"), s)
+        // The links carry the ordinal + message id the dispatch re-parses.
+        var found: [String] = []
+        doc.enumerateAttribute(.link, in: NSRange(location: 0, length: doc.length)) { v, _, _ in
+            if let u = v as? URL { found.append(u.absoluteString) }
+        }
+        XCTAssertTrue(found.contains("commandem-msg://table-2/\(mid.uuidString)"), "\(found)")
+        XCTAssertTrue(found.contains("commandem-msg://tablecopy-2/\(mid.uuidString)"), "\(found)")
+    }
+
+    func testNarrowTableGetsNoChip() {
+        let small = MarkdownText.ParsedTable(
+            headers: ["a", "b"], alignments: [.leading, .leading], rows: [["1", "2"]])
+        let doc = TranscriptDoc.tableDoc(small, style: style, message: UUID(), ordinal: 0)
+        XCTAssertFalse(doc.string.contains("Open full table"), doc.string)
+    }
+
+    func testNoMessageIDNoChipEvenWhenWide() {
+        // Fixture/legacy call sites without a message id stay chip-free.
+        let doc = TranscriptDoc.tableDoc(wideTable(), style: style)
+        XCTAssertFalse(doc.string.contains("Open full table"))
+    }
+
+    func testTableMarkdownRoundTrips() {
+        let src = """
+        | name | count | note |
+        | --- | ---: | :---: |
+        | alpha | 3 | first |
+        | beta \\| pipe | 12 | second |
+        """
+        guard let tbl = TranscriptDoc.tableAt(src, ordinal: 0) else {
+            return XCTFail("fixture did not parse as a table")
+        }
+        let md = TranscriptDoc.tableMarkdown(tbl)
+        guard let again = TranscriptDoc.tableAt(md, ordinal: 0) else {
+            return XCTFail("regenerated markdown did not re-parse:\n\(md)")
+        }
+        XCTAssertEqual(again.headers, tbl.headers)
+        XCTAssertEqual(again.rows, tbl.rows)
+        XCTAssertEqual(again.alignments, tbl.alignments)
+    }
+
+    func testTableAtFindsTheNthTable() {
+        let text = """
+        intro prose
+
+        | a | b |
+        | --- | --- |
+        | 1 | 2 |
+
+        middle prose
+
+        | x | y |
+        | --- | --- |
+        | 9 | 8 |
+        """
+        XCTAssertEqual(TranscriptDoc.tableAt(text, ordinal: 0)?.headers, ["a", "b"])
+        XCTAssertEqual(TranscriptDoc.tableAt(text, ordinal: 1)?.headers, ["x", "y"])
+        XCTAssertNil(TranscriptDoc.tableAt(text, ordinal: 2))
+    }
+}
