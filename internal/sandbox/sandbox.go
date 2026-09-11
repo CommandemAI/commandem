@@ -17,8 +17,11 @@
 package sandbox
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 const sandboxExecPath = "/usr/bin/sandbox-exec"
@@ -52,4 +55,56 @@ func WrapLoopbackOnly(name string, args []string) (string, []string, bool) {
 		return name, args, false
 	}
 	return sandboxExecPath, append([]string{"-p", LoopbackOnlyProfile, name}, args...), true
+}
+
+// WriteConfinedProfile denies all filesystem writes EXCEPT under the given
+// allow-subpaths (plus /dev, which a shell/toolchain needs for tty/null).
+// It is the write half of unattended-run confinement (phase 347 spike): an
+// agent in bypassPermissions can `sh -c "echo x > $HOME/.zshrc"` -- a wrapper
+// the deny-by-name floor cannot catch -- but under this profile the kernel
+// refuses any write outside the worktree, by construction, regardless of how
+// the command is named or nested.
+//
+// MEASURED (2026-09-11, docs/sandbox-spike.md): writes inside the subpath
+// succeed (including a full `git init/add/commit`), writes to /tmp and $HOME
+// are denied, an `sh -c` wrapper is denied at the kernel, and `claude` runs a
+// full turn under it. IMPORTANT paths must be RESOLVED (pwd -P / EvalSymlinks):
+// on macOS a $TMPDIR worktree is under /private/var, and the unresolved
+// /var/... subpath does NOT match, silently denying the agent's own writes.
+//
+// CAVEAT, recorded not hidden: seatbelt confines the spawned process TREE, not
+// work done on the agent's behalf by an ALREADY-RUNNING or detached helper.
+// Under a profile that denies ~/.claude directly, a claude turn still wrote its
+// transcript there -- claude's transcript writer is not in the confined tree.
+// So this profile confines the AGENT's writes; a complete guarantee also needs
+// the egress proxy (network half) and awareness that IPC to unconfined helpers
+// is out of scope for seatbelt alone.
+func WriteConfinedProfile(writable []string) string {
+	var b strings.Builder
+	b.WriteString(`(version 1)(allow default)(deny file-write*)`)
+	// /dev is always needed (tty, null, urandom) and is not a data-exfil path.
+	b.WriteString(`(allow file-write* (subpath "/dev"))`)
+	for _, p := range writable {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if rp, err := filepath.EvalSymlinks(p); err == nil {
+			p = rp
+		}
+		fmt.Fprintf(&b, `(allow file-write* (subpath %q))`, p)
+	}
+	return b.String()
+}
+
+// WrapWriteConfined returns the argv that runs name+args under a profile that
+// permits writes only under the writable subpaths. ok=false (original argv)
+// when the sandbox is unavailable, leaving the fail-closed decision to the
+// caller, exactly like WrapLoopbackOnly.
+func WrapWriteConfined(name string, args, writable []string) (string, []string, bool) {
+	if !Available() {
+		return name, args, false
+	}
+	prof := WriteConfinedProfile(writable)
+	return sandboxExecPath, append([]string{"-p", prof, name}, args...), true
 }
