@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/a2a"
 	"github.com/Scarcrux/commandem/internal/agents"
 )
 
@@ -50,10 +51,12 @@ func queueTimeline(runID string, jsonOut bool) int {
 			return 1
 		}
 		rc := byRun[runID]
+		bus := busEventsFor(*run, a2a.Ledger(200))
 		if jsonOut {
-			return emitJSON(map[string]any{"run": run, "receipt": rc})
+			return emitJSON(map[string]any{"run": run, "receipt": rc, "bus": bus})
 		}
 		fmt.Print(runTimelineDetail(*run, rc))
+		fmt.Print(busLines(bus))
 		return 0
 	}
 
@@ -67,7 +70,9 @@ func queueTimeline(runID string, jsonOut bool) int {
 		for _, r := range runs {
 			out = append(out, row{Run: r, Receipt: byRun[r.RunID]})
 		}
-		return emitJSON(map[string]any{"timeline": out})
+		// Phase 388.6: recent bus events ride along (additive) so the app's
+		// timeline can draw the A2A lane next to the run lanes.
+		return emitJSON(map[string]any{"timeline": out, "bus": a2a.Ledger(20)})
 	}
 	if len(runs) == 0 {
 		fmt.Println("commandem: no runs to time-line (queue is empty).")
@@ -153,6 +158,50 @@ func runTimelineDetail(r agents.AgentRun, rc agents.Receipt) string {
 	}
 	if r.Err != "" {
 		fmt.Fprintf(&b, "  error:  %s\n", r.Err)
+	}
+	return b.String()
+}
+
+// busEventsFor joins the A2A bus ledger onto one run (phase 388.6): events
+// addressed to the run's PROJECT whose timestamp falls inside the run's
+// [started, ended] window (with slack for staging just before launch). The
+// ledger is project-keyed, not run-keyed -- delivery targets whatever run is
+// live for the project -- so the window join is the honest correlation, and
+// it is labeled as such in the render. Pure over injected events, testable.
+func busEventsFor(r agents.AgentRun, ledger []a2a.LedgerEntry) []a2a.LedgerEntry {
+	if r.StartedAt.IsZero() {
+		return nil
+	}
+	start := r.StartedAt.Add(-15 * time.Minute) // staging usually precedes launch
+	end := r.EndedAt
+	if end.IsZero() {
+		end = time.Now()
+	}
+	var out []a2a.LedgerEntry
+	for _, e := range ledger {
+		if e.ToProject != r.Project {
+			continue
+		}
+		if e.TS.Before(start) || e.TS.After(end.Add(time.Minute)) {
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+func busLines(events []a2a.LedgerEntry) string {
+	if len(events) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "  bus:    %d A2A event(s) in this run's window (project-keyed join)\n", len(events))
+	for _, e := range events {
+		from := e.FromProject
+		if from == "" {
+			from = "operator"
+		}
+		fmt.Fprintf(&b, "          %s  %-9s from %s\n", e.TS.Local().Format("15:04:05"), e.Event, from)
 	}
 	return b.String()
 }

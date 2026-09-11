@@ -36,10 +36,26 @@ enum RunTimelineDoc {
         let receipt: ReceiptPart?
     }
 
-    private struct Wrapped: Decodable { let timeline: [Row] }
+    // One A2A bus ledger event (phase 388.6, additive "bus" key): the
+    // stage/deliver/expire audit trail drawn as its own lane. Lossy decode.
+    struct BusEvent: Decodable, Equatable {
+        let ts: String?
+        let event: String
+        let to_project: String?
+        let from_project: String?
+    }
+
+    private struct Wrapped: Decodable {
+        let timeline: [Row]
+        let bus: [BusEvent]?
+    }
 
     static func decode(_ data: Data) -> [Row]? {
         decodeJSON(Wrapped.self, from: data, context: "queue-timeline")?.timeline
+    }
+
+    static func decodeBus(_ data: Data) -> [BusEvent] {
+        decodeJSON(Wrapped.self, from: data, context: "queue-timeline")?.bus ?? []
     }
 
     /// Row budget: what a single Text LAYS OUT, not what the CLI returned.
@@ -51,7 +67,10 @@ enum RunTimelineDoc {
     /// into kind lanes (conduct / orchestrate / single), newest lane content
     /// first as delivered by the CLI. Pure, so the contract is testable
     /// without a view. Returns the doc + how many rows the budget hid.
-    static func docText(_ rows: [Row]) -> (text: AttributedString, hidden: Int) {
+    /// Bus-lane budget: the ledger is capped CLI-side at 20; bound here too.
+    static let maxBusRows = 20
+
+    static func docText(_ rows: [Row], bus: [BusEvent] = []) -> (text: AttributedString, hidden: Int) {
         let shown = Array(rows.prefix(maxRows))
         let hidden = max(0, rows.count - shown.count)
 
@@ -74,6 +93,26 @@ enum RunTimelineDoc {
                 out += line(r)
             }
         }
+        if !bus.isEmpty {
+            var header = AttributedString("\nA2A bus (recent, project-keyed)\n")
+            header.font = .system(.caption, weight: .semibold)
+            header.foregroundColor = .secondary
+            out += header
+            for e in bus.prefix(maxBusRows) {
+                var line = AttributedString("\(shortTS(e.ts))  ")
+                line.font = .system(.caption, design: .monospaced)
+                var ev = AttributedString(e.event)
+                ev.font = .system(.caption, design: .monospaced, weight: .semibold)
+                ev.foregroundColor = e.event == "delivered" ? StatusPalette.good
+                    : (e.event == "expired" ? StatusPalette.warn : .secondary)
+                line += ev
+                var rest = AttributedString("  \(e.from_project ?? "operator") → \(e.to_project ?? "?")\n")
+                rest.font = .system(.caption, design: .monospaced)
+                rest.foregroundColor = .secondary
+                line += rest
+                out += line
+            }
+        }
         if hidden > 0 {
             var note = AttributedString("\n… \(hidden) older run(s) not shown (row budget \(maxRows)).")
             note.font = .caption
@@ -81,6 +120,14 @@ enum RunTimelineDoc {
             out += note
         }
         return (out, hidden)
+    }
+
+    private static func shortTS(_ iso: String?) -> String {
+        guard let iso, iso.count >= 16 else { return "--:--" }
+        // ISO 8601 "2026-09-11T02:05:27Z" -> "02:05" (display-only slice; the
+        // full timestamp stays in the CLI/json).
+        let t = iso.dropFirst(11).prefix(5)
+        return String(t)
     }
 
     private static func line(_ r: Row) -> AttributedString {

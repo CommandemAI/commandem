@@ -119,8 +119,9 @@ struct RunMonitorView: View {
     private func loadTimeline() async {
         let r = await CommandemExec.capture(commandemPath: model.commandemPath,
                                             ["queue", "--timeline", "--json"])
-        guard let rows = RunTimelineDoc.decode(Data(r.output.utf8)) else { return }
-        let built = RunTimelineDoc.docText(rows)
+        let data = Data(r.output.utf8)
+        guard let rows = RunTimelineDoc.decode(data) else { return }
+        let built = RunTimelineDoc.docText(rows, bus: RunTimelineDoc.decodeBus(data))
         if built.text != timelineDoc {
             timelineDoc = built.text
             timelineHidden = built.hidden

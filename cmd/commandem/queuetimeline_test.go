@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/a2a"
 	"github.com/Scarcrux/commandem/internal/agents"
 )
 
@@ -46,5 +47,37 @@ func TestRunTimelineDetail(t *testing.T) {
 		if !strings.Contains(d, want) {
 			t.Errorf("detail missing %q:\n%s", want, d)
 		}
+	}
+}
+
+// busEventsFor (phase 388.6) joins ledger events onto a run by project +
+// time window -- the honest correlation for a project-keyed bus.
+func TestBusEventsForJoinsByProjectAndWindow(t *testing.T) {
+	now := time.Now().UTC()
+	r := agents.AgentRun{
+		RunID: "run-x", Project: "beacon",
+		StartedAt: now.Add(-10 * time.Minute), EndedAt: now,
+	}
+	ledger := []a2a.LedgerEntry{
+		// In window, right project -> included (staged 5m before launch, in slack).
+		{TS: now.Add(-12 * time.Minute), Event: "staged", ToProject: "beacon", FromProject: "pathem"},
+		{TS: now.Add(-5 * time.Minute), Event: "delivered", ToProject: "beacon", FromProject: "pathem"},
+		// Wrong project -> excluded.
+		{TS: now.Add(-5 * time.Minute), Event: "delivered", ToProject: "pathem"},
+		// Right project, hours before the run -> excluded.
+		{TS: now.Add(-3 * time.Hour), Event: "delivered", ToProject: "beacon"},
+	}
+	got := busEventsFor(r, ledger)
+	if len(got) != 2 {
+		t.Fatalf("joined %d events, want 2: %+v", len(got), got)
+	}
+	// A run that never started joins nothing (no window to correlate).
+	if got := busEventsFor(agents.AgentRun{Project: "beacon"}, ledger); got != nil {
+		t.Errorf("unstarted run joined %v, want nil", got)
+	}
+	// Render labels the join honestly.
+	s := busLines(got)
+	if !strings.Contains(s, "project-keyed join") || !strings.Contains(s, "delivered") {
+		t.Errorf("busLines missing label/event:\n%s", s)
 	}
 }
