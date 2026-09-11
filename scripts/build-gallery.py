@@ -231,7 +231,7 @@ registry_url = (os.environ.get("COMMANDEM_RECIPE_REGISTRY")
                 or os.environ.get("POLARIS_RECIPE_REGISTRY")
                 or "/api/registry").strip().rstrip("/")
 
-for name in ["index.html", "gallery.html", "storefront.html"]:
+for name in ["index.html", "gallery.html", "storefront.html", "playground.html"]:
     src = root / "gallery" / name
     if not src.is_file():
         continue
