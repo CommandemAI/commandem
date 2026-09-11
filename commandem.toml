@@ -1209,6 +1209,10 @@ name = "Commandem"
     text = "2026-09-11 CLOSED (batch 5), verified against reality first: the core was ALREADY BUILT -- policy audit denials feed the notification center as .blocked rows with Allow here (project policy write) + Allow everywhere (global). Two real gaps closed: (1) Dismiss as the third action (view-state only, the append-only audit log untouched; keyboard Deny clears a focused blocked row too; merge stays pure with dismissedDenials param + probe test) -- a lingering denial row with no clear path was itself a small dead-end; (2) README positioning: the Agent safety model now LEADS with a 'No dead ends' section naming only shipped mechanics (denial explainer, actionable rows, one-time overrides, personas) under the disclosure-not-immutability invariant. SITE half not done: commandem.app redeploy needs CF access absent from this env (same blocker as #295); noted, not silently skipped. Swift suite 1138 green."
     at = "2026-09-11T12:26:51Z"
 
+  [[phase.comment]]
+    text = "2026-09-11 SITE HALF SHIPPED (batch 5's comment flagged it as the one open piece: 'commandem.app redeploy needs CF access absent from this env'). The landing page now LEADS with a 'No dead ends' marquee right under the hero: the keep-the-wall / allow-once / allow-always decision triptych, an inbox/notification-center card, the just-shipped CapBroker (phase 136 -- authorize a hard-floor command with a live-human passphrase; --yes can't forge it) as the unattended half, floor-mode personas, and a 'See it run' card linking the phase-387 orchestration playground where the floor denial + verify-reject + kill fire live. Honest-demo rule held (every claim names a shipped mechanic). Committed 98b049a4, built with make gallery, deployed to commandem.app via wrangler, verified live (grep no-dead-ends on the production HTML). The README half was already done (batch 5). #139 fully closed."
+    at = "2026-09-11T13:26:31Z"
+
 [[phase]]
   title = "Unbounded-render worklist (19 remaining of 20 audited)"
   status = "done"
@@ -2246,6 +2250,10 @@ name = "Commandem"
   note = "DEPLOYED (registry) 2026-08-27 by piggybacking the scarcrux-med Lightsail box (systemd + Caddy, no Docker). registry.commandem.app is LIVE + public serving all 3 kinds after updating the stale Jul-19 binary to today's skills build; moderation enabled via an admin token (systemd drop-in, token at /etc/commandem/admin.token owned by user commandem). Brief self-inflicted crash-loop during the token wiring (root-owned 0600 file the commandem user couldn't read) -- caught + fixed in the same step, ~1-2min, 0-skill service. REMAINING: the FRONTEND. commandem.app is Cloudflare Pages but serves the OLD pre-marketplace build; needs a redeploy with build 'make gallery', output dir dist, env COMMANDEM_RECIPE_REGISTRY=https://registry.commandem.app so storefront.html goes live with the live-merge + verdict badges. Needs CF access (no token in env)."
   milestone = "Ship v1.0 to friends & family"
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-11 FRONTEND REDEPLOYED (the last remaining item): commandem.app now serves today's 'make gallery' build via wrangler pages deploy dist --project-name polaris-gallery (auth reg@scarcrux.com). Live + verified 200: / (new build), /storefront.html, /playground.html, /gallery.html. CORRECTION to this note's build recipe: do NOT set COMMANDEM_RECIPE_REGISTRY=https://registry.commandem.app -- the storefront fetches the same-origin path /api/registry, which is a Cloudflare Pages Function (functions/api/registry/[[path]].js) that server-side proxies to registry.commandem.app so the backend hostname never appears in client source. Verified live: GET https://commandem.app/api/registry/v1/recipes -> 200 {\"count\":0,\"recipes\":[]} (registry reachable through the proxy; 0 = empty approved-community queue, not an error). The Functions bundle uploaded with the deploy. Secret-scanned dist (redact --check, exit 0) before publishing; dist is HTML/PNG/JSON only, no source or secrets; repo stays private. Storefront live-merge + verdict badges are now wired end to end."
+    at = "2026-09-11T13:26:31Z"
 
 [[phase]]
   title = "Measured skills database (measure --skill gating + verdict-ranked storefront)"
