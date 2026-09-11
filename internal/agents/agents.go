@@ -611,6 +611,12 @@ func effortArgs(effort string) []string {
 // four times); this thin alias keeps the local call sites readable.
 func claudeEnv() []string { return claudebin.CleanEnv() }
 
+// IsUnattendedChild reports whether THIS process was spawned inside an
+// unattended agent run (the COMMANDEM_AGENT_RUN marker RunTurn sets). Used to
+// refuse self-escalation paths -- e.g. a run cannot arm its own cap broker
+// (best-effort, the marker's honesty class: an agent could strip the env).
+func IsUnattendedChild() bool { return os.Getenv("COMMANDEM_AGENT_RUN") == "1" }
+
 // withStreamJSON splices --output-format stream-json --verbose into argv ahead
 // of the trailing positional task, then a "--" end-of-options separator right
 // before the prompt. This is the LAST transform before exec, so the separator

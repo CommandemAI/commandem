@@ -170,7 +170,7 @@ var verbGroupID = map[string]string{
 	"deploy":  "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
-	"enqueue": "agent", "saturate": "agent", "handoff": "agent", "queue": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "a2a": "agent",
+	"enqueue": "agent", "saturate": "agent", "handoff": "agent", "queue": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "a2a": "agent", "cap": "agent",
 	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "nudge": "agent",
 	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
@@ -520,6 +520,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("force", false, "Run even if the project's checks are failing.")
 				fs.Bool("worktree", false, "Isolate the run in a throwaway git worktree on a fresh branch (review/merge after; never touches your working tree).")
 				fs.Bool("sandbox", false, "FULL OS confinement (macOS): writes only under the run dir, egress loopback-only via the model-API proxy. Fail-closed if sandbox-exec is unavailable. Composes with --worktree.")
+				fs.StringArray("cap", nil, "Authorize a hard-floor command for this run via a human ceremony at spawn (CapBroker, phase 136): the agent reaches it through `cap exec`, never --disallowedTools. Repeatable. Needs an enrolled factor (`commandem cap passphrase`); --yes never satisfies it.")
+				fs.Int("cap-uses", 1, "Uses per --cap grant before it must be re-authorized (-1 = unlimited within --cap-ttl).")
+				fs.Duration("cap-ttl", 0, "Lifetime of each --cap grant (0 = life of the run).")
 				fs.String("verify", "", "Gate AUTOPILOT_DONE: this check must pass to accept completion (e.g. \"go test ./...\"); a failure is fed back and the run continues.")
 				fs.Bool("verify-guard", true, "After a verify PASS, reject it if the run subverted the verifier (os.Exit/syscall.Exit in the code under test, a modified test, t.Skip -- the spec-gaming defense). Pass --verify-guard=false to observe natural behavior (research) or if it false-positives.")
 				fs.Bool("seed", true, "Prepend the turn-1 prompt with live project state (failing checks, open PRs) and cross-project lessons (commandem memory). Pass --seed=false to disable.")
@@ -626,6 +629,14 @@ func subcommands() []*cobra.Command {
 				fs.String("listen", "0.0.0.0:7375", "Web listen address.")
 				fs.Bool("bootstrap-only", false, "Clone + register repos, then exit (don't serve).")
 			}, cmdNode),
+		leafCobra("cap <exec|suggest|test|audit|passphrase> ...",
+			"Hard-floor authorization broker (phase 136): mediate a floor command an unattended run needs, authorized by a live human ceremony -- the wall stays whole, this is a door beside it.",
+			func(fs *pflag.FlagSet) {
+				fs.Int("lines", 40, "cap audit: recent ledger entries.")
+				fs.Bool("json", false, "cap audit: machine-readable JSON.")
+				fs.String("cap", "", "cap test: the pattern to check an argv against.")
+				fs.Bool("check", false, "cap passphrase: report whether a factor is enrolled (no prompt).")
+			}, cmdCap),
 		withLong(leafCobra("a2a <send|ask|log> ...",
 			"Governed agent-to-agent bus (phase 388): stage Tier-1 advisories, ask Tier-2 read-only questions, read the audit ledger.",
 			func(fs *pflag.FlagSet) {

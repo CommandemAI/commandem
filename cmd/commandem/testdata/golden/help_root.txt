@@ -84,6 +84,7 @@ Agent runtime:
   auto-triage            Run a diagnostic AI session on attention-bucket projects (dry-run by default).
   autopilot              Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
   brief-me               Generate an AI daily briefing from your project state (reads state; not `brief`, which writes CLAUDE.md).
+  cap                    Hard-floor authorization broker (phase 136): mediate a floor command an unattended run needs, authorized by a live human ceremony -- the wall stays whole, this is a door beside it.
   commit                 Draft a Conventional Commits message from the staged diff (local model first).
   conduct                Multi-agent conductor: LLM-decompose ONE goal into tailored per-project tasks, dispatch each as an isolated autopilot run, integrate a review (not `orchestrate`'s verbatim broadcast).
   design                 Stage an implement-this-design task from a Figma link, a claude.ai artifact link, or a local mockup (design->code intake; plan-only). See also: enqueue, conduct, analyze.

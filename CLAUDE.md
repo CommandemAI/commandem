@@ -598,7 +598,25 @@ section above or in `commandem <verb> -h`.
   no interpretation of the question, so ask-never-task holds by construction
   (e2e-pinned: a directive inside a question is echoed in the audit, never
   executed); `a2a log` reads the append-only audit
-  ledger (asks land as correlated asked/answered pairs). CLOSED BY DEFAULT: a staged message is delivered (wrapped in the
+  ledger (asks land as correlated asked/answered pairs); `cap` the HARD-FLOOR
+  AUTHORIZATION BROKER (phase 136, docs/cap-broker-design.md): the floor never
+  leaves --disallowedTools -- `cap exec -- <argv>` is the MEDIATED path an
+  unattended run takes to a floor capability, authorized by an IN-MEMORY grant
+  a live human minted at spawn (`autopilot --cap '<pattern>' --cap-uses N
+  --cap-ttl T`). The broker (internal/capbroker) matches whole-argv (never a
+  shell string), refuses a per-binary dangerous-flag blocklist even inside an
+  approved pattern, re-checks a config-drift hash gate, then EXECUTES the
+  command itself with a hardened env (GIT_CONFIG_GLOBAL=/dev/null, ambient
+  cloud creds stripped) so argument-scoping + config-side-channel neutralization
+  are real. Grants live only in the broker's memory and die with the run (no
+  artifact to forge/replay). The factor is a passphrase-sealed Ed25519 key
+  (`cap passphrase`; Touch ID / phone Secure-Enclave are phase 2) -- --yes and
+  piped stdin can NEVER authorize (the ceremony needs a live terminal, and the
+  run's claude child is Setsid'd with no controlling tty). `cap suggest`/`test`/
+  `audit` are the inspectable sides. The stated ceiling: this closes config
+  self-escalation + confused agents, NOT a hostile same-uid agent that rewrites
+  the binary (that needs a sandbox/Outpost). Phase 0 (Setsid, nested-agent
+  floor, socket peer-logging) shipped separately. CLOSED BY DEFAULT: a staged message is delivered (wrapped in the
   A2A-B1-validated envelope, onto the recipient run's next turn via the
   steering seam) only when COMMANDEM_A2A is armed AND the recipient is a
   running claude autopilot; staging is always audited. Tier-1 is advisory
@@ -2762,6 +2780,9 @@ old claim was wrong):
   original trigger list; justified by the manifest feature.
 - `github.com/charmbracelet/bubbletea` + `lipgloss` - the `commandem ui`
   TUI. Trigger ("TUI becomes a real need") fired.
+- `golang.org/x/term` - reading the CapBroker passphrase without echo
+  (phase 136). The "don't hand-roll a terminal password read" case; also pulls
+  x/crypto's argon2 (the seal KDF), already in the tree via webpush.
 - `github.com/SherClockHolmes/webpush-go` - the `commandem web` PWA's Web
   Push. The encrypted Web Push wire format (RFC 8291 aes128gcm + RFC 8292
   VAPID ES256 JWT) is exactly the "don't hand-roll crypto" case the dep

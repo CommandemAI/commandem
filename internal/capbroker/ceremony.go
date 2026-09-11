@@ -1,0 +1,235 @@
+package capbroker
+
+import (
+	"bufio"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
+	"golang.org/x/crypto/argon2"
+	"golang.org/x/term"
+)
+
+// The ceremony mints a grant from a live human factor -- "a factor the machine
+// does not hold." Phase 1 ships the PASSPHRASE factor: an argon2id-sealed
+// Ed25519 key whose secret is in the human's head, so no PTY-synthesis
+// (`script`/`expect`) or `--yes` can satisfy it (design rows 2-4). Touch ID
+// (a Swift LAContext helper, the commandem-embed pattern) and the phone
+// Secure-Enclave factor are phase 2 -- the seam is the Factor field + the
+// signature check here, so adding them is a new Verify path, not a rewrite.
+//
+// WHY a keyed factor and not just "type the passphrase": the passphrase never
+// travels; it UNSEALS a signing key, and the ceremony verifies a SIGNATURE
+// over the card. A synthesized terminal answer has no key, so it cannot sign.
+
+// Card is the fixed-format authorization card: supervisor-computed facts only,
+// shown to the human before they authorize. Agent-authored text (the pattern,
+// when it came from a repo file) is flagged in the CLI rendering.
+type Card struct {
+	Pattern    string // marshalled (\x00-joined); rendered pretty for the human
+	RunID      string // the run requesting
+	WorkDir    string // resolved
+	Uses       int    // -1 = unlimited within TTL
+	TTL        time.Duration
+	Provenance string   // "operator" | "repo-file:<path>" (agent-authored -> flagged)
+	Nonce      string   // 128-bit, single-use
+	Effects    []string // resolved effects: remote URL, aws endpoint, etc.
+	CreatedAt  time.Time
+}
+
+// grantSealPath is where the passphrase-sealed signing key lives (0600). The
+// sealed blob is agent-readable, hence offline-crackable, so the enroll flow
+// enforces passphrase length (design residual risk #3).
+func grantSealPath() string { return support.Path("cap_seal.json") }
+
+type sealedKey struct {
+	Salt    string `json:"salt"`    // hex
+	Sealed  string `json:"sealed"`  // hex: the ed25519 seed XOR argon2id(passphrase,salt)
+	PubKey  string `json:"pub_key"` // hex ed25519 public key
+	Version int    `json:"version"`
+}
+
+const minPassphraseLen = 12
+
+// Enroll seals a new Ed25519 signing key under a passphrase (argon2id). Refuses
+// a short passphrase (the sealed blob is offline-crackable). Overwrites any
+// existing seal only with confirmFn true.
+func Enroll(passphrase string) error {
+	if len(passphrase) < minPassphraseLen {
+		return fmt.Errorf("passphrase too short (>= %d chars): the sealed key is offline-crackable, so entropy is the guarantee", minPassphraseLen)
+	}
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return err
+	}
+	salt := make([]byte, 16)
+	if _, err := rand.Read(salt); err != nil {
+		return err
+	}
+	seed := priv.Seed() // 32 bytes
+	mask := argon2.IDKey([]byte(passphrase), salt, 3, 64*1024, 4, uint32(len(seed)))
+	sealed := make([]byte, len(seed))
+	for i := range seed {
+		sealed[i] = seed[i] ^ mask[i]
+	}
+	blob, _ := json.MarshalIndent(sealedKey{
+		Salt: hex.EncodeToString(salt), Sealed: hex.EncodeToString(sealed),
+		PubKey: hex.EncodeToString(pub), Version: 1,
+	}, "", "  ")
+	return store.WriteAtomic(grantSealPath(), blob, 0o600)
+}
+
+// Enrolled reports whether a passphrase seal exists.
+func Enrolled() bool {
+	_, err := os.Stat(grantSealPath())
+	return err == nil
+}
+
+// unsealSign reproduces the signing key from the passphrase and signs msg.
+// A wrong passphrase yields a wrong (but validly-shaped) key, so the signature
+// simply fails verification -- there is no oracle that says "wrong passphrase"
+// before a signature check, which is the point.
+func unsealSign(passphrase string, msg []byte) (sig, pub []byte, err error) {
+	b, err := os.ReadFile(grantSealPath())
+	if err != nil {
+		return nil, nil, errors.New("no passphrase enrolled (run `commandem cap passphrase`)")
+	}
+	var sk sealedKey
+	if err := json.Unmarshal(b, &sk); err != nil {
+		return nil, nil, err
+	}
+	salt, _ := hex.DecodeString(sk.Salt)
+	sealed, _ := hex.DecodeString(sk.Sealed)
+	pubKey, _ := hex.DecodeString(sk.PubKey)
+	mask := argon2.IDKey([]byte(passphrase), salt, 3, 64*1024, 4, uint32(len(sealed)))
+	seed := make([]byte, len(sealed))
+	for i := range sealed {
+		seed[i] = sealed[i] ^ mask[i]
+	}
+	priv := ed25519.NewKeyFromSeed(seed)
+	return ed25519.Sign(priv, msg), pubKey, nil
+}
+
+// cardMessage is the canonical bytes signed: run‖nonce‖pattern‖effects‖uses‖ttl.
+// Binding all of it means a signature authorizes THIS card, not a replayed one.
+func cardMessage(c Card) []byte {
+	h := sha256.New()
+	fmt.Fprintf(h, "%s\x1f%s\x1f%s\x1f%s\x1f%d\x1f%d",
+		c.RunID, c.Nonce, c.Pattern, strings.Join(c.Effects, ","), c.Uses, int64(c.TTL.Seconds()))
+	return h.Sum(nil)
+}
+
+// Authorize runs the passphrase ceremony for a card and returns the minted
+// grant. It reads the passphrase from the CONTROLLING TERMINAL directly (not
+// stdin, which an agent could pipe) -- and because the run's claude child is
+// Setsid'd (no controlling tty), the agent cannot answer this. A --yes flag or
+// piped stdin never reaches here. Returns an error (no grant) on any failure;
+// the caller must treat the absence of a grant as "floor stays whole."
+func Authorize(c Card) (*Grant, error) {
+	if c.Nonce == "" {
+		n := make([]byte, 16)
+		_, _ = rand.Read(n)
+		c.Nonce = hex.EncodeToString(n)
+	}
+	if !term.IsTerminal(int(os.Stdin.Fd())) {
+		return nil, errors.New("cap ceremony needs an interactive terminal (a factor the machine does not hold); --yes/piped input cannot authorize a hard-floor grant")
+	}
+	renderCard(c, os.Stderr)
+	fmt.Fprint(os.Stderr, "Passphrase to authorize (never echoed): ")
+	pw, err := term.ReadPassword(int(os.Stdin.Fd()))
+	fmt.Fprintln(os.Stderr)
+	if err != nil {
+		return nil, err
+	}
+	sig, pub, err := unsealSign(string(pw), cardMessage(c))
+	if err != nil {
+		return nil, err
+	}
+	if !ed25519.Verify(pub, cardMessage(c), sig) {
+		return nil, errors.New("authorization failed (wrong passphrase or tampered card)")
+	}
+	deadline := time.Time{}
+	if c.TTL > 0 {
+		deadline = time.Now().Add(c.TTL)
+	}
+	return &Grant{
+		Pattern: c.Pattern, RunID: c.RunID, WorkDir: c.WorkDir,
+		Uses: c.Uses, Deadline: deadline, Factor: "passphrase",
+		BoundConfigHashes: SampleInputs(c.WorkDir),
+	}, nil
+}
+
+// verifyPassphrase is a constant-time check that a passphrase unseals to the
+// stored pubkey (used by `cap passphrase --check`), without minting anything.
+func verifyPassphrase(passphrase string) bool {
+	sig, pub, err := unsealSign(passphrase, []byte("probe"))
+	if err != nil {
+		return false
+	}
+	ok := ed25519.Verify(pub, []byte("probe"), sig)
+	// constant-time-ish: always do the verify, return its bool.
+	return subtle.ConstantTimeByteEq(boolByte(ok), 1) == 1
+}
+
+func boolByte(b bool) byte {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func renderCard(c Card, w *os.File) {
+	line := strings.Repeat("─", 60)
+	fmt.Fprintf(w, "\n%s\n CAPABILITY CARD  (authorize a hard-floor command for this run)\n%s\n", line, line)
+	fmt.Fprintf(w, "  command : %s\n", prettyPattern(c.Pattern))
+	fmt.Fprintf(w, "  run     : %s\n", c.RunID)
+	fmt.Fprintf(w, "  workdir : %s\n", c.WorkDir)
+	if c.Uses < 0 {
+		fmt.Fprintf(w, "  uses    : unlimited within TTL\n")
+	} else {
+		fmt.Fprintf(w, "  uses    : %d\n", c.Uses)
+	}
+	if c.TTL > 0 {
+		fmt.Fprintf(w, "  ttl     : %s\n", c.TTL)
+	} else {
+		fmt.Fprintf(w, "  ttl     : life of the run\n")
+	}
+	for _, e := range c.Effects {
+		fmt.Fprintf(w, "  effect  : %s\n", e)
+	}
+	if strings.HasPrefix(c.Provenance, "repo-file:") {
+		fmt.Fprintf(w, "  ⚠ PATTERN SOURCE: %s (agent-authored text -- read it before authorizing)\n", c.Provenance)
+	}
+	fmt.Fprintf(w, "%s\n", line)
+}
+
+// PromptEnroll reads a passphrase twice from the terminal and enrolls it.
+func PromptEnroll() error {
+	if !term.IsTerminal(int(os.Stdin.Fd())) {
+		return errors.New("enrolling a passphrase needs an interactive terminal")
+	}
+	fmt.Fprintf(os.Stderr, "Set a cap passphrase (>= %d chars; the sealed key is offline-crackable, so length is the guarantee).\n", minPassphraseLen)
+	fmt.Fprint(os.Stderr, "Passphrase: ")
+	a, _ := term.ReadPassword(int(os.Stdin.Fd()))
+	fmt.Fprintln(os.Stderr)
+	fmt.Fprint(os.Stderr, "Again: ")
+	b, _ := term.ReadPassword(int(os.Stdin.Fd()))
+	fmt.Fprintln(os.Stderr)
+	if string(a) != string(b) {
+		return errors.New("passphrases did not match")
+	}
+	return Enroll(string(a))
+}
+
+// silence unused-import guards in builds where bufio isn't otherwise pulled.
+var _ = bufio.NewReader

@@ -1,15 +1,6 @@
 module github.com/Scarcrux/commandem
 
-go 1.25.0
-
-// Pin the build toolchain to a patched release: go1.25.0's stdlib carries
-// reachable vulns (crypto/tls GO-2025-4008 fixed in 1.25.2, crypto/x509
-// GO-2025-4007 fixed in 1.25.3, +24 more). GOTOOLCHAIN=auto auto-downloads
-// this for `make install` and `go install ...@latest`. Bump to the latest
-// 1.25.x patch periodically (re-run govulncheck). Bumped to 1.25.12 for
-// crypto/tls GO-2026-5856 (reachable; ECH privacy leak) so server-side CI's
-// govulncheck stays green.
-toolchain go1.25.12
+go 1.26.0
 
 require golang.org/x/sync v0.20.0
 
@@ -21,6 +12,8 @@ require (
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.9
+	golang.org/x/crypto v0.31.0
+	golang.org/x/term v0.46.0
 )
 
 require (
@@ -41,7 +34,6 @@ require (
 	github.com/muesli/termenv v0.16.0 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
-	golang.org/x/crypto v0.31.0 // indirect
-	golang.org/x/sys v0.36.0 // indirect
+	golang.org/x/sys v0.48.0 // indirect
 	golang.org/x/text v0.21.0 // indirect
 )

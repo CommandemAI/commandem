@@ -87,3 +87,31 @@ func TestCheckLastReadsNeverRuns(t *testing.T) {
 		t.Errorf("exit=%d stderr=%q, want 1 + no-stored-report", code, errb)
 	}
 }
+
+// Phase 136: `cap exec` outside a run (no broker) refuses cleanly and runs
+// nothing; `cap suggest` prints the exact-argv grant; `cap test` matches.
+func TestCapVerbContracts(t *testing.T) {
+	c := newCLI(t)
+
+	// exec with no broker in the env -> clean refusal, non-zero, no execution.
+	_, errb, code := c.run("cap", "exec", "--", "aws", "s3", "sync", ".", "s3://x")
+	if code == 0 || !strings.Contains(errb, "no broker") {
+		t.Errorf("cap exec outside a run: exit=%d stderr=%q, want nonzero + 'no broker'", code, errb)
+	}
+	// suggest prints the exact-argv --cap line.
+	out, _, code := c.run("cap", "suggest", "--", "git", "push", "origin", "main")
+	if code != 0 || !strings.Contains(out, "--cap 'git push origin main'") {
+		t.Errorf("cap suggest wrong: exit=%d out=%q", code, out)
+	}
+	// test: an exact pattern allows its argv; a different token denies.
+	if _, _, code := c.run("cap", "test", "--cap", "git push origin main", "--", "git", "push", "origin", "main"); code != 0 {
+		t.Errorf("cap test should ALLOW the matching argv, exit=%d", code)
+	}
+	if _, _, code := c.run("cap", "test", "--cap", "git push origin main", "--", "git", "push", "origin", "prod"); code != 1 {
+		t.Errorf("cap test should DENY a different token, exit=%d", code)
+	}
+	// passphrase --check with none enrolled -> exit 1.
+	if _, _, code := c.run("cap", "passphrase", "--check"); code != 1 {
+		t.Errorf("cap passphrase --check with none enrolled should exit 1, got %d", code)
+	}
+}

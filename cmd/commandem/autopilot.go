@@ -21,6 +21,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/a2a"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
+	"github.com/Scarcrux/commandem/internal/capbroker"
 	"github.com/Scarcrux/commandem/internal/orchestrate"
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/steer"
@@ -62,6 +63,9 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	allowWeb, _ := cmd.Flags().GetBool("allow-web")
 	allowStr, _ := cmd.Flags().GetString("allow")
 	allowList := parseAllow(allowStr)
+	capPatterns, _ := cmd.Flags().GetStringArray("cap")
+	capUses, _ := cmd.Flags().GetInt("cap-uses")
+	capTTL, _ := cmd.Flags().GetDuration("cap-ttl")
 
 	if len(args) < 2 {
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem autopilot [flags] <pattern> <goal...>")
@@ -328,6 +332,58 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		// exactly this run (the orchestrate-worker semantics, now for bare runs).
 		prevStop := hooks.ShouldStop
 		hooks.ShouldStop = func() bool { return prevStop() || runHalted(rec.RunID) }
+	}
+
+	// --cap (phase 136): mint hard-floor grants via a live human ceremony at
+	// SPAWN, start the per-run broker, and export its socket into the env the
+	// claude child inherits (CleanEnv passes COMMANDEM_* through). The floor
+	// itself is UNCHANGED -- the wall stays whole; the broker is a mediated
+	// door beside it. --yes never satisfies the ceremony (it reads the tty;
+	// the Setsid'd child can't). A failure means NO grant, and the floor is
+	// just the wall -- fail-closed.
+	if len(capPatterns) > 0 {
+		if agents.IsUnattendedChild() {
+			fmt.Fprintln(os.Stderr, "commandem: --cap cannot be armed from inside an agent run (a run cannot grant itself hard-floor capability).")
+			return 1
+		}
+		if !capbroker.Enrolled() {
+			fmt.Fprintln(os.Stderr, "commandem: --cap needs an authorization factor. Run `commandem cap passphrase` once to enroll (Touch ID / phone factors are phase 2).")
+			return 1
+		}
+		runID := "autopilot-" + cfg.Name
+		if rec != nil {
+			runID = rec.RunID
+		}
+		var grants []*capbroker.Grant
+		for _, pat := range capPatterns {
+			card := capbroker.Card{
+				Pattern:    strings.ReplaceAll(pat, " ", "\x00"),
+				RunID:      runID,
+				WorkDir:    runDir,
+				Uses:       capUses,
+				TTL:        capTTL,
+				Provenance: "operator",
+				Effects:    capbroker.ResolveEffects(runDir, pat),
+			}
+			g, err := capbroker.Authorize(card)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: --cap not authorized (%v); the hard floor stays whole for this run.\n", err)
+				return 1
+			}
+			grants = append(grants, g)
+		}
+		broker, berr := capbroker.New(runID, grants, os.Getpid())
+		if berr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: cap broker: %v\n", berr)
+			return 1
+		}
+		defer broker.Close()
+		for _, kv := range broker.Env() {
+			if i := strings.IndexByte(kv, '='); i > 0 {
+				os.Setenv(kv[:i], kv[i+1:])
+			}
+		}
+		fmt.Printf("commandem: cap broker armed -- %d grant(s), mediated exec via `commandem cap exec` (the floor is unchanged).\n", len(grants))
 	}
 
 	// --seed (P5): prepend the turn-1 prompt with live project state (failing
