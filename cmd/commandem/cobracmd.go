@@ -364,6 +364,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("tag", "", "Run checks for every periodic project with this tag.")
 				fs.String("group", "", "Run checks for every periodic project in this group.")
+				fs.Bool("last", false, "Read the STORED report from the last check run (no re-run): per-result messages + raw output, the file:line carriers the app editor consumes.")
 			}, cmdCheck)),
 		withProjectCompletion(leaf("run", "Start a project's run_command (detached, in its own process group; not `runner`, the agent loop).", cmdRun)),
 		withProjectCompletion(leaf("stop", "Stop a project's running command (by process_pattern).", cmdStop)),
