@@ -2995,7 +2995,7 @@ name = "Commandem"
 
 [[phase]]
   title = "Post-run triage pipeline: auto-grade fan-out branches into receipts"
-  status = "now"
+  status = "done"
   note = "Fan-out lesson (feedback-fanout-gate-and-budget): receipts can read 'error $0/1t' while the branch holds a 400-line WORKING diff -- 3 of 5 branches in the 2026-09-05 run merged clean after a hand-finish the receipt said failed. Deliverable: after a fan-out joins, auto-run build+tests (the project's check_command) against EACH worktree branch and stamp the verdict into the receipt (additive receipts.jsonl field, additive --json), so inbox rows show graded branches and review starts from truth. Pipeline shape: inbox row -> graded branch -> conflict UI (phase 145) -> merge. Never auto-merge (doctrine)."
   issue = 0
 
@@ -3005,9 +3005,13 @@ name = "Commandem"
 
 [[phase]]
   title = "Verify-gate templates at dispatch (deliverable-asserting gates)"
-  status = "next"
+  status = "done"
   note = "Same fan-out lesson, dispatch side: 'go build && go test' PASSES ON THE UNCHANGED REPO, so a vacuous gate accepts a no-op -- two agents no-op-gamed it in prod, and the capstone verifier-design thesis reproduced it in the wild. Deliverable: at dispatch (Command Center execute paths + a conduct/orchestrate stderr hint), suggest gates that FAIL when the work is absent -- 'commandem <newverb> --help' exits 0, grep -q <symbol> <file>, a named new test the task must add -- as pickable templates rendered with the task's own nouns. The gate a task is graded on must assert the deliverable, not repo health."
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-11 SHIPPED: internal/verifygate.Suggest mines a task's deliverable noun (new verb -> '<v> --help', flag -> grep help, symbol -> grep def, file -> test -f, test -> named -run) into gates that FAIL when the work is absent; Generic() archetypes as fallback. Wired: orchestrate/conduct dry-run prints Hint() on stderr when no --verify (states the go-build-passes-on-unchanged-repo trap), and dry-run --json carries verify_suggestions for the Command Center to render as pickable chips. Tests: noun-mining per archetype + generic fallback + hint trap wording."
+    at = "2026-09-11T05:17:11Z"
 
 [[phase]]
   title = "Chat transcript: wide markdown tables are unbrowsable"

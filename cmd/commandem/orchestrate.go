@@ -23,6 +23,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/orchestrate"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/reseed"
+	"github.com/Scarcrux/commandem/internal/verifygate"
 	"github.com/Scarcrux/commandem/internal/verifyguard"
 	"github.com/Scarcrux/commandem/internal/worktree"
 )
@@ -176,6 +177,15 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			caps += fmt.Sprintf(", verify(%s)", verifyCmd)
 		}
 		fmt.Printf("  caps: %s; stops on AUTOPILOT_DONE or `commandem kill`.\n", caps)
+		// Phase 384: a fan-out without a deliverable-asserting gate accepts a
+		// no-op. Nudge with task-mined suggestions BEFORE --execute spends quota.
+		if verifyCmd == "" {
+			tasks := make([]string, len(subtasks))
+			for i, st := range subtasks {
+				tasks[i] = st.Task
+			}
+			fmt.Fprint(os.Stderr, verifygate.Hint(tasks))
+		}
 	}
 
 	if !execute {
@@ -188,8 +198,20 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			for i, st := range subtasks {
 				subs[i] = subtaskJSON{ID: st.ID, Task: st.Task}
 			}
+			var gateSuggestions []string
+			if verifyCmd == "" {
+				for _, st := range subtasks {
+					gateSuggestions = append(gateSuggestions, verifygate.Suggest(st.Task)...)
+				}
+				if len(gateSuggestions) == 0 {
+					gateSuggestions = verifygate.Generic()
+				}
+			}
 			return emitJSON(map[string]any{
 				"project": cfg.Name, "subtasks": subs, "dry_run": true,
+				// Phase 384: deliverable-asserting --verify gates the app renders
+				// as pickable chips; omitted when a gate is already set.
+				"verify_suggestions": gateSuggestions,
 			})
 		}
 		fmt.Println("\ncommandem: dry run. Re-run with --execute to fan out (worktree-isolated, denylist floor).")
