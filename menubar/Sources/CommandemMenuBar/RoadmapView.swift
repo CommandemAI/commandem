@@ -2598,15 +2598,17 @@ struct RoadmapView: View {
         // through. A single ZStack background draws the band + fill + border
         // in one secondary measure. (The earlier comment claiming an overlay
         // "costs no layout depth" was wrong; three of them certainly do.)
-        .background {
-            ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: Radius.sm).fill(sc.opacity(0.07))
-                RoundedRectangle(cornerRadius: Radius.sm)
-                    .strokeBorder(sc.opacity(0.20), lineWidth: 1)
-                RoundedRectangle(cornerRadius: 1.5).fill(sc).frame(width: 3)
-                    .padding(.vertical, 1)
-            }
-        }
+        // Whole-CARD hover highlight (owner 2026-09-10: "no mouseover effect
+        // for the entire thing, only over the numbers and the >"). The row had
+        // no onHover at all, so only its sub-controls (the #N tooltip, the
+        // status button, the action glyphs) reacted. The hover state lives in
+        // PhaseCardBackground -- a per-ROW local @State, never a shared
+        // hoveredPhase on the pane -- because the render doctrine forbids
+        // cross-row hover state (a shared var read by every card re-renders all
+        // 30 on each mouse move). This keeps the single-secondary-measure
+        // background the comment above depends on: still ONE ZStack, one
+        // .background, no new layout container.
+        .background { PhaseCardBackground(color: sc) }
     }
 
     private func phaseHeader(_ idx: Int) -> some View {
@@ -3596,5 +3598,33 @@ enum RoadmapManifestWatch {
     static func modified(project: String, model: CommandemModel) -> Date? {
         guard let u = url(project: project, model: model) else { return nil }
         return (try? FileManager.default.attributesOfItem(atPath: u.path))?[.modificationDate] as? Date
+    }
+}
+
+/// The phase card's background band + fill + border, with a PER-ROW hover
+/// highlight. Owns its own `hovered` @State so a mouse move over one card
+/// re-renders only THAT card -- never a shared `hoveredPhase` on the pane,
+/// which the render doctrine forbids (a shared hover var read by every row
+/// re-renders all 30 cards on each transition). Still ONE ZStack / one
+/// `.background` / no new layout container, so the single-secondary-measure
+/// property the phaseRow comment depends on is preserved.
+private struct PhaseCardBackground: View {
+    let color: Color
+    @State private var hovered = false
+    var body: some View {
+        ZStack(alignment: .leading) {
+            RoundedRectangle(cornerRadius: Radius.sm).fill(color.opacity(hovered ? 0.14 : 0.07))
+            RoundedRectangle(cornerRadius: Radius.sm)
+                .strokeBorder(color.opacity(hovered ? 0.38 : 0.20), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 1.5).fill(color).frame(width: 3)
+                .padding(.vertical, 1)
+        }
+        // Track the WHOLE card: the background view fills the row frame, and a
+        // tracking area on it fires for a hover anywhere over the card,
+        // including over the on-top buttons (their own tracking areas are
+        // additive, not blocking). contentShape makes the hit area the full
+        // rect rather than just the drawn (translucent) pixels.
+        .contentShape(Rectangle())
+        .onHover { hovered = $0 }
     }
 }
