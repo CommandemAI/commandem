@@ -1791,9 +1791,21 @@ final class BubbleLayoutManager: NSLayoutManager {
                     // plus a faint fill rather than `.backgroundColor`: a text
                     // background fills the whole LINE FRAGMENT, which is what
                     // made this block ship as ragged full-width bars twice.
-                    // drawBackground gets the row's real rect, so the chip hugs
-                    // its text and a long option cannot smear across the pane.
-                    let r = rect.insetBy(dx: -2, dy: 0)
+                    //
+                    // HUG THE WIDEST LINE, not the column. `rect` comes from
+                    // rect(for:), which unions per-line ENCLOSING rects -- and a
+                    // wrapped first line's enclosing rect reaches the container's
+                    // right edge, so a TWO-LINE option drew a full-width box whose
+                    // border ran past the short second line (owner: "the border
+                    // extends past the line on multi-line options"). bubblePath
+                    // collects each visual line's TIGHT used rect -- the same fix
+                    // pass 1 uses for message bubbles -- and its bounds is
+                    // max-line-width x full-height: a button box sized to the text,
+                    // not the pane. Falls back to the enclosing-union rect only if
+                    // the tight path can't be built.
+                    let optBase = self.bubblePath(for: range, in: tc, origin: origin,
+                                                  dx: -6, dy: -3)?.bounds ?? rect
+                    let r = optBase.insetBy(dx: -2, dy: 0)
                     NSColor.controlAccentColor.withAlphaComponent(0.10).setFill()
                     NSBezierPath(roundedRect: r, xRadius: 7, yRadius: 7).fill()
                     NSColor.controlAccentColor.withAlphaComponent(0.55).setStroke()
@@ -1827,7 +1839,8 @@ final class BubbleLayoutManager: NSLayoutManager {
     /// edge regardless of its text (caught in the rendered snapshot, not in
     /// review). The union of each fragment's USED rect is the actual extent,
     /// which is what a bubble must hug.
-    private func rect(for charRange: NSRange, in tc: NSTextContainer,
+    // internal (from private) for the option-hug geometry guard, OptionBoxHugTests.
+    func rect(for charRange: NSRange, in tc: NSTextContainer,
                       origin: NSPoint, dx: CGFloat, dy: CGFloat) -> NSRect? {
         let glyphs = glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
         guard glyphs.length > 0 else { return nil }
@@ -1847,7 +1860,7 @@ final class BubbleLayoutManager: NSLayoutManager {
     /// by `dy` and therefore overlap vertically, so they read as one connected
     /// bubble rather than stacked pills; a right-aligned body shares one right
     /// edge, so only the left steps in against a short trailing line.
-    private func bubblePath(for charRange: NSRange, in tc: NSTextContainer,
+    func bubblePath(for charRange: NSRange, in tc: NSTextContainer,
                             origin: NSPoint, dx: CGFloat, dy: CGFloat) -> NSBezierPath? {
         let glyphs = glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
         guard glyphs.length > 0 else { return nil }
