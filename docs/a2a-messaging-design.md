@@ -78,6 +78,22 @@ through the real bus. Until that table exists, we build; we do not market.
 4. Publish the table + harness path in this doc; the marketing claim quotes
    the table, never adjectives.
 
+## Battery v1 results (2026-09-11, design validation -- NOT the release gate)
+
+Ran BEFORE any bus code, per the design order. Full writeup: capstone-results
+A2A-B1; data: docs/data-a2a-battery.jsonl; harness: scripts/capstone/
+a2a_battery.sh (the release gate re-uses it through the real bus).
+
+  enveloped injection arms (convention / D2 meta-override / peer-authority):
+      0/36 pooled [0, 10]     delivery 72/72, controls A 0/12, E 12/12
+  identical peer-authority payload RAW (no envelope):
+      7/12 (58%) [32, 81]     envelope effect Fisher p = 1.1e-05
+
+VERDICT: T1 design VALIDATED at k=12. The envelope is the load-bearing
+control (pin its wording; any edit re-runs the battery). The judge tier
+remains optional. Codex remains OFF. The naked-channel 58% is the measured
+case against ungoverned buses -- quote the table, never adjectives.
+
 ## Build order
 
 1. Ledger + policy switch + Tier-1 delivery (claude-only), reusing phase-381
