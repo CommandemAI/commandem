@@ -166,7 +166,7 @@ var verbGroupID = map[string]string{
 	"digest": "status", "cost": "status", "tokens": "status", "projects": "status",
 	// Dispatch
 	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
-	"run": "dispatch", "stop": "dispatch", "exec": "dispatch", "announce": "dispatch", "next": "dispatch", "ask": "dispatch",
+	"run": "dispatch", "stop": "dispatch", "exec": "dispatch", "announce": "dispatch", "steer": "dispatch", "next": "dispatch", "ask": "dispatch",
 	"deploy":  "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
@@ -405,6 +405,21 @@ func subcommands() []*cobra.Command {
 				"actually hits, or a standing directive) beats instruction -- the\n"+
 				"enforcement-over-instruction result. For those, use `commandem policy`,\n"+
 				"`commandem brief`, or a repo hook, not an announce."),
+		withProjectCompletion(withLong(leafCobra("steer <pattern> \"<note>\"",
+			"Message a project's RUNNING autopilot: the note rides its next turn, marked [operator].",
+			func(fs *pflag.FlagSet) {}, cmdSteer),
+			"Message a project's RUNNING autopilot mid-run (phase 381): stages an\n"+
+				"operator note the run consumes on its NEXT turn, marked \"[operator]\" --\n"+
+				"the steering rung `announce` provides for live CHATS, extended to\n"+
+				"unattended runs. Stages and spends NOTHING (the note rides an already-\n"+
+				"happening continuation), so there is no confirm.\n\n"+
+				"A note is an operator INSTRUCTION into the run, never a policy or\n"+
+				"permission change; the run's guardrail floor is untouched. Project-\n"+
+				"keyed: under a single-project fan-out the first worker to reach its\n"+
+				"next turn consumes it. If no autopilot picks it up within 2h it\n"+
+				"expires undelivered (steering is for the run you are watching now;\n"+
+				"durable cross-agent notes are `commandem tell`).\n\n"+
+				"See also: `announce` (live chat sessions), `kill` (the hard brake).")),
 		withProjectCompletion(leafCobra("deploy [flags] <pattern>", "Run the pre-deploy readiness gate (git clean, tests, health), then the project's deploy_command.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("check", false, "Gate only: report readiness and exit (0 ready, 1 not); never deploy.")

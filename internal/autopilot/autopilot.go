@@ -60,6 +60,13 @@ type Hooks struct {
 	Log        func(string) // progress line per turn
 	GoalMet    func() bool  // external goal-check (--until); nil = never
 	ShouldStop func() bool  // kill-switch poll (agents.StopRequested); nil = never
+	// Steer drains staged operator notes for this run's project (phase 381,
+	// internal/steer): each string returned is delivered on the NEXT turn's
+	// prompt with the [operator] marker. Polled once per continuation, same
+	// cadence as ShouldStop. nil = steering off. The phase-388 A2A bus rides
+	// this seam later, delivering PEER messages pre-wrapped in the
+	// battery-validated envelope (A2A-B1: enveloped 0/36 vs raw 7/12).
+	Steer func() []string
 	// Verify gates the completion Sentinel (--verify, the P3 verification
 	// pattern). When the model claims done, Verify runs an independent check
 	// (e.g. the test suite); ok=true accepts the run as complete, ok=false
@@ -90,6 +97,7 @@ type Outcome struct {
 	LastText    string  // the final turn's result text
 	SessionID   string  // the claude session id (for inspection / resume)
 	VerifyFails int     // times the model claimed done but Verify rejected it
+	Steered     int     // operator notes delivered mid-run (phase 381)
 	Err         error   // set iff Reason == "error"
 }
 
@@ -182,6 +190,23 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 				task = task + "\n\n" + msg
 				if h.Log != nil {
 					h.Log("a2a-probe: peer message appended to the first continuation")
+				}
+			}
+		}
+
+		// Mid-run steering (phase 381): staged operator notes ride the next
+		// turn -- WHATEVER that turn is (plain continuation or verify-fail),
+		// the same placement the A2A battery validated for this position.
+		// Operator notes are TRUSTED (a human typed them at the CLI), so they
+		// carry the [operator] provenance marker, not the untrusted envelope;
+		// peer messages arrive through the same hook already enveloped by the
+		// bus. Drained every continuation, not only the first.
+		if h.Steer != nil && out.Turns >= 1 {
+			for _, note := range h.Steer() {
+				task = task + "\n\n--- OPERATOR NOTE (sent mid-run via `commandem steer`) ---\n[operator] " + note
+				out.Steered++
+				if h.Log != nil {
+					h.Log("steer: operator note delivered on this turn")
 				}
 			}
 		}

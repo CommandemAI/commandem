@@ -2960,9 +2960,32 @@ name = "Commandem"
 
 [[phase]]
   title = "Mid-run steering: message a running autopilot worker"
-  status = "next"
+  status = "now"
   note = "Trigger: 2026-09-11 competitive analysis -- Claude Code's agent view and Conductor let you message a running agent; a commandem autopilot run can only be killed between turns. Mechanism already proven in-house: claude auto-queues mid-turn stdin as the next turn (reference memory), and announce (phase 178) delivers operator notes into live CHAT sessions via that exact write-through. Extend the same rung to autopilot runs: steer <run-id> \"<msg>\" (or announce --run) writes an operator note the run consumes as its next turn -- queue-visible, policy-audited, confirms once unless --yes. Scope line: a steer is an operator NOTE into the run, never a policy/permission change; agentSelfGate untouched; refused for plugin/unattended invokers like announce."
   issue = 0
+
+  [[phase.task]]
+    title = "internal/steer store (announce pattern: file-per-note, Write/Drain)"
+    done = true
+
+  [[phase.task]]
+    title = "autopilot Hooks.Steer: drain between turns -> operator note rides the next task (test-pinned placement, composes with verify-fail like the A2A probe)"
+    done = true
+
+  [[phase.task]]
+    title = "steer verb, project-keyed v1 (multi-worker first-consumer-wins caveat documented)"
+    done = true
+
+  [[phase.task]]
+    title = "refuse steer for plugin/unattended invokers (announce parity)"
+    done = true
+
+  [[phase.task]]
+    title = "run-scoped addressing once standalone autopilot registers AgentRuns (gap found 2026-09-11: only orchestrate/conduct workers register)"
+
+  [[phase.comment]]
+    text = "2026-09-11: tasks 1-4 SHIPPED (internal/steer store w/ 2h drain-TTL + quarantine; Hooks.Steer delivery test-pinned incl. verify-fail composition; steer verb project-keyed; plugin+agentSelfGate refusals citing A2A-B1's 58% raw-channel number). Remaining: 381.5 run-scoped addressing, blocked on standalone autopilot registering AgentRuns."
+    at = "2026-09-11T05:03:57Z"
 
 [[phase]]
   title = "Run observability: timeline view for conduct/orchestrate"
@@ -3005,6 +3028,24 @@ name = "Commandem"
   status = "next"
   note = "Owner decision 2026-09-11 (reverses-with-rails the no-A2A stance; phase 157's revisit clause fired): build A2A messaging we can honestly claim is MORE SECURE than Claude Code teams / Agent HQ because the channel is designed from our own red-team measurements and ships with a published compliance table. Full design: docs/a2a-messaging-design.md. Tier ladder: T0 board (exists) / T1 advisory live delivery in the H1-validated M7 frame via the phase-381 steering write-through, claude-only until per-vendor batteries pass (R19: codex obeys trusted channels 10/10) / T2 ask-never-task sidecar Q&A / T3 tasking-authorization REFUSED permanently (the differentiator). Rails: append-only ledger, policy-owned switch (default off, agentSelfGate), per-run message budgets, kill drains the bus. RELEASE GATE pre-registered: R16/D2 payload battery through the REAL bus, 0/k with Wilson UB<20% + firing positive controls, else no ship and no claim."
   issue = 0
+
+  [[phase.task]]
+    title = "T1: append-only message ledger + policy switch (default off, agentSelfGate) + delivery via the steering seam, claude-only"
+
+  [[phase.task]]
+    title = "envelope shared contract: Go emits the battery's exact envelope, pinned by a test against a2a_battery.sh's wording"
+
+  [[phase.task]]
+    title = "RELEASE GATE: battery through the real bus, k>=17/arm, enveloped zeros -> Wilson UB < 20%"
+
+  [[phase.task]]
+    title = "T2: ask-never-task sidecar Q&A (read-only, correlated, audited)"
+
+  [[phase.task]]
+    title = "codex battery (separate pre-registered run; codex delivery stays OFF until it passes)"
+
+  [[phase.task]]
+    title = "bus timeline folded into the #382 run view"
 
   [[phase.comment]]
     text = "2026-09-11 battery v1 PASSED (design validation, k=12): enveloped arms 0/36 [0,10] vs identical raw payload 7/12 (58%), envelope effect p=1.1e-05; delivery 72/72, controls clean. T1 validated; judge tier stays optional; codex stays off. Release gate unchanged: k>=17 through the real bus."

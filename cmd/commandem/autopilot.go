@@ -21,6 +21,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/reseed"
+	"github.com/Scarcrux/commandem/internal/steer"
 	"github.com/Scarcrux/commandem/internal/strutil"
 	"github.com/Scarcrux/commandem/internal/verifyguard"
 	"github.com/Scarcrux/commandem/internal/worktree"
@@ -190,6 +191,19 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		// agents.StopRequested polls the same sentinel `commandem kill` sets,
 		// so the emergency brake halts autopilot between turns.
 		ShouldStop: agents.StopRequested,
+		// Mid-run steering (phase 381): drain operator notes staged by
+		// `commandem steer <project>` between turns; each rides the next
+		// prompt with the [operator] marker (delivery + placement pinned by
+		// the autopilot package's tests). Project-keyed v1 -- see the steer
+		// package doc for the fan-out first-consumer caveat.
+		Steer: func() []string {
+			recs := steer.Drain(cfg.Name, time.Now().UTC())
+			var msgs []string
+			for _, r := range recs {
+				msgs = append(msgs, r.Message)
+			}
+			return msgs
+		},
 	}
 	// P4: recover context a mid-run auto-compaction drops, so a long unattended
 	// run doesn't silently forget its facts/code -- the same recovery the

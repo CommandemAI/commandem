@@ -558,7 +558,12 @@ section above or in `commandem <verb> -h`.
   unless `--yes`; `--json`/`--dry-run` machine/preview. Refused for
   plugin/unattended-agent invocations (it steers live human sessions) and
   NOT exposed over MCP. Explicitly NOT for hook/infra changes that must
-  self-teach AT THE GATE (enforcement beats instruction); `deploy`
+  self-teach AT THE GATE (enforcement beats instruction); `steer` message a
+  project's RUNNING autopilot -- stages an operator note the run consumes on
+  its next turn, marked [operator] (phase 381; spends nothing, expires after
+  2h undelivered; refused for plugins and unattended runs -- an ungoverned
+  run-to-run channel is exactly what the A2A-B1 battery measured at 58%
+  injectable, so peer messaging goes only through the phase-388 bus); `deploy`
   pre-deploy readiness gate (git clean + tests +
   health) then run deploy_command (`--check` gate-only, `--force`,
   `--skip-tests`, `--yes`, `--json`); `next` dequeue queue_file;

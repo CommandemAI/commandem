@@ -112,6 +112,9 @@ var pluginExecutionVerbs = map[string]bool{
 	// stage-dispatch the fleet, never fire a note into live sessions as a
 	// silent trigger -- the same boundary the MCP server holds.
 	"announce": true,
+	// steer injects an operator note into a RUNNING unattended run's next
+	// turn -- the same steering class as announce, same refusal.
+	"steer": true,
 }
 
 // agentSelfVerbs are refused for a commandem invoked from INSIDE an
@@ -134,7 +137,14 @@ var agentSelfVerbs = map[string]bool{
 	// announce spends quota by injecting a turn into live chat sessions; an
 	// unattended run must not steer live human conversations mid-flight.
 	"announce": true,
-	"policy":   true, "prefs": true, "persona": true, "env": true,
+	// steer would let one unattended run inject "[operator]" notes into
+	// ANOTHER run's prompt -- exactly the ungoverned agent-to-agent channel
+	// the A2A design refuses (Tier-3) and the A2A-B1 battery measured at
+	// 58% injectable when unwrapped. Peer messaging, when it ships, goes
+	// through the phase-388 bus (enveloped, ledgered, policy-gated), never
+	// through the operator verb.
+	"steer":  true,
+	"policy": true, "prefs": true, "persona": true, "env": true,
 	// The approval gate itself (audit H1): an agent could answer its OWN
 	// pending prompt by shelling `commandem approve-tool <id> --allow`,
 	// making the human gate self-approvable by the party it gates. The
