@@ -232,6 +232,12 @@ func renderCard(c Card, w *os.File) {
 	for _, e := range c.Effects {
 		fmt.Fprintf(w, "  effect  : %s\n", e)
 	}
+	// Phase-1 credential posture disclosure: a brokered cloud CLI uses YOUR
+	// ambient credentials for this exact command (redirection flags are blocked).
+	// Per-grant least-privilege vaulting is phase 2.
+	if bn := binaryName(strings.Split(c.Pattern, "\x00")); bn == "aws" || bn == "gcloud" {
+		fmt.Fprintf(w, "  ⚠ creds  : uses your ambient %s credentials (per-grant vaulting is phase 2)\n", bn)
+	}
 	if strings.HasPrefix(c.Provenance, "repo-file:") {
 		fmt.Fprintf(w, "  ⚠ PATTERN SOURCE: %s (agent-authored text -- read it before authorizing)\n", c.Provenance)
 	}
@@ -244,8 +250,12 @@ func renderCard(c Card, w *os.File) {
 func unattended() bool { return os.Getenv("COMMANDEM_AGENT_RUN") == "1" }
 
 // PromptEnroll reads a passphrase twice from the terminal and enrolls it. If a
-// seal already exists it requires the CURRENT passphrase first, so an agent
-// cannot silently REPLACE the owner's key with one it knows (audit finding #1).
+// seal already exists it requires the CURRENT passphrase first, raising the bar
+// on the CLI path. HONEST LIMIT (re-audit 2026-09-11): the passphrase seal is a
+// 0600 file the same-uid agent can delete or overwrite directly, so this does
+// NOT make key replacement impossible -- only the un-forgeable factor (Touch ID
+// / Secure Enclave, `cap touchid`) provides that guarantee. The passphrase is
+// the phase-1 fallback; prefer Touch ID.
 func PromptEnroll() error {
 	if unattended() {
 		return errors.New("refusing to enroll a cap passphrase inside an agent run")
