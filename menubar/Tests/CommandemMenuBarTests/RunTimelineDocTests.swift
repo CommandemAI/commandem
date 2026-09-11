@@ -68,3 +68,29 @@ final class RunTimelineDocTests: XCTestCase {
         XCTAssertTrue(s.contains(String(repeating: "x", count: RunTimelineDoc.taskSlice) + "…"))
     }
 }
+
+extension RunTimelineDocTests {
+    // Phase 388.6: the A2A bus rides the timeline JSON as an additive "bus"
+    // key and renders as its own lane, honestly labeled project-keyed.
+    func testBusLaneDecodesAndRenders() {
+        let json = Data("""
+        {"timeline":[],"bus":[
+          {"ts":"2026-09-11T02:05:27Z","event":"delivered","to_project":"beacon","from_project":"pathem"},
+          {"ts":"2026-09-11T02:04:00Z","event":"staged","to_project":"beacon","from_project":"pathem"},
+          {"ts":"2026-09-11T01:00:00Z","event":"expired","to_project":"leakcheck"}
+        ]}
+        """.utf8)
+        let bus = RunTimelineDoc.decodeBus(json)
+        XCTAssertEqual(bus.count, 3)
+        let (doc, _) = RunTimelineDoc.docText([], bus: bus)
+        let s = String(doc.characters)
+        for want in ["A2A bus (recent, project-keyed)", "02:05", "delivered",
+                     "pathem → beacon", "expired"] {
+            XCTAssertTrue(s.contains(want), "missing \(want) in\n\(s)")
+        }
+        // An event with no from_project labels the operator, never blanks.
+        XCTAssertTrue(s.contains("operator → leakcheck"), s)
+        // Absent bus key -> empty, no lane rendered (older CLI compatibility).
+        XCTAssertTrue(RunTimelineDoc.decodeBus(Data(#"{"timeline":[]}"#.utf8)).isEmpty)
+    }
+}
