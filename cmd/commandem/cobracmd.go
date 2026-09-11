@@ -606,6 +606,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("watch", false, "Live monitor: re-render the queue every 2s until Ctrl-C (P6 run monitor).")
 				fs.Bool("receipts", false, "List recent finished-run receipts (cost/duration/reason/branch) instead of the queue.")
 				fs.Bool("md", false, "With --receipts: emit an exportable Markdown execution-economics report (cost + delivered + outcome per run).")
+				fs.Bool("timeline", false, "Run observability (phase 382): lanes grouped by dispatch kind with per-run turns/cost/verify-fails/branch-grade; `queue --timeline <run-id>` for one run's detail.")
 			}, cmdQueue),
 		withProjectCompletion(leafCobra("kill", "Hard kill the agent runtime + drop a cross-process stop sentinel.",
 			func(fs *pflag.FlagSet) {
