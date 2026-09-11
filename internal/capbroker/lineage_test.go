@@ -25,3 +25,25 @@ func TestInLineage(t *testing.T) {
 		t.Error("a non-ancestor pid must not be reported in lineage")
 	}
 }
+
+// parseProcPPID must handle a comm (field 2) that contains spaces AND ')' --
+// the whole reason to parse from the LAST ')'. Feeds the Linux caller-binding.
+func TestParseProcPPID(t *testing.T) {
+	cases := []struct {
+		stat string
+		want int
+		ok   bool
+	}{
+		{"1234 (bash) S 1000 1234 1234 0 -1", 1000, true},
+		{"4321 (weird )(: name) S 42 4321", 42, true}, // parens+space in comm
+		{"77 ((:-) sad) R 9 77 77", 9, true},          // leading '(' in comm
+		{"garbage-no-paren", 0, false},
+		{"88 (x) S", 0, false}, // too few fields after ')'
+	}
+	for _, c := range cases {
+		got, ok := parseProcPPID(c.stat)
+		if ok != c.ok || (ok && got != c.want) {
+			t.Errorf("parseProcPPID(%q) = (%d,%v), want (%d,%v)", c.stat, got, ok, c.want, c.ok)
+		}
+	}
+}
