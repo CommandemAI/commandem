@@ -2032,6 +2032,10 @@ struct HoverBarSpec {
     }
     let id: UUID
     let items: [Item]
+    // Per-message timestamp, shown as a leading label on hover ONLY when the
+    // always-on stamp pref is off -- so the settled header stays clean while the
+    // data is one gesture away (phase: document-seam polish #2). nil = omit.
+    var stamp: String? = nil
 }
 
 /// The mouseover action menu -- the affordance the hover highlight was always
@@ -2102,6 +2106,23 @@ final class HoverActionBar: NSView {
                                         bottom: Metrics.inset, right: Metrics.inset)
         stack.translatesAutoresizingMaskIntoConstraints = false
 
+        // Leading timestamp label (polish #2): shown when the always-on stamp is
+        // off, so hovering a message reveals its time without cluttering the
+        // header. A hairline separates it from the action buttons.
+        if let stamp = spec.stamp, !stamp.isEmpty {
+            let label = NSTextField(labelWithString: stamp)
+            label.font = .systemFont(ofSize: 11)
+            label.textColor = .secondaryLabelColor
+            label.translatesAutoresizingMaskIntoConstraints = false
+            label.setContentHuggingPriority(.required, for: .horizontal)
+            label.setContentCompressionResistancePriority(.required, for: .horizontal)
+            stack.addArrangedSubview(label)
+            let sep = NSBox()
+            sep.boxType = .separator
+            sep.translatesAutoresizingMaskIntoConstraints = false
+            sep.heightAnchor.constraint(equalToConstant: Metrics.cell - 8).isActive = true
+            stack.addArrangedSubview(sep)
+        }
         for (i, item) in spec.items.enumerated() {
             // A hairline before the rewind/destructive group, so Copy and Edit
             // are not two identical adjacent squares.

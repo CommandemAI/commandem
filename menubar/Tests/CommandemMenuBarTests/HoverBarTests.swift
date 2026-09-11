@@ -86,6 +86,29 @@ final class HoverBarTests: XCTestCase {
         c.actions = nil
         XCTAssertNil(c.barSpec(for: user.id), "no wired actions, no bar")
     }
+
+    /// Polish #2: the hover bar carries the per-message timestamp ONLY when the
+    /// always-on stamp pref is off -- so it complements the header, never dupes.
+    func testBarSpecStampFollowsPref() {
+        let m = msg("assistant", "hi")
+        let c = AppKitTranscriptView.Coordinator()
+        c.messages = [m]
+        c.actions = ChatRowActions(copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+                                   copyToComposer: { _ in }, resend: { _ in },
+                                   retry: {}, toggleTool: { _ in }, openFile: { _ in })
+        let key = ChatAppearancePrefs.stampKey
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(saved, forKey: key) }
+
+        UserDefaults.standard.set(true, forKey: key) // always-on -> hover stamp omitted
+        XCTAssertNil(c.barSpec(for: m.id)?.stamp,
+                     "with the always-on stamp ON, the hover bar must not duplicate it")
+
+        UserDefaults.standard.set(false, forKey: key) // header clean -> hover reveals it
+        let s = c.barSpec(for: m.id)?.stamp
+        XCTAssertNotNil(s, "with the always-on stamp OFF, the hover bar carries the timestamp")
+        XCTAssertEqual(s, ChatMessageRow.chatTimestamp(m.timestamp))
+    }
 }
 
 /// Where the hover bar sits. Pure, so placement is pinned rather than
