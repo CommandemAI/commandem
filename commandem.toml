@@ -2990,10 +2990,18 @@ name = "Commandem"
 
   [[phase.task]]
     title = "run-scoped addressing once standalone autopilot registers AgentRuns (gap found 2026-09-11: only orchestrate/conduct workers register)"
+    done = true
+
+  [[phase.task]]
+    title = "run-scoped addressing: steer --run <id> (bare autopilot registers a queue-visible AgentRun; kill --run works on bare runs too)"
 
   [[phase.comment]]
     text = "2026-09-11: tasks 1-4 SHIPPED (internal/steer store w/ 2h drain-TTL + quarantine; Hooks.Steer delivery test-pinned incl. verify-fail composition; steer verb project-keyed; plugin+agentSelfGate refusals citing A2A-B1's 58% raw-channel number). Remaining: 381.5 run-scoped addressing, blocked on standalone autopilot registering AgentRuns."
     at = "2026-09-11T05:03:57Z"
+
+  [[phase.comment]]
+    text = "2026-09-11 381.5 SHIPPED: bare autopilot now registers a queue-visible AgentRun (registerFleetRun reused, kind=autopilot; best-effort -- store failure degrades to v1, never blocks the run), which unblocked everything downstream at once: queue/timeline show bare runs, kill --run stops exactly one (runHalted layered on ShouldStop), and steer --run <id> delivers ONLY to that run (steer.Record.RunID additive; Drain(project, runID) leaves other-run-scoped notes for their own drains -- fan-out first-consumer caveat CLOSED for scoped notes, project-wide stays first-consumer-wins by design). Run-scoped store test + e2e contract (unknown run -> 1, no note -> 2). Phase fully done."
+    at = "2026-09-11T07:58:32Z"
 
 [[phase]]
   title = "Run observability: timeline view for conduct/orchestrate"

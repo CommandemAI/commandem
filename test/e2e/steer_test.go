@@ -50,3 +50,19 @@ func TestSteerStagesANote(t *testing.T) {
 		t.Errorf("unknown project exited 0")
 	}
 }
+
+// Phase 381.5: run-scoped addressing contract on the real binary.
+func TestSteerRunScopedContract(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("steerproj2")
+
+	// Unknown run id -> clean error, exit 1, nothing staged.
+	_, errb, code := c.run("steer", "--run", "no-such-run", "focus on the parser")
+	if code != 1 || !strings.Contains(errb, "no run") {
+		t.Errorf("unknown run: exit=%d stderr=%q, want 1 + 'no run'", code, errb)
+	}
+	// --run with no message -> usage, exit 2.
+	if _, _, code := c.run("steer", "--run", "some-id"); code != 2 {
+		t.Errorf("--run with no note exited %d, want 2", code)
+	}
+}

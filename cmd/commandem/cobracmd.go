@@ -407,7 +407,9 @@ func subcommands() []*cobra.Command {
 				"`commandem brief`, or a repo hook, not an announce."),
 		withProjectCompletion(withLong(leafCobra("steer <pattern> \"<note>\"",
 			"Message a project's RUNNING autopilot: the note rides its next turn, marked [operator].",
-			func(fs *pflag.FlagSet) {}, cmdSteer),
+			func(fs *pflag.FlagSet) {
+				fs.String("run", "", "Address ONE run by its queue id (phase 381.5): `steer --run <id> \"<note>\"`; the project positional is omitted.")
+			}, cmdSteer),
 			"Message a project's RUNNING autopilot mid-run (phase 381): stages an\n"+
 				"operator note the run consumes on its NEXT turn, marked \"[operator]\" --\n"+
 				"the steering rung `announce` provides for live CHATS, extended to\n"+

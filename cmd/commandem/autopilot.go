@@ -21,6 +21,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/a2a"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
+	"github.com/Scarcrux/commandem/internal/orchestrate"
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/steer"
 	"github.com/Scarcrux/commandem/internal/strutil"
@@ -184,13 +185,19 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 
 	memLimit := resolveMemLimit(cfg)
+	// steerRunID is filled after run registration below; the hooks close over
+	// it so declaration order stays natural (hooks first, registration later).
+	runIDSlot := ""
+	steerRunID := func() string { return runIDSlot }
 	turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
 		return agents.RunTurn(ctx, runDir, task, "bypassPermissions", model, effort, resumeID, memLimit, allowWeb, allowList)
 	}
 	hooks := autopilot.Hooks{
 		Log: func(msg string) { fmt.Printf("commandem: autopilot: %s\n", msg) },
 		// agents.StopRequested polls the same sentinel `commandem kill` sets,
-		// so the emergency brake halts autopilot between turns.
+		// so the emergency brake halts autopilot between turns. The per-run
+		// brake (`kill --run <id>`) is layered on below once the run record
+		// exists (phase 381.5).
 		ShouldStop: agents.StopRequested,
 		// Mid-run steering (phase 381): drain operator notes staged by
 		// `commandem steer <project>` between turns; each rides the next
@@ -200,8 +207,9 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		Steer: func() []string {
 			var blocks []string
 			// Operator notes are TRUSTED (a human typed them): the [operator]
-			// marker, not the untrusted envelope.
-			for _, r := range steer.Drain(cfg.Name, time.Now().UTC()) {
+			// marker, not the untrusted envelope. Drains project-wide notes
+			// plus any scoped to THIS run (steerRunID set at registration).
+			for _, r := range steer.Drain(cfg.Name, steerRunID(), time.Now().UTC()) {
 				blocks = append(blocks, "--- OPERATOR NOTE (sent mid-run via `commandem steer`) ---\n[operator] "+r.Message)
 			}
 			// A2A peer messages arrive already wrapped in the battery-validated
@@ -290,6 +298,23 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			Model: model, Effort: effort, Phase: agents.Running, CreatedAt: time.Now().UTC(),
 		})
 	}
+	// Phase 381.5: a BARE autopilot run registers a queue-visible AgentRun
+	// like orchestrate/conduct workers always did -- so `commandem queue`
+	// shows it, `kill --run <id>` stops exactly this run, and
+	// `steer --run <id>` addresses exactly this run (the fan-out
+	// first-consumer caveat closes). Best-effort: a store failure degrades
+	// to the v1 project-keyed behavior, never blocks the run.
+	rec, _ := registerFleetRun(agentStore, cfg.Name, goal,
+		acrossRunOpts{kind: "autopilot", model: model, effort: effort})
+	if rec != nil {
+		runIDSlot = rec.RunID
+		fmt.Printf("commandem: run id %s (steer --run / kill --run address it).\n", rec.RunID)
+		// Layer the per-run brake: `kill --run <id>` moves the record to a
+		// terminal phase in another process; polling it between turns stops
+		// exactly this run (the orchestrate-worker semantics, now for bare runs).
+		prevStop := hooks.ShouldStop
+		hooks.ShouldStop = func() bool { return prevStop() || runHalted(rec.RunID) }
+	}
 
 	// --seed (P5): prepend the turn-1 prompt with live project state (failing
 	// checks, open PRs) and cross-project memory. Only the PROMPT is seeded;
@@ -325,6 +350,13 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		MaxBudgetUSD:   maxBudget,
 	}, turn, hooks)
 
+	if rec != nil {
+		res := orchestrate.SubResult{Reason: out.Reason}
+		if out.Err != nil {
+			res.Err = out.Err.Error()
+		}
+		finishFleetRun(agentStore, rec, res)
+	}
 	if agentStore != nil {
 		phase := agents.Executed
 		if out.Reason == "error" {
