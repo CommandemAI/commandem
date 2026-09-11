@@ -1654,6 +1654,21 @@ enum Snapshot {
             ])
         }
 
+        // Phase 385: the full-table window content -- the wide-table browse
+        // path (its own two-axis scroller + copy-as-markdown).
+        trace("45-full-table")
+        shot("45-full-table", into: dir, size: CGSize(width: 720, height: 340)) {
+            FullTableView(table: MarkdownText.ParsedTable(
+                headers: ["capability", "commandem", "claude code", "cursor", "devin", "conductor", "notes"],
+                alignments: [.leading, .center, .center, .center, .center, .center, .leading],
+                rows: [
+                    ["fleet attention view", "yes", "no", "no", "no", "no", "the layer-above moat"],
+                    ["worktree fan-out", "yes", "partial", "no", "yes", "yes", "guardrails inherited"],
+                    ["mid-run steering", "yes", "yes", "no", "yes", "yes", "steer --run <id>"],
+                    ["measured A2A bus", "yes", "no", "no", "no", "no", "0/54 vs 58% naked baseline"],
+                ]))
+        }
+
         // Phase 382: the run-observability timeline document (lanes by kind,
         // receipt join, grade badges) with fixture rows -- the doc builder is
         // pure, so the snapshot needs no subprocess.
