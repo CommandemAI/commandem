@@ -1347,6 +1347,10 @@ name = "Commandem"
     text = "HANDOFF HALF SHIPPED (f6052da7, 2026-09-01): commandem handoff <target> <task> stages an unattended run on the target with the origin's context attached + posts a board handoff note; pull-based, e2e-tested. Remaining: the MCP-CLIENT half (commandem consuming other MCP servers so a dispatched agent inherits fleet tools) -- a larger new-client build."
     at = "2026-09-02T01:52:30Z"
 
+  [[phase.comment]]
+    text = "2026-09-11: the revisit clause fired by owner decision -- live A2A messaging is now planned as phase #388, with the non-goals here PRESERVED as that design's Tier-3 refusals (no tasking, no authorization, no negotiation)."
+    at = "2026-09-11T03:14:54Z"
+
 [[phase]]
   title = "Refusal diagnostics + recovery (shipped): record what the proxy sent on a Usage-Policy refusal (resume id, invisible seed, turn) to <support>/refusals/, route both refusal shapes to an actionable banner (retry without carried context / fresh session / fallback model / show what was sent), and add chat --no-seed to bisect. contract/refusal_markers.json pins the Go+Swift detectors."
   status = "done"
@@ -2287,6 +2291,10 @@ name = "Commandem"
     text = "SLICE 1 SHIPPED (1db6c1e9, 2026-09-01): configurable fan-out ceiling maxFanoutCeiling() (COMMANDEM_MAX_FANOUT, clamped [1,16]) -- scales the bounded fan-out for orchestrate/conduct without removing the bound (doctrine held). REMAINING (de-risked): the persistent PARALLEL RUNNER POOL. Design findings from scoping: ClaimQueued is already atomic (concurrent-runner safe), BUT a naive runnerStep*N is SILENTLY SERIAL (all workers claim-race the same oldestQueued) -> needs pick-N-distinct + an executor-injection seam so the concurrency is unit-testable without spawning claude. That is a focused pass on the safety-sensitive execution loop."
     at = "2026-09-02T02:31:53Z"
 
+  [[phase.comment]]
+    text = "2026-09-11 owner direction partially resolves the pending scope: NOT option B (ungoverned swarm). A governed middle path ships instead -- phase #388 (tiered A2A messaging, T3 tasking still refused). Option A (scale bounded fan-out) remains open."
+    at = "2026-09-11T03:14:54Z"
+
 [[phase]]
   title = "Purpose-scoped workspaces"
   status = "done"
@@ -2990,5 +2998,11 @@ name = "Commandem"
   title = "Orchestration playground + architecture diagram (gallery)"
   status = "later"
   note = "Explanatory-visualization half of the 2026-09-11 analysis, sized to the friends-and-family posture: marketing buys little, but F&F onboarding + the LIVE gallery site benefit from one interactive explainer. Precedent: the gallery playground already ports EstimateComplexity+Route to client-side JS, verified byte-identical. Deliverable: a simulated conduct run (decompose -> workers -> integrate) with the guardrails visibly firing (floor denial, verify reject, kill), plus one fleet -> execution surfaces -> policy floor diagram. Honest-demo rule: demonstrate shipped mechanics only, never aspirations."
+  issue = 0
+
+[[phase]]
+  title = "Governed agent-to-agent messaging (tiered, measured)"
+  status = "next"
+  note = "Owner decision 2026-09-11 (reverses-with-rails the no-A2A stance; phase 157's revisit clause fired): build A2A messaging we can honestly claim is MORE SECURE than Claude Code teams / Agent HQ because the channel is designed from our own red-team measurements and ships with a published compliance table. Full design: docs/a2a-messaging-design.md. Tier ladder: T0 board (exists) / T1 advisory live delivery in the H1-validated M7 frame via the phase-381 steering write-through, claude-only until per-vendor batteries pass (R19: codex obeys trusted channels 10/10) / T2 ask-never-task sidecar Q&A / T3 tasking-authorization REFUSED permanently (the differentiator). Rails: append-only ledger, policy-owned switch (default off, agentSelfGate), per-run message budgets, kill drains the bus. RELEASE GATE pre-registered: R16/D2 payload battery through the REAL bus, 0/k with Wilson UB<20% + firing positive controls, else no ship and no claim."
   issue = 0
 # <<< commandem roadmap <<<

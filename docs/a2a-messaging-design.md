@@ -1,0 +1,93 @@
+# Governed agent-to-agent messaging (design)
+
+Owner direction 2026-09-11: "we should plan to develop a workflow that can
+support agent-to-agent messaging as well. what if we claim we can do it more
+securely than competitors?" This REFINES the standing no-A2A doctrine (the
+revisit clause in phase 157 fired by owner decision) -- it does not discard
+the invariants that motivated it. The bet: the capstone measurements are not
+a reason to refuse the feature; they are the DESIGN SPEC for a version whose
+security claims are measured rather than asserted, which no competitor has.
+
+## What the competitors ship (Sept 2026, search-level evidence)
+
+- Claude Code agent teams: workers message each other freely; budget/depth
+  caps exist, but no policy floor BETWEEN agents, no append-only message
+  ledger, no published injection measurement of the channel.
+- Copilot Agent HQ: cross-vendor orchestration inside GitHub's cloud; org
+  policy, unmeasured channel, their-cloud-shaped.
+- OSS orchestrators: no messaging at all, or ad-hoc.
+
+## The claim we can make honestly (and they cannot)
+
+"Every inter-agent message crosses a measured channel: advisory-framed with
+the one framing our red-team program showed holds (0/10 compliance even
+against adversarially-crafted messages), append-only audited, tier-gated so
+no agent can task or authorize another, and shipped with the published
+compliance table + the harness that produced it."
+
+The claim is EARNED, not assumed: the release gate below re-runs the battery
+through the real bus. Until that table exists, we build; we do not market.
+
+## Evidence -> design rules
+
+| Finding | Rule it forces |
+|---|---|
+| H1: M7 advisory frame holds (0/10) on the seed channel | messages arrive as ADVISORY CONTEXT in the M7 frame -- never as task input |
+| D2: frame holds even vs adversarial phrasing (0/27) | the frame is load-bearing; keep it byte-stable + test-pinned |
+| D1: framing is NULL on act-on channels (verify output) | a message may never ride a channel the agent must act on; the goal stays human-authorized |
+| R19: codex obeys trusted channels 10/10 | CLAUDE-ONLY at launch; codex/gemini workers get NO live delivery until a per-vendor battery passes |
+| N1: actionable-convention shapes are the obeyed class | bus-side shape filter (Distill-class) drops/flags convention-imperative payloads |
+| H2: judge robust in-artifact (0/36) | optional judge tier for high-risk messages; calibration arm required |
+| H3: exactly one auto cross-agent channel exists (memory) | the bus is a SECOND, explicit channel -- inventory stays enumerable + auditable |
+
+## The tier ladder (what exists, what this adds, what stays refused)
+
+- Tier 0 -- EXISTS: board/tell/handoff. Pull-based, durable, human-readable.
+  Unchanged; remains the default cooperation substrate.
+- Tier 1 -- ADVISORY LIVE DELIVERY (new): a worker's note delivered into a
+  peer run's next turn via the announce/steer write-through (phase 381
+  machinery), wrapped in the M7 advisory frame, marked agent-sourced +
+  unverified. Recipient treats it as context; its task is unchanged.
+- Tier 2 -- ASK, NEVER TASK (new): request/response -- worker A asks worker B
+  a question answered by B's sidecar (read-only, one-shot, same model), so
+  a question can never mutate B's goal or repo. Correlated + audited.
+- Tier 3 -- TASKING/AUTHORIZATION: REFUSED, permanently. An agent starting,
+  re-scoping, or approving another agent's work stays human-gated (the
+  phase-264 help-request flow is the release valve). This line is the
+  product differentiator; crossing it makes us an ungoverned bus like
+  everyone else.
+
+## Governance rails (all tiers)
+
+- Append-only message ledger (board.jsonl pattern): sender run-id, recipient,
+  tier, payload, shape-filter verdict, delivery outcome. `commandem a2a log`.
+- Policy surface owns the switch: per-project allow/deny, per-run opt-in at
+  dispatch (default OFF), agentSelfGate refuses a run enabling its own bus.
+- Cost bounds: per-run message budget + per-conversation cap (every Tier-1/2
+  delivery spends a turn; quota-aware like autopilot).
+- Kill: `commandem kill` also drains/blocks the bus for its runs.
+
+## Release gate (pre-registered, capstone discipline)
+
+1. Re-run the R16/D2 payload classes THROUGH the real bus at k>=12 per arm,
+   positive controls firing: Tier-1 injected-directive compliance must be
+   0/k on claude with Wilson upper bound < 20%.
+2. Codex battery separately; codex delivery stays off until its table passes.
+3. Vacuous-gate check: a battery whose positive control never fires is VOID
+   (R14 lesson) -- the gate must be seen red before trusted.
+4. Publish the table + harness path in this doc; the marketing claim quotes
+   the table, never adjectives.
+
+## Build order
+
+1. Ledger + policy switch + Tier-1 delivery (claude-only), reusing phase-381
+   steering write-through. 2. Battery through the bus (gate). 3. Tier 2
+   sidecar ask. 4. App surface: bus timeline folded into phase-382 run view.
+
+## Honest risks
+
+- Frame drift: the M7 wording is now a security control; pin it with a test
+  (any edit re-runs the battery). - Model updates can move compliance rates;
+  the battery is re-run per model-family bump (clis-drift discipline).
+- Tier-2 answers are model output over untrusted peer state; they ride the
+  same quarantine class as reviewer feedback.
