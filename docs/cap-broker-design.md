@@ -32,13 +32,14 @@ recorded here so the next auditor isn't misled:
   opportunistic agent, NOT a hostile same-uid agent that rewrites the helper
   binary or swaps the keychain item + the stored pubkey. That is the sandbox/
   Outpost's job (§2.1).
-- **PLATFORM GAP (audit-noted 2026-09-11):** the caller-lineage binding is
-  **darwin-only** (`peer_darwin.go` reads LOCAL_PEERPID + `/bin/ps`; the
-  non-darwin stub skips it), so on a Linux Outpost `commandem node` a same-uid
-  process holding the routing token reaches the broker regardless of lineage.
-  The token + whole-argv match + hardened exec still apply, and Touch ID is
-  macOS-only anyway, but if the node is in scope the next gap is Linux
-  caller-binding (SO_PEERCRED + `/proc/<pid>/stat` ppid). Not built.
+- **PLATFORM (caller-binding, 2026-09-11):** darwin uses LOCAL_PEERPID +
+  `/bin/ps` (`peer_darwin.go`); **Linux now uses SO_PEERCRED + `/proc/<pid>/stat`
+  ppid** (`peer_linux.go`) -- so the Outpost `commandem node` (the platform most
+  likely co-tenanted with same-uid processes) enforces lineage too, closing the
+  gap the audit named. SO_PEERCRED is captured at connect, so it even survives
+  the peer closing (no darwin-style close race). Only a future non-darwin/
+  non-linux port falls back to the token-only stub. Touch ID stays macOS-only
+  (the node's factor path is the passphrase / future phone factor).
 
 # Hard-Floor Authorization for Unattended Runs — Decision Document
 

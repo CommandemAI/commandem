@@ -3229,4 +3229,10 @@ name = "Commandem"
   status = "done"
   note = "The collapsible side panel already shipped (title-bar sidebar.left button + Cmd-B + palette), but columnVisibility was @State so a collapsed sidebar reopened on every launch. Backed it with an @AppStorage Bool (commandem.sidebarCollapsed) via a computed NavigationSplitViewVisibility binding (the enum isn't @AppStorage-able directly). Release build links clean -- the CommandemWindow.body type-check ceiling was NOT hit (binding-source swap, no new modifier). No new render cost: the Bool changes only on toggle, and every @AppStorage in the body already subscribes to all defaults writes so no new invalidation trigger."
   issue = 0
+
+[[phase]]
+  title = "Linux caller-binding for the Outpost node (SO_PEERCRED + /proc)"
+  status = "done"
+  note = "Closes the platform gap the phase-136 convict pass named: the CapBroker caller-lineage check (design attack #12) was darwin-only, so a Linux commandem node skipped it (token-only). peer_linux.go adds socketPeerPID via SO_PEERCRED (golang.org/x/sys/unix GetsockoptUcred -- captured at connect, so it survives the peer closing, no darwin-style close race) + peerProcessTable from a /proc scan; the /proc/stat ppid parse (parseProcPPID, pure + untagged) handles a comm containing spaces/parens by parsing from the last ')' and is unit-tested (TestParseProcPPID). peer_other.go narrowed to !darwin && !linux (remaining-platform token-only stub). broker.handle already fails CLOSED on any peer/table failure for both real platforms, skipping only the errNoPeer stub, so no broker changes were needed. Both GOOS=darwin and GOOS=linux build; full Go suite green. x/sys promoted to a direct dep."
+  issue = 0
 # <<< commandem roadmap <<<
