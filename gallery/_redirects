@@ -1,2 +1,3 @@
-/playground    /    301
-/playground.html    /    301
+# Cloudflare Pages redirects. Explicit 301s for removed pages.
+# (The /playground 301 was removed 2026-09-11: the orchestration
+#  playground is a live page again -- gallery/playground.html.)
