@@ -45,8 +45,8 @@ name = "Commandem"
 
 # >>> commandem roadmap (managed: edit phases in the Commandem app or `commandem roadmap`) >>>
 [[milestone]]
-  title = "Ship v1.0 to friends & family"
-  why = "DECISION: NOT a public/OSS release -- friends & family only. Distribution is a signed build + dead-simple install for a handful of trusted users; no public repo, no launch, no HN/marketing. Trust still matters (it runs agents on their machines) and so do correctness + easy install, but the public-audience pressure is gone."
+  title = "Ship v1.0 (public open-source release)"
+  why = "DECISION (2026-09-11, reversing the 2026-09-06 friends-and-family call): this IS a public open-source release. The channel is OSS via GitHub (as the main Positioning section always said). The repo stays PRIVATE until ready -- flipping it public needs the owner explicit go-ahead, and the API key is rotated before any public announce. Trust matters (it runs agents on users machines) and so do correctness + easy install; the public-audience pressure is back on."
   status = "now"
 
 [[milestone]]
@@ -65,7 +65,7 @@ name = "Commandem"
   status = "next"
 
 [[milestone]]
-  title = "Solid, installable builds for friends & family"
+  title = "Solid, installable builds for the public release"
   why = "Reframed from 'unlock the OSS contributor base' -- moot now the app is private F&F. Keep the useful subset: quality CI on the private repo + a clean install path + Linux support only if an F&F member needs it. Dropped the public-distribution / goose-as-marketing rationale."
   status = "next"
 
@@ -87,7 +87,7 @@ name = "Commandem"
   title = "Document-seam polish remainders (named when the beautification lane closed)"
   status = "next"
   note = "What the beautification wave named as its own next steps rather than shipping: (1) STREAMING-TAIL STYLING inside the document -- the live tail is still SwiftUI rows, so a message crossing the settled/live seam changes appearance mid-stream; unifying it means the doc builder has to accept a partial trailing message cheaply (the docKey already rebuilds per content, so the cost question is real and unmeasured). (2) PER-MESSAGE TIMESTAMPS ON HOVER -- the sender/timestamp prefs are all-or-nothing per transcript; hover-revealed stamps would let the header stay clean while keeping the data one gesture away, and the hover machinery already exists (HoverTextView paints without laying out). (3) The last parity item: hover-revealed vs always-visible message actions. None of the three is a wedge or a correctness gap -- they are polish, deliberately queued rather than folded into a closing lane."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.comment]]
@@ -518,14 +518,14 @@ name = "Commandem"
   title = "Onboarding + docs for OSS"
   status = "done"
   note = "scan/import polish, quickstart, man pages, examples"
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
-  title = "v1.0 friends & family release"
+  title = "v1.0 public release"
   status = "next"
-  note = "Private v1.0 for friends & family -- NOT public, no announce/HN. Still worth doing: a secrets/PII hygiene sweep of the tree, LICENSE present, a docs/screenshot accuracy pass, tag v1.0.0, then hand the signed build to the handful of trusted users. The public-repo flip + API-key-rotation blocker is off the table (private repo)."
-  milestone = "Ship v1.0 to friends & family"
+  note = "PUBLIC open-source v1.0 (owner 2026-09-11, reversing the friends-and-family call). To do: a secrets/PII hygiene sweep of the tree, LICENSE present, a docs/screenshot accuracy pass, tag v1.0.0. RELEASE GATES back ON: rotate GOOGLE_AI_STUDIO_API_KEY before any public announce, and the public-repo visibility flip needs the owner's EXPLICIT go-ahead (never on inference). The repo stays PRIVATE until then; readiness work (LICENSE/CONTRIBUTING/SECURITY/etc.) is already largely in place -- see the OSS-release-prep memory."
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.task]]
@@ -818,7 +818,7 @@ name = "Commandem"
   title = "Perf audit execution (2026-07-15 audit)"
   status = "done"
   note = "pane persistence + verb latency + tick efficiency -- Done 2026-07-16: switch CPU 30-35%->13.8% measured. Disk transcript cache (sessions .9s->0, usage 1.3s->0, stats 1.3s->.07); LastTurnFrom tick memo; board column + manifest-stat caches. Pane .id() refactor CLOSED by measurement (no pane hot post-cache); approvals gate + isGitRepo removal rejected as non-issues."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.task]]
@@ -1093,28 +1093,28 @@ name = "Commandem"
   title = "Perf deep pass: baselines banked, extraction next"
   status = "done"
   note = "ROUND 2 COMPLETE, A/B-PROVEN (identical scripted workloads, before/after samples banked in the support dir). The composer menu clusters (the / command menu's four Pickers + the Mode/auto-continue/session cluster) moved from ChatPaneView extension properties -- re-evaluated every keystroke -- into Equatable child structs (ComposerCommandMenu + ComposerControlsCluster, the ChatTranscriptView boundary pattern; chat flags read inside so @Observable subscribes each cluster directly). RESULT: typing workload sizeThatFits 2112->688 (-67%), placeChildren 575->191, popup adaptors 30->10, updateNSView 37->16; zero RenderWatch warns for either cluster. Switching improved modestly as predicted (10124->8386 sizeThatFits, popup 104->62): a switch legitimately CREATES the pane once, and the residual ~8.4k probes are the detail's STRUCTURAL nested-flex layout -- that flattening is ROUND 3 (own evidence round; candidates: the detail's stacked flexible frames between DraggableSplit and the tab content, the header/tab chrome depth). Shipped alongside: opt-in in-app changelog (banner What's-new + tray entry, CHANGELOG.md bundled at build), reply-chip harness-XML sanitizer, the update banner's live debut."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "Perf round 3: latency redistribution, census-flat (honest record)"
   status = "done"
   note = "Round 3 (two-phase transcript first-paint + merged row paddings, be770bc) A/B'd on the identical switch workload: CENSUS-FLAT (9449 vs round-2's 8386 sizeThatFits -- within run noise; padding nodes unchanged within +/-10%). The honest finding is about the INSTRUMENT: the two-phase paint redistributes row layout off the critical frame (12 rows on the switch frame, the rest at +120ms above the viewport) -- a 12s frame-count sample counts both phases identically and is structurally blind to first-frame latency, the thing the fix targets. The padding merge sits below the noise floor. VERDICT SOURCE: felt switching latency (user), or -- if still laggy -- the next instrument is a per-switch one-shot timing (pendingNavigation -> first transcript tick), not another census. Round 2's typing -67% stands as the pass's measured win."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "Perf round 4 + lag-class detection (probe-driven)"
   status = "done"
   note = "SwitchProbe (per-switch selection->first-committed-frame ms, switch_timings.log) replaced censuses as the switch instrument and immediately named the causes: beacon 5780ms; the hang auto-sample named (1) the round-3 two-phase paint INVERTED by @State surviving view reuse (fix .id(project)), (2) SMAppService.status sync XPC per tray-menu eval (fix cache), (3) HiddenProjects.parse re-splits (fix memo). Detection gap closed: STALL tier logs 1-4.9s wedges with true duration + mid-stall self-sample (cooldown, one capture/episode). Static sweep for the blocking-call class: clean. Doctrine updated with the three classes. Also shipped: per-project default view (rowMenu), terse sidebar-fit update banner."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "Customizability round (audit-driven)"
   status = "done"
   note = "docs/customizability-audit.md (2026-07-26 full-sweep). Quick wins queued: global default agent (parity with model/mode/effort), app snooze duration submenu + pref, prefs knownPrefs completeness (chat_allow_override, local_llm_*), resettableKeys completeness. Decisions listed: default_mode split-brain (Go vs app vocab), full keyboard rebind pass, focus-window mirror divergence. Non-exposure of layout-safety clamps + poll cadences recorded as deliberate."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.task]]
@@ -1145,35 +1145,35 @@ name = "Commandem"
   title = "Perf round 4 A/B verdict + stall-sampler first catch"
   status = "done"
   note = "A/B on the round-4 build: ORGANIC switches 125-204ms (was 617-5780ms pre-fix) -- the felt lag is fixed; the .id(project) + XPC-cache fixes verified by real usage data in switch_timings.log. The STALL tier's first live catch (22:04 wedge, pane=home, mid-sampled at ~2s with correct one-capture-per-episode) named two more render-path defects, both fixed (323a234): PathemAvailability's per-row LaunchServices lookup (a .contextMenu closure evaluates during ROW RENDER -- eager, like Menu; doctrine amended mentally: contextMenu IS a render path) and the HiddenProjects one-slot memo thrashing on alternating hidden/pinned raws. REMAINING known wedge class: rapid commandem://open bursts stack home-pane layout (8 opens in 11s wedged ~10s); organic use unaffected; the stall sampler will keep naming it if it matters."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "Localization: deferred (owner decision 2026-07-26)"
   status = "later"
   note = "Assessed: i18n layer is a sound seed (catalog + fallback contract + lang pref, es/de) at ~1% CLI coverage, 0% app. Decision: defer -- English-primary fits the power-dev audience; keep the catalog as the community-contribution vector (add-a-locale = canonical good-first-issue). If revisited: selectively grow the CLI catalog to the daily-loop verbs (~40-60 keys) before touching the app."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "Skills pillar (observe -> distribute -> measure)"
   status = "done"
   note = "Skills pillar COMPLETE (2026-08-28): OBSERVE (skills verb, per-project + user level, --json, e2e-tested) -> DISTRIBUTE (skills install: fleet targets --all/--group/--tag, brief-style create/update/in-sync statuses, sha256 content identity + drift marking, registry/builtin/project:name sources, --registry flag honored) -> MEASURE (measure --skill A/B via eval.toml, per-model verdicts, --post one-step publish, approval gate + staleness cadence in phase 296) -> the app Discover tab Skills section (verdict-badged rows, user-level install with confirm). Registry serves skills as the third artifact kind (phase 295)."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "Skills distribute + measured-skills protocol SHIPPED; freeze leaf #3 fixed"
   status = "done"
   note = "skills install (fleet sync, drift marking, e2e) + publication-grade measure (exact McNemar + Wilson + UNDERPOWERED honesty, battery versioning, eval.toml declared-eval protocol, measure --skill) shipped -- the capstone-POC foundation (measured-skills thesis). Freeze leaf #3 (Diff pane, 08:32 auto-restart) root-caused from its own stall sample in minutes and display-capped (600 lines; LazyVStack-in-plain-VStack defeats laziness). Policy Set-all no-op root-caused: hard-floor lifts recorded-but-refused with zero disclosure; UI now locks hard-floor rows + bulk reports skips honestly."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "CapBroker: app-enforced floors (OWNER GREEN-LIT)"
   status = "next"
   note = "Owner decisions 2026-07-27: (1) the APP enforces + EXECUTES floor operations -- the agent requests, Commandem performs; claude must not be able to override the app (= CapBroker's supervisor-mediated exec, docs/cap-broker-design.md); (2) spawn-time --cap grants pre-empt pause-and-page; (3) the COMMAND CENTER is the approval console: all chats + all agent actions viewable AND overridable there. First slice shipped: home Chats overview (every session, state chip, inline Allow/Deny on pending confirms, Stop, Open) joining the already-decidable approvals + killable runs. Next: cap exec verb + broker + ceremony + pause-and-page queue kind."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.comment]]
@@ -1212,7 +1212,7 @@ name = "Commandem"
   title = "Persona-scoped floor hardness (core SHIPPED; wiring next)"
   status = "done"
   note = "Owner decision 2026-07-27: strictness is a persona, not a universal. floor_mode=hard|disclosed shipped in internal/policy (2ebe9da): disclosed makes unsafe_allow reach the hard floor (disclosure machinery intact; project manifests can NEVER set it -- test-pinned against the 07-24 hole). REMAINING SLICES: (1) persona apply wiring -- solo/oss personas set floor_mode=disclosed, regulated/balanced keep hard; (2)  subcommand (tomledit RMW like disable-floor); (3) app policy pane: lock rows become normal pickers when eff.floor_mode==disclosed (read from policy ls --json); (4) docs: plugin-security/README honest-claims tables gain the mode column; (5) CapBroker remains the ATTENDED-grade mechanism for hard-mode personas."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.comment]]
@@ -1223,14 +1223,14 @@ name = "Commandem"
   title = "Unified notification center (replaces scattered inboxes)"
   status = "done"
   note = "SHIPPED: NotificationCenterView is now ONE chronological, urgency-ranked, inline-actionable super-pane (hosted like Home/Settings over the panes, NOT a modal sheet; a rebindable KBAction ⌘⇧B + a toolbar bell + the app menu/palette open it). Trigger: the old view was sectioned and folded only attention/approvals/denials -- it MISSED the whole `commandem inbox` set (plans/killed/failed/worktree-done/PRs) and fleet attention, and wasn't one stream. Mechanism/reuse (route-never-rebuild): the Go `commandem inbox --json` already ranks four review surfaces by rules.Urgency, so the app CONSUMES it verbatim (CommandemInbox) and folds the model-sourced signals that ride the stream for free -- pendingApprovals (with the always-allow pattern; the inbox `approval` kind is dropped to dedupe), attentionProjects (folded ONLY where no precise inbox/approval row already covers the project, so monitor-down/broken-links/failing-checks/error/stalled surface without a duplicate generic row -- monitor+links enter attention already, so no new fetch), fleetAttention, and updateAvailable (pinned-top Relaunch, the stale-build-9h fix). Denials (policy audit) stay folded as the no-dead-ends Allow-here/everywhere rows (advances #139). Inline actions per kind: Allow/Deny/Always-allow, Approve run, Open/Review-changes (tab=.diff), Open PR, Open/Dismiss(ack), fleet Stop(kill --run), Relaunch. Render doctrine: the inbox is the deliberate DOCUMENT EXCEPTION -- composed EQUATABLE NotifRow child structs (no closures in ==, actions on the focused row only), the inbox subprocess polls on open + 25s + manual refresh + a coalesced pendingApprovals delta (NEVER per stream tick); folded into an EXISTING overlay closure so CommandemWindow.body did not grow past the type-check ceiling. Evidence: pure-merge + row-boundary tests (NotificationCenterTests, 6 green), full Swift suite 1117/0-fail, release build clean, and make live-snapshots drove the real super-pane open (live-09-notification-center.png -- rows + inline Dismiss/Open render assembled over the panes). CAVEAT (graded): `make soak` could NOT run -- soak-preflight refused at 38% ambient machine load (WindowServer/Chrome/Logitech), and per the doctrine a busy-machine rate is not evidence; the change is structurally inert when the center is closed (one Bool in an existing overlay + one toolbar button + one hidden accelerator, no new body live-state reads), so the perf risk to the always-present window is low but the soak gate is UNVERIFIED -- re-run on a quiet machine. Left intact (clean deprecation is a follow-up): ApprovalsInboxView, CommandemReviews, and the sheet InboxView remain as thin secondary surfaces feeding the same data."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "No dead ends: overridable blocks as the marquee feature"
   status = "done"
   note = "Owner positioning decision 2026-07-27: every blocked agent action is a DECISION, never a wall -- the differentiator vs competitors whose agents hit walls and die (maps to the approval-fatigue pain-point research). Pieces already live: denial explainer, one-time overrides, acceptEdits live gate, floor_mode personas, Home console inline Allow/Deny. To build: every denial lands in the unified notification center as an actionable row -- Allow once / Always allow (writes policy) / Deny -- plus README+site positioning leading with it. CapBroker pause-and-page is the unattended half."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.comment]]
@@ -1245,35 +1245,35 @@ name = "Commandem"
   title = "Unbounded-render worklist (19 remaining of 20 audited)"
   status = "done"
   note = "docs/unbounded-render-audit.md: the freeze class mapped wholesale by the 8-agent adversarial sweep -- 20 confirmed sites with file:line + one-line fixes. SHIPPED: MarkdownText.displayCharCap 48KB (#13, covers the changelog/roadmap-doc/sidecar-markdown/LLM-report sinks). HIGH remaining: SidebarFileBrowser 2MB oversize path (#1-2, 8x the original Files incident), Config-tab whole-file Text (#3), plugin review sheet 512KB source (#4), session turn viewer per-turn cap (#5), BranchReview raw patch (#6 -> route through DiffText), fleet exec output (#7), Runner raw JSON (#8-9), Actions outputs (#10), shell/log scrollTo defeats (#11-12). MEDIUM: plan capText Go-side (#14), sidecar fold (#15), agents plan fold (#16), Brief dry-run (#19), ImagePane (#20). Strike as shipped. VERIFIED CLOSED 2026-08-19 by walking every listed site: #1-2 SidebarFileBrowser slices the 2MB read buffer with DisplaySlice.head before highlighting; #3 Config tab slices; #4 the plugin review sheet caps at DisplaySlice.cap with an explicit show-full-source opt-in (escape hatch, not a wall); #5 the session turn viewer became a DOCUMENT with both a per-turn fold AND a total budget (the row COUNT hole it never had); #6 BranchReview/Reviews/ConflictResolve all route raw patches through DiffText's line cap; #7 fleet exec tails at 16KB in displayText; #8-9 Runner slices status and output; #10 Actions/Gemini outputs tail at 16KB; #11-12 the log pane became a document (22.7x) so its scrollTo no longer forces top-to-bottom layout of per-line rows. The surviving uncapped sink is the tool-result expander, bounded UPSTREAM at 8KB on ingest and documented as such at the site."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "Unbounded-render worklist COMPLETE (20/20)"
   status = "done"
   note = "All 20 audited sites bounded (0d95c31 + c61cdb7): DisplaySlice shared slicer (head/tail/rowCap, unit-pinned), MarkdownText 48KB internal budget, DiffText routing for patches, Go-side plan capText, scrollTo throttles for Shell/Log, ChangelogView render-path IO removed. The freeze class is extinct by construction -- every variable-content sink renders through a named budget. docs/unbounded-render-audit.md struck complete. If the stall sampler ever fires again it is a NEW class, not this one."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "Minor-edit parity (stop switching to VS Code for small edits)"
   status = "next"
   note = "Owner decision 2026-07-27: the bar is minor-edit parity, not IDE parity -- never leave for a rename/config tweak/quick fix. Bundle, in build order: (1) cmd-P quick-open (fuzzy project-scoped file finder); (2) open-buffers strip (lightweight tabs, dirty dots, save-all, cmd-W); (3) editor-commands audit + keybinding wiring (comment-toggle, go-to-line, duplicate/move line -- verify what CodeEditSourceEditor ships free); (4) in-file find AND replace; (5) check-command failures as inline gutter annotations (file:line mapping from existing output parsing). Deliberate non-goals stay: LSP, debugger, extension host (route to VS Code -- the escape hatch IS the design). SIBLING ITEM, top strategic priority within the phase: merge-conflict resolution UI for Review & Merge (agent branches make conflicts routine; currently dead-ends to a terminal)."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "Cross-file replace + full keyboard rebind"
   status = "next"
   note = "The two primary-use gaps not covered by minor-edit parity: (1) find AND REPLACE across a project's files with a preview-before-apply diff (we search, we don't transform; mechanical renames shouldn't cost agent tokens) -- build on the existing search tab + DiffText preview + atomic writes; (2) the full keyboard pass -- every palette command and tab action rebindable, not just open/ack/snooze (KeyBindingsView is display-only for the rest; the keyboard-first pitch needs coverage)."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "Release ops affordances (push visibility, tag/release UI)"
   status = "done"
   note = "From the dev-ops support map: push works via lift but has no UI affordance (a Push button on Review & Merge rows with ahead-count); release tagging is CLI-only (a small Tag Release action on the repos rollup: git describe context + annotated tag + optional gh release). Rebase/conflict lands with the conflict-resolution UI in the minor-edit-parity phase."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.comment]]
@@ -1284,7 +1284,7 @@ name = "Commandem"
   title = "Merge-conflict resolution UI (own phase; queued as agent run)"
   status = "done"
   note = "Per-file ours/theirs/both chooser with DiffText rendering, atomic writes, re-run-check gate before completing the merge. Top strategic item of the primary-use push: agent branches make conflicts routine and Review & Merge currently dead-ends to a terminal. Staged in the agent queue (run 1785171123-1571779751c5)."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.comment]]
@@ -1295,21 +1295,21 @@ name = "Commandem"
   title = "Always-allow with scope SHIPPED (no-dead-ends prompt half)"
   status = "done"
   note = "3e6bb7c: the confirm card offers Always allow '<pattern>' -> This session / This project / All projects. Proxy suggests the pattern per confirm (tested); session scope in gate memory (pre-ask match, audited kind=session-allow); project/global write through policy add allow (disclosed) + apply immediately. Remaining no-dead-ends half: DENIAL rows in the notification center (queued run f386138bbc7c)."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "Custom alert rules (user-defined thresholds in triggers)"
   status = "done"
   note = "Owner ask 2026-07-27: 'alert me if a project is stalled for more than a day'. The duration side already shipped (event=stalled|idle|attention + for=\"24h\", evaluated in MatchProject). This phase adds the THRESHOLD side: four count-crossing events reading only state the snapshot already computes -- failing_checks (count of !OK check_results), unpushed (git.Ahead), behind (git.Behind), dirty_files (git.DirtyFileCount) -- each paired with a `count`, firing when measured>=count. They fire the SAME closed action set (notify/slack/enqueue-plan-only; no shell, no auto-execute) and stay dry-run unless --watch (no new event source; constrained-trigger doctrine held). De-dup is the watcher's existing per-(rule,project) fired-set: fires once per crossing, re-arms when the value drops back below count. validate() refuses a threshold event with count<1 (no silent never-fires); nil git / unknown event degrade to inert, never crash the loop. Unit-tested (TestThresholdEvents/ValidateThreshold/Dedup); scaffold example updated. REMAINING (not this phase): the App rule-editor in Settings, and a `triggers add` CLI authoring verb (config is hand-edited today)."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "Customizable surfaces: smart groups, Home layout, workspaces"
   status = "done"
   note = "SMART GROUPS (item 1) Go core + full wire integration SHIPPED (2026-08-28): internal/smartgroup pure evaluator (dirty/attention/tag:X/ahead>N/stalled/has-open-prs + and/or/not), verb smartgroup [ls|add|rm|test], smartgroups.json store; AND folded into BOTH status --json (additive smart_groups key) AND the stream snapshot event (SnapshotFull, dedup-signature-aware) so every shell -- CLI, menubar, web -- inherits identical memberships computed next to rules.Bucket. All additive (no schema bump), test-pinned (evaluator edge cases + additive-omit on both wires). REMAINING for item 1: the menubar sidebar SECTION UI reading the stream's smart_groups (needs visual verification). Items (2) Home section layout + (3) named workspace layouts still open."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.comment]]
@@ -1324,7 +1324,7 @@ name = "Commandem"
   title = "Custom commands + templates (palette, row, statusline)"
   status = "done"
   note = "Owner-approved 2026-07-27. (4) CUSTOM PALETTE COMMANDS: user-defined cmd-K entries (name + commandem verb or recipe + scope) + surface installed plugins in the palette. (5) SIDEBAR ROW TEMPLATE: starship-style format string ({branch} {ahead} {last-action} {stall}) replacing the fixed status-mode picker's four options; memoized render per doctrine. (6) CLI statusline template for the commandem statusline provider. Doctrine boundaries hold: no custom trigger ACTIONS, no attention-weight editing, chat appearance stays global."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.comment]]
@@ -1335,28 +1335,28 @@ name = "Commandem"
   title = "Customizable surfaces + custom commands: BOTH PHASES SHIPPED"
   status = "done"
   note = "Smart groups (b1ff774), Home section layout + named workspaces (cec12ff), custom palette commands + sidebar row template + statusline template (this). Queue runs for these two phases can be dropped as superseded."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "v1.0 release gates (committee-cut milestone)"
   status = "done"
   note = "All committee blockers closed and verified in history: H2+M1 (cbe5a49c: policy.PinGlobal authorization pin + .env posture channel 5f91d410; measurement re-trial), H3 (5f91d410/d3ae805f: manifest command disclosure), H7 (da259075/d3ae805f: chat modes + autonomy tiers + floor/policy vocab + hard-floor catalog in contract/vocab.json with paired Go+Swift assertions). Earlier: C1-C4, H1, H4-H6. Deferred past v1.0 as recorded: minor-edit parity, cross-file replace, keyboard rebind, CapBroker, release-ops UI, notification center."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "Committee audit WORKED: all blockers cleared"
   status = "done"
   note = "2026-07-28: every CRITICAL and every release-blocking HIGH/MEDIUM from docs/committee-audit-2026-07-28.md is fixed and shipped. C1 exec+agentSelfGate (c10b2b4), C2 source-aware hard-floor lift, C3 session-allow ordering + token prefix + floor-card suppression, C4 honest floor claims (4253047), H1 gate nonce + approve-tool gating (1f62006), H4 auto-approve tests + H5 conflict-sheet exit-2/abort (072d00e), H6 changelog + H8 milestone cut (ebf5d2f), H7 vocab lockstep for modes/tiers/floor (da25907), H2 .env posture filter + H3 exec-grant disclosure at add (5f91d41), M1 showcase honesty (8d174f9). Remaining before tag: run the release gates (full suites, e2e, a live smoke), rotate GOOGLE_AI_STUDIO_API_KEY, then release-public.sh --stage. NO history purge needed (no remote, clean history)."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "Minor-edit parity: 3 of 5 shipped"
   status = "done"
   note = "SHIPPED: quick-open (38ce460, Cmd-Shift-O primary per Xcode Open Quickly; Cmd-P alias), open-buffers strip (8fc86fe, cross-project MRU + dirty dots), in-file find/replace (buffer-only, Save/Revert stays the commit point). REMAINING: editor commands audit (comment-toggle/go-to-line/duplicate-line -- verify what CodeEditSourceEditor ships free, wire the gaps) and check-failure gutter annotations (map check output file:line into the editor)."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.comment]]
@@ -1391,14 +1391,14 @@ name = "Commandem"
   title = "Siri+ / App Intents (voice + Shortcuts surface)"
   status = "next"
   note = "Owner decision 2026-08-01 (enrolling in Apple Developer to unblock). Siri via APP INTENTS -- Apple owns wake word, speech-in and speech-out; we declare intents, never touch audio. Fits the thesis: 'what needs my attention' across 40 repos, spoken, is the proactive+plural moat. Architecture: intents live in the APP, which already shells the Go core, so Siri is another SHELL with no new authority (same posture as the menubar/iOS/MCP). SCOPE LINE (hard): READ + DISPATCH only -- status, attention list, approvals COUNT, open/ack/snooze/kill. NEVER approve-a-tool, lift-a-policy, or run exec by voice: Siri cannot authenticate that it is you, and the gate's whole premise is a human at the gate. BUILD ORDER: (1) AppIntents scaffold + one read intent (attention summary) to prove discovery; (2) status/approvals/queue read intents with spoken-friendly phrasing; (3) dispatch intents (open/ack/snooze/kill) each confirming via Siri's own confirmation prompt; (4) Shortcuts donation + App Shortcuts phrases so they work without setup. BLOCKED ON: real Team ID signing + notarization (ad-hoc signing does not get reliable Siri/Shortcuts discovery -- same class as the notification-registration incident). Test path once enrolled: sign with the Team ID, run 'Hey Siri, what needs my attention'."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "Voice commands (transcript -> verb, cost-first routing)"
   status = "next"
   note = "Owner decision 2026-08-01, from the right reframing: Claude never needs audio -- the TRANSCRIPT is the interface, and speech-to-text already runs on-device. Today voice -> chat MESSAGE (shipped, 4038b77); this adds voice -> COMMAND, which costs no tokens and answers from real fleet state instead of model prose ('what needs my attention' should run status, not ask Claude). THREE RUNGS, cost-first doctrine applied to speech: (1) DETERMINISTIC grammar over the transcript (open <project>, what needs attention, stop everything, snooze <project>, queue, status <project>) -- free, instant, unit-testable, covers what people actually say; (2) ON-DEVICE fallback via the apple provider mapping fuzzy phrasing onto verb+args (free, local, already wired); (3) CHAT fallback -- anything not a command stays a message to Claude, i.e. today's behavior. SAFETY (same line as the Siri phase, same enforcement): read + dispatch only -- open/ack/snooze/kill/status/queue. NEVER approve-a-tool, policy edits, or exec by voice; voice cannot authenticate the speaker. Every parsed command is SHOWN before running, and anything destructive (kill) confirms. SHARED WITH SIRI: the grammar + verb mapping are the same work App Intents needs, so this makes the Siri phase cheaper, not redundant -- and unlike Siri it needs no Developer enrollment to ship. Also fix sweep #12 here (dictation partials bypass the composer's 450ms debounce)."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
@@ -1412,7 +1412,7 @@ name = "Commandem"
   title = "Agent-to-agent interop (the fleet as a peer, not a silo)"
   status = "later"
   note = "The 'communicating with other agents' question, scoped honestly. TODAY: commandem DISPATCHES agents (claude/codex/gemini proxies), READS their sessions (cross-agent graph), and EXPOSES itself over MCP -- so other agents can query commandem, and commandem can drive them. What does NOT exist is agent-to-agent MESSAGING. DIRECTION (route-never-rebuild): do NOT invent a protocol or a message bus. Instead: (a) MCP SERVER is the inbound door -- an agent in any repo/client reaches the fleet through it (phase 2 above); (b) MCP CLIENT is the missing outbound door -- commandem consuming OTHER MCP servers so a dispatched agent inherits the fleet's tools without per-repo .mcp.json wiring (we already wire Figma per-project; generalize it); (c) the SHARED SUBSTRATE is what actually makes agents cooperate here -- cross-project memory (recall), the queue, and receipts: agent A leaves a lesson or a staged task, agent B picks it up. That is asynchronous, auditable, and needs no protocol. (d) HANDOFF as a first-class verb: 'this belongs to beacon' -> enqueue on that project with the originating session's context attached. NON-GOALS: a chat channel between agents, autonomous agent negotiation, or anything that lets one agent authorize another (the gate premise). Revisit if a real multi-agent workflow demands more than queue+memory+receipts."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.comment]]
@@ -1691,7 +1691,7 @@ name = "Commandem"
 [[phase]]
   title = "RELEASE BAR (owner decision 2026-08-12: HOLD v1.0 for the freeze fix -- 'how can i release such a buggy app? it'll make a terrible impression'). v1.0 does not tag until, in order: (1) phase 146 row-depth flattening ships (ChatMessageRow ~14-container chain -> the DiffText one-Text precedent), plus the phase-147 residual fat-title site; (2) the soak gate passes 3/3 at FULL field composition (SOAKSECOND=roadmap + fat titles + populated sessions + streams); (3) a QUIET WEEK of the owner's own daily use with ZERO HANG lines in render_storms.log -- the owner's workload (270MB sessions, 146-phase roadmap, 43 repos) exceeds any adopter's, so their log IS the release evidence; then (4) the existing v1.0 keystrokes (rotate GOOGLE_AI_STUDIO_API_KEY, release-public.sh --stage, tag). Positioning note for the announce: CLI is the product (no freeze class, hermetic e2e); the shell's instrumentation story (RenderWatch tiers, auto-restart, self-sampling wedges, the soak gate) ships WITH the app and is genuinely differentiated -- but it supports the announce only AFTER the quiet week, never as a substitute for it. Budget restorations AFTER the bar: transcript layoutBudget 12k -> 34k, roadmap titleDisplayCap review."
   status = "next"
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.comment]]
@@ -2133,7 +2133,7 @@ name = "Commandem"
   title = "Website launch polish: de-Polaris the README + apple-touch-icon/manifest/robots/sitemap"
   status = "done"
   note = "README brand leaks fixed (cd commandem, _commandem completion, commandem_* MCP tool names); added apple-touch-icon.png (180x180 from favicon), manifest.webmanifest, robots.txt, sitemap.xml + head links, wired through build-gallery.py. Registry proxy already repointed Azure->registry.commandem.app (AWS Lightsail); both live-verified 200."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
@@ -2276,7 +2276,7 @@ name = "Commandem"
   title = "Unified fleet-capability marketplace (recipes + plugins + skills)"
   status = "done"
   note = "DEPLOYED (registry) 2026-08-27 by piggybacking the scarcrux-med Lightsail box (systemd + Caddy, no Docker). registry.commandem.app is LIVE + public serving all 3 kinds after updating the stale Jul-19 binary to today's skills build; moderation enabled via an admin token (systemd drop-in, token at /etc/commandem/admin.token owned by user commandem). Brief self-inflicted crash-loop during the token wiring (root-owned 0600 file the commandem user couldn't read) -- caught + fixed in the same step, ~1-2min, 0-skill service. REMAINING: the FRONTEND. commandem.app is Cloudflare Pages but serves the OLD pre-marketplace build; needs a redeploy with build 'make gallery', output dir dist, env COMMANDEM_RECIPE_REGISTRY=https://registry.commandem.app so storefront.html goes live with the live-merge + verdict badges. Needs CF access (no token in env)."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.comment]]
@@ -2291,14 +2291,14 @@ name = "Commandem"
   title = "Measured skills database (measure --skill gating + verdict-ranked storefront)"
   status = "done"
   note = "Measured skills database COMPLETE (2026-08-28): per-model Verdict + POST verdict endpoint + measured-HELPS-first ranking + storefront badges + eval.toml entry gate + measure --skill --post one-step publish (a) + the server-enforced measured approval gate with --override-unmeasured and the previously-missing skills moderation CLI (b) + the 90-day verdict staleness flag naming measured month+model (c). Gates test-pinned (skill_test.go, skill_registry_test.go)."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
 [[phase]]
   title = "GitHub Actions CI: test + vet + govulncheck + golangci-lint on every push/PR"
   status = "done"
   note = "DONE 2026-08-27: the gate (build/vet/gofmt -l/test/govulncheck/golangci-lint on push + PR) already existed; the real bug was the push trigger targeting 'master' while the default branch is 'main', so pushes never ran CI. Fixed to [main, master]."
-  milestone = "Solid, installable builds for friends & family"
+  milestone = "Solid, installable builds for the public release"
   issue = 0
 
 [[phase]]
@@ -2319,7 +2319,7 @@ name = "Commandem"
   title = "--agent goose: absorb goose as a routed agent (route, never rebuild)"
   status = "later"
   note = "Optional for F&F: goose is just another routable agent (LookPath-detected in internal/agentcli), NOT distribution-critical now the app is private -- the OSS/marketing rationale for absorbing it is gone. Ship only if a family member prefers goose."
-  milestone = "Solid, installable builds for friends & family"
+  milestone = "Solid, installable builds for the public release"
   issue = 0
 
 [[phase]]
@@ -2472,7 +2472,7 @@ name = "Commandem"
   issue = 0
 
   [[phase.comment]]
-    text = "DEFERRED (owner, 2026-09-03): hold the live demo build until we are NEAR a public-release milestone. It is largely assembly of existing pieces (autopilot games -> verifyguard catches+labels -> honest-failure fires) so it stays low-risk/fast to build when the time comes; building it early risks recording against a pre-release UI. Gate it on the 'v1.0 friends & family release' / public-release milestone."
+    text = "DEFERRED (owner, 2026-09-03): hold the live demo build until we are NEAR a public-release milestone. It is largely assembly of existing pieces (autopilot games -> verifyguard catches+labels -> honest-failure fires) so it stays low-risk/fast to build when the time comes; building it early risks recording against a pre-release UI. Gate it on the 'v1.0 public release' / public-release milestone."
     at = "2026-09-04T00:16:54Z"
 
 [[phase]]
@@ -2532,7 +2532,7 @@ name = "Commandem"
   title = "BUG: roadmap open-phase note overlaps at the selected-phase splice"
   status = "done"
   note = "Owner screenshot 2026-09-03 (companion pane, narrow): the note of the SELECTED open phase (its live phaseRow, spliced between the head/tail editorDocSegment documents) renders OVER the adjacent phase's note text -- two dimmed note blocks collide around the 'Voice commands (transcript->verb)' phase. NOT the done section (the done doc renders clean at 18/260 phases and 330-560px, verified via 21b snapshot); it is the phases.open.row / phases.open.docs splice in RoadmapView (openDocSplit + phaseRow at ~2045-2064). Needs a deterministic repro first (a snapshot fixture with selectedOpen set to a long-note phase) before touching the splice -- freeze-sensitive pane, blind fixes have regressed here. Label rename 'older done phases'->'completed phases' shipped alongside (separate, verified)."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.comment]]
@@ -2731,7 +2731,7 @@ name = "Commandem"
   title = "Release-gate triage: one truth for v1.0"
   status = "done"
   note = "The roadmap contradicts itself (fable audit): v1.0 phase is now, RELEASE BAR conditions unmet by the roadmap's own evidence, companion-slot probe gate FAILS at 31x with no comments/plan, crash phase mitigated 2026-08-21 with zero recurrence in 2 weeks. Execute: (1) close the crash phase -- the quiet fortnight IS the verification, record it; (2) read render_storms.log for the owner's last week: if clean, record soak/quiet-week status in RELEASE BAR and give quiet-week a START DATE; (3) companion-slot probe: pick green-or-revise -- either wire the DiffAppKitPane path and re-measure, or revise the 31x gate threshold with the field evidence as the documented reason; (4) after 1-3, either advance v1.0 (screenshot pass, GOOGLE_AI_STUDIO_API_KEY rotation, tag) or demote it to next and name the exact unblocking evidence. VERIFY: zero contradictory now-phases on release readiness; each decision recorded as a phase comment."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.comment]]
@@ -2754,7 +2754,7 @@ name = "Commandem"
   title = "Roadmap hygiene sweep (title-stuffed bodies, kill list)"
   status = "done"
   note = "From the fable audit: (1) 15 next phases carry all context in the title -- move bodies to note fields; worst is Benchmark v2 (700-char title, docs/benchmark-v2-design.md exists but is not linked); (2) KILL or demote to later: 'Named superagent identity' (fails the power-user test AND our own measurement -- persona openers measured inert-to-negative), 'Swarm support' (SCOPE DECISION PENDING since 09-01 is a parking lot; option A is already buildable under orchestrate -- fold as a one-task sub-phase there and close); (3) Research/DS pillar: scope OUT the recipe rung (route-never-rebuild), keep meta-analysis + reproducibility rungs; (4) close the skill-effectiveness now phase ('more trials as quota allows' is not a phase) and fold its remainder into Benchmark v2 Stage 1. VERIFY: roadmap --json shows no next phase with empty note + >200-char title; the named phases closed/demoted with comments."
-  milestone = "Ship v1.0 to friends & family"
+  milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.comment]]
