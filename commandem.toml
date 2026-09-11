@@ -2494,6 +2494,10 @@ name = "Commandem"
   milestone = "Absorb the vendor surfaces"
   issue = 0
 
+  [[phase.comment]]
+    text = "2026-09-11 ITEM 1 (MCP-first) VERIFIED + GAP CLOSED: the saturate/inbox/measure tools were already shipped and live over stdio; the recipes/skills RESOURCES were LISTED BUT UNREADABLE (declared in the const block + catalog, no case in mcpReadResource -- a client saw them and got 'unknown resource'). Wired both read cases (recipes mirrors recipe ls facets; skills reuses the tool's builder) + TestEveryListedResourceReads walks EVERY cataloged resource through read so the listed-but-dead class cannot recur (index-matched-instrument doctrine). STALE QUEUE TRIAGED: all 5 queued runs from 1788618317 were already-shipped work (research-repro builtin, pair --json, skills install, MCP verbs, TestWebChatLiveTurn) -- killed + pruned with this record as the reason; queue is now empty and honest."
+    at = "2026-09-11T08:05:39Z"
+
 [[phase]]
   title = "Mobile chat STEERING: arm remote tool-approval so the phone can let the agent ACT (not just converse)"
   status = "done"

@@ -1414,6 +1414,10 @@ func mcpReadResource(uri string) (mcpResourceRead, *rpcError) {
 		return mcpResourceJSON(uri, mcpMemoryResource())
 	case uri == mcpURIRoadmap:
 		return mcpResourceJSON(uri, mcpRoadmapRollupResource())
+	case uri == mcpURIRecipes:
+		return mcpResourceJSON(uri, mcpRecipesResource())
+	case uri == mcpURISkills:
+		return mcpResourceJSON(uri, mcpSkillsResource())
 	case strings.HasPrefix(uri, mcpURIRoadmapPre):
 		project := strings.TrimPrefix(uri, mcpURIRoadmapPre)
 		payload, rerr := mcpProjectRoadmapResource(project)
@@ -1436,6 +1440,50 @@ func mcpResourceJSON(uri string, payload any) (mcpResourceRead, *rpcError) {
 	return mcpResourceRead{Contents: []mcpResourceContents{{
 		URI: uri, MimeType: "application/json", Text: string(b),
 	}}}, nil
+}
+
+// mcpRecipesResource is the recipe library as JSON: builtins + the user's own
+// (names/descriptions/facets, never rendered bodies with project context --
+// rendering is the prompts primitive's job). Mirrors `recipe ls --json`.
+func mcpRecipesResource() any {
+	recipes, err := recipe.Load()
+	if err != nil {
+		return map[string]any{"error": err.Error()}
+	}
+	type entry struct {
+		Name        string   `json:"name"`
+		Description string   `json:"description,omitempty"`
+		Builtin     bool     `json:"builtin"`
+		Tags        []string `json:"tags,omitempty"`
+	}
+	out := make([]entry, 0, len(recipes))
+	for _, r := range recipes {
+		out = append(out, entry{Name: r.Name, Description: r.Description, Builtin: r.Builtin, Tags: r.Tags})
+	}
+	return map[string]any{"recipes": out}
+}
+
+// mcpResultText flattens a tool result's text content (first block) so a
+// resource builder can reuse a tool's JSON body.
+func mcpResultText(res mcpToolResult) string {
+	if len(res.Content) > 0 {
+		return res.Content[0].Text
+	}
+	return ""
+}
+
+// mcpSkillsResource is the cross-fleet skills view (user-level + per-project
+// .claude/skills), the same shape the commandem_skills tool emits.
+func mcpSkillsResource() any {
+	res := mcpToolSkills(nil)
+	if res.IsError {
+		return map[string]any{"error": mcpResultText(res)}
+	}
+	var m any
+	if err := json.Unmarshal([]byte(mcpResultText(res)), &m); err != nil {
+		return map[string]any{"error": err.Error()}
+	}
+	return m
 }
 
 // mcpStatusResource is the status snapshot as decoded JSON (the resource returns
