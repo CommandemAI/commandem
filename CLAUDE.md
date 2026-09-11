@@ -631,7 +631,21 @@ section above or in `commandem <verb> -h`.
   even once the factor is real it closes config self-escalation + confused
   agents, NOT a hostile same-uid agent that rewrites the binary (needs a
   sandbox/Outpost). Phase 0 (Setsid, nested-agent floor, socket peer-logging)
-  shipped separately and the hard WALL itself stays whole (audit-confirmed). CLOSED BY DEFAULT: a staged message is delivered (wrapped in the
+  shipped separately and the hard WALL itself stays whole (audit-confirmed).
+  OPTION 1 (hardening, shipped b61444b5) closed audit #2-#6 (lineage caller-
+  bind, credential-pinned hardenedEnv, worktree config resolution, flag-
+  blocklist forms, mint-time ValidatePattern), each test-pinned. OPTION 2
+  (shipped) is the UN-FORGEABLE factor that answers audit #1: `cap touchid`
+  enrolls a Secure Enclave P-256 key (the `commandem-touchid` Swift helper,
+  menubar/Sources/CommandemTouchID, codesigned by build.sh) whose every
+  signature REQUIRES a live fingerprint -- the agent can't produce one and the
+  private key never leaves the enclave. Authorize PREFERS Touch ID over the
+  passphrase when enrolled (`internal/capbroker/touchid.go`); the Go verify
+  path (ECDSA-P256 over the card, X9.63 pubkey) is pure + unit-tested
+  (TestVerifyP256), the sign round-trip needs the helper + a finger. With Touch
+  ID enrolled, phase 1 IS a boundary for the confused/opportunistic agent (the
+  same-uid binary-rewrite ceiling still stands). Install: `./menubar/build.sh
+  release install` then `commandem cap touchid`. CLOSED BY DEFAULT: a staged message is delivered (wrapped in the
   A2A-B1-validated envelope, onto the recipient run's next turn via the
   steering seam) only when COMMANDEM_A2A is armed AND the recipient is a
   running claude autopilot; staging is always audited. Tier-1 is advisory
