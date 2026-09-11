@@ -79,3 +79,33 @@ func TestAuthorizeRefusesBroadPattern(t *testing.T) {
 		t.Errorf("a non-brokerable binary must be refused with the ValidatePattern message, got %v", err)
 	}
 }
+
+// EnrollPassphraseStdin is the GUI enroll path (the app has a SecureField, not
+// a TTY). [new] enrolls; [current, new] replaces only if current verifies.
+func TestEnrollPassphraseStdin(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	if err := EnrollPassphraseStdin(strings.NewReader("first-pass-123456")); err != nil {
+		t.Fatalf("first enroll from stdin: %v", err)
+	}
+	if !verifyPassphrase("first-pass-123456") {
+		t.Error("the stdin-enrolled passphrase must verify")
+	}
+	// Replacing with the WRONG current is refused (the overwrite gate).
+	if EnrollPassphraseStdin(strings.NewReader("wrong-current\nsecond-pass-123456")) == nil {
+		t.Error("replacing with an incorrect current passphrase must be refused")
+	}
+	if !verifyPassphrase("first-pass-123456") {
+		t.Error("a refused replace must leave the original enrolled")
+	}
+	// Replacing with the correct current succeeds.
+	if err := EnrollPassphraseStdin(strings.NewReader("first-pass-123456\nsecond-pass-123456")); err != nil {
+		t.Fatalf("replace with correct current: %v", err)
+	}
+	if !verifyPassphrase("second-pass-123456") || verifyPassphrase("first-pass-123456") {
+		t.Error("replace must swap the enrolled passphrase")
+	}
+	// A too-short new passphrase is refused (Enroll's length gate).
+	if EnrollPassphraseStdin(strings.NewReader("second-pass-123456\nshort")) == nil {
+		t.Error("a too-short new passphrase must be refused")
+	}
+}
