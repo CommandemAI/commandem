@@ -1,0 +1,87 @@
+import Foundation
+import XCTest
+@testable import CommandemMenuBar
+
+// Probe tests for AnnounceWatch: the app-side delivery of operator notes staged
+// by `commandem announce`. The proxy is never spawned (zero quota) -- the pure
+// routing (plan), the "[operator]" marker, the staged-record decode, and the
+// non-live pendingDraft branch are all exercised without a claude turn.
+@MainActor
+final class AnnounceWatchTests: XCTestCase {
+
+    private func rec(project: String = "repoA", message: String = "hold the pushes",
+                     draft: Bool? = nil, createdAt: String? = nil) -> AnnounceRecord {
+        AnnounceRecord(id: "1-abc", project: project, message: message,
+                       draft: draft, created_at: createdAt)
+    }
+
+    // The marker is applied by the delivering app so a live send and a
+    // pendingDraft tee are marked identically; the record carries the RAW text.
+    func testOperatorMarker() {
+        XCTAssertEqual(AnnounceWatch.marked("hold"), "[operator] hold")
+    }
+
+    // plan routes each combination correctly (pure, no side effects).
+    func testPlanBranches() {
+        // A live session gets the note as the next turn.
+        XCTAssertEqual(AnnounceWatch.plan(rec(), live: true), .delivered)
+        // Non-live + --draft tees a draft; non-live without --draft is skipped.
+        XCTAssertEqual(AnnounceWatch.plan(rec(draft: true), live: false), .drafted)
+        XCTAssertEqual(AnnounceWatch.plan(rec(draft: false), live: false), .skipped)
+        XCTAssertEqual(AnnounceWatch.plan(rec(draft: nil), live: false), .skipped)
+    }
+
+    // A note staged long ago (app was down) is dropped rather than fired as a
+    // surprise turn -- but only when the timestamp actually parses.
+    func testPlanExpiry() {
+        let old = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: 1000))
+        XCTAssertEqual(AnnounceWatch.plan(rec(createdAt: old), live: true), .expired)
+        // A missing/unparseable timestamp must NOT expire (deliver, don't drop).
+        XCTAssertEqual(AnnounceWatch.plan(rec(createdAt: nil), live: true), .delivered)
+        XCTAssertEqual(AnnounceWatch.plan(rec(createdAt: "not-a-date"), live: true), .delivered)
+    }
+
+    // The Swift decoder matches internal/announce.Record's JSON (additive
+    // tolerant; the RAW message, no baked-in marker).
+    func testDecodeStagedRecord() throws {
+        let json = """
+        {
+          "id": "1789083231-878866537327",
+          "project": "repoA",
+          "message": "pausing pushes, hold",
+          "draft": true,
+          "created_at": "2026-09-10T23:33:51.793979Z",
+          "author_pid": 71339
+        }
+        """.data(using: .utf8)!
+        let r = try JSONDecoder().decode(AnnounceRecord.self, from: json)
+        XCTAssertEqual(r.project, "repoA")
+        XCTAssertEqual(r.message, "pausing pushes, hold")
+        XCTAssertFalse(r.message.hasPrefix("[operator]"), "record must carry the RAW message")
+        XCTAssertEqual(r.draft, true)
+        XCTAssertNotNil(r.createdDate, "RFC3339 with fractional seconds must parse")
+    }
+
+    // deliver on a NON-LIVE project (no process spawned) tees the marked note
+    // into the registry-owned chat's pendingDraft -- the real hand-off path,
+    // exercised without a claude turn.
+    func testDeliverNonLiveDraftsPendingDraft() {
+        let project = "announce-probe-\(UUID().uuidString.prefix(8))"
+        let outcome = AnnounceWatch.deliver(
+            AnnounceRecord(id: "x", project: project, message: "review the diff",
+                           draft: true, created_at: nil))
+        XCTAssertEqual(outcome, .drafted)
+        let chat = ChatRegistry.shared.existingChat(for: project)
+        XCTAssertEqual(chat?.pendingDraft, "[operator] review the diff")
+    }
+
+    // A non-live project without --draft is dropped (no chat created, no draft).
+    func testDeliverNonLiveNoDraftSkips() {
+        let project = "announce-skip-\(UUID().uuidString.prefix(8))"
+        let outcome = AnnounceWatch.deliver(
+            AnnounceRecord(id: "y", project: project, message: "fyi",
+                           draft: false, created_at: nil))
+        XCTAssertEqual(outcome, .skipped)
+        XCTAssertNil(ChatRegistry.shared.existingChat(for: project)?.pendingDraft)
+    }
+}

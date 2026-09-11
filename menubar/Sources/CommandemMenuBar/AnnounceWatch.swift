@@ -1,0 +1,141 @@
+import Foundation
+
+// AnnounceWatch delivers OPERATOR NOTES staged by `commandem announce` into the
+// app-owned chat sessions the CLI cannot reach.
+//
+// The IPC (see internal/announce/announce.go): the CLI is a separate process
+// and does not hold the live claude stdin -- and only THIS app knows which
+// sessions are live (ChatRegistry is in-memory, app-side). So `commandem
+// announce` STAGES one record per targeted project in the announce store and
+// executes nothing; this watcher drains the store and does the delivery:
+//
+//   - LIVE session  -> the note is sent as the next turn via the existing
+//     write-through (CommandemChat.send -> mid-turn stdin queue, the
+//     documented-safe path), marked "[operator] ..." so the agent treats it as
+//     an instruction from the human, not conversation.
+//   - non-live + --draft -> teed into the project's pendingDraft (picked up
+//     next time its chat opens), reusing the same hand-off the roadmap /
+//     Discover "work on it in chat" buttons use.
+//   - non-live, no --draft -> dropped (the CLI already disclosed the skip).
+//
+// Each record is delivered ONCE, then the file is removed (idempotent, the
+// approvals-registry pattern). Off-main by construction (the freeze doctrine,
+// ProgressWatch's pattern): the directory read + JSON decode + file unlink run
+// on a background Task, and only the delivery hops to the (MainActor)
+// ChatRegistry -- so the poll never touches the render path, not even a stat.
+enum AnnounceWatch {
+    private static var task: Task<Void, Never>?
+
+    // Test seam: capture delivery outcomes instead of relying on live chats.
+    @MainActor static var sink: ((String) -> Void)?
+
+    static var dir: URL {
+        ThemeStore.supportDir.appendingPathComponent("announce", isDirectory: true)
+    }
+
+    // A note staged while the app was DOWN must not fire much later as a
+    // surprise turn in a session the human has moved on from. Past this window
+    // the record is dropped (its file still removed) rather than delivered.
+    static let ttl: TimeInterval = 30 * 60
+
+    static func start() {
+        guard task == nil else { return }
+        task = Task.detached(priority: .background) {
+            while !Task.isCancelled {
+                await tick()
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+            }
+        }
+    }
+
+    static func stop() {
+        task?.cancel()
+        task = nil
+    }
+
+    // tick reads the store directory OFF MAIN, then hops to the MainActor to
+    // deliver each staged record. The dir is small (one file per pending note)
+    // and usually empty, so the background read is cheap; an undecodable file
+    // is LEFT for the Go List() quarantine path rather than deleted here (never
+    // destroy bytes we can't parse).
+    static func tick() async {
+        let fm = FileManager.default
+        guard let entries = try? fm.contentsOfDirectory(
+            at: dir, includingPropertiesForKeys: nil) else { return }
+        for url in entries where url.pathExtension == "json" {
+            guard let data = try? Data(contentsOf: url),
+                  let rec = try? JSONDecoder().decode(AnnounceRecord.self, from: data),
+                  !rec.id.isEmpty else {
+                continue
+            }
+            await MainActor.run { deliver(rec) }
+            try? fm.removeItem(at: url) // delivered once
+        }
+    }
+
+    // marked applies the operator marker. Centralized so a live send and a
+    // pendingDraft tee are marked identically (the CLI stores the RAW message).
+    static func marked(_ message: String) -> String { "[operator] " + message }
+
+    enum Outcome: String { case delivered, drafted, skipped, expired }
+
+    // plan is the PURE routing decision (no side effects), so every branch is
+    // unit-testable without a claude process.
+    static func plan(_ rec: AnnounceRecord, live: Bool, now: Date = Date()) -> Outcome {
+        if let created = rec.createdDate, now.timeIntervalSince(created) > ttl {
+            return .expired
+        }
+        if live { return .delivered }
+        return (rec.draft ?? false) ? .drafted : .skipped
+    }
+
+    // deliver resolves liveness against the real ChatRegistry and performs the
+    // effect for the planned outcome. Returns the outcome for tests.
+    @discardableResult
+    @MainActor
+    static func deliver(_ rec: AnnounceRecord, now: Date = Date()) -> Outcome {
+        let reg = ChatRegistry.shared
+        let live = reg.existingChat(for: rec.project)?.isRunning ?? false
+        let outcome = plan(rec, live: live, now: now)
+        let text = marked(rec.message)
+        switch outcome {
+        case .delivered:
+            // existingChat is non-nil here (live implies it exists).
+            reg.existingChat(for: rec.project)?.send(text)
+            sink?("delivered:\(rec.project)")
+        case .drafted:
+            // chat(for:) creates the registry-owned instance if absent; the
+            // draft rides on it until the pane opens and tees it into the
+            // composer (CommandemChatPane's onChange(chat.pendingDraft)).
+            reg.chat(for: rec.project).pendingDraft = text
+            sink?("drafted:\(rec.project)")
+        case .skipped:
+            sink?("skipped:\(rec.project)")
+        case .expired:
+            sink?("expired:\(rec.project)")
+        }
+        return outcome
+    }
+}
+
+// AnnounceRecord mirrors internal/announce.Record's JSON. Additive-tolerant
+// (unknown keys ignored); created_at is decoded as a string and parsed
+// leniently for the TTL check (a parse miss -> never-expired, so a note is
+// delivered rather than silently dropped on a format drift).
+struct AnnounceRecord: Codable {
+    let id: String
+    let project: String
+    let message: String
+    let draft: Bool?
+    let created_at: String?
+
+    var createdDate: Date? {
+        guard let s = created_at, !s.isEmpty else { return nil }
+        let withFrac = ISO8601DateFormatter()
+        withFrac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = withFrac.date(from: s) { return d }
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        return plain.date(from: s)
+    }
+}

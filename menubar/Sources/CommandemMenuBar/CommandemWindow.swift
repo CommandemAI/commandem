@@ -835,6 +835,9 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Broadcast (run/queue/goal across projects)") {
                 notifCenterActive = false; homeActive = true; model.pendingInletMode = "goal"
             },
+            PaletteCommand(title: "Announce to active chats") {
+                notifCenterActive = false; homeActive = true; model.pendingInletMode = "announce"
+            },
             PaletteCommand(title: "Review & merge agent branches") { showBranchReview = true },
             PaletteCommand(title: "Agent runs (live monitor)") { showRunMonitor = true },
             PaletteCommand(title: "Git across projects") { showGitRollup = true },

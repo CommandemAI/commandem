@@ -628,6 +628,11 @@ struct CommandemApp: App {
                     // follow-up + a periodic FREE status ping on the
                     // AutoContinue cadence, independent of any open pane.
                     ProgressWatch.start(model: model)
+                    // Operator-note delivery (phase 178): drain `commandem
+                    // announce`'s staged notes into live chats (write-through)
+                    // or non-live composers (pendingDraft). App-lifetime poll,
+                    // independent of any open pane; see AnnounceWatch.
+                    AnnounceWatch.start()
                     // The poll above fires at most ONCE per process by design
                     // (staleness cannot un-happen), which makes it a single
                     // point of failure: miss that one firing and the app never

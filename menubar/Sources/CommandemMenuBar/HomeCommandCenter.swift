@@ -24,6 +24,7 @@ struct HomeCommandBar: View {
         case goal = "Broadcast goal"
         case command = "Run command"
         case queue = "Queue task"
+        case announce = "Announce to chats"
         case message = "Message a project"
         var id: String { rawValue }
     }
@@ -93,7 +94,7 @@ struct HomeCommandBar: View {
         let hasText = !text.trimmingCharacters(in: .whitespaces).isEmpty
         switch mode {
         case .message: return hasText && !target.isEmpty
-        case .goal, .command, .queue: return hasText && scopeReady
+        case .goal, .command, .queue, .announce: return hasText && scopeReady
         }
     }
 
@@ -179,7 +180,7 @@ struct HomeCommandBar: View {
             ProjectTypeaheadPicker(projects: model.projects.map(\.name),
                                    selection: $target)
                 .frame(maxWidth: 220)
-        case .goal, .command, .queue:
+        case .goal, .command, .queue, .announce:
             Picker("", selection: $scope) {
                 ForEach(availableScopes) { Text($0.rawValue).tag($0) }
             }
@@ -219,6 +220,7 @@ struct HomeCommandBar: View {
         case "goal": mode = .goal
         case "command": mode = .command
         case "queue": mode = .queue
+        case "announce": mode = .announce
         case "message": mode = .message
         default: break
         }
@@ -232,6 +234,7 @@ struct HomeCommandBar: View {
         case .goal: return "flag.checkered"
         case .command: return "terminal"
         case .queue: return "tray.and.arrow.down"
+        case .announce: return "megaphone"
         }
     }
     private var placeholder: String {
@@ -240,6 +243,7 @@ struct HomeCommandBar: View {
         case .goal: return "goal for the fleet, e.g. add a CI badge and fix lint"
         case .command: return "shell command, e.g. git status -s"
         case .queue: return "task to stage, e.g. bump deps and run tests"
+        case .announce: return "operator note for live chats, e.g. pausing pushes, hold"
         }
     }
     private var sendLabel: String {
@@ -248,6 +252,7 @@ struct HomeCommandBar: View {
         case .goal: return "Plan fleet"
         case .command: return "Run"
         case .queue: return "Queue"
+        case .announce: return "Announce"
         }
     }
     private var hint: String {
@@ -256,6 +261,7 @@ struct HomeCommandBar: View {
         case .goal: return "Decomposes the goal into a tailored task per project (dry-run first), then dispatches isolated worktree agents. commandem conduct."
         case .command: return "Runs in each selected project in parallel; output is secret-redacted. commandem exec."
         case .queue: return "Stages the SAME task (plan-only) for every project in the group/tag. Nothing runs until the runner starts. commandem enqueue."
+        case .announce: return "Delivers an operator note into each selected project's LIVE chat as the next turn, marked [operator] (spends a turn per live session). Non-live are skipped. commandem announce."
         }
     }
 
@@ -321,6 +327,32 @@ struct HomeCommandBar: View {
         case .goal: Task { await planFleet() }
         case .command: Task { await runCommand() }
         case .queue: Task { await queueTask() }
+        case .announce: Task { await announceToChats() }
+        }
+    }
+
+    // announceToChats STAGES an operator note across the selected projects via
+    // `commandem announce` (shell-the-CLI, no business logic here). The app's
+    // AnnounceWatch then delivers it into each LIVE chat as the next turn and
+    // tees non-live projects into a draft; the per-live-session turn cost is
+    // disclosed in the inlet hint (the CLI's own confirm-once is the gate for
+    // terminal use). --draft so a targeted-but-idle project isn't silently
+    // dropped from the home broadcast.
+    private func announceToChats() async {
+        busy = true; error = ""
+        defer { busy = false }
+        let msg = text.trimmingCharacters(in: .whitespaces)
+        guard !msg.isEmpty else { return }
+        var a = ["announce"]
+        a += scopeArgs()
+        a.append(msg)
+        a += ["--draft", "--yes", "--json"]
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath, a)
+        if r.ok {
+            text = ""
+            model.flash("Operator note staged; delivering to live chats.")
+        } else {
+            error = r.output.isEmpty ? "announce failed" : r.output
         }
     }
 
