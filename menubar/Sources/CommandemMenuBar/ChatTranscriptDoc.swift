@@ -388,7 +388,7 @@ enum TranscriptDoc {
                         .font: style.body, .foregroundColor: NSColor.systemOrange,
                     ]))
                 } else {
-                    appendMarkdown(a, into: out, style: style)
+                    appendMarkdown(a, into: out, style: style, message: m.id)
                 }
             }
 
@@ -515,7 +515,7 @@ enum TranscriptDoc {
             // applied to exactly the body range (the header and action line
             // stay outside the bubble, like the old row).
             let bodyBuf = NSMutableAttributedString()
-            appendMarkdown(shown, into: bodyBuf, style: style)
+            appendMarkdown(shown, into: bodyBuf, style: style, message: m.id)
             // Exclude trailing newlines so the bubble hugs its last line
             // instead of stretching into the next fragment.
             let bodyRange = trimmedTrailingNewlines(
@@ -690,7 +690,8 @@ enum TranscriptDoc {
     ]
 
     static func appendMarkdown(_ text: String, into out: NSMutableAttributedString,
-                               style: Style) {
+                               style: Style, message: UUID? = nil) {
+        var tableOrdinal = -1
         for blk in MarkdownText.cachedBlocks(text) {
             switch blk {
             case .prose(let s):
@@ -894,7 +895,8 @@ enum TranscriptDoc {
                 out.append(NSAttributedString(string: "\n"))
                 out.append(blockSpacer())
             case .table(let tbl):
-                out.append(tableDoc(tbl, style: style))
+                tableOrdinal += 1
+                out.append(tableDoc(tbl, style: style, message: message, ordinal: tableOrdinal))
                 out.append(blockSpacer())
             case .image(let alt, let src):
                 out.append(chrome("[image: \(alt.isEmpty ? src : alt)]\n", style: style))
@@ -915,7 +917,15 @@ enum TranscriptDoc {
     ///
     /// Widths are measured in POINTS from the actual font (not character
     /// counts), which is what makes proportional type line up at all.
-    static func tableDoc(_ tbl: MarkdownText.ParsedTable, style: Style) -> NSAttributedString {
+    /// The width budget past which a table earns the "open full table" chip
+    /// (phase 385): the fold class ported to WIDTH -- a wide feature matrix
+    /// clipped at the pane edge with no browse path was the trigger. The doc
+    /// is built width-independent, so this is a fixed budget calibrated to
+    /// the chat pane's typical content width, not a live container query.
+    static let tableWideBudget: CGFloat = 560
+
+    static func tableDoc(_ tbl: MarkdownText.ParsedTable, style: Style,
+                         message: UUID? = nil, ordinal: Int = 0) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let cap = MarkdownText.TableBlockView.displayRowCap
         let plain = { (s: String) -> String in String(MarkdownText.inlineMarkdown(s).characters) }
@@ -934,7 +944,9 @@ enum TranscriptDoc {
         }
         let gutter: CGFloat = 18
         let maxCol: CGFloat = 260
+        let anyColumnClamped = widths.contains { $0 > maxCol }
         widths = widths.map { min($0, maxCol) }
+        let naturalWidth = widths.reduce(0, +) + gutter * CGFloat(max(0, widths.count - 1))
 
         // GFM alignments are honoured: a right-aligned numeric column is the
         // whole reason the syntax exists, and the mono grid threw it away.
@@ -1006,6 +1018,28 @@ enum TranscriptDoc {
             .underlineColor: NSColor.separatorColor,
         ]))
         for r in rows { out.append(line(r, font: body, color: .labelColor)) }
+        // Phase 385: a table that CANNOT render faithfully in the pane --
+        // wider than the budget, columns clamped (cells truncated), or rows
+        // capped -- gets a browse affordance instead of a dead end: link runs
+        // the transcript's one dispatch routes to a full-table window (its
+        // own scroll view) and a copy-as-markdown. Only when the builder has
+        // a message id to address (bubble/sidecar bodies; fixtures without
+        // ids render chip-free, which also keeps old snapshots stable).
+        let overflows = naturalWidth > tableWideBudget || anyColumnClamped || tbl.rows.count > rows.count
+        if let mid = message, overflows {
+            let chip = NSMutableAttributedString()
+            chip.append(NSAttributedString(string: "\u{2922} Open full table", attributes: [
+                .font: style.chrome, .foregroundColor: NSColor.linkColor,
+                .link: linkURL(action: "table-\(ordinal)", message: mid),
+            ]))
+            chip.append(NSAttributedString(string: "   ", attributes: [.font: style.chrome]))
+            chip.append(NSAttributedString(string: "\u{29C9} Copy markdown", attributes: [
+                .font: style.chrome, .foregroundColor: NSColor.linkColor,
+                .link: linkURL(action: "tablecopy-\(ordinal)", message: mid),
+            ]))
+            chip.append(NSAttributedString(string: "\n", attributes: [.font: style.chrome]))
+            out.append(chip)
+        }
         if tbl.rows.count > rows.count {
             out.append(chrome("+\(tbl.rows.count - rows.count) more rows\n", style: style,
                               color: .tertiaryLabelColor))
@@ -1379,6 +1413,41 @@ enum TranscriptDoc {
     // The affordances are DELIBERATELY the row's own vocabulary (Copy, Reply,
     // Edit, Resend, Retry, tool expand, open file), so switching
     // renderers is not a re-learn.
+
+    /// tableAt re-extracts the Nth table from a message's markdown -- the
+    /// chip link carries only (ordinal, message id), so the handler re-parses
+    /// with the SAME cachedBlocks the doc rendered from (ordinals agree by
+    /// construction for tables inside the rendered prefix).
+    static func tableAt(_ text: String, ordinal: Int) -> MarkdownText.ParsedTable? {
+        var n = -1
+        for blk in MarkdownText.cachedBlocks(text) {
+            if case .table(let tbl) = blk {
+                n += 1
+                if n == ordinal { return tbl }
+            }
+        }
+        return nil
+    }
+
+    /// tableMarkdown regenerates GFM from a parsed table (headers, alignment
+    /// row with the colon syntax, body rows) -- the copy-as-markdown payload.
+    /// Pure; round-trip pinned by a test so copied output re-parses.
+    static func tableMarkdown(_ tbl: MarkdownText.ParsedTable) -> String {
+        func row(_ cells: [String]) -> String {
+            "| " + cells.map { $0.replacingOccurrences(of: "|", with: "\\|") }.joined(separator: " | ") + " |"
+        }
+        var alignRow: [String] = []
+        for i in tbl.headers.indices {
+            switch i < tbl.alignments.count ? tbl.alignments[i] : .leading {
+            case .leading: alignRow.append("---")
+            case .center: alignRow.append(":---:")
+            case .trailing: alignRow.append("---:")
+            }
+        }
+        var lines = [row(tbl.headers), "| " + alignRow.joined(separator: " | ") + " |"]
+        lines += tbl.rows.map(row)
+        return lines.joined(separator: "\n")
+    }
 
     static func linkURL(action: String, message id: UUID) -> URL {
         URL(string: "commandem-msg://\(action)/\(id.uuidString)")!

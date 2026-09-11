@@ -3055,9 +3055,13 @@ name = "Commandem"
 
 [[phase]]
   title = "Chat transcript: wide markdown tables are unbrowsable"
-  status = "next"
+  status = "done"
   note = "Owner 2026-09-11: a wide feature-matrix table rendered with most columns cut off and no way to browse the rest. The transcript is a document (TextKit), so a wide table just clips at the pane edge. Fix within the document doctrine (no composed-row scroll regions): detect a table wider than the container and render a clamped preview + an 'open full table' affordance -- a sheet/window hosting its OWN horizontal scroll view (contentFoldThreshold idiom, the fold class ported to width), plus copy-as-markdown on the chip row. A read cap is not a render cap; width is now in that class too."
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-11 SHIPPED (batch 3): wide/clamped/row-capped tables in the transcript document now carry a chip row (Open full table · Copy markdown) as link runs through the transcript's ONE dispatch (fold/tool precedent); table-N re-extracts the Nth table via the same cachedBlocks the doc rendered from (ordinals agree by construction), tablecopy-N regenerates GFM (round-trip test-pinned incl. pipe escaping). Open presents FullTableWindow -- a standalone NSWindow (pane bodies sit at a type-check ceiling; the phase allowed sheet/window) hosting TableBlockView in its own two-axis scroller + copy control. Overflow rule: natural width > 560pt budget OR any column clamped OR rows capped; chip only when the builder has a message id (fixtures stay chip-free, old snapshots stable). 5 probe tests + snapshot 45-full-table eyeballed (all 7 fixture columns visible). Swift suite 1134 green."
+    at = "2026-09-11T08:14:19Z"
 
 [[phase]]
   title = "App dispatch funnel consolidation (one entry, three verbs)"
