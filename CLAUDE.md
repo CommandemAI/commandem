@@ -563,7 +563,12 @@ section above or in `commandem <verb> -h`.
   its next turn, marked [operator] (phase 381; spends nothing, expires after
   2h undelivered; refused for plugins and unattended runs -- an ungoverned
   run-to-run channel is exactly what the A2A-B1 battery measured at 58%
-  injectable, so peer messaging goes only through the phase-388 bus); `deploy`
+  injectable, so peer messaging goes only through the phase-388 bus).
+  Addressing (381.5): a project pattern delivers to whichever of the
+  project's runs drains first, `steer --run <id>` delivers ONLY to that run
+  -- and every run now has an id, because BARE autopilot registers a
+  queue-visible AgentRun like fleet workers always did (so `queue` shows it
+  and `kill --run <id>` stops exactly it); `deploy`
   pre-deploy readiness gate (git clean + tests +
   health) then run deploy_command (`--check` gate-only, `--force`,
   `--skip-tests`, `--yes`, `--json`); `next` dequeue queue_file;

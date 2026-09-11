@@ -48,6 +48,11 @@ type Record struct {
 	Message   string    `json:"message"`
 	CreatedAt time.Time `json:"created_at"`
 	AuthorPID int       `json:"author_pid,omitempty"`
+	// RunID scopes the note to ONE run (phase 381.5, `steer --run <id>`):
+	// under a same-project fan-out, a project-keyed note is first-consumer-
+	// wins, while a run-scoped note is delivered only to the run whose id
+	// matches. Empty = project-wide (the v1 contract, unchanged). Additive.
+	RunID string `json:"run_id,omitempty"`
 }
 
 // Dir is the store directory: <support>/steer/.
@@ -124,7 +129,12 @@ func List() ([]Record, error) {
 // Drain returns the project's deliverable notes oldest-first and REMOVES them
 // (first consumer wins; see the package doc's fan-out caveat). Notes past TTL
 // are removed without delivery. now is injected for tests.
-func Drain(project string, now time.Time) []Record {
+// Drain returns (and removes) the deliverable notes for a run: the project's
+// project-wide notes PLUS notes scoped to exactly this runID (phase 381.5).
+// A note scoped to a DIFFERENT run is left in the store for that run's own
+// drain -- run scoping is what makes steering precise under a same-project
+// fan-out, where project-wide notes stay first-consumer-wins by design.
+func Drain(project, runID string, now time.Time) []Record {
 	all, err := List()
 	if err != nil {
 		return nil
@@ -133,6 +143,9 @@ func Drain(project string, now time.Time) []Record {
 	for _, r := range all {
 		if r.Project != project {
 			continue
+		}
+		if r.RunID != "" && r.RunID != runID {
+			continue // scoped to another run; leave it for that run's drain
 		}
 		remove(r.ID)
 		if now.Sub(r.CreatedAt) > TTL {
