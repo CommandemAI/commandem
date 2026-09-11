@@ -2993,6 +2993,17 @@ name = "Commandem"
   note = "The one competitive-matrix row where tools we otherwise beat are ahead (Claude Code agent view dashboard, Vibe Kanban board, Devin session replay). Every datum already exists -- queue phases, receipts (cost/turns/duration), verify attempts, policy audit -- nothing draws it. Deliverable: an app Run view rendering a conduct/orchestrate run as decompose -> worker lanes (live turn count, cost, verify-fails per lane) -> integrate synthesis, plus a per-run turn timeline; render doctrine applies (lanes as documents, not composed row stacks -- port the content caps). CLI twin: queue --timeline <run-id> for the SSH case."
   issue = 0
 
+  [[phase.task]]
+    title = "CLI twin: queue --timeline [<run-id>] -- lanes by kind + per-run detail (turns/cost/verify-fails/branch-grade)"
+    done = true
+
+  [[phase.task]]
+    title = "App Run view: decompose -> worker lanes -> integrate, per-run turn timeline (render doctrine: lanes as documents; port content caps)"
+
+  [[phase.comment]]
+    text = "2026-09-11 CLI twin SHIPPED: queue --timeline joins agents.json run phases + timestamps with receipts.jsonl (turns/cost/verify-fails/#383 branch-grade) into lanes-by-kind + per-run detail; --json twin; pure formatters unit-tested. Remaining: the app Run view (Swift, own task) rendering the same data as visual lanes."
+    at = "2026-09-11T05:31:00Z"
+
 [[phase]]
   title = "Post-run triage pipeline: auto-grade fan-out branches into receipts"
   status = "done"

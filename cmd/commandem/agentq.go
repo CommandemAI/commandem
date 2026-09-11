@@ -277,12 +277,20 @@ func enqueueMany(tag, group, task, mode, model, effort string, force bool) int {
 
 // cmdQueue lists every AgentRun across projects, grouped by phase
 // (the aggregated review surface). Read-only.
-func cmdQueue(cmd *cobra.Command, _ []string) int {
+func cmdQueue(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	prune, _ := cmd.Flags().GetBool("prune")
 	watch, _ := cmd.Flags().GetBool("watch")
 	showReceipts, _ := cmd.Flags().GetBool("receipts")
+	timeline, _ := cmd.Flags().GetBool("timeline")
 
+	if timeline {
+		runID := ""
+		if len(args) > 0 {
+			runID = args[0]
+		}
+		return queueTimeline(runID, jsonOut)
+	}
 	if showReceipts {
 		md, _ := cmd.Flags().GetBool("md")
 		return printReceipts(jsonOut, md)
