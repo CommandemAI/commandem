@@ -90,6 +90,10 @@ name = "Commandem"
   milestone = "Ship v1.0 to friends & family"
   issue = 0
 
+  [[phase.comment]]
+    text = "2026-09-11 two of three items resolved; #1 deferred with reason. #3 (hover-revealed vs always-visible message actions) was ALREADY shipped -- the per-message HoverActionBar (Copy/Reply/Share/Edit/Resend/Retry/Fold, vibrancy+shadow; Regenerate removed 2026-09-06 for safety) IS the hover-revealed affordance. #2 (per-message timestamps on hover) SHIPPED (271ff0d0): the timestamp folds into the existing hover bar as a leading label, shown ONLY when the always-on stamp pref is OFF, so the header stays clean and the data is one hover away. HoverBarSpec.stamp + barSpec reading ChatAppearancePrefs.showTimestamp + a leading NSTextField in HoverActionBar; contained to the hover bar (mouseover), NOT the settled document or streaming tail, so zero hot-path cost. Test-pinned (HoverBarTests.testBarSpecStampFollowsPref); release build links clean (no type-check ceiling); Swift suite green. #1 (streaming-tail styling unification) DEFERRED: it is a per-token HOT-PATH perf change (ChatStreamingBubble re-renders on every chat.streaming token, so matching it to the settled TranscriptDoc means per-token markdown/fence rendering or per-token doc rebuilds -- the 'cost is real and unmeasured' the phase itself flagged). The surface doctrine ('a UI-perf change ships only after make soak passes') requires a quiet-machine soak I cannot run headless (soak-preflight refuses >35% load). Parked pending the owner's quiet-machine soak, same posture as the Soak-preflight phase; kept 'next' for that one item."
+    at = "2026-09-11T17:32:14Z"
+
 [[phase]]
   title = "Soak preflight: refuse busy machines + concurrent runs"
   status = "done"
