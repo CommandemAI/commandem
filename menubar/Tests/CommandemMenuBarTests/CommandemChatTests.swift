@@ -465,10 +465,22 @@ extension CommandemChatTests {
                                      allowElevated: true, allowOverride: true),
             "API||plan|claude||")
         // resumeID: claude resolves the pick; other agents start fresh.
-        XCTAssertEqual(CommandemChat.resumeID(agent: "claude", pick: .auto), "@latest")
-        XCTAssertNil(CommandemChat.resumeID(agent: "codex", pick: .auto))
-        XCTAssertEqual(CommandemChat.resumeID(agent: "claude", pick: .resume("abc")), "abc")
-        XCTAssertNil(CommandemChat.resumeID(agent: "claude", pick: .fresh))
+        let proj = "resumeid-test-\(UUID().uuidString.prefix(6))"
+        ChatLiveSessionPrefs.clear(for: proj)
+        // Auto with NO recorded live session = cold start -> the proxy's @latest.
+        XCTAssertEqual(CommandemChat.resumeID(agent: "claude", pick: .auto, project: proj), "@latest")
+        // Auto with a recorded live session resumes THAT exact session -- the
+        // app's own record, not the shared @latest slot (the reboot-drift fix).
+        ChatLiveSessionPrefs.set("sess-live-1", for: proj)
+        XCTAssertEqual(CommandemChat.resumeID(agent: "claude", pick: .auto, project: proj), "sess-live-1")
+        // Non-claude agents never resume by claude session id, recorded or not.
+        XCTAssertNil(CommandemChat.resumeID(agent: "codex", pick: .auto, project: proj))
+        // Explicit pin and fresh are untouched by the live record.
+        XCTAssertEqual(CommandemChat.resumeID(agent: "claude", pick: .resume("abc"), project: proj), "abc")
+        XCTAssertNil(CommandemChat.resumeID(agent: "claude", pick: .fresh, project: proj))
+        ChatLiveSessionPrefs.clear(for: proj)
+        XCTAssertEqual(CommandemChat.resumeID(agent: "claude", pick: .auto, project: proj), "@latest",
+                       "clearing the live record must restore the @latest fallback")
     }
 }
 
