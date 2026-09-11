@@ -217,6 +217,23 @@
     .grid, .two { grid-template-columns: 1fr; }
     nav a.hide-mobile { display: none; }
   }
+  /* ---- no-dead-ends marquee ---- */
+  section.marquee { background:
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%); }
+  .marquee .decision {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 22px 0 30px;
+  }
+  .decision .opt {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px;
+  }
+  .decision .opt.deny { border-color: color-mix(in srgb, var(--warn) 55%, var(--border)); }
+  .decision .opt.once { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+  .decision .opt.always { border-color: color-mix(in srgb, var(--ok) 55%, var(--border)); }
+  .decision .opt b { display: block; font-size: 14.5px; margin-bottom: 3px; }
+  .decision .opt span { font-size: 13.5px; color: var(--muted); }
+  .runcta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  @media (max-width: 760px) { .decision { grid-template-columns: 1fr; } }
+
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto; } }
 </style>
 </head>
@@ -227,6 +244,7 @@
     <span class="brand"><svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="30" fill="#322096"/><line x1="64" y1="34" x2="64" y2="20" stroke="#EFECFA" stroke-width="5" stroke-linecap="round"/><circle cx="64" cy="15" r="6" fill="#5FE6C8"/><rect x="24" y="32" width="80" height="70" rx="34" fill="#F4F1FC"/><rect x="35" y="45" width="58" height="46" rx="22" fill="#2B1E7E"/><ellipse cx="52" cy="68" rx="8" ry="7" fill="#5FE6C8"/><ellipse cx="76" cy="68" rx="8" ry="7" fill="#5FE6C8"/></svg><span class="wm">Command<span class="em">em</span></span></span>
     <span class="spacer"></span>
     <a class="link hide-mobile" href="#showcase">Product</a>
+    <a class="link hide-mobile" href="#no-dead-ends">No dead ends</a>
     <a class="link" href="./playground.html">Playground</a>
     <a class="link" href="./storefront.html">Marketplace</a>
     <a class="gh" href="https://github.com/Scarcrux/commandem">GitHub &#8599;</a>
@@ -269,6 +287,51 @@
     <span><span class="c">&#10003;</span> claude &middot; codex &middot; gemini &middot; copilot &middot; aider</span>
     <span><span class="c">&#10003;</span> No hosted backend, no telemetry</span>
   </div>
+
+  <!-- ===================== NO DEAD ENDS (marquee) ===================== -->
+  <section class="block marquee" id="no-dead-ends">
+    <div class="sec-head">
+      <p class="sec-eyebrow">The marquee</p>
+      <h2>No dead ends. Every block is a decision, not a wall.</h2>
+      <p class="sub">Most agents hit a guardrail and stop dead. Commandem turns every refused action into a choice <em>you</em> make &mdash; the floor protects you, it never traps the run. When the agent reaches for something on the hard floor, you get the reason and the paths forward, not a dead session.</p>
+    </div>
+
+    <div class="decision">
+      <div class="opt deny"><b>&#10007; Keep the wall</b><span>Leave the block in place. The agent is told why, in plain language, and moves on &mdash; no crash, no lost session.</span></div>
+      <div class="opt once"><b>&#8635; Allow once</b><span>Approve this exact call, this one time. Nothing standing is granted; the next call asks again.</span></div>
+      <div class="opt always"><b>&#10003; Allow always</b><span>Write it into your policy &mdash; per project or fleet-wide. Every lift is disclosed and greppable; nothing escalates silently.</span></div>
+    </div>
+
+    <div class="grid">
+      <div class="feature">
+        <div class="ic">&#9873;</div>
+        <div class="k">Interactive</div>
+        <h3>One inbox for every decision</h3>
+        <p>Approvals, agent plans, killed and failed runs, PRs, and every denial land in one urgency-ranked notification center &mdash; each an actionable row. Allow, deny, or dismiss without leaving the window.</p>
+      </div>
+      <div class="feature">
+        <div class="ic">&#128274;</div>
+        <div class="k">Unattended, still safe</div>
+        <h3>Authorize a hard-floor command with a passphrase</h3>
+        <p>The strongest floor operations (push, cloud CLIs, ssh) stay walled even in an unattended run &mdash; unless a <em>live human</em> mints a scoped, in-memory grant at spawn. The command broker runs it under a hardened environment, matched to the exact arguments you approved, and the grant dies with the run. <code>--yes</code> can't forge it.</p>
+      </div>
+      <div class="feature">
+        <div class="ic">&#9878;</div>
+        <div class="k">Your posture</div>
+        <h3>Strictness is a persona, not a law</h3>
+        <p>Regulated, balanced, oss, solo &mdash; pick how hard the floor sits, per fleet. The defaults are safe; the escape hatches are named, logged, and yours. Disclosure over immutability.</p>
+      </div>
+      <div class="feature">
+        <div class="ic">&#9654;</div>
+        <div class="k">See it run</div>
+        <h3>Watch the guardrails fire</h3>
+        <p>The playground simulates a fleet run &mdash; decompose, per-project workers, integrate &mdash; with a hard-floor denial, a verify-gate rejection of vacuous "done", and the kill switch all firing live. Shipped mechanics only, no mockups.</p>
+        <div class="runcta" style="margin-top:14px;">
+          <a class="btn" href="./playground.html">Open the playground &rarr;</a>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <!-- ===================== SHOWCASE ===================== -->
   <section class="block" id="showcase">
