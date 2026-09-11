@@ -66,6 +66,11 @@ final class PrefsSync {
     /// (the marker re-derives each render anyway; a mid-session pref edit
     /// lands on next launch, like every other TOML-side change).
     nonisolated(unsafe) static var focusWindowSeconds: TimeInterval = 1800
+    /// The GLOBAL default snooze duration (settings.toml `snooze_duration`,
+    /// Go syntax), adopted at launch like focus_window. Every app snooze
+    /// dispatch reads this instead of a hard-coded "24h" (audit quick win:
+    /// the pref existed CLI-side while the app ignored it). "24h" when unset.
+    nonisolated(unsafe) static var snoozeDuration: String = "24h"
 
     /// parseGoDuration handles the Go duration syntax settings.toml uses
     /// ("45m", "2h", "1h30m", "90s", "1.5h"). Returns seconds, or nil on
@@ -92,6 +97,7 @@ final class PrefsSync {
             let defaultMode: String?
             let focusWindow: String?
             let agentName: String?
+            let snoozeDuration: String?
         }
         let settings: Settings
         enum CodingKeys: String, CodingKey { case settings }
@@ -127,6 +133,9 @@ final class PrefsSync {
             guard let env = try? dec.decode(Envelope.self, from: d) else { return }
             if let fw = env.settings.focusWindow, let secs = Self.parseGoDuration(fw) {
                 Self.focusWindowSeconds = secs
+            }
+            if let sd = env.settings.snoozeDuration, !sd.isEmpty {
+                Self.snoozeDuration = sd
             }
             // agent_name: TOML wins at rest (adopt into the @AppStorage mirror);
             // if only the app side has a non-default name, seed the TOML once so
