@@ -32,6 +32,13 @@ recorded here so the next auditor isn't misled:
   opportunistic agent, NOT a hostile same-uid agent that rewrites the helper
   binary or swaps the keychain item + the stored pubkey. That is the sandbox/
   Outpost's job (§2.1).
+- **PLATFORM GAP (audit-noted 2026-09-11):** the caller-lineage binding is
+  **darwin-only** (`peer_darwin.go` reads LOCAL_PEERPID + `/bin/ps`; the
+  non-darwin stub skips it), so on a Linux Outpost `commandem node` a same-uid
+  process holding the routing token reaches the broker regardless of lineage.
+  The token + whole-argv match + hardened exec still apply, and Touch ID is
+  macOS-only anyway, but if the node is in scope the next gap is Linux
+  caller-binding (SO_PEERCRED + `/proc/<pid>/stat` ppid). Not built.
 
 # Hard-Floor Authorization for Unattended Runs — Decision Document
 

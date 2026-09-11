@@ -53,7 +53,7 @@ func TestBrokerAuthorizedExecAndDeny(t *testing.T) {
 	isolate(t)
 	// A grant for exactly `echo hello` (a harmless stand-in for a floor cmd).
 	g := &Grant{Pattern: marsh("echo", "hello"), RunID: "r1", Uses: 2, Factor: "passphrase"}
-	b, err := New("r1", []*Grant{g}, 0) // supervisorPID 0 -> lineage check skipped in test
+	b, err := New("r1", []*Grant{g}, os.Getpid()) // test process is its own supervisor -> lineage admits self
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestBrokerAuthorizedExecAndDeny(t *testing.T) {
 
 func TestBrokerBadTokenDenies(t *testing.T) {
 	isolate(t)
-	b, _ := New("r2", []*Grant{{Pattern: marsh("echo", "x"), RunID: "r2", Uses: 1}}, 0)
+	b, _ := New("r2", []*Grant{{Pattern: marsh("echo", "x"), RunID: "r2", Uses: 1}}, os.Getpid())
 	defer b.Close()
 	t.Setenv("COMMANDEM_CAP_SOCK", b.sock)
 	t.Setenv("COMMANDEM_CAP_TOKEN", "not-the-token")
@@ -109,7 +109,7 @@ func TestBrokerBadTokenDenies(t *testing.T) {
 func TestBrokerNeverPersistsGrants(t *testing.T) {
 	isolate(t)
 	home := os.Getenv("COMMANDEM_HOME")
-	b, _ := New("r3", []*Grant{{Pattern: marsh("aws", "s3", "sync", "a", "b"), RunID: "r3", Uses: 5, Deadline: time.Now().Add(time.Hour)}}, 0)
+	b, _ := New("r3", []*Grant{{Pattern: marsh("aws", "s3", "sync", "a", "b"), RunID: "r3", Uses: 5, Deadline: time.Now().Add(time.Hour)}}, os.Getpid())
 	b.Close()
 	// Walk the support dir; no file may contain the pattern's tokens.
 	found := false

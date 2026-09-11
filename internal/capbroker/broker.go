@@ -79,6 +79,9 @@ func ledgerPath() string { return support.Path("cap_audit.jsonl") }
 // supervisorPID binds callers to the run (the caller's parent chain must reach
 // it). Pass os.Getpid() of the autopilot supervisor. Close() tears it down.
 func New(runID string, seed []*Grant, supervisorPID int) (*Broker, error) {
+	if supervisorPID <= 0 {
+		return nil, errors.New("capbroker: New requires the run supervisor pid (a 0 would disable caller-binding)")
+	}
 	sp := SockPath(runID)
 	if sp == "" {
 		return nil, errors.New("capbroker: no support dir")
@@ -164,12 +167,14 @@ func (b *Broker) serve() {
 
 func (b *Broker) handle(conn net.Conn) {
 	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(10 * time.Minute))
-	// Read the peer pid RIGHT NOW, while the caller is still connected, before
-	// decoding the request. A re-audit (2026-09-11) showed reading it later let
-	// a caller close the socket after writing so LOCAL_PEERPID returned 0 and
-	// the check was skipped -- side effect kept, output discarded.
+	// SHORT deadline for the request phase: capture the peer pid AND the process
+	// table ATOMICALLY, right after Accept and before decode, so a slow-sending
+	// caller can't widen a pid-read -> snapshot window (re-audit 2026-09-11: the
+	// pid was read early but the snapshot was taken late, an attacker-extendable
+	// TOCTOU; closed here by capturing both together under a tight deadline).
+	conn.SetDeadline(time.Now().Add(15 * time.Second))
 	peerPID, peerErr := socketPeerPID(conn)
+	tbl, tblErr := peerProcessTable()
 	dec := json.NewDecoder(bufio.NewReader(conn))
 	enc := json.NewEncoder(conn)
 	var req request
@@ -187,17 +192,18 @@ func (b *Broker) handle(conn net.Conn) {
 	}
 	// Peer must trace up to this run's supervisor (design attack #12). A
 	// concurrent run's caller traces to a different supervisor -> denied. Only
-	// the compile-time non-darwin stub (errNoPeer) SKIPS; a darwin failure
-	// (peer closed, pid 0, getsockopt error) is a DENY, never a skip -- that is
-	// the attack signature, not "unknowable".
-	if b.supervisorPID != 0 {
-		if !errors.Is(peerErr, errNoPeer) {
-			if peerErr != nil || peerPID <= 0 || !inLineage(peerPID, b.supervisorPID) {
-				deny("caller is not part of this run (peer unverifiable or lineage does not reach the run supervisor)")
-				return
-			}
+	// the compile-time non-darwin stub (errNoPeer) SKIPS; on darwin any failure
+	// to establish the caller pid OR the process table is a DENY, never a skip
+	// -- that is the attack signature, not "unknowable". pid + table were
+	// captured together above, so there is no window to forge an edge between.
+	if !errors.Is(peerErr, errNoPeer) {
+		if peerErr != nil || peerPID <= 0 || tblErr != nil || !walkLineage(peerPID, b.supervisorPID, tbl) {
+			deny("caller is not part of this run (peer unverifiable or lineage does not reach the run supervisor)")
+			return
 		}
 	}
+	// Auth passed; extend the deadline for the (possibly long) mediated exec.
+	conn.SetDeadline(time.Now().Add(10 * time.Minute))
 	if len(req.Argv) == 0 {
 		deny("empty argv")
 		return
@@ -294,6 +300,15 @@ func inLineage(callerPID, ancestorPID int) bool {
 	if err != nil {
 		return errors.Is(err, errNoPeer) // non-darwin stub -> skip; a real ps failure -> deny
 	}
+	return walkLineage(callerPID, ancestorPID, tbl)
+}
+
+// walkLineage walks callerPID's parent chain in a GIVEN process-table snapshot,
+// returning true iff it reaches ancestorPID. Pure (the snapshot is passed in, so
+// handle can capture it atomically with the peer pid). Fail-closed: a pid
+// missing from the table, or a chain reaching init without the ancestor, is
+// false; bounded at 64 hops.
+func walkLineage(callerPID, ancestorPID int, tbl map[int]int) bool {
 	pid := callerPID
 	for hops := 0; hops < 64 && pid > 1; hops++ {
 		if pid == ancestorPID {
@@ -301,11 +316,11 @@ func inLineage(callerPID, ancestorPID int) bool {
 		}
 		pp, ok := tbl[pid]
 		if !ok {
-			return false // pid vanished / not in the snapshot -> not provably in lineage
+			return false
 		}
 		pid = pp
 	}
-	return false
+	return pid == ancestorPID
 }
 
 // hardenedEnv is the BUILT-minimal environment for a brokered exec (not
