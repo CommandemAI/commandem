@@ -292,10 +292,11 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			Goal: st.Task, MaxTurns: maxTurns, MaxBudgetUSD: maxBudget,
 		}, turn, hooks)
 
-		branch, stat, note := commitWorktreeQuiet(w, &wtMu)
+		branch, stat, note, graded, gradeDetail := commitWorktreeQuiet(w, &wtMu, cfg.CheckCommand)
 		res := orchestrate.SubResult{
 			Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 			Branch: branch, DiffStat: stat, Note: note,
+			Graded: graded, GradeDetail: gradeDetail,
 			SessionID: out.SessionID,
 		}
 		if rec != nil {
@@ -334,6 +335,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		if rerr := agents.AppendReceipt(agents.Receipt{
 			Project: cfg.Name, Task: r.Task, Kind: "orchestrate", Model: model,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
+			Graded: r.Graded, GradeDetail: r.GradeDetail,
 			Lifted: strings.Join(allowLifted, ", "),
 			RunID:  r.RunID, SessionID: r.SessionID,
 		}); rerr != nil {
@@ -352,7 +354,14 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		status := orchestrateStatus(r)
 		fmt.Printf("  %d. %-50s %s\n", r.ID, truncTask(r.Task, 50), status)
 		if r.Branch != "" {
-			fmt.Printf("       branch %s (%s)\n", r.Branch, r.DiffStat)
+			g := ""
+			switch r.Graded {
+			case "pass":
+				g = "  ✓ check passed"
+			case "fail":
+				g = "  ✗ check FAILED -- review"
+			}
+			fmt.Printf("       branch %s (%s)%s\n", r.Branch, r.DiffStat, g)
 		}
 		if r.Note != "" {
 			fmt.Printf("       note: %s\n", r.Note)
@@ -368,10 +377,40 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 // ("","",""); a COMMIT FAILURE keeps the populated worktree on disk and returns
 // a note pointing at it, so the agent's work is never silently stranded (the
 // autopilot sibling presentWorktree does the same).
-func commitWorktreeQuiet(w *worktree.Worktree, wtMu *sync.Mutex) (string, string, string) {
+// gradeBranch runs the project's check_command against a populated worktree and
+// returns ("pass"|"fail", short-detail), or ("","") when there is nothing to
+// grade (no check_command). Phase 383: the receipt must report whether the
+// deliverable actually builds+tests, not just whether the agent stopped
+// cleanly -- the fan-out lesson that a "failed" receipt can sit on a clean
+// branch. Bounded (2 min) so a hung test can't wedge the fan-out join; a
+// timeout grades "fail" with a note, which is the safe review-it default.
+func gradeBranch(dir, checkCmd string) (string, string) {
+	checkCmd = strings.TrimSpace(checkCmd)
+	if checkCmd == "" {
+		return "", ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	c := exec.CommandContext(ctx, "sh", "-c", checkCmd)
+	c.Dir = dir
+	out, err := c.CombinedOutput()
+	detail := strings.TrimSpace(string(out))
+	if len(detail) > 240 {
+		detail = "..." + detail[len(detail)-240:]
+	}
+	if ctx.Err() == context.DeadlineExceeded {
+		return "fail", "check_command timed out (2m); review by hand"
+	}
+	if err != nil {
+		return "fail", detail
+	}
+	return "pass", detail
+}
+
+func commitWorktreeQuiet(w *worktree.Worktree, wtMu *sync.Mutex, checkCmd string) (branch, diffstat, note, graded, gradeDetail string) {
 	changed, err := w.Commit("commandem orchestrate sub-task")
 	if err != nil {
-		return "", "", fmt.Sprintf("commit failed, changes kept in worktree %s: %v", w.Dir, err)
+		return "", "", fmt.Sprintf("commit failed, changes kept in worktree %s: %v", w.Dir, err), "", ""
 	}
 	// TEARDOWN (git worktree remove / branch -D) mutates the SHARED repo's
 	// .git/worktrees + refs, so in a same-repo fan-out it races git worktree ADD
@@ -383,13 +422,15 @@ func commitWorktreeQuiet(w *worktree.Worktree, wtMu *sync.Mutex) (string, string
 		wtMu.Lock()
 		_ = w.Discard()
 		wtMu.Unlock()
-		return "", "", ""
+		return "", "", "", "", ""
 	}
 	stat, _ := w.Stat()
+	// Grade the branch WHILE the worktree is still on disk (Remove is next).
+	g, gd := gradeBranch(w.Dir, checkCmd)
 	wtMu.Lock()
 	_ = w.Remove()
 	wtMu.Unlock()
-	return w.Branch, stat, ""
+	return w.Branch, stat, "", g, gd
 }
 
 func orchestrateStatus(r orchestrate.SubResult) string {
@@ -755,10 +796,11 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				Goal: st.Task, MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget,
 			}, turn, hooks)
 
-			branch, stat, note := commitWorktreeQuiet(w, &wtMu)
+			branch, stat, note, graded, gradeDetail := commitWorktreeQuiet(w, &wtMu, p.CheckCommand)
 			res := orchestrate.SubResult{
 				Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 				Branch: branch, DiffStat: stat, Note: note,
+				Graded: graded, GradeDetail: gradeDetail,
 				SessionID: out.SessionID,
 			}
 			if rec != nil {
@@ -795,6 +837,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		if rerr := agents.AppendReceipt(agents.Receipt{
 			Project: p.Name, Task: r.Task, Kind: o.kind, Model: o.model,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
+			Graded: r.Graded, GradeDetail: r.GradeDetail,
 			Lifted: liftedStr,
 			RunID:  r.RunID, SessionID: r.SessionID,
 		}); rerr != nil {
