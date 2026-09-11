@@ -9,6 +9,6 @@ import "net"
 // remain). inLineage distinguishes this compile-time stub (errNoPeer -> skip)
 // from a runtime `ps` failure on darwin (-> deny), so the fail-open is confined
 // to platforms that structurally cannot read the process table.
-func socketPeerPID(conn net.Conn) int { return 0 }
+func socketPeerPID(conn net.Conn) (int, error) { return 0, errNoPeer }
 
 func peerProcessTable() (map[int]int, error) { return nil, errNoPeer }

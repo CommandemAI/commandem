@@ -3,6 +3,7 @@
 package capbroker
 
 import (
+	"errors"
 	"net"
 	"os/exec"
 	"strconv"
@@ -11,26 +12,39 @@ import (
 )
 
 // socketPeerPID returns the pid on the other end of a Unix socket (Darwin
-// LOCAL_PEERPID), or 0. Used with peerProcessTable to bind a caller to the run
-// by lineage (design attack #12); best-effort -- 0 means the lineage check is
-// skipped, which is acceptable since the token + the whole-argv match + the
-// hardened exec are the load-bearing controls.
-func socketPeerPID(conn net.Conn) int {
+// LOCAL_PEERPID) and a non-nil error when it cannot be determined. A re-audit
+// (2026-09-11) found that returning 0-on-any-failure let a caller SKIP the
+// lineage check by closing the socket after writing (LOCAL_PEERPID then returns
+// ENOTCONN): the caller keeps the side effect, loses only the output. So the
+// error is now surfaced and the broker treats a darwin failure as DENY (only
+// the non-darwin errNoPeer stub skips). Read it right after Accept, before the
+// peer can close.
+func socketPeerPID(conn net.Conn) (int, error) {
 	uc, ok := conn.(*net.UnixConn)
 	if !ok {
-		return 0
+		return 0, errors.New("capbroker: not a unix socket")
 	}
 	raw, err := uc.SyscallConn()
 	if err != nil {
-		return 0
+		return 0, err
 	}
 	var pid int
+	var gerr error
 	_ = raw.Control(func(fd uintptr) {
-		if p, e := syscall.GetsockoptInt(int(fd), 0, 0x002 /* LOCAL_PEERPID */); e == nil {
-			pid = p
+		p, e := syscall.GetsockoptInt(int(fd), 0, 0x002 /* LOCAL_PEERPID */)
+		if e != nil {
+			gerr = e
+			return
 		}
+		pid = p
 	})
-	return pid
+	if gerr != nil {
+		return 0, gerr
+	}
+	if pid <= 0 {
+		return 0, errors.New("capbroker: peer pid unavailable")
+	}
+	return pid, nil
 }
 
 // peerProcessTable snapshots pid->ppid for EVERY process in ONE `ps` call, so
@@ -40,7 +54,7 @@ func socketPeerPID(conn net.Conn) int {
 // the mid-walk error skipped the check (measured 100% at <=8ms). One snapshot
 // removes the race -- a pid missing from the table is decided (deny), not skipped.
 func peerProcessTable() (map[int]int, error) {
-	out, err := exec.Command("ps", "-axo", "pid=,ppid=").Output()
+	out, err := exec.Command("/bin/ps", "-axo", "pid=,ppid=").Output()
 	if err != nil {
 		return nil, err
 	}

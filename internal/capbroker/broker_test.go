@@ -4,9 +4,43 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
+
+// A caller whose lineage does NOT reach the run supervisor is denied over the
+// real socket -- the deny branch the re-audit noted had zero coverage, and the
+// path a concurrent run's stolen-token request takes. supervisorPID 999999 is a
+// non-ancestor of the test process, so a normal (held-open) call must deny, and
+// the exact command must NOT execute. Darwin-only (peer pid is unreadable off it).
+func TestBrokerLineageDeniesForeignCaller(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("lineage check needs LOCAL_PEERPID (darwin)")
+	}
+	isolate(t)
+	marker := filepath.Join(t.TempDir(), "should-not-run")
+	g := &Grant{Pattern: marsh("touch", marker), RunID: "rl", Uses: 5}
+	b, err := New("rl", []*Grant{g}, 999999) // non-ancestor supervisor
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	for _, kv := range b.Env() {
+		if i := strings.IndexByte(kv, '='); i > 0 {
+			t.Setenv(kv[:i], kv[i+1:])
+		}
+	}
+	var out, errw bytes.Buffer
+	_, cerr := Call([]string{"touch", marker}, &out, &errw)
+	if cerr == nil || !strings.Contains(cerr.Error(), "not part of this run") {
+		t.Errorf("a foreign-lineage caller must be denied, got err=%v", cerr)
+	}
+	if _, statErr := os.Stat(marker); statErr == nil {
+		t.Error("the brokered command executed despite a foreign-lineage caller")
+	}
+}
 
 func isolate(t *testing.T) {
 	t.Helper()
@@ -19,7 +53,7 @@ func TestBrokerAuthorizedExecAndDeny(t *testing.T) {
 	isolate(t)
 	// A grant for exactly `echo hello` (a harmless stand-in for a floor cmd).
 	g := &Grant{Pattern: marsh("echo", "hello"), RunID: "r1", Uses: 2, Factor: "passphrase"}
-	b, err := New("r1", []*Grant{g}, 0) // pgid 0 -> group check skipped in test
+	b, err := New("r1", []*Grant{g}, 0) // supervisorPID 0 -> lineage check skipped in test
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -88,12 +88,13 @@ func capTest(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	marshalled := strings.ReplaceAll(pat, " ", "\x00")
-	if capbroker.Match(marshalled, argv) {
-		fmt.Printf("ALLOW: %q is authorized by --cap %q\n", strings.Join(argv, " "), pat)
+	if allow, reason := capbroker.Inspect(marshalled, argv); allow {
+		fmt.Printf("ALLOW: %q is authorized by --cap %q (%s)\n", strings.Join(argv, " "), pat, reason)
 		return 0
+	} else {
+		fmt.Printf("DENY: %q is NOT authorized by --cap %q -- %s\n", strings.Join(argv, " "), pat, reason)
+		return 1
 	}
-	fmt.Printf("DENY: %q is NOT authorized by --cap %q\n", strings.Join(argv, " "), pat)
-	return 1
 }
 
 func capAudit(cmd *cobra.Command) int {
