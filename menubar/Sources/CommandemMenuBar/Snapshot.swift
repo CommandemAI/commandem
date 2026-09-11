@@ -1654,6 +1654,15 @@ enum Snapshot {
             ])
         }
 
+        // Phase 153: the check-findings bar (fixture findings -> jump chips).
+        trace("47-check-findings")
+        shot("47-check-findings", into: dir, size: CGSize(width: 640, height: 120)) {
+            CheckFindingsBar(findings: [
+                .init(file: "cmd/commandem/verbs.go", line: 705, message: "store.Reports undefined (type *checks.CheckStore has no field)"),
+                .init(file: "cmd/commandem/verbs.go", line: 42, message: "expected 3, got 4"),
+            ]) { _ in }
+        }
+
         // Phase 144: the tag-release sheet (fixture context; the .task loads
         // run real git against cwd-less state and settle to placeholders).
         trace("46-tag-release")
