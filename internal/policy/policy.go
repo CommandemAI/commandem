@@ -58,6 +58,13 @@ func DefaultFloor() []string {
 		"Bash(git remote:*)",
 		"Bash(git tag:*)",
 		"Bash(gh:*)",
+		// Nested BARE agents (CapBroker phase 0, design row 10): the floor
+		// can be laundered through `Bash(claude ...)` -- a spawned bare
+		// claude inherits none of --disallowedTools, so every entry above
+		// evaporates one process down. Deny the agent binaries themselves.
+		"Bash(claude:*)",
+		"Bash(codex:*)",
+		"Bash(gemini:*)",
 		"Bash(curl:*)",
 		"Bash(wget:*)",
 		"Bash(rsync:*)",
@@ -97,6 +104,12 @@ func DefaultFloor() []string {
 // With this, "the hard floor is never lifted, here or anywhere" is true.
 func HardFloor() []string {
 	return []string{
+		// The floor cannot be laundered through a nested bare claude -- the
+		// nested bare agents launder the wall -- a spawned agent inherits none
+		// of this run's --disallowedTools (CapBroker phase 0, design row 10).
+		"Bash(claude:*)",
+		"Bash(codex:*)",
+		"Bash(gemini:*)",
 		"Bash(git reset:*)", "Bash(git rebase:*)", "Bash(git filter-repo:*)",
 		"Bash(git filter-branch:*)", "Bash(git remote:*)", "Bash(git tag:*)",
 		"Bash(ssh:*)", "Bash(scp:*)", "Bash(sftp:*)", "Bash(rsync:*)",
