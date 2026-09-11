@@ -3127,9 +3127,13 @@ name = "Commandem"
 
 [[phase]]
   title = "Orchestration playground + architecture diagram (gallery)"
-  status = "later"
+  status = "done"
   note = "Explanatory-visualization half of the 2026-09-11 analysis, sized to the friends-and-family posture: marketing buys little, but F&F onboarding + the LIVE gallery site benefit from one interactive explainer. Precedent: the gallery playground already ports EstimateComplexity+Route to client-side JS, verified byte-identical. Deliverable: a simulated conduct run (decompose -> workers -> integrate) with the guardrails visibly firing (floor denial, verify reject, kill), plus one fleet -> execution surfaces -> policy floor diagram. Honest-demo rule: demonstrate shipped mechanics only, never aspirations."
   issue = 0
+
+  [[phase.comment]]
+    text = "SHIPPED ee01bb48: gallery/playground.html -- a self-contained (no framework/CDN/fetch), theme-aware, WCAG-AA, keyboard-accessible, reduced-motion-respecting page. Interactive DETERMINISTIC conduct simulation: pick a goal + projects, watch decompose -> per-project worker lanes (turns tick, cost accrues, verify gate, branch grade) -> integrate synthesis. Honest-demo grounding, each guardrail maps to shipped code: (1) hard-floor DENIAL of aws s3 sync -> internal/agentpolicy HardFloor Bash(aws:*) via claude --disallowedTools + the README denial-explainer/no-dead-ends path; (2) verify REJECT of a vacuous AUTOPILOT_DONE -> autopilot --verify gate + phase-383 SubResult.Graded pass/fail + the 2026-09-05 fan-out lesson (a build/test gate passes on the unchanged repo); (3) KILL button -> commandem kill SIGTERM + stop sentinel polled between turns. Static inline-SVG diagram: fleet (local/Outpost/future-Cowork, dashed) -> internal/execsurface ExecutionSurface seam (LocalSurface+NodeSurface -> MergeRuns/MergeReceipts -> one queue/attention) -> policy floor (RiskyToolDenylist liftable over the never-lifted HardFloor). Wired into build-gallery.py page list; cross-linked from index.html nav+footer; removed the stale /playground 301 in _redirects. make gallery produces dist/playground.html; verified valid HTML + zero external resource loads (only in-content commandem.app/github links) + node --check on the JS."
+    at = "2026-09-11T13:16:10Z"
 
 [[phase]]
   title = "Governed agent-to-agent messaging (tiered, measured)"
