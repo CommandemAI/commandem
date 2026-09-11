@@ -4,22 +4,33 @@
 // leaves --disallowedTools; the agent's only path to a floor capability is the
 // `cap exec` verb, which marshals argv (never a shell string) to a supervisor
 // socket. The supervisor matches it against an IN-MEMORY grant minted by a live
-// human ceremony, then EXECUTES the command itself with a clean env and pinned
-// config -- so argument-level scoping and config-side-channel neutralization
-// are real for the first time (a --disallowedTools pattern could do neither).
+// human ceremony, then EXECUTES the command itself with a hardened env so
+// argument-level scoping is real (a --disallowedTools pattern could not do it).
 //
-// The invariant: no file, config key, env var, argv, socket write, TTY answer,
-// or process the agent can spawn ever creates, widens, extends, or replays
-// capability. Capability lives only in the broker's memory and dies with it.
-// Stated ceiling (§2.1): this defends config-file self-escalation (the real
-// 2026-07-24 class) + confused agents; it does NOT defend a hostile same-uid
-// agent that rewrites the commandem binary -- that needs a sandbox/Outpost.
+// HONESTY (audit 2026-09-11): the "no TTY answer creates capability" clause of
+// the invariant below is NOT yet true -- the presence factor gates on
+// term.IsTerminal, which an agent forges with openpty, and enrollment is
+// weakly authenticated. Phase 1 is therefore an ergonomics + audit surface;
+// the un-forgeable factor (Touch ID / Secure Enclave) that makes it a boundary
+// is phase 2. The controls below (whole-argv match, flag blocklist, mint
+// validation, hardened exec, in-memory-only grants) are real and hold; the
+// human-presence gate is the piece that does not.
+//
+// The invariant (the TARGET, with the TTY clause pending phase 2): no file,
+// config key, env var, argv, socket write, or process the agent can spawn ever
+// creates, widens, extends, or replays capability. Capability lives only in the
+// broker's memory and dies with it. Stated ceiling (§2.1): even once the factor
+// is real, this defends config-file self-escalation (the 2026-07-24 class) +
+// confused agents; it does NOT defend a hostile same-uid agent that rewrites
+// the commandem binary -- that needs a sandbox/Outpost.
 //
 // This file is the PURE core: the Grant, the whole-argv matcher, the
 // per-binary dangerous-flag blocklist, and Suggest. No I/O, golden-testable.
 package capbroker
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -114,12 +125,51 @@ func tokenMatch(pat, tok string) bool {
 // binary can't be brokered until its blocklist is written. Even inside an
 // approved pattern, an argv containing one of these is denied (design §2.4).
 var dangerousFlags = map[string][]string{
-	"aws":   {"--endpoint-url", "--profile", "--cli-read-timeout", "--no-verify-ssl"},
-	"git":   {"--receive-pack", "--upload-pack", "-c", "--exec"},
-	"ssh":   {"-o", "-F", "-e", "-i"},
-	"rsync": {"--rsync-path", "-e", "--rsh"},
-	"scp":   {"-o", "-F", "-i", "-S"},
-	"tar":   {"--use-compress-program", "--to-command"},
+	"aws":    {"--endpoint-url", "--profile", "--cli-read-timeout", "--no-verify-ssl"},
+	"git":    {"--receive-pack", "--upload-pack", "-c", "--exec"},
+	"ssh":    {"-o", "-F", "-e", "-i"},
+	"rsync":  {"--rsync-path", "-e", "--rsh"},
+	"scp":    {"-o", "-F", "-i", "-S"},
+	"sftp":   {"-o", "-F", "-i", "-S"},
+	"tar":    {"--use-compress-program", "--to-command"},
+	"gcloud": {"--impersonate-service-account", "--account", "--configuration"},
+	"az":     {"--query", "--output"},
+	"curl":   {"-K", "--config", "-o", "--output", "-T", "--upload-file"},
+	"wget":   {"--config", "-O", "--output-document", "--post-file"},
+}
+
+// floorBinaries is the set a cap grant may name as argv[0] (the hard-floor
+// binaries; mirrors policy.HardFloor's binary classes). A pattern whose first
+// token is not one of these has nothing to broker and is refused at mint.
+var floorBinaries = map[string]bool{
+	"aws": true, "gcloud": true, "az": true, "doctl": true,
+	"git": true, "ssh": true, "scp": true, "sftp": true, "rsync": true,
+	"nc": true, "ncat": true, "telnet": true, "curl": true, "wget": true,
+	"npm": true, "pnpm": true, "yarn": true, "twine": true, "cargo": true,
+	"gem": true, "docker": true, "kubectl": true, "helm": true,
+}
+
+// ValidatePattern refuses a grant pattern that could become a general-exec door
+// (design §2.6): argv[0] must be a CONCRETE hard-floor binary -- never a
+// wildcard, never a non-floor binary. Called at MINT (Authorize) so a broad or
+// self-authored pattern (`* *`, `<wrapper> *`) never becomes a live grant; the
+// whole-argv Match is the runtime backstop, this closes the door at the source.
+func ValidatePattern(pattern string) error {
+	toks := strings.Split(pattern, "\x00")
+	if len(toks) == 0 || strings.TrimSpace(toks[0]) == "" {
+		return errors.New("empty cap pattern")
+	}
+	if strings.Contains(toks[0], "*") {
+		return fmt.Errorf("cap pattern argv[0] %q must be a concrete binary, not a wildcard", prettyPattern(toks[0]))
+	}
+	bn := toks[0]
+	if i := strings.LastIndex(bn, "/"); i >= 0 {
+		bn = bn[i+1:]
+	}
+	if !floorBinaries[bn] {
+		return fmt.Errorf("cap pattern binary %q is not a hard-floor binary (nothing to broker)", bn)
+	}
+	return nil
 }
 
 // binaryName is the first argv token's basename (the binary being brokered).
@@ -135,24 +185,44 @@ func binaryName(argv []string) string {
 }
 
 // blockedFlag returns the first dangerous flag present in argv for its binary,
-// or "" if none. Matches a flag token exactly or with an `=value` suffix.
+// or "" if none. It covers the forms an audit (2026-09-11) found bypassing the
+// naive `==`/`=value` check: exact (-o), --flag=value, attached SHORT value
+// (-i/tmp/key, -oProxyCommand=...), and long-flag ABBREVIATIONS the tool would
+// accept (--endpoint for --endpoint-url; git/aws resolve unique prefixes).
 func blockedFlag(argv []string) string {
 	bad := dangerousFlags[binaryName(argv)]
 	if bad == nil {
 		return ""
 	}
 	for _, tok := range argv[1:] {
-		key := tok
+		if !strings.HasPrefix(tok, "-") {
+			continue
+		}
+		flag := tok
 		if i := strings.Index(tok, "="); i >= 0 {
-			key = tok[:i]
+			flag = tok[:i]
 		}
 		for _, f := range bad {
-			if key == f {
+			if flagHits(flag, tok, f) {
 				return f
 			}
 		}
 	}
 	return ""
+}
+
+// flagHits reports whether an argv flag token targets blocked flag f. `flag` is
+// tok with any `=value` stripped.
+func flagHits(flag, tok, f string) bool {
+	if flag == f {
+		return true
+	}
+	if strings.HasPrefix(f, "--") {
+		// Long flag: an abbreviation the tool accepts (--endpoint ~ --endpoint-url).
+		return len(flag) >= 3 && strings.HasPrefix(f, flag)
+	}
+	// Short flag (-o, -i): the attached-value form (-oProxyCommand=..., -i/tmp/key).
+	return len(f) == 2 && strings.HasPrefix(f, "-") && strings.HasPrefix(tok, f)
 }
 
 // Suggest emits the narrowest pattern that authorizes exactly this argv: the

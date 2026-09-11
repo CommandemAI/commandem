@@ -136,13 +136,19 @@ func cardMessage(c Card) []byte {
 // piped stdin never reaches here. Returns an error (no grant) on any failure;
 // the caller must treat the absence of a grant as "floor stays whole."
 func Authorize(c Card) (*Grant, error) {
+	if err := ValidatePattern(c.Pattern); err != nil {
+		return nil, err // §2.6: never mint a broad / non-floor pattern
+	}
 	if c.Nonce == "" {
 		n := make([]byte, 16)
 		_, _ = rand.Read(n)
 		c.Nonce = hex.EncodeToString(n)
 	}
+	if unattended() {
+		return nil, errors.New("refusing to authorize a cap grant inside an agent run (COMMANDEM_AGENT_RUN)")
+	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
-		return nil, errors.New("cap ceremony needs an interactive terminal (a factor the machine does not hold); --yes/piped input cannot authorize a hard-floor grant")
+		return nil, errors.New("cap ceremony needs an interactive terminal; --yes/piped input cannot authorize a hard-floor grant")
 	}
 	renderCard(c, os.Stderr)
 	fmt.Fprint(os.Stderr, "Passphrase to authorize (never echoed): ")
@@ -213,10 +219,28 @@ func renderCard(c Card, w *os.File) {
 	fmt.Fprintf(w, "%s\n", line)
 }
 
-// PromptEnroll reads a passphrase twice from the terminal and enrolls it.
+// unattended reports whether we are running inside an agent run. Best-effort
+// (the marker is strippable, audit 2026-09-11) -- it raises the bar, it is not
+// the boundary; the un-forgeable factor is phase 2.
+func unattended() bool { return os.Getenv("COMMANDEM_AGENT_RUN") == "1" }
+
+// PromptEnroll reads a passphrase twice from the terminal and enrolls it. If a
+// seal already exists it requires the CURRENT passphrase first, so an agent
+// cannot silently REPLACE the owner's key with one it knows (audit finding #1).
 func PromptEnroll() error {
+	if unattended() {
+		return errors.New("refusing to enroll a cap passphrase inside an agent run")
+	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return errors.New("enrolling a passphrase needs an interactive terminal")
+	}
+	if Enrolled() {
+		fmt.Fprint(os.Stderr, "A cap passphrase already exists. Enter the CURRENT one to replace it: ")
+		cur, _ := term.ReadPassword(int(os.Stdin.Fd()))
+		fmt.Fprintln(os.Stderr)
+		if !verifyPassphrase(string(cur)) {
+			return errors.New("current passphrase incorrect; enrollment unchanged")
+		}
 	}
 	fmt.Fprintf(os.Stderr, "Set a cap passphrase (>= %d chars; the sealed key is offline-crackable, so length is the guarantee).\n", minPassphraseLen)
 	fmt.Fprint(os.Stderr, "Passphrase: ")

@@ -34,10 +34,15 @@ type Broker struct {
 	token  string // routing token exported to the child; NOT authority
 	runID  string
 	ln     net.Listener
-	// pgid is the run's process group; a caller must be in it (design attack
-	// #12: a concurrent run can't borrow this run's broker even holding the
-	// token, because it's in a different group).
-	pgid int
+	// supervisorPID is the run's autopilot supervisor pid; a caller must have it
+	// in its parent chain (design attack #12: a concurrent run can't borrow this
+	// run's broker even holding the token, because its lineage traces to a
+	// DIFFERENT supervisor). This replaced a broken pgid-equality check: the
+	// legit caller is claude's Setsid'd child, in its OWN process group, so
+	// there is no single group that contains both the supervisor and the caller
+	// -- but the parent chain does reach the supervisor (Setsid changes the
+	// session/group, not the parent pointer).
+	supervisorPID int
 	// onDeny/onUse are audit hooks; the caller wires them to the ledger.
 	onEvent func(ev AuditEvent)
 	now     func() time.Time
@@ -71,8 +76,9 @@ func ledgerPath() string { return support.Path("cap_audit.jsonl") }
 
 // New creates a broker for a run, seeded with the ceremony-minted grants, and
 // starts serving. token is a fresh routing secret exported to the child env;
-// pgid binds callers to the run's process group. Close() tears it down.
-func New(runID string, seed []*Grant, pgid int) (*Broker, error) {
+// supervisorPID binds callers to the run (the caller's parent chain must reach
+// it). Pass os.Getpid() of the autopilot supervisor. Close() tears it down.
+func New(runID string, seed []*Grant, supervisorPID int) (*Broker, error) {
 	sp := SockPath(runID)
 	if sp == "" {
 		return nil, errors.New("capbroker: no support dir")
@@ -90,7 +96,7 @@ func New(runID string, seed []*Grant, pgid int) (*Broker, error) {
 	_, _ = rand.Read(tok)
 	b := &Broker{
 		grants: seed, sock: sp, token: hex.EncodeToString(tok),
-		runID: runID, ln: ln, pgid: pgid,
+		runID: runID, ln: ln, supervisorPID: supervisorPID,
 		now: time.Now,
 	}
 	b.onEvent = func(ev AuditEvent) { appendAudit(ev) }
@@ -174,13 +180,15 @@ func (b *Broker) handle(conn net.Conn) {
 		deny("bad broker token")
 		return
 	}
-	// Peer must be in the run's process group (design attack #12).
-	if b.pgid != 0 {
-		if pid := socketPeerPID(conn); pid > 0 {
-			if pg, err := peerPgid(pid); err == nil && pg != b.pgid {
-				deny("caller outside the run's process group")
-				return
-			}
+	// Peer must trace up to this run's supervisor (design attack #12). A
+	// concurrent run's caller traces to a different supervisor -> denied. If the
+	// peer pid is unknowable (non-darwin, or a mid-walk lookup failure) the check
+	// is skipped -- best-effort, and the per-run token is the fallback auth; the
+	// design ceiling already excludes a hostile same-uid agent.
+	if b.supervisorPID != 0 {
+		if pid := socketPeerPID(conn); pid > 0 && !inLineage(pid, b.supervisorPID) {
+			deny("caller is not part of this run (lineage does not reach the run supervisor)")
+			return
 		}
 	}
 	if len(req.Argv) == 0 {
@@ -254,21 +262,47 @@ func (b *Broker) execMediated(argv []string, conn net.Conn, enc *json.Encoder) i
 	return exit
 }
 
-// hardenedEnv neutralizes the config side channels a brokered binary reads:
-// git's global/system config, aws's ambient profile/creds, ssh's config. The
-// agent's env cannot introduce authority the supervisor didn't pin (design
-// §2.4). Starts from a minimal base, not the agent's environment.
+// inLineage reports whether callerPID has ancestorPID in its parent chain
+// (bounded walk). This is how a caller is bound to its run: the legit caller is
+// claude's Setsid'd child's descendant, whose ppid chain still reaches the
+// autopilot supervisor (Setsid changes session/group, not the parent pointer),
+// while a concurrent run's caller reaches a DIFFERENT supervisor then init.
+// A ppid lookup failure mid-walk returns true (unknowable -> skip, best-effort).
+func inLineage(callerPID, ancestorPID int) bool {
+	pid := callerPID
+	for hops := 0; hops < 40 && pid > 1; hops++ {
+		if pid == ancestorPID {
+			return true
+		}
+		pp, err := peerPPID(pid)
+		if err != nil {
+			return true // unknowable (e.g. non-darwin) -> skip, token is the fallback auth
+		}
+		pid = pp
+	}
+	return pid == ancestorPID
+}
+
+// hardenedEnv neutralizes the config + credential side channels a brokered
+// binary reads. It is BUILT minimal (not inherited), so ambient
+// AWS_*/GOOGLE_*/AZURE_* env creds are already absent; the additions below pin
+// the FILE-based creds reachable via HOME (aws's shared credentials/config,
+// gcloud's config) and git-over-ssh. HONEST RESIDUAL (audit 2026-09-11): a
+// DIRECT `ssh`/`scp` still reads ~/.ssh key files via HOME -- full credential
+// VAULTING for those is phase 2; this pins everything env can pin and no longer
+// CLAIMS more than it does.
 func hardenedEnv() []string {
-	base := []string{
+	return []string{
 		"PATH=" + os.Getenv("PATH"),
 		"HOME=" + os.Getenv("HOME"),
 		"GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_CONFIG_NOSYSTEM=1",
+		"AWS_CONFIG_FILE=/dev/null",
+		"AWS_SHARED_CREDENTIALS_FILE=/dev/null",
+		"AWS_EC2_METADATA_DISABLED=true",
+		"CLOUDSDK_CONFIG=/dev/null",
+		"GIT_SSH_COMMAND=ssh -F /dev/null -o IdentitiesOnly=yes -o IdentityAgent=none",
 	}
-	// Strip ambient cloud creds: they are NOT passed through; a brokered aws
-	// call authenticates only via vaulted creds (phase 2) or fails, which is
-	// the point -- a wrapped `aws` finds nothing (design credential-vaulting).
-	return base
 }
 
 func appendAudit(ev AuditEvent) {
