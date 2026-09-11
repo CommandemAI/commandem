@@ -606,17 +606,32 @@ section above or in `commandem <verb> -h`.
   --cap-ttl T`). The broker (internal/capbroker) matches whole-argv (never a
   shell string), refuses a per-binary dangerous-flag blocklist even inside an
   approved pattern, re-checks a config-drift hash gate, then EXECUTES the
-  command itself with a hardened env (GIT_CONFIG_GLOBAL=/dev/null, ambient
-  cloud creds stripped) so argument-scoping + config-side-channel neutralization
-  are real. Grants live only in the broker's memory and die with the run (no
-  artifact to forge/replay). The factor is a passphrase-sealed Ed25519 key
-  (`cap passphrase`; Touch ID / phone Secure-Enclave are phase 2) -- --yes and
-  piped stdin can NEVER authorize (the ceremony needs a live terminal, and the
-  run's claude child is Setsid'd with no controlling tty). `cap suggest`/`test`/
-  `audit` are the inspectable sides. The stated ceiling: this closes config
-  self-escalation + confused agents, NOT a hostile same-uid agent that rewrites
-  the binary (that needs a sandbox/Outpost). Phase 0 (Setsid, nested-agent
-  floor, socket peer-logging) shipped separately. CLOSED BY DEFAULT: a staged message is delivered (wrapped in the
+  command itself with a hardened env. Grants live only in the broker's memory
+  and die with the run (no artifact to forge/replay -- audit-CONFIRMED sound).
+  The factor is a passphrase-sealed Ed25519 key (`cap passphrase`; Touch ID /
+  phone Secure-Enclave are phase 2). AUDIT 2026-09-11 (fable, CONFIRMED, do
+  NOT overstate): PHASE 1 IS NOT A SECURITY BOUNDARY YET -- it is an
+  ergonomics + audit surface. The "live human" presence factor gates ONLY on
+  `term.IsTerminal(stdin)`, which a Bash-capable agent forges with `openpty`
+  (Setsid severs the CONTROLLING tty, not a freshly allocated one); enrollment
+  is unauthenticated and overwrites an existing seal, so an agent can mint its
+  OWN passphrase; and `IsUnattendedChild` rides the strippable
+  COMMANDEM_AGENT_RUN. Piped stdin / bare `--yes` ARE refused, but a synthesized
+  PTY is not. Further CONFIRMED gaps to fix before any boundary claim: the pgid
+  caller-check is mis-wired (New gets os.Getpid, compared to the Setsid'd
+  child's PGID -> denies every real call on darwin / fail-open off-darwin, and
+  NO test exercises a live brokered exec through it); hardenedEnv does NOT strip
+  ambient AWS_*/ssh creds (only git config), so a brokered aws/ssh uses live
+  creds; under `--worktree` (the autopilot default) `.git` is a FILE so the
+  resolved-effects card + drift gate silently no-op; blockedFlag misses
+  attached-value/abbreviated forms (`-oProxyCommand=`, `--endpoint`) and any
+  binary outside its map; mint-time pattern validation (§2.6, refuse `*`/broad
+  argv[0]) is unimplemented. The real fix (an un-forgeable factor) is phase 2.
+  `cap suggest`/`test`/`audit` are the inspectable sides. Stated design ceiling:
+  even once the factor is real it closes config self-escalation + confused
+  agents, NOT a hostile same-uid agent that rewrites the binary (needs a
+  sandbox/Outpost). Phase 0 (Setsid, nested-agent floor, socket peer-logging)
+  shipped separately and the hard WALL itself stays whole (audit-confirmed). CLOSED BY DEFAULT: a staged message is delivered (wrapped in the
   A2A-B1-validated envelope, onto the recipient run's next turn via the
   steering seam) only when COMMANDEM_A2A is armed AND the recipient is a
   running claude autopilot; staging is always audited. Tier-1 is advisory
