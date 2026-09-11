@@ -11,6 +11,12 @@ struct GitRollupView: View {
     @State private var summary: ReposSummary? = nil
     @State private var loading = true
     @State private var dirtyOnly = true
+    /// Project currently pushing (disables its button; one at a time is fine
+    /// for a human-clicked affordance). Phase 144: push had no UI affordance.
+    @State private var pushing: String?
+    /// Row the Tag Release sheet is open for (phase 144: tagging was CLI-only).
+    @State private var tagTarget: RepoState?
+    @State private var notice = ""
     @State private var pulling = false
 
     var body: some View {
@@ -53,6 +59,10 @@ struct GitRollupView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                if !notice.isEmpty {
+                    Text(notice).font(.caption).foregroundStyle(StatusPalette.bad)
+                        .padding(.horizontal).lineLimit(2)
+                }
                 ScrollView {
                     VStack(alignment: .leading, spacing: Space.xs) {
                         ForEach(repos) { repoRow($0) }
@@ -63,6 +73,12 @@ struct GitRollupView: View {
         }
         .frame(minWidth: 620, idealWidth: 740, minHeight: 440, idealHeight: 560)
         .task { await load() }
+        .sheet(item: $tagTarget) { r in
+            TagReleaseSheet(project: r.project, workingDir: r.working_dir) { msg in
+                model.flash(msg)
+                Task { await load() }
+            }
+        }
     }
 
     private func chip(_ text: String, _ color: Color) -> some View {
@@ -80,6 +96,23 @@ struct GitRollupView: View {
                 .frame(width: 120, alignment: .leading).lineLimit(1)
             Text(r.stateLabel).font(.caption).foregroundStyle(.secondary)
             Spacer()
+            if r.ahead > 0 {
+                // Phase 144: the push affordance, on the row that SHOWS the
+                // ahead-count. A user click through the app's sanctioned git
+                // side-channel -- not an agent path, so no floor involved.
+                // A non-fast-forward (behind>0) fails cleanly; git's own
+                // error is surfaced rather than pre-blocked.
+                Button(pushing == r.project ? "Pushing…" : "Push +\(r.ahead)") {
+                    Task { await push(r) }
+                }
+                .controlSize(.small).buttonStyle(.borderedProminent)
+                .disabled(pushing != nil)
+            }
+            if r.is_git {
+                Button("Tag…") { tagTarget = r }
+                    .controlSize(.small).buttonStyle(.borderless)
+                    .help("Create an annotated release tag (optional GitHub release).")
+            }
             Button("Open") { openInCode(r.working_dir) }
                 .controlSize(.small).buttonStyle(.borderless)
         }
@@ -108,6 +141,18 @@ struct GitRollupView: View {
         defer { pulling = false }
         _ = await CommandemExec.capture(commandemPath: model.commandemPath, ["pull"])
         model.flash("Pulled across projects")
+        await load()
+    }
+
+    private func push(_ r: RepoState) async {
+        pushing = r.project
+        defer { pushing = nil }
+        let res = await CommandemExec.captureRaw(binary: "/usr/bin/git", args: ["push"], cwd: r.working_dir)
+        if res.exitCode == 0 {
+            model.flash("Pushed \(r.project) (+\(r.ahead))")
+        } else {
+            notice = "Push failed for \(r.project): \(res.combined.suffix(160))"
+        }
         await load()
     }
 
