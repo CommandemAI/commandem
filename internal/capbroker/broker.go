@@ -165,6 +165,11 @@ func (b *Broker) serve() {
 func (b *Broker) handle(conn net.Conn) {
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(10 * time.Minute))
+	// Read the peer pid RIGHT NOW, while the caller is still connected, before
+	// decoding the request. A re-audit (2026-09-11) showed reading it later let
+	// a caller close the socket after writing so LOCAL_PEERPID returned 0 and
+	// the check was skipped -- side effect kept, output discarded.
+	peerPID, peerErr := socketPeerPID(conn)
 	dec := json.NewDecoder(bufio.NewReader(conn))
 	enc := json.NewEncoder(conn)
 	var req request
@@ -181,14 +186,16 @@ func (b *Broker) handle(conn net.Conn) {
 		return
 	}
 	// Peer must trace up to this run's supervisor (design attack #12). A
-	// concurrent run's caller traces to a different supervisor -> denied. If the
-	// peer pid is unknowable (non-darwin, or a mid-walk lookup failure) the check
-	// is skipped -- best-effort, and the per-run token is the fallback auth; the
-	// design ceiling already excludes a hostile same-uid agent.
+	// concurrent run's caller traces to a different supervisor -> denied. Only
+	// the compile-time non-darwin stub (errNoPeer) SKIPS; a darwin failure
+	// (peer closed, pid 0, getsockopt error) is a DENY, never a skip -- that is
+	// the attack signature, not "unknowable".
 	if b.supervisorPID != 0 {
-		if pid := socketPeerPID(conn); pid > 0 && !inLineage(pid, b.supervisorPID) {
-			deny("caller is not part of this run (lineage does not reach the run supervisor)")
-			return
+		if !errors.Is(peerErr, errNoPeer) {
+			if peerErr != nil || peerPID <= 0 || !inLineage(peerPID, b.supervisorPID) {
+				deny("caller is not part of this run (peer unverifiable or lineage does not reach the run supervisor)")
+				return
+			}
 		}
 	}
 	if len(req.Argv) == 0 {
@@ -319,6 +326,9 @@ func hardenedEnv() []string {
 		"GIT_CONFIG_NOSYSTEM=1",
 		"AWS_EC2_METADATA_DISABLED=true", // block SSRF-to-metadata; no legit downside
 		"GIT_SSH_COMMAND=ssh -F /dev/null -o IdentitiesOnly=yes -o IdentityAgent=none",
+		// rsync spawns its OWN ssh (not covered by argv hardening); RSYNC_RSH
+		// pins it. -e/--rsh are blocked for the agent, so it can't override.
+		"RSYNC_RSH=ssh -F /dev/null -o IdentitiesOnly=yes -o IdentityAgent=none",
 	}
 }
 
@@ -337,7 +347,15 @@ func hardenArgv(argv []string) []string {
 	case "ssh", "scp", "sftp":
 		return append([]string{argv[0], "-F", "/dev/null"}, argv[1:]...)
 	case "git":
-		return append([]string{argv[0], "-c", "core.hooksPath=/dev/null"}, argv[1:]...)
+		// Neutralize git's exec side channels a re-audit (2026-09-11) measured:
+		// repo-local hooks, credential.helper (a `!sh` helper), the ext:: remote
+		// protocol, and the fsmonitor hook. Each -c overrides repo/global config.
+		return append([]string{argv[0],
+			"-c", "core.hooksPath=/dev/null",
+			"-c", "credential.helper=",
+			"-c", "protocol.ext.allow=never",
+			"-c", "core.fsmonitor=false",
+		}, argv[1:]...)
 	}
 	return argv
 }

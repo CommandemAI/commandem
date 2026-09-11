@@ -235,8 +235,11 @@ func renderCard(c Card, w *os.File) {
 	// Phase-1 credential posture disclosure: a brokered cloud CLI uses YOUR
 	// ambient credentials for this exact command (redirection flags are blocked).
 	// Per-grant least-privilege vaulting is phase 2.
-	if bn := binaryName(strings.Split(c.Pattern, "\x00")); bn == "aws" || bn == "gcloud" {
+	switch bn := binaryName(strings.Split(c.Pattern, "\x00")); bn {
+	case "aws", "gcloud":
 		fmt.Fprintf(w, "  ⚠ creds  : uses your ambient %s credentials (per-grant vaulting is phase 2)\n", bn)
+	case "ssh", "scp", "sftp":
+		fmt.Fprintf(w, "  ⚠ ssh    : ~/.ssh/config + agent are neutralized (-F /dev/null); use an explicit host + key, not an alias\n")
 	}
 	if strings.HasPrefix(c.Provenance, "repo-file:") {
 		fmt.Fprintf(w, "  ⚠ PATTERN SOURCE: %s (agent-authored text -- read it before authorizing)\n", c.Provenance)
