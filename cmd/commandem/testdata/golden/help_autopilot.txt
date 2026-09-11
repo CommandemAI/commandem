@@ -7,6 +7,9 @@ Flags:
       --allow string                     Lift SPECIFIC denylist entries this run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted.
       --allow-web                        Let the agent read the web this run (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.
       --auto-merge                       After a successful --worktree run, fast-forward merge the branch into the main checkout and delete it. Skipped (with a warning) if not fast-forwardable.
+      --cap cap exec                     Authorize a hard-floor command for this run via a human ceremony at spawn (CapBroker, phase 136): the agent reaches it through cap exec, never --disallowedTools. Repeatable. Needs an enrolled factor (`commandem cap passphrase`); --yes never satisfies it.
+      --cap-ttl duration                 Lifetime of each --cap grant (0 = life of the run).
+      --cap-uses int                     Uses per --cap grant before it must be re-authorized (-1 = unlimited within --cap-ttl). (default 1)
       --continue string                  Custom continuation prompt (default nudges toward the goal).
       --detach commandem queue --watch   Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with commandem queue --watch, stop with `commandem kill`.
       --effort string                    Claude effort (low|medium|high; empty = default).

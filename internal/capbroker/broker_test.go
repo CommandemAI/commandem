@@ -1,0 +1,99 @@
+package capbroker
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func isolate(t *testing.T) {
+	t.Helper()
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+}
+
+// The broker's end-to-end: an authorized argv runs (mediated) and streams
+// output; an unauthorized one denies; the token gates; nothing persists.
+func TestBrokerAuthorizedExecAndDeny(t *testing.T) {
+	isolate(t)
+	// A grant for exactly `echo hello` (a harmless stand-in for a floor cmd).
+	g := &Grant{Pattern: marsh("echo", "hello"), RunID: "r1", Uses: 2, Factor: "passphrase"}
+	b, err := New("r1", []*Grant{g}, 0) // pgid 0 -> group check skipped in test
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	// Point the client at this broker.
+	for _, kv := range b.Env() {
+		if i := bytes.IndexByte([]byte(kv), '='); i > 0 {
+			t.Setenv(kv[:i], kv[i+1:])
+		}
+	}
+
+	// Authorized: runs, exit 0, output streamed.
+	var out, errw bytes.Buffer
+	exit, cerr := Call([]string{"echo", "hello"}, &out, &errw)
+	if cerr != nil || exit != 0 {
+		t.Fatalf("authorized exec: exit=%d err=%v", exit, cerr)
+	}
+	if got := out.String(); got != "hello\n" {
+		t.Errorf("mediated output = %q, want hello", got)
+	}
+
+	// Unauthorized argv (different token) denies.
+	out.Reset()
+	_, cerr = Call([]string{"echo", "goodbye"}, &out, &errw)
+	if cerr == nil {
+		t.Error("an unauthorized argv must be denied")
+	}
+
+	// Uses metered: the grant had 2 uses, one consumed; a third authorized
+	// call after exhausting must deny.
+	_, _ = Call([]string{"echo", "hello"}, &out, &errw) // use 2
+	_, cerr = Call([]string{"echo", "hello"}, &out, &errw)
+	if cerr == nil {
+		t.Error("a grant past its use count must deny")
+	}
+}
+
+func TestBrokerBadTokenDenies(t *testing.T) {
+	isolate(t)
+	b, _ := New("r2", []*Grant{{Pattern: marsh("echo", "x"), RunID: "r2", Uses: 1}}, 0)
+	defer b.Close()
+	t.Setenv("COMMANDEM_CAP_SOCK", b.sock)
+	t.Setenv("COMMANDEM_CAP_TOKEN", "not-the-token")
+	var out, errw bytes.Buffer
+	if _, err := Call([]string{"echo", "x"}, &out, &errw); err == nil {
+		t.Error("a bad routing token must deny")
+	}
+}
+
+// Design attack #7: no grant artifact exists on disk. After a run, the support
+// dir holds only the socket dir (removed on Close) and the audit ledger --
+// never a grant with its pattern/uses/deadline.
+func TestBrokerNeverPersistsGrants(t *testing.T) {
+	isolate(t)
+	home := os.Getenv("COMMANDEM_HOME")
+	b, _ := New("r3", []*Grant{{Pattern: marsh("aws", "s3", "sync", "a", "b"), RunID: "r3", Uses: 5, Deadline: time.Now().Add(time.Hour)}}, 0)
+	b.Close()
+	// Walk the support dir; no file may contain the pattern's tokens.
+	found := false
+	_ = filepath.Walk(home, func(p string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return nil
+		}
+		data, _ := os.ReadFile(p)
+		// The audit ledger legitimately names the pattern in a "minted" event;
+		// that is a RECEIPT, not a grant artifact. What must NOT exist is the
+		// uses/deadline counter state that could be forged/replayed.
+		if bytes.Contains(data, []byte(`"uses"`)) || bytes.Contains(data, []byte(`"deadline"`)) ||
+			bytes.Contains(data, []byte(`"BoundConfigHashes"`)) {
+			found = true
+		}
+		return nil
+	})
+	if found {
+		t.Error("grant counter/deadline state was persisted -- design attack #7 reopened")
+	}
+}
