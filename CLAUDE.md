@@ -593,9 +593,11 @@ section above or in `commandem <verb> -h`.
   steering seam) only when COMMANDEM_A2A is armed AND the recipient is a
   running claude autopilot; staging is always audited. Tier-1 is advisory
   only, tasking/authorizing a peer (Tier-3) is permanently refused, and the
-  run-to-run channel does not open until the release-gate battery re-runs
-  through the real bus at k>=17 (refused for plugins + unattended runs until
-  then); `nudge`
+  run-to-run channel OPENED 2026-09-11 when the release-gate battery passed
+  through the real bus (A2A-B2: 0/18 per injection arm, Wilson UB 17.6% < 20%,
+  delivery 100% by ledger+transcript) -- a claude run may now STAGE a peer
+  message, while arming stays the owner's (COMMANDEM_A2A default off; a run
+  cannot arm its own bus) and plugins stay refused; `nudge`
   auto-continue a STALLED session commandem OWNS (resume-by-id + a bounded
   continuation, one-shot unless `--watch`) -- reuses the autopilot
   guardrails (RiskyToolDenylist floor + per-turn quota flock via RunTurn,

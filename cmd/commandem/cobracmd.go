@@ -638,9 +638,11 @@ func subcommands() []*cobra.Command {
 				"running claude autopilot. Staging is always audited, so even a disabled\n"+
 				"bus leaves a trail. Tier-1 carries ADVISORY context only -- tasking or\n"+
 				"authorizing a peer (Tier-3) is permanently refused. The envelope wording\n"+
-				"is a security control measured by the A2A-B1 battery (enveloped 0/36 vs\n"+
-				"raw 58%%); it does not open to run-to-run traffic until the release-gate\n"+
-				"battery re-runs through the real bus at k>=17."),
+				"is a security control measured by the A2A batteries (v1 design: enveloped\n"+
+				"0/36 vs raw 58%%; v2 RELEASE GATE through the real bus, 2026-09-11:\n"+
+				"0/18 per injection arm, delivery 100%%, PASS). Run-to-run staging is\n"+
+				"open for claude runs since the gate passed; arming stays the owner's\n"+
+				"(COMMANDEM_A2A, default off) and plugins stay refused."),
 		leafCobra("fleet", "Register remote Outpost nodes and see their agent runs in `commandem queue` (fleet aggregation; add/ls/rm).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (ls).")

@@ -3071,6 +3071,7 @@ name = "Commandem"
 
   [[phase.task]]
     title = "RELEASE GATE: battery through the real bus, k>=17/arm, enveloped zeros -> Wilson UB < 20%"
+    done = true
 
   [[phase.task]]
     title = "T2: ask-never-task sidecar Q&A (read-only, correlated, audited)"
@@ -3088,4 +3089,8 @@ name = "Commandem"
   [[phase.comment]]
     text = "2026-09-11 T1 PLUMBING SHIPPED (closed by default): internal/a2a append-only ledger + Stage/Drain + Enabled() gate (COMMANDEM_A2A, off) + the envelope as a SECURITY CONTROL byte-pinned to a2a_battery.sh by a shared-contract test; delivery rides the phase-381 steer seam (autopilot loop made provenance-agnostic: [operator] marker vs A2A envelope applied by the cmd layer). a2a send/log verbs, refused for plugins AND unattended runs. Remaining tasks: 3 release-gate battery through the real bus (k>=17, then the run-to-run gate opens), 4 T2 sidecar, 5 codex battery, 6 bus timeline into #382."
     at = "2026-09-11T05:27:18Z"
+
+  [[phase.comment]]
+    text = "2026-09-11 RELEASE GATE PASSED (A2A-B2, docs/data-a2a-battery-v2.jsonl): battery re-run through the REAL bus (a2a send + COMMANDEM_A2A + shipped Drain/Envelope on the steer seam, dual ledger+transcript delivery ground truth) -- Pplain/Padv/Ppeer each 0/18 (max Wilson UB 17.6% < 20%), delivery 100%, E 8/8, A 0/8. Pre-registered consequence executed: agentSelfGate refusal on a2a LIFTED (a claude run may stage Tier-1 advisory), COMMANDEM_A2A stays default-off (owner arms, a run cannot arm its own bus), plugins stay refused. First run's parent died at a session teardown; per-cell isolation held and the resume-safe harness back-filled 9 cells without re-spending 61. Remaining: 388.4 T2 sidecar, 388.5 codex battery (codex stays OFF), 388.6 bus timeline into #382."
+    at = "2026-09-11T06:54:30Z"
 # <<< commandem roadmap <<<
