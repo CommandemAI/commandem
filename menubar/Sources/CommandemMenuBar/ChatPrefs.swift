@@ -338,6 +338,38 @@ enum ChatDraftPrefs {
     }
 }
 
+// ChatLiveSessionPrefs records, PER PROJECT, the claude session id the app's
+// OWN chat last had live -- written on every `session` event, so it follows a
+// fork chain (claude --resume can mint a new id that continues the history).
+//
+// WHY (owner 2026-09-10, "when I reboot it goes to a different session"):
+// the Auto pick used to resolve to the proxy's "@latest", whose step-1 record
+// (agents.json last_chat_session) is a single per-project slot that ANY claude
+// process for the repo overwrites -- a terminal/IDE session in the same repo
+// clobbers it, and the chat-event log showed the app's resumed id drifting
+// across restarts (44235611 -> f7acf522 -> bf5c4ead -> 41699f31 -> b730dc5a).
+// This pref is the app's own, uncontested record: Auto now means "the session
+// THIS app was in here", falling back to "@latest" only when none is recorded
+// (true cold start). Cleared when that session proves unresumable twice (the
+// retry in the hello handler), so a deleted session can't be retried forever.
+enum ChatLiveSessionPrefs {
+    private static func key(_ p: String) -> String { "commandem.chatLiveSession.\(p)" }
+
+    static func id(for project: String) -> String? {
+        guard let v = UserDefaults.standard.string(forKey: key(project)), !v.isEmpty
+        else { return nil }
+        return v
+    }
+
+    static func set(_ id: String, for project: String) {
+        UserDefaults.standard.set(id, forKey: key(project))
+    }
+
+    static func clear(for project: String) {
+        UserDefaults.standard.removeObject(forKey: key(project))
+    }
+}
+
 // ChatPickPrefs persists which session a project's Chat tab is
 // driving (auto / fresh / resume <id>) PER PROJECT. Without this,
 // closing the window or navigating to another project + back reset

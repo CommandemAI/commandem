@@ -419,6 +419,24 @@ final class CommandemChat {
     // current settings).
     var pendingModelSwitch = false
 
+    // The launch parameters of the CURRENT start, so the hello handler can
+    // retry the same start once when a specific resume falls back (see the
+    // stash site in start()). resumeRetriedFor is the one-shot guard: a second
+    // empty-resumed hello for the SAME id means the session is genuinely
+    // unresumable (deleted, or held by a process that isn't letting go), and
+    // the old degrade-to-fresh path runs.
+    struct StartArgs {
+        let commandemPath: String?
+        let project: String
+        let mode: String
+        let model: String
+        let effort: String
+        let agent: String
+        let noSeed: Bool
+    }
+    private var lastStartArgs: StartArgs?
+    private var resumeRetriedFor: String?
+
     struct RateLimit: Equatable {
         let status: String     // e.g. "allowed"
         let type: String       // e.g. "five_hour"
@@ -683,6 +701,15 @@ final class CommandemChat {
         pendingModelSwitch = false // any (re)start applies the current settings
         requestedResume = resume
         startedProject = project
+        // Stashed so the hello handler can RETRY this exact start once when a
+        // specific resume comes back empty (the held-session race: the model-
+        // switch flow stops the old claude and respawns 300ms later, but claude
+        // refuses to --resume a session still being released, and the old
+        // behavior silently accepted a FRESH session + wiped the pick -- the
+        // "switching models lands me in a different chat" report, 2026-09-10).
+        lastStartArgs = StartArgs(commandemPath: commandemPath, project: project,
+                                  mode: mode, model: model, effort: effort,
+                                  agent: agent, noSeed: noSeed)
         // Restore full-auto ACROSS RELAUNCH/REBOOT: if this project's chat had
         // auto-continue armed, re-arm it. Only a genuine RESUME (not a fresh /
         // forked session) may also fire ONE continuation once the session
@@ -1017,12 +1044,19 @@ final class CommandemChat {
     // resumeID maps a project's persisted session pick to a claude --resume value
     // (nil for a non-claude agent or a fresh session). Shared by the chat pane
     // and the launch resume pass so they agree on what a project resumes.
-    static func resumeID(agent: String, pick: SessionPick) -> String? {
+    static func resumeID(agent: String, pick: SessionPick, project: String) -> String? {
         if agent != "claude" { return nil }
         switch pick {
         case .fresh: return nil
         case .resume(let id): return id
-        case .auto: return "@latest"
+        case .auto:
+            // Auto = "the session THIS app was in here" (ChatLiveSessionPrefs,
+            // written on every session event), NOT the proxy's "@latest" --
+            // whose step-1 record is a shared per-project slot any claude
+            // process in the repo clobbers (the reboot-lands-elsewhere drift,
+            // owner 2026-09-10). "@latest" remains only the cold-start
+            // fallback, when this app has no recorded session of its own.
+            return ChatLiveSessionPrefs.id(for: project) ?? "@latest"
         }
     }
 
@@ -1552,13 +1586,49 @@ final class CommandemChat {
         case "hello":
             connected = true
             lastError = nil
-            // If we asked to resume a specific session but the proxy fell
-            // back to a fresh one (empty `resumed`), that pick was
-            // unresumable (held elsewhere or removed). Reset the persisted
-            // pick to @latest so every future open doesn't retry it and
-            // fall back again.
+            // A specific resume that SUCCEEDED clears the retry guard, so a
+            // later transient failure of the same id gets its own retry.
+            if let req = requestedResume, !req.isEmpty, req != "@latest",
+               !(ev.resumed ?? "").isEmpty {
+                resumeRetriedFor = nil
+            }
+            // If we asked to resume a specific session but the proxy fell back
+            // to a fresh one (empty `resumed`), the pick was unresumable. That
+            // is usually TRANSIENT -- claude refuses to --resume a session its
+            // outgoing process is still releasing, which is exactly the
+            // model-switch/restart window -- so RETRY ONCE with the same id
+            // after a beat (owner 2026-09-10: switching models silently landed
+            // in a fresh chat and then wiped the pick, so it never recovered).
+            // Only a SECOND empty-resumed for the same id degrades to fresh.
+            if let req = requestedResume, !req.isEmpty, req != "@latest",
+               (ev.resumed ?? "").isEmpty, resumeRetriedFor != req,
+               let args = lastStartArgs {
+                resumeRetriedFor = req
+                NSLog("commandem-chat: resume of %@ fell back; retrying once", String(req.prefix(8)))
+                ChatTrace.note("RESUME-RETRY \(startedProject) id=\(req.prefix(8))")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                    guard let self else { return }
+                    self.stop()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                        guard let self else { return }
+                        self.start(commandemPath: args.commandemPath, project: args.project,
+                                   mode: args.mode, resume: req, model: args.model,
+                                   effort: args.effort, agent: args.agent, noSeed: args.noSeed)
+                    }
+                }
+                return
+            }
             if let req = requestedResume, !req.isEmpty, req != "@latest",
                (ev.resumed ?? "").isEmpty {
+                // Second failure for this id: genuinely unresumable (deleted,
+                // or held by a process that isn't letting go). Degrade to a
+                // fresh pick -- and drop the app's own live-session record if
+                // it points at this id, or every future Auto open would retry
+                // the dead session once per open.
+                if ChatLiveSessionPrefs.id(for: startedProject) == req {
+                    ChatLiveSessionPrefs.clear(for: startedProject)
+                }
+                ChatTrace.note("RESUME-DEGRADED \(startedProject) id=\(req.prefix(8))")
                 ChatPickPrefs.setPick(.auto, for: startedProject)
                 // The pick didn't resume anything -- there's nothing to "continue
                 // where you left off," so cancel the restart continuation.
@@ -1607,6 +1677,14 @@ final class CommandemChat {
                 // user chose to keep across launches).
                 if ChatPickPrefs.pick(for: startedProject) == .fresh {
                     ChatPickPrefs.setPick(.auto, for: startedProject)
+                }
+                // Record the app's OWN live session for this project -- what the
+                // Auto pick resumes across restarts/reboots (ChatLiveSessionPrefs;
+                // follows a resume-fork chain, since claude can mint a new id that
+                // continues the history). claude only: codex/gemini ids are not
+                // claude-resumable, and Auto's consumption is claude-gated.
+                if (lastStartArgs?.agent ?? "claude") == "claude" {
+                    ChatLiveSessionPrefs.set(s, for: startedProject)
                 }
             }
             if let sc = ev.slashCommands, !sc.isEmpty { slashCommands = sc }
@@ -2568,7 +2646,7 @@ final class ChatRegistry: ObservableObject {
                 let modelName = ChatModelPrefs.model(for: project)
                 let effort = ChatEffortPrefs.effort(for: project)
                 let agent = ChatAgentPrefs.agent(for: project)
-                let resume = CommandemChat.resumeID(agent: agent, pick: ChatPickPrefs.pick(for: project))
+                let resume = CommandemChat.resumeID(agent: agent, pick: ChatPickPrefs.pick(for: project), project: project)
                 let autonomy = UserDefaults.standard.string(forKey: "commandem.chatAutonomy") ?? "guarded"
                 let allowElev = UserDefaults.standard.bool(forKey: "commandem.chatAllowElevated")
                 let allowOver = UserDefaults.standard.bool(forKey: "commandem.chatAllowOverride")
