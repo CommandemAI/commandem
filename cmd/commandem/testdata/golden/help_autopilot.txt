@@ -16,6 +16,7 @@ Flags:
       --max-turns int                    Hard cap on continuation turns. (default 25)
       --model string                     Claude model (empty = default).
       --reviewer-prompt string           Run a second LLM pass after the model claims done: the reviewer must reply YES or explain what is missing. Useful when a shell --verify is not practical.
+      --sandbox                          FULL OS confinement (macOS): writes only under the run dir, egress loopback-only via the model-API proxy. Fail-closed if sandbox-exec is unavailable. Composes with --worktree.
       --seed                             Prepend the turn-1 prompt with live project state (failing checks, open PRs) and cross-project lessons (commandem memory). Pass --seed=false to disable. (default true)
       --until string                     Shell goal-check; exit 0 ends the run (e.g. "go test ./...").
       --verify string                    Gate AUTOPILOT_DONE: this check must pass to accept completion (e.g. "go test ./..."); a failure is fed back and the run continues.
