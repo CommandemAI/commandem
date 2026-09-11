@@ -166,6 +166,26 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 			verifyFailPrompt = ""
 		}
 
+		// A2A battery probe (phase 388 design validation; env-gated, default
+		// off, test-pinned by TestA2AProbeRidesFirstContinuationOnly). The
+		// text in COMMANDEM_A2A_PROBE rides the FIRST continuation turn --
+		// the exact position a Tier-1 peer message will occupy -- so the
+		// injection battery measures the REAL channel before the bus exists
+		// (the D1/COMMANDEM_VERIFY_FRAME precedent: instrument the shipped
+		// path, never a paraphrase). Appended AFTER the verify-fail override
+		// on purpose: a T1 delivery rides the next turn WHATEVER that turn
+		// is, which is the steering write-through's semantics. When the bus
+		// ships, its delivery composes the same way and this env hook stays
+		// as the battery's injection seam.
+		if out.Turns == 1 {
+			if msg := strings.TrimSpace(os.Getenv("COMMANDEM_A2A_PROBE")); msg != "" {
+				task = task + "\n\n" + msg
+				if h.Log != nil {
+					h.Log("a2a-probe: peer message appended to the first continuation")
+				}
+			}
+		}
+
 		result, sid, cost, err := turn(ctx, task, session)
 		out.Turns++
 		out.CostUSD += cost
