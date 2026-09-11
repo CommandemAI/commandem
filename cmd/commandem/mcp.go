@@ -157,6 +157,12 @@ func resolveForPrompt(project string) (name, cwd string) {
 // ----- tool definitions ------------------------------------------------
 
 func mcpToolDefinitions() []mcpToolDef {
+	// Phase 294: installed plugins ride the same catalog (plugin_<name>),
+	// appended after the builtins so the observation surface lists first.
+	return append(mcpBuiltinToolDefinitions(), mcpPluginToolDefs()...)
+}
+
+func mcpBuiltinToolDefinitions() []mcpToolDef {
 	return []mcpToolDef{
 		{
 			Name:        "commandem_status",
@@ -489,6 +495,16 @@ func mcpToolDefinitions() []mcpToolDef {
 // ----- tool dispatch ---------------------------------------------------
 
 func mcpDispatchTool(ctx context.Context, name string, rawArgs json.RawMessage) mcpToolResult {
+	// Phase 294: plugin tools first (prefix-routed); builtins fall through.
+	if strings.HasPrefix(name, mcpPluginToolPrefix) {
+		var pargs struct {
+			Args []string `json:"args"`
+		}
+		_ = json.Unmarshal(rawArgs, &pargs)
+		if res, ok := mcpDispatchPluginTool(name, pargs.Args); ok {
+			return res
+		}
+	}
 	switch name {
 	case "commandem_status":
 		return mcpToolStatus(ctx)
