@@ -303,7 +303,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
                                    title: expanded.contains(id) ? "Fold" : "Show full message",
                                    action: "fold"))
             }
-            return HoverBarSpec(id: id, items: items)
+            // Hover-revealed timestamp: only when the always-on stamp is OFF, so
+            // it complements (never duplicates) the header stamp (polish #2).
+            let stamp = ChatAppearancePrefs.showTimestamp ? nil : ChatMessageRow.chatTimestamp(m.timestamp)
+            return HoverBarSpec(id: id, items: items, stamp: stamp)
         }
 
         func textView(_ textView: NSTextView, clickedOnLink link: Any,
