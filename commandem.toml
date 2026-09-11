@@ -3109,9 +3109,13 @@ name = "Commandem"
 
 [[phase]]
   title = "App dispatch funnel consolidation (one entry, three verbs)"
-  status = "later"
+  status = "done"
   note = "~10 CLI dispatch verbs (ask/enqueue/autopilot/orchestrate/conduct/recipe run/saturate/handoff/issue/design) is RIGHT for the CLI (predictable-verb doctrine) and wrong to mirror in the app. The Command Center's three plain verbs (Broadcast a goal / Run a command / Queue a task) are the funnel; finish routing every app dispatch surface through it (audit panes that still shell one-off dispatch paths), with recipe/design as intake into the same three. No new CLI surface; UX consolidation only."
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-11 AUDIT COMPLETE (batch 5) -- the funnel invariant already HOLDS; closed with a verdict, not churn. Full grep of every dispatch verb across menubar Sources: (1) EXECUTION dispatch (autopilot / conduct / orchestrate --execute) exists in exactly ONE surface, HomeCommandCenter (+ Snapshot fixtures) -- no pane grew its own execution path. (2) Every other site is stage-class or intake, both sanctioned by this phase's own text: RoadmapBoardView enqueues plan-only runs, CommandemDispatch.enqueue/handoff are durable staging, GuidedNewDialog stages design/recipe/enqueue as new-project INTAKE, DiscoverView's recipe run RENDERS the prompt into the chat composer via pendingDraft (human reviews + sends; executes nothing). (3) The remaining hits are vocabulary collisions, not dispatch (PolicySettingsPane 'ask' = policy tier; RoadmapView 'ask' = task-status glyph; BoardPaneView 'handoff' = message kind). ONE deliberate exception recorded: the Actions pane's per-project  (plan-only, project already selected) -- routing a contextual single-project action through the Home funnel would ADD navigation, the opposite of consolidation. Doctrine applied: churn has its own cost; a conversion without a measured win is a regression."
+    at = "2026-09-11T12:48:40Z"
 
 [[phase]]
   title = "Orchestration playground + architecture diagram (gallery)"
