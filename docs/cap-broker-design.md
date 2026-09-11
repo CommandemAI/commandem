@@ -2,7 +2,36 @@
 
 Produced 2026-07-27 by a 3-design x adversarial-red-team x UX panel (10 agents)
 in answer to the owner challenge: 'walls that are never liftable make the agent
-policy useless.' Status: DESIGN, not yet built -- an owner decision.
+policy useless.' Status: phases 0-2 SHIPPED + re-audited (see IMPLEMENTATION
+STATUS below); phase-2 vaulting / sha256-pin / phone factor pending.
+
+## IMPLEMENTATION STATUS (2026-09-11) — read this before trusting the prose below
+
+Phases 0-2 shipped and were adversarially re-audited (fable, twice). The design
+prose below is the TARGET; where the build differs, the build wins and is
+recorded here so the next auditor isn't misled:
+
+- **SHIPPED + sound:** in-memory-only grants (no persisted artifact), argon2id +
+  Ed25519-over-card passphrase, whole-argv match, the flag blocklist (now with
+  combined-short-flag + abbreviation forms), mint-time `ValidatePattern`
+  (bare-name argv[0] from the blocklist's own key set, no path/wildcard, no bare
+  `*` argument), worktree-aware config resolution + drift gate, hardened env +
+  argv (ssh `-F /dev/null`, git `core.hooksPath=/dev/null`), caller-LINEAGE
+  binding (a process-table snapshot, fail-closed on darwin), and the Touch ID /
+  Secure Enclave factor (`commandem-touchid`, preferred over the passphrase).
+- **DIFFERS from the prose:** cross-run isolation is by **caller lineage to the
+  supervisor**, NOT "process group" (the group approach was mis-wired and
+  couldn't work with the Setsid'd child — §"Enforcement" line still says
+  "process group"; it's lineage). The helper is `commandem-touchid`, not
+  `commandem-approve`. **NOT YET BUILT:** resolved-absolute-binary-path + sha256
+  pinning on the card (the "✓sha256" in the sample card is aspirational);
+  per-grant credential VAULTING (phase 1 brokered `aws`/`gcloud` use your
+  AMBIENT creds for the exact authorized command, disclosed on the card);
+  phone/Secure-Enclave-over-network factor; pause-and-page queue.
+- **HONEST CEILING (unchanged):** even with Touch ID, this defends the confused/
+  opportunistic agent, NOT a hostile same-uid agent that rewrites the helper
+  binary or swaps the keychain item + the stored pubkey. That is the sandbox/
+  Outpost's job (§2.1).
 
 # Hard-Floor Authorization for Unattended Runs — Decision Document
 

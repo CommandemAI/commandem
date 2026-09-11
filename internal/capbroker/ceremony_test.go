@@ -2,6 +2,7 @@ package capbroker
 
 import (
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -64,13 +65,17 @@ func TestResolveEffectsNamesTheRealRemote(t *testing.T) {
 }
 
 // Authorize runs ValidatePattern FIRST, so a broad/non-floor pattern is refused
-// at mint before any terminal factor -- the self-minted general-exec door
-// (audit #6) never becomes a grant.
+// at mint before any terminal factor. It ASSERTS THE ERROR TEXT so the guard
+// can't pass for the wrong reason -- a re-audit (2026-09-11) showed the prior
+// version passed even with the ValidatePattern call removed, because Authorize
+// also refuses a non-TTY under `go test`. The specific message convicts wiring.
 func TestAuthorizeRefusesBroadPattern(t *testing.T) {
-	if _, err := Authorize(Card{Pattern: marsh("*", "anything"), RunID: "r"}); err == nil {
-		t.Error("a wildcard argv[0] pattern must be refused at mint")
+	_, err := Authorize(Card{Pattern: marsh("*", "anything"), RunID: "r"})
+	if err == nil || !strings.Contains(err.Error(), "must be a bare, concrete binary name") {
+		t.Errorf("a wildcard argv[0] must be refused with the ValidatePattern message, got %v", err)
 	}
-	if _, err := Authorize(Card{Pattern: marsh("/tmp/wrapper", "x"), RunID: "r"}); err == nil {
-		t.Error("a non-floor binary pattern must be refused at mint")
+	_, err = Authorize(Card{Pattern: marsh("evilwrapper", "x"), RunID: "r"})
+	if err == nil || !strings.Contains(err.Error(), "not brokerable") {
+		t.Errorf("a non-brokerable binary must be refused with the ValidatePattern message, got %v", err)
 	}
 }

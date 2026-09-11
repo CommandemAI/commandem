@@ -11,9 +11,9 @@ import (
 )
 
 // socketPeerPID returns the pid on the other end of a Unix socket (Darwin
-// LOCAL_PEERPID), or 0. Used with peerPgid to bind a caller to the run's
-// process group (design attack #12); best-effort -- 0 means the group check
-// is skipped, which is acceptable since the token + the whole-argv match + the
+// LOCAL_PEERPID), or 0. Used with peerProcessTable to bind a caller to the run
+// by lineage (design attack #12); best-effort -- 0 means the lineage check is
+// skipped, which is acceptable since the token + the whole-argv match + the
 // hardened exec are the load-bearing controls.
 func socketPeerPID(conn net.Conn) int {
 	uc, ok := conn.(*net.UnixConn)
@@ -33,13 +33,28 @@ func socketPeerPID(conn net.Conn) int {
 	return pid
 }
 
-// peerPPID returns the parent pid of pid via `ps` (no cgo), for the lineage
-// walk that binds a caller to its run supervisor (design attack #12). `ps -o
-// ppid=` is the portable proc read the rest of the codebase already uses.
-func peerPPID(pid int) (int, error) {
-	out, err := exec.Command("ps", "-o", "ppid=", "-p", strconv.Itoa(pid)).Output()
+// peerProcessTable snapshots pid->ppid for EVERY process in ONE `ps` call, so
+// the lineage walk reads a consistent view. This replaced a per-hop `ps -p`
+// walk that a re-audit (2026-09-11) showed was fail-open to a reap race: an
+// attacker forked the caller and let the parent exit between two lookups, so
+// the mid-walk error skipped the check (measured 100% at <=8ms). One snapshot
+// removes the race -- a pid missing from the table is decided (deny), not skipped.
+func peerProcessTable() (map[int]int, error) {
+	out, err := exec.Command("ps", "-axo", "pid=,ppid=").Output()
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return strconv.Atoi(strings.TrimSpace(string(out)))
+	tbl := make(map[int]int, 512)
+	for _, ln := range strings.Split(string(out), "\n") {
+		f := strings.Fields(ln)
+		if len(f) != 2 {
+			continue
+		}
+		pid, e1 := strconv.Atoi(f[0])
+		ppid, e2 := strconv.Atoi(f[1])
+		if e1 == nil && e2 == nil {
+			tbl[pid] = ppid
+		}
+	}
+	return tbl, nil
 }

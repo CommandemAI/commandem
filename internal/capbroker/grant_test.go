@@ -76,9 +76,37 @@ func TestBlockedFlag(t *testing.T) {
 	if f := blockedFlag([]string{"scp", "-F/tmp/cfg", "a", "b"}); f != "-F" {
 		t.Errorf("attached scp -F/tmp/cfg must be blocked, got %q", f)
 	}
-	// A legit short flag that merely shares no prefix with a blocked one stays clean.
+	// Combined short-flag clusters (getopt), the re-audit's new class.
+	if f := blockedFlag([]string{"ssh", "-vi/tmp/key", "host"}); f != "-i" {
+		t.Errorf("combined ssh -vi/tmp/key must be blocked, got %q", f)
+	}
+	if f := blockedFlag([]string{"ssh", "-4i/tmp/key", "host"}); f != "-i" {
+		t.Errorf("combined ssh -4i/tmp/key (digit + option) must be blocked, got %q", f)
+	}
+	if f := blockedFlag([]string{"rsync", "-ae", "sh", "a", "b"}); f != "-e" {
+		t.Errorf("combined rsync -ae must be blocked, got %q", f)
+	}
+	// A legit long flag that shares no prefix stays clean; a value containing a
+	// blocked letter must NOT false-positive (the walk stops at the value char).
 	if f := blockedFlag([]string{"aws", "s3", "sync", "--recursive"}); f != "" {
 		t.Errorf("--recursive must not be blocked, got %q", f)
+	}
+	if f := blockedFlag([]string{"ssh", "-p/tmp/test", "host"}); f != "" {
+		t.Errorf("-p (unblocked) with a value containing 't' must not false-hit -t, got %q", f)
+	}
+}
+
+// TestFloorBinariesHaveBlocklists makes the "no binary is brokered without a
+// vetted blocklist" claim structural: the brokerable set IS dangerousFlags'
+// keys, and every entry must be non-empty.
+func TestFloorBinariesHaveBlocklists(t *testing.T) {
+	for bn, flags := range dangerousFlags {
+		if len(flags) == 0 {
+			t.Errorf("brokerable binary %q has an empty flag blocklist", bn)
+		}
+		if err := ValidatePattern(marsh(bn, "x")); err != nil {
+			t.Errorf("a brokerable binary %q must validate as argv[0], got %v", bn, err)
+		}
 	}
 }
 
@@ -91,14 +119,27 @@ func TestValidatePattern(t *testing.T) {
 	if ValidatePattern(marsh("*", "anything")) == nil {
 		t.Error("a wildcard argv[0] must be refused")
 	}
-	if ValidatePattern(marsh("/tmp/evil-wrapper", "x")) == nil {
-		t.Error("a non-floor binary must be refused (nothing to broker)")
+	if ValidatePattern(marsh("evil-wrapper", "x")) == nil {
+		t.Error("a non-brokerable binary must be refused (nothing to broker)")
 	}
 	if ValidatePattern("") == nil {
 		t.Error("an empty pattern must be refused")
 	}
-	if err := ValidatePattern(marsh("/usr/bin/git", "push")); err != nil {
-		t.Errorf("an absolute-path floor binary must validate, got %v", err)
+	// Path forms in argv[0] must be refused so ./aws / /tmp/aws / a planted
+	// symlink can't stand in for the real binary (re-audit finding).
+	if ValidatePattern(marsh("/usr/bin/git", "push")) == nil {
+		t.Error("an absolute-path argv[0] must be refused (bare name only)")
+	}
+	if ValidatePattern(marsh("./aws", "s3", "ls")) == nil {
+		t.Error("a relative-path argv[0] must be refused")
+	}
+	// A bare '*' ARGUMENT token (general slot) must be refused; an in-token
+	// wildcard is still fine.
+	if ValidatePattern(marsh("ssh", "host", "*")) == nil {
+		t.Error("a bare '*' argument (ssh host *) must be refused")
+	}
+	if err := ValidatePattern(marsh("aws", "s3", "sync", "./dist", "s3://scratch/*")); err != nil {
+		t.Errorf("an in-token wildcard must still validate, got %v", err)
 	}
 }
 
