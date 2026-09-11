@@ -124,50 +124,48 @@ func tokenMatch(pat, tok string) bool {
 // symlinks, run a subcommand). Shipped as DATA with a lockstep test so a new
 // binary can't be brokered until its blocklist is written. Even inside an
 // approved pattern, an argv containing one of these is denied (design §2.4).
+// dangerousFlags is ALSO the set of brokerable binaries (its keys): a binary is
+// brokerable in phase 1 ONLY if it has a vetted flag blocklist here. That makes
+// the "no binary is brokered without a blocklist" claim STRUCTURAL, gated by
+// TestFloorBinariesHaveBlocklists. Deliberately EXCLUDED from phase 1 (no
+// blocklist can tame a general-exec binary): docker/kubectl/helm (run/exec -v),
+// nc/ncat/telnet (-e), the publishers npm/pnpm/yarn/twine/cargo/gem (lifecycle
+// scripts), and curl/wget (too many file-write/proxy/exec flags -- and the web
+// egress subset is what `autopilot --allow-web` covers instead).
 var dangerousFlags = map[string][]string{
-	"aws":    {"--endpoint-url", "--profile", "--cli-read-timeout", "--no-verify-ssl"},
-	"git":    {"--receive-pack", "--upload-pack", "-c", "--exec"},
-	"ssh":    {"-o", "-F", "-e", "-i"},
-	"rsync":  {"--rsync-path", "-e", "--rsh"},
+	"aws":    {"--endpoint-url", "--endpoint", "--profile", "--no-verify-ssl", "--ca-bundle", "--cli-read-timeout"},
+	"gcloud": {"--impersonate-service-account", "--account", "--configuration", "--key-file", "--access-token-file", "--credential-file-override"},
+	"git":    {"-c", "--config-env", "--exec", "--receive-pack", "--upload-pack", "-C", "--git-dir", "--work-tree", "--exec-path"},
+	"ssh":    {"-o", "-F", "-e", "-i", "-J", "-W", "-L", "-R", "-D", "-t", "-S"},
 	"scp":    {"-o", "-F", "-i", "-S"},
 	"sftp":   {"-o", "-F", "-i", "-S"},
-	"tar":    {"--use-compress-program", "--to-command"},
-	"gcloud": {"--impersonate-service-account", "--account", "--configuration"},
-	"az":     {"--query", "--output"},
-	"curl":   {"-K", "--config", "-o", "--output", "-T", "--upload-file"},
-	"wget":   {"--config", "-O", "--output-document", "--post-file"},
-}
-
-// floorBinaries is the set a cap grant may name as argv[0] (the hard-floor
-// binaries; mirrors policy.HardFloor's binary classes). A pattern whose first
-// token is not one of these has nothing to broker and is refused at mint.
-var floorBinaries = map[string]bool{
-	"aws": true, "gcloud": true, "az": true, "doctl": true,
-	"git": true, "ssh": true, "scp": true, "sftp": true, "rsync": true,
-	"nc": true, "ncat": true, "telnet": true, "curl": true, "wget": true,
-	"npm": true, "pnpm": true, "yarn": true, "twine": true, "cargo": true,
-	"gem": true, "docker": true, "kubectl": true, "helm": true,
+	"rsync":  {"--rsync-path", "-e", "--rsh"},
+	"tar":    {"--use-compress-program", "--to-command", "-I", "--checkpoint-action"},
 }
 
 // ValidatePattern refuses a grant pattern that could become a general-exec door
-// (design §2.6): argv[0] must be a CONCRETE hard-floor binary -- never a
-// wildcard, never a non-floor binary. Called at MINT (Authorize) so a broad or
-// self-authored pattern (`* *`, `<wrapper> *`) never becomes a live grant; the
-// whole-argv Match is the runtime backstop, this closes the door at the source.
+// (design §2.6). argv[0] must be a BARE, concrete brokerable binary name -- no
+// path (so `./aws` / `/tmp/aws` / a planted symlink can't stand in), no
+// wildcard, and it must have a vetted blocklist. A bare `*` ARGUMENT token
+// (e.g. `ssh host *` -> any remote command) is refused too; in-token wildcards
+// (`s3://bucket/*`) stay allowed. Called at MINT (Authorize) so a broad or
+// self-authored pattern never becomes a live grant; whole-argv Match is the
+// runtime backstop, this closes the door at the source.
 func ValidatePattern(pattern string) error {
 	toks := strings.Split(pattern, "\x00")
 	if len(toks) == 0 || strings.TrimSpace(toks[0]) == "" {
 		return errors.New("empty cap pattern")
 	}
-	if strings.Contains(toks[0], "*") {
-		return fmt.Errorf("cap pattern argv[0] %q must be a concrete binary, not a wildcard", prettyPattern(toks[0]))
+	if strings.ContainsAny(toks[0], "*/") {
+		return fmt.Errorf("cap pattern argv[0] %q must be a bare, concrete binary name (no path, no wildcard)", prettyPattern(toks[0]))
 	}
-	bn := toks[0]
-	if i := strings.LastIndex(bn, "/"); i >= 0 {
-		bn = bn[i+1:]
+	if _, ok := dangerousFlags[toks[0]]; !ok {
+		return fmt.Errorf("cap pattern binary %q is not brokerable in phase 1 (no vetted flag blocklist)", toks[0])
 	}
-	if !floorBinaries[bn] {
-		return fmt.Errorf("cap pattern binary %q is not a hard-floor binary (nothing to broker)", bn)
+	for _, tk := range toks[1:] {
+		if tk == "*" {
+			return errors.New("a bare '*' argument is too broad; pin the token or use an in-token wildcard (prefix*)")
+		}
 	}
 	return nil
 }
@@ -195,34 +193,55 @@ func blockedFlag(argv []string) string {
 		return ""
 	}
 	for _, tok := range argv[1:] {
-		if !strings.HasPrefix(tok, "-") {
+		if !strings.HasPrefix(tok, "-") || tok == "-" {
 			continue
 		}
-		flag := tok
-		if i := strings.Index(tok, "="); i >= 0 {
-			flag = tok[:i]
-		}
-		for _, f := range bad {
-			if flagHits(flag, tok, f) {
-				return f
-			}
+		if f := flagInToken(tok, bad); f != "" {
+			return f
 		}
 	}
 	return ""
 }
 
-// flagHits reports whether an argv flag token targets blocked flag f. `flag` is
-// tok with any `=value` stripped.
-func flagHits(flag, tok, f string) bool {
-	if flag == f {
-		return true
+// flagInToken returns the blocked flag a single argv token targets, or "". It
+// covers the forms a re-audit (2026-09-11) found bypassing a naive check:
+// exact (-o, --endpoint-url), =value, attached short (-i/tmp/key,
+// -oProxyCommand=x), long ABBREVIATION (--endpoint ~ --endpoint-url), and
+// COMBINED short clusters (-vi/tmp/key, -4i..., -ae sh -- getopt clustering).
+func flagInToken(tok string, bad []string) string {
+	if strings.HasPrefix(tok, "--") {
+		head := tok
+		if i := strings.Index(tok, "="); i >= 0 {
+			head = tok[:i]
+		}
+		for _, f := range bad {
+			if !strings.HasPrefix(f, "--") {
+				continue
+			}
+			if head == f || (len(head) >= 3 && strings.HasPrefix(f, head)) {
+				return f
+			}
+		}
+		return ""
 	}
-	if strings.HasPrefix(f, "--") {
-		// Long flag: an abbreviation the tool accepts (--endpoint ~ --endpoint-url).
-		return len(flag) >= 3 && strings.HasPrefix(f, flag)
+	// Single '-' short-flag cluster: walk the leading option letters (a digit is
+	// itself a non-value option, e.g. ssh -4), stopping at the first value char
+	// ('/', '=', '.', ...) so a blocked flag's VALUE can't cause a false hit.
+	for i := 1; i < len(tok); i++ {
+		c := tok[i]
+		if c >= '0' && c <= '9' {
+			continue
+		}
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
+			break
+		}
+		for _, f := range bad {
+			if len(f) == 2 && f[0] == '-' && f[1] == c {
+				return f
+			}
+		}
 	}
-	// Short flag (-o, -i): the attached-value form (-oProxyCommand=..., -i/tmp/key).
-	return len(f) == 2 && strings.HasPrefix(f, "-") && strings.HasPrefix(tok, f)
+	return ""
 }
 
 // Suggest emits the narrowest pattern that authorizes exactly this argv: the

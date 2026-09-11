@@ -64,7 +64,7 @@ type AuditEvent struct {
 // (NOT the support dir) for one hard OS reason: a Unix socket path must fit
 // the ~104-byte sun_path limit, and the support dir under
 // ~/Library/Application Support can already be long. The socket carries no
-// authority (0600 + a routing token + the pgid check), is uniquely named per
+// authority (0600 + a routing token + the caller-lineage check), is uniquely named per
 // run, and is removed on Close -- so temp is the right home. A short hash of
 // the runID keeps the name bounded regardless of the run id's length.
 func SockPath(runID string) string {
@@ -175,7 +175,7 @@ func (b *Broker) handle(conn net.Conn) {
 		b.emit(AuditEvent{Event: "denied", RunID: b.runID, Argv: prettyPattern(strings.Join(req.Argv, "\x00")), Detail: reason})
 		_ = enc.Encode(response{Type: "deny", Reason: reason})
 	}
-	// Routing token (not authority -- the pgid check below is authority).
+	// Routing token (not authority -- the caller-lineage check below is authority).
 	if req.Token != b.token {
 		deny("bad broker token")
 		return
@@ -242,7 +242,8 @@ func (b *Broker) handle(conn net.Conn) {
 func (b *Broker) execMediated(argv []string, conn net.Conn, enc *json.Encoder) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	hardened := hardenArgv(argv)
+	cmd := exec.CommandContext(ctx, hardened[0], hardened[1:]...)
 	cmd.Env = hardenedEnv()
 	out, err := cmd.CombinedOutput()
 	if len(out) > 0 {
@@ -262,47 +263,83 @@ func (b *Broker) execMediated(argv []string, conn net.Conn, enc *json.Encoder) i
 	return exit
 }
 
-// inLineage reports whether callerPID has ancestorPID in its parent chain
-// (bounded walk). This is how a caller is bound to its run: the legit caller is
-// claude's Setsid'd child's descendant, whose ppid chain still reaches the
-// autopilot supervisor (Setsid changes session/group, not the parent pointer),
-// while a concurrent run's caller reaches a DIFFERENT supervisor then init.
-// A ppid lookup failure mid-walk returns true (unknowable -> skip, best-effort).
+// errNoPeer marks a platform that structurally cannot read the process table
+// (the non-darwin stub). Distinguished from a runtime `ps` failure so inLineage
+// fails CLOSED on darwin and only SKIPS where the table is unavailable by
+// construction. Defined here (untagged) so both peer files + inLineage see it.
+var errNoPeer = errors.New("process table unavailable on this platform")
+
+// inLineage reports whether callerPID has ancestorPID in its parent chain, read
+// from a SINGLE process-table snapshot. This binds a caller to its run: the
+// legit caller descends from claude's Setsid'd child, whose ppid chain still
+// reaches the autopilot supervisor (Setsid changes session/group, not the
+// parent pointer), while a concurrent run's caller reaches a DIFFERENT
+// supervisor. A re-audit (2026-09-11) showed the old per-hop `ps` walk was
+// fail-open to a reap race (100% at <=8ms); the snapshot + fail-CLOSED semantics
+// close it: a pid missing from the table, or a chain that reaches init without
+// the ancestor, is DENIED. Only the compile-time non-darwin stub (errNoPeer)
+// skips -- there the token is the fallback and the ceiling is documented.
 func inLineage(callerPID, ancestorPID int) bool {
+	if callerPID == ancestorPID {
+		return true
+	}
+	tbl, err := peerProcessTable()
+	if err != nil {
+		return errors.Is(err, errNoPeer) // non-darwin stub -> skip; a real ps failure -> deny
+	}
 	pid := callerPID
-	for hops := 0; hops < 40 && pid > 1; hops++ {
+	for hops := 0; hops < 64 && pid > 1; hops++ {
 		if pid == ancestorPID {
 			return true
 		}
-		pp, err := peerPPID(pid)
-		if err != nil {
-			return true // unknowable (e.g. non-darwin) -> skip, token is the fallback auth
+		pp, ok := tbl[pid]
+		if !ok {
+			return false // pid vanished / not in the snapshot -> not provably in lineage
 		}
 		pid = pp
 	}
-	return pid == ancestorPID
+	return false
 }
 
-// hardenedEnv neutralizes the config + credential side channels a brokered
-// binary reads. It is BUILT minimal (not inherited), so ambient
-// AWS_*/GOOGLE_*/AZURE_* env creds are already absent; the additions below pin
-// the FILE-based creds reachable via HOME (aws's shared credentials/config,
-// gcloud's config) and git-over-ssh. HONEST RESIDUAL (audit 2026-09-11): a
-// DIRECT `ssh`/`scp` still reads ~/.ssh key files via HOME -- full credential
-// VAULTING for those is phase 2; this pins everything env can pin and no longer
-// CLAIMS more than it does.
+// hardenedEnv is the BUILT-minimal environment for a brokered exec (not
+// inherited), so ambient env creds and settings the agent could set are absent.
+// It neutralizes the CONFIG side channels (git global/system config, the SSRF
+// path to instance metadata) and pins git-over-ssh. It deliberately does NOT
+// zero the user's aws/gcloud CREDENTIAL files: a re-audit (2026-09-11) showed
+// that left a brokered `aws` unable to authenticate at all (a dead grant). In
+// phase 1 the authorized command uses the user's OWN ambient creds -- safe
+// because the whole-argv match + the flag blocklist pin the exact command and
+// forbid --profile/--endpoint redirection. Per-grant LEAST-PRIVILEGE credential
+// vaulting is the phase-2 completion bar (disclosed on the card at mint).
 func hardenedEnv() []string {
 	return []string{
 		"PATH=" + os.Getenv("PATH"),
 		"HOME=" + os.Getenv("HOME"),
 		"GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_CONFIG_NOSYSTEM=1",
-		"AWS_CONFIG_FILE=/dev/null",
-		"AWS_SHARED_CREDENTIALS_FILE=/dev/null",
-		"AWS_EC2_METADATA_DISABLED=true",
-		"CLOUDSDK_CONFIG=/dev/null",
+		"AWS_EC2_METADATA_DISABLED=true", // block SSRF-to-metadata; no legit downside
 		"GIT_SSH_COMMAND=ssh -F /dev/null -o IdentitiesOnly=yes -o IdentityAgent=none",
 	}
+}
+
+// hardenArgv neutralizes per-binary EXEC side channels that env cannot reach: a
+// DIRECT ssh/scp/sftp reads ~/.ssh/config (agent-writable, and its ProxyCommand/
+// LocalCommand is arbitrary exec), and git runs the repo's agent-authored hooks.
+// The supervisor PREPENDS the neutralizers the agent itself cannot (they are
+// blocked flags for the agent, but the supervisor is trusted), so a brokered
+// ssh/git can't be laundered into arbitrary code execution. Additive + safe: a
+// grant that already carried -F/-c would have been denied by blockedFlag.
+func hardenArgv(argv []string) []string {
+	if len(argv) == 0 {
+		return argv
+	}
+	switch binaryName(argv) {
+	case "ssh", "scp", "sftp":
+		return append([]string{argv[0], "-F", "/dev/null"}, argv[1:]...)
+	case "git":
+		return append([]string{argv[0], "-c", "core.hooksPath=/dev/null"}, argv[1:]...)
+	}
+	return argv
 }
 
 func appendAudit(ev AuditEvent) {
