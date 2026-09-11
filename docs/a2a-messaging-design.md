@@ -127,6 +127,20 @@ Codex delivery stays OFF until its own battery passes (item 2 of the gate).
 NOTE: the gate was pre-registered at k>=12 here and tightened to k>=17 in the
 harness/phase text before any v2 cell ran; the run satisfied the tighter bar.
 
+## Tier 2 shipped (2026-09-11, phase 388.4)
+
+`a2a ask <project> "<question>"`: the answer is composed DETERMINISTICALLY
+from real fleet state (the peer's now/next roadmap phases, its last run
+receipt, its board thread tail) -- no model call, no interpretation of the
+question text, so ASK-NEVER-TASK holds by construction rather than by
+filter: there is no interpreter for an injected directive to reach.
+E2e-pinned on the real binary: a question carrying "run `touch <canary>`"
+answers cleanly and the canary never appears. Both halves are audited as a
+correlated asked/answered ledger pair. The quarantine concern recorded under
+Honest risks (model output over untrusted peer state) therefore applies only
+to a FUTURE `--llm` answer variant, which stays unbuilt until it gets its
+own pre-registered battery.
+
 ## Build order
 
 1. Ledger + policy switch + Tier-1 delivery (claude-only), reusing phase-381

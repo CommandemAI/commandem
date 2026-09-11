@@ -76,7 +76,7 @@ Dispatch:
   stop                   Stop a project's running command (by process_pattern).
 
 Agent runtime:
-  a2a                    Governed agent-to-agent bus (phase 388): stage/read Tier-1 advisory peer messages. CLOSED by default.
+  a2a                    Governed agent-to-agent bus (phase 388): stage Tier-1 advisories, ask Tier-2 read-only questions, read the audit ledger.
   agents                 List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Computer orchestrator).
   analyze                Analyze an image or a running dev-server URL (screenshotted via headless Chrome) with claude. --against <design> = verify an implementation against its mockup.
   approvals              List pending tool approvals across all live chats (cross-project inbox).

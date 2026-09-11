@@ -3127,6 +3127,7 @@ name = "Commandem"
 
   [[phase.task]]
     title = "T2: ask-never-task sidecar Q&A (read-only, correlated, audited)"
+    done = true
 
   [[phase.task]]
     title = "codex battery (separate pre-registered run; codex delivery stays OFF until it passes)"
@@ -3150,4 +3151,8 @@ name = "Commandem"
   [[phase.comment]]
     text = "2026-09-11 BATCH-3 NOTE: 388.5 (codex battery) DEFERRED with cause -- it pre-gates codex DELIVERY, but no codex unattended runtime exists (autopilot is claude-only by doctrine; the floor is enforced via claude --disallowedTools and does not port). The battery becomes runnable only if/when the claude-only line is deliberately moved -- an owner decision, not a build task. 388.4 (T2 sidecar) queued for the next batch, design-first. 388.6 in flight now."
     at = "2026-09-11T07:50:16Z"
+
+  [[phase.comment]]
+    text = "2026-09-11 388.4 SHIPPED (batch 4): a2a ask -- Tier 2 as a DETERMINISTIC read-only state answer (now/next phases via the manifest roadmap reader, last receipt incl. the 383 grade, board thread tail), no model call and no interpretation of the question, so ask-never-task holds BY CONSTRUCTION (e2e never-task probe: a directive-carrying question answers cleanly, the canary it names never appears). Audited as correlated asked/answered ledger pairs (a2a.Audit exported). The design doc's model-over-untrusted-state quarantine now explicitly scopes to a future --llm variant, unbuilt until its own battery. Remaining on 388: only 388.5 (codex battery, deferred-with-cause: gates a delivery path the claude-only doctrine precludes)."
+    at = "2026-09-11T09:29:17Z"
 # <<< commandem roadmap <<<

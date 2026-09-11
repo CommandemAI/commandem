@@ -592,8 +592,13 @@ section above or in `commandem <verb> -h`.
   pull-based, nothing runs until the runner); `queue` list runs; `runner`
   plan-only queue drainer; `kill` hard-stop the runtime; `a2a` the
   governed agent-to-agent bus (phase 388) -- `a2a send <to-project> "<msg>"`
-  stages a Tier-1 ADVISORY peer message, `a2a log` reads the append-only audit
-  ledger. CLOSED BY DEFAULT: a staged message is delivered (wrapped in the
+  stages a Tier-1 ADVISORY peer message, `a2a ask <project> "<question>"` is
+  Tier 2 (388.4): a READ-ONLY answer composed deterministically from real
+  fleet state (now/next phases, last receipt, board tail) -- no model call,
+  no interpretation of the question, so ask-never-task holds by construction
+  (e2e-pinned: a directive inside a question is echoed in the audit, never
+  executed); `a2a log` reads the append-only audit
+  ledger (asks land as correlated asked/answered pairs). CLOSED BY DEFAULT: a staged message is delivered (wrapped in the
   A2A-B1-validated envelope, onto the recipient run's next turn via the
   steering seam) only when COMMANDEM_A2A is armed AND the recipient is a
   running claude autopilot; staging is always audited. Tier-1 is advisory

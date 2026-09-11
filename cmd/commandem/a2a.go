@@ -7,7 +7,11 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/a2a"
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/board"
+	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/spf13/cobra"
+	"path/filepath"
 )
 
 // cmdA2A is the governed agent-to-agent bus surface (phase 388). Subcommands:
@@ -79,16 +83,117 @@ func cmdA2ALog(cmd *cobra.Command, args []string) int {
 // internal-subcommand style.
 func cmdA2A(cmd *cobra.Command, args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem a2a <send|log> ...")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem a2a <send|ask|log> ...")
 		return 2
 	}
 	switch args[0] {
 	case "send":
 		return cmdA2ASend(cmd, args[1:])
+	case "ask":
+		return cmdA2AAsk(cmd, args[1:])
 	case "log":
 		return cmdA2ALog(cmd, args[1:])
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: unknown a2a subcommand %q (want send|log).\n", args[0])
+		fmt.Fprintf(os.Stderr, "commandem: unknown a2a subcommand %q (want send|ask|log).\n", args[0])
 		return 2
 	}
+}
+
+// cmdA2AAsk is Tier 2 of the A2A ladder (phase 388.4): ASK a question about
+// a peer project, NEVER task it. The v1 answer is DETERMINISTIC -- composed
+// read-only from real fleet state (the peer's now/next roadmap phases, its
+// last run receipt, its board thread tail) with NO model call and NO
+// interpretation of the question text, so "ask-never-task" holds by
+// construction: there is no interpreter for an injected directive to reach.
+// (The design doc's quarantine concern -- model output over untrusted peer
+// state -- applies only to a future --llm variant, which stays unbuilt until
+// it gets its own battery.) Both halves are audited to the a2a ledger as a
+// correlated asked/answered pair.
+func cmdA2AAsk(cmd *cobra.Command, args []string) int {
+	if len(args) < 2 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem a2a ask <project> \"<question>\"")
+		return 2
+	}
+	question := strings.TrimSpace(strings.Join(args[1:], " "))
+	if question == "" {
+		fmt.Fprintln(os.Stderr, "commandem: a2a ask needs a question.")
+		return 2
+	}
+	proj, code := resolveProject(args[0])
+	if code != 0 {
+		return code
+	}
+	id := fmt.Sprintf("ask-%d-%d", time.Now().UnixNano(), os.Getpid())
+	q := question
+	if len(q) > 140 {
+		q = q[:140] + "..."
+	}
+	a2a.Audit(a2a.LedgerEntry{Event: "asked", ID: id, ToProject: proj.Name,
+		FromProject: "operator", Detail: q})
+
+	answer := a2aComposeAnswer(proj.Name, proj.WorkingDir)
+	a2a.Audit(a2a.LedgerEntry{Event: "answered", ID: id, ToProject: proj.Name,
+		FromProject: "operator", Detail: fmt.Sprintf("%d state lines", strings.Count(answer, "\n"))})
+	fmt.Printf("A2A T2 answer for %s (read-only fleet state; the question is echoed, never executed):\n", proj.Name)
+	fmt.Printf("  q: %s\n%s", q, answer)
+	return 0
+}
+
+// a2aComposeAnswer builds the deterministic state answer. Pure over the
+// on-disk readers it calls; each section degrades to absence, never errors.
+func a2aComposeAnswer(name, workingDir string) string {
+	var b strings.Builder
+	// The peer's current work: now phase, then up to two next.
+	if cfg, err := registry.LoadManifest(filepath.Clean(board.ExpandHome(workingDir))); err == nil {
+		rm := cfg.RoadmapValue()
+		now, nexts := "", []string{}
+		for _, ph := range rm.Phases {
+			switch ph.Status {
+			case "now":
+				if now == "" {
+					now = ph.Title
+				}
+			case "next":
+				if len(nexts) < 2 {
+					nexts = append(nexts, ph.Title)
+				}
+			}
+		}
+		if now != "" {
+			fmt.Fprintf(&b, "  working on: %s\n", now)
+		}
+		for _, n := range nexts {
+			fmt.Fprintf(&b, "  next: %s\n", n)
+		}
+	}
+	// Its last finished run (what just happened there).
+	if receipts, err := agents.RecentReceipts(100); err == nil {
+		for i := len(receipts) - 1; i >= 0; i-- {
+			if receipts[i].Project == name {
+				r := receipts[i]
+				fmt.Fprintf(&b, "  last run: %s (%s, %d turns", truncTask(r.Task, 60), r.Reason, r.Turns)
+				if r.Graded != "" {
+					fmt.Fprintf(&b, ", check %s", r.Graded)
+				}
+				fmt.Fprintf(&b, ")\n")
+				break
+			}
+		}
+	}
+	// Its board thread tail (what it has said / been told lately).
+	if st, err := board.Open(); err == nil {
+		if msgs, err := st.For(name, 2); err == nil {
+			for _, m := range msgs {
+				from := m.From
+				if from == "" {
+					from = "owner"
+				}
+				fmt.Fprintf(&b, "  board: [%s] %s\n", from, truncTask(m.Body, 70))
+			}
+		}
+	}
+	if b.Len() == 0 {
+		return "  (no roadmap, receipts, or board state recorded for this project)\n"
+	}
+	return b.String()
 }
