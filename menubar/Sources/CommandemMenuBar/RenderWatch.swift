@@ -496,6 +496,19 @@ enum RenderWatch {
     static func persistFromAnyThread(_ line: String) { persist(line) }
 
     #if DEBUG
+    /// Test seam: persist to an EXPLICIT file instead of the process-global
+    /// stormLog. Exists because the crash-logger test used to write its probe
+    /// line into the OWNER'S REAL render_storms.log (41 "CRASH ... probe
+    /// pane=unit-test" lines accumulated) -- the exact file the release bar's
+    /// quiet-week evidence reads. stormLog is a once-resolved static let, so
+    /// env redirection inside a test is unreliable; injection is the honest
+    /// seam. Production paths never call this.
+    static func persistForTesting(_ line: String, to url: URL) {
+        persist(line, to: url)
+    }
+    #endif
+
+    #if DEBUG
     /// Test seam: hold the same lock the crash path contends on.
     static func withLockHeldForTesting(_ body: () -> Void) {
         lock.lock(); defer { lock.unlock() }
@@ -1557,23 +1570,25 @@ enum RenderWatch {
         .appendingPathComponent("render_storms.log")
     private static let stormLogMaxBytes = 256 * 1024
 
-    private static func persist(_ line: String) {
+    private static func persist(_ line: String, to dest: URL? = nil) {
+        let target = dest ?? stormLog
         let stamp = ISO8601DateFormatter().string(from: Date())
         guard let data = "\(stamp) \(line)\n".data(using: .utf8) else { return }
         let fm = FileManager.default
-        try? fm.createDirectory(at: ThemeStore.supportDir, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: target.deletingLastPathComponent(),
+                                withIntermediateDirectories: true)
         // Rotate by truncation when oversized -- a diagnostic log, not an audit
         // trail; the recent tail is what matters.
-        if let attrs = try? fm.attributesOfItem(atPath: stormLog.path),
+        if let attrs = try? fm.attributesOfItem(atPath: target.path),
            let size = attrs[.size] as? Int, size > stormLogMaxBytes {
-            try? fm.removeItem(at: stormLog)
+            try? fm.removeItem(at: target)
         }
-        if let h = try? FileHandle(forWritingTo: stormLog) {
+        if let h = try? FileHandle(forWritingTo: target) {
             defer { try? h.close() }
             h.seekToEndOfFile()
             h.write(data)
         } else {
-            try? data.write(to: stormLog)
+            try? data.write(to: target)
         }
     }
 

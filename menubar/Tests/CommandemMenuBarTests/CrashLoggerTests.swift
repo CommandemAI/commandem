@@ -28,9 +28,17 @@ final class CrashLoggerTests: XCTestCase {
     /// And it must actually write where the wedge log lives, since that is the
     /// file anyone debugging a freeze already reads.
     func testCrashLineLandsInTheStormLog() throws {
+        // ISOLATED: this used to write through the process-global stormLog
+        // into the OWNER'S real render_storms.log -- the very file the
+        // release bar's quiet-week evidence reads (41 probe lines had
+        // accumulated there). The injectable seam keeps the append/rotate
+        // contract under test without polluting field evidence.
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("crashlogger-test-\(UUID().uuidString)")
+        let log = dir.appendingPathComponent("render_storms.log")
+        defer { try? FileManager.default.removeItem(at: dir) }
         let marker = "CRASH exception TestException: probe pane=unit-test"
-        RenderWatch.persistFromAnyThread(marker)
-        let log = ThemeStore.supportDir.appendingPathComponent("render_storms.log")
+        RenderWatch.persistForTesting(marker, to: log)
         let text = try String(contentsOf: log, encoding: .utf8)
         XCTAssertTrue(text.contains(marker),
                       "the crash line must reach render_storms.log, the file a freeze "
