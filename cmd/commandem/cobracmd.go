@@ -625,16 +625,20 @@ func subcommands() []*cobra.Command {
 				fs.String("listen", "0.0.0.0:7375", "Web listen address.")
 				fs.Bool("bootstrap-only", false, "Clone + register repos, then exit (don't serve).")
 			}, cmdNode),
-		withLong(leafCobra("a2a <send|log> ...",
-			"Governed agent-to-agent bus (phase 388): stage/read Tier-1 advisory peer messages. CLOSED by default.",
+		withLong(leafCobra("a2a <send|ask|log> ...",
+			"Governed agent-to-agent bus (phase 388): stage Tier-1 advisories, ask Tier-2 read-only questions, read the audit ledger.",
 			func(fs *pflag.FlagSet) {
 				fs.Int("lines", 30, "a2a log: number of recent ledger entries.")
 				fs.String("from", "", "a2a send: label the sending project (default operator).")
 				fs.String("from-run", "", "a2a send: label the sending run id (default = --from).")
 			}, cmdA2A),
 			"The governed agent-to-agent message bus. `a2a send <to-project>\n"+
-				"\"<msg>\"` stages a Tier-1 ADVISORY peer message; `a2a log` reads the\n"+
-				"append-only audit ledger.\n\n"+
+				"\"<msg>\"` stages a Tier-1 ADVISORY peer message; `a2a ask <project>\n"+
+				"\"<question>\"` is Tier 2 -- a READ-ONLY answer composed from real fleet\n"+
+				"state (now/next phases, last receipt, board tail) with no model call and\n"+
+				"no interpretation of the question, so ask-never-task holds by\n"+
+				"construction; `a2a log` reads the append-only audit ledger (asks are\n"+
+				"recorded as correlated asked/answered pairs).\n\n"+
 				"CLOSED BY DEFAULT: a staged message is DELIVERED (wrapped in the\n"+
 				"battery-validated envelope, onto the recipient run's next turn via the\n"+
 				"steering seam) only when COMMANDEM_A2A is armed AND the recipient is a\n"+

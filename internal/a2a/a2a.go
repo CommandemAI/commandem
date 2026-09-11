@@ -103,6 +103,11 @@ type LedgerEntry struct {
 	Detail      string    `json:"detail,omitempty"`
 }
 
+// Audit appends one entry to the append-only ledger -- exported for the T2
+// ask path (cmd), which records "asked"/"answered" pairs sharing an ID so a
+// question and its answer stay correlated in the audit trail.
+func Audit(e LedgerEntry) { audit(e) }
+
 func audit(e LedgerEntry) {
 	if e.TS.IsZero() {
 		e.TS = time.Now().UTC()
