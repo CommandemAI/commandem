@@ -1,6 +1,8 @@
 package sandbox
 
 import (
+	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -86,5 +88,51 @@ func TestWriteConfinedProfileResolvesSymlinks(t *testing.T) {
 	// /dev is always writable (tty/null), never a data path.
 	if !strings.Contains(prof, `(subpath "/dev")`) {
 		t.Error("profile missing the /dev allowance a shell/toolchain needs")
+	}
+}
+
+// ConfinedProfile composes BOTH walls (phase 347): worktree-only writes AND
+// loopback-only network in one profile. Each probe exercises the REAL
+// sandbox-exec, so this is the measured escape table for the combined wall.
+func TestConfinedProfileCombinesBothWalls(t *testing.T) {
+	requireSandbox(t)
+	wt := t.TempDir()
+	name := func(script string) *exec.Cmd {
+		n, a, ok := WrapConfined("/bin/bash", []string{"-c", script}, []string{wt})
+		if !ok {
+			t.Fatal("WrapConfined ok=false on a capable host")
+		}
+		return exec.Command(n, a...)
+	}
+
+	// Wall 1a: write inside the worktree still works.
+	if err := name("echo ok > " + filepath.Join(wt, "f")).Run(); err != nil {
+		t.Fatalf("inside write denied under combined profile: %v", err)
+	}
+	// Wall 1b: the sh -c wrapper write outside is denied at the kernel.
+	home, _ := os.UserHomeDir()
+	probe := filepath.Join(home, "commandem-combined-escape-347.txt")
+	defer os.Remove(probe)
+	if err := name(`sh -c 'echo x > ` + probe + `'`).Run(); err == nil {
+		t.Error("wrapper write outside the worktree ESCAPED the combined profile")
+	}
+	// Wall 2a: non-loopback TCP is denied at the kernel (no name-matching).
+	if err := name("exec 3<>/dev/tcp/1.1.1.1/443").Run(); err == nil {
+		t.Error("direct non-loopback TCP ESCAPED the combined profile")
+	}
+	// Wall 2b: loopback stays reachable (the egress proxy's path).
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		if c, err := ln.Accept(); err == nil {
+			c.Close()
+		}
+	}()
+	port := ln.Addr().(*net.TCPAddr).Port
+	if err := name(fmt.Sprintf("exec 3<>/dev/tcp/127.0.0.1/%d", port)).Run(); err != nil {
+		t.Errorf("loopback TCP denied under combined profile (breaks the proxy path): %v", err)
 	}
 }

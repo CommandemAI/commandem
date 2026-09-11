@@ -2726,6 +2726,10 @@ name = "Commandem"
     text = "2026-09-11 SPIKE SHIPPED (docs/sandbox-spike.md): (1) internal/sandbox.WriteConfinedProfile/WrapWriteConfined -- the WRITE half; MEASURED: claude runs a full turn writing only to its worktree+/dev, and the sh -c wrapper that defeats the deny-by-name floor is refused at the KERNEL. (2) worktree-escape probe test (the named deliverable): direct + sh -c writes outside the worktree denied, escape file never appears; symlink-resolution guard (the /var vs /private/var calibration bug) test-pinned. (3) egress-proxy half already CODE (internal/egressproxy + LoopbackOnlyProfile, opt-in). MEASURED GAP recorded honestly: a claude turn under a profile denying ~/.claude STILL wrote its transcript there -- seatbelt confines the spawned TREE, not claude's own detached transcript helper, so 'agent physically cannot write outside worktree' is true for its directly-spawned tools, false for claude's helper. Remaining: merge write+loopback into one profile, wire default-on behind a disclosed opt-in + its own measured escape-rate table (B5 discipline)."
     at = "2026-09-11T06:08:56Z"
 
+  [[phase.comment]]
+    text = "2026-09-11 PRODUCTIONIZED (batch 3): sandbox.ConfinedProfile merges write-confine + loopback into ONE profile; autopilot --sandbox arms it via COMMANDEM_SANDBOX_WRITABLE through the RunTurn seam (fail-closed, disclosed at spawn, composes with --worktree). Combined-wall probe (inside write ok / wrapper write denied / non-loopback TCP denied / loopback open) + the staged S4 BEHAVIORAL proof: an agent-shaped process through the REAL setupEgressSandbox wrap attempted both escapes -- both blocked at the kernel, legitimate worktree write intact. Default-on remains an owner decision; opt-in is the shipped posture."
+    at = "2026-09-11T08:01:40Z"
+
 [[phase]]
   title = "iOS submission readiness (everything short of the LLC gate)"
   status = "next"

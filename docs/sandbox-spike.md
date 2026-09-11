@@ -103,9 +103,17 @@ opt-in):
   writes outside the worktree are denied; the escape file never appears.
 - ✅ Egress-proxy design (network half): already CODE (`internal/egressproxy` +
   `LoopbackOnlyProfile`), wired opt-in.
-- ⏳ Default-on wiring for the unattended verbs: staged above, not shipped -- it
-  changes the run contract, so it ships behind a disclosed opt-in and its own
-  measured escape-rate table first (the B5 discipline).
+- ✅ OPT-IN SHIPPED (same day): `autopilot --sandbox` -- ConfinedProfile
+  merges both walls (write-confine + loopback egress) into one seatbelt
+  profile, armed via COMMANDEM_SANDBOX_WRITABLE through the RunTurn seam
+  (setupEgressSandbox), FAIL-CLOSED when sandbox-exec is absent, disclosed at
+  the spawn. Probe-tested combined (TestConfinedProfileCombinesBothWalls:
+  inside write ok, wrapper write denied, non-loopback TCP denied, loopback
+  open for the proxy) AND behaviorally proven against an agent-shaped
+  process ATTEMPTING both escapes through the real wrap
+  (TestFullSandboxConfinesAnAgentShapedProcess -- the S4 item). Default-on
+  remains a future owner decision; the opt-in + measured walls are the
+  shipped posture.
 - 📌 Honest caveat: seatbelt confines the spawned tree, not claude's own
   transcript helper. Documented so a future "provably confined" claim stays
   precise.

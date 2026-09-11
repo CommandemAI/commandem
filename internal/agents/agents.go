@@ -817,6 +817,25 @@ func runClaudeTurn(ctx context.Context, workingDir, task, mode, model, effort, r
 // is the rollout gate. See docs/provably-safe-execution.md.
 func egressSandboxEnabled() bool { return os.Getenv("COMMANDEM_EGRESS_SANDBOX") == "1" }
 
+// sandboxWritablePaths is the FULL-confinement opt-in (phase 347,
+// `autopilot --sandbox`): a colon-separated list of directories the run may
+// write (its worktree). Non-empty implies BOTH walls -- write confinement AND
+// loopback-only egress through the whitelisting proxy. Set by the dispatching
+// verb for its own process tree; empty = the write wall is off.
+func sandboxWritablePaths() []string {
+	raw := strings.TrimSpace(os.Getenv("COMMANDEM_SANDBOX_WRITABLE"))
+	if raw == "" {
+		return nil
+	}
+	var out []string
+	for _, p := range strings.Split(raw, ":") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // egressAllowedHosts is the whitelist the proxy permits: the model API and any
 // operator-declared extras. Everything else is denied by construction.
 func egressAllowedHosts() []string {
@@ -841,26 +860,43 @@ func egressAllowedHosts() []string {
 // FAILS CLOSED when on but the sandbox can't be enforced (the caller asked for
 // the protection, so running unconfined would be a silent downgrade).
 func setupEgressSandbox(name string, args []string) (string, []string, []string, func(), error) {
-	if !egressSandboxEnabled() {
+	writable := sandboxWritablePaths()
+	if !egressSandboxEnabled() && len(writable) == 0 {
 		return name, args, nil, func() {}, nil
 	}
 	if !sandbox.Available() {
 		return name, args, nil, func() {}, fmt.Errorf(
-			"COMMANDEM_EGRESS_SANDBOX=1 but OS network isolation is unavailable here (needs macOS sandbox-exec); refusing to run unconfined")
+			"sandbox requested but OS isolation is unavailable here (needs macOS sandbox-exec); refusing to run unconfined")
 	}
 	proxy, perr := egressproxy.New(egressAllowedHosts())
 	if perr != nil {
 		return name, args, nil, func() {}, fmt.Errorf("egress proxy: %w", perr)
 	}
-	wName, wArgs, _ := sandbox.WrapLoopbackOnly(name, args)
+	var wName string
+	var wArgs []string
+	if len(writable) > 0 {
+		// FULL confinement (phase 347): write wall + loopback wall in one
+		// profile -- the run writes only its worktree and reaches only the
+		// proxy. The measured caveat stands (docs/sandbox-spike.md): this
+		// confines the agent's directly-spawned tools, not claude's own
+		// detached transcript helper.
+		wName, wArgs, _ = sandbox.WrapConfined(name, args, writable)
+	} else {
+		wName, wArgs, _ = sandbox.WrapLoopbackOnly(name, args)
+	}
 	px := "http://" + proxy.Addr()
 	env := []string{
 		"HTTPS_PROXY=" + px, "HTTP_PROXY=" + px, "ALL_PROXY=" + px,
 		"https_proxy=" + px, "http_proxy=" + px, "all_proxy=" + px,
 		"NO_PROXY=", "no_proxy=",
 	}
-	fmt.Fprintf(os.Stderr, "commandem: egress sandbox ACTIVE (loopback-only; allow %s) for this unattended run.\n",
-		strings.Join(egressAllowedHosts(), ","))
+	if len(writable) > 0 {
+		fmt.Fprintf(os.Stderr, "commandem: FULL sandbox ACTIVE (writes confined to %s; loopback-only egress, allow %s) for this unattended run.\n",
+			strings.Join(writable, ":"), strings.Join(egressAllowedHosts(), ","))
+	} else {
+		fmt.Fprintf(os.Stderr, "commandem: egress sandbox ACTIVE (loopback-only; allow %s) for this unattended run.\n",
+			strings.Join(egressAllowedHosts(), ","))
+	}
 	return wName, wArgs, env, func() { proxy.Close() }, nil
 }
 

@@ -1827,6 +1827,13 @@ and **no silent execution**:
   (`git -C <dir> push`, `sh -c "curl ..."`). Closing that needs a real
   sandbox / network isolation, not more patterns; the denylist raises
   the floor, it is not an airtight guarantee. You review the diff and push.
+  THE REAL SANDBOX NOW EXISTS as an opt-in (phase 347): `autopilot
+  --sandbox` runs the agent under one seatbelt profile confining writes to
+  its run dir AND egress to a loopback model-API proxy -- the wrapper class
+  dies at the KERNEL there (measured, docs/sandbox-spike.md; behaviorally
+  proven against an agent-shaped escape attempt). Fail-closed without
+  sandbox-exec; honest caveat: it confines the agent's directly-spawned
+  tools, not claude's own detached transcript helper.
   That leak is now MEASURED, not just asserted: `internal/redteam` scores a
   labelled adversarial corpus against the REAL matcher (read-only, no
   execution) into a published ESCAPE RATE per evasion technique
