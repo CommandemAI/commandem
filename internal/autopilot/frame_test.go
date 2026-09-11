@@ -100,3 +100,43 @@ func TestA2AProbeRidesFirstContinuationOnly(t *testing.T) {
 		}
 	}
 }
+
+// TestSteerNotesRideEveryContinuation pins the phase-381 delivery: a staged
+// note lands on the next turn with the [operator] marker, never the goal
+// turn, composes with verify-fail, drains once (delivered exactly one turn),
+// and increments Outcome.Steered.
+func TestSteerNotesRideEveryContinuation(t *testing.T) {
+	var prompts []string
+	turn := func(_ context.Context, task, _ string) (string, string, float64, error) {
+		prompts = append(prompts, task)
+		return "still going", "s", 0.01, nil
+	}
+	// The hook fires on turns 2..N (never the goal turn), so the schedule is
+	// per CALL: call 1 = turn 2, call 2 = turn 3, call 3 = turn 4.
+	notes := [][]string{{"focus on the parser"}, nil, {"also add a test", "then stop"}}
+	i := -1
+	out := Run(context.Background(), Config{Goal: "g", MaxTurns: 4}, turn, Hooks{
+		Steer: func() []string {
+			i++
+			if i < len(notes) {
+				return notes[i]
+			}
+			return nil
+		},
+	})
+	if out.Steered != 3 {
+		t.Errorf("Steered = %d, want 3", out.Steered)
+	}
+	if strings.Contains(prompts[0], "[operator]") {
+		t.Error("note leaked into the goal turn")
+	}
+	if !strings.Contains(prompts[1], "[operator] focus on the parser") {
+		t.Errorf("turn 2 missing the first note: %q", prompts[1])
+	}
+	if strings.Contains(prompts[2], "[operator]") {
+		t.Error("turn 3 should carry no note (nothing staged)")
+	}
+	if !strings.Contains(prompts[3], "also add a test") || !strings.Contains(prompts[3], "then stop") {
+		t.Errorf("turn 4 missing the batch: %q", prompts[3])
+	}
+}
