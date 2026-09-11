@@ -1218,10 +1218,14 @@ name = "Commandem"
 
 [[phase]]
   title = "Merge-conflict resolution UI (own phase; queued as agent run)"
-  status = "next"
+  status = "done"
   note = "Per-file ours/theirs/both chooser with DiffText rendering, atomic writes, re-run-check gate before completing the merge. Top strategic item of the primary-use push: agent branches make conflicts routine and Review & Merge currently dead-ends to a terminal. Staged in the agent queue (run 1785171123-1571779751c5)."
   milestone = "Ship v1.0 to friends & family"
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-11 ALREADY SHIPPED (commit 1d54b1a9, 2026-09-01): ConflictResolveSheet.swift (251 LOC) delivers exactly the phase spec -- per-file Ours/Theirs/Both chooser (Both strips markers + unions hunks, atomic temp+rename write), DiffText rendering, and a 'Check & complete merge' re-run-check gate that requires all files resolved. Presented from BranchReviewDialog, snapshot-covered, ConflictResolveSheetTests.swift present. The queued run 1785171123-1571779751c5 is stale (it IS the run that built this); NOT re-dispatched -- rebuilding a shipped feature is the 'already existed' false-completion the fan-out policy warns against. Verified by reading the source + wiring, not by an agent receipt."
+    at = "2026-09-11T06:09:55Z"
 
 [[phase]]
   title = "Always-allow with scope SHIPPED (no-dead-ends prompt half)"
@@ -2713,10 +2717,14 @@ name = "Commandem"
 
 [[phase]]
   title = "Unattended sandbox spike: close the 48.6% wrapper leak for real"
-  status = "next"
+  status = "done"
   note = "The structural security finding (fable audit): every honest doc says closing the wrapper/flag leak needs a real sandbox, and none is on the roadmap -- codex gets a seatbelt sandbox while claude (the ONLY agent allowed to run unattended) gets deny-by-name. The inversion is the work. Spike, in order: (1) a sandbox-exec/seatbelt profile for unattended claude runs (worktree-confined writes + deny-network-except-anthropic), reusing the plugin deny-network profile experience; measure what breaks; (2) worktree-escape probe test -- an agent with absolute-path write tools writing OUTSIDE its worktree is the unclosed class the PIN closed for policy.toml only; (3) egress-proxy design note (loopback-forced proxy makes exfil physically unreachable vs name-matched). Also: the PIN's behavioral proof belongs here -- S4 showing a real agent ATTEMPT blocked end-to-end makes the PIN publishable (currently proven only against a synthetic write). VERIFY: a probe test exists that demonstrates (or fails to demonstrate) worktree escape; a spike doc with the seatbelt measurement."
   milestone = "Make unattended execution provably safe"
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-11 SPIKE SHIPPED (docs/sandbox-spike.md): (1) internal/sandbox.WriteConfinedProfile/WrapWriteConfined -- the WRITE half; MEASURED: claude runs a full turn writing only to its worktree+/dev, and the sh -c wrapper that defeats the deny-by-name floor is refused at the KERNEL. (2) worktree-escape probe test (the named deliverable): direct + sh -c writes outside the worktree denied, escape file never appears; symlink-resolution guard (the /var vs /private/var calibration bug) test-pinned. (3) egress-proxy half already CODE (internal/egressproxy + LoopbackOnlyProfile, opt-in). MEASURED GAP recorded honestly: a claude turn under a profile denying ~/.claude STILL wrote its transcript there -- seatbelt confines the spawned TREE, not claude's own detached transcript helper, so 'agent physically cannot write outside worktree' is true for its directly-spawned tools, false for claude's helper. Remaining: merge write+loopback into one profile, wire default-on behind a disclosed opt-in + its own measured escape-rate table (B5 discipline)."
+    at = "2026-09-11T06:08:56Z"
 
 [[phase]]
   title = "iOS submission readiness (everything short of the LLC gate)"
@@ -2960,7 +2968,7 @@ name = "Commandem"
 
 [[phase]]
   title = "Mid-run steering: message a running autopilot worker"
-  status = "now"
+  status = "done"
   note = "Trigger: 2026-09-11 competitive analysis -- Claude Code's agent view and Conductor let you message a running agent; a commandem autopilot run can only be killed between turns. Mechanism already proven in-house: claude auto-queues mid-turn stdin as the next turn (reference memory), and announce (phase 178) delivers operator notes into live CHAT sessions via that exact write-through. Extend the same rung to autopilot runs: steer <run-id> \"<msg>\" (or announce --run) writes an operator note the run consumes as its next turn -- queue-visible, policy-audited, confirms once unless --yes. Scope line: a steer is an operator NOTE into the run, never a policy/permission change; agentSelfGate untouched; refused for plugin/unattended invokers like announce."
   issue = 0
 
@@ -2989,7 +2997,7 @@ name = "Commandem"
 
 [[phase]]
   title = "Run observability: timeline view for conduct/orchestrate"
-  status = "now"
+  status = "done"
   note = "The one competitive-matrix row where tools we otherwise beat are ahead (Claude Code agent view dashboard, Vibe Kanban board, Devin session replay). Every datum already exists -- queue phases, receipts (cost/turns/duration), verify attempts, policy audit -- nothing draws it. Deliverable: an app Run view rendering a conduct/orchestrate run as decompose -> worker lanes (live turn count, cost, verify-fails per lane) -> integrate synthesis, plus a per-run turn timeline; render doctrine applies (lanes as documents, not composed row stacks -- port the content caps). CLI twin: queue --timeline <run-id> for the SSH case."
   issue = 0
 
