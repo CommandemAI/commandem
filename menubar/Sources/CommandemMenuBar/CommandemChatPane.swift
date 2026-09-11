@@ -190,17 +190,13 @@ struct ChatPaneView: View {
         // ids belong to claude sessions and can't be resumed under codex/gemini,
         // and codex/gemini chain their own resume in-memory within a live
         // session. So a non-claude agent always starts fresh here.
-        if chatAgent != "claude" { return nil }
-        switch pick {
-        case .fresh: return nil
-        case .resume(let id): return id
-        case .auto:
-            // "@latest": the proxy resolves the project's newest
-            // session cheaply (file mtime, no parse) so chat starts
-            // immediately - instead of blocking here on a full
-            // session-list scan just to learn the recent id.
-            return "@latest"
-        }
+        // Delegates to CommandemChat.resumeID -- the SINGLE source of truth it
+        // shares with the launch resume pass, so the two cannot drift (a drift
+        // here breaks the controlKey reattach and double-starts the session).
+        // Auto resolves to the app's own recorded live session for this project
+        // (ChatLiveSessionPrefs) and only falls back to the proxy's "@latest"
+        // on a true cold start -- see resumeID for the reboot-drift rationale.
+        return CommandemChat.resumeID(agent: chatAgent, pick: pick, project: project)
     }
 
     var sessionLabel: String {
