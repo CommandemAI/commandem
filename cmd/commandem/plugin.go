@@ -115,6 +115,8 @@ var pluginExecutionVerbs = map[string]bool{
 	// steer injects an operator note into a RUNNING unattended run's next
 	// turn -- the same steering class as announce, same refusal.
 	"steer": true,
+	// a2a stages a peer message onto another run's turn -- never from a plugin.
+	"a2a": true,
 }
 
 // agentSelfVerbs are refused for a commandem invoked from INSIDE an
@@ -143,7 +145,12 @@ var agentSelfVerbs = map[string]bool{
 	// 58% injectable when unwrapped. Peer messaging, when it ships, goes
 	// through the phase-388 bus (enveloped, ledgered, policy-gated), never
 	// through the operator verb.
-	"steer":  true,
+	"steer": true,
+	// a2a send from INSIDE a run is the autonomous run-to-run channel the
+	// A2A design gates until the release-gate battery clears at k>=17 -- until
+	// then only human/orchestration staging reaches the bus (pipe built, gated
+	// shut, measured, then opened).
+	"a2a":    true,
 	"policy": true, "prefs": true, "persona": true, "env": true,
 	// The approval gate itself (audit H1): an agent could answer its OWN
 	// pending prompt by shelling `commandem approve-tool <id> --allow`,

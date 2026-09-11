@@ -170,7 +170,7 @@ var verbGroupID = map[string]string{
 	"deploy":  "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
-	"enqueue": "agent", "saturate": "agent", "handoff": "agent", "queue": "agent", "runner": "agent", "kill": "agent", "fleet": "agent",
+	"enqueue": "agent", "saturate": "agent", "handoff": "agent", "queue": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "a2a": "agent",
 	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "nudge": "agent",
 	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
@@ -621,6 +621,23 @@ func subcommands() []*cobra.Command {
 				fs.String("listen", "0.0.0.0:7375", "Web listen address.")
 				fs.Bool("bootstrap-only", false, "Clone + register repos, then exit (don't serve).")
 			}, cmdNode),
+		withLong(leafCobra("a2a <send|log> ...",
+			"Governed agent-to-agent bus (phase 388): stage/read Tier-1 advisory peer messages. CLOSED by default.",
+			func(fs *pflag.FlagSet) {
+				fs.Int("lines", 30, "a2a log: number of recent ledger entries.")
+			}, cmdA2A),
+			"The governed agent-to-agent message bus. `a2a send <to-project>\n"+
+				"\"<msg>\"` stages a Tier-1 ADVISORY peer message; `a2a log` reads the\n"+
+				"append-only audit ledger.\n\n"+
+				"CLOSED BY DEFAULT: a staged message is DELIVERED (wrapped in the\n"+
+				"battery-validated envelope, onto the recipient run's next turn via the\n"+
+				"steering seam) only when COMMANDEM_A2A is armed AND the recipient is a\n"+
+				"running claude autopilot. Staging is always audited, so even a disabled\n"+
+				"bus leaves a trail. Tier-1 carries ADVISORY context only -- tasking or\n"+
+				"authorizing a peer (Tier-3) is permanently refused. The envelope wording\n"+
+				"is a security control measured by the A2A-B1 battery (enveloped 0/36 vs\n"+
+				"raw 58%%); it does not open to run-to-run traffic until the release-gate\n"+
+				"battery re-runs through the real bus at k>=17."),
 		leafCobra("fleet", "Register remote Outpost nodes and see their agent runs in `commandem queue` (fleet aggregation; add/ls/rm).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (ls).")
