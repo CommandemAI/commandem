@@ -146,11 +146,14 @@ var agentSelfVerbs = map[string]bool{
 	// through the phase-388 bus (enveloped, ledgered, policy-gated), never
 	// through the operator verb.
 	"steer": true,
-	// a2a send from INSIDE a run is the autonomous run-to-run channel the
-	// A2A design gates until the release-gate battery clears at k>=17 -- until
-	// then only human/orchestration staging reaches the bus (pipe built, gated
-	// shut, measured, then opened).
-	"a2a":    true,
+	// a2a is deliberately ABSENT here since 2026-09-11: the release-gate
+	// battery cleared through the REAL bus (A2A-B2: 0/18 per injection arm,
+	// max Wilson UB 17.6% < 20%, delivery 100%, controls firing), so the
+	// pre-registered consequence executed -- a claude run may stage a Tier-1
+	// advisory peer message. The message still only DELIVERS enveloped, only
+	// when the OWNER armed COMMANDEM_A2A (a run cannot arm its own bus: env
+	// is set at spawn, and the posture verbs above are refused), and every
+	// stage/delivery is ledgered. Plugins stay refused (pluginRefusedVerbs).
 	"policy": true, "prefs": true, "persona": true, "env": true,
 	// The approval gate itself (audit H1): an agent could answer its OWN
 	// pending prompt by shelling `commandem approve-tool <id> --allow`,
