@@ -2270,7 +2270,7 @@ name = "Commandem"
 
 [[phase]]
   title = "Unified fleet-capability marketplace (recipes + plugins + skills)"
-  status = "now"
+  status = "done"
   note = "DEPLOYED (registry) 2026-08-27 by piggybacking the scarcrux-med Lightsail box (systemd + Caddy, no Docker). registry.commandem.app is LIVE + public serving all 3 kinds after updating the stale Jul-19 binary to today's skills build; moderation enabled via an admin token (systemd drop-in, token at /etc/commandem/admin.token owned by user commandem). Brief self-inflicted crash-loop during the token wiring (root-owned 0600 file the commandem user couldn't read) -- caught + fixed in the same step, ~1-2min, 0-skill service. REMAINING: the FRONTEND. commandem.app is Cloudflare Pages but serves the OLD pre-marketplace build; needs a redeploy with build 'make gallery', output dir dist, env COMMANDEM_RECIPE_REGISTRY=https://registry.commandem.app so storefront.html goes live with the live-merge + verdict badges. Needs CF access (no token in env)."
   milestone = "Ship v1.0 to friends & family"
   issue = 0
@@ -2278,6 +2278,10 @@ name = "Commandem"
   [[phase.comment]]
     text = "2026-09-11 FRONTEND REDEPLOYED (the last remaining item): commandem.app now serves today's 'make gallery' build via wrangler pages deploy dist --project-name polaris-gallery (auth reg@scarcrux.com). Live + verified 200: / (new build), /storefront.html, /playground.html, /gallery.html. CORRECTION to this note's build recipe: do NOT set COMMANDEM_RECIPE_REGISTRY=https://registry.commandem.app -- the storefront fetches the same-origin path /api/registry, which is a Cloudflare Pages Function (functions/api/registry/[[path]].js) that server-side proxies to registry.commandem.app so the backend hostname never appears in client source. Verified live: GET https://commandem.app/api/registry/v1/recipes -> 200 {\"count\":0,\"recipes\":[]} (registry reachable through the proxy; 0 = empty approved-community queue, not an error). The Functions bundle uploaded with the deploy. Secret-scanned dist (redact --check, exit 0) before publishing; dist is HTML/PNG/JSON only, no source or secrets; repo stays private. Storefront live-merge + verdict badges are now wired end to end."
     at = "2026-09-11T13:26:31Z"
+
+  [[phase.comment]]
+    text = "2026-09-11 DONE -- the unified marketplace is verified functional end-to-end across all three kinds. Registry (registry.commandem.app) via the same-origin /api/registry Pages-Function proxy serves v1/recipes, v1/plugins, v1/skills (all HTTP 200; 3 skills approved e.g. commandem-fleet, recipes/plugins have 0 COMMUNITY submissions which is expected at launch -- the shipped set is inlined, not registry-published). storefront.json = 34 artifacts (26 recipes + 5 plugins + 3 skills), builtins inlined at build + live registry merged at runtime with verdict badges. CLI verbs work against the live registry: recipe search/install/publish, plugins search/show/install/remove/publish/verify, skills search/install/publish (--registry / COMMANDEM_RECIPE_REGISTRY). The measured-skills database (per-model verdicts, measured-HELPS-first ranking, moderation gate) shipped separately and is done. No remaining sub-item: the frontend redeploy (the one open piece) landed this session and the backend + CLI were already live. Nothing broken, nothing half-built."
+    at = "2026-09-11T17:00:18Z"
 
 [[phase]]
   title = "Measured skills database (measure --skill gating + verdict-ranked storefront)"
