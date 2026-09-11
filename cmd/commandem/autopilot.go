@@ -346,8 +346,8 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			fmt.Fprintln(os.Stderr, "commandem: --cap cannot be armed from inside an agent run (a run cannot grant itself hard-floor capability).")
 			return 1
 		}
-		if !capbroker.Enrolled() {
-			fmt.Fprintln(os.Stderr, "commandem: --cap needs an authorization factor. Run `commandem cap passphrase` once to enroll (Touch ID / phone factors are phase 2).")
+		if !capbroker.TouchIDEnrolled() && !capbroker.Enrolled() {
+			fmt.Fprintln(os.Stderr, "commandem: --cap needs an authorization factor. Run `commandem cap touchid` (un-forgeable, preferred) or `commandem cap passphrase` once to enroll.")
 			return 1
 		}
 		runID := "autopilot-" + cfg.Name
