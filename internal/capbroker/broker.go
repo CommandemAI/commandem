@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -301,6 +302,27 @@ func inLineage(callerPID, ancestorPID int) bool {
 		return errors.Is(err, errNoPeer) // non-darwin stub -> skip; a real ps failure -> deny
 	}
 	return walkLineage(callerPID, ancestorPID, tbl)
+}
+
+// parseProcPPID extracts the parent pid from a Linux /proc/<pid>/stat line.
+// ppid is field 4, but comm (field 2) is parenthesized and may itself contain
+// spaces or ')' -- so parse from the LAST ')': the fields after it are
+// state, ppid, ... (the canonical robust /proc/stat parse). Pure + untagged so
+// it is unit-testable on any OS; peer_linux.go feeds it real /proc content.
+func parseProcPPID(stat string) (int, bool) {
+	r := strings.LastIndexByte(stat, ')')
+	if r < 0 {
+		return 0, false
+	}
+	fields := strings.Fields(stat[r+1:])
+	if len(fields) < 2 { // [0]=state, [1]=ppid
+		return 0, false
+	}
+	ppid, err := strconv.Atoi(fields[1])
+	if err != nil {
+		return 0, false
+	}
+	return ppid, true
 }
 
 // walkLineage walks callerPID's parent chain in a GIVEN process-table snapshot,
