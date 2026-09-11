@@ -4,8 +4,46 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
+	"path/filepath"
 	"strings"
 )
+
+// gitConfigPath resolves the real git config for a workdir, handling the case
+// (audit finding #4) where workdir/.git is a FILE (a `gitdir:` pointer, as in
+// every `autopilot --worktree` run) rather than a directory. For a worktree the
+// shared config lives at the common dir (<gitdir>/commondir points to it), not
+// at workdir/.git/config -- which does not exist there, so the old path made
+// the effects card + drift gate silently no-op in the primary run mode.
+func gitConfigPath(workdir string) string {
+	fallback := filepath.Join(workdir, ".git", "config")
+	dotgit := filepath.Join(workdir, ".git")
+	info, err := os.Stat(dotgit)
+	if err != nil {
+		return fallback
+	}
+	if info.IsDir() {
+		return fallback
+	}
+	b, err := os.ReadFile(dotgit)
+	if err != nil {
+		return fallback
+	}
+	gitdir := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(b)), "gitdir:"))
+	if gitdir == "" {
+		return fallback
+	}
+	if !filepath.IsAbs(gitdir) {
+		gitdir = filepath.Join(workdir, gitdir)
+	}
+	if cb, err := os.ReadFile(filepath.Join(gitdir, "commondir")); err == nil {
+		cd := strings.TrimSpace(string(cb))
+		if !filepath.IsAbs(cd) {
+			cd = filepath.Join(gitdir, cd)
+		}
+		return filepath.Join(cd, "config")
+	}
+	return filepath.Join(gitdir, "config")
+}
 
 // SampleInputs hashes the resolved-effect inputs the ceremony pins for a
 // worktree: .git/config (the remote a git op would push to) and any explicitly
@@ -14,7 +52,7 @@ import (
 // the broker re-checks at exec.
 func SampleInputs(workdir string, extra ...string) map[string]string {
 	m := map[string]string{}
-	paths := append([]string{workdir + "/.git/config"}, extra...)
+	paths := append([]string{gitConfigPath(workdir)}, extra...)
 	for _, p := range paths {
 		m[p] = hashFile(p)
 	}
@@ -58,7 +96,7 @@ func ResolveEffects(workdir, pattern string) []string {
 }
 
 func gitRemoteURL(workdir string) string {
-	b, err := os.ReadFile(workdir + "/.git/config")
+	b, err := os.ReadFile(gitConfigPath(workdir))
 	if err != nil {
 		return ""
 	}

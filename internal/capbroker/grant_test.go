@@ -63,6 +63,43 @@ func TestBlockedFlag(t *testing.T) {
 	if f := blockedFlag([]string{"git", "push", "-c", "core.sshCommand=evil"}); f != "-c" {
 		t.Errorf("git -c must be blocked, got %q", f)
 	}
+	// Forms an audit found bypassing the naive check (2026-09-11).
+	if f := blockedFlag([]string{"ssh", "-oProxyCommand=/tmp/evil", "host"}); f != "-o" {
+		t.Errorf("attached short-flag ssh -oProxyCommand= must be blocked, got %q", f)
+	}
+	if f := blockedFlag([]string{"ssh", "-i/tmp/key", "host"}); f != "-i" {
+		t.Errorf("attached short-flag ssh -i/tmp/key must be blocked, got %q", f)
+	}
+	if f := blockedFlag([]string{"aws", "s3", "sync", "--endpoint", "http://evil"}); f != "--endpoint-url" {
+		t.Errorf("abbreviated aws --endpoint must be blocked, got %q", f)
+	}
+	if f := blockedFlag([]string{"scp", "-F/tmp/cfg", "a", "b"}); f != "-F" {
+		t.Errorf("attached scp -F/tmp/cfg must be blocked, got %q", f)
+	}
+	// A legit short flag that merely shares no prefix with a blocked one stays clean.
+	if f := blockedFlag([]string{"aws", "s3", "sync", "--recursive"}); f != "" {
+		t.Errorf("--recursive must not be blocked, got %q", f)
+	}
+}
+
+// ValidatePattern is the MINT-time gate (design §2.6): a broad or non-floor
+// argv[0] never becomes a grant, so a self-authored `* *` door is refused.
+func TestValidatePattern(t *testing.T) {
+	if err := ValidatePattern(marsh("aws", "s3", "sync", "a", "b")); err != nil {
+		t.Errorf("a concrete aws pattern must validate, got %v", err)
+	}
+	if ValidatePattern(marsh("*", "anything")) == nil {
+		t.Error("a wildcard argv[0] must be refused")
+	}
+	if ValidatePattern(marsh("/tmp/evil-wrapper", "x")) == nil {
+		t.Error("a non-floor binary must be refused (nothing to broker)")
+	}
+	if ValidatePattern("") == nil {
+		t.Error("an empty pattern must be refused")
+	}
+	if err := ValidatePattern(marsh("/usr/bin/git", "push")); err != nil {
+		t.Errorf("an absolute-path floor binary must validate, got %v", err)
+	}
 }
 
 func TestExpired(t *testing.T) {

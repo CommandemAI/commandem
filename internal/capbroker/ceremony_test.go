@@ -62,3 +62,15 @@ func TestResolveEffectsNamesTheRealRemote(t *testing.T) {
 		t.Errorf("non-git pattern should resolve no git effect, got %v", e)
 	}
 }
+
+// Authorize runs ValidatePattern FIRST, so a broad/non-floor pattern is refused
+// at mint before any terminal factor -- the self-minted general-exec door
+// (audit #6) never becomes a grant.
+func TestAuthorizeRefusesBroadPattern(t *testing.T) {
+	if _, err := Authorize(Card{Pattern: marsh("*", "anything"), RunID: "r"}); err == nil {
+		t.Error("a wildcard argv[0] pattern must be refused at mint")
+	}
+	if _, err := Authorize(Card{Pattern: marsh("/tmp/wrapper", "x"), RunID: "r"}); err == nil {
+		t.Error("a non-floor binary pattern must be refused at mint")
+	}
+}
