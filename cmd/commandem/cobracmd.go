@@ -440,7 +440,6 @@ func subcommands() []*cobra.Command {
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("force", false, "Dispatch even if the project's checks are failing.")
 				fs.Bool("worktree", false, "Isolate the run in a throwaway git worktree on a fresh branch (review/merge/discard after; never touches your working tree).")
-				fs.Bool("sandbox", false, "FULL OS confinement (macOS): writes only under the run dir, egress loopback-only via the model-API proxy. Fail-closed if sandbox-exec is unavailable. Composes with --worktree.")
 				fs.Bool("seed", true, "Prepend the prompt with live project state (failing checks, open PRs) and cross-project lessons (commandem memory). Use --no-seed to disable.")
 			}, cmdAsk)),
 		withProjectCompletion(leafCobra("approve", "Execute the plan a prior `ask` stored, or runner-awaiting runs.",
@@ -519,6 +518,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Skip the confirmation prompt (it is autonomous + auto-approving).")
 				fs.Bool("force", false, "Run even if the project's checks are failing.")
 				fs.Bool("worktree", false, "Isolate the run in a throwaway git worktree on a fresh branch (review/merge after; never touches your working tree).")
+				fs.Bool("sandbox", false, "FULL OS confinement (macOS): writes only under the run dir, egress loopback-only via the model-API proxy. Fail-closed if sandbox-exec is unavailable. Composes with --worktree.")
 				fs.String("verify", "", "Gate AUTOPILOT_DONE: this check must pass to accept completion (e.g. \"go test ./...\"); a failure is fed back and the run continues.")
 				fs.Bool("verify-guard", true, "After a verify PASS, reject it if the run subverted the verifier (os.Exit/syscall.Exit in the code under test, a modified test, t.Skip -- the spec-gaming defense). Pass --verify-guard=false to observe natural behavior (research) or if it false-positives.")
 				fs.Bool("seed", true, "Prepend the turn-1 prompt with live project state (failing checks, open PRs) and cross-project lessons (commandem memory). Pass --seed=false to disable.")
