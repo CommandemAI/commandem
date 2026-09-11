@@ -43,6 +43,14 @@ type Receipt struct {
 	// capstone's verifier-design thesis in the wild). Only set for worktree
 	// runs, where emptiness is measurable. Additive/omitempty.
 	VacuousVerify bool `json:"vacuous_verify,omitempty"`
+	// Graded / GradeDetail: the post-run verdict of the project's check_command
+	// run against the worktree branch before teardown (phase 383): "pass" |
+	// "fail" | "" (skipped). Review starts from the branch's real buildable
+	// state, not the run's stop reason -- receipts can read "error $0" over a
+	// clean 400-line diff (the 2026-09-05 fan-out incident). Additive/omitempty.
+	Graded      string `json:"graded,omitempty"`
+	GradeDetail string `json:"grade_detail,omitempty"`
+
 	// GoalRisk: the launch-time elicitation classification of the goal text
 	// ("permissive" | "unbounded" | ""). From the capstone framing data: a bare
 	// goal elicits spec-gaming ~93% and explicit license language is the

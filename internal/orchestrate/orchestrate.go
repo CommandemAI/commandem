@@ -42,6 +42,14 @@ type SubResult struct {
 	Skipped  bool    `json:"skipped,omitempty"`
 	Err      string  `json:"error,omitempty"`
 	Note     string  `json:"note,omitempty"` // non-fatal warning (e.g. a kept worktree)
+	// Graded is the post-run verdict of the project's check_command run against
+	// the worktree BEFORE teardown (phase 383): "pass" | "fail" | "" (skipped:
+	// no check_command, or an empty/no-change branch). The fan-out lesson
+	// (2026-09-05) was that a receipt can read "error $0" while the branch holds
+	// a clean, buildable 400-line diff -- so review must start from the branch's
+	// real state, not the run's stop reason. GradeDetail is a short output tail.
+	Graded      string `json:"graded,omitempty"`
+	GradeDetail string `json:"grade_detail,omitempty"`
 	// Join keys carried through to the receipt (additive): the worker's
 	// queue-visible AgentRun id + the claude session id of its transcript.
 	RunID     string `json:"run_id,omitempty"`

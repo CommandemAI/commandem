@@ -2995,9 +2995,13 @@ name = "Commandem"
 
 [[phase]]
   title = "Post-run triage pipeline: auto-grade fan-out branches into receipts"
-  status = "next"
+  status = "now"
   note = "Fan-out lesson (feedback-fanout-gate-and-budget): receipts can read 'error $0/1t' while the branch holds a 400-line WORKING diff -- 3 of 5 branches in the 2026-09-05 run merged clean after a hand-finish the receipt said failed. Deliverable: after a fan-out joins, auto-run build+tests (the project's check_command) against EACH worktree branch and stamp the verdict into the receipt (additive receipts.jsonl field, additive --json), so inbox rows show graded branches and review starts from truth. Pipeline shape: inbox row -> graded branch -> conflict UI (phase 145) -> merge. Never auto-merge (doctrine)."
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-11 SHIPPED: gradeBranch runs the project's check_command against each fan-out worktree BEFORE teardown (bounded 2m; timeout=fail); verdict threaded orchestrate/conduct SubResult -> receipts.jsonl (additive Graded/GradeDetail) -> queue --receipts + the fan-out summary (checkmark/FAILED badges). Review now starts from the branch's real buildable state, not the run's stop reason. Tests: gradeBranch pass/fail/skip + a real go-build grade (buildable->pass, broken->fail)."
+    at = "2026-09-11T05:14:28Z"
 
 [[phase]]
   title = "Verify-gate templates at dispatch (deliverable-asserting gates)"

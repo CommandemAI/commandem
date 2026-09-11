@@ -730,7 +730,14 @@ func printReceipts(jsonOut, md bool) int {
 			line += fmt.Sprintf(" · %d verify-fail", r.VerifyFails)
 		}
 		if r.Branch != "" {
-			line += fmt.Sprintf(" · %s (%s)", r.Branch, r.DiffStat)
+			badge := ""
+			switch r.Graded {
+			case "pass":
+				badge = " ✓check"
+			case "fail":
+				badge = " ✗check-FAILED"
+			}
+			line += fmt.Sprintf(" · %s (%s)%s", r.Branch, r.DiffStat, badge)
 		}
 		if r.Lifted != "" {
 			line += fmt.Sprintf(" · --allow:%s", r.Lifted)
