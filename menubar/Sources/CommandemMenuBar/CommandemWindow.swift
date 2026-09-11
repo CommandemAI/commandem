@@ -278,7 +278,17 @@ struct CommandemWindowView: View {
     @State private var companionTomlExists = false
     // Sidebar collapse, driven by a button in our own top bar (the automatic
     // NavigationSplitView toggle is hidden -- it rendered as its own stray row).
-    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    // PERSISTED across relaunch (was @State, so a collapsed sidebar reopened on
+    // every launch): a Bool pref backs a computed NavigationSplitViewVisibility
+    // binding. NavigationSplitViewVisibility isn't @AppStorage-able directly, so
+    // the Bool is the source of truth and columnVisibilityBinding derives it.
+    @AppStorage("commandem.sidebarCollapsed") private var sidebarCollapsed = false
+    private var columnVisibilityBinding: Binding<NavigationSplitViewVisibility> {
+        Binding(
+            get: { sidebarCollapsed ? .detailOnly : .all },
+            set: { sidebarCollapsed = ($0 == .detailOnly) }
+        )
+    }
     // Default the window to two panes: on launch (per session) the second pane
     // opens on the current project's Diff -- the review split -- unless the user
     // turned it off or already has a second pane. Toggle lives in the View menu.
@@ -776,7 +786,7 @@ struct CommandemWindowView: View {
             // title-bar-button-only before (a Cursor user reaches for these).
             Button("") {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
-                    columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
+                    sidebarCollapsed.toggle()
                 }
             }
             .keyboardShortcut("b", modifiers: .command)
@@ -861,7 +871,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Keyboard shortcuts") { showShortcuts = true },
             PaletteCommand(title: "Toggle sidebar") {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
-                    columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
+                    sidebarCollapsed.toggle()
                 }
             },
             PaletteCommand(title: "Toggle second pane") { toggleSecondPane() },
@@ -1113,7 +1123,7 @@ struct CommandemWindowView: View {
     // input goes stale rather than storming.
     private var titlebarKey: [AnyHashable] {
         [AnyHashable(selection ?? ""), AnyHashable(secondaryContent != nil),
-         AnyHashable(paneSplitVertical), AnyHashable(columnVisibility == .detailOnly),
+         AnyHashable(paneSplitVertical), AnyHashable(sidebarCollapsed),
          AnyHashable(homeActive), AnyHashable(selectMode),
          AnyHashable(sidebarFiles), AnyHashable(roadmapCompanionProject != nil),
          AnyHashable(model.pendingApprovals.count),
@@ -1892,7 +1902,7 @@ struct CommandemWindowView: View {
             .disabled(selection == nil)
             Button {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
-                    columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
+                    sidebarCollapsed.toggle()
                 }
             } label: {
                 Image(systemName: "sidebar.left")
@@ -2048,7 +2058,7 @@ struct CommandemWindowView: View {
         // fix and the unnamed kind this campaign has twice regressed on.
         // Off by default: _printChanges is itself expensive.
         if RenderWatch.traceChanges { Self._printChanges() }
-        return NavigationSplitView(columnVisibility: $columnVisibility) {
+        return NavigationSplitView(columnVisibility: columnVisibilityBinding) {
             Group {
             if sidebarFiles, let fsel = selection,
                let fp = model.projects.first(where: { $0.name == fsel }) {
