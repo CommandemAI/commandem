@@ -113,7 +113,9 @@ func TestSteerNotesRideEveryContinuation(t *testing.T) {
 	}
 	// The hook fires on turns 2..N (never the goal turn), so the schedule is
 	// per CALL: call 1 = turn 2, call 2 = turn 3, call 3 = turn 4.
-	notes := [][]string{{"focus on the parser"}, nil, {"also add a test", "then stop"}}
+	// The hook now returns READY-FORMED blocks (marker/envelope applied by the
+	// caller), so the test supplies recognizable pre-formed strings.
+	notes := [][]string{{"[operator] focus on the parser"}, nil, {"[operator] also add a test", "[operator] then stop"}}
 	i := -1
 	out := Run(context.Background(), Config{Goal: "g", MaxTurns: 4}, turn, Hooks{
 		Steer: func() []string {
