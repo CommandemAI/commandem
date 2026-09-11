@@ -673,3 +673,22 @@ func TestMCPReadProjectRoadmap(t *testing.T) {
 		t.Errorf("unknown project roadmap: want -32602, got %+v", rerr)
 	}
 }
+
+// Every resource the server LISTS must also READ -- commandem://recipes and
+// commandem://skills shipped listed-but-unreadable (declared in the const
+// block + list, no case in mcpReadResource; a client saw them and got
+// "unknown resource"). The list and the read switch are two halves of one
+// instrument; assert them against each other so the drift class cannot
+// recur (the index-matched-instrument doctrine).
+func TestEveryListedResourceReads(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	resources := mcpResourceDefinitions()
+	if len(resources) == 0 {
+		t.Fatal("no resources listed; the fixture lost the surface")
+	}
+	for _, r := range resources {
+		if _, rerr := mcpReadResource(r.URI); rerr != nil {
+			t.Errorf("listed resource %s does not read: %v", r.URI, rerr)
+		}
+	}
+}
