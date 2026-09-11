@@ -156,6 +156,21 @@ if [ "${DO_INSTALL}" = "install" ]; then
     cp "${GEN_SRC}" "${GEN_DEST}"
     echo "Installed ${GEN_DEST} (Apple on-device generation for the apple LLM provider)"
   fi
+
+  # Install the Touch ID / Secure Enclave factor helper (CapBroker phase 136
+  # option 2). Unlike the embed/generate helpers, this one MUST be codesigned:
+  # Secure Enclave key creation (SecKeyCreateRandomKey with kSecAttrTokenID
+  # SecureEnclave) is refused for an unsigned binary (errSecMissingEntitlement).
+  # Ad-hoc signing is sufficient (same as the .app), no Developer account.
+  TID_SRC=".build/${CONFIG}/CommandemTouchID"
+  TID_DEST="${HOME}/go/bin/commandem-touchid"
+  if [ -f "${TID_SRC}" ]; then
+    mkdir -p "${HOME}/go/bin"
+    cp "${TID_SRC}" "${TID_DEST}"
+    codesign --force --sign - "${TID_DEST}" 2>/dev/null \
+      && echo "Installed ${TID_DEST} (Touch ID / Secure Enclave factor for the CapBroker, codesigned)" \
+      || echo "Installed ${TID_DEST} (WARNING: codesign failed; Secure Enclave key creation may be refused)"
+  fi
 fi
 
 echo ""

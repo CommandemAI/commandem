@@ -35,8 +35,10 @@ func cmdCap(cmd *cobra.Command, args []string) int {
 		return capAudit(cmd)
 	case "passphrase":
 		return capPassphrase(cmd)
+	case "touchid":
+		return capTouchID(cmd)
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: unknown cap subcommand %q (want exec|suggest|test|audit|passphrase).\n", args[0])
+		fmt.Fprintf(os.Stderr, "commandem: unknown cap subcommand %q (want exec|suggest|test|audit|passphrase|touchid).\n", args[0])
 		return 2
 	}
 }
@@ -135,5 +137,27 @@ func capPassphrase(cmd *cobra.Command) int {
 		return 1
 	}
 	fmt.Println("commandem: cap passphrase enrolled. It authorizes hard-floor grants at run spawn.")
+	return 0
+}
+
+// capTouchID enrolls (or checks) the Touch ID / Secure Enclave factor -- the
+// un-forgeable presence factor (phase 136 option 2). Once enrolled it is
+// PREFERRED over the passphrase at every ceremony, so an agent cannot forge a
+// terminal to authorize a hard-floor grant.
+func capTouchID(cmd *cobra.Command) int {
+	if check, _ := cmd.Flags().GetBool("check"); check {
+		if capbroker.TouchIDEnrolled() {
+			fmt.Println("commandem: a Touch ID cap factor is enrolled and usable.")
+			return 0
+		}
+		fmt.Println("commandem: no usable Touch ID cap factor (run `commandem cap touchid`; needs the commandem-touchid helper + biometrics).")
+		return 1
+	}
+	fmt.Println("commandem: enrolling a Touch ID factor -- confirm the biometric prompt to create the Secure Enclave key.")
+	if err := capbroker.EnrollTouchID(); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	fmt.Println("commandem: Touch ID cap factor enrolled. It is now the preferred factor for hard-floor grants (an agent cannot forge it).")
 	return 0
 }

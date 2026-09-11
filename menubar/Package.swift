@@ -72,6 +72,16 @@ let package = Package(
             name: "CommandemGenerate",
             path: "Sources/CommandemGenerate"
         ),
+        // commandem-touchid: the CapBroker's un-forgeable presence factor (phase
+        // 136 option 2). A Secure Enclave P-256 key that requires Touch ID to
+        // sign the authorization card, so an agent cannot forge human presence
+        // (the passphrase factor's flaw the 2026-09-11 audit found). Foundation
+        // + Security + LocalAuthentication only, no UI deps. build.sh installs
+        // (and codesigns) the built product as ~/go/bin/commandem-touchid.
+        .executableTarget(
+            name: "CommandemTouchID",
+            path: "Sources/CommandemTouchID"
+        ),
         .testTarget(
             name: "CommandemMenuBarTests",
             dependencies: ["CommandemMenuBar"],

@@ -147,6 +147,19 @@ func Authorize(c Card) (*Grant, error) {
 	if unattended() {
 		return nil, errors.New("refusing to authorize a cap grant inside an agent run (COMMANDEM_AGENT_RUN)")
 	}
+	// Prefer the UN-FORGEABLE factor (phase 2): a Touch ID / Secure Enclave
+	// signature over the card that an agent cannot produce (no fingerprint, and
+	// the private key never leaves the enclave). The passphrase factor below is
+	// the phase-1 fallback and is TTY-forgeable -- used only when Touch ID is
+	// not enrolled, and honestly labeled as such.
+	if TouchIDEnrolled() {
+		renderCard(c, os.Stderr)
+		fmt.Fprintln(os.Stderr, "Authorize with Touch ID...")
+		if err := authorizeTouchID(cardMessage(c)); err != nil {
+			return nil, err
+		}
+		return mkGrant(c, "touchid"), nil
+	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return nil, errors.New("cap ceremony needs an interactive terminal; --yes/piped input cannot authorize a hard-floor grant")
 	}
@@ -164,15 +177,21 @@ func Authorize(c Card) (*Grant, error) {
 	if !ed25519.Verify(pub, cardMessage(c), sig) {
 		return nil, errors.New("authorization failed (wrong passphrase or tampered card)")
 	}
+	return mkGrant(c, "passphrase"), nil
+}
+
+// mkGrant builds the in-memory grant a verified ceremony mints, recording which
+// factor authorized it (audit only).
+func mkGrant(c Card, factor string) *Grant {
 	deadline := time.Time{}
 	if c.TTL > 0 {
 		deadline = time.Now().Add(c.TTL)
 	}
 	return &Grant{
 		Pattern: c.Pattern, RunID: c.RunID, WorkDir: c.WorkDir,
-		Uses: c.Uses, Deadline: deadline, Factor: "passphrase",
+		Uses: c.Uses, Deadline: deadline, Factor: factor,
 		BoundConfigHashes: SampleInputs(c.WorkDir),
-	}, nil
+	}
 }
 
 // verifyPassphrase is a constant-time check that a passphrase unseals to the
