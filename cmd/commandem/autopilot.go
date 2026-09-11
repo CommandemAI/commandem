@@ -53,6 +53,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	yes, _ := cmd.Flags().GetBool("yes")
 	force, _ := cmd.Flags().GetBool("force")
 	useWorktree, _ := cmd.Flags().GetBool("worktree")
+	useSandbox, _ := cmd.Flags().GetBool("sandbox")
 	autoMerge, _ := cmd.Flags().GetBool("auto-merge")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
 	verifyGuardOn, _ := cmd.Flags().GetBool("verify-guard")
@@ -182,6 +183,19 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		wt = w
 		runDir = w.Dir
 		fmt.Printf("commandem: isolated run in %s (branch %s)\n", w.Dir, w.Branch)
+	}
+
+	// --sandbox (phase 347): FULL OS confinement for this run -- writes only
+	// under runDir (+ /dev), egress only via the loopback whitelisting proxy.
+	// Armed via env for this process tree (the RunTurn seam reads it at every
+	// spawn); FAIL-CLOSED inside setupEgressSandbox when sandbox-exec is
+	// absent. Composes naturally with --worktree (the writable dir IS the
+	// throwaway worktree). The honest caveat is documented in
+	// docs/sandbox-spike.md: this confines the agent's directly-spawned
+	// tools, not claude's own detached transcript helper.
+	if useSandbox {
+		os.Setenv("COMMANDEM_SANDBOX_WRITABLE", runDir)
+		fmt.Printf("commandem: --sandbox ACTIVE: writes confined to %s; egress loopback-only via the model-API proxy.\n", runDir)
 	}
 
 	memLimit := resolveMemLimit(cfg)
