@@ -2989,7 +2989,7 @@ name = "Commandem"
 
 [[phase]]
   title = "Run observability: timeline view for conduct/orchestrate"
-  status = "next"
+  status = "now"
   note = "The one competitive-matrix row where tools we otherwise beat are ahead (Claude Code agent view dashboard, Vibe Kanban board, Devin session replay). Every datum already exists -- queue phases, receipts (cost/turns/duration), verify attempts, policy audit -- nothing draws it. Deliverable: an app Run view rendering a conduct/orchestrate run as decompose -> worker lanes (live turn count, cost, verify-fails per lane) -> integrate synthesis, plus a per-run turn timeline; render doctrine applies (lanes as documents, not composed row stacks -- port the content caps). CLI twin: queue --timeline <run-id> for the SSH case."
   issue = 0
 
@@ -2999,10 +2999,15 @@ name = "Commandem"
 
   [[phase.task]]
     title = "App Run view: decompose -> worker lanes -> integrate, per-run turn timeline (render doctrine: lanes as documents; port content caps)"
+    done = true
 
   [[phase.comment]]
     text = "2026-09-11 CLI twin SHIPPED: queue --timeline joins agents.json run phases + timestamps with receipts.jsonl (turns/cost/verify-fails/#383 branch-grade) into lanes-by-kind + per-run detail; --json twin; pure formatters unit-tested. Remaining: the app Run view (Swift, own task) rendering the same data as visual lanes."
     at = "2026-09-11T05:31:00Z"
+
+  [[phase.comment]]
+    text = "2026-09-11 APP HALF SHIPPED: RunTimelineDoc renders queue --timeline --json as ONE document (render doctrine: lanes as a single AttributedString, row budget 80 + 60-char task slice ported per the read-cap-is-not-render-cap rule); wired into RunMonitorView below the row-based in-flight/pending sections (kill stays per-row where identity is the affordance), reloaded only when the runs list changes. 4 probe tests (decode envelope, receipt join + grade badges, row budget, task slice) + snapshot case 44-run-timeline eyeballed. Full Swift suite 1128 green."
+    at = "2026-09-11T05:58:27Z"
 
 [[phase]]
   title = "Post-run triage pipeline: auto-grade fan-out branches into receipts"

@@ -11,6 +11,11 @@ struct RunMonitorView: View {
 
     @State private var runs: [AgentRunJSON] = []
     @State private var loadedOnce = false
+    // Phase 382: the run-observability timeline (receipt-joined lanes),
+    // rendered as ONE document per the render doctrine. Reloaded only when
+    // the runs list CHANGES (finished runs churn slowly; no per-tick spawn).
+    @State private var timelineDoc: AttributedString = AttributedString()
+    @State private var timelineHidden = 0
 
     private var inFlight: [AgentRunJSON] { runs.filter { $0.isInFlight } }
     private var pending: [AgentRunJSON] { runs.filter { $0.isPending } }
@@ -42,15 +47,21 @@ struct RunMonitorView: View {
             if !loadedOnce {
                 HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }.padding()
             } else if inFlight.isEmpty && pending.isEmpty {
-                VStack(spacing: 6) {
-                    Image(systemName: "moon.zzz").font(.title).foregroundStyle(.secondary)
-                    Text("No agents running.").foregroundStyle(.secondary)
-                    if finishedCount > 0 {
-                        Text("\(finishedCount) finished run(s) in the queue -- review branches in Review & Merge.")
-                            .font(.caption).foregroundStyle(.secondary)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Spacer()
+                            VStack(spacing: 6) {
+                                Image(systemName: "moon.zzz").font(.title).foregroundStyle(.secondary)
+                                Text("No agents running.").foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                        }
+                        .padding(.top, Space.lg)
+                        timelineSection
                     }
+                    .padding()
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
@@ -70,6 +81,7 @@ struct RunMonitorView: View {
                                     .equatable()
                             }
                         }
+                        timelineSection
                     }
                     .padding()
                 }
@@ -90,6 +102,31 @@ struct RunMonitorView: View {
         Text(s).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
     }
 
+    // The phase-382 timeline: receipt-joined lanes as ONE document. Empty
+    // when the queue has no runs at all (nothing to time-line).
+    @ViewBuilder private var timelineSection: some View {
+        if timelineDoc.characters.count > 0 {
+            sectionHeader("Timeline (turns · cost · verify · branch grade)")
+            Text(timelineDoc)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+                .background(Color.secondary.opacity(0.05),
+                            in: RoundedRectangle(cornerRadius: Radius.md))
+        }
+    }
+
+    private func loadTimeline() async {
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath,
+                                            ["queue", "--timeline", "--json"])
+        guard let rows = RunTimelineDoc.decode(Data(r.output.utf8)) else { return }
+        let built = RunTimelineDoc.docText(rows)
+        if built.text != timelineDoc {
+            timelineDoc = built.text
+            timelineHidden = built.hidden
+        }
+    }
+
     // MARK: data
 
     private func load() async {
@@ -101,7 +138,9 @@ struct RunMonitorView: View {
             loadedOnce = true
             return
         }
-        if decoded != runs { runs = decoded }
+        let changed = decoded != runs
+        if changed { runs = decoded }
+        if changed || !loadedOnce { await loadTimeline() }
         loadedOnce = true
     }
 
