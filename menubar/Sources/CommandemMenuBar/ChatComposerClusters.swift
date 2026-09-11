@@ -319,7 +319,7 @@ struct ComposerCommandMenu: View, Equatable {
                 .init(title: "Attention", submenu: [
                     .init(title: "Ack (mute)") { CommandemDispatch.ack(commandemPath: cp, project: project) },
                     .init(title: "Ack clear") { CommandemDispatch.ackClear(commandemPath: cp, project: project) },
-                    .init(title: "Snooze 24h") { CommandemDispatch.snooze(commandemPath: cp, project: project, duration: "24h") },
+                    .init(title: "Snooze \(SnoozePrefs.label(for: SnoozePrefs.defaultDuration))") { CommandemDispatch.snooze(commandemPath: cp, project: project, duration: SnoozePrefs.defaultDuration) },
                     .init(title: "Snooze clear") { CommandemDispatch.snoozeClear(commandemPath: cp, project: project) },
                 ]),
             ] + allVerbItems(project: project)))

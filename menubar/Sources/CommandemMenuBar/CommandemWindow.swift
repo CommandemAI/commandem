@@ -746,7 +746,7 @@ struct CommandemWindowView: View {
             .keyboardShortcut(ackB.keyEquivalent, modifiers: ackB.modifiers)
             Button("") {
                 actOnSelection { p in
-                    CommandemDispatch.snooze(commandemPath: model.commandemPath, project: p.name, duration: "24h")
+                    CommandemDispatch.snooze(commandemPath: model.commandemPath, project: p.name, duration: SnoozePrefs.defaultDuration)
                     model.flash("Snoozed \(p.name) 24h")
                 }
             }
@@ -2911,7 +2911,7 @@ struct CommandemWindowView: View {
                     model.flash("Dismissed \(p.name)")
                 },
                 onSnooze: {
-                    CommandemDispatch.snooze(commandemPath: model.commandemPath, project: p.name, duration: "24h")
+                    CommandemDispatch.snooze(commandemPath: model.commandemPath, project: p.name, duration: SnoozePrefs.defaultDuration)
                     model.flash("Snoozed \(p.name) 24h")
                 })
                 .equatable()
@@ -2986,7 +2986,7 @@ struct CommandemWindowView: View {
     private func bulkSnooze() {
         let names = Array(bulkSelected)
         for n in names {
-            CommandemDispatch.snooze(commandemPath: model.commandemPath, project: n, duration: "24h")
+            CommandemDispatch.snooze(commandemPath: model.commandemPath, project: n, duration: SnoozePrefs.defaultDuration)
         }
         model.showUndo("Snoozed \(names.count) 24h") {
             for n in names { CommandemDispatch.snoozeClear(commandemPath: model.commandemPath, project: n) }

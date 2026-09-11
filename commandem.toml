@@ -1108,7 +1108,7 @@ name = "Commandem"
 
 [[phase]]
   title = "Customizability round (audit-driven)"
-  status = "next"
+  status = "done"
   note = "docs/customizability-audit.md (2026-07-26 full-sweep). Quick wins queued: global default agent (parity with model/mode/effort), app snooze duration submenu + pref, prefs knownPrefs completeness (chat_allow_override, local_llm_*), resettableKeys completeness. Decisions listed: default_mode split-brain (Go vs app vocab), full keyboard rebind pass, focus-window mirror divergence. Non-exposure of layout-safety clamps + poll cadences recorded as deliberate."
   milestone = "Ship v1.0 to friends & family"
   issue = 0
@@ -1132,6 +1132,10 @@ name = "Commandem"
   [[phase.comment]]
     text = "knownPrefs completeness quick-win DONE + made durable: all scalar Preferences fields (incl. chat_allow_override, local_llm_url/model/tier, statusline_format, snooze_duration, forge, usage_auto_refresh) are present in knownPrefs, now GUARDED by a reflection drift test (TestKnownPrefsCoversEveryScalarField) so a future pref can't silently skip the settable/showable/resettable surface."
     at = "2026-09-05T22:27:31Z"
+
+  [[phase.comment]]
+    text = "2026-09-11 CLOSED (batch 4): item-by-item against reality -- (1) knownPrefs completeness ALREADY SHIPPED (chat_allow_override + local_llm_* present, prefs.go:70-83); (2) global default agent pref ALREADY SHIPPED (support/prefs.go Agent + agentcli chain flag>project>global>builtin); (3) snooze REAL REMAINDER FIXED: the pref existed CLI-side while EIGHT app dispatch sites hard-coded 24h -- all now route through SnoozePrefs.defaultDuration (PrefsSync adopts settings.toml snooze_duration at launch, focus_window pattern) and the tray gains a duration submenu (default-first + 1h/4h/24h/72h; Go has no day unit); (4) resettableKeys: replaced another hand-list pass with a DRIFT GUARD -- ResetCompletenessTests scans Sources for live literal @AppStorage/UserDefaults commandem.* keys and fails on any key neither resettable nor on the explicit resetKeepKeys/Prefixes list. Its first honest run flagged 19 unclassified keys (all now classified: 11 resettable view/behavior prefs, 8 keeps: curation/user-content/identity/navigation-state) AND exposed dead invented entries in my own first keep list (pinned vs pinnedProjects etc.) -- the guard caught its author, which is what a guard is for. Swift suite 1137 green."
+    at = "2026-09-11T09:13:59Z"
 
 [[phase]]
   title = "Perf round 4 A/B verdict + stall-sampler first catch"

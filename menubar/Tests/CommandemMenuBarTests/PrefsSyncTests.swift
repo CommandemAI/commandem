@@ -25,3 +25,24 @@ final class PrefsSyncTests: XCTestCase {
         XCTAssertNil(PrefsSync.parseGoDuration("m30"), "unit before value")
     }
 }
+
+extension PrefsSyncTests {
+    // Phase 131: SnoozePrefs routes every app snooze through the adopted
+    // settings.toml default instead of a hard-coded "24h" (eight sites had
+    // the literal). The label map keeps menu titles honest for custom values.
+    func testSnoozeDefaultFollowsAdoptedPref() {
+        let prior = PrefsSync.snoozeDuration
+        defer { PrefsSync.snoozeDuration = prior }
+        PrefsSync.snoozeDuration = "4h"
+        XCTAssertEqual(SnoozePrefs.defaultDuration, "4h")
+        XCTAssertEqual(SnoozePrefs.label(for: "4h"), "4 hours")
+        // A custom Go duration not in the menu set labels as itself.
+        PrefsSync.snoozeDuration = "90m"
+        XCTAssertEqual(SnoozePrefs.label(for: SnoozePrefs.defaultDuration), "90m")
+        // The menu set stays Go-parseable (Go has no day unit; 72h not 3d).
+        for opt in SnoozePrefs.options {
+            XCTAssertNotNil(PrefsSync.parseGoDuration(opt.duration),
+                            "menu duration \(opt.duration) is not Go-parseable")
+        }
+    }
+}

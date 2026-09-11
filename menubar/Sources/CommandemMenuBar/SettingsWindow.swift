@@ -656,8 +656,12 @@ struct SettingsWindowView: View {
     // MARK: Reset
 
     // The appearance/behavior keys reset clears -- deliberately NOT the user's
-    // pinned/hidden projects, keybindings, or login item.
-    private static let resettableKeys: [String] = [
+    // pinned/hidden projects, keybindings, or login item. Internal (not
+    // private) so ResetCompletenessTests can assert every live @AppStorage
+    // key is CLASSIFIED -- either resettable or on the keep list below -- and
+    // a future key can't be silently forgotten (the audit's completeness item
+    // made a guard instead of another hand-list pass).
+    static let resettableKeys: [String] = [
         ChatModelPrefs.defaultKey, ChatModePrefs.defaultKey, ChatEffortPrefs.defaultKey,
         "commandem.chatModelNudge", "commandem.switchModelOnFlag", "commandem.flagFallbackModel",
         "commandem.chatAllowElevated", "commandem.chatAllowOverride",
@@ -678,6 +682,37 @@ struct SettingsWindowView: View {
         "commandem.newProjectParentDir", ChatAgentPrefs.defaultKey,
         "commandem.rowTemplate", "commandem.homeHidden", "commandem.homeOrder",
         TabLayoutPrefs.hiddenKey, TabLayoutPrefs.orderKey,
+        // Classified by ResetCompletenessTests' first honest run (2026-09-11):
+        // view/behavior prefs reset should clear.
+        "commandem.chat.autoContinueCap", "commandem.companionFullPane",
+        "commandem.feed.hiddenKinds", "commandem.feed.signalOnly",
+        "commandem.files.sortMode", "commandem.longUserBubbleStyle",
+        "commandem.paneSplit", "commandem.roadmapAlwaysExpandDone",
+        "commandem.sidebarStatus", "commandem.simpleLayout",
+        "commandem.isolateComposer",
+    ]
+
+    /// Keys reset deliberately KEEPS: the user's curation (pins/hidden/home),
+    /// keybindings, identity, and per-session STATE (selections, bookmarks,
+    /// generations) that is not a preference. Every live @AppStorage key must
+    /// appear in resettableKeys or here -- enforced by ResetCompletenessTests.
+    static let resetKeepPrefixes: [String] = [
+        "commandem.kb.",            // keybindings (explicitly kept)
+        "commandem.chatLastRead.",  // per-chat read bookmarks (state)
+        "commandem.chatLiveSession.", // live-session pins (state)
+        "commandem.chatDraft.",     // unsent composer drafts (user content)
+    ]
+    static let resetKeepKeys: [String] = [
+        "commandem.pinnedProjects", "commandem.hiddenProjects", // curation
+        "commandem.customCommands",               // user-authored content
+        "commandem.agentName",                    // fleet identity (settings.toml mirrors)
+        "commandem.recipeRegistry",               // infra endpoint (CLI mirrors)
+        "commandem.settingsTab",                  // navigation state
+        "commandem.lastProject", "commandem.lastSecondary", "commandem.lastTab",
+        "commandem.lastSelection",
+        "commandem.focusGroup",                   // active group selection (state)
+        "commandem.themeGeneration",              // cache-buster, not a pref
+        "commandem.roadmapPhaseView",             // per-view mode, cheap to keep
     ]
 
     private func resetPrefs() {

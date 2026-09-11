@@ -1035,7 +1035,7 @@ struct ActionsPaneView: View {
                 }
                 Button("Snooze 24h") {
                     CommandemDispatch.snooze(commandemPath: model.commandemPath,
-                                           project: project, duration: "24h")
+                                           project: project, duration: SnoozePrefs.defaultDuration)
                     model.flash("Snoozed \(project) 24h")
                 }
             }
