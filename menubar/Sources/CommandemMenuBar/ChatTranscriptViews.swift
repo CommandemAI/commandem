@@ -806,22 +806,52 @@ struct ChatThinkingIndicator: View, Equatable {
     }
 }
 
-/// Lightweight streaming bubble: plain Text (no markdown parse) while
-/// tokens are arriving at 120Hz. The full MarkdownText render happens
-/// once when the message is committed to chat.messages. This avoids
-/// re-parsing an ever-growing AttributedString on every frame. Equatable
-/// so a thinking-only delta (or any other transcript change) skips it.
+/// The live assistant tail, styled as a SETTLED assistant turn (document-seam
+/// polish #1). The settled document renders an assistant message as BARE page
+/// text -- an optional "\u{25CF} Claude" header, then the body, NO bubble
+/// (BubbleDecoration fill: .clear in buildFragment) -- but this view drew a
+/// gray rounded bubble, so every reply visibly changed chrome the instant it
+/// settled: the bubble vanished, a header appeared, and the wrap width shifted
+/// (the old 560pt cap matched the RETIRED SwiftUI rows, not the doc's
+/// full-width-minus-tailIndent). Chrome now matches the doc exactly: the same
+/// header treatment (dot at bodySize-5 systemGray + semibold name at
+/// bodySize-2, 7pt of air -- buildFragment's values), bare text, natural
+/// alignment, and the doc's own trailing inset (TranscriptDoc.bubbleInset).
+///
+/// Deliberately STILL plain Text -- no markdown parse while tokens arrive at
+/// flush rate (the documented per-flush cost choice; the full MarkdownText
+/// render happens once at commit). So the one remaining, disclosed seam is
+/// content FORMATTING (fences/bold materialize at settle), not chrome.
+/// Structurally CHEAPER than before: the background fill + clip shape are
+/// gone and the header is constant across flushes. Equatable so a
+/// thinking-only delta (or any other transcript change) skips it.
 struct ChatStreamingBubble: View, Equatable {
     let text: String
     let fontDesignName: String
     let fontSizeName: String
+    /// Suppress the header when the previous settled message is also an
+    /// assistant turn -- the doc's grouped-turn rule, so a continuation
+    /// doesn't repeat "Claude" mid-conversation.
+    var groupedWithPrevious: Bool = false
 
     var body: some View {
-        let chatFont = Font.system(size: ChatAppearancePrefs.size(fontSizeName),
+        let size = ChatAppearancePrefs.size(fontSizeName)
+        let chatFont = Font.system(size: size,
                                    design: ChatAppearancePrefs.design(fontDesignName))
         let t = LiveTextCap.tail(text)
-        return HStack {
-            VStack(alignment: .leading, spacing: 2) {
+        return HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 7) {
+                if !groupedWithPrevious, ChatAppearancePrefs.showSender {
+                    HStack(spacing: 4) {
+                        Text("\u{25CF}")
+                            .font(.system(size: max(size - 5, 7)))
+                            .foregroundStyle(Color(nsColor: .systemGray))
+                        Text("Claude")
+                            .font(.system(size: max(size - 2, 10), weight: .semibold))
+                            .foregroundStyle(Color(nsColor: .labelColor))
+                    }
+                    .accessibilityHidden(true)
+                }
                 if t.hidden > 0 {
                     Text("… streaming (\(t.hidden) earlier chars land when the reply completes)")
                         .font(.caption2).foregroundStyle(.tertiary)
@@ -830,15 +860,12 @@ struct ChatStreamingBubble: View, Equatable {
                     .font(chatFont)
                     .textSelection(.enabled)
             }
-                .padding(EdgeInsets(top: Space.sm, leading: Space.md,
-                                    bottom: Space.sm, trailing: Space.md))
-                .background(Color.gray.opacity(0.22),
-                            in: RoundedRectangle(cornerRadius: ChatAppearancePrefs.bubbleRadius))
-                // Match the finalized assistant bubble's width cap so the
-                // text doesn't reflow/"snap" narrower when streaming ends.
-                .frame(maxWidth: ChatMessageRow.bubbleMaxWidth, alignment: .leading)
-            Spacer(minLength: 48)
+            // The settled doc constrains assistant text with a trailing
+            // tailIndent of bubbleInset; mirror it so the wrap width is
+            // IDENTICAL on both sides of the seam (no reflow at settle).
+            Spacer(minLength: TranscriptDoc.bubbleInset)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

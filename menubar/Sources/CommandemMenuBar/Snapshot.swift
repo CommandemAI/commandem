@@ -1655,6 +1655,17 @@ enum Snapshot {
         }
 
         // Phase 153: the check-findings bar (fixture findings -> jump chips).
+        // Document-seam polish #1: the live streaming tail styled as a SETTLED
+        // assistant turn (header + bare text, NO gray bubble -- the doc's
+        // fill:.clear treatment), so the seam doesn't change chrome at settle.
+        trace("48-streaming-tail")
+        shot("48-streaming-tail", into: dir, size: CGSize(width: 640, height: 160)) {
+            ChatStreamingBubble(
+                text: "Reading internal/rules/bucket.go now. The attention policy sorts each project by the same urgency chain Suggest walks, so the fix is one comparator…",
+                fontDesignName: "System", fontSizeName: "Medium")
+                .padding(16)
+        }
+
         trace("47-check-findings")
         shot("47-check-findings", into: dir, size: CGSize(width: 640, height: 120)) {
             CheckFindingsBar(findings: [
