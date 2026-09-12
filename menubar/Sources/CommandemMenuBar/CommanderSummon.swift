@@ -1,0 +1,82 @@
+import Foundation
+
+// CommanderSummon: address the fleet super-agent (Commander, the unified
+// identity + orchestrator -- .claude/agents/commander.md) from the composer by
+// NAME, either typed as `@Commander ...` or spoken as "Commander, ..." (voice
+// dictation lands in the same draft, so both paths flow through here).
+//
+// On a summon the composer keeps showing what the human typed/said, but the
+// WIRE prompt is rewritten to delegate to the orchestrator subagent via claude's
+// documented natural-language delegation ("Use the <name> subagent to ..."):
+// the chat proxy is a raw claude session with no subagent awareness of its own,
+// so delegation is claude's contract (the same trust the proxy already places in
+// claude's stream-json), not something Commandem enforces. This type is the
+// PURE, deterministic core -- detection + the prompt transform -- unit-tested so
+// the routing behavior is convicted without a live model call.
+enum CommanderSummon {
+    /// The subagent slug for a display name: lowercase, non-alphanumerics -> a
+    /// single dash, trimmed. Mirrors the Go normalizeAgentName so "Commander"
+    /// resolves to the `commander` subagent's `name:` field.
+    static func slug(_ name: String) -> String {
+        var out = ""
+        var lastDash = true // leading dashes are trimmed
+        for ch in name.lowercased() {
+            if ch.isLetter || ch.isNumber {
+                out.append(ch); lastDash = false
+            } else if !lastDash {
+                out.append("-"); lastDash = true
+            }
+        }
+        while out.hasSuffix("-") { out.removeLast() }
+        return out
+    }
+
+    /// If `raw` ADDRESSES the agent by name at the very start, return the task
+    /// (the remainder), else nil. Two forms, both leading-only so a mere mid-
+    /// sentence mention of the name is never a summon:
+    ///   - typed:  "@Commander <task>"   (case-insensitive, the @ is required)
+    ///   - spoken: "Commander, <task>" / "Commander: <task>" / "Commander <task>"
+    /// A bare address with no task (e.g. "@Commander") returns nil -- there is
+    /// nothing to delegate, so it sends as an ordinary message.
+    static func parse(_ raw: String, agentName: String) -> String? {
+        let name = agentName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+
+        // Typed form: a literal leading "@name" (case-insensitive).
+        if text.hasPrefix("@") {
+            let afterAt = String(text.dropFirst())
+            if let task = strippedTask(afterAt, name: name) { return task }
+            return nil
+        }
+        // Spoken form: leading "name" only when followed by a separator, so
+        // "Commander status" summons but "Commanders are great" does not.
+        return strippedTask(text, name: name, spoken: true)
+    }
+
+    /// If `s` starts with `name` (case-insensitive) followed by an acceptable
+    /// separator, return the trimmed remainder if non-empty. In spoken mode the
+    /// separator must be a comma/colon/whitespace (never end-of-string, so a
+    /// bare name isn't a task); in typed mode a following space is enough.
+    private static func strippedTask(_ s: String, name: String, spoken: Bool = false) -> String? {
+        guard s.lowercased().hasPrefix(name.lowercased()) else { return nil }
+        let rest = String(s.dropFirst(name.count))
+        guard let first = rest.first else { return nil } // bare name -> no task
+        // The character right after the name must be a boundary, else this is a
+        // longer word that merely starts with the name ("Commanders"). `spoken`
+        // is accepted for call-site symmetry; the boundary rule is the same.
+        _ = spoken
+        guard first == "," || first == ":" || first.isWhitespace else { return nil }
+        let task = rest.drop(while: { $0 == "," || $0 == ":" || $0.isWhitespace })
+        let trimmed = task.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// The wire prompt that delegates a task to the orchestrator subagent, using
+    /// claude's documented delegation trigger. The displayed user bubble keeps
+    /// the raw text; only the bytes sent to claude carry this.
+    static func delegationPrompt(task: String, agentName: String) -> String {
+        "Use the \(slug(agentName)) subagent to handle this request:\n\n\(task)"
+    }
+}

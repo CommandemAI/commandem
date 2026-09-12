@@ -256,7 +256,7 @@ func TestHooksPrefParse(t *testing.T) {
 	}
 }
 
-// agent_name is the display identity of the fleet orchestrator (default "Em").
+// agent_name is the display identity of the fleet orchestrator (default "Commander").
 // It round-trips, defaults via AgentNameOr, and is bounded/single-line.
 func TestAgentNameRoundTripAndDefault(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())

@@ -2,7 +2,7 @@ import XCTest
 @testable import CommandemMenuBar
 
 /// AgentIdentityPrefs is the display name of the fleet orchestration agent
-/// (default "Em"), the value substituted into the copy commandem itself owns
+/// (default "Commander"), the value substituted into the copy commandem itself owns
 /// (the chat empty state, fleet notifications). It is PRODUCT SURFACE only --
 /// never a model persona prompt, never renaming engine attribution -- so this
 /// test pins the two behaviors the copy depends on: the built-in default, and a
@@ -20,9 +20,9 @@ final class AgentIdentityPrefsTests: XCTestCase {
         super.tearDown()
     }
 
-    func testDefaultIsEm() {
-        XCTAssertEqual(AgentIdentityPrefs.name, "Em")
-        XCTAssertEqual(AgentIdentityPrefs.defaultName, "Em")
+    func testDefaultIsCommander() {
+        XCTAssertEqual(AgentIdentityPrefs.name, "Commander")
+        XCTAssertEqual(AgentIdentityPrefs.defaultName, "Commander")
     }
 
     func testOverrideRoundTrips() {
@@ -36,15 +36,15 @@ final class AgentIdentityPrefsTests: XCTestCase {
 
     func testEmptyAndDefaultClearTheKey() {
         // Setting the default (or empty/whitespace) removes the key so the file
-        // stays minimal; the effective name falls back to "Em".
+        // stays minimal; the effective name falls back to "Commander".
         AgentIdentityPrefs.setName("Rex")
         AgentIdentityPrefs.setName(AgentIdentityPrefs.defaultName)
         XCTAssertNil(UserDefaults.standard.string(forKey: AgentIdentityPrefs.key))
-        XCTAssertEqual(AgentIdentityPrefs.name, "Em")
+        XCTAssertEqual(AgentIdentityPrefs.name, "Commander")
 
         AgentIdentityPrefs.setName("   ")
         XCTAssertNil(UserDefaults.standard.string(forKey: AgentIdentityPrefs.key))
-        XCTAssertEqual(AgentIdentityPrefs.name, "Em")
+        XCTAssertEqual(AgentIdentityPrefs.name, "Commander")
     }
 
     func testWhitespaceIsTrimmed() {
