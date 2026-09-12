@@ -236,7 +236,7 @@ commandem agents [<pat>]        # list .claude/agents/*.md per project
                               #   subagent (its .md file + `name:`
                               #   frontmatter, prose preserved; the new
                               #   name is normalized to a kebab-case
-                              #   identifier) -- how the Computer fleet
+                              #   identifier) -- how the Commander fleet
                               #   orchestrator gets a name of your choosing.
 commandem search [flags] <query>
                               # git grep in parallel across every
@@ -533,7 +533,7 @@ section above or in `commandem <verb> -h`.
   (append-only board.jsonl + a separate read-set). Exposed over MCP as
   `commandem_board` (read) + `commandem_board_post` (post -- the WRITE
   tool, but of the enqueue-safety class: it stages a note the recipient
-  reads when it orients, never triggering a run), so Computer (or any
+  reads when it orients, never triggering a run), so Commander (or any
   agent in any repo) both learns what other repos need AND hands work off
   to them.
 - **Dispatch:** `open` open in a coding agent (claude default; `--agent
@@ -692,7 +692,7 @@ section above or in `commandem <verb> -h`.
   so `commandem queue` shows the fleet live and `kill --run <id>` stops
   one worker between turns; `agents` list .claude/agents (+ `agents
   <project> --rename <old> --to <new>` renames a subagent, e.g. the
-  Computer orchestrator); `skills` list .claude/skills capability packages per project + user level (observation only, --json; the cross-fleet skills view -- distribute/measure are the roadmap); `approvals`
+  Commander orchestrator); `skills` list .claude/skills capability packages per project + user level (observation only, --json; the cross-fleet skills view -- distribute/measure are the roadmap); `approvals`
   cross-project approval inbox; `approve-tool` allow/deny one; `policy` the
   FLEET POLICY surface: an editable never/ask-first/allowed command policy
   applied across every repo + agent (`internal/policy`; ls/add/rm/test,
