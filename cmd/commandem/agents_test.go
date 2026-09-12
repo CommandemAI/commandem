@@ -140,7 +140,7 @@ func TestLoadAgentFilesSortsByName(t *testing.T) {
 
 func TestNormalizeAgentName(t *testing.T) {
 	cases := map[string]string{
-		"Computer":   "computer",
+		"Commander":  "commander",
 		"HAL 9000":   "hal-9000",
 		"My_Helper!": "my-helper",
 		"  spaced  ": "spaced",
@@ -155,7 +155,7 @@ func TestNormalizeAgentName(t *testing.T) {
 }
 
 func TestRewriteAgentNameField(t *testing.T) {
-	src := "---\nname: computer\ndescription: the orchestrator\nmodel: opus\n---\n\nname: not-this (in the body)\n"
+	src := "---\nname: commander\ndescription: the orchestrator\nmodel: opus\n---\n\nname: not-this (in the body)\n"
 	out, ok := rewriteAgentNameField(src, "hal-9000")
 	if !ok {
 		t.Fatal("expected a name line to be rewritten")

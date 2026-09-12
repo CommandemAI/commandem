@@ -1155,7 +1155,12 @@ final class CommandemChat {
         return true
     }
 
-    func send(_ text: String, images: [String] = [], auto: Bool = false) {
+    // `wire`, when set, is the text actually sent to claude while the transcript
+    // bubble still shows `text` -- the display-vs-wire split the auto-continue
+    // marker already uses. The Commander summon uses it: the bubble shows what
+    // the human typed ("@Commander do X"), the wire carries the subagent
+    // delegation prompt (CommanderSummon.delegationPrompt).
+    func send(_ text: String, images: [String] = [], auto: Bool = false, wire: String? = nil) {
         commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
         // Any send starts a turn, so cancel a pending idle nudge (the session is
         // no longer stale). A MANUAL send also means the human is participating:
@@ -1163,6 +1168,10 @@ final class CommandemChat {
         idleNudgeItem?.cancel(); idleNudgeItem = nil
         if !auto && autoContinue { autoContinueRemaining = autoContinueCap }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The bytes to claude: `wire` when a summon rewrote the prompt, else the
+        // displayed text. Empty-guard uses the DISPLAY (a summon's display is
+        // always non-empty), so a normal send is unchanged.
+        let wireText = (wire ?? text).trimmingCharacters(in: .whitespacesAndNewlines)
         guard let stdin, !trimmed.isEmpty || !images.isEmpty else { return }
         // Don't write into a dead pipe. If the proxy already exited (the
         // session ended / quota / error), writing would raise EPIPE; we
@@ -1204,7 +1213,7 @@ final class CommandemChat {
         flaggedTurn = nil // ...and clears a prior flag banner
         clearSmartReplies() // a new turn supersedes the last turn's tap-replies
         thinkingBuf = ""; flushRender()
-        var payload: [String: Any] = ["text": trimmed]
+        var payload: [String: Any] = ["text": wireText]
         if !images.isEmpty { payload["images"] = images }
         guard var data = try? JSONSerialization.data(withJSONObject: payload) else {
             // The bubble + busy were already set above; a bare return here

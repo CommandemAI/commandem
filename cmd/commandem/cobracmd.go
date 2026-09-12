@@ -846,7 +846,7 @@ func subcommands() []*cobra.Command {
 				fs.String("token-file", "", "Path to a file whose contents are the required bearer token.")
 				fs.String("rate", "60", "Per-IP request budget per minute.")
 			}, cmdControl),
-		withProjectCompletion(leafCobra("agents [<pattern>]", "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Computer orchestrator).",
+		withProjectCompletion(leafCobra("agents [<pattern>]", "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("rename", "", "Rename this agent (by name/filename) in the given project.")

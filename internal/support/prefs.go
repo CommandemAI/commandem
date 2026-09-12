@@ -160,9 +160,12 @@ type HooksPref struct {
 }
 
 // DefaultAgentName is the built-in name of the fleet orchestration agent when
-// AgentName is unset. "Em" is the -em family identity ("Command'em" -> "Em",
-// the one who commands them); it ties to the command-robot mascot.
-const DefaultAgentName = "Em"
+// AgentName is unset. "Commander" is the unified super-agent (owner decision
+// 2026-09-10): the identity that speaks in the UI IS the fleet orchestrator
+// subagent (.claude/agents/commander.md), not a display-name over a separately
+// named "computer" agent. It ties to the command-robot mascot. (The earlier
+// default was "Em", the -em family label, when the two were split.)
+const DefaultAgentName = "Commander"
 
 // MaxAgentNameLen bounds the display name (it is chrome, not prose).
 const MaxAgentNameLen = 40

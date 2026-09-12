@@ -781,6 +781,13 @@ extension ChatPaneView {
             // them to the resend -- so they are NOT cleared here.
             chat.pendingResend = text
             restartOnCurrentSettings()
+        } else if let task = CommanderSummon.parse(text, agentName: AgentIdentityPrefs.name) {
+            // Addressed to the super-agent by name ("@Commander ..." or spoken
+            // "Commander, ..."): the bubble stays as typed, the wire delegates to
+            // the orchestrator subagent (claude's documented delegation).
+            chat.send(text, images: chat.pendingImages,
+                      wire: CommanderSummon.delegationPrompt(task: task, agentName: AgentIdentityPrefs.name))
+            chat.pendingImages.removeAll()
         } else {
             chat.send(text, images: chat.pendingImages)
             chat.pendingImages.removeAll()

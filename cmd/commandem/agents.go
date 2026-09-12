@@ -49,7 +49,7 @@ func cmdAgents(cmd *cobra.Command, args []string) int {
 
 	// Rename mode: `commandem agents <project> --rename <old> --to <new>` renames
 	// a subagent (its .md file + `name:` frontmatter) in one step -- how the
-	// master orchestrator agent (Computer) gets a name of your choosing.
+	// master orchestrator agent (Commander) gets a name of your choosing.
 	if renameOld, _ := cmd.Flags().GetString("rename"); renameOld != "" {
 		renameTo, _ := cmd.Flags().GetString("to")
 		return renameAgent(args, renameOld, renameTo)
@@ -192,7 +192,7 @@ func parseAgentFrontmatter(path string, data []byte) agentFile {
 
 // normalizeAgentName lowercases and kebab-cases a display name into a valid
 // subagent identifier (the invocation name + the filename stem): [a-z0-9-],
-// collapsed dashes, no leading/trailing dash. "Computer" -> "computer",
+// collapsed dashes, no leading/trailing dash. "Commander" -> "commander",
 // "My Helper!" -> "my-helper".
 func normalizeAgentName(s string) string {
 	var b strings.Builder

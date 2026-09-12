@@ -111,8 +111,11 @@ struct ModeMenu: View {
 }
 
 // AgentIdentityPrefs holds the user-facing NAME of the fleet orchestration
-// agent (default "Em" -- the -em family, "Command'em" -> the one who commands
-// them; it ties to the command-robot mascot). This is PRODUCT SURFACE, not
+// agent (default "Commander" -- the unified super-agent, owner decision
+// 2026-09-10: the name that speaks in the UI IS the orchestrator subagent
+// (.claude/agents/commander.md), not a display label over a separate
+// "computer" agent; it ties to the command-robot mascot). This is PRODUCT
+// SURFACE, not
 // context tokens: the name is substituted into the copy commandem itself owns
 // (the chat empty state, fleet notifications), while ENGINE attribution ("via
 // claude opus", "via codex") stays honest and is never renamed, and NOTHING is
@@ -125,7 +128,7 @@ struct ModeMenu: View {
 // `agent_name` at launch by PrefsSync so the CLI and the app agree.
 enum AgentIdentityPrefs {
     static let key = "commandem.agentName"
-    static let defaultName = "Em"
+    static let defaultName = "Commander"
 
     static var name: String {
         let n = (UserDefaults.standard.string(forKey: key) ?? "")
