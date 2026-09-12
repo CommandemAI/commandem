@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal test test-race e2e menubar-test ios-test ios-test-sim vet fmt lint coverage vulncheck hooks man recipes-index gallery snapshots live-snapshots soak cli-docs
+.PHONY: build install universal test test-race e2e menubar-test ios-test ios-test-sim vet fmt lint coverage vulncheck golangci ci-local hooks man recipes-index gallery snapshots live-snapshots soak cli-docs
 
 # Fast native single-arch build for local iteration.
 build:
@@ -304,8 +304,30 @@ coverage:
 # demand if absent.
 vulncheck:
 	@GOVC="$$(go env GOPATH)/bin/govulncheck"; \
-	[ -x "$$GOVC" ] || go install golang.org/x/vuln/cmd/govulncheck@latest; \
+	[ -x "$$GOVC" ] || GOTOOLCHAIN=$$(go env GOVERSION) go install golang.org/x/vuln/cmd/govulncheck@latest; \
 	"$$GOVC" ./...
+
+# golangci-lint with the SAME pinned version + config CI uses
+# (.github/workflows/ci.yml / .golangci.yml). Installed from source with the
+# REPO'S toolchain forced: a bare `go install` inherits the TOOL's own go.mod
+# toolchain (1.25) and the binary then refuses to analyze this tree's go 1.26
+# (verified failing locally); the prebuilt-binary install script failed a
+# tarball checksum when tried. GOTOOLCHAIN=$(go env GOVERSION) resolves to the
+# toolchain go.mod pins, so the lint binary always matches the tree it lints.
+golangci:
+	@GCL="$$(go env GOPATH)/bin/golangci-lint"; \
+	{ [ -x "$$GCL" ] && "$$GCL" version 2>/dev/null | grep -q 2.12.2; } || \
+	  GOTOOLCHAIN=$$(go env GOVERSION) go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2; \
+	"$$GCL" run ./...
+
+# The whole server-side CI gate, run LOCALLY (quota decision 2026-09-12:
+# the account hit 90% of its monthly Actions minutes, so per-push CI is off
+# fleet-wide and this target is the equivalent enforcement). Matches
+# .github/workflows/ci.yml: build + gofmt/vet + tests + govulncheck +
+# golangci-lint. The pre-commit/pre-push hooks already run the first three;
+# run this before a release tag or on demand for the full parity check.
+ci-local: build lint test vulncheck golangci
+	@echo "commandem: local CI gate passed (build + fmt/vet + test + govulncheck + golangci-lint)"
 
 # Install the tracked git hooks into this clone's .git/hooks: the
 # post-commit auto-installer (a committed Go/Swift change rebuilds +
