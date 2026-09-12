@@ -1824,7 +1824,14 @@ under test). That is pure noise. So `on:` is `pull_request` + `workflow_dispatch
 only. The **local** pre-commit (gofmt/vet + secret scan) and pre-push
 (`go test ./...`) hooks are the enforcement for master; server CI stays the
 trust gate for EXTERNAL PRs, where it still runs automatically, plus a manual
-"Run workflow" button. Re-add the `push:` trigger at OSS launch (when a green
+"Run workflow" button. **`make ci-local` runs the ENTIRE server gate locally**
+(build + fmt/vet + tests + govulncheck + golangci-lint, same pinned version +
+config) -- added 2026-09-12 when the account hit 90% of its monthly Actions
+minutes and CI was paused fleet-wide (Pathem's per-push macOS runs billed at
+10x and were ~70% of the burn; its push trigger is dropped to this repo's
+PR+manual posture, and the small repos' CI workflows are `gh workflow
+disable`d). Its first run immediately caught 5 called stdlib vulns fixed by
+the go1.26.6 toolchain bump -- run it before a release tag. Re-add the `push:` trigger at OSS launch (when a green
 master badge is worth the noise) AND after the macOS-only tests are made to
 skip cleanly on Linux (`testing.Short()` / build tags) so a re-enabled master
 run is green, not red.
