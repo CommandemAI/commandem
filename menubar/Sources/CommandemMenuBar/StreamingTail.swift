@@ -28,9 +28,15 @@ struct StreamingTail: View {
                 .id("thinking")
         }
         if !chat.streaming.isEmpty {
+            // groupedWithPrevious mirrors the settled doc's grouped-turn rule
+            // (no repeated "Claude" header right under an assistant turn). The
+            // messages read is a hot-property read, so it lives HERE in the
+            // sanctioned tail leaf, at the same flush cadence the streaming
+            // read already re-evaluates this body at -- net-new cost: none.
             ChatStreamingBubble(text: chat.streaming,
                                 fontDesignName: fontDesignName,
-                                fontSizeName: fontSizeName)
+                                fontSizeName: fontSizeName,
+                                groupedWithPrevious: chat.messages.last?.role == "assistant")
                 .equatable()
                 .id("streaming")
         }
