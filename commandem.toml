@@ -2408,10 +2408,14 @@ name = "Commandem"
 
 [[phase]]
   title = "Conductor UI on the Home screen"
-  status = "next"
+  status = "done"
   note = "Owner decision 2026-09-01: the master orchestrator (conduct verb -- LLM-decompose a goal into per-project sub-tasks, dispatch isolated worktree autopilot runs, integrate) must be surfaced on the app HOME screen, not a separate window. Home already hosts the Chats overview + approvals + killable runs (the command-center console pattern, phase 136); the conductor plugs into the same console: a 'Conduct a goal' entry -> live per-project run cards (reuse MissionStageRow/AgentRunRow) -> integration summary. Reuses conduct --json + the queue fold-in; no new data path."
   milestone = "Reach native parity across every surface"
   issue = 0
+
+  [[phase.comment]]
+    text = "CLOSED 2026-09-13. Legs 1-2 were already standing (verified, not rebuilt): the home command inlet's 'Broadcast a goal' mode IS the conduct entry -- dry-run decompose to a plan preview, assigns-bound --execute --detach so the fleet survives an app relaunch, AutoContinuePrefs defaults honored -- and the fleet section renders the live per-project runs through the queue fold-in. Leg 3 was the real gap with a named mechanism: the Integrate synthesis was only PRINTED at run end, and the app dispatches with --detach, so stdout went to a log nobody reads -- the summary structurally never reached the owner. Fix: postSynthesisToBoard (conduct.go) lands the synthesis on the message board as a conductor status note, and the home Messages section already renders the board -- route-never-rebuild, no new data path (the phase's own constraint). Test-pinned (TestPostSynthesisToBoard: content lands with kind=status, an empty/skipped synthesis posts nothing). Honest note: this also gives the FIRST real conduct run (phase 345's ask) a visible landing place for its synthesis."
+    at = "2026-09-13T21:54:46Z"
 
 [[phase]]
   title = "Swarm support (SCOPE DECISION PENDING)"

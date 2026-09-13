@@ -26,6 +26,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/board"
 	"github.com/Scarcrux/commandem/internal/conductor"
 	"github.com/Scarcrux/commandem/internal/i18n"
 	"github.com/Scarcrux/commandem/internal/llm"
@@ -258,6 +259,8 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 		}
 	}
 
+	postSynthesisToBoard(goal, len(outcomes), review)
+
 	if jsonOut {
 		return emitJSON(map[string]any{
 			"goal": goal, "plan": plans, "outcomes": outcomes, "review": review,
@@ -283,6 +286,29 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Println("\ncommandem: review each project's branch, then merge the ones you want (git -C <dir> merge <branch>).")
 	return 0
+}
+
+// postSynthesisToBoard lands the Integrate synthesis where the OWNER will
+// see it (phase 305's integration-summary leg). The app dispatches conduct
+// with --detach, so the stdout copy goes to a log nobody reads; the message
+// BOARD is the designed notes-to-the-owner substrate and the home Messages
+// section already renders it -- route, never rebuild. Best-effort: a board
+// write failure must not fail a fleet that already produced durable
+// receipts.
+func postSynthesisToBoard(goal string, projects int, review string) {
+	if review == "" {
+		return
+	}
+	st, err := board.Open()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: synthesis board post skipped: %v\n", err)
+		return
+	}
+	body := fmt.Sprintf("Conduct finished: %q (%d project(s)).\n\n%s", goal, projects, review)
+	if _, err := st.Post(board.Message{From: "conductor", To: "all",
+		Kind: board.KindStatus, Body: body}); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: synthesis board post failed: %v\n", err)
+	}
 }
 
 // parseAssignments turns repeatable --assign "<project>=<task>" values into

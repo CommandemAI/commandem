@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Scarcrux/commandem/internal/board"
 	"github.com/Scarcrux/commandem/internal/conductor"
 	"github.com/Scarcrux/commandem/internal/orchestrate"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -109,5 +110,34 @@ func TestConductOutcomes(t *testing.T) {
 	// A missing result degrades to a skipped outcome (defensive).
 	if out[2].Reason != "skipped" || out[2].Task != "do c" || out[2].Err != "" {
 		t.Errorf("outcome[2] = %+v", out[2])
+	}
+}
+
+// The integration-summary leg of phase 305: a finished conduct's synthesis
+// lands on the message board (the home Messages section renders it), because
+// the app's --detach dispatch means stdout goes to a log nobody reads.
+func TestPostSynthesisToBoard(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	postSynthesisToBoard("tighten every README", 3, "All three branches merged clean.")
+	st, err := board.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgs, err := st.List(10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msgs) != 1 || msgs[0].From != "conductor" || msgs[0].Kind != board.KindStatus {
+		t.Fatalf("board = %+v", msgs)
+	}
+	for _, want := range []string{"tighten every README", "3 project(s)", "merged clean"} {
+		if !strings.Contains(msgs[0].Body, want) {
+			t.Fatalf("body %q missing %q", msgs[0].Body, want)
+		}
+	}
+	// An empty synthesis posts nothing (a skipped Integrate is not news).
+	postSynthesisToBoard("goal", 1, "")
+	if msgs, _ := st.List(10); len(msgs) != 1 {
+		t.Fatalf("empty review must not post, got %d", len(msgs))
 	}
 }
