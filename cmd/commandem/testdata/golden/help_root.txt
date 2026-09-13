@@ -82,6 +82,7 @@ Agent runtime:
   approvals              List pending tool approvals across all live chats (cross-project inbox).
   approve-tool           Allow or deny a pending tool approval (from `commandem approvals`).
   assist                 Request orchestrator help from inside a project: stages a plan-only help run for owner approval + posts a board note (no run starts; the enqueue safety class). See also: enqueue, handoff, board.
+  audit                  Committee audit: fan one structured audit prompt out to a panel of independent model judges, then synthesize consensus/disagreements/unique findings. Dry-run by default; --execute spends (local/apple judges are free). See also: review, eval-codebase.
   auto-triage            Run a diagnostic AI session on attention-bucket projects (dry-run by default).
   autopilot              Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
   brief-me               Generate an AI daily briefing from your project state (reads state; not `brief`, which writes CLAUDE.md).

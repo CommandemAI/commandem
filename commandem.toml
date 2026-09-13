@@ -3602,6 +3602,10 @@ name = "Commandem"
   milestone = "Absorb the vendor surfaces"
   issue = 0
 
+  [[phase.comment]]
+    text = "CLI LEG SHIPPED 2026-09-13: \"commandem audit <pattern> --judges claude,codex,gemini,local,apple\" -- one shared structured prompt fanned to the panel in parallel (internal/audit, pure + fake-tested: order kept, a failed judge is an ABSTAINED seat, never dropped), synthesis on the cheapest available judge naming CONSENSUS/DISAGREEMENTS/UNIQUE with per-judge attribution, dry-run by default with per-seat availability + cost, material = uncommitted diff else last commit, capped to the SMALLEST judge window, durable record in audits.jsonl. LIVE-VERIFIED FREE: the local judge (ollama qwen3, auto-discovered + auto-seated -- the smoke caught two real gaps: Available() is env-gated and the model default is a placeholder; both fixed at the panel seam) audited the verb's own uncommitted diff and its finding \"no test apparent for the audit command\" was FAIR and is now honored (audit_test.go). REMAINING: the Home panel with judge checkboxes (shells this verb) + a multi-judge cloud run for a real synthesis sample."
+    at = "2026-09-13T22:31:25Z"
+
 [[phase]]
   title = "Gemini resume ownership and missing saved transcript"
   status = "now"
