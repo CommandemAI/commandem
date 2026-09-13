@@ -1265,10 +1265,14 @@ name = "Commandem"
 
 [[phase]]
   title = "Minor-edit parity (stop switching to VS Code for small edits)"
-  status = "now"
+  status = "done"
   note = "Owner decision 2026-07-27: the bar is minor-edit parity, not IDE parity -- never leave for a rename/config tweak/quick fix. Bundle, in build order: (1) cmd-P quick-open (fuzzy project-scoped file finder); (2) open-buffers strip (lightweight tabs, dirty dots, save-all, cmd-W); (3) editor-commands audit + keybinding wiring (comment-toggle, go-to-line, duplicate/move line -- verify what CodeEditSourceEditor ships free); (4) in-file find AND replace; (5) check-command failures as inline gutter annotations (file:line mapping from existing output parsing). Deliberate non-goals stay: LSP, debugger, extension host (route to VS Code -- the escape hatch IS the design). SIBLING ITEM, top strategic priority within the phase: merge-conflict resolution UI for Review & Merge (agent branches make conflicts routine; currently dead-ends to a terminal)."
   milestone = "Ship v1.0 (public open-source release)"
   issue = 0
+
+  [[phase.comment]]
+    text = "CLOSED 2026-09-13, all five legs + the sibling verified shipped: (1) quick-open 38ce4601 (Cmd-Shift-O primary, Cmd-P alias); (2) open-buffers strip 8fc86fe (cross-project MRU, dirty dots); (3) editor commands cbaa3189 + go-to-line Cmd-L in CommandemSourceEditor (duplicate Cmd-Shift-D, move Ctrl-Cmd-arrows; comment-toggle/indent/find ship free in CodeEditSourceEditor); (4) in-file find/replace (153); (5) check-failure findings bar in the editor 54bc38eb -- the GUTTER form stays blocked on a missing upstream editor API (recorded 017c8d47), the findings bar + jumpLine seam deliver the capability. SIBLING (top strategic priority): merge-conflict resolution UI delivered (ConflictResolveSheet, 1d54b1a9): per-file Ours/Theirs/Both (Both unions hunks and writes atomically), open-in-editor escape for interleaved edits, optional check gate, one-click abort restoring the pre-merge tree; wired into BranchReviewDialog's merge failure path; 4 unit tests + snapshot 28-conflict-resolve eyeballed this session. Non-goals held: no LSP, no debugger, no extension host."
+    at = "2026-09-13T15:11:45Z"
 
 [[phase]]
   title = "Cross-file replace + full keyboard rebind"
@@ -3454,13 +3458,17 @@ name = "Commandem"
 
 [[phase]]
   title = "Shared project approval grants and compact scope dropdown"
-  status = "now"
+  status = "done"
   note = "Trigger: repeated Codex tool approvals and loss of permissions across agents; the Claude grant path was separate and Codex only accepted one-time replies. BUILT TWICE, recorded honestly. The codex session (rollout 01a09896) implemented a SEPARATE grant layer -- internal/permissions + a permissions verb + its own manager -- and its own closing assessment retracted that shape: duplicates parts of the existing system, falls short of the stated plan to extend it. Owner chose the recommended REWORK (2026-09-13): the store moved into internal/policy (grants.go, API AddGrant/GrantsAllow/RevokeGrant; file stays permissions.json), the CLI surface is policy grants [project] --json / --revoke ID (the permissions verb removed), and the gate consults ONE authority. The rework also RESTORED the disclosure invariant the donor regressed: the donor routed every scoped Allow into grants, so a project-scope Allow of git push would have been a standing floor lift with no unsafe_allow entry, no policy ls visibility, no spawn disclosure. Now scopedAllowRoute (test-pinned table) sends hard-floor patterns to alwaysAllow at every scope, liftable patterns to alwaysAllow for standing scopes (conversation scope may be an exact grant -- dies with the chat, no standing lift), ordinary ops to exact grants; GrantsAllow conversationOnly means even a hand-forged standing grant can never match an elevated/floor op, and the Codex bridge refuses standing scopes for them naming the disclosed path. Kept intact from the donor: the Once/Conversation/Project/All-projects dropdown, exact-operation matching + symlink-safe canonicalization, secrets-scan guard, flock+atomic 0600 store, deny precedence, legacy-rule participation, Codex on-request bridge consultation, the shield manager (now shelling policy grants), and the reasoning-summary-to-thinking rider. Gemini bridge remains unsupported, stated not simulated. Evidence so far: policy + agents grant/routing suites green under race incl. the new scopedAllowRoute and conversationOnly pins; full-suite + delivery evidence lands with the closing commit."
   issue = 0
 
   [[phase.comment]]
     text = "Ergonomics follow-up 2026-09-13 (owner fatigue report: 'why am i getting prompted so much', evidence in policy_audit.jsonl: every piped git-push variant re-prompted). Mechanism: grants matched by EXACT struct equality, so any argument variation was a fresh prompt; the pre-409 session-allow had token-boundary PREFIX semantics (C3). Change: GrantsAllow now covers command grants by token-boundary prefix in the same directory, REFUSING any remainder containing shell composition (pinned: a 'go test ./...' grant never covers 'go test ./... && git push'); the write side saves the confirm card's pattern when it is a safe shortening of the raw command (generalizeCommandActions). File grants stay exact. Also completed the owner's disclosed floor posture: unsafe_allow now lifts gemini/claude/codex (the last un-lifted floor entries; every gemini call was carding as a floor override). Both matchers test-pinned."
     at = "2026-09-13T14:16:48Z"
+
+  [[phase.comment]]
+    text = "CLOSED 2026-09-13. Delivery evidence: rework b823d60f (policy-owned grants, scopedAllowRoute disclosure routing, policy grants CLI, shield manager) + ergonomics follow-up b0f68a7f (token-boundary prefix coverage refusing shell composition; the card pattern is what gets saved -- the owner's prompt-fatigue report, same day). Full go suite green at push (pre-push hook), Swift suite green in the commit hooks (1180+ tests incl. grant/routing pins), CLI + app installed and make verify-install passing (v1.1.0-1887-g492078c1). Field evidence: the owner's fully-permissive posture now holds end to end -- the last un-lifted floor entries (gemini/claude/codex) were added to unsafe_allow, and policy test confirms ALLOW. Honest remainders: Gemini approval bridge unsupported (stated, tracked on the Gemini phase); codex bridge saves exact commands (no card pattern concept yet) -- prefix READ coverage still helps it."
+    at = "2026-09-13T15:11:12Z"
 
 [[phase]]
   title = "Fix and verify Gemini support end to end"
