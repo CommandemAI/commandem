@@ -72,3 +72,35 @@ final class TranscriptToolRunTests: XCTestCase {
                       "a resumed session keeps its thinking rows")
     }
 }
+
+/// Owner follow-up (screenshot, 2026-09-13): thinking rows between tool
+/// calls must NOT break the block -- one stretch of work folds to ONE line.
+extension TranscriptToolRunTests {
+    func testThinkingBetweenToolCallsChainsIntoOneBlock() {
+        let block = (0..<3).map { _ in tool() } + [msg("thinking", "hm")]
+            + (0..<2).map { _ in tool() }
+        let messages = [msg("user", "go")] + block + [msg("assistant", "ok")]
+        let heads = TranscriptDoc.toolRunHeads(messages)
+        XCTAssertEqual(Set(heads.values).count, 1, "one block, not three")
+        XCTAssertEqual(heads.count, 6, "all six rows (5 tools + 1 thought) fold together")
+        let folded = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                         policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertTrue(folded.string.contains("5 tool calls"), "thoughts don't inflate the tool count")
+        XCTAssertTrue(folded.string.contains("1 thought"), "but they are named")
+        XCTAssertEqual(folded.string.components(separatedBy: "\u{2699}").count - 1, 1,
+                       "exactly one summary line")
+        XCTAssertFalse(folded.string.contains("\u{2733} Thinking"),
+                       "no stray thinking header between folded groups")
+    }
+
+    func testThinkingRowsAloneNeverFoldAndDontLowerTheBar() {
+        let messages = [msg("user", "go"), msg("thinking", "a"), msg("thinking", "b"),
+                        msg("thinking", "c"), msg("thinking", "d"), msg("assistant", "ok")]
+        XCTAssertTrue(TranscriptDoc.toolRunHeads(messages).isEmpty,
+                      "a pure thinking run keeps its own quiet headers")
+        let three = [msg("user", "go"), msg("thinking", "a")] + (0..<3).map { _ in tool() }
+            + [msg("assistant", "ok")]
+        XCTAssertTrue(TranscriptDoc.toolRunHeads(three).isEmpty,
+                      "a thought must not push three tool calls over the fold threshold")
+    }
+}

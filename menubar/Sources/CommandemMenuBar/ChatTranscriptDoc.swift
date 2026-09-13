@@ -1618,17 +1618,28 @@ enum TranscriptDoc {
     /// individually -- three tool calls are signal, twelve are noise.
     static let toolRunFoldThreshold = 4
 
-    /// Maps each index of a collapsible tool run to the run head's message
-    /// id. Runs break at the New-marker boundary so the divider still renders.
+    /// Maps each index of a collapsible WORK BLOCK to the block head's
+    /// message id. A block is a maximal run of tool + thinking rows: the
+    /// thinking a model does BETWEEN tool calls belongs to the same stretch
+    /// of work, and letting it break the run rendered one block as three
+    /// folded groups with two thinking lines between them (owner screenshot,
+    /// 2026-09-13: "can we just chain successive tool calls into a single
+    /// collapsed element?"). The threshold counts TOOL calls only -- a lone
+    /// thought between two tool calls must not make three rows foldable --
+    /// and a pure-thinking run never folds here (it has its own quiet
+    /// header). Runs break at the New-marker boundary so the divider still
+    /// renders.
     static func toolRunHeads(_ messages: [CommandemChat.ChatMessage],
                              boundary: Int = -1) -> [Int: UUID] {
         var out: [Int: UUID] = [:]
+        let blockRoles: Set<String> = ["tool", "thinking"]
         var i = 0
         while i < messages.count {
-            guard messages[i].role == "tool" else { i += 1; continue }
+            guard blockRoles.contains(messages[i].role) else { i += 1; continue }
             var j = i + 1
-            while j < messages.count, messages[j].role == "tool", j != boundary { j += 1 }
-            if j - i >= toolRunFoldThreshold {
+            while j < messages.count, blockRoles.contains(messages[j].role), j != boundary { j += 1 }
+            let tools = messages[i..<j].filter { $0.role == "tool" }.count
+            if tools >= toolRunFoldThreshold {
                 let head = messages[i].id
                 for k in i..<j { out[k] = head }
             }
@@ -1663,12 +1674,15 @@ enum TranscriptDoc {
             counts[r.toolName, default: 0] += 1
         }
         let failed = run.filter { $0.toolError && $0.toolName != "AskUserQuestion" }.count
-        var label = "\u{2699} \(run.count) tool calls"
+        let tools = run.filter { $0.role == "tool" }.count
+        let thoughts = run.count - tools
+        var label = "\u{2699} \(tools) tool calls"
         let parts = order.prefix(4).map { name -> String in
             let n = counts[name] ?? 0
             return n > 1 ? "\(name) \u{00D7}\(n)" : name
         }
         if !parts.isEmpty { label += "  \u{00B7}  " + parts.joined(separator: ", ") }
+        if thoughts > 0 { label += "  \u{00B7}  \(thoughts) thought\(thoughts == 1 ? "" : "s")" }
         if failed > 0 { label += "  \u{00B7}  \(failed) failed" }
         return toolRunLine(label, arrow: "\u{25BE}", head: head, failed: failed > 0)
     }
