@@ -19,6 +19,12 @@ struct ComposerField: NSViewRepresentable {
     var isEnabled: Bool
     var slashCommands: [String] = []
     var workingDir: String = ""
+    // The summonable super-agent's display name ("Commander"). Non-empty arms
+    // an "@<name>" candidate at the TOP of the @-completion list, but only for
+    // a token at position 0 -- CommanderSummon.parse is leading-only, so a
+    // mid-text "@Com" keeps completing files. The call site passes "" for
+    // providers whose submit path doesn't route summons (non-claude).
+    var agentMention: String = ""
     var onSend: () -> Void
     // History ring (shell/Cursor idiom). onRecall fires on Up when the caret is
     // on the FIRST line (walk BACK through prior user messages); onRecallForward
@@ -84,6 +90,7 @@ struct ComposerField: NSViewRepresentable {
         tv.textContainer?.widthTracksTextView = true
 
         context.coordinator.slashCommands = slashCommands
+        context.coordinator.agentMention = agentMention
         context.coordinator.reloadFiles(workingDir)
 
         scroll.documentView = tv
@@ -115,6 +122,7 @@ struct ComposerField: NSViewRepresentable {
         if tv.placeholderString != placeholder { tv.placeholderString = placeholder }
         if tv.isEditable != isEnabled { tv.isEditable = isEnabled }
         context.coordinator.slashCommands = slashCommands
+        context.coordinator.agentMention = agentMention
         context.coordinator.reloadFiles(workingDir)
         // Auto-focus on a focusKey change (project switch / first appearance):
         // clicking a project lands the caret in the composer, VS Code-style.
@@ -227,6 +235,7 @@ struct ComposerField: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var text: Binding<String>
         var slashCommands: [String] = []
+        var agentMention: String = ""
         private(set) var files: [String] = []
         private var loadedDir: String?
         private var wasInToken = false
@@ -362,7 +371,22 @@ struct ComposerField: NSViewRepresentable {
                 // Fuzzy-rank (fzf-style) so "usrhlp" finds "user_helpers.swift"
                 // and the closest match sorts first -- not a raw substring list.
                 let q = String(partial.dropFirst())
-                return Fuzzy.rank(q, files, limit: 25)
+                var out: [String] = []
+                // The super-agent summon candidate ("@Commander"), FIRST and
+                // only for the leading token: CommanderSummon.parse routes a
+                // summon only at the very start of the message, so offering it
+                // mid-text would complete something the submit path treats as
+                // plain text. Candidate keeps the '@' (unlike file candidates,
+                // which replace the token with a bare path) and carries a
+                // trailing space so accepting it yields "@Commander <task>"
+                // directly -- parse requires a separator after the name, and
+                // "@Commanderstatus" would silently NOT summon.
+                if charRange.location == 0, !agentMention.isEmpty,
+                   agentMention.lowercased().hasPrefix(q.lowercased()) {
+                    out.append("@\(agentMention) ")
+                }
+                out.append(contentsOf: Fuzzy.rank(q, files, limit: 25))
+                return out
             }
             if partial.hasPrefix("/") {
                 let q = String(partial.dropFirst()).lowercased()
