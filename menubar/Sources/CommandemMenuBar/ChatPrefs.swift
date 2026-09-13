@@ -209,6 +209,17 @@ enum ChatAppearancePrefs {
         UserDefaults.standard.object(forKey: showThinkingKey) as? Bool ?? true
     }
 
+    /// Host the composer's bottom bar (the AppKit-popup-heavy cluster row)
+    /// in its own IsolatedHost, cutting it out of the outer layout pass a
+    /// stream tick drives. Probe-convicted (phase 18, quiet machine): a
+    /// published tick cost 3.0x with the real chrome in-graph, and the
+    /// boundary recovered 81% of that tax. Default ON; the pref is the
+    /// escape hatch if the boundary ever misbehaves in the field.
+    static let isolateComposerBarKey = "commandem.isolateComposerBar"
+    static var isolateComposerBar: Bool {
+        UserDefaults.standard.object(forKey: isolateComposerBarKey) as? Bool ?? true
+    }
+
     /// Fold runs of consecutive tool/thinking rows into one "N steps" line.
     /// COLLAPSED is the default (the owner's call, same message that asked
     /// for the pref); off keeps every step as its own row.
@@ -711,7 +722,7 @@ enum ChatEffortPrefs {
 // .auto = "not chosen yet": resolve to the project's most recently
 // modified session (or fresh if it has none). .fresh / .resume are
 // explicit user choices that override the default.
-enum SessionPick: Equatable {
+enum SessionPick: Equatable, Hashable {
     case auto, fresh, resume(String) // legacy unqualified IDs belong to Claude
     case providerResume(String, String)
 }

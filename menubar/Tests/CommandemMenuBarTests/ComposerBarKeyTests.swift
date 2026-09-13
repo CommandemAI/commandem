@@ -1,0 +1,49 @@
+import XCTest
+@testable import CommandemMenuBar
+
+/// The composer bar's isolation-boundary key (phase 18): an index-matched
+/// instrument must assert its count against the thing it names, and a guard
+/// never seen red is not known to work -- so this pins count == names AND
+/// that every single component actually moves the key.
+final class ComposerBarKeyTests: XCTestCase {
+    private func key(project: String = "p", agent: String = "claude",
+                     model: String = "opus", effort: String = "high",
+                     mode: String = "default", pick: SessionPick = .auto,
+                     sessionLabel: String = "Auto", canSend: Bool = false,
+                     switchOnFlag: Bool = false, flagFallback: String = "sonnet",
+                     models: [String] = ["opus"], efforts: [String] = ["high"],
+                     sessionsIdentity: String = "s1", promptTokens: Int = 0,
+                     outputTokens: Int = 0, tokensReported: Bool = false) -> [AnyHashable] {
+        ChatPaneView.makeBottomBarKey(
+            project: project, agent: agent, model: model, effort: effort,
+            mode: mode, pick: pick, sessionLabel: sessionLabel, canSend: canSend,
+            switchOnFlag: switchOnFlag, flagFallback: flagFallback,
+            models: models, efforts: efforts, sessionsIdentity: sessionsIdentity,
+            promptTokens: promptTokens, outputTokens: outputTokens,
+            tokensReported: tokensReported)
+    }
+
+    func testKeyCountMatchesNames() {
+        XCTAssertEqual(key().count, ChatPaneView.bottomBarKeyNames.count,
+                       "an index-matched instrument lies exactly when you need it")
+    }
+
+    func testEveryComponentMovesTheKey() {
+        let base = key()
+        let variants: [(String, [AnyHashable])] = [
+            ("project", key(project: "q")), ("agent", key(agent: "codex")),
+            ("model", key(model: "x")), ("effort", key(effort: "low")),
+            ("mode", key(mode: "plan")), ("pick", key(pick: .fresh)),
+            ("sessionLabel", key(sessionLabel: "S")), ("canSend", key(canSend: true)),
+            ("switchOnFlag", key(switchOnFlag: true)), ("flagFallback", key(flagFallback: "y")),
+            ("models", key(models: ["a", "b"])), ("efforts", key(efforts: ["z"])),
+            ("sessionsIdentity", key(sessionsIdentity: "s2")),
+            ("promptTokens", key(promptTokens: 9)), ("outputTokens", key(outputTokens: 9)),
+            ("tokensReported", key(tokensReported: true)),
+        ]
+        XCTAssertEqual(variants.count, base.count, "every component gets a variant")
+        for (name, v) in variants {
+            XCTAssertNotEqual(v, base, "\(name) must move the key or its display freezes stale")
+        }
+    }
+}

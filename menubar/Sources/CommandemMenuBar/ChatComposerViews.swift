@@ -223,48 +223,27 @@ extension ChatPaneView {
 
             Divider().opacity(0.6)
 
-            HStack(spacing: 6) {
-                attachButton
-                SharedPermissionsButton(commandemPath: model.commandemPath)
-                ComposerCommandMenu(project: project, chat: chat,
-                                    state: ComposerChatState(chat), model: model,
-                                    chatAgent: $chatAgent, chatModel: $chatModel,
-                                    chatEffort: $chatEffort, switchOnFlag: $switchOnFlag,
-                                    flagFallbackModel: $flagFallbackModel, pick: $pick,
-                                    models: models, efforts: efforts,
-                                    attachImage: attachImage,
-                                    forkConversation: forkConversation,
-                                    exportConversation: exportConversation, mode: $mode, sessions: sessions)
-                    .equatable()
-                if chatAgent == "claude" {
-                    usageIndicator
-                } else if chatAgent == "codex" {
-                    CodexQuotaIndicator(commandemPath: model.commandemPath,
-                                        inputTokens: chat.promptTokens, outputTokens: chat.outputTokens,
-                                        tokensReported: chat.tokenUsageReported)
-                } else {
-                    Text("\(ChatAgentPrefs.label(chatAgent)): \(chat.promptTokens) in · \(chat.outputTokens) out")
-                        .font(.caption2).foregroundStyle(.secondary)
-                        .help("Tokens reported for the latest turn. Subscription quota is not available from this chat connection.")
+            // The bottom bar behind an ISOLATION BOUNDARY (phase 18,
+            // probe-convicted): its Menus/Pickers are eager AppKit pop-ups
+            // whose layout rode every stream tick's outer pass -- 3.0x the
+            // tick cost, 81% recovered by this boundary (quiet-machine A/B,
+            // reps non-overlapping). The key carries every BY-VALUE capture
+            // (count-pinned against bottomBarKeyNames by test, the
+            // index-matched-instrument doctrine); chat/model references stay
+            // live inside the host's own graph. Height travels out as a
+            // number (the arm-F plumbing the synthetic probe measured).
+            if ChatAppearancePrefs.isolateComposerBar {
+                IsolatedHost(key: bottomBarKey(canSend: canSend), label: "composerBar",
+                             names: Self.bottomBarKeyNames,
+                             onHeight: { h in
+                                 if h > 0, abs(h - composerBarHeight) > 0.5 { composerBarHeight = h }
+                             }) {
+                    bottomBar(canSend: canSend)
                 }
-                Spacer(minLength: 8)
-                // The text-size (zoom) control lives with the bottom-bar
-                // controls (where utility buttons belong), left of mode/
-                // session; Send stays in the actual bottom-right corner.
-                appearanceMenu
-                ComposerControlsCluster(chat: chat, model: model, mode: $mode, pick: $pick,
-                                        sessions: sessions.filter { ($0.provider ?? "claude") == chatAgent }, sessionLabel: sessionLabel, chatAgent: chatAgent)
-                    .equatable()
-                sidecarButton
-                // Mic sits HERE, not in the left utility cluster (owner:
-                // "i don't like the positioning of the mic button"). Dictation
-                // produces the draft you are about to send, so it belongs
-                // beside the send action rather than next to attach/commands.
-                VoiceInputButton(draft: $draft)
-                composerActionButton(canSend: canSend)
+                .frame(height: composerBarHeight)
+            } else {
+                bottomBar(canSend: canSend)
             }
-            .padding(.horizontal, Space.sm)
-            .padding(.vertical, 6)
         }
         .background(
             RoundedRectangle(cornerRadius: Radius.lg)
@@ -275,6 +254,96 @@ extension ChatPaneView {
                 )
         )
         .padding(Space.sm)
+    }
+
+    // The composer's bottom bar, extracted whole so it can render behind the
+    // isolation boundary above (or inline, pref off) without duplication.
+    @ViewBuilder func bottomBar(canSend: Bool) -> some View {
+        HStack(spacing: 6) {
+            attachButton
+            SharedPermissionsButton(commandemPath: model.commandemPath)
+            ComposerCommandMenu(project: project, chat: chat,
+                                state: ComposerChatState(chat), model: model,
+                                chatAgent: $chatAgent, chatModel: $chatModel,
+                                chatEffort: $chatEffort, switchOnFlag: $switchOnFlag,
+                                flagFallbackModel: $flagFallbackModel, pick: $pick,
+                                models: models, efforts: efforts,
+                                attachImage: attachImage,
+                                forkConversation: forkConversation,
+                                exportConversation: exportConversation, mode: $mode, sessions: sessions)
+                .equatable()
+            if chatAgent == "claude" {
+                usageIndicator
+            } else if chatAgent == "codex" {
+                CodexQuotaIndicator(commandemPath: model.commandemPath,
+                                    inputTokens: chat.promptTokens, outputTokens: chat.outputTokens,
+                                    tokensReported: chat.tokenUsageReported)
+            } else {
+                Text("\(ChatAgentPrefs.label(chatAgent)): \(chat.promptTokens) in · \(chat.outputTokens) out")
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .help("Tokens reported for the latest turn. Subscription quota is not available from this chat connection.")
+            }
+            Spacer(minLength: 8)
+            // The text-size (zoom) control lives with the bottom-bar
+            // controls (where utility buttons belong), left of mode/
+            // session; Send stays in the actual bottom-right corner.
+            appearanceMenu
+            ComposerControlsCluster(chat: chat, model: model, mode: $mode, pick: $pick,
+                                    sessions: sessions.filter { ($0.provider ?? "claude") == chatAgent }, sessionLabel: sessionLabel, chatAgent: chatAgent)
+                .equatable()
+            sidecarButton
+            // Mic sits HERE, not in the left utility cluster (owner:
+            // "i don't like the positioning of the mic button"). Dictation
+            // produces the draft you are about to send, so it belongs
+            // beside the send action rather than next to attach/commands.
+            VoiceInputButton(draft: $draft)
+            composerActionButton(canSend: canSend)
+        }
+        .padding(.horizontal, Space.sm)
+        .padding(.vertical, 6)
+    }
+
+    /// Names for the boundary key's components, index-matched -- the doctrine:
+    /// an index-matched instrument asserts its count against the thing it
+    /// names (ComposerBarKeyTests pins key.count == names.count and that each
+    /// component actually moves the key).
+    static let bottomBarKeyNames: [String] = [
+        "project", "agent", "model", "effort", "mode", "pick", "sessionLabel",
+        "canSend", "switchOnFlag", "flagFallback", "models", "efforts",
+        "sessionsIdentity", "promptTokens", "outputTokens", "tokensReported",
+    ]
+
+    /// Every BY-VALUE capture the bar's content reads from the outer view --
+    /// a stale one would freeze on screen (the IsolatedHost contract), so
+    /// each is a key component. chat/model are observable REFERENCES and stay
+    /// live inside the host without re-keying. Pure builder, unit-testable.
+    static func makeBottomBarKey(project: String, agent: String, model: String,
+                                 effort: String, mode: String, pick: SessionPick,
+                                 sessionLabel: String, canSend: Bool,
+                                 switchOnFlag: Bool, flagFallback: String,
+                                 models: [String], efforts: [String],
+                                 sessionsIdentity: String,
+                                 promptTokens: Int, outputTokens: Int,
+                                 tokensReported: Bool) -> [AnyHashable] {
+        [project, agent, model, effort, mode, pick, sessionLabel,
+         canSend, switchOnFlag, flagFallback, models, efforts,
+         sessionsIdentity, promptTokens, outputTokens, tokensReported]
+    }
+
+    private func bottomBarKey(canSend: Bool) -> [AnyHashable] {
+        // The sessions identity mirrors ComposerControlsCluster's own menu
+        // identity (membership/order/titles -- never lastActivity/messages,
+        // which tick during streaming and would defeat the boundary).
+        let ident = sessions.map { "\($0.id)|\($0.provider ?? "")|\($0.title ?? "")" }
+            .joined(separator: "\u{1F}")
+        return Self.makeBottomBarKey(
+            project: project, agent: chatAgent, model: chatModel,
+            effort: chatEffort, mode: mode, pick: pick,
+            sessionLabel: sessionLabel, canSend: canSend,
+            switchOnFlag: switchOnFlag, flagFallback: flagFallbackModel,
+            models: models, efforts: efforts, sessionsIdentity: ident,
+            promptTokens: chat.promptTokens, outputTokens: chat.outputTokens,
+            tokensReported: chat.tokenUsageReported)
     }
 
     // rewindBar sits atop the composer. In edit-rewind mode it shows which
