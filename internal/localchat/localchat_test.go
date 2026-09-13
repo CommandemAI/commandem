@@ -1,0 +1,153 @@
+package localchat
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestSessionRoundTripAndBoundedHistory(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	wd := "/Users/dev/code/proj"
+	id := NewSessionID()
+	if err := Append(wd, id, "user", "hello"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Append(wd, id, "assistant", "hi"); err != nil {
+		t.Fatal(err)
+	}
+	h, err := ReadHistory(wd, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(h.Messages) != 2 || h.Messages[0].Role != "user" || h.Messages[1].Text != "hi" {
+		t.Fatalf("history = %+v", h.Messages)
+	}
+	if h.Truncated {
+		t.Fatal("two messages must not truncate")
+	}
+	// A resume of an id with no record is an ERROR, never a silent fresh start.
+	if _, err := ReadHistory(wd, "nope"); err == nil {
+		t.Fatal("missing session must error")
+	}
+	if got := ListSessions(wd); len(got) != 1 || got[0] != id {
+		t.Fatalf("sessions = %v", got)
+	}
+}
+
+// fakeServer speaks just enough OpenAI chat-completions SSE for a turn.
+func fakeServer(t *testing.T, reply string, gotBody *[]byte) *httptest.Server {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/models", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":[{"id":"test-model-7b"}]}`)
+	})
+	mux.HandleFunc("/v1/chat/completions", func(w http.ResponseWriter, r *http.Request) {
+		b := new(bytes.Buffer)
+		_, _ = b.ReadFrom(r.Body)
+		*gotBody = b.Bytes()
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, piece := range strings.SplitAfter(reply, " ") {
+			chunk, _ := json.Marshal(map[string]any{
+				"choices": []map[string]any{{"delta": map[string]string{"content": piece}}},
+			})
+			fmt.Fprintf(w, "data: %s\n\n", chunk)
+		}
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	})
+	return httptest.NewServer(mux)
+}
+
+func TestRunTurnStreamsPersistsAndResumes(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("COMMANDEM_LOCAL_LLM_MODEL", "")
+	wd := t.TempDir()
+	if err := os.WriteFile(filepath.Join(wd, "CLAUDE.md"),
+		[]byte("Standing directive: be terse."), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var body []byte
+	srv := fakeServer(t, "the answer", &body)
+	defer srv.Close()
+
+	var out bytes.Buffer
+	err := RunTurn(context.Background(), &out, TurnOpts{
+		WorkingDir: wd, Project: "proj", Prompt: "what is it?",
+		BaseURL: srv.URL + "/v1",
+	})
+	if err != nil {
+		t.Fatalf("RunTurn: %v", err)
+	}
+	var kinds []string
+	var sessionID, finalText string
+	for _, line := range bytes.Split(bytes.TrimSpace(out.Bytes()), []byte("\n")) {
+		var e event
+		if json.Unmarshal(line, &e) != nil {
+			t.Fatalf("bad event line: %s", line)
+		}
+		kinds = append(kinds, e.Event)
+		if e.Session != "" {
+			sessionID = e.Session
+		}
+		if e.Event == "message" {
+			finalText = e.Text
+		}
+	}
+	if kinds[0] != "session" || kinds[len(kinds)-1] != "result" {
+		t.Fatalf("event order = %v", kinds)
+	}
+	if finalText != "the answer" {
+		t.Fatalf("final = %q", finalText)
+	}
+	// The request carried the DIRECTIVES (system prompt) + the picked model.
+	if !bytes.Contains(body, []byte("be terse")) {
+		t.Fatal("system prompt missing the project guide")
+	}
+	if !bytes.Contains(body, []byte("test-model-7b")) {
+		t.Fatal("did not pick the server's listed model")
+	}
+	// Both turns persisted; a second turn resumes with the prior context.
+	h, err := ReadHistory(wd, sessionID)
+	if err != nil || len(h.Messages) != 2 {
+		t.Fatalf("persisted = %+v err=%v", h.Messages, err)
+	}
+	out.Reset()
+	if err := RunTurn(context.Background(), &out, TurnOpts{
+		WorkingDir: wd, Project: "proj", Prompt: "and again?",
+		ResumeID: sessionID, BaseURL: srv.URL + "/v1",
+	}); err != nil {
+		t.Fatalf("resume turn: %v", err)
+	}
+	if !bytes.Contains(body, []byte("what is it?")) {
+		t.Fatal("resumed request lost the prior user turn")
+	}
+	h, _ = ReadHistory(wd, sessionID)
+	if len(h.Messages) != 4 {
+		t.Fatalf("after resume, persisted = %d msgs", len(h.Messages))
+	}
+}
+
+func TestRunTurnEmptyReplyErrorsAndPersistsNothing(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	wd := t.TempDir()
+	var body []byte
+	srv := fakeServer(t, "", &body)
+	defer srv.Close()
+	var out bytes.Buffer
+	err := RunTurn(context.Background(), &out, TurnOpts{
+		WorkingDir: wd, Project: "p", Prompt: "hi", BaseURL: srv.URL + "/v1",
+	})
+	if err == nil || !strings.Contains(err.Error(), "empty reply") {
+		t.Fatalf("want empty-reply error, got %v", err)
+	}
+	if got := ListSessions(wd); len(got) != 0 {
+		t.Fatalf("a failed turn must persist nothing, got %v", got)
+	}
+}
