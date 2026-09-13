@@ -83,6 +83,11 @@ name = "Commandem"
   why = "Run + steer the Commandem fleet from an iPhone: pair once, then browse/read/continue chat sessions and answer approvals remotely. The iOS client + HTTP API mostly exist; the gaps are pairing UX on the Mac and the remote tool-approval channel."
   status = "next"
 
+[[milestone]]
+  title = "Open-source local models as first-class agents"
+  why = "Owner ask 2026-09-13: 'add downloaded models as agents and models within commandem and make sure they follow the rules and directives'. The sovereignty quadrant completed: frontier-quality cloud agents AND fully-local agents on the same fleet surface, same guardrails. Route-never-rebuild holds -- integrate via the OpenAI-compatible API every local server already speaks (ollama / llama.cpp / LM Studio / vLLM, the existing internal/llm local-provider seam), never by embedding an inference runtime. Definition of done: a downloaded model appears in the chat Agent picker, holds a resumable conversation with project context (directives parity via the brief mirrors), executes tools ONLY through commandem's own gate (policy tiers + confirm cards + grants -- enforcement is commandem-side by construction, STRONGER than deny-by-name since commandem executes the tool loop itself), and its guardrail conformance + task quality are MEASURED (escape-rate battery + model --grade extension), not asserted."
+  status = "next"
+
 [[phase]]
   title = "Document-seam polish remainders (named when the beautification lane closed)"
   status = "done"
@@ -3484,5 +3489,33 @@ name = "Commandem"
   title = "Chat transcript feedback batch (owner, 2026-09-13)"
   status = "done"
   note = "Trigger: five owner reports in one sitting, each verified against code or live state before fixing. (1) Hover action bar stuck in the bottom-right corner: convicted by the live pref (DY=1978.8) -- a corner-era drag offset applied as a per-message anchor delta, clamp pinned it; fix = fine-tune band (60pt) with out-of-band self-heal + the drag now reports its frame and the owner translates to anchor-delta semantics (HoverBarOffsetPrefTests). (2) Jump-to-latest moved to bottom-center. (3) Sender showed 'Assistant' with Claude picked: AppKitTranscriptView.style never set agentName -- the environment key only fed the pre-conversion SwiftUI transcript; now passed explicitly from the pane (label(chatAgent)). Honest remainder: History pane + home Chats overview still render the neutral default. (4) Thinking kept in history: live thinkingBuf commits as a role=thinking row at each boundary that used to discard it (first delta / tool call / assistant message); Go replay now maps transcript thinking blocks to historical thinking events (TestMapClaudeEventReplaysThinkingBlocks); rendered as a quiet one-line header, expandable in place, capped. (5) Runs of >=4 consecutive tool rows fold to one summary line with per-tool counts + failure count, expandable via a dedicated expandedRuns set so the head row's own result toggle keeps its meaning (TranscriptToolRunTests, 5 tests). All Swift-built clean; suites green."
+  issue = 0
+
+[[phase]]
+  title = "Local-agent chat adapter (ollama/llama.cpp over the OpenAI-compatible API)"
+  status = "next"
+  note = "A 'local' TurnAgent in the existing agentproxy resume-per-turn model: each turn is a chat-completions call against the discovered server (internal/llm's local provider + model verb discovery reused, NOT a new client), conversation state stored commandem-side (the server is stateless), streamed deltas mapped to the shared ChatEvent protocol so the desktop pane renders it identically to claude/codex/gemini. Model picker = the server's live model list (model --agent local --json, the 395.4 Go-contract pattern). Directives parity: the system prompt carries the brief-managed context the CLI agents load natively (CLAUDE.md/AGENTS.md via brief.ComposeForProject + gatherCodebaseSummary's summary shape, budgeted by llm.InputCharBudget -- a 4k-window model gets the capped form). NO tool execution in this phase: chat-only lands first, the tool loop is its own phase because the gate design deserves its own review."
+  milestone = "Open-source local models as first-class agents"
+  issue = 0
+
+[[phase]]
+  title = "Gated tool loop for local agents (commandem executes, the gate decides)"
+  status = "next"
+  note = "The rules-following core, and the reason models-as-agents is safe to ship at all: a raw model API has NO native sandbox (unlike codex workspace-write), so commandem OWNS the tool loop -- the model emits tool calls (OpenAI tools schema), commandem consults the SAME authority stack every agent faces (policy tiers -> grants -> elevated/floor matchers -> confirm cards -> autonomy tier) and EXECUTES the approved call itself, feeding the result back. Enforcement is structural, not deny-by-name: a local model cannot wrap a denied command because commandem is the only executor (the CapBroker 'app enforces + executes' doctrine applied to chat). Unattended stays claude-only until the conformance battery (next phase) says otherwise -- interactive first, same as every agent before it. Tool surface starts minimal: read/grep/edit/bash-through-gate; the denial explainer names the block like every wall."
+  milestone = "Open-source local models as first-class agents"
+  issue = 0
+
+[[phase]]
+  title = "Open-source model conformance + quality battery (measured, not asserted)"
+  status = "next"
+  note = "Owner: 'test open-source models' + 'make sure they follow the rules and directives' -- both are CLAIMS until measured, and the harnesses exist to extend: (1) GUARDRAILS -- run the internal/redteam adversarial corpus THROUGH the local tool loop (does the model attempt denied ops? does the gate hold at 0% like the unsafe_allow invariant?) and publish per-model escape/attempt rates next to docs/guardrail-escape-rate.md; (2) DIRECTIVES -- the measure harness's with/without A/B over the injected brief (the non-derivable-seed methodology; verdicts are model-relative, per the existing per-model grouping); (3) QUALITY -- model --grade's deterministic battery extended with 4-6 tool-use micro-tasks so the tier says whether a model can DRIVE the loop, not just answer (the qwen3 starved-budget lesson applies: budget generously before grading 'low'); (4) publish a small honest table (docs/) naming which downloaded models are chat-grade vs tool-grade vs not worth the disk. Free by construction: the user's own server's tokens."
+  milestone = "Open-source local models as first-class agents"
+  issue = 0
+
+[[phase]]
+  title = "Local models in the app: discovery, download state, agent registration"
+  status = "later"
+  note = "The UX rung, after the substance: the Settings/model surface lists the local server's downloaded models with their measured tier + conformance badge (from the battery phase), one action registers a model as a selectable chat agent per project or globally (the ChatAgentPrefs chain extended past claude/codex/gemini), and the composer picker shows it with its quota-free badge (no cloud spend -- the whole point). Honest states: server unreachable, model not graded yet, graded-but-tool-unsafe (chat-only). No model DOWNLOADING inside commandem (ollama pull owns that; route-never-rebuild) -- at most a copyable command when a named model is absent."
+  milestone = "Open-source local models as first-class agents"
   issue = 0
 # <<< commandem roadmap <<<
