@@ -1385,12 +1385,19 @@ struct CommandemWindowView: View {
             // worst one", and then the default was flipped anyway. A test that
             // cannot see the failure mode is not permission to ship past it.
             //
-            // So the DEFAULT is the glance again, and the full pane is opt-in
-            // via COMMANDEM_COMPANION_FULL=1. That is the right way round: the
-            // owner prefers the full pane and can have it with one env var,
-            // while the surface that mounts beside every chat by default is
-            // the one measured cheapest (72ms vs 116ms). Re-flipping the
-            // default needs an A/B run UNDER LOAD, not another quiet one.
+            // So the DEFAULT became the glance again, with the full pane
+            // opt-in via COMMANDEM_COMPANION_FULL=1, pending an A/B UNDER
+            // LOAD rather than another quiet one.
+            //
+            // SUPERSEDED (cd54abaa, 2026-08-21; kept for the record): the
+            // third flip is the one that stood, because the evidence finally
+            // matched the demand -- CompanionSlotProbeTests measures the pane
+            // in the REAL split slot (bisect-convicted Picker -> two Buttons,
+            // workflowSplit memoized, 3238us -> ~1435us/change, absolute
+            // 2500us gate), and the full-mode soak ran 3/3 clean with
+            // RoadmapView in every eval census proving the knob engaged. The
+            // FULL pane is the default today (companionUsesFullPane falls
+            // back true); the glance stays one Settings toggle away.
             Group {
                 if Self.companionUsesFullPane {
                     let _ = CompanionRenderer.note(full: true)
