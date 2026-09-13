@@ -271,6 +271,20 @@ struct CommandemWindowView: View {
     // toggle; an explicit secondaryContent always wins. PERSISTED, so a dismissed
     // companion (single-pane layout) is restored on relaunch too.
     @AppStorage("commandem.roadmapCompanionHidden") private var roadmapCompanionHidden = false
+    // The project whose roadmap companion was LIVE last time this window ran
+    // ("" = none). Written when launch settles and on selection changes (never
+    // per keystroke); read at the NEXT launch to predict the split geometry
+    // before any stream data exists. See LaunchPaneReservation.
+    @AppStorage("commandem.companionExpected") private var companionExpectedRaw = ""
+    // First-frame split reservation: latched at init from prefs alone, so the
+    // window paints its FINAL one-vs-two-pane geometry on frame 1 instead of
+    // visibly re-splitting when the companion mounts at launch-settle (+4s) or
+    // a pin restores at first snapshot. While set, the second slot shows a
+    // cheap ghost; the settle task clears it (the real pane has arrived by
+    // then, or the prediction was wrong and the pane collapses -- the rare
+    // reverse of the common jump). The perf latch (launchSettled) is untouched:
+    // the companion still mounts at the same protected time.
+    @State private var launchReserveSecondPane = LaunchPaneReservation.expect(defaults: .standard)
     // Cache of "does the selected project have a polaris.toml" so the
     // roadmapCompanionProject body-property is syscall-free on every re-render.
     // Refreshed only when the selection changes (refreshCompanionToml), not per
@@ -1072,7 +1086,13 @@ struct CommandemWindowView: View {
         let companion = roadmapCompanionProject
         DraggableSplit(axis: paneSplitVertical ? .vertical : .horizontal,
                        fraction: $paneSplit,
-                       collapsed: secondaryContent == nil && companion == nil) {
+                       // launchReserveSecondPane keeps the split OPEN from the
+                       // first frame when prefs predict a second pane, so the
+                       // real content (companion at launch-settle, pin at first
+                       // snapshot) replaces a ghost IN PLACE instead of
+                       // re-splitting the window (see LaunchPaneReservation).
+                       collapsed: secondaryContent == nil && companion == nil
+                                  && !launchReserveSecondPane) {
             // Each pane renders behind its OWN IsolatedHost: the structural
             // freeze fix. Every freeze capture ended in one NSHostingView
             // layout pass spanning sidebar + detail + composer + chrome, so a
@@ -1220,7 +1240,7 @@ struct CommandemWindowView: View {
     }
 
     static let secondKeyNames = ["content", "companion", "fields", "chatgen",
-                                 "accent", "themegen"]
+                                 "accent", "themegen", "reserve"]
 
     // Both pane keys now derive identity fields from the DECLARED target name
     // via paneIdentityFields (see primaryPaneKey / secondPaneKey), so neither a
@@ -1268,7 +1288,8 @@ struct CommandemWindowView: View {
         return Self.secondKeyComponents(
             content: secondaryContent, companion: companion ?? "",
             fields: AnyHashable(paneIdentityFields(declaredName)), chatGen: AnyHashable(chatGen),
-            accent: hostAccentName, themeGen: hostThemeGen)
+            accent: hostAccentName, themeGen: hostThemeGen,
+            reserve: launchReserveSecondPane)
     }
 
     /// Identity-only key fields from a DECLARED pane target NAME, never a
@@ -1295,9 +1316,15 @@ struct CommandemWindowView: View {
     /// a test over THIS can.
     static func secondKeyComponents(content: PaneContent?, companion: String,
                                     fields: AnyHashable, chatGen: AnyHashable,
-                                    accent: String, themeGen: Int) -> [AnyHashable] {
+                                    accent: String, themeGen: Int,
+                                    reserve: Bool) -> [AnyHashable] {
+        // `reserve` is a real content input: while set, an otherwise-empty
+        // second slot renders the launch ghost, and IsolatedHost content is
+        // frozen between key changes -- omit it and the ghost never appears
+        // (or never clears) because the reassign that would swap it in/out
+        // has no key flip to ride.
         [AnyHashable(content), AnyHashable(companion), fields, chatGen,
-         AnyHashable(accent), AnyHashable(themeGen)]
+         AnyHashable(accent), AnyHashable(themeGen), AnyHashable(reserve)]
     }
 
     // Tell the registry which projects' chats are ON SCREEN (primary selection
@@ -1383,6 +1410,15 @@ struct CommandemWindowView: View {
                 // next wedge line say `companion` instead of leaving the pane
                 // label to lie.
                 .background(LayoutBeaconProbe(counter: .content, sub: .companion))
+        } else if launchReserveSecondPane {
+            // The launch ghost: holds the reserved split geometry until the
+            // real second pane mounts at its protected time. Deliberately as
+            // shallow as a view gets (one spinner over the pane background)
+            // -- it exists to occupy SPACE at frame 1, never to cost layout.
+            ZStack {
+                Color(nsColor: .windowBackgroundColor).opacity(0.4)
+                ProgressView().controlSize(.small)
+            }
         }
     }
 
@@ -2602,6 +2638,14 @@ struct CommandemWindowView: View {
             // Projects often load AFTER onAppear, so selection is set here for
             // the first time -- restore/default the second pane once it is.
             restoreOrDefaultPanes()
+            // Keep next launch's split prediction tracking the live companion
+            // (selection changes are rare; this is never a per-keystroke
+            // write). Only once settled -- pre-settle the companion is nil by
+            // gate, not by truth. Honest gap: a primary-tab change to/from
+            // Roadmap also flips the companion and is not mirrored here; a
+            // stale prediction from that costs one collapse at next launch's
+            // settle, the rare reverse of the jump this removes.
+            if launchSettled { companionExpectedRaw = roadmapCompanionProject ?? "" }
         }
         // A file-link tap in the chat (FileLinkOpen, "open in Commandem" pref)
         // posts a request here; show it in the second pane, then clear the
@@ -2654,7 +2698,17 @@ struct CommandemWindowView: View {
                 try? await Task.sleep(nanoseconds: 250_000_000)
             }
             try? await Task.sleep(nanoseconds: 4_000_000_000)
-            if !Task.isCancelled { launchSettled = true }
+            if !Task.isCancelled {
+                launchSettled = true
+                // The launch split reservation resolves here: the companion is
+                // now allowed to mount, so either the real pane takes over the
+                // reserved slot in the same frame, or the prediction was wrong
+                // and dropping the flag collapses the ghost (the rare case;
+                // see LaunchPaneReservation). Also record the settled
+                // companion state for the NEXT launch's prediction.
+                launchReserveSecondPane = false
+                companionExpectedRaw = roadmapCompanionProject ?? ""
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .commandemCloseTab)) { _ in
             // Cmd-W: close the second pane first (the "tab" a user means),

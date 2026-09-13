@@ -32,15 +32,16 @@ final class PaneKeyNamesTests: XCTestCase {
     func testSecondPaneKeyComponentCountMatchesItsNames() {
         let key = CommandemWindowView.secondKeyComponents(
             content: nil, companion: "", fields: AnyHashable(["p", "/dir"]),
-            chatGen: AnyHashable(0), accent: "system", themeGen: 0)
+            chatGen: AnyHashable(0), accent: "system", themeGen: 0,
+            reserve: false)
         XCTAssertEqual(key.count, CommandemWindowView.secondKeyNames.count,
                        "the key and its index-matched names drifted -- the reassign log "
                        + "will misname whichever component flipped")
     }
 
     func testSecondPaneKeyNamesMatchTheKeysComponentCount() {
-        // content, companion, fields, chatgen, accent, themegen.
-        XCTAssertEqual(CommandemWindowView.secondKeyNames.count, 6)
+        // content, companion, fields, chatgen, accent, themegen, reserve.
+        XCTAssertEqual(CommandemWindowView.secondKeyNames.count, 7)
         XCTAssertFalse(CommandemWindowView.secondKeyNames.contains("names"),
                        "the project NAME LIST was removed from the key on purpose: it "
                        + "remounted the whole pane whenever the project list changed, "
