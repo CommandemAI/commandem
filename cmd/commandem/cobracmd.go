@@ -170,7 +170,7 @@ var verbGroupID = map[string]string{
 	"deploy":  "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
-	"enqueue": "agent", "saturate": "agent", "handoff": "agent", "queue": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "a2a": "agent", "cap": "agent",
+	"enqueue": "agent", "saturate": "agent", "handoff": "agent", "assist": "agent", "queue": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "a2a": "agent", "cap": "agent",
 	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "nudge": "agent",
 	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
@@ -471,6 +471,8 @@ func subcommands() []*cobra.Command {
 				fs.String("group", "", "Queue the task for every project in this group (no <pattern> then).")
 				fs.String("verify", "", "Gate applied after execution: this check must pass; non-zero marks the run failed. Per-task; runner --verify is the global fallback.")
 			}, cmdEnqueue)),
+		withProjectCompletion(leafCobra("assist <pattern> <request...>", "Request orchestrator help from inside a project: stages a plan-only help run for owner approval + posts a board note (no run starts; the enqueue safety class). See also: enqueue, handoff, board.",
+			func(fs *pflag.FlagSet) {}, cmdAssist)),
 		leafCobra("saturate [flags]", "Quota-maximizing worker: propose (and --stage plan-only) roadmap-derived agent work sized to your UNUSED weekly Claude allowance. Dry-run by default; nothing runs until `commandem runner`. See also: enqueue, runner, usage.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("stage", false, "Enqueue the proposed tasks plan-only (still nothing runs until `commandem runner`).")

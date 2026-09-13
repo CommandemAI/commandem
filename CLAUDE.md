@@ -111,6 +111,12 @@ commandem remove <pat>          # un-track a project (registry entry; in-repo to
 
 # Agent runtime (phase 15b full runtime). Guardrails before autonomy.
 commandem enqueue <pat> "<task>"  # queue a cross-project agent task (no run)
+commandem assist <pat> "<ask>"    # request ORCHESTRATOR HELP from inside a
+                              #   project (phase 264): stages a plan-only
+                              #   help run for owner approval + posts a
+                              #   board note visible on home. Nothing runs
+                              #   until the runner plans it and you approve
+                              #   -- the enqueue safety class.
 commandem enqueue <node>:<proj> "<task>"  # STAGE a task on a fleet node
                               #   (fleet.EnqueueRemote; safest push rung --
                               #   stages a run, the node's runner runs it)
