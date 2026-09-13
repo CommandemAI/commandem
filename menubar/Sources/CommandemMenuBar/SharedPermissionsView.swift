@@ -13,6 +13,9 @@ struct SharedPermissionsView: View {
     }
     struct Report: Decodable { let grants: [Grant] }
     let commandemPath: String?
+    // Snapshot-harness fixture seam (the RoadmapView `preview:` pattern):
+    // non-nil renders these grants and never shells the CLI.
+    var preview: [Grant]? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var grants: [Grant] = []
     @State private var error: String?
@@ -47,7 +50,9 @@ struct SharedPermissionsView: View {
             if grants.isEmpty && error == nil { Text("No saved grants.").foregroundStyle(.secondary) }
         }
         .padding(16).frame(width: 650, height: 440)
-        .task { await refresh() }
+        .task {
+            if let preview { grants = preview } else { await refresh() }
+        }
     }
     @MainActor private func refresh(revoke: String? = nil) async {
         busy = true; defer { busy = false }
