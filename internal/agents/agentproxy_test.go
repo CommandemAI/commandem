@@ -53,7 +53,7 @@ func TestCodexMapEvent(t *testing.T) {
 
 func TestCodexModelOverrideOnFirstAndResumedTurns(t *testing.T) {
 	for _, resume := range []string{"", "thread-1"} {
-		cmd := (codexAgent{}).Command(t.Context(), "/repo", resume, "hello", "test-model", "default")
+		cmd := (codexAgent{}).Command(t.Context(), "/repo", resume, "hello", "test-model", "default", "")
 		if !hasSeq(cmd.Args, "-m", "test-model") {
 			t.Fatalf("resume=%q: selected model lost: %v", resume, cmd.Args)
 		}
@@ -67,7 +67,7 @@ func TestCodexCommandShape(t *testing.T) {
 	a := codexAgent{}
 	// Default mode => the FLOOR: workspace-write sandbox (edits+commit, network
 	// blocked), NOT danger-full-access -- the guardrail-parity default.
-	first := a.Command(t.Context(), "/repo", "", "do the thing", "", "")
+	first := a.Command(t.Context(), "/repo", "", "do the thing", "", "", "")
 	args := first.Args
 	if !hasSeq(args, "exec", "--json") || !contains(args, "workspace-write") || contains(args, "danger-full-access") || args[len(args)-1] != "do the thing" {
 		t.Errorf("default must be the workspace-write floor, got: %v", args)
@@ -76,17 +76,17 @@ func TestCodexCommandShape(t *testing.T) {
 		t.Errorf("cmd.Dir = %q, want /repo", first.Dir)
 	}
 	// plan mode => read-only.
-	plan := a.Command(t.Context(), "/repo", "", "look only", "", "plan")
+	plan := a.Command(t.Context(), "/repo", "", "look only", "", "plan", "")
 	if !contains(plan.Args, "read-only") || contains(plan.Args, "danger-full-access") {
 		t.Errorf("plan mode must run read-only, got: %v", plan.Args)
 	}
 	// bypassPermissions => full-access opt-out (danger-full-access).
-	full := a.Command(t.Context(), "/repo", "", "everything", "", "bypassPermissions")
+	full := a.Command(t.Context(), "/repo", "", "everything", "", "bypassPermissions", "")
 	if !contains(full.Args, "danger-full-access") {
 		t.Errorf("bypassPermissions must lift to danger-full-access, got: %v", full.Args)
 	}
 	// Resume uses the config override for sandbox policy (-s is exec-only).
-	res := a.Command(t.Context(), "/repo", "sess-1", "keep going", "", "")
+	res := a.Command(t.Context(), "/repo", "sess-1", "keep going", "", "", "")
 	if !hasSeq(res.Args, "exec", "resume", "--json") || !contains(res.Args, "sess-1") {
 		t.Errorf("resume args wrong: %v", res.Args)
 	}
@@ -97,7 +97,7 @@ func TestCodexCommandShape(t *testing.T) {
 
 func TestCodexResumeCarriesCurrentSandbox(t *testing.T) {
 	for _, mode := range []string{"plan", "default", "bypassPermissions"} {
-		cmd := (codexAgent{}).Command(t.Context(), "/repo", "saved-thread", "continue", "", mode)
+		cmd := (codexAgent{}).Command(t.Context(), "/repo", "saved-thread", "continue", "", mode, "")
 		if !hasSeq(cmd.Args, "-c", "sandbox_mode="+codexSandbox(capUnattendedMode(mode))) {
 			t.Fatalf("resumed mode %s was not propagated: %v", mode, cmd.Args)
 		}
@@ -108,22 +108,22 @@ func TestGeminiCommandShape(t *testing.T) {
 	a := geminiAgent{}
 	// Default mode => the FLOOR: sandbox (-s) + auto-approve within it, NOT bare
 	// --yolo. stream-json, no model.
-	def := a.Command(t.Context(), "/repo", "", "go", "", "")
+	def := a.Command(t.Context(), "/repo", "", "go", "", "", "")
 	if !contains(def.Args, "-s") || !hasSeq(def.Args, "--approval-mode", "yolo") || !hasSeq(def.Args, "-o", "stream-json") || contains(def.Args, "-m") {
 		t.Errorf("default gemini must be sandboxed floor, got: %v", def.Args)
 	}
 	// plan mode => --approval-mode plan (read-only), no sandbox-yolo.
-	plan := a.Command(t.Context(), "/repo", "", "look", "", "plan")
+	plan := a.Command(t.Context(), "/repo", "", "look", "", "plan", "")
 	if !hasSeq(plan.Args, "--approval-mode", "plan") {
 		t.Errorf("plan gemini must be read-only, got: %v", plan.Args)
 	}
 	// bypassPermissions => bare --yolo, NO sandbox (the full-access opt-out).
-	full := a.Command(t.Context(), "/repo", "", "everything", "", "bypassPermissions")
+	full := a.Command(t.Context(), "/repo", "", "everything", "", "bypassPermissions", "")
 	if !contains(full.Args, "--yolo") || contains(full.Args, "-s") {
 		t.Errorf("bypassPermissions must be --yolo with no sandbox, got: %v", full.Args)
 	}
 	// Resume the exact owned session, independent of another recent session.
-	res := a.Command(t.Context(), "/repo", "some-uuid", "more", "", "")
+	res := a.Command(t.Context(), "/repo", "some-uuid", "more", "", "", "")
 	if !hasSeq(res.Args, "--resume", "some-uuid") {
 		t.Errorf("gemini resume must use the exact ID, got: %v", res.Args)
 	}
@@ -131,7 +131,7 @@ func TestGeminiCommandShape(t *testing.T) {
 	// overriding an explicit GEMINI_API_KEY.
 	t.Setenv("GEMINI_API_KEY", "")
 	t.Setenv("GOOGLE_AI_STUDIO_API_KEY", "studio-key")
-	env := a.Command(t.Context(), "/repo", "", "go", "", "").Environ()
+	env := a.Command(t.Context(), "/repo", "", "go", "", "", "").Environ()
 	if !containsPrefix(env, "GEMINI_API_KEY=studio-key") {
 		t.Errorf("GOOGLE_AI_STUDIO_API_KEY not mapped to GEMINI_API_KEY: %v", filterEnv(env, "GEMINI_API_KEY"))
 	}
@@ -143,7 +143,7 @@ func TestGeminiCommandShape(t *testing.T) {
 type fakeAgent struct{ seenResume []string }
 
 func (*fakeAgent) Name() string { return "fake" }
-func (f *fakeAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode string) *exec.Cmd {
+func (f *fakeAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode, effort string) *exec.Cmd {
 	f.seenResume = append(f.seenResume, resumeID)
 	return exec.CommandContext(ctx, "printf", "%s", "MSG\nDONE\n")
 }
@@ -362,11 +362,11 @@ func TestGooseAgentRouting(t *testing.T) {
 	if !ok || a.Name() != "goose" {
 		t.Fatalf("goose not routed: ok=%v name=%q", ok, a.Name())
 	}
-	fresh := a.Command(context.Background(), "/tmp", "", "hi", "", "acceptEdits")
+	fresh := a.Command(context.Background(), "/tmp", "", "hi", "", "acceptEdits", "")
 	if fresh.Args[0] != "goose" || fresh.Args[1] != "run" {
 		t.Errorf("fresh goose cmd = %v", fresh.Args)
 	}
-	resume := a.Command(context.Background(), "/tmp", "goose", "next", "", "acceptEdits")
+	resume := a.Command(context.Background(), "/tmp", "goose", "next", "", "acceptEdits", "")
 	found := false
 	for _, x := range resume.Args {
 		if x == "--resume" {
@@ -596,9 +596,9 @@ type modelSwitchAgent struct {
 	seenModels []string
 }
 
-func (a *modelSwitchAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode string) *exec.Cmd {
+func (a *modelSwitchAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode, effort string) *exec.Cmd {
 	a.seenModels = append(a.seenModels, model)
-	return a.fakeAgent.Command(ctx, workingDir, resumeID, prompt, model, mode)
+	return a.fakeAgent.Command(ctx, workingDir, resumeID, prompt, model, mode, "")
 }
 
 func TestGeminiErrorOutcomes(t *testing.T) {
@@ -610,5 +610,35 @@ func TestGeminiErrorOutcomes(t *testing.T) {
 	events, _ = a.MapEvent([]byte(`{"type":"error","severity":"warning","message":"retrying"}`), time.Now())
 	if len(events) != 1 || events[0].Event != "notice" {
 		t.Fatalf("warning terminated turn: %+v", events)
+	}
+}
+
+// Codex reasoning effort rides the config override on BOTH branches (395.1):
+// only the vendor's own vocabulary passes; Claude tiers never map (cmdChat
+// refuses them upstream, codexEffort drops them as defense in depth).
+func TestCodexEffortForwardedOnFirstTurnAndResume(t *testing.T) {
+	has := func(cmd *exec.Cmd, want string) bool {
+		for _, a := range cmd.Args {
+			if a == want {
+				return true
+			}
+		}
+		return false
+	}
+	first := (codexAgent{}).Command(t.Context(), "/repo", "", "go", "", "", "high")
+	if !has(first, "model_reasoning_effort=high") {
+		t.Fatalf("first turn missing effort: %v", first.Args)
+	}
+	res := (codexAgent{}).Command(t.Context(), "/repo", "sess", "go", "", "", "minimal")
+	if !has(res, "model_reasoning_effort=minimal") {
+		t.Fatalf("resume missing effort: %v", res.Args)
+	}
+	for _, invalid := range []string{"", "default", "xhigh", "max"} {
+		c := (codexAgent{}).Command(t.Context(), "/repo", "", "go", "", "", invalid)
+		for _, a := range c.Args {
+			if strings.HasPrefix(a, "model_reasoning_effort=") {
+				t.Fatalf("effort %q leaked into argv: %v", invalid, c.Args)
+			}
+		}
 	}
 }

@@ -559,17 +559,45 @@ enum ChatAgentPrefs {
     static let all = ["claude", "codex", "gemini"]
     // Global default (audit quick-win #1): the agent a NEW project's chat
     // uses -- parity with model/mode/effort, which always had one. A
-    // per-project pick still wins.
+    // per-project pick still wins. PrefsSync reconciles this with
+    // settings.toml `agent` (TOML wins at rest), so the desktop's default
+    // and the CLI's can no longer silently disagree (395.1).
     static let defaultKey = "commandem.defaultChatAgent"
     private static func key(_ p: String) -> String { "commandem.chatAgent.\(p)" }
+    // The project manifest's `agent =` field, mirrored from the snapshot by
+    // CommandemModel.projects.didSet (change-gated -- ~never a write). Kept
+    // in defaults so this resolver stays a synchronous render-leaf-safe read.
+    static func manifestKey(_ p: String) -> String { "commandem.manifestAgent.\(p)" }
     static func label(_ a: String) -> String { a.prefix(1).uppercased() + a.dropFirst() }
+    // Resolution matches cmdChat's documented precedence so the picker shows
+    // what an omitted --agent would actually launch (provider-audit finding 3):
+    //   explicit per-project pick > project manifest agent > global default
+    //   (synced with settings.toml) > claude.
+    // The explicit pick outranks the manifest on purpose: it is the user's
+    // newer, in-app word for THIS project.
     static func agent(for project: String) -> String {
         if let a = UserDefaults.standard.string(forKey: key(project)), all.contains(a) { return a }
+        if let m = UserDefaults.standard.string(forKey: manifestKey(project)), all.contains(m) { return m }
         if let g = UserDefaults.standard.string(forKey: defaultKey), all.contains(g) { return g }
         return "claude"
     }
     static func setAgent(_ a: String, for project: String) {
         UserDefaults.standard.set(a, forKey: key(project))
+    }
+
+    /// Mirror manifest agents into defaults, writing ONLY on change (and only
+    /// recognized agent names; an unroutable `agent = "aider"` stays out of
+    /// CHAT resolution -- `commandem open` handles those CLIs, chat cannot).
+    static func syncManifestMirrors(_ projects: [(name: String, agentCli: String?)]) {
+        let d = UserDefaults.standard
+        for p in projects {
+            let k = manifestKey(p.name)
+            let want = p.agentCli.flatMap { all.contains($0.lowercased()) ? $0.lowercased() : nil }
+            let have = d.string(forKey: k)
+            if want != have {
+                if let want { d.set(want, forKey: k) } else { d.removeObject(forKey: k) }
+            }
+        }
     }
 }
 
@@ -595,13 +623,32 @@ enum ChatEffortPrefs {
         let e = UserDefaults.standard.string(forKey: defaultKey) ?? "default"
         return all.contains(e) ? e : "default"
     }
-    static func effort(for project: String) -> String {
+    // Codex reasoning effort has the VENDOR's own vocabulary
+    // (model_reasoning_effort: minimal/low/medium/high). Provider-isolated
+    // storage (the ChatModelPrefs pattern) so the Claude-only tiers
+    // (xhigh/max) can never silently become a Codex setting -- the
+    // provider-audit finding-7 sliver closed under 395.1. Gemini has no
+    // verified effort control, so it offers only "default".
+    static let codexAll = ["default", "minimal", "low", "medium", "high"]
+    static func all(for agent: String) -> [String] {
+        switch agent {
+        case "claude": return all
+        case "codex": return codexAll
+        default: return ["default"]
+        }
+    }
+    static func effort(for project: String, agent: String = "claude") -> String {
+        if agent != "claude" {
+            let e = UserDefaults.standard.string(forKey: key(agent + "." + project))
+                ?? UserDefaults.standard.string(forKey: defaultKey + "." + agent) ?? "default"
+            return all(for: agent).contains(e) ? e : "default"
+        }
         if let e = UserDefaults.standard.string(forKey: key(project)),
            all.contains(e) { return e }
         return defaultEffort
     }
-    static func setEffort(_ e: String, for project: String) {
-        UserDefaults.standard.set(e, forKey: key(project))
+    static func setEffort(_ e: String, for project: String, agent: String = "claude") {
+        UserDefaults.standard.set(e, forKey: key(agent == "claude" ? project : agent + "." + project))
     }
 }
 
@@ -816,12 +863,16 @@ final class ProjectViewState: ObservableObject {
         didSet { ChatModelPrefs.setModel(chatModel, for: project, agent: chatAgent) }
     }
     @Published var chatEffort: String {
-        didSet { ChatEffortPrefs.setEffort(chatEffort, for: project) }
+        didSet { ChatEffortPrefs.setEffort(chatEffort, for: project, agent: chatAgent) }
     }
     @Published var chatAgent: String {
         didSet {
             ChatAgentPrefs.setAgent(chatAgent, for: project)
             chatModel = ChatModelPrefs.model(for: project, agent: chatAgent)
+            // Effort is provider-isolated like the model: switching agents
+            // restores THAT provider's effort (395.1), so a Claude "Ultracode"
+            // can never ride into a codex session.
+            chatEffort = ChatEffortPrefs.effort(for: project, agent: chatAgent)
             chatPick = .auto
         }
     }
@@ -861,7 +912,7 @@ final class ProjectViewState: ObservableObject {
         self.tab = ProjectDetailView.Tab(rawValue: saved ?? "") ?? .chat
         self.chatMode = ChatModePrefs.mode(for: project)
         self.chatModel = ChatModelPrefs.model(for: project, agent: ChatAgentPrefs.agent(for: project))
-        self.chatEffort = ChatEffortPrefs.effort(for: project)
+        self.chatEffort = ChatEffortPrefs.effort(for: project, agent: ChatAgentPrefs.agent(for: project))
         self.chatAgent = ChatAgentPrefs.agent(for: project)
         self.chatPick = ChatPickPrefs.pick(for: project)
     }

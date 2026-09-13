@@ -46,11 +46,20 @@ final class ChatProviderModelsTests: XCTestCase {
         XCTAssertEqual(ProjectViewState(project: project).chatModel, "test-codex-model")
     }
 
-    @MainActor func testCodexLaunchPreservesModelWithoutClaudeEffort() {
-        let args = CommandemChat.launchArguments(project: "test", mode: "plan", resume: "thread-1",
-                                                fork: false, model: "test-model", effort: "high", agent: "codex")
-        XCTAssertEqual(args, ["chat", "--agent", "codex", "--mode", "plan", "--model", "test-model",
-                              "--resume", "thread-1", "test"])
+    // 395.1 updated this contract: codex now forwards its OWN reasoning-effort
+    // vocabulary (the provider-isolated pref supplies it), while Claude-only
+    // tiers still never leak. The original pin ("codex never carries effort")
+    // used "high" -- ambiguous, since both vocabularies contain it -- so this
+    // pins each direction with an unambiguous value.
+    @MainActor func testCodexLaunchForwardsOwnEffortNeverClaudeTiers() {
+        let codexValue = CommandemChat.launchArguments(project: "test", mode: "plan", resume: "thread-1",
+                                                       fork: false, model: "test-model", effort: "minimal", agent: "codex")
+        XCTAssertEqual(codexValue, ["chat", "--agent", "codex", "--mode", "plan", "--model", "test-model",
+                                    "--effort", "minimal", "--resume", "thread-1", "test"])
+        let claudeTier = CommandemChat.launchArguments(project: "test", mode: "plan", resume: "thread-1",
+                                                       fork: false, model: "test-model", effort: "max", agent: "codex")
+        XCTAssertEqual(claudeTier, ["chat", "--agent", "codex", "--mode", "plan", "--model", "test-model",
+                                    "--resume", "thread-1", "test"])
     }
 
     @MainActor func testProviderResumeRecordsAndExplicitRouting() {

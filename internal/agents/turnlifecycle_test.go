@@ -45,11 +45,11 @@ func TestTurnAgentRejectsUnsupportedInputWithoutExecuting(t *testing.T) {
 
 type interruptAgent struct{ fakeAgent }
 
-func (f *interruptAgent) Command(ctx context.Context, dir, resume, prompt, model, mode string) *exec.Cmd {
+func (f *interruptAgent) Command(ctx context.Context, dir, resume, prompt, model, mode, effort string) *exec.Cmd {
 	if prompt == "wait" {
 		return exec.CommandContext(ctx, "/bin/sh", "-c", "sleep 30 & printf 'MSG\\n'; wait")
 	}
-	return f.fakeAgent.Command(ctx, dir, resume, prompt, model, mode)
+	return f.fakeAgent.Command(ctx, dir, resume, prompt, model, mode, "")
 }
 
 func TestTurnAgentInterruptKeepsSessionAndAcceptsNextTurn(t *testing.T) {
@@ -137,7 +137,7 @@ type terminalAgent struct {
 	script string
 }
 
-func (f *terminalAgent) Command(ctx context.Context, _, _, _, _, _ string) *exec.Cmd {
+func (f *terminalAgent) Command(ctx context.Context, _, _, _, _, _, _ string) *exec.Cmd {
 	return exec.CommandContext(ctx, "/bin/sh", "-c", f.script)
 }
 

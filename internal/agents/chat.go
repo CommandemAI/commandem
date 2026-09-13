@@ -1635,7 +1635,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	emit(ChatEvent{
 		Event: "hello", Ts: time.Now().UTC().Format(time.RFC3339),
 		Schema: ChatSchemaVersion, Mode: opts.Mode,
-		Project: opts.Project, Resumed: opts.ResumeID,
+		// Provider names the engine actually launched, matching the turn
+		// proxy's hello -- so the desktop's actual-provider attribution
+		// (395.1) covers every backend, and its silence means agreement.
+		Provider: "claude",
+		Project:  opts.Project, Resumed: opts.ResumeID,
 	})
 	tlog("emitted hello")
 

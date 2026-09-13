@@ -707,10 +707,15 @@ final class CommandemChat {
                 if fork { args.append("--fork") } // branch into a new session id
             }
         } else {
-            // Non-Claude models use provider-isolated preferences. Effort is
-            // still Claude-specific; the other CLIs retain their own defaults.
+            // Non-Claude models use provider-isolated preferences. Codex
+            // forwards its OWN effort vocabulary (model_reasoning_effort,
+            // provider-isolated pref -- never the Claude tiers); gemini has
+            // no verified effort control and passes none (395.1).
             args = ["chat", "--agent", agent, "--mode", mode]
             if model != "" && model != "default" { args += ["--model", model] }
+            if agent == "codex", ["minimal", "low", "medium", "high"].contains(effort) {
+                args += ["--effort", effort]
+            }
             if let resume, !resume.isEmpty { args += ["--resume", resume] }
         }
         args.append(project)
@@ -1624,6 +1629,15 @@ final class CommandemChat {
         case "hello":
             adapterCapabilities = ev.capabilities
             capabilityProvider = ev.provider
+            // ACTUAL-provider attribution (provider-audit finding 3 / 395.1):
+            // the hello names the engine the proxy really launched; if it ever
+            // disagrees with what this chat was started as, say so instead of
+            // letting the labels imply an engine that isn't answering. Every
+            // proxy hello now carries provider, so silence means agreement.
+            if let engine = ev.provider, !engine.isEmpty,
+               let started = lastStartArgs?.agent, engine != started {
+                notice = "Engine mismatch: this session is running \(ChatAgentPrefs.label(engine)), not the selected \(ChatAgentPrefs.label(started)). Restart the chat to apply the selection."
+            }
             connected = true
             lastError = nil
             // A specific resume that SUCCEEDED clears the retry guard, so a

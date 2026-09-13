@@ -16,6 +16,12 @@ final class CommandemModel {
             // link only to REAL projects (display-only snapshot, like the copy
             // payloads -- no threading through the doc builder).
             TranscriptDoc.knownProjectNames = Set(projects.map { $0.name })
+            // Mirror each manifest `agent =` into defaults so ChatAgentPrefs
+            // resolution can honor the CLI's precedence (395.1). Change-gated
+            // per key inside: a manifest agent ~never changes, so the steady
+            // state is N cheap reads and ZERO defaults writes per reassign
+            // (the render doctrine's no-hot-writes rule).
+            ChatAgentPrefs.syncManifestMirrors(projects.map { ($0.name, $0.agentCli) })
         }
     }
 
@@ -415,6 +421,15 @@ struct CommandemProject: Codable, Identifiable, Hashable {
     // Additive/omitempty -> nil from an older core; NOT an attention trigger.
     var boardUnread: Int? = nil
 
+    // The project manifest's `agent =` field (polaris.toml AgentCLI) -- the
+    // CLI's per-project default coding agent. Decoded so the desktop's chat
+    // agent RESOLUTION can honor the same precedence cmdChat documents
+    // (explicit pick > project manifest > global default > claude) instead of
+    // silently disagreeing with what an omitted --agent would launch (the
+    // provider-audit finding-3 remainder, phase 395.1). Mirrored into
+    // UserDefaults change-gated by projects.didSet; ~never changes.
+    var agentCli: String? = nil
+
     var id: String { name }
 
     enum CodingKeys: String, CodingKey {
@@ -435,6 +450,7 @@ struct CommandemProject: Codable, Identifiable, Hashable {
         case lastAction = "last_action"
         case lastActionTime = "last_action_time"
         case lastActionSummary = "last_action_summary"
+        case agentCli = "agent_cli"
     }
 }
 
