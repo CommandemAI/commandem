@@ -30,7 +30,7 @@ final class CodexApprovalIntegrationTests: XCTestCase {
             elif method=='initialized':pass
             elif method in ['thread/start','thread/resume']:
                 assert m['params']['sandbox']=='workspace-write'
-                assert m['params']['approvalPolicy']=='untrusted'
+                assert m['params']['approvalPolicy']=='on-request'
                 send({'id':m['id'],'result':{'thread':{'id':'owned-codex'}}})
             elif method=='turn/start':
                 assert m['params']['threadId']=='owned-codex'
