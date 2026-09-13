@@ -633,7 +633,7 @@ func TestCodexEffortForwardedOnFirstTurnAndResume(t *testing.T) {
 	if !has(res, "model_reasoning_effort=minimal") {
 		t.Fatalf("resume missing effort: %v", res.Args)
 	}
-	for _, invalid := range []string{"", "default", "xhigh", "max"} {
+	for _, invalid := range []string{"", "default", "invalid"} {
 		c := (codexAgent{}).Command(t.Context(), "/repo", "", "go", "", "", invalid)
 		for _, a := range c.Args {
 			if strings.HasPrefix(a, "model_reasoning_effort=") {

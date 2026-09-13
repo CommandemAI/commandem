@@ -48,6 +48,7 @@ commandem --version
 commandem --help
 
 # Real subcommands
+commandem experiment --name NAME --manifest commandem.toml --json # ingest declared binary experiment results; docs/experiments.md
 commandem status                # attention-grouped view across all known projects
 commandem status --json         # machine-readable; nested under sources.<name>
 commandem open <pattern>        # open project in claude (default)
@@ -75,6 +76,9 @@ commandem testgap <pat>         # find missing tests for recent changes
                               #   (uncommitted diff, else last commit) via an
                               #   on-device / local-first model. --json.
 commandem chat <pat>            # live bidirectional Claude proxy (NDJSON)
+commandem chat <pat> --agent antigravity --mode default # agy native headless permissions; docs/antigravity-adapter-assessment.md
+commandem model --agent antigravity --sign-in # native Terminal sign-in; also supports claude/codex
+commandem model --agent codex --check-account # native login status, selected non-secret metadata; also claude
 commandem chat <pat> [--resume <id>]  # continue a prior session (History->Chat)
 commandem sessions <pat>        # list Claude sessions; --view [--session ID] tails one
 commandem config <pat>          # list/--show a project's Claude config files

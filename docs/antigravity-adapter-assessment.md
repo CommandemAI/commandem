@@ -1,0 +1,139 @@
+# Antigravity CLI adapter assessment
+
+2026-09-13: feasible for chat and owned-session resume; approval parity is not
+established. Local `agy --version` reports 1.2.2; `agy --help` confirms print,
+stream JSON input/output, explicit `--conversation`, model/effort selection,
+plan/accept-edits modes, and sandbox flags. No installation is needed here.
+
+Official references:
+
+- [Installation and authentication](https://antigravity.google/docs/cli/install/)
+- [Headless protocol](https://antigravity.google/docs/cli/headless/)
+- [Permissions](https://antigravity.google/docs/cli/permissions/)
+
+Proposed Commandem implementation:
+
+1. Add a distinct `antigravity` provider with executable discovery including
+   the GUI fallback `~/.local/bin/agy`. Retain Gemini as the API/enterprise adapter.
+2. Map vendor events to ChatEvent, preserving conversation ownership, tool
+   activity, terminal failures, and cumulative-usage semantics. Add protocol
+   fixtures before wiring the provider picker.
+3. Use explicit conversation IDs across turns and model changes. Keep old
+   Gemini history readable; do not feed Gemini IDs to Antigravity or claim a
+   native history migration without testing one.
+4. Begin with disclosed native permissions. The documented stream rejects
+   approval control messages, and unapproved headless tools can be soft-denied
+   without a failing process exit. Surface those denials instead of presenting
+   successful text generation as successful tool execution. Shared policy
+   translation needs a separate, verified mechanism; blanket permission bypass
+   is not a substitute for Guarded auto.
+
+A live, read-only headless probe was requested but the execution tool returned
+`Rejected("rejected by user")`. No live authentication, response, or resume was
+verified during this assessment. That does not establish an authentication
+failure. CLI support is not yet implemented or exposed in Commandem.
+
+## Implemented adapter (2026-09-13)
+
+The separate `antigravity` chat provider locates `agy` on PATH or the GUI
+fallback paths; `COMMANDEM_ANTIGRAVITY_BIN` is an explicit executable override.
+It requests streaming output, terminal sandboxing, and disables slash-command
+expansion. Each subsequent turn uses the exact returned conversation ID through
+`--conversation`, never the account's most recent conversation. Gemini IDs and
+credentials are not reused.
+
+The composer offers Default, Accept edits, and Plan, plus the provider default
+or a custom model ID and low/medium/high effort. Unsupported inherited modes
+resolve visibly to Default in the composer; an explicit unsupported CLI mode
+is rejected. Plan is a planning instruction, not a read-only security boundary.
+Native Antigravity settings still determine tool permissions. Commandem does
+not change those global settings, export shared grants to them, or send the
+unsupported control-request/response protocol. Successful-exit stderr is surfaced
+because a soft-denied tool does not necessarily fail the whole turn.
+
+Native usage is conversation-cumulative. The adapter currently marks turn usage
+unavailable rather than displaying it as context size or counting prior turns
+again. Live conversation IDs persist through the existing provider-specific
+preferences. Import/listing of Antigravity's native transcript archive is not
+implemented; Gemini's archive remains available through Gemini.
+
+Verification evidence: installed agy 1.2.2 accepts the documented flag vocabulary.
+A live `agy models` invocation reached the CLI but exited with a request to sign
+in. Account catalog discovery and live chat/resume therefore remain unverified.
+The model picker retains provider-default/custom-ID selection; it does not ship
+an invented catalog. Fake-CLI tests cover stream mapping, exact resume arguments,
+unsupported mode rejection, terminal statuses, and soft-denial diagnostics.
+
+Local verification completed: full internal/agents suite, focused Antigravity
+race checks, CLI build/help/documentation contracts, and 15 Swift provider and
+Gemini/Codex integration tests passed. The Antigravity picker and mode control
+were mounted in scripted layout checks. A two-turn real Commandem proxy smoke
+with a fake agy process verified fresh-first-turn/exact-second-turn resume. An
+initial ad-hoc assertion used `session` instead of the shared wire field
+`session_id`; correcting the harness produced a passing smoke. No live vendor
+conversation success is claimed.
+
+### Effort follow-up
+
+The first adapter build exposed native effort in preferences/launch arguments
+but missed the composer's Claude-only menu guard. Both Codex and Antigravity now
+have a visible effort dropdown beside the model picker and in the command menu.
+Codex model discovery carries each model's supported reasoning levels. Its
+approval transport now passes `effort` to `turn/start`, as supported by the
+installed CLI's generated JSON schema; previously that transport omitted it.
+Antigravity supports default (no override), low, medium, high. Account models
+remain unavailable until sign-in; a repeat `agy models` check confirmed this.
+
+### Native sign-in handoff
+
+The command menu now exposes Sign in to Antigravity under Model & reasoning.
+Its dialog opens a dedicated interactive Terminal session via
+`commandem model --agent antigravity --sign-in`. Authorization URLs and codes
+belong to that native process, never the chat transport. A new uniquely titled
+Terminal session avoids inserting shell commands into an existing agent prompt.
+The CLI executable is resolved through the same override/PATH locator as chat
+and shell-quoted through the existing Terminal dispatcher.
+
+Check connection & refresh models invokes `commandem model --agent antigravity
+--json`. A successful check returns the native catalog as `catalog_text`; the
+dialog displays it with selectable text. The CLI does not expose a verified
+structured model schema, so no guessed table parser is shipped. A failed check
+surfaces its native diagnostic. No credentials, codes or tokens are accepted or
+persisted by this UI. Real account sign-in remains a user/browser operation.
+
+### Shared provider account dialog
+
+Account & sign-in replaces the Antigravity-only entry for Claude, Codex and
+Antigravity. Native commands are selected from verified installed CLI help:
+`claude auth login`, `codex login`, or interactive `agy`. Only provider profile
+paths (CODEX_HOME / CLAUDE_CONFIG_DIR) are carried into the Terminal handoff;
+credentials are not copied into shell commands.
+
+`model --agent claude|codex --check-account` runs native status checks. It returns
+only sign-in confirmation and selected Claude method/plan fields, suppressing
+raw native output that may contain API-key fragments. The same dialog refreshes
+Codex's local catalog (explicitly labeled cached), lists Claude's existing chat
+choices, and reuses the existing Codex quota indicator / Claude usage view.
+These checks do not claim a fresh model request succeeded and do not restart
+active chats. Scripted tests exercise dispatch quoting/profile isolation,
+status success/failure redaction, provider routing and mounted dialog layout.
+
+### Embedded terminal correction (supersedes app-side external handoff)
+
+The owner pointed out that Commandem already includes a persistent SwiftTerm
+PTY. The app now reuses it inside Account & sign-in for all three providers.
+`model --sign-in --embedded` replaces the CLI process with the native login
+executable, preserving the PTY and process identity. No shell command is pasted
+into an existing project terminal. Provider PATH/profile handling uses the same
+native locator/environment helpers as other launches.
+
+A dedicated account terminal remains in TerminalRegistry when the dialog closes
+and is borrowed again on reopen. Start new sign-in replaces only that account
+session; Close sign-in terminal explicitly terminates it. The standalone CLI
+without --embedded retains its external Terminal handoff as a fallback.
+
+Verification: a real PTY smoke across fake Claude, Codex and Antigravity login
+executables confirmed terminal input, exact native arguments and preserved PID.
+Seventeen Swift tests passed, including registry persistence/close and mounted
+terminal layout; Go dispatch/CLI checks passed. Browser authorization itself
+remains a user operation and is not claimed tested.

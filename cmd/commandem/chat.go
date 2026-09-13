@@ -101,7 +101,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		ta, ok := agents.LookupTurnAgent(agentName)
 		if !ok {
 			fmt.Fprintf(os.Stderr,
-				"commandem: chat --agent %q is not supported (try: claude, codex, gemini, goose, local).\n",
+				"commandem: chat --agent %q is not supported (try: claude, codex, gemini, antigravity, goose, local).\n",
 				agentName)
 			return 2
 		}
@@ -130,14 +130,24 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		// model_reasoning_effort values; gemini/goose have no verified effort
 		// control. Refuse rather than silently drop, so a Claude-only tier
 		// (xhigh/max) can neither ride into nor vanish from a codex session.
+		if agentName == "antigravity" {
+			if !cmd.Flags().Changed("mode") {
+				mode = "default"
+			}
+			if mode != "default" && mode != "plan" && mode != "acceptEdits" {
+				fmt.Fprintln(os.Stderr, "commandem: Antigravity supports --mode default|plan|acceptEdits; shared approvals are unavailable.")
+				return 2
+			}
+			posture = "native Antigravity permissions with terminal sandbox enabled; headless approval requests are denied; plan is an instruction, not read-only enforcement"
+		}
 		if effort != "" && effort != "default" {
-			codexEfforts := map[string]bool{"minimal": true, "low": true, "medium": true, "high": true}
-			if agentName != "codex" {
+			codexEfforts := map[string]bool{"minimal": true, "low": true, "medium": true, "high": true, "xhigh": true, "max": true, "ultra": true}
+			if agentName != "codex" && agentName != "antigravity" {
 				fmt.Fprintf(os.Stderr, "commandem: --effort is not supported for --agent %s (the vendor exposes no effort control).\n", agentName)
 				return 2
 			}
-			if !codexEfforts[effort] {
-				fmt.Fprintf(os.Stderr, "commandem: codex effort must be minimal|low|medium|high (got %q; the Claude tiers do not map).\n", effort)
+			if !codexEfforts[effort] || (agentName == "antigravity" && effort != "low" && effort != "medium" && effort != "high") {
+				fmt.Fprintf(os.Stderr, "commandem: invalid %s effort %q (Antigravity: low|medium|high; Codex also supports minimal|xhigh|max|ultra, depending on model).\n", agentName, effort)
 				return 2
 			}
 		}

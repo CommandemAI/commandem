@@ -19,6 +19,8 @@ enum ChatProviderModels {
         struct Model: Decodable {
             let slug: String
             let visibility: String?
+            struct Reasoning: Decodable { let effort: String }
+            let supported_reasoning_levels: [Reasoning]?
         }
         let models: [Model]
     }
@@ -44,6 +46,29 @@ enum ChatProviderModels {
         guard let data = try? Data(contentsOf: home.appendingPathComponent("models_cache.json")) else { return [] }
         return decode(data)
     }()
+
+    static func decodeEfforts(_ data: Data) -> [String: [String]] {
+        guard let catalog = try? JSONDecoder().decode(Catalog.self, from: data) else { return [:] }
+        var result: [String: [String]] = [:]
+        for model in catalog.models where model.visibility != "hide" && !model.slug.isEmpty {
+            result[model.slug] = model.supported_reasoning_levels?.map(\.effort).filter { !$0.isEmpty }
+        }
+        return result
+    }
+    @MainActor private(set) static var codexEfforts: [String: [String]] = {
+        let home = ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
+        guard let data = try? Data(contentsOf: home.appendingPathComponent("models_cache.json")) else { return [:] }
+        return decodeEfforts(data)
+    }()
+    @MainActor static func efforts(for agent: String, model: String) -> [String] {
+        guard agent == "codex" else { return ChatEffortPrefs.all(for: agent) }
+        guard let values = codexEfforts[model], !values.isEmpty else {
+            let common = codexEfforts.values.reduce(Set(ChatEffortPrefs.codexAll)) { $0.intersection($1) }
+            return ["default"] + ChatEffortPrefs.codexAll.filter { $0 != "default" && common.contains($0) }
+        }
+        return ["default"] + values
+    }
 
     /// The CLI wire shape ({"agent","models","fetched_at"}); pure for tests.
     static func decodeWire(_ data: Data) -> [String]? {
@@ -81,16 +106,17 @@ enum ChatProviderModels {
     /// in flight; at most one per minute (the vendor cache itself changes
     /// rarely -- this exists so a list fetched after launch is SEEN without
     /// an app restart, not to poll). A failed shell keeps the current list.
-    @MainActor static func refreshCodex(commandemPath: String?) async {
+    @MainActor static func refreshCodex(commandemPath: String?, force: Bool = false) async {
         guard let commandemPath, !codexRefreshInFlight else { return }
-        if let last = lastCodexRefresh, Date().timeIntervalSince(last) < 60 { return }
+        if !force, let last = lastCodexRefresh, Date().timeIntervalSince(last) < 60 { return }
         codexRefreshInFlight = true
         defer { codexRefreshInFlight = false }
         lastCodexRefresh = Date()
         let result = await CommandemExec.capture(commandemPath: commandemPath,
                                                  ["model", "--agent", "codex", "--json"])
-        guard result.ok, let fresh = decodeWire(Data(result.output.utf8)),
-              !fresh.isEmpty, fresh != codexModels else { return }
+        guard result.ok, let fresh = decodeWire(Data(result.output.utf8)), !fresh.isEmpty else { return }
+        struct Wire: Decodable { let efforts: [String: [String]]? }
+        if let wire = try? JSONDecoder().decode(Wire.self, from: Data(result.output.utf8)), let efforts = wire.efforts { codexEfforts = efforts }
         codexModels = fresh
     }
 
@@ -120,6 +146,7 @@ struct ChatProviderPicker: View {
     // For the codex catalog refresh through the Go contract; nil skips
     // (CommandemExec.capture refuses a nil path cleanly).
     var commandemPath: String? = nil
+    var effort: Binding<String>? = nil
     @State private var editingModel = false
     @State private var customModel = ""
 
@@ -128,14 +155,14 @@ struct ChatProviderPicker: View {
             Picker("Agent", selection: $agent) {
                 ForEach(ChatAgentPrefs.all, id: \.self) { Text(ChatAgentPrefs.label($0)).tag($0) }
             }
-            .frame(maxWidth: 150)
+            .frame(maxWidth: 120)
             Picker("Model", selection: $model) {
                 ForEach(ChatProviderModels.models(for: agent, selected: model), id: \.self) {
                     Text(ChatProviderModels.label($0, agent: agent)).tag($0)
                 }
             }
-            .frame(maxWidth: 240)
-            if agent == "codex" || agent == "gemini" {
+            .frame(maxWidth: 190)
+            if agent == "codex" || agent == "gemini" || agent == "antigravity" {
                 Button {
                     customModel = model == "default" ? "" : model
                     editingModel = true
@@ -156,6 +183,14 @@ struct ChatProviderPicker: View {
                             .disabled(customModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                     .padding().frame(width: 300)
+                }
+            }
+            if let effort, agent == "codex" || agent == "antigravity" {
+                DeferredMenu(title: "Effort: \(effort.wrappedValue)", accessibilityLabel: "Reasoning effort") {
+                    ChatProviderModels.efforts(for: agent, model: model).map { value in
+                        DeferredMenu.Item(title: value == "default" ? "Provider default" : value.capitalized,
+                                          checked: value == effort.wrappedValue) { effort.wrappedValue = value }
+                    }
                 }
             }
             Spacer(minLength: 0)
