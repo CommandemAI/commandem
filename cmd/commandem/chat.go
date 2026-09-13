@@ -120,6 +120,21 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		if agentName == "codex" && agents.CodexApprovalEnabled(agents.ChatOpts{InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1", Mode: mode, Autonomy: agents.ParseAutonomyTier(autonomy)}) {
 			posture = "Codex workspace sandbox with native one-time approval prompts (network restricted until explicitly approved)"
 		}
+		// Effort is PROVIDER vocabulary (395.1): codex takes its own
+		// model_reasoning_effort values; gemini/goose have no verified effort
+		// control. Refuse rather than silently drop, so a Claude-only tier
+		// (xhigh/max) can neither ride into nor vanish from a codex session.
+		if effort != "" && effort != "default" {
+			codexEfforts := map[string]bool{"minimal": true, "low": true, "medium": true, "high": true}
+			if agentName != "codex" {
+				fmt.Fprintf(os.Stderr, "commandem: --effort is not supported for --agent %s (the vendor exposes no effort control).\n", agentName)
+				return 2
+			}
+			if !codexEfforts[effort] {
+				fmt.Fprintf(os.Stderr, "commandem: codex effort must be minimal|low|medium|high (got %q; the Claude tiers do not map).\n", effort)
+				return 2
+			}
+		}
 		fmt.Fprintf(os.Stderr, "commandem: chat --agent %s runs under %s.\n", agentName, posture)
 		err := agents.ChatViaAgent(ctx, ta, agents.ChatOpts{
 			Project:             cfg.Name,
@@ -127,6 +142,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			Mode:                mode,
 			ResumeID:            resume,
 			Model:               model,
+			Effort:              effort,
 			MemLimitMB:          resolveMemLimit(cfg),
 			InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1",
 			Autonomy:            agents.ParseAutonomyTier(autonomy),
