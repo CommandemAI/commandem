@@ -866,14 +866,14 @@ struct HomeFleetFeed: View {
     /// dead space (owner: "that's very wasteful"). Capping the inert tail
     /// shortens the whole grid row; the full queue stays one click away here
     /// and complete in `commandem queue` / the Agents pane.
-    private static let fleetQueuedCap = 3
+    private static let fleetQueuedCap = 6 // 283 density pass: 3 hid most of a busy queue
     @State private var fleetShowAllQueued = false
 
     private var fleetSection: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: Space.sm) {
                 Image(systemName: "gauge.with.dots.needle.67percent").foregroundStyle(.secondary)
-                Text("Fleet").font(.headline)
+                Text("Fleet").font(.subheadline.weight(.semibold))
                 // The "N running · M queued" caption was removed here (home
                 // overhaul #284): the at-a-glance bar above already states it,
                 // and one fact in two places is exactly the redundancy the
@@ -978,11 +978,11 @@ struct HomeFleetFeed: View {
             // seven pending used to render identically to six (S5).
             HStack(spacing: 6) {
                 Image(systemName: "hand.raised").foregroundStyle(.secondary)
-                Text("Approvals").font(.headline)
+                Text("Approvals").font(.subheadline.weight(.semibold))
                 Text("\(approvals.count)").font(.caption).foregroundStyle(.secondary)
                 Spacer()
             }
-            ForEach(approvals.prefix(6)) { a in
+            ForEach(approvals.prefix(10)) { a in
                 MissionApprovalRow(approval: a, onDecide: { allow in
                     CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: a.id, allow: allow)
                     // Optimistic hide (approvals is now stream-derived + not
@@ -1023,7 +1023,7 @@ struct HomeFleetFeed: View {
         return VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: 6) {
                 Image(systemName: "envelope").foregroundStyle(.secondary)
-                Text("Messages").font(.headline)
+                Text("Messages").font(.subheadline.weight(.semibold))
                 if unread > 0 {
                     Text("\(unread) unread").font(.caption).foregroundStyle(Color.accentColor)
                 } else {
@@ -1031,7 +1031,7 @@ struct HomeFleetFeed: View {
                 }
                 Spacer()
             }
-            ForEach(boardMessages.prefix(6)) { m in
+            ForEach(boardMessages.prefix(10)) { m in
                 HomeBoardRow(message: m, onOpen: {
                     // Jump to the recipient's Board tab (a broadcast has no single
                     // recipient -> open the sender's).
@@ -1057,11 +1057,11 @@ struct HomeFleetFeed: View {
         VStack(alignment: .leading, spacing: dim(Space.sm)) {
             HStack(spacing: 6) {
                 Image(systemName: "brain").foregroundStyle(.secondary)
-                Text("Recent lessons").font(.headline)
+                Text("Recent lessons").font(.subheadline.weight(.semibold))
                 Text("\(lessons.count)").font(.caption).foregroundStyle(.secondary)
                 Spacer()
             }
-            ForEach(lessons.prefix(6)) { l in
+            ForEach(lessons.prefix(10)) { l in
                 MemoryLessonRow(lesson: l, density: effectiveDensity, onOpen: {
                     let proj = l.project
                     guard !proj.isEmpty,
@@ -1076,7 +1076,7 @@ struct HomeFleetFeed: View {
         VStack(alignment: .leading, spacing: dim(Space.sm)) {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.triangle.merge").foregroundStyle(.secondary)
-                Text("Branches to review").font(.headline)
+                Text("Branches to review").font(.subheadline.weight(.semibold))
                 Text("\(reviewRows.count)").font(.caption).foregroundStyle(.secondary)
                 Spacer()
             }
@@ -1085,7 +1085,7 @@ struct HomeFleetFeed: View {
             // open the Review & Merge cockpit ON that branch). Card fill
             // matches the fleet/approval rows so the grammar holds: card =
             // a thing you can act on.
-            ForEach(Array(reviewRows.prefix(5).enumerated()), id: \.offset) { _, r in
+            ForEach(Array(reviewRows.prefix(8).enumerated()), id: \.offset) { _, r in
                 Button {
                     model.pendingReviewBranch = r.project + "\t" + (r.branch ?? "")
                     model.pendingWindowCommand = "reviewMerge"
