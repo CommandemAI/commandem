@@ -97,6 +97,12 @@ type Card struct {
 	TasksDone  int    `json:"tasks_done,omitempty"`
 	TasksTotal int    `json:"tasks_total,omitempty"`
 	Due        string `json:"due,omitempty"`
+	// The NEWEST comment on the phase's thread, additive (phase 289): the
+	// home surface features recent phase comments, which otherwise live only
+	// in the roadmap detail. Text only here -- the full thread stays behind
+	// `roadmap <p> --json`.
+	LastComment   string `json:"last_comment,omitempty"`
+	LastCommentAt string `json:"last_comment_at,omitempty"`
 }
 
 // Board returns every phase across every registered project as a flat card
@@ -119,11 +125,16 @@ func Board() []Card {
 					done++
 				}
 			}
-			cards = append(cards, Card{
+			card := Card{
 				Project: c.Name, WorkingDir: c.WorkingDir,
 				Index: i + 1, Title: ph.Title, Status: ph.Status, Note: ph.Note, Issue: ph.Issue,
 				TasksDone: done, TasksTotal: len(ph.Tasks), Due: ph.Due,
-			})
+			}
+			if n := len(ph.Comments); n > 0 {
+				card.LastComment = ph.Comments[n-1].Text
+				card.LastCommentAt = ph.Comments[n-1].At
+			}
+			cards = append(cards, card)
 		}
 	}
 	return cards
