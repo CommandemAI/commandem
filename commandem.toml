@@ -3283,9 +3283,11 @@ name = "Commandem"
 
   [[phase.task]]
     title = "Gate unsupported actions and implement provider-qualified history"
+    done = true
 
   [[phase.task]]
     title = "Share model/capability discovery and provider-specific usage through Go contracts"
+    done = true
 
   [[phase.task]]
     title = "Verify provider snapshots and a matched app/CLI installation"
@@ -3305,6 +3307,10 @@ name = "Commandem"
   [[phase.comment]]
     text = "Owner reports Claude can install from Commandem while Codex cannot. Source comparison confirms a provider integration gap: desktop sets POLARIS_CHAT_APPROVE and elevated/override approval settings only for Claude; Codex defaults to a workspace-write sandbox and the turn adapter has no equivalent interactive approval bridge. This chat also has approval_policy=never and no configured CapBroker connection. Claude ability does not establish Codex permission parity. A provider-neutral approved execution path remains required; do not present manual Shell installation as completion of that subsystem."
     at = "2026-09-13T02:20:07Z"
+
+  [[phase.comment]]
+    text = "Reconciliation + 395.4 close (2026-09-13). 395.3 was completed by phases 400 (adapter capability contract: hello advertises actions, desktop disables image/compact/fork with a reason, attachments never silently dropped), 402 (provider-qualified codex history picker) and 405 (gemini history/resume parity) -- marked done. 395.4 closed this session: capability discovery was already in the Go hello (400) and usage in usage --agent codex (406); the missing leg was MODEL discovery, which was a Swift-side once-per-launch read of the codex models_cache -- desktop-only and stale until restart (audit finding 7). Now: model --agent codex --json reads the vendor catalog through the Go boundary (internal/sources/codex Models, hide/dupe/empty filtering identical to the old Swift reader, vendor fetched_at passed through for freshness honesty; missing cache = empty not error, malformed = surfaced never silently empty), e2e-pinned; the desktop seeds synchronously from the local cache then refreshes through the CLI when the provider picker shows codex (task-scoped, 60s self-limit, failed shell keeps the current list). OPEN SLIVER stated so done is honest: codex reasoning-effort forwarding is still absent (the Claude-only effort pref must not silently become a codex setting) -- it rides with 395.1 inherited-defaults work. 395.1 and 395.5 remain open."
+    at = "2026-09-13T05:59:40Z"
 
 [[phase]]
   title = "Audit provider architecture and desktop delivery"

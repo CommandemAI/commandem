@@ -10,7 +10,17 @@ final class ChatProviderModelsTests: XCTestCase {
         XCTAssertEqual(ChatProviderModels.decode(Data("invalid".utf8)), [])
     }
 
-    func testProviderDefaultsAndStoredModelSurviveMissingCatalog() {
+    func testWireDecodeReadsTheGoContract() {
+        // The CLI's `model --agent codex --json` shape (phase 395.4): the
+        // desktop refresh consumes this, so pin it here next to the vendor
+        // cache decoder.
+        let data = Data(#"{"agent":"codex","models":["gpt-6-astra","gpt-5.5"],"fetched_at":"2026-09-12T00:00:00Z"}"#.utf8)
+        XCTAssertEqual(ChatProviderModels.decodeWire(data), ["gpt-6-astra", "gpt-5.5"])
+        XCTAssertNil(ChatProviderModels.decodeWire(Data("invalid".utf8)),
+                     "a failed refresh must keep the current list, not blank it")
+    }
+
+    @MainActor func testProviderDefaultsAndStoredModelSurviveMissingCatalog() {
         XCTAssertEqual(ChatProviderModels.label("default", agent: "codex"), "Codex's default")
         XCTAssertTrue(ChatProviderModels.models(for: "codex", selected: "custom-model").contains("custom-model"))
         XCTAssertFalse(ChatProviderModels.models(for: "codex").contains("opus"))

@@ -191,7 +191,8 @@ extension ChatPaneView {
                          && chat.pendingImages.isEmpty) || !chat.connected
                         || chat.pendingConfirm != nil)
         return VStack(spacing: 0) {
-            ChatProviderPicker(agent: $chatAgent, model: $chatModel)
+            ChatProviderPicker(agent: $chatAgent, model: $chatModel,
+                               commandemPath: model.commandemPath)
             rewindBar
             // Not "Message <project>" -- a project isn't a person, and the
             // composer takes TASKS as much as questions. "What's next" is the

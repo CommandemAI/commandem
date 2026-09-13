@@ -1328,6 +1328,7 @@ func subcommands() []*cobra.Command {
 		leafCobra("model [flags] [<name>]",
 			"Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persists for the CLI + app).",
 			func(fs *pflag.FlagSet) {
+				fs.String("agent", "", "List a coding AGENT's chat models instead (codex today; the vendor CLI owns the catalog). Distinct from the local-server model this verb otherwise manages.")
 				fs.String("url", "", "The OpenAI-compatible server URL (default: auto-discover).")
 				fs.String("tier", "", "Override the inferred capability tier: low|medium|high.")
 				fs.Bool("clear", false, "Stop using a local model.")

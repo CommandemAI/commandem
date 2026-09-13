@@ -20,6 +20,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"sort"
@@ -29,8 +30,51 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/llm"
+	codexsrc "github.com/Scarcrux/commandem/internal/sources/codex"
 	"github.com/Scarcrux/commandem/internal/support"
 )
+
+// cmdModelAgent lists a coding agent's chat-model catalog (model --agent).
+// JSON shape (frozen once shipped, object-not-array): {"agent","models",
+// "fetched_at"} -- fetched_at is the VENDOR's own stamp, passed through so a
+// consumer can show how old the list is instead of implying it is live.
+func cmdModelAgent(agent string, jsonOut bool) int {
+	switch agent {
+	case "codex":
+		cat, err := codexsrc.Models()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		if jsonOut {
+			out := struct {
+				Agent     string   `json:"agent"`
+				Models    []string `json:"models"`
+				FetchedAt string   `json:"fetched_at,omitempty"`
+			}{Agent: agent, Models: cat.Models, FetchedAt: cat.FetchedAt}
+			if out.Models == nil {
+				out.Models = []string{} // an empty catalog is [], never null
+			}
+			b, _ := json.MarshalIndent(out, "", "  ")
+			fmt.Println(string(b))
+			return 0
+		}
+		if len(cat.Models) == 0 {
+			fmt.Println("commandem: no codex model catalog found (codex not installed, or it has not fetched models yet).")
+			return 0
+		}
+		for _, m := range cat.Models {
+			fmt.Println(m)
+		}
+		if cat.FetchedAt != "" {
+			fmt.Printf("(codex catalog fetched %s)\n", cat.FetchedAt)
+		}
+		return 0
+	default:
+		fmt.Fprintf(os.Stderr, "commandem: model --agent supports: codex. (claude's chat models are fixed per release; gemini takes a free-form model name in the chat composer.)\n")
+		return 1
+	}
+}
 
 func cmdModel(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
@@ -38,6 +82,17 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	force, _ := cmd.Flags().GetBool("force")
 	urlFlag, _ := cmd.Flags().GetString("url")
 	tierFlag, _ := cmd.Flags().GetString("tier")
+	agentFlag, _ := cmd.Flags().GetString("agent")
+
+	// --agent: list a coding agent's CHAT models through the Go-owned
+	// boundary (provider-audit finding 7). The vendor CLI owns the catalog;
+	// commandem reads its local cache so every client shares one contract
+	// and a re-invocation is a refresh (the desktop used to read the file
+	// once per launch, Swift-side only). Codex is the one provider with a
+	// local catalog today; gemini/claude are named so the error teaches.
+	if agentFlag != "" {
+		return cmdModelAgent(agentFlag, jsonOut)
+	}
 
 	grade, _ := cmd.Flags().GetBool("grade")
 
