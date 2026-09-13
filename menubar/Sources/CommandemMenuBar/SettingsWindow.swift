@@ -678,7 +678,8 @@ struct SettingsWindowView: View {
         ChatAppearancePrefs.sizeKey, ChatAppearancePrefs.speedKey,
         "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",
         "commandem.tabBarIconsOnly", "commandem.tabIconSize", "commandem.quitOnWindowClose",
-        "commandem.roadmapCompanionHidden", "commandem.sidebarFiles",
+        "commandem.roadmapCompanionHidden", "commandem.companionExpected",
+        "commandem.sidebarFiles",
         "commandem.files.showIgnored", "commandem.sidebarCollapsed",
         "commandem.sidebarGroup", "commandem.sortMode",
         // Audit quick-win #4: the omitted-from-reset stragglers.
