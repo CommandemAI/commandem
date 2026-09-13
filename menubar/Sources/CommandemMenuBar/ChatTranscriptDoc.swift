@@ -376,11 +376,13 @@ enum TranscriptDoc {
             }
 
         case "thinking":
-            // Extended-thinking kept as RECORD, rendered QUIET (owner asked
-            // for thinking in the history -- while also asking for LESS
-            // transcript noise, so the default is one dim line). Same
-            // in-place toggle as a tool result: the arrowhead expands the
-            // full reasoning, capped like every other text sink.
+            // Extended-thinking as VISIBLE record (owner, two calibrations:
+            // first "kept in history", then "i want to SEE the thinking
+            // messages displayed... separated from the other steps that are
+            // less meaningful"). So the content shows by default -- a dim
+            // italic PREVIEW, distinct from both the folded tool noise and
+            // the reply prose -- and the arrowhead expands the rest in place,
+            // capped like every text sink.
             let headPara = para(before: 8, spacing: 2)
             let headFont = NSFont.systemFont(ofSize: 10, weight: .semibold)
             func thinkRun(_ s: String, link: URL? = nil) -> NSAttributedString {
@@ -390,21 +392,32 @@ enum TranscriptDoc {
                 if let link { a[.link] = link }
                 return NSAttributedString(string: s, attributes: a)
             }
+            let overPreview = m.text.count > thinkingPreviewCap
             out.append(thinkRun("\u{2733} Thinking"))
-            out.append(thinkRun(expandedTool ? "  \u{25B4}" : "  \u{25BE}",
-                                link: linkURL(action: "tool", message: m.id)))
+            if overPreview {
+                out.append(thinkRun(expandedTool ? "  \u{25B4}" : "  \u{25BE}",
+                                    link: linkURL(action: "tool", message: m.id)))
+            }
             out.append(thinkRun("\n"))
-            if expandedTool {
+            let bodyAttrs: [NSAttributedString.Key: Any] = [
+                .font: italicized(NSFont.systemFont(ofSize: max(style.bodySize - 1, 9))),
+                .foregroundColor: NSColor.secondaryLabelColor,
+                .paragraphStyle: para(spacing: 2),
+            ]
+            if expandedTool || !overPreview {
                 let slice = DisplaySlice.head(m.text, cap: DisplaySlice.rowCap)
-                out.append(NSAttributedString(string: String(slice.shown) + "\n", attributes: [
-                    .font: italicized(NSFont.systemFont(ofSize: max(style.bodySize - 1, 9))),
-                    .foregroundColor: NSColor.secondaryLabelColor,
-                    .paragraphStyle: para(spacing: 2),
-                ]))
+                out.append(NSAttributedString(string: String(slice.shown) + "\n", attributes: bodyAttrs))
                 if slice.hidden > 0 {
                     out.append(chrome("… +\(slice.hidden) more chars\n",
                                       style: style, color: .tertiaryLabelColor))
                 }
+            } else {
+                // Preview slices at a word boundary near the cap so the
+                // visible thought reads as prose, not a mid-word chop.
+                var cut = m.text.index(m.text.startIndex, offsetBy: thinkingPreviewCap)
+                if let sp = m.text[..<cut].lastIndex(of: " ") { cut = sp }
+                out.append(NSAttributedString(string: String(m.text[..<cut]) + " \u{2026}\n",
+                                              attributes: bodyAttrs))
             }
 
         case "system":
@@ -1617,6 +1630,11 @@ enum TranscriptDoc {
         return m.timestamp.timeIntervalSince(prev.timestamp) < 300
     }
 
+    /// How much of a thinking row shows WITHOUT expanding -- enough to read
+    /// the thought, small enough that reasoning-heavy turns don't dominate
+    /// the transcript. Short thoughts render whole (no arrow, nothing hidden).
+    static let thinkingPreviewCap = 280
+
     /// A run with at least this many TOOL calls folds to one summary line
     /// ("⚙ 12 steps · Bash ×10, Read ×2 ▾"). Two owner calibrations, same
     /// day: 4 first, then "include the bash calls that aren't useful along
@@ -1625,28 +1643,25 @@ enum TranscriptDoc {
     /// nothing).
     static let toolRunFoldThreshold = 2
 
-    /// Maps each index of a collapsible WORK BLOCK to the block head's
-    /// message id. A block is a maximal run of tool + thinking rows: the
-    /// thinking a model does BETWEEN tool calls belongs to the same stretch
-    /// of work, and letting it break the run rendered one block as three
-    /// folded groups with two thinking lines between them (owner screenshot,
-    /// 2026-09-13: "can we just chain successive tool calls into a single
-    /// collapsed element?"). The threshold counts TOOL calls only -- a lone
-    /// thought between two tool calls must not make three rows foldable --
-    /// and a pure-thinking run never folds here (it has its own quiet
-    /// header). Runs break at the New-marker boundary so the divider still
-    /// renders.
+    /// Maps each index of a collapsible tool run to the run head's message
+    /// id. TOOL rows only, deliberately, after a same-day design round-trip
+    /// (recorded so it is not re-litigated): the first cut chained thinking
+    /// INTO the blocks ("chain successive tool calls into a single collapsed
+    /// element"), and the owner then drew the real line -- "i want to see the
+    /// thinking messages displayed in chat histories and separated from the
+    /// other steps that are less meaningful." So thinking rows break a run
+    /// and render their own VISIBLE preview between the folds; only the
+    /// less-meaningful tool noise condenses. Runs break at the New-marker
+    /// boundary so the divider still renders.
     static func toolRunHeads(_ messages: [CommandemChat.ChatMessage],
                              boundary: Int = -1) -> [Int: UUID] {
         var out: [Int: UUID] = [:]
-        let blockRoles: Set<String> = ["tool", "thinking"]
         var i = 0
         while i < messages.count {
-            guard blockRoles.contains(messages[i].role) else { i += 1; continue }
+            guard messages[i].role == "tool" else { i += 1; continue }
             var j = i + 1
-            while j < messages.count, blockRoles.contains(messages[j].role), j != boundary { j += 1 }
-            let tools = messages[i..<j].filter { $0.role == "tool" }.count
-            if tools >= toolRunFoldThreshold {
+            while j < messages.count, messages[j].role == "tool", j != boundary { j += 1 }
+            if j - i >= toolRunFoldThreshold {
                 let head = messages[i].id
                 for k in i..<j { out[k] = head }
             }
@@ -1681,19 +1696,15 @@ enum TranscriptDoc {
             counts[r.toolName, default: 0] += 1
         }
         let failed = run.filter { $0.toolError && $0.toolName != "AskUserQuestion" }.count
-        let tools = run.filter { $0.role == "tool" }.count
-        let thoughts = run.count - tools
-        // "steps", not "tool calls" (owner rename): the block absorbs
-        // thoughts too, and a step is what both have in common.
+        // "steps", not "tool calls" (owner rename). Thinking never rides in
+        // a block (it displays as its own visible row), so run.count is
+        // always the tool count here.
         var label = "\u{2699} \(run.count) step\(run.count == 1 ? "" : "s")"
         let parts = order.prefix(4).map { name -> String in
             let n = counts[name] ?? 0
             return n > 1 ? "\(name) \u{00D7}\(n)" : name
         }
         if !parts.isEmpty { label += "  \u{00B7}  " + parts.joined(separator: ", ") }
-        if thoughts > 0, tools > 0 {
-            label += "  \u{00B7}  \(thoughts) thought\(thoughts == 1 ? "" : "s")"
-        }
         if failed > 0 { label += "  \u{00B7}  \(failed) failed" }
         return toolRunLine(label, arrow: "\u{25BE}", head: head, failed: failed > 0)
     }

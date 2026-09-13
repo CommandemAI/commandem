@@ -42,17 +42,27 @@ final class TranscriptToolRunTests: XCTestCase {
                              "expanded: the individual rows render")
     }
 
-    func testThinkingRowRendersCollapsedHeaderAndExpandsInPlace() {
+    func testThinkingRowShowsContentAndExpandsLongThoughts() {
+        // Owner: "i want to SEE the thinking messages displayed" -- a short
+        // thought renders WHOLE, no arrow, nothing hidden.
         let think = msg("thinking", "the user wants X, so I should check Y first")
         let messages = [msg("user", "go"), think, msg("assistant", "ok")]
         let folded = TranscriptDoc.build(messages, style: style, newMarker: nil,
                                          policy: .init(canRetry: false, expanded: [], expandedTools: []))
-        XCTAssertTrue(folded.string.contains("Thinking"), "a quiet header line")
-        XCTAssertFalse(folded.string.contains("check Y first"), "content folded by default")
-        let open = TranscriptDoc.build(messages, style: style, newMarker: nil,
+        XCTAssertTrue(folded.string.contains("Thinking"), "the header names the row kind")
+        XCTAssertTrue(folded.string.contains("check Y first"), "short thoughts display whole")
+        // A LONG thought previews at a word boundary and expands in place.
+        let long = msg("thinking", Array(repeating: "reason step", count: 60).joined(separator: " ")
+            + " FINAL-CONCLUSION")
+        let msgs2 = [msg("user", "go"), long, msg("assistant", "ok")]
+        let preview = TranscriptDoc.build(msgs2, style: style, newMarker: nil,
+                                          policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertTrue(preview.string.contains("reason step"), "the preview is visible content")
+        XCTAssertFalse(preview.string.contains("FINAL-CONCLUSION"), "the tail waits behind the arrow")
+        let open = TranscriptDoc.build(msgs2, style: style, newMarker: nil,
                                        policy: .init(canRetry: false, expanded: [],
-                                                     expandedTools: [think.id]))
-        XCTAssertTrue(open.string.contains("check Y first"), "arrowhead expands in place")
+                                                     expandedTools: [long.id]))
+        XCTAssertTrue(open.string.contains("FINAL-CONCLUSION"), "arrowhead expands in place")
     }
 
     @MainActor func testLiveThinkingCommitsIntoHistoryBeforeTheReply() {
@@ -76,31 +86,32 @@ final class TranscriptToolRunTests: XCTestCase {
     }
 }
 
-/// Owner follow-up (screenshot, 2026-09-13): thinking rows between tool
-/// calls must NOT break the block -- one stretch of work folds to ONE line.
+/// Design round-trip RESOLVED (owner, 2026-09-13, second calibration):
+/// thinking is MEANINGFUL and displays separately; only tool noise folds.
 extension TranscriptToolRunTests {
-    func testThinkingBetweenToolCallsChainsIntoOneBlock() {
-        let block = (0..<3).map { _ in tool() } + [msg("thinking", "hm")]
+    func testThinkingSeparatesRunsAndDisplaysBetweenFolds() {
+        let block = (0..<3).map { _ in tool() } + [msg("thinking", "the pivotal idea")]
             + (0..<2).map { _ in tool() }
         let messages = [msg("user", "go")] + block + [msg("assistant", "ok")]
         let heads = TranscriptDoc.toolRunHeads(messages)
-        XCTAssertEqual(Set(heads.values).count, 1, "one block, not three")
-        XCTAssertEqual(heads.count, 6, "all six rows (5 tools + 1 thought) fold together")
+        XCTAssertEqual(Set(heads.values).count, 2,
+                       "the thought splits the tools into two folds")
+        XCTAssertEqual(heads.count, 5, "only the five tool rows fold")
         let folded = TranscriptDoc.build(messages, style: style, newMarker: nil,
                                          policy: .init(canRetry: false, expanded: [], expandedTools: []))
-        XCTAssertTrue(folded.string.contains("6 steps"), "steps = every consolidated row")
-        XCTAssertTrue(folded.string.contains("1 thought"), "thoughts are named")
-        XCTAssertEqual(folded.string.components(separatedBy: "\u{2699}").count - 1, 1,
-                       "exactly one summary line")
-        XCTAssertFalse(folded.string.contains("\u{2733} Thinking"),
-                       "no stray thinking header between folded groups")
+        XCTAssertTrue(folded.string.contains("the pivotal idea"),
+                      "the thought is DISPLAYED between the folds, not absorbed")
+        XCTAssertTrue(folded.string.contains("3 steps") && folded.string.contains("2 steps"),
+                      "fold - thought - fold reads as narrative")
+        XCTAssertFalse(folded.string.contains("1 thought"),
+                       "summaries no longer count thoughts")
     }
 
-    func testThinkingRowsAloneNeverFoldAndDontLowerTheBar() {
+    func testThinkingRowsNeverFoldAndDontLowerTheBar() {
         let messages = [msg("user", "go"), msg("thinking", "a"), msg("thinking", "b"),
                         msg("thinking", "c"), msg("thinking", "d"), msg("assistant", "ok")]
         XCTAssertTrue(TranscriptDoc.toolRunHeads(messages).isEmpty,
-                      "a pure thinking run keeps its own quiet headers")
+                      "thinking rows are content, never fold material")
         let one = [msg("user", "go"), msg("thinking", "a"), tool(), msg("assistant", "ok")]
         XCTAssertTrue(TranscriptDoc.toolRunHeads(one).isEmpty,
                       "a thought must not push a single tool call over the fold threshold")
