@@ -51,8 +51,31 @@ enum ChatProviderModels {
         return (try? JSONDecoder().decode(Wire.self, from: data))?.models
     }
 
+    /// The LOCAL server's live catalog (phase 412). Nothing to seed from disk
+    /// -- the server is the source of truth and refreshLocal fills it when
+    /// the picker shows the agent.
+    @MainActor private(set) static var localModels: [String] = []
+
     @MainActor private static var lastCodexRefresh: Date?
     @MainActor private static var codexRefreshInFlight = false
+    @MainActor private static var lastLocalRefresh: Date?
+    @MainActor private static var localRefreshInFlight = false
+
+    /// The local twin of refreshCodex, through the same Go contract
+    /// (`model --agent local --json`). Same discipline: one in flight, one
+    /// per minute, a failed shell keeps the current list.
+    @MainActor static func refreshLocal(commandemPath: String?) async {
+        guard let commandemPath, !localRefreshInFlight else { return }
+        if let last = lastLocalRefresh, Date().timeIntervalSince(last) < 60 { return }
+        localRefreshInFlight = true
+        defer { localRefreshInFlight = false }
+        lastLocalRefresh = Date()
+        let result = await CommandemExec.capture(commandemPath: commandemPath,
+                                                 ["model", "--agent", "local", "--json"])
+        guard result.ok, let fresh = decodeWire(Data(result.output.utf8)),
+              !fresh.isEmpty, fresh != localModels else { return }
+        localModels = fresh
+    }
 
     /// Refresh the codex catalog through the Go-owned contract. At most one
     /// in flight; at most one per minute (the vendor cache itself changes
@@ -73,8 +96,13 @@ enum ChatProviderModels {
 
     @MainActor
     static func models(for agent: String, selected: String = "default") -> [String] {
-        var result = agent == "claude" ? ChatModelPrefs.all
-            : ["default"] + (agent == "codex" ? codexModels : [])
+        var result: [String]
+        switch agent {
+        case "claude": result = ChatModelPrefs.all
+        case "codex": result = ["default"] + codexModels
+        case "local": result = ["default"] + localModels
+        default: result = ["default"]
+        }
         if !selected.isEmpty && !result.contains(selected) { result.append(selected) }
         return result
     }
@@ -140,6 +168,8 @@ struct ChatProviderPicker: View {
         .task(id: agent) {
             if agent == "codex" {
                 await ChatProviderModels.refreshCodex(commandemPath: commandemPath)
+            } else if agent == "local" {
+                await ChatProviderModels.refreshLocal(commandemPath: commandemPath)
             }
         }
     }

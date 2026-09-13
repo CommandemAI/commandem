@@ -14,6 +14,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/geminibin"
+	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/sources/codex"
 	"github.com/Scarcrux/commandem/internal/sources/gemini"
 )
@@ -56,6 +57,8 @@ func LookupTurnAgent(name string) (TurnAgent, bool) {
 		return geminiAgent{}, true
 	case "goose":
 		return gooseAgent{}, true
+	case "local":
+		return localAgent{}, true
 	}
 	return nil, false
 }
@@ -119,6 +122,21 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			}
 			if h.Truncated {
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Showing a bounded Gemini transcript. The complete conversation remains in Gemini."})
+			}
+		}
+	}
+
+	if agent.Name() == "local" && resumeID != "" {
+		emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: resumeID})
+		h, err := localchat.ReadHistory(opts.WorkingDir, resumeID)
+		if err != nil {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Local session record could not be loaded. The next message starts from the saved id; a resume failure will be reported."})
+		} else {
+			for _, m := range h.Messages {
+				emit(ChatEvent{Event: "message", Ts: nowRFC(), Role: m.Role, Text: m.Text, Historical: true})
+			}
+			if h.Truncated {
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Showing a bounded tail of the local session. The complete record stays in the commandem support directory."})
 			}
 		}
 	}

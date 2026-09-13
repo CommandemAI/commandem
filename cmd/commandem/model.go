@@ -30,6 +30,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/Scarcrux/commandem/internal/localchat"
 	codexsrc "github.com/Scarcrux/commandem/internal/sources/codex"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -70,8 +71,38 @@ func cmdModelAgent(agent string, jsonOut bool) int {
 			fmt.Printf("(codex catalog fetched %s)\n", cat.FetchedAt)
 		}
 		return 0
+	case "local":
+		// The local chat agent's catalog (phase 412): what the discovered
+		// OpenAI-compatible server actually serves, in the SAME wire shape as
+		// the codex branch so the desktop's decodeWire reads both.
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		var models []string
+		if base, err := localchat.ResolveServer(ctx); err == nil {
+			models, _ = llm.ListLocalModels(ctx, base)
+		}
+		if jsonOut {
+			out := struct {
+				Agent  string   `json:"agent"`
+				Models []string `json:"models"`
+			}{Agent: agent, Models: models}
+			if out.Models == nil {
+				out.Models = []string{}
+			}
+			b, _ := json.MarshalIndent(out, "", "  ")
+			fmt.Println(string(b))
+			return 0
+		}
+		if len(models) == 0 {
+			fmt.Println("commandem: no local model server found (start ollama / LM Studio / llama.cpp, or set COMMANDEM_LOCAL_LLM_URL).")
+			return 0
+		}
+		for _, m := range models {
+			fmt.Println(m)
+		}
+		return 0
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: model --agent supports: codex. (claude's chat models are fixed per release; gemini takes a free-form model name in the chat composer.)\n")
+		fmt.Fprintf(os.Stderr, "commandem: model --agent supports: codex, local. (claude's chat models are fixed per release; gemini takes a free-form model name in the chat composer.)\n")
 		return 1
 	}
 }

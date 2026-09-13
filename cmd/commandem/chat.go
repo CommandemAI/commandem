@@ -101,7 +101,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		ta, ok := agents.LookupTurnAgent(agentName)
 		if !ok {
 			fmt.Fprintf(os.Stderr,
-				"commandem: chat --agent %q is not supported (try: claude, codex, gemini, goose).\n",
+				"commandem: chat --agent %q is not supported (try: claude, codex, gemini, goose, local).\n",
 				agentName)
 			return 2
 		}
@@ -119,6 +119,12 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		}
 		if agentName == "codex" && agents.CodexApprovalEnabled(agents.ChatOpts{InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1", Mode: mode, Autonomy: agents.ParseAutonomyTier(autonomy)}) {
 			posture = "Codex workspace sandbox with native one-time approval prompts (network restricted until explicitly approved)"
+		}
+		if agentName == "local" {
+			// Honest posture: a raw model API executes NOTHING -- there is no
+			// sandbox because there is no execution. Tools arrive only with
+			// the gated loop (phase 413), where commandem is the executor.
+			posture = "a local model server, CHAT-ONLY (no tool execution; conversation and code context stay on this machine)"
 		}
 		// Effort is PROVIDER vocabulary (395.1): codex takes its own
 		// model_reasoning_effort values; gemini/goose have no verified effort

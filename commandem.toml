@@ -3493,10 +3493,14 @@ name = "Commandem"
 
 [[phase]]
   title = "Local-agent chat adapter (ollama/llama.cpp over the OpenAI-compatible API)"
-  status = "next"
+  status = "now"
   note = "A 'local' TurnAgent in the existing agentproxy resume-per-turn model: each turn is a chat-completions call against the discovered server (internal/llm's local provider + model verb discovery reused, NOT a new client), conversation state stored commandem-side (the server is stateless), streamed deltas mapped to the shared ChatEvent protocol so the desktop pane renders it identically to claude/codex/gemini. Model picker = the server's live model list (model --agent local --json, the 395.4 Go-contract pattern). Directives parity: the system prompt carries the brief-managed context the CLI agents load natively (CLAUDE.md/AGENTS.md via brief.ComposeForProject + gatherCodebaseSummary's summary shape, budgeted by llm.InputCharBudget -- a 4k-window model gets the capped form). NO tool execution in this phase: chat-only lands first, the tool loop is its own phase because the gate design deserves its own review."
   milestone = "Open-source local models as first-class agents"
   issue = 0
+
+  [[phase.comment]]
+    text = "CORE SHIPPED + LIVE-VERIFIED (CLI side) 2026-09-13. internal/localchat owns conversation state (JSONL sessions keyed by the SYMLINK-CANONICALIZED encoded working dir -- the first live smoke wrote under /tmp and could not resume from /private/tmp, the exact class policy.LocalResource already guards); the localAgent TurnAgent spawns the hidden local-turn verb (commandem itself) per turn so ChatViaAgent is reused wholesale; MapEvent is a passthrough whose shape pin immediately caught a real drift (session vs session_id). Directives parity: system prompt carries CLAUDE.md capped to 8k chars. model --agent local serves the catalog in the codex wire shape; the desktop picker lists local + refreshes it. LIVE EVIDENCE against running ollama (5 models): discovery listed them; one real qwen3:8b turn streamed session/delta/message/result; a resume recalled the prior turn's content through commandem-owned state. Suites green (localchat 3, agents pins, cmd incl. verb-doc). HONEST REMAINDERS before closing: (1) desktop round-trip not yet driven (Swift built + tested, app not relaunch-verified); (2) reasoning-family <think> blocks not stripped if a model emits them in content; (3) sessions --agent local / History-tab listing (the 402 parity) not built; (4) no snapshot case for the local picker state."
+    at = "2026-09-13T16:01:33Z"
 
 [[phase]]
   title = "Gated tool loop for local agents (commandem executes, the gate decides)"
