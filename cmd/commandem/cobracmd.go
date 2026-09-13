@@ -1342,12 +1342,13 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("watch", false, "Re-read every 2s (Ctrl-C to exit).")
 			}, cmdPressure),
-		leafCobra("policy [ls|add|rm|test] [args]",
-			"Fleet policy: editable never/ask-first/allowed command rules across every repo + agent. All tiers editable (incl. floor lifts via unsafe-allow); lifts are disclosed, never silent.",
+		leafCobra("policy [ls|add|rm|test|grants] [args]",
+			"Fleet policy: editable never/ask-first/allowed command rules across every repo + agent. All tiers editable (incl. floor lifts via unsafe-allow); lifts are disclosed, never silent. `grants` lists the human-approved exact-operation grants the approval cards save (shared across compatible agents).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("project", "", "With `audit`: only decisions for this project.")
 				fs.Bool("md", false, "With `audit`: emit an exportable Markdown decision log (what the agent did + why each call was allowed/denied).")
+				fs.String("revoke", "", "With `grants`: revoke this exact grant ID.")
 			}, cmdPolicy),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 	}

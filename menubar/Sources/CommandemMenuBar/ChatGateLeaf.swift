@@ -17,32 +17,24 @@ import SwiftUI
 /// not bounded by its `==`. The reliable move is to stop reading it there.
 struct ChatGateLeaf: View {
     let chat: CommandemChat
+    @State private var showPermissions = false
 
     var body: some View {
         let _ = RenderWatch.tick("ChatGateLeaf")
         if let pc = chat.pendingConfirm {
+            VStack(alignment: .trailing, spacing: 2) {
             ConfirmCard(pc: pc,
-                        // Power-user default (owner: "power users don't want to
-                        // be prompted repeatedly for the same things"): a plain
-                        // Allow also remembers the pattern for THIS SESSION, so
-                        // the identical command auto-approves the rest of the
-                        // session instead of prompting again. Session-scoped
-                        // (resets next session), disclosed by the gate's "always
-                        // allowing X for this session" note. A pattern-less card
-                        // (a non-Bash tool) still allows once.
-                        onAllow: {
-                            if pc.pattern.isEmpty {
-                                chat.decide(pc.id, allow: true)
-                            } else {
-                                chat.decide(pc.id, allow: true,
-                                            scope: "session", pattern: pc.pattern)
-                            }
-                        },
+                        onAllow: { chat.decide(pc.id, allow: true) },
                         onDeny: { chat.decide(pc.id, allow: false) },
                         onAlways: { scope in
                             chat.decide(pc.id, allow: true,
                                         scope: scope, pattern: pc.pattern)
                         })
+            Button("Manage permissions…") { showPermissions = true }.font(.caption2)
+            }
+            .sheet(isPresented: $showPermissions) {
+                SharedPermissionsView(commandemPath: chat.permissionCommandemPath)
+            }
         }
     }
 }

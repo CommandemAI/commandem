@@ -75,6 +75,59 @@ func cmdPolicy(cmd *cobra.Command, args []string) int {
 	}
 
 	switch args[0] {
+	case "grants":
+		// The human-approved exact-operation grants the approval cards save
+		// (docs/shared-permissions.md) -- listed here because policy owns BOTH
+		// kinds of permission state: hand-authored rules and runtime grants.
+		//   policy grants [<pattern>] [--json]     list (optionally one project)
+		//   policy grants --revoke <id>            remove one grant
+		revoke, _ := cmd.Flags().GetString("revoke")
+		if revoke != "" {
+			if err := policy.RevokeGrant(revoke); err != nil {
+				fmt.Fprintln(os.Stderr, "commandem:", err)
+				return 1
+			}
+		}
+		project := ""
+		if len(args) > 1 {
+			if revoke != "" {
+				fmt.Fprintln(os.Stderr, "commandem: --revoke uses an exact grant ID; omit the project argument")
+				return 2
+			}
+			_, name, code := resolve(args[1])
+			if code != 0 {
+				return code
+			}
+			project = name
+		}
+		doc, err := policy.ReadGrants()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 1
+		}
+		if project != "" {
+			doc.Grants = policy.GrantsForProject(doc.Grants, project)
+		}
+		if jsonOut {
+			b, _ := json.MarshalIndent(doc, "", "  ")
+			fmt.Println(string(b))
+			return 0
+		}
+		if len(doc.Grants) == 0 {
+			fmt.Println("commandem: no saved grants. Approval cards save one when you Allow with a Conversation/Project/All-projects scope.")
+			return 0
+		}
+		for _, g := range doc.Grants {
+			where := g.Project
+			if g.Scope == "global" {
+				where = "all projects"
+			}
+			fmt.Printf("%s  %s  %s  (%s)\n", g.ID, g.Scope, where, g.Provider)
+			for _, a := range g.Actions {
+				fmt.Printf("  %s: %s\n", a.Kind, a.Resource)
+			}
+		}
+		return 0
 	case "audit":
 		n := 20
 		if len(args) > 1 {

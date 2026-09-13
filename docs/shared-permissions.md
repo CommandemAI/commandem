@@ -1,0 +1,96 @@
+# Shared approval grants
+
+Rework record (2026-09-13): this feature was first built as a SEPARATE
+layer -- an `internal/permissions` package with its own `permissions` verb
+and manager -- by the codex shared-permissions session, whose own closing
+assessment was that it "duplicates parts of the existing system and falls
+short of my stated plan to extend it." The owner chose the recommended
+rework, and the store now lives in `internal/policy` (grants.go): policy
+owns BOTH permission kinds (hand-authored rules and these runtime grants),
+the CLI surface is `commandem policy grants [project] [--json]` /
+`policy grants --revoke ID`, and the gate consults one authority. The
+store code, matching semantics, dropdown UX and tests carried over intact.
+
+The rework also RESTORED the disclosure invariant the donor had regressed:
+the donor routed every scoped Allow into the grant store, which would have
+made a project-scope Allow of a LIFTABLE command (git push / gh / curl /
+wget) a standing floor lift with no `unsafe_allow` entry, no `policy ls`
+visibility and no spawn-time disclosure. Now (`scopedAllowRoute`,
+test-pinned): hard-floor patterns keep the alwaysAllow floor-mode path at
+every scope; liftable patterns keep the disclosed `unsafe_allow` path for
+standing scopes and may only be granted at CONVERSATION scope (the grant
+dies with the chat -- no standing lift exists); ordinary operations become
+exact grants at the chosen scope. The read side enforces the same line:
+`GrantsAllow`'s conversationOnly flag means a standing grant for an
+elevated/floor command -- which the write side never creates, so it could
+only exist hand-forged -- never matches. The Codex bridge refuses standing
+scopes for those commands and names the disclosed path instead.
+
+The approval card has one Allow button and a scope dropdown: Once,
+Conversation, Project, All projects. Once is the default. Choosing a scope
+only changes the selection; Allow saves the grant and answers the request.
+Deny never saves a grant. Requests without an equivalent reusable operation
+remain one-time only, with an explicit explanation.
+
+Grants are stored in Commandem's private `permissions.json`, under its support
+directory, with versioned JSON, a strict interprocess lock, atomic writes and
+0600 permissions. Project identity is the registered project key, independent
+of provider, model and native thread ID. Renaming that registered key currently
+requires granting again; changing only the working directory does not.
+
+Commands match exact command text and a project-relative working directory.
+File edits/writes match exact project-relative paths. Symlinks escaping the
+project do not produce reusable grants. This version does not generalize shell
+prefixes, directory trees, network destinations or connector operations.
+Matching a grant never rewrites native sandbox settings or global floor mode.
+Explicit project/global deny rules preempt grants for requests reaching the
+approval bridge. Native permissions still govern operations the provider does
+not send for approval.
+
+Conversation identity belongs to the Commandem chat instance, so model and
+provider switches retain it. A new/forked conversation gets a new identity,
+as does switching to a different native conversation of the same provider.
+Quitting the app also ends this lifetime. Old conversation grants may remain
+visible in the manager but cannot match a new conversation identity.
+
+Use the composer's shield button to inspect grants and revoke by ID. The
+manager shows action, scope, source provider, creation and last-use timestamps.
+The CLI equivalent is `commandem policy grants [project] --json` and
+`commandem policy grants --revoke ID`. Revocation is checked on the next approval
+request, including in already-open chats. It cannot undo an action already
+approved. Existing policy rules remain a separate source of native permissions.
+
+Claude's hook gate and Codex's native app-server approvals consult this store.
+Codex uses on-request approval policy, and its per-turn app-server restarts no
+longer discard Commandem conversation/project grants. Readable Codex reasoning
+summary deltas are forwarded to the existing thinking display.
+
+Gemini's current headless transport has no verified equivalent approval-response
+bridge. It reports that shared grants are unavailable and retains its native
+permission mode. No approval equivalence is claimed for it, and no native rule
+files or approval bypass flags are added to simulate support.
+
+Causal record: the prior Claude scoped menu wrote its own session lists/policy,
+while Codex only accepted one-time replies and never consulted those grants.
+The ordinary Claude Allow button also implicitly remembered a session grant.
+The new explicit dropdown and provider-independent operation store address
+those concrete causes. Tests cover exact matching, project/conversation
+isolation, global scope, concurrent writes, revocation, file symlink escapes,
+explicit deny precedence and real fixture-backed Codex approvals using a grant
+created for Claude. A native-process restart test proves a Codex project grant
+prompts once across turns. No live model turn is needed for these checks.
+
+Validation (2026-09-13): full Go suite passed after adding the required CLI
+verb documentation; focused permission/adapter race checks passed again after
+legacy-rule compatibility was added. Full Swift completed 1,182 tests with
+20 skips and zero failures, including snapshots. The first restricted Go run
+could not bind localhost test servers; a restricted full Swift run stalled and
+was stopped before rerunning successfully with normal AppKit access. Release
+packaging likewise needed normal SwiftPM compiler access. No live model turn
+or production grant was created for validation.
+
+Existing project/global command allow rules also participate in Codex approvals
+for simple matching commands. Compound shell syntax does not inherit a legacy
+prefix grant; it needs an exact-operation grant. Those older policy rules remain
+visible and editable through the existing policy settings, separate from the
+new grant manager.

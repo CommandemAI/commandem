@@ -1,0 +1,157 @@
+package agents
+
+// Gate-side glue for the policy-owned grant store (policy/grants.go): turn a
+// hook payload or Codex approval request into exact GrantActions, consult
+// deny rules + grants, and record a card's scoped Allow through the RIGHT
+// mechanism. This file is deliberately thin adapter code -- the store,
+// matching and path canonicalization live in internal/policy, and the
+// disclosed standing-lift paths live in alwaysAllow (chatperm.go).
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/Scarcrux/commandem/internal/policy"
+)
+
+func approvalConversation() string {
+	if id := os.Getenv("COMMANDEM_APPROVAL_CONVERSATION"); len(id) >= 16 && len(id) <= 128 {
+		return id
+	}
+	return randomNonce()
+}
+
+func sharedActions(root string, p hookPayload) []policy.GrantAction {
+	var input struct {
+		Command  string `json:"command"`
+		FilePath string `json:"file_path"`
+	}
+	if json.Unmarshal(p.ToolInput, &input) != nil {
+		return nil
+	}
+	var actions []policy.GrantAction
+	var err error
+	switch p.ToolName {
+	case "Bash":
+		actions, err = policy.GrantCommand(root, p.Cwd, input.Command)
+	case "Write", "Edit":
+		actions, err = policy.GrantFiles(root, []string{input.FilePath})
+	}
+	if err != nil {
+		return nil
+	}
+	return actions
+}
+
+func sharedPattern(actions []policy.GrantAction) string {
+	if len(actions) == 0 {
+		return ""
+	}
+	out := []string{}
+	for _, a := range actions {
+		out = append(out, a.Kind+": "+a.Resource)
+	}
+	return strings.Join(out, "; ")
+}
+
+// Explicit user denies remain authoritative. Grants never rewrite floor mode,
+// sandbox policy, or native rule files as a side effect of clicking Allow.
+func sharedDenied(root string, actions []policy.GrantAction) bool {
+	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(root))
+	for _, a := range actions {
+		if a.Kind != "command" {
+			continue
+		}
+		verdict, rule := eff.Test(a.Resource)
+		if verdict == "deny" && rule.Source != "floor" {
+			return true
+		}
+	}
+	return false
+}
+
+// grantsRestricted reports whether these actions carry a LIFTABLE or
+// HARD-FLOOR command, whose grant matching must be conversation-only (the
+// standing scopes belong to the disclosed policy paths; see GrantsAllow).
+func grantsRestricted(actions []policy.GrantAction) bool {
+	for _, a := range actions {
+		if a.Kind != "command" {
+			continue
+		}
+		if _, elevated := MatchElevatedTool("Bash", a.Resource); elevated {
+			return true
+		}
+		if _, floor := MatchFloorTool("Bash", a.Resource); floor {
+			return true
+		}
+	}
+	return false
+}
+
+// scopedAllowRoute classifies a scoped Allow from the confirm card into the
+// mechanism that must record it, so the disclosure invariant survives the
+// grant store (the donor implementation routed EVERYTHING into grants,
+// which would have made a project-scope Allow of "git push" a standing
+// floor lift with no unsafe_allow entry, no `policy ls` visibility and no
+// spawn-time disclosure -- the exact silent-escalation class the floor
+// doctrine exists to prevent):
+//   - a HARD-FLOOR pattern keeps the alwaysAllow floor-mode path at EVERY
+//     scope (session floor-allows; standing scopes enable disclosed floor
+//     mode + unsafe_allow);
+//   - a LIFTABLE pattern keeps alwaysAllow (disclosed unsafe_allow) for
+//     STANDING scopes; its conversation scope may be an exact grant (a
+//     live human approved it, and the grant dies with the conversation --
+//     no standing lift exists);
+//   - everything else becomes an exact grant at the chosen scope.
+//
+// Pure, so the routing table is unit-pinned (sharedpermissions_test.go).
+func scopedAllowRoute(pattern, scope string) string {
+	if _, hard := MatchFloorTool("Bash", pattern); hard {
+		return "alwaysAllow"
+	}
+	if _, elevated := MatchElevatedTool("Bash", pattern); elevated && scope != "session" {
+		return "alwaysAllow"
+	}
+	return "grant"
+}
+
+func (g *permGate) rememberPending(id, pattern, scope string) bool {
+	if g.workingDir == "" || scopedAllowRoute(pattern, scope) == "alwaysAllow" {
+		g.alwaysAllow(pattern, scope, g.project, g.emit)
+		return true
+	}
+	g.mu.Lock()
+	actions, ok := g.sharedPending[id]
+	ch := g.pending[id]
+	g.mu.Unlock()
+	if !ok || ch == nil {
+		return false
+	}
+	if sharedDenied(g.workingDir, actions) {
+		return false
+	}
+	if err := policy.AddGrant(g.project, g.conversation, "claude", scope, actions); err != nil {
+		g.emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: fmt.Sprintf("Permission was not saved: %v. Request denied; retry with Allow once.", err)})
+		return false
+	}
+	g.emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Permission saved (" + scope + "): " + sharedPattern(actions)})
+	return true
+}
+
+// Existing user-authored project/global command rules remain useful across
+// providers. Complex shell programs stay one-time until explicitly granted as
+// exact operations; a legacy prefix must not swallow a second command.
+func legacySharedCommandAllowed(root string, actions []policy.GrantAction) bool {
+	if len(actions) != 1 || actions[0].Kind != "command" {
+		return false
+	}
+	command := actions[0].Resource
+	if strings.ContainsAny(command, ";|&`$<>\n\r") {
+		return false
+	}
+	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(root))
+	_, ok := policyAllowMatch(eff, "Bash", command)
+	return ok && !sharedDenied(root, actions)
+}

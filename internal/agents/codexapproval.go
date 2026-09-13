@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/codexbin"
+	"github.com/Scarcrux/commandem/internal/policy"
 )
 
 // CodexApprovalEnabled requires a watching client. Plan and explicit full auto
@@ -47,6 +48,7 @@ type codexApprovalItem struct {
 	Changes          []codexFileChange `json:"changes"`
 }
 type codexPendingApproval struct {
+	actions []policy.GrantAction
 	rpcID   json.RawMessage
 	card    ChatEvent
 	expires time.Time
@@ -165,7 +167,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	if err = enc.Encode(map[string]any{"method": "initialized"}); err != nil {
 		return sid, err
 	}
-	params := map[string]any{"cwd": opts.WorkingDir, "approvalPolicy": "untrusted", "approvalsReviewer": "user", "sandbox": "workspace-write"}
+	params := map[string]any{"cwd": opts.WorkingDir, "approvalPolicy": "on-request", "approvalsReviewer": "user", "sandbox": "workspace-write"}
 	if opts.Model != "" && opts.Model != "default" {
 		params["model"] = opts.Model
 	}
@@ -192,7 +194,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	}
 	sid = thread.Thread.ID
 	emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: sid})
-	turnParams := map[string]any{"threadId": sid, "cwd": opts.WorkingDir, "approvalPolicy": "untrusted", "approvalsReviewer": "user", "sandboxPolicy": map[string]any{"type": "workspaceWrite", "writableRoots": []string{opts.WorkingDir}, "networkAccess": false}, "input": []any{map[string]any{"type": "text", "text": prompt, "text_elements": []any{}}}}
+	turnParams := map[string]any{"threadId": sid, "cwd": opts.WorkingDir, "approvalPolicy": "on-request", "approvalsReviewer": "user", "sandboxPolicy": map[string]any{"type": "workspaceWrite", "writableRoots": []string{opts.WorkingDir}, "networkAccess": false}, "input": []any{map[string]any{"type": "text", "text": prompt, "text_elements": []any{}}}}
 	if opts.Model != "" && opts.Model != "default" {
 		turnParams["model"] = opts.Model
 	}
@@ -274,10 +276,26 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 					continue
 				}
 				decision := "decline"
-				if d.Decision == "allow" && d.Scope == "" && d.Pattern == "" {
-					decision = "accept"
+				if d.Decision == "allow" {
+					if d.Scope == "" {
+						decision = "accept"
+					} else if grantsRestricted(pending[0].actions) && d.Scope != "session" {
+						// Standing scopes of a liftable/hard-floor command
+						// never become silent grants -- those lifts live in
+						// disclosed policy. Claude's gate routes them through
+						// alwaysAllow; the Codex bridge has no such path, so
+						// it refuses and names the disclosed one. (Codex's
+						// sandbox blocks these anyway; the refusal keeps the
+						// store honest rather than gating real capability.)
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "A standing allowance of a guardrail command is a disclosed policy lift, not a grant: use `commandem policy add unsafe_allow ...`. Request denied; retry with Allow once."})
+					} else if err := policy.AddGrant(opts.Project, opts.approvalConversation, "codex", d.Scope, pending[0].actions); err == nil {
+						decision = "accept"
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Permission saved (" + d.Scope + "): " + sharedPattern(pending[0].actions)})
+					} else {
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Permission was not saved: " + err.Error() + ". Request denied; retry with Allow once."})
+					}
 				} else if d.Decision != "deny" {
-					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex supports one-time Allow or Deny here; this unsupported decision was denied."})
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Unsupported approval decision was denied."})
 				}
 				if err := resolve(0, decision); err != nil {
 					return sid, err
@@ -380,12 +398,41 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex command approval lacked a command or used an unsupported approval kind; denied."})
 				continue
 			}
+			var actions []policy.GrantAction
+			if msg.Method == "item/commandExecution/requestApproval" {
+				actions, _ = policy.GrantCommand(opts.WorkingDir, p.Cwd, p.Command)
+			} else {
+				var paths []string
+				for _, change := range items[p.ItemID].Changes {
+					paths = append(paths, change.Path)
+				}
+				actions, _ = policy.GrantFiles(opts.WorkingDir, paths)
+			}
+			if sharedDenied(opts.WorkingDir, append(actions, policy.GrantAction{Kind: "command", Resource: p.Command})) {
+				if err := reply(msg.ID, "decline"); err != nil {
+					return sid, err
+				}
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Request denied by an explicit project/global policy rule."})
+				continue
+			}
+			allowed, grantErr := policy.GrantsAllow(opts.Project, opts.approvalConversation, actions, grantsRestricted(actions))
+			if grantErr != nil {
+				return sid, fmt.Errorf("shared permissions: %w", grantErr)
+			}
+			if allowed || legacySharedCommandAllowed(opts.WorkingDir, actions) {
+				if err := reply(msg.ID, "accept"); err != nil {
+					return sid, err
+				}
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Allowed by shared permission: " + sharedPattern(actions)})
+				continue
+			}
+			card.Pattern = sharedPattern(actions)
 			var nonce [16]byte
 			if _, err := rand.Read(nonce[:]); err != nil {
 				return sid, err
 			}
 			card.ConfirmID = "codex-" + hex.EncodeToString(nonce[:])
-			pending = append(pending, codexPendingApproval{msg.ID, card, time.Now().Add(approvalTimeout)})
+			pending = append(pending, codexPendingApproval{actions: actions, rpcID: msg.ID, card: card, expires: time.Now().Add(approvalTimeout)})
 			if len(pending) == 1 {
 				emit(card)
 			}
@@ -429,6 +476,8 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			if err := cacheFile(codexApprovalItem{ID: patch.ItemID, Type: "fileChange", Changes: patch.Changes}); err != nil {
 				return sid, err
 			}
+		case "item/reasoning/summaryTextDelta":
+			emit(ChatEvent{Event: "thinking", Ts: nowRFC(), Text: p.Delta})
 		case "item/agentMessage/delta":
 			emit(ChatEvent{Event: "delta", Ts: nowRFC(), Text: p.Delta})
 		case "item/started":

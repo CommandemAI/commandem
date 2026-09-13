@@ -1054,6 +1054,11 @@ struct ConfirmCard: View {
     // Always-allow with scope (no dead ends): session | project | global.
     // nil hides the menu (callers that can't route scope, e.g. fixtures).
     var onAlways: ((String) -> Void)? = nil
+    @State private var permissionScope = ""
+
+    static func allow(scope: String, once: () -> Void, remember: ((String) -> Void)?) {
+        if scope.isEmpty { once() } else { remember?(scope) }
+    }
 
     private var accent: Color { pc.elevated ? .red : .orange }
     private var title: String {
@@ -1101,52 +1106,33 @@ struct ConfirmCard: View {
                 // 23:40 field wedge (see DiffPreview's doc comment).
                 DiffPreview(diff: pc.diff, maxBoxHeight: 150)
             }
-            // Standing "Always allow" (no dead ends). Shown for ordinary AND
-            // ELEVATED/liftable calls (git push/gh/curl/wget) -- the owner's
-            // no-dead-ends doctrine (2026-07-27) supersedes the earlier audit-C3
-            // "per-call only": a power user should not re-approve the same
-            // outward command forever. For an elevated command the project/
-            // global grant is a DISCLOSED floor lift (the Go gate writes
-            // unsafe_allow, named at every run start). Only the HARD floor
-            // (ssh/publishers/cloud CLIs) stays off the menu -- a plain allow
-            // cannot lift it (that needs floor_mode), so offering it would be a
-            // false affordance; we show a one-line pointer instead of a dead end.
-            // It lives on its OWN line and TRUNCATES a long pattern -- never
-            // `.fixedSize()`, which shoved Allow off the pane edge (the
-            // `rm -rf build/ && npm run docs` wedge).
-            // Standing "Always allow" is offered for EVERY gated call now,
-            // hard floor included (owner: "put back always allow by project/
-            // session/all"; "stop removing options power users want"). No dead
-            // ends -- the decision is made INLINE, never "go find a setting".
-            // For a hard-floor command the grant is DISCLOSED as a guardrail
-            // lift (the label says so, the Go gate logs it, and a project/all
-            // grant enables disclosed floor mode + writes unsafe_allow, named
-            // at every run start). Session scope is interactive-only + in-memory.
-            if let onAlways, !pc.pattern.isEmpty {
-                let liftNote = pc.floor ? " (lifts a HARD guardrail)"
-                                        : (pc.elevated ? " (lifts a guardrail)" : "")
-                HStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    Menu {
-                        Button("This session") { onAlways("session") }
-                        Button("This project") { onAlways("project") }
-                        Button("All projects") { onAlways("global") }
-                    } label: {
-                        Text("Always allow \"\(pc.pattern)\"\(liftNote)")
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                    .menuStyle(.borderlessButton)
-                }
-                .frame(maxWidth: .infinity)
+            if pc.pattern.isEmpty {
+                Text("This request supports one-time approval only.").font(.caption2).foregroundStyle(.secondary)
+            }
+            if !permissionScope.isEmpty, !pc.pattern.isEmpty {
+                Text(pc.pattern).font(.caption2.monospaced()).lineLimit(2)
+                    .help("Exact operation remembered across agents. Sandbox restrictions and explicit deny rules still apply.")
             }
             HStack {
                 Spacer()
                 Button("Deny", action: onDeny)
                     .keyboardShortcut(.cancelAction)
-                Button("Allow", action: onAllow)
+                if onAlways != nil, !pc.pattern.isEmpty {
+                    Picker("Permission duration", selection: $permissionScope) {
+                        Text("Once").tag("")
+                        Text("Conversation").tag("session")
+                        Text("Project").tag("project")
+                        Text("All projects").tag("global")
+                    }
+                    .labelsHidden().pickerStyle(.menu).fixedSize()
+                    .accessibilityLabel("Permission duration and scope")
+                }
+                Button("Allow") {
+                    Self.allow(scope: permissionScope, once: onAllow, remember: onAlways)
+                }
             }
         }
+        .onChange(of: pc.id) { _ in permissionScope = "" }
         .padding(10)
         // Fill the pane width so a long, unbreakable preview token (a long
         // command/path with no spaces) truncates WITHIN the card instead of

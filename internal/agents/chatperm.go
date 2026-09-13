@@ -70,6 +70,7 @@ const hookMatcherTimeoutSecs = 600
 // gate needs. The hook process forwards its stdin verbatim; the proxy
 // parses this.
 type hookPayload struct {
+	Cwd       string          `json:"cwd"`
 	ToolName  string          `json:"tool_name"`
 	ToolInput json.RawMessage `json:"tool_input"`
 	ToolUseID string          `json:"tool_use_id"`
@@ -83,6 +84,9 @@ type permDecision struct {
 
 // permGate is the proxy-side permission rendezvous.
 type permGate struct {
+	workingDir    string
+	conversation  string
+	sharedPending map[string][]policy.GrantAction
 	allowOverride bool // one-time hard-floor overrides armed (gate prompts the floor)
 	// autoApproveDefault: acceptEdits-mode semantics -- the gate is a
 	// POLICY enforcement point, not a universal prompter: any call that is
@@ -266,7 +270,9 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// through policy, hard floor enabling disclosed floor mode). Nonce is
 		// already validated above, so this is authenticated.
 		if dec.Decision == "allow" && dec.Scope != "" && dec.Pattern != "" {
-			g.alwaysAllow(dec.Pattern, dec.Scope, g.project, g.emit)
+			if !g.rememberPending(dec.ID, dec.Pattern, dec.Scope) {
+				dec.Decision = "deny"
+			}
 		}
 		g.resolve(dec.ID, dec.Decision, dec.Reason)
 		writeDecision(conn, permDecision{Decision: "ok"}) // ack to the caller
@@ -284,6 +290,26 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		id = fmt.Sprintf("c_%d", time.Now().UnixNano())
 	}
 
+	actions := sharedActions(g.workingDir, p)
+	if g.workingDir != "" {
+		if sharedDenied(g.workingDir, append(actions, policy.GrantAction{Kind: "command", Resource: bashCommand(p.ToolName, p.ToolInput)})) {
+			writeDecision(conn, permDecision{Decision: "deny", Reason: "Explicit project/global deny rule"})
+			return
+		}
+		// Liftable / hard-floor commands match CONVERSATION grants only:
+		// their standing allowances belong to the disclosed policy paths
+		// (see scopedAllowRoute + GrantsAllow's conversationOnly doc).
+		allowed, err := policy.GrantsAllow(g.project, g.conversation, actions,
+			grantsRestricted(actions))
+		if err != nil {
+			writeDecision(conn, permDecision{Decision: "deny", Reason: "Shared permission store unreadable"})
+			return
+		}
+		if allowed {
+			writeDecision(conn, permDecision{Decision: "allow", Reason: "Matching shared permission"})
+			return
+		}
+	}
 	// FLEET-POLICY ASK TIER first: a command the user marked "ask me first"
 	// ALWAYS prompts -- it preempts every tier's auto-approve. This is the
 	// interactive half of the ask contract (unattended runs fold ask into
@@ -389,6 +415,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	defer func() {
 		g.mu.Lock()
 		delete(g.pending, id)
+		delete(g.sharedPending, id)
 		g.mu.Unlock()
 		approvals.Remove(id) // leave the cross-project registry on any exit
 	}()
@@ -473,6 +500,13 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	g.mu.Lock()
 	if g.nonces == nil {
 		g.nonces = map[string]string{}
+	}
+	if g.workingDir != "" {
+		if g.sharedPending == nil {
+			g.sharedPending = map[string][]policy.GrantAction{}
+		}
+		g.sharedPending[id] = actions
+		allowPattern = sharedPattern(actions)
 	}
 	g.nonces[id] = nonce
 	g.mu.Unlock()

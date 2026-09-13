@@ -349,13 +349,14 @@ type ChatEvent struct {
 
 // ChatOpts configures one proxy session.
 type ChatOpts struct {
-	Project    string // display name (lock + hello)
-	WorkingDir string // claude runs here
-	Mode       string // claude permission mode; "" -> "default"
-	ResumeID   string // optional: resume a prior claude session id
-	Fork       bool   // with ResumeID: branch into a NEW session (--fork-session)
-	Model      string // claude --model; "" / "default" -> claude default
-	Effort     string // claude --effort low|medium|high; "" -> default
+	approvalConversation string
+	Project              string // display name (lock + hello)
+	WorkingDir           string // claude runs here
+	Mode                 string // claude permission mode; "" -> "default"
+	ResumeID             string // optional: resume a prior claude session id
+	Fork                 bool   // with ResumeID: branch into a NEW session (--fork-session)
+	Model                string // claude --model; "" / "default" -> claude default
+	Effort               string // claude --effort low|medium|high; "" -> default
 	// InteractiveApproval opts this session into per-tool Allow/Deny
 	// prompts (the chat client proves it can render them). Claude uses its
 	// hook gate; Codex uses app-server in watched/default or guarded modes.
@@ -1473,6 +1474,8 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 				Text: "interactive approval unavailable (" + err.Error() + "); using static permissions"})
 		} else {
 			gate = g
+			g.workingDir = opts.WorkingDir
+			g.conversation = approvalConversation()
 			g.autoApproveDefault = opts.Mode == "acceptEdits" ||
 				opts.Mode == "bypassPermissions" || powerMode
 			g.policy = eff
@@ -1512,6 +1515,8 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			g.tier = opts.Autonomy
 			g.policy = eff
 			gate = g
+			g.workingDir = opts.WorkingDir
+			g.conversation = approvalConversation()
 			g.autoApproveDefault = opts.Mode == "acceptEdits" ||
 				opts.Mode == "bypassPermissions" || powerMode
 			settingsJSON = g.settingsJSON(exe, false)
@@ -1852,7 +1857,9 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		if json.Unmarshal([]byte(line), &d) == nil && d.ConfirmID != "" {
 			if gate != nil {
 				if d.Decision == "allow" && d.Scope != "" && d.Pattern != "" {
-					gate.alwaysAllow(d.Pattern, d.Scope, project, emit)
+					if !gate.rememberPending(d.ConfirmID, d.Pattern, d.Scope) {
+						d.Decision = "deny"
+					}
 				}
 				gate.resolve(d.ConfirmID, d.Decision, d.Reason)
 			}
