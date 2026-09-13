@@ -38,7 +38,11 @@ struct ActivityDetailView: View {
                         Text(loadError).foregroundStyle(.secondary).font(.callout)
                     }
                     if !header.isEmpty {
-                        Text(header).font(.system(.caption, design: .monospaced))
+                        // Phase:/Ticket: trailers + <project>#<n> refs are
+                        // live links to the phase (272 leg 2; the trailer's
+                        // project is this event's).
+                        Text(ActivityRefLink.attributed(header, project: event.project))
+                            .font(.system(.caption, design: .monospaced))
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }

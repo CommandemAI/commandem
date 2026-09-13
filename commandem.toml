@@ -2136,7 +2136,7 @@ name = "Commandem"
 
 [[phase]]
   title = "Follow-up (phase 175 remainder): linkify <project>#<n> in the ACTIVITY feed rows, commit views showing Phase:/Ticket: trailers, and the roadmap chips themselves (chat transcript linkify + CLI open + phase-precise scroll already shipped). Plus secondary/right-click 'Open issue on GitHub' when a phase is promoted (gh issue view --web URL). Low-risk: each reuses the commandem://roadmap deep link + TranscriptDoc.knownProjectNames snapshot the chat linkifier established."
-  status = "next"
+  status = "done"
   milestone = "Reach native parity across every surface"
   issue = 0
 
@@ -2147,6 +2147,10 @@ name = "Commandem"
   [[phase.comment]]
     text = "Leg 1 shipped 2026-09-13: activity-feed row titles linkify <project>#<n> refs into the commandem://roadmap deep link the app already routes (ActivityRefLink, pure + test-pinned; a bare #n or #hex never links). REMAINING: the commit-view Phase:/Ticket: trailers and the roadmap chips in chat text."
     at = "2026-09-13T17:04:09Z"
+
+  [[phase.comment]]
+    text = "CLOSED 2026-09-13, all legs delivered across two commits: (leg 1, 19a9223d) activity-feed row titles linkify <project>#<n> via ActivityRefLink (pure, pinned incl. the bare-#n/hex-color non-links); (leg 2) the commit detail header links Phase:/Ticket: trailers to the EVENT's own project's phase (the project-context overload; pinned: explicit refs keep their named project while trailers take the event's, and no project context means no trailer link); (leg 3) the home roadmap lane cards navigate PRECISELY through the commandem://roadmap deep link (project -> Roadmap tab -> phase) instead of the generic board; (leg 4) right-click on a promoted card offers Open issue #N on GitHub (gh issue view --web in the project's working dir; browser-only, nothing mutates) plus Open-on-the-board as the general fallback. All reuse the deep link the chat linkifier established -- the phase's own low-risk constraint held."
+    at = "2026-09-13T21:58:12Z"
 
 [[phase]]
   title = "Feat: permissions much less strict for power users (owner: 'we want permissions much less strict than VS Code; power users don't want repeated prompts for the same thing'). (1) 'Always allow' RESTORED on liftable/elevated cards (git push/gh/curl/wget) -- the no-dead-ends doctrine (2026-07-27) supersedes audit-C3's per-call-only; project/global grants of an elevated command are DISCLOSED floor lifts (Go alwaysAllow -> unsafe_allow, named at every run start via standingAllowTier). Hard floor stays off the card but gets a 'enable disclosed floor mode' pointer (not a dead end). (2) Plain 'Allow' is now SESSION-STICKY: allowing a command remembers its pattern for the session (scope=session+pattern), so the identical command auto-approves the rest of the session instead of re-prompting. Session-scoped, disclosed by the gate note. Tested: standingAllowTier (liftable->unsafe_allow, ordinary->allow)."

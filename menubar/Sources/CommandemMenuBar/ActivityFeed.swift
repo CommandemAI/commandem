@@ -510,6 +510,28 @@ struct KindPill: View {
 /// must be a positive number, and the link is the commandem://roadmap deep
 /// link CommandemApp.onOpenURL already routes to the phase.
 enum ActivityRefLink {
+    /// The project-context overload (272 leg 2): commit trailers name a bare
+    /// phase ("Phase: 411" / "Ticket: 7") whose project is the EVENT's, so a
+    /// caller that knows the project gets those linked too, on top of the
+    /// explicit <project>#<n> refs.
+    static func attributed(_ s: String, project: String) -> AttributedString {
+        var out = attributed(s)
+        guard !project.isEmpty,
+              let re = try? NSRegularExpression(
+                  pattern: #"(?:Phase|Ticket):\s*([0-9]+)"#, options: [.caseInsensitive])
+        else { return out }
+        let ns = s as NSString
+        for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
+            guard let n = Int(ns.substring(with: m.range(at: 1))), n >= 1,
+                  let url = URL(string: "commandem://roadmap/\(project)/\(n)"),
+                  let swiftRange = Range(m.range, in: s),
+                  let attrRange = out.range(of: String(s[swiftRange])) else { continue }
+            out[attrRange].link = url
+            out[attrRange].underlineStyle = .single
+        }
+        return out
+    }
+
     static func attributed(_ s: String) -> AttributedString {
         var out = AttributedString(s)
         guard s.contains("#"),
