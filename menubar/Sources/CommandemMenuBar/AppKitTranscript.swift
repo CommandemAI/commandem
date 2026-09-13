@@ -98,7 +98,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
               showStamp: ChatAppearancePrefs.showTimestamp,
               bubbleRadius: ChatAppearancePrefs.bubbleRadius,
               inlineActions: ChatAppearancePrefs.inlineActions,
-              agentName: agentName)
+              agentName: agentName,
+              foldSteps: ChatAppearancePrefs.foldSteps)
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
