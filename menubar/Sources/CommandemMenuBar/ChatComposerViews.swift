@@ -200,6 +200,10 @@ extension ChatPaneView {
                           isEnabled: chat.pendingConfirm == nil,
                           slashCommands: chat.slashCommands,
                           workingDir: projectWorkingDir,
+                          // "@Commander" typeahead in the native @-completion:
+                          // armed only where submit actually routes a summon
+                          // (the chatAgent == "claude" branch below).
+                          agentMention: chatAgent == "claude" ? AgentIdentityPrefs.name : "",
                           onSend: submit,
                           onRecall: historyPrev,
                           onRecallForward: historyNext,
