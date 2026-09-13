@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/board"
 	"github.com/Scarcrux/commandem/internal/conductor"
 	"github.com/Scarcrux/commandem/internal/orchestrate"
@@ -139,5 +140,37 @@ func TestPostSynthesisToBoard(t *testing.T) {
 	postSynthesisToBoard("goal", 1, "")
 	if msgs, _ := st.List(10); len(msgs) != 1 {
 		t.Fatalf("empty review must not post, got %d", len(msgs))
+	}
+}
+
+// Phase 264: a help request stages a plan-only run (kind=help) + a board
+// note -- and starts NOTHING (the enqueue safety class).
+func TestAssistStagesHelpRunAndBoardNote(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", home)
+	dir := t.TempDir()
+	if _, err := registry.Register(registry.ProjectConfig{Name: "needy", WorkingDir: dir}); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := execVerb(t, "assist", "needy", "the tests hang on CI and I cannot reproduce it"); code != 0 {
+		t.Fatalf("assist exited %d: %s", code, out)
+	}
+	st, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := st.ListRuns()
+	if len(runs) != 1 || runs[0].Kind != "help" || runs[0].Phase != agents.Queued ||
+		runs[0].Mode != "plan" || !strings.Contains(runs[0].Task, "cannot reproduce") {
+		t.Fatalf("runs = %+v", runs)
+	}
+	bd, err := board.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgs, _ := bd.List(5)
+	if len(msgs) != 1 || msgs[0].From != "needy" || !strings.Contains(msgs[0].Body, "HELP REQUESTED") {
+		t.Fatalf("board = %+v", msgs)
 	}
 }

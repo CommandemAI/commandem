@@ -2095,9 +2095,13 @@ name = "Commandem"
 
 [[phase]]
   title = "Projects request orchestrator help (sanctioned plan-only escalation, NOT auto-step-in): an agent stages an explicit help request that lands in attention/queue for owner approval, then dispatches -- same no-silent-execution shape as triggers/enqueue. Auto-intervention stays refused (no always-on swarm); this gives the bottom-up channel the current attention->user->dispatch flow lacks. Concretizes the LATER 'agent-to-agent interop' phase; post-release, not a v1.0 gate."
-  status = "next"
+  status = "done"
   milestone = "Make unattended execution provably safe"
   issue = 0
+
+  [[phase.comment]]
+    text = "CLOSED 2026-09-13. The bottom-up channel exists as : it STAGES a durable plan-only AgentRun (kind=help, phase queued -- the queue/runner/approve flow unchanged, the enqueue safety class) and posts a board handoff note so the request is visible on the home Messages section immediately; the run enters the attention flow when the runner plans it (awaiting-approval, urgency 70). No silent execution: nothing runs until the owner's runner + approve, exactly the triggers/enqueue shape the phase demanded, and auto-intervention stays refused. Test-pinned (TestAssistStagesHelpRunAndBoardNote: kind/phase/mode/task + the board note; zero runs started). Registered in the agent category with cross-references (enqueue/handoff/board); CLAUDE.md verb doc + help golden updated."
+    at = "2026-09-13T22:05:28Z"
 
 [[phase]]
   title = "Perf (freeze cluster): roadmap phases-header extracted to an Equatable leaf (RoadmapPhaseHeader) -- CompanionSlotProbe phases.header +230us/tick -> ~0 (1079->797us). Next levers toward <1ms: phases.open.docs (+522), milestones (+177)"
