@@ -174,6 +174,32 @@ func RevokeGrant(id string) error {
 // disclosed policy paths (unsafe_allow / floor mode) -- so a project/global
 // entry in this file, which could only exist hand-written, can never become
 // a silent standing lift.
+// grantActionCovers reports whether a saved grant action covers a requested
+// one. File actions match exactly (a write grant names ONE canonical path).
+// Command actions match by TOKEN-BOUNDARY PREFIX in the same directory -- the
+// session-allow semantics the chat gate has always used (audit C3: equal, or
+// continuing with a space, so a grant of "go test" covers "go test ./x" but
+// never "go testify") -- with one restriction the STANDING store needs that
+// the live gate does not: the part beyond the prefix must be plain arguments,
+// never shell composition. A grant of "go test ./..." must not cover
+// "go test ./... && git push" (pinned by TestClaudeGrantMatchesCodexRequest);
+// prefix matching alone would have let a compound ride a grant that was never
+// written for it. Exact equality (the donor's semantics) made every argument
+// variation a fresh prompt, the fatigue the owner reported 2026-09-13.
+func grantActionCovers(saved, want GrantAction) bool {
+	if saved == want {
+		return true
+	}
+	if saved.Kind != "command" || want.Kind != "command" || saved.Directory != want.Directory {
+		return false
+	}
+	if !strings.HasPrefix(want.Resource, saved.Resource+" ") {
+		return false
+	}
+	rest := want.Resource[len(saved.Resource):]
+	return !strings.ContainsAny(rest, "|&;<>`\n") && !strings.Contains(rest, "$(")
+}
+
 func GrantsAllow(project, conversation string, actions []GrantAction, conversationOnly bool) (bool, error) {
 	if len(actions) == 0 {
 		return false, nil
@@ -200,7 +226,7 @@ func GrantsAllow(project, conversation string, actions []GrantAction, conversati
 					continue
 				}
 				for _, allowed := range g.Actions {
-					if allowed == a {
+					if grantActionCovers(allowed, a) {
 						found = i
 						break
 					}

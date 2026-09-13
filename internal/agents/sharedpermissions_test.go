@@ -185,3 +185,28 @@ func TestGrantsRestrictedFlagsElevatedAndFloorCommands(t *testing.T) {
 		t.Fatal("file write flagged restricted")
 	}
 }
+
+// An Allow saves the confirm card's PATTERN when it is a safe shortening of
+// the raw command (what the user read is what is saved); a compound command
+// is never generalized because suggestAllowPattern never shortens one.
+func TestGeneralizeCommandActionsSavesTheCardPattern(t *testing.T) {
+	acts := []policy.GrantAction{{Kind: "command", Resource: "git push origin main", Directory: "/r"}}
+	got := generalizeCommandActions(acts, "git push")
+	if got[0].Resource != "git push" {
+		t.Fatalf("want pattern saved, got %q", got[0].Resource)
+	}
+	// Pattern not a token-boundary prefix: raw command kept.
+	acts = []policy.GrantAction{{Kind: "command", Resource: "git push 2>&1 | tail -3", Directory: "/r"}}
+	full := "git push 2>&1 | tail -3"
+	if got := generalizeCommandActions(acts, full); got[0].Resource != full {
+		t.Fatalf("compound must stay full, got %q", got[0].Resource)
+	}
+	if got := generalizeCommandActions(acts, "git pu"); got[0].Resource != full {
+		t.Fatalf("non-token prefix must not generalize, got %q", got[0].Resource)
+	}
+	// File actions are untouched.
+	facts := []policy.GrantAction{{Kind: "file.write", Resource: "/r/README.md"}}
+	if got := generalizeCommandActions(facts, "git push"); got[0].Resource != "/r/README.md" {
+		t.Fatalf("file action must be untouched, got %q", got[0].Resource)
+	}
+}
