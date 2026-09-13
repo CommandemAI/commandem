@@ -90,6 +90,30 @@ func grantsRestricted(actions []policy.GrantAction) bool {
 	return false
 }
 
+// generalizeCommandActions rewrites a command action's resource to the
+// confirm card's PATTERN when that pattern is a safe shortening of the raw
+// command (equal, or a token-boundary prefix of it -- the same relation
+// grantActionCovers matches by). suggestAllowPattern only ever shortens
+// non-compound commands (git/gh two-word, single-word), so a compound like
+// "git push && curl" is never generalized; it stays the full string. This is
+// what lets one Allow of "git push origin main" stop re-prompting for every
+// later push variant (owner fatigue report, 2026-09-13) -- the card already
+// SHOWED the pattern, so what is saved is exactly what the user read.
+func generalizeCommandActions(actions []policy.GrantAction, pattern string) []policy.GrantAction {
+	if pattern == "" {
+		return actions
+	}
+	out := make([]policy.GrantAction, len(actions))
+	for i, a := range actions {
+		if a.Kind == "command" &&
+			(a.Resource == pattern || strings.HasPrefix(a.Resource, pattern+" ")) {
+			a.Resource = pattern
+		}
+		out[i] = a
+	}
+	return out
+}
+
 // scopedAllowRoute classifies a scoped Allow from the confirm card into the
 // mechanism that must record it, so the disclosure invariant survives the
 // grant store (the donor implementation routed EVERYTHING into grants,
@@ -132,6 +156,7 @@ func (g *permGate) rememberPending(id, pattern, scope string) bool {
 	if sharedDenied(g.workingDir, actions) {
 		return false
 	}
+	actions = generalizeCommandActions(actions, pattern)
 	if err := policy.AddGrant(g.project, g.conversation, "claude", scope, actions); err != nil {
 		g.emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: fmt.Sprintf("Permission was not saved: %v. Request denied; retry with Allow once.", err)})
 		return false
