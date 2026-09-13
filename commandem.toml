@@ -323,10 +323,14 @@ name = "Commandem"
 
 [[phase]]
   title = "Hover-revealed message actions (replace the always-visible action row)"
-  status = "next"
+  status = "done"
   note = "Owner: \"vs code has a copy icon that appears on mouseover. maybe we should also have a menu that appears on mouseover instead of the row of text below each message?\" Right on both counts: the persistent Copy/Reply/Edit/Resend row under every message is visual noise proportional to message count, and hover is where that vocabulary lives everywhere else. NOT a paint-only change, which is why it is its own phase: the action row currently occupies LAYOUT, so hiding it changes the document height, and revealing on hover would reflow unless the space is reserved or the actions move onto the header line. The cheap version worth trying first: render the runs transparent and paint them on hover (HoverTextView already tracks a hovered range and repaints without laying out), which gets hover reveal at zero layout cost but keeps the row's vertical space. The better version moves them onto the header line beside the timestamp, which removes the row entirely -- more work, and the right end state."
   milestone = "Reach native parity across every surface"
   issue = 0
+
+  [[phase.comment]]
+    text = "CLOSED 2026-09-13 by reconciliation: shipped long ago, never marked. The hover action bar IS the mouseover menu the owner asked for (HoverActionBar in ChatTranscriptDoc.swift, self-described as such), and the always-visible action row has been OFF by default since it landed (Style.inlineActions, surviving as the opt-in Settings toggle) -- both halves of the ask delivered. Refinements since: per-message anchoring (owner 2026-08-29), hover-revealed timestamps (271ff0d0), the reach-across-the-gap keep-alive (b31720b6), and today's corner-pin offset heal. The phase text predates all of it."
+    at = "2026-09-13T16:50:41Z"
 
 [[phase]]
   title = "Kanban cards drag between lanes; list stays a document (with the reason)"
@@ -1224,6 +1228,10 @@ name = "Commandem"
   [[phase.comment]]
     text = "2026-09-11 CONVICT PASS 4 -- caller-binding CONVICTED SOUND on darwin (fable: no confirmed break; the two prior fail-opens are genuinely closed). Two cheap defense-in-depth items from that pass done: (1) closed the non-exploitable TOCTOU window by capturing the peer pid AND the process-table snapshot ATOMICALLY right after Accept under a tight 15s request-phase deadline (extended to 10m only after auth for the exec stream), and split inLineage into a pure walkLineage(caller,ancestor,tbl) fed that snapshot; (2) removed the supervisorPID<=0 footgun -- New now errors if the supervisor pid is not positive, and the broker tests pass os.Getpid() so they exercise the real lineage-admit path instead of skipping. Documented the one structural caveat: caller-binding is darwin-only, so a Linux Outpost node skips it (token + argv-match + hardened-exec remain); Linux SO_PEERCRED+/proc binding is future work. Full Go suite green. STOPPING the audit loop: CapBroker phase 1 (hardened) + phase 2 (Touch ID/SE factor) are at a defensible stopping point; remaining is genuinely phase-2+ scope (credential vaulting, sha256 binary-pin, phone factor, Linux caller-binding) + the user enrolling biometrics interactively."
     at = "2026-09-11T16:08:38Z"
+
+  [[phase.comment]]
+    text = "STATUS RECONCILED 2026-09-13 (the phase text is stale -- it predates the broker shipping). DONE since it was written: the cap verb surface (exec/suggest/test/audit/passphrase/touchid), the broker itself with whole-argv matching + dangerous-flag blocklist + drift gate, Option-1 hardening (b61444b5: lineage caller-bind, credential-pinned env, worktree config, flag forms, mint-time ValidatePattern), Option-2 Touch ID (the un-forgeable factor -- phase 1 is now a real boundary for the confused/opportunistic agent), spawn-time autopilot --cap grants, and the home approval-console first slice. ACTUALLY REMAINING: (1) PAUSE-AND-PAGE -- a mid-run floor request that pages the owner and waits for a live ceremony instead of dying when no spawn-time grant covers it (internal/capbroker/client.go names it phase 2; needs the queue kind + notification + a decision channel, the same shape as chat approvals but for unattended runs); (2) the phone Secure-Enclave factor (blocked on iOS distribution); (3) sweep the command center for any agent action still not overridable from Home. The phase stays open for (1); (2)-(3) are smaller."
+    at = "2026-09-13T16:50:42Z"
 
 [[phase]]
   title = "Persona-scoped floor hardness (core SHIPPED; wiring next)"
