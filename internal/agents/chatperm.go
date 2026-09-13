@@ -533,6 +533,17 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	})
 	select {
 	case d := <-ch:
+		// Retire the card EVERYWHERE a decision can come from. The in-chat
+		// card clears itself on click, but this same channel also receives
+		// answers from the inbox / notification center / iPhone via
+		// `approve-tool` -> deliverDecision, and without this event the chat
+		// pane kept showing a card that was already decided (owner report
+		// 2026-09-13: "when i clicked on a permissions alert from the
+		// notification center it didn't automatically handle the same alert
+		// in the chat"). The codex bridge already emitted it; the claude gate
+		// did not. Idempotent Swift-side (id match -> clear, else no-op).
+		g.emit(ChatEvent{Event: "confirm_resolved",
+			Ts: time.Now().UTC().Format(time.RFC3339), ConfirmID: id})
 		appendAudit(auditEntry{Project: g.project, Tool: p.ToolName,
 			Preview: preview, Kind: auditKind, Decision: d.Decision, Reason: d.Reason})
 		// Log an approved escalation: a normally-blocked tool ran because the

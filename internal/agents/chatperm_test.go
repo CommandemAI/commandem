@@ -41,14 +41,21 @@ func readDecision(t *testing.T, c net.Conn) permDecision {
 	return d
 }
 
+// waitConfirm returns the next CONFIRM event, skipping the others the gate
+// interleaves (confirm_resolved retiring a prior card, system disclosures).
 func waitConfirm(t *testing.T, ev <-chan ChatEvent) ChatEvent {
 	t.Helper()
-	select {
-	case e := <-ev:
-		return e
-	case <-time.After(2 * time.Second):
-		t.Fatal("no confirm event emitted")
-		return ChatEvent{}
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case e := <-ev:
+			if e.Event == "confirm" {
+				return e
+			}
+		case <-deadline:
+			t.Fatal("no confirm event emitted")
+			return ChatEvent{}
+		}
 	}
 }
 
@@ -173,6 +180,25 @@ func TestPermGateRegistryAndSocketDecision(t *testing.T) {
 	// The hook handler unblocks with the allow.
 	if d := readDecision(t, hook); d.Decision != "allow" {
 		t.Errorf("hook decision = %q, want allow", d.Decision)
+	}
+
+	// The chat pane's card retires too: an EXTERNAL answer (inbox /
+	// notification center / phone) must emit confirm_resolved, or the chat
+	// keeps showing a card that was already decided (owner report
+	// 2026-09-13; the codex bridge had this, the claude gate did not).
+	resolvedDeadline := time.Now().Add(2 * time.Second)
+	resolved := false
+	for !resolved && time.Now().Before(resolvedDeadline) {
+		select {
+		case e := <-ev:
+			if e.Event == "confirm_resolved" && e.ConfirmID == "tuX" {
+				resolved = true
+			}
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	if !resolved {
+		t.Error("no confirm_resolved for the externally-answered card")
 	}
 
 	// Audit H1 regression pin: an ALLOW with no/!wrong nonce is refused
