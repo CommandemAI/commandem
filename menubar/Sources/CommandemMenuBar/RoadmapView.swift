@@ -1553,11 +1553,17 @@ struct RoadmapView: View {
         slot == .head ? "roadmap.editor.head" : "roadmap.editor.tail"
     }
 
-    static func editorKey(generation: Int, selected: Int?, slot: EditorSlot) -> Int {
+    static func editorKey(generation: Int, selected: Int?, slot: EditorSlot,
+                          count: Int) -> Int {
         // The slot rides in the variant as well as the site, so a future
         // refactor that unifies the sites cannot silently re-introduce the
-        // collision.
-        genKey(generation, 2 + slot.rawValue, (selected ?? -1) &* 2 &+ slot.rawValue)
+        // collision. `count` is the segment's phase count: "Show N more open
+        // phases" grows the slice WITHOUT touching generation or selection,
+        // and without the count in the key the memo returned the shorter
+        // cached document -- the click did nothing (owner report 2026-09-13;
+        // the done path's cap-in-key comment states the rule this missed).
+        genKey(generation, 2 + slot.rawValue,
+               ((selected ?? -1) &* 2 &+ slot.rawValue) &* 1023 &+ count)
     }
 
     /// Memoized workflowSplit.
@@ -2458,7 +2464,8 @@ struct RoadmapView: View {
         DecoratedDocInlineView(
             text: DocMemo.doc(Self.editorSite(slot: slot),
                               key: Self.editorKey(generation: dataGen,
-                                                  selected: selectedOpen, slot: slot)) {
+                                                  selected: selectedOpen, slot: slot,
+                                                  count: order.count)) {
                 Self.editorDoc(phases: phases, order: order, selected: selectedOpen)
             },
             onLink: { url in
