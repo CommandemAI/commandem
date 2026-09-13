@@ -400,7 +400,11 @@ struct ActivityEventRow: View, Equatable {
                                 .foregroundStyle(.secondary).monospacedDigit()
                             Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
                         }
-                        Text(event.title).font(.caption).foregroundStyle(.secondary)
+                        // Roadmap refs in the title ("Pathem#12") are live
+                        // links to the phase (phase 272; the commandem://
+                        // roadmap deep link the app already routes).
+                        Text(ActivityRefLink.attributed(event.title))
+                            .font(.caption).foregroundStyle(.secondary)
                             .lineLimit(2).truncationMode(.tail)
                             .fixedSize(horizontal: false, vertical: true)
                         // "View on GitHub" for a commit whose repo has a GitHub
@@ -498,5 +502,30 @@ struct KindPill: View {
             .padding(.horizontal, 6).padding(.vertical, 2)
             .foregroundStyle(color)
             .background(color.opacity(0.15), in: Capsule())
+    }
+}
+
+/// Linkifies roadmap phase refs ("<project>#<n>") in feed text (phase 272).
+/// Pure + mirrored on Go's roadmap.ParseRef: the LAST '#' splits, the index
+/// must be a positive number, and the link is the commandem://roadmap deep
+/// link CommandemApp.onOpenURL already routes to the phase.
+enum ActivityRefLink {
+    static func attributed(_ s: String) -> AttributedString {
+        var out = AttributedString(s)
+        guard s.contains("#"),
+              let re = try? NSRegularExpression(pattern: #"([A-Za-z0-9][A-Za-z0-9_.-]*)#([0-9]+)"#)
+        else { return out }
+        let ns = s as NSString
+        for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
+            let project = ns.substring(with: m.range(at: 1))
+            let n = ns.substring(with: m.range(at: 2))
+            guard let n1 = Int(n), n1 >= 1,
+                  let url = URL(string: "commandem://roadmap/\(project)/\(n1)"),
+                  let swiftRange = Range(m.range, in: s),
+                  let attrRange = out.range(of: String(s[swiftRange])) else { continue }
+            out[attrRange].link = url
+            out[attrRange].underlineStyle = .single
+        }
+        return out
     }
 }
