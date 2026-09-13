@@ -72,6 +72,14 @@ commandem commit <pat>          # draft a Conventional Commits message from the
                               #   staged diff (on-device first: apple > local >
                               #   gemini > openai > claude). --commit applies
                               #   it (git commit, confirms unless --yes).
+commandem audit <pat> --judges claude,local --execute
+                              #   COMMITTEE AUDIT (phase 416): one structured
+                              #   audit prompt fanned out to a panel of
+                              #   independent model judges, then a synthesis
+                              #   naming consensus/disagreements/unique
+                              #   findings per judge. Dry-run by default;
+                              #   local/apple judges are free. Record in
+                              #   audits.jsonl.
 commandem testgap <pat>         # find missing tests for recent changes
                               #   (uncommitted diff, else last commit) via an
                               #   on-device / local-first model. --json.
