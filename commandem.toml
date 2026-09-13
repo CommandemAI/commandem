@@ -3566,6 +3566,14 @@ name = "Commandem"
     text = "CORE SHIPPED + LIVE-VERIFIED (CLI side) 2026-09-13. internal/localchat owns conversation state (JSONL sessions keyed by the SYMLINK-CANONICALIZED encoded working dir -- the first live smoke wrote under /tmp and could not resume from /private/tmp, the exact class policy.LocalResource already guards); the localAgent TurnAgent spawns the hidden local-turn verb (commandem itself) per turn so ChatViaAgent is reused wholesale; MapEvent is a passthrough whose shape pin immediately caught a real drift (session vs session_id). Directives parity: system prompt carries CLAUDE.md capped to 8k chars. model --agent local serves the catalog in the codex wire shape; the desktop picker lists local + refreshes it. LIVE EVIDENCE against running ollama (5 models): discovery listed them; one real qwen3:8b turn streamed session/delta/message/result; a resume recalled the prior turn's content through commandem-owned state. Suites green (localchat 3, agents pins, cmd incl. verb-doc). HONEST REMAINDERS before closing: (1) desktop round-trip not yet driven (Swift built + tested, app not relaunch-verified); (2) reasoning-family <think> blocks not stripped if a model emits them in content; (3) sessions --agent local / History-tab listing (the 402 parity) not built; (4) no snapshot case for the local picker state."
     at = "2026-09-13T16:01:33Z"
 
+  [[phase.comment]]
+    text = "REMAINDER (2) CLOSED 2026-09-13: local reasoning models surface their thinking as thinking rows, never reply text. Two wire shapes covered because the live smoke DISAGREED with the assumption: newer ollama puts reasoning in a separate delta.reasoning field (real qwen3:8b run: 339 thinking events, zero in-band think markers, correct answer), while llama.cpp/LM Studio leave in-band think-tags -- the incremental thinkSplitter handles those (marker-across-chunks pinned). Thinking persists as its own session row (replay shows it) and is FILTERED from the next request (no invalid role on the wire, no window burn -- pinned). Remaining on the phase: desktop round-trip, sessions listing, snapshot case."
+    at = "2026-09-13T22:19:54Z"
+
+  [[phase.comment]]
+    text = "REMAINDER (4) CLOSED: snapshot case 53-local-provider-picker rendered + eyeballed (Agent=Local, model qwen3:8b, no quota indicator -- quota-free by construction). Remaining: desktop round-trip, sessions listing."
+    at = "2026-09-13T22:22:59Z"
+
 [[phase]]
   title = "Gated tool loop for local agents (commandem executes, the gate decides)"
   status = "next"
