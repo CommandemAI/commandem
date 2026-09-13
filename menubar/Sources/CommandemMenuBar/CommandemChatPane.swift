@@ -182,7 +182,10 @@ struct ChatPaneView: View {
     }
 
     let models = ChatModelPrefs.all
-    let efforts = ChatEffortPrefs.all
+    // Provider-aware: codex offers the vendor's model_reasoning_effort
+    // vocabulary, gemini only "default" (no verified effort control). Rides
+    // composerIsolationKey, so an agent switch reassigns the menu (395.1).
+    var efforts: [String] { ChatEffortPrefs.all(for: chatAgent) }
 
     // internal (not private): ChatActions' restartOnCurrentSettings resumes by it.
     var effectiveResume: String? {

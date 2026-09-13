@@ -98,6 +98,7 @@ final class PrefsSync {
             let focusWindow: String?
             let agentName: String?
             let snoozeDuration: String?
+            let agent: String?
         }
         let settings: Settings
         enum CodingKeys: String, CodingKey { case settings }
@@ -117,6 +118,23 @@ final class PrefsSync {
             Task.detached(priority: .utility) {
                 _ = await CommandemExec.capture(commandemPath: path,
                                                 ["prefs", "agent_name", mirror])
+            }
+        }
+    }
+
+    // adoptDefaultAgent reconciles settings.toml `agent` with the app's
+    // defaultChatAgent mirror -- the adoptAgentName pattern verbatim: TOML
+    // wins at rest; a mirror-only non-default value seeds TOML once;
+    // idempotent, so no per-launch defaults writes.
+    private func adoptDefaultAgent(_ toml: String) {
+        let mirror = UserDefaults.standard.string(forKey: ChatAgentPrefs.defaultKey) ?? ""
+        if ChatAgentPrefs.all.contains(toml), toml != mirror {
+            UserDefaults.standard.set(toml, forKey: ChatAgentPrefs.defaultKey)
+        } else if toml.isEmpty, ChatAgentPrefs.all.contains(mirror), mirror != "claude" {
+            let path = commandemPath?()
+            Task.detached(priority: .utility) {
+                _ = await CommandemExec.capture(commandemPath: path,
+                                                ["prefs", "agent", mirror])
             }
         }
     }
@@ -141,6 +159,12 @@ final class PrefsSync {
             // if only the app side has a non-default name, seed the TOML once so
             // the CLI agrees from now on. Same two-way discipline as default_mode.
             adoptAgentName(env.settings.agentName ?? "")
+            // agent (the GLOBAL default coding agent): the same two-way
+            // discipline, closing the provider-audit finding-3 remainder --
+            // the desktop's defaultChatAgent used to live only in UserDefaults
+            // while cmdChat resolved an omitted --agent through settings.toml,
+            // so the two defaults could silently disagree (395.1).
+            adoptDefaultAgent(env.settings.agent ?? "")
             let toml = env.settings.defaultMode ?? ""
             let mirror = UserDefaults.standard.string(forKey: ChatModePrefs.defaultKey) ?? ""
             if !toml.isEmpty, toml != mirror {

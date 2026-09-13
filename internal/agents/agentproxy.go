@@ -33,9 +33,13 @@ type TurnAgent interface {
 	// Command builds one headless turn. resumeID is "" for a session's first
 	// turn, else the prior session id to resume; prompt is the user's message;
 	// mode is the commandem permission mode ("plan" => run the agent READ-ONLY via
-	// its own sandbox, anything else => the full-access default). The command
-	// must stream JSONL events to stdout and run in workingDir.
-	Command(ctx context.Context, workingDir, resumeID, prompt, model, mode string) *exec.Cmd
+	// its own sandbox, anything else => the full-access default); effort is the
+	// PROVIDER's reasoning-effort value ("" / "default" = vendor default) --
+	// codex maps its own model_reasoning_effort vocabulary, adapters without a
+	// verified effort control ignore it (cmdChat refuses it upstream so it is
+	// never silently dropped). The command must stream JSONL events to stdout
+	// and run in workingDir.
+	Command(ctx context.Context, workingDir, resumeID, prompt, model, mode, effort string) *exec.Cmd
 	// MapEvent parses one stdout JSONL line into zero or more ChatEvents and,
 	// when the line carries the session id, returns it (so the proxy resumes the
 	// next turn against it). A result event's Session is filled by the proxy.
@@ -297,7 +301,7 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 		return runCodexApprovalTurn(ctx, opts, resumeID, text, emit)
 	}
 
-	cmd := agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, opts.Mode)
+	cmd := agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, opts.Mode, opts.Effort)
 	reapProcessGroup(cmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -441,7 +445,19 @@ func codexSandbox(mode string) string {
 	}
 }
 
-func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode string) *exec.Cmd {
+// codexEffort maps commandem's --effort to codex's model_reasoning_effort
+// vocabulary. Only the vendor's own values pass; ""/default = vendor default.
+// Claude-only tiers (xhigh/max) never reach here -- cmdChat refuses them for
+// codex -- so this is defense in depth, not the gate.
+func codexEffort(effort string) string {
+	switch effort {
+	case "minimal", "low", "medium", "high":
+		return effort
+	}
+	return ""
+}
+
+func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode, effort string) *exec.Cmd {
 	mode = capUnattendedMode(mode) // no human -> never danger-full-access
 	var args []string
 	if resumeID == "" {
@@ -450,6 +466,9 @@ func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 		if model != "" && model != "default" {
 			args = append(args, "-m", model)
 		}
+		if e := codexEffort(effort); e != "" {
+			args = append(args, "-c", "model_reasoning_effort="+e)
+		}
 		args = append(args, prompt)
 	} else {
 		// Resume has no -s flag. Carry the current policy through its supported
@@ -457,6 +476,9 @@ func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 		args = []string{"exec", "resume", "--json", "-c", "sandbox_mode=" + codexSandbox(mode)}
 		if model != "" && model != "default" {
 			args = append(args, "-m", model)
+		}
+		if e := codexEffort(effort); e != "" {
+			args = append(args, "-c", "model_reasoning_effort="+e)
 		}
 		args = append(args, resumeID, prompt)
 	}
@@ -525,7 +547,7 @@ type geminiAgent struct{}
 
 func (geminiAgent) Name() string { return "gemini" }
 
-func (geminiAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode string) *exec.Cmd {
+func (geminiAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode, effort string) *exec.Cmd {
 	// Guardrail floor, mirroring codex: plan => read-only approval mode;
 	// bypassPermissions => --yolo with NO sandbox (the full-access opt-out);
 	// the DEFAULT => -s (gemini's sandbox: Seatbelt on macOS / Docker) + yolo
@@ -655,7 +677,7 @@ type gooseAgent struct{}
 
 func (gooseAgent) Name() string { return "goose" }
 
-func (gooseAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode string) *exec.Cmd {
+func (gooseAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode, effort string) *exec.Cmd {
 	_ = capUnattendedMode(mode) // no human -> never a floor-removing mode (goose has no native sandbox to cap, but keep the contract)
 	args := []string{"run"}
 	if resumeID != "" {
