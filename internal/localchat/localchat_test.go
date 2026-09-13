@@ -151,3 +151,91 @@ func TestRunTurnEmptyReplyErrorsAndPersistsNothing(t *testing.T) {
 		t.Fatalf("a failed turn must persist nothing, got %v", got)
 	}
 }
+
+// A reasoning model's in-band <think> blocks become thinking events (shown
+// as thinking rows), never reply text -- markers split across stream chunks
+// included (the incremental splitter's whole reason to exist).
+func TestThinkSplitterAcrossChunks(t *testing.T) {
+	var s thinkSplitter
+	var got []thinkSegment
+	for _, chunk := range []string{"<thi", "nk>weigh the", " options</th", "ink>the an", "swer"} {
+		got = append(got, s.Feed(chunk)...)
+	}
+	got = append(got, s.Flush()...)
+	var think, answer string
+	for _, seg := range got {
+		if seg.Thinking {
+			think += seg.Text
+		} else {
+			answer += seg.Text
+		}
+	}
+	if think != "weigh the options" || answer != "the answer" {
+		t.Fatalf("think=%q answer=%q", think, answer)
+	}
+	// Unterminated think stays thinking to the end; plain text passes through.
+	var u thinkSplitter
+	segs := append(u.Feed("<think>never closed"), u.Flush()...)
+	if len(segs) == 0 || !segs[len(segs)-1].Thinking {
+		t.Fatalf("unterminated = %+v", segs)
+	}
+	var p thinkSplitter
+	segs = append(p.Feed("just an answer"), p.Flush()...)
+	if len(segs) != 1 || segs[0].Thinking || segs[0].Text != "just an answer" {
+		t.Fatalf("plain = %+v", segs)
+	}
+}
+
+func TestRunTurnSurfacesThinkingSeparately(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	wd := t.TempDir()
+	var body []byte
+	srv := fakeServer(t, "<think>hmm let me reason</think>the real answer", &body)
+	defer srv.Close()
+	var out bytes.Buffer
+	if err := RunTurn(context.Background(), &out, TurnOpts{
+		WorkingDir: wd, Project: "p", Prompt: "go",
+		BaseURL: srv.URL + "/v1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var sawThinking bool
+	var final, sid string
+	for _, line := range bytes.Split(bytes.TrimSpace(out.Bytes()), []byte("\n")) {
+		var e event
+		if json.Unmarshal(line, &e) != nil {
+			continue
+		}
+		if e.Event == "thinking" {
+			sawThinking = true
+		}
+		if e.Event == "message" {
+			final = e.Text
+		}
+		if e.Session != "" {
+			sid = e.Session
+		}
+	}
+	if !sawThinking || final != "the real answer" {
+		t.Fatalf("thinking=%v final=%q", sawThinking, final)
+	}
+	if strings.Contains(final, "think") {
+		t.Fatalf("reasoning leaked into the reply: %q", final)
+	}
+	// Persisted: user + thinking + assistant; the NEXT request must carry
+	// only user/assistant (no "thinking" role on the wire).
+	h, err := ReadHistory(wd, sid)
+	if err != nil || len(h.Messages) != 3 || h.Messages[1].Role != "thinking" {
+		t.Fatalf("history = %+v err=%v", h.Messages, err)
+	}
+	out.Reset()
+	if err := RunTurn(context.Background(), &out, TurnOpts{
+		WorkingDir: wd, Project: "p", Prompt: "and?", ResumeID: sid,
+		BaseURL: srv.URL + "/v1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(body, []byte(`"role":"thinking"`)) {
+		t.Fatal("thinking role leaked into the request")
+	}
+}

@@ -261,6 +261,12 @@ func RunTurn(ctx context.Context, w io.Writer, opts TurnOpts) error {
 		tail = tail[len(tail)-contextTurnsCap:]
 	}
 	for _, m := range tail {
+		// Persisted thinking rows are display record, not request context:
+		// the OpenAI role vocabulary has no "thinking", and re-feeding old
+		// reasoning burns the small local window.
+		if m.Role != "user" && m.Role != "assistant" {
+			continue
+		}
 		msgs = append(msgs, oaMsg{Role: m.Role, Content: m.Text})
 	}
 	msgs = append(msgs, oaMsg{Role: "user", Content: opts.Prompt})
@@ -290,8 +296,23 @@ func RunTurn(ctx context.Context, w io.Writer, opts TurnOpts) error {
 		return fmt.Errorf("local server %s: %s", resp.Status, strings.TrimSpace(string(msg)))
 	}
 
-	// SSE stream: `data: {chunk}` lines, terminated by `data: [DONE]`.
-	var full strings.Builder
+	// SSE stream: `data: {chunk}` lines, terminated by `data: [DONE]`. A
+	// reasoning model's in-band <think> blocks stream as THINKING events and
+	// never reach the reply (thinkSplitter -- reasoning is record, shown as
+	// a thinking row, exactly like claude's).
+	var reply, thoughts strings.Builder
+	var split thinkSplitter
+	consume := func(segs []thinkSegment) {
+		for _, seg := range segs {
+			if seg.Thinking {
+				thoughts.WriteString(seg.Text)
+				emit(event{Event: "thinking", Text: seg.Text})
+			} else {
+				reply.WriteString(seg.Text)
+				emit(event{Event: "delta", Text: seg.Text})
+			}
+		}
+	}
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	for sc.Scan() {
@@ -308,6 +329,12 @@ func RunTurn(ctx context.Context, w io.Writer, opts TurnOpts) error {
 			Choices []struct {
 				Delta struct {
 					Content string `json:"content"`
+					// Servers disagree on where reasoning lives: newer
+					// ollama puts it in a separate `reasoning` field (live
+					// qwen3 smoke, 2026-09-13: zero in-band <think>), while
+					// llama.cpp/LM Studio leave it in-band for the splitter.
+					// Both land as thinking events.
+					Reasoning string `json:"reasoning"`
 				} `json:"delta"`
 			} `json:"choices"`
 		}
@@ -315,29 +342,40 @@ func RunTurn(ctx context.Context, w io.Writer, opts TurnOpts) error {
 			continue // unknown chunk shapes degrade to no-ops, per doctrine
 		}
 		for _, c := range chunk.Choices {
+			if c.Delta.Reasoning != "" {
+				thoughts.WriteString(c.Delta.Reasoning)
+				emit(event{Event: "thinking", Text: c.Delta.Reasoning})
+			}
 			if c.Delta.Content != "" {
-				full.WriteString(c.Delta.Content)
-				emit(event{Event: "delta", Text: c.Delta.Content})
+				consume(split.Feed(c.Delta.Content))
 			}
 		}
 	}
 	if err := sc.Err(); err != nil {
 		return fmt.Errorf("stream read: %w", err)
 	}
-	reply := strings.TrimSpace(full.String())
-	if reply == "" {
+	consume(split.Flush())
+	answer := strings.TrimSpace(reply.String())
+	thought := strings.TrimSpace(thoughts.String())
+	if answer == "" {
 		return fmt.Errorf("the model returned an empty reply (model %s)", model)
 	}
 
-	// Persist BOTH turns only after a successful reply, so a failed turn
-	// leaves the record exactly as it was.
+	// Persist only after a successful reply, so a failed turn leaves the
+	// record exactly as it was. Thinking persists as its own row (the
+	// resume replay shows it; the request builder filters it back out).
 	if err := Append(opts.WorkingDir, id, "user", opts.Prompt); err != nil {
 		return err
 	}
-	if err := Append(opts.WorkingDir, id, "assistant", reply); err != nil {
+	if thought != "" {
+		if err := Append(opts.WorkingDir, id, "thinking", thought); err != nil {
+			return err
+		}
+	}
+	if err := Append(opts.WorkingDir, id, "assistant", answer); err != nil {
 		return err
 	}
-	emit(event{Event: "message", Role: "assistant", Text: reply})
+	emit(event{Event: "message", Role: "assistant", Text: answer})
 	emit(event{Event: "result", Session: id})
 	return nil
 }
