@@ -1784,6 +1784,50 @@ enum Snapshot {
                              model: m, onShowDiff: { _, _ in },
                              fixture: (changeCardData, changeCardAI))
         }
+
+        // Provider surfaces (395.5): the shipped cross-provider work gets the
+        // same eyeballable coverage every restyled view gets.
+        // 47: the approval card with the scope dropdown (Once/Conversation/
+        // Project/All projects) -- the shared-grants entry point.
+        trace("50-approval-card")
+        shot("50-approval-card", into: dir, size: CGSize(width: 560, height: 320)) {
+            ConfirmCard(pc: CommandemChat.PendingConfirm(
+                            id: "snap-1", tool: "Bash",
+                            preview: "go test ./internal/policy/ -run TestSharedGrants",
+                            pattern: "go test"),
+                        onAllow: {}, onDeny: {}, onAlways: { _ in })
+                .padding(12)
+        }
+        // 48: the provider picker in a NON-claude state (codex, custom-model
+        // pencil visible) + the quota indicator's no-CLI fallback layout.
+        trace("51-provider-picker")
+        shot("51-provider-picker", into: dir, size: CGSize(width: 560, height: 140)) {
+            VStack(alignment: .leading, spacing: 8) {
+                ChatProviderPicker(agent: .constant("codex"),
+                                   model: .constant("gpt-6-astra"))
+                CodexQuotaIndicator(commandemPath: nil, inputTokens: 1200,
+                                    outputTokens: 480, tokensReported: true)
+                    .padding(.horizontal, 8)
+            }.padding(12)
+        }
+        // 49: the shared-grants manager with fixture rows (the preview seam;
+        // never shells the CLI under the harness).
+        trace("52-shared-permissions")
+        shot("52-shared-permissions", into: dir, size: CGSize(width: 680, height: 470)) {
+            SharedPermissionsView(commandemPath: nil, preview: [
+                .init(id: "a1", scope: "project", project: "api-server",
+                      provider: "claude",
+                      actions: [.init(kind: "command",
+                                      resource: "go test ./...", directory: ".")],
+                      created_at: "2026-09-13T05:00:00Z",
+                      last_used_at: "2026-09-13T06:10:00Z"),
+                .init(id: "b2", scope: "session", project: "api-server",
+                      provider: "codex",
+                      actions: [.init(kind: "file.write",
+                                      resource: "README.md", directory: nil)],
+                      created_at: "2026-09-13T05:30:00Z", last_used_at: nil),
+            ])
+        }
     }
 
     // fixturePDFPageImage generates the fixture PDF and renders its first page

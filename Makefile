@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal test test-race e2e menubar-test menubar-chat-test ios-test ios-test-sim vet fmt lint coverage vulncheck golangci ci-local hooks man recipes-index gallery snapshots live-snapshots soak cli-docs
+.PHONY: build install universal test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim vet fmt lint coverage vulncheck golangci ci-local hooks man recipes-index gallery snapshots live-snapshots soak cli-docs
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -80,6 +80,27 @@ e2e:
 	go test -v -count=1 ./test/e2e/
 menubar-test:
 	cd menubar && swift test
+# verify-install (395.5): prove the DELIVERED artifacts match what was built
+# and tested -- the check every provider-campaign session ran by hand, made
+# repeatable. Fails if: the installed app's executable differs from the
+# packaged build, the bundle fails deep/strict codesign verification, or the
+# installed CLI's version disagrees with git describe. Run AFTER
+# `make install && ./menubar/build.sh release install`.
+verify-install:
+	@app=/Applications/Commandem.app/Contents/MacOS/Commandem; \
+	pkg=menubar/.build/Commandem.app/Contents/MacOS/Commandem; \
+	[ -f "$$app" ] || { echo "verify-install: no installed app at $$app"; exit 1; }; \
+	[ -f "$$pkg" ] || { echo "verify-install: no packaged build at $$pkg (run ./menubar/build.sh release install)"; exit 1; }; \
+	cmp -s "$$app" "$$pkg" && echo "app: installed executable matches the packaged build" \
+		|| { echo "verify-install: installed app differs from the packaged build (stale install?)"; exit 1; }; \
+	codesign --verify --deep --strict /Applications/Commandem.app \
+		&& echo "app: deep/strict codesign verification passed" \
+		|| { echo "verify-install: codesign verification FAILED"; exit 1; }; \
+	want=$$(git describe --tags --dirty --always); \
+	got=$$($(GOBINDIR)/commandem version 2>/dev/null | head -1); \
+	echo "cli: installed reports '$$got' (tree is $$want)"; \
+	case "$$got" in *"$$want"*) echo "cli: installed version matches the tree";; \
+	*) echo "verify-install: installed CLI does not match the tree (run make install)"; exit 1;; esac
 # Exercise the actual desktop transport and Go chat proxy with a fixture vendor
 # executable. Building the CLI here prevents accidentally testing stale logic.
 menubar-chat-test: build

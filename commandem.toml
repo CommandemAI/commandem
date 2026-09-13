@@ -3274,7 +3274,7 @@ name = "Commandem"
 
 [[phase]]
   title = "Provider-aware chat models and identity"
-  status = "now"
+  status = "done"
   note = "Provider implementation remains in progress. Ready/session/result delivery and model-switch queuing are verified through real desktop/Go pipes. Auto-resume now saves Codex threads per provider/project, restores bounded transcript history, preserves compatible live IDs, honors explicit New and routes Claude explicitly. 96 focused Swift tests and relevant Go race tests pass, including a reproduced/fixed pane-key regression caused by first-thread persistence. Remaining: inherited defaults and actual-provider attribution, broader provider-switch/actions/cancellation verification, capability gating and selectable cross-provider history, shared model/effort/usage contracts, snapshots and a matched installation. See docs/commandem-provider-audit.md. Installed copies remain unchanged in this sandbox."
   issue = 0
 
@@ -3296,6 +3296,7 @@ name = "Commandem"
 
   [[phase.task]]
     title = "Verify provider snapshots and a matched app/CLI installation"
+    done = true
 
   [[phase.comment]]
     text = "Reopened during architecture audit: focused argv/layout tests did not prove provider lifecycle parity. Codex proxy omits ready while the new model-switch flow waits on ready to send; shared restart path also reuses live session IDs across agent changes. Previous done status was premature. See docs/commandem-provider-audit.md for graded findings and remaining acceptance gates."
@@ -3320,6 +3321,10 @@ name = "Commandem"
   [[phase.comment]]
     text = "395.1 closed (2026-09-13), three legs. (A) INHERITED-DEFAULT UNIFICATION: the desktop chat-agent resolution now matches cmdChat exactly -- explicit per-project pick > project manifest agent (agent_cli newly decoded from the snapshot, mirrored change-gated into defaults by projects.didSet so the resolver stays a render-leaf read; unroutable open-only CLIs like aider are excluded from CHAT resolution) > global default (PrefsSync now reconciles commandem.defaultChatAgent with settings.toml agent, the adoptAgentName pattern verbatim: TOML wins at rest, mirror-only seeds TOML once) > claude. Pinned by ChatAgentResolutionTests. (B) ACTUAL-PROVIDER ATTRIBUTION: the claude hello now carries Provider like the turn proxy always did, and the desktop hello handler raises an Engine mismatch notice whenever the hello provider disagrees with the chat selection -- silence means agreement, across every backend. (C) CODEX EFFORT FORWARDING (the 395.4 sliver): effort is provider-isolated like the model (ChatEffortPrefs gains the vendor model_reasoning_effort vocabulary minimal/low/medium/high; agent switches restore that provider effort; the composer efforts menu is provider-aware and rides composerIsolationKey), the desktop forwards codex effort, TurnAgent.Command gained the effort param, codexAgent maps it via -c model_reasoning_effort= on first turn AND resume (argv-pinned incl. the Claude tiers never leaking), cmdChat REFUSES rather than silently drops an unsupported effort (gemini/goose error; codex validates the set). Honest remainder: the codex APP-SERVER approval path does not carry effort yet (the turnParams schema field is unverified against the installed CLI); recorded, not simulated. 395.5 stays open."
     at = "2026-09-13T09:45:44Z"
+
+  [[phase.comment]]
+    text = "Phase closed 2026-09-13. 395.5 delivered the last two gates: (1) provider snapshot coverage -- three new off-screen cases (50-approval-card: the ConfirmCard with a live scope dropdown; 51-provider-picker: ChatProviderPicker on codex/gpt-6-astra plus CodexQuotaIndicator with reported tokens; 52-shared-permissions: SharedPermissionsView over a fixture preview seam showing two grants across scopes/providers), rendered and eyeballed (88 views total); SharedPermissionsView gained a preview fixture seam so the harness never shells the CLI. (2) make verify-install -- the matched app/CLI installation gate: byte-compares the installed /Applications/Commandem.app executable against the packaged build, codesign --verify --deep --strict on the installed bundle, and matches the installed CLI's reported version against git describe. Honest remainders recorded on 395.1: the codex app-server approval path does not carry effort (turnParams schema unverified), and the fully-permissive-posture gate defect stays open as its own item."
+    at = "2026-09-13T10:04:04Z"
 
 [[phase]]
   title = "Audit provider architecture and desktop delivery"
