@@ -225,6 +225,7 @@ extension ChatPaneView {
 
             HStack(spacing: 6) {
                 attachButton
+                SharedPermissionsButton(commandemPath: model.commandemPath)
                 ComposerCommandMenu(project: project, chat: chat,
                                     state: ComposerChatState(chat), model: model,
                                     chatAgent: $chatAgent, chatModel: $chatModel,

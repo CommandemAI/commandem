@@ -42,7 +42,7 @@ func TestCodexAppServerFixture(t *testing.T) {
 		case "thread/start", "thread/resume":
 			var p struct{ ApprovalPolicy, Sandbox, ApprovalsReviewer, ThreadID string }
 			_ = json.Unmarshal(m.Params, &p)
-			if p.ApprovalPolicy != "untrusted" || p.Sandbox != "workspace-write" || p.ApprovalsReviewer != "user" {
+			if p.ApprovalPolicy != "on-request" || p.Sandbox != "workspace-write" || p.ApprovalsReviewer != "user" {
 				os.Exit(3)
 			}
 			response(map[string]any{"thread": map[string]string{"id": "owned-thread"}})
@@ -72,6 +72,10 @@ func TestCodexAppServerFixture(t *testing.T) {
 			}
 			if p.Input[0].Text == "file-updated" {
 				note("item/fileChange/patchUpdated", map[string]any{"threadId": "owned-thread", "turnId": "turn", "itemId": "item", "changes": []any{map[string]any{"path": "/fixture/file", "diff": "-old\n+updated"}}})
+			}
+			if root := os.Getenv("COMMANDEM_SHARED_FIXTURE_ROOT"); root != "" {
+				params["cwd"] = root
+				params["command"] = "go test ./..."
 			}
 			send(map[string]any{"id": 17, "method": method, "params": params})
 		case "":

@@ -108,8 +108,10 @@ struct StreamScrollDriver: View {
 // reason this was opacity-toggled rather than `if`-gated originally).
 struct ReplyingIndicatorBar: View {
     var chat: CommandemChat
-    private var show: Bool {
-        chat.busy && chat.streaming.isEmpty && chat.thinking.isEmpty
+    // This is Commandem's activity indicator, independent of model reasoning
+    // and answer deltas. Those buffers can remain populated between tool calls.
+    var show: Bool {
+        chat.busy && chat.pendingConfirm == nil
     }
     private var startedAt: Date? { chat.turnStartedAt }
     // A rotating whimsical status word (Claude-Code style) instead of a static
@@ -160,7 +162,7 @@ struct ReplyingIndicatorBar: View {
         .padding(.top, 6)
         .opacity(show ? 1 : 0)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Claude is replying")
+        .accessibilityLabel("\(AgentIdentityPrefs.name) is working")
         .accessibilityHidden(!show)
         .allowsHitTesting(false)
         // Rotate the word every ~2.4s WHILE replying. The task is keyed on `show`

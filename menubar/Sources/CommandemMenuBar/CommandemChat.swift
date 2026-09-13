@@ -446,6 +446,8 @@ final class CommandemChat {
         let agent: String
         let noSeed: Bool
     }
+    var permissionCommandemPath: String? { lastStartArgs?.commandemPath }
+    private var approvalConversationID = UUID().uuidString
     private var lastStartArgs: StartArgs?
     private var resumeRetriedFor: String?
 
@@ -749,6 +751,10 @@ final class CommandemChat {
         adapterCapabilities = nil
         capabilityProvider = nil
         let sameProvider = lastStartArgs == nil || lastStartArgs?.agent == agent
+        let changedConversation = sameProvider && resume?.isEmpty == false && sessionID != nil && resume != sessionID
+        if fork || changedConversation || (sameProvider && lastStartArgs != nil && resume?.isEmpty != false) {
+            approvalConversationID = UUID().uuidString
+        }
         lastStartArgs = StartArgs(commandemPath: commandemPath, project: project,
                                   mode: mode, model: model, effort: effort,
                                   agent: agent, noSeed: noSeed)
@@ -815,6 +821,7 @@ final class CommandemChat {
         // breaking chat. The Go proxy still only activates prompts in
         // "default" mode regardless.
         var env = ProcessInfo.processInfo.environment
+        env["COMMANDEM_APPROVAL_CONVERSATION"] = approvalConversationID
         // Bisect a refusal: send only what the user typed. Passed as an ENV
         // var, not a --flag, for the same skew-safety as the approval flags --
         // an older commandem binary errors on an unknown flag but ignores an

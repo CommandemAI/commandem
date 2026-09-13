@@ -78,6 +78,11 @@ commandem chat <pat>            # live bidirectional Claude proxy (NDJSON)
 commandem chat <pat> [--resume <id>]  # continue a prior session (History->Chat)
 commandem sessions <pat>        # list Claude sessions; --view [--session ID] tails one
 commandem config <pat>          # list/--show a project's Claude config files
+commandem policy grants [pat] --json  # human-approved exact-operation grants the
+                              #   approval cards save (shared across compatible
+                              #   agents); --revoke ID removes one. Policy owns
+                              #   BOTH permission kinds: hand-authored rules and
+                              #   these runtime grants (docs/shared-permissions.md).
 commandem stats <pat>           # your vs agent messages, tokens, git commits/files
 commandem run <pat>             # start the project's run_command (detached)
 commandem stop <pat>            # stop it (by process_pattern)

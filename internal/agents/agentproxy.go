@@ -72,10 +72,14 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	enc := json.NewEncoder(out)
 	emit := func(e ChatEvent) { emitMu.Lock(); _ = enc.Encode(e); emitMu.Unlock() }
 
+	opts.approvalConversation = approvalConversation()
 	interactive := agent.Name() == "codex" && CodexApprovalEnabled(opts)
 	capabilities := []string{"interrupt"}
 	if interactive {
 		capabilities = append(capabilities, "approvals")
+	}
+	if agent.Name() == "gemini" {
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Shared permission grants cannot be enforced by this Gemini headless connection yet. Gemini continues to use its native permission mode; switch to Claude or Codex to use shared approval scopes."})
 	}
 	var decisions chan decisionLine
 	resumeID := opts.ResumeID
