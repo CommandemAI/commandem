@@ -1,0 +1,83 @@
+package agents
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestAntigravityCommand(t *testing.T) {
+	a, ok := LookupTurnAgent("antigravity")
+	if !ok {
+		t.Fatal("missing adapter")
+	}
+	cmd := a.Command(context.Background(), t.TempDir(), "exact-id", "hello", "account-model", "acceptEdits", "high")
+	got := strings.Join(cmd.Args[1:], " ")
+	for _, want := range []string{"--conversation exact-id", "--mode accept-edits", "--model account-model", "--effort high", "--sandbox", "--output-format stream-json", "-p hello"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %s: %s", want, got)
+		}
+	}
+	if strings.Contains(got, "skip-permissions") || strings.Contains(got, "--continue") {
+		t.Fatal(got)
+	}
+	if a.Command(context.Background(), "", "", "", "", "bypassPermissions", "").Err == nil {
+		t.Fatal("unsafe mode accepted")
+	}
+}
+
+func TestAntigravityStream(t *testing.T) {
+	a := &antigravityAgent{}
+	now := time.Now()
+	events, sid := a.MapEvent([]byte(`{"event":"init","conversation_id":"saved"}`), now)
+	if sid != "saved" || len(events) != 0 {
+		t.Fatal(events, sid)
+	}
+	events, _ = a.MapEvent([]byte(`{"event":"step_update","step_update":{"conversation_id":"saved","step_type":"agent_response","text_delta":"hello"}}`), now)
+	if len(events) != 1 || events[0].Event != "delta" || events[0].Text != "hello" {
+		t.Fatal(events)
+	}
+	events, _ = a.MapEvent([]byte(`{"event":"step_update","step_update":{"conversation_id":"saved","step_index":4,"state":"DONE","step_type":"tool","tool_name":"run_command","tool_info":{"parameters":{"CommandLine":"echo hello"},"error":{"message":"permission denied"}}}}`), now)
+	if len(events) != 2 || events[0].ToolID != events[1].ToolID || !events[1].ToolError {
+		t.Fatal(events)
+	}
+	events, _ = a.MapEvent([]byte(`{"event":"result","result":{"conversation_id":"saved","status":"SUCCESS","response":"hello","usage":{"input_tokens":9999}}}`), now)
+	if len(events) != 2 || events[0].Event != "message" || events[1].UsageReported == nil || *events[1].UsageReported || events[1].PromptTokens != 0 {
+		t.Fatal(events)
+	}
+	for _, status := range []string{"ERROR", "CANCELED", "INTERRUPTED", "INVALID", "WAITING", "RUNNING", ""} {
+		b, _ := json.Marshal(map[string]any{"event": "result", "result": map[string]string{"status": status}})
+		events, _ = a.MapEvent(b, now)
+		if len(events) != 1 || events[0].Event != "error" {
+			t.Fatal(status, events)
+		}
+	}
+}
+
+func TestAntigravitySuccessfulPermissionDiagnostic(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "agy")
+	script := "#!/bin/sh\nprintf '%s\\n' '{\"event\":\"init\",\"conversation_id\":\"exact-id\"}' '{\"event\":\"result\",\"result\":{\"conversation_id\":\"exact-id\",\"status\":\"SUCCESS\",\"response\":\"blocked\"}}'\nprintf '%s\\n' 'Permission denied: command requires approval' >&2\n"
+	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_ANTIGRAVITY_BIN", bin)
+	var events []ChatEvent
+	sid, err := runAgentTurn(context.Background(), &antigravityAgent{}, ChatOpts{WorkingDir: dir, Project: "test", Mode: "default"}, "exact-id", "hi", func(e ChatEvent) { events = append(events, e) })
+	if err != nil || sid != "exact-id" {
+		t.Fatal(sid, err)
+	}
+	found := false
+	for _, e := range events {
+		if e.Event == "notice" && strings.Contains(e.Text, "Permission denied") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal(events)
+	}
+}

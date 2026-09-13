@@ -53,6 +53,8 @@ func LookupTurnAgent(name string) (TurnAgent, bool) {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "codex":
 		return codexAgent{}, true
+	case "antigravity":
+		return &antigravityAgent{}, true
 	case "gemini":
 		return geminiAgent{}, true
 	case "goose":
@@ -88,6 +90,9 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	if agent.Name() == "gemini" {
 		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Shared permission grants cannot be enforced by this Gemini headless connection yet. Gemini continues to use its native permission mode; switch to Claude or Codex to use shared approval scopes."})
 	}
+	if agent.Name() == "antigravity" {
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Antigravity uses its native permissions with the terminal sandbox enabled. Headless tools needing approval are denied; live approval cards and shared project grants are unavailable. Plan mode is an instruction, not a read-only boundary."})
+	}
 	var decisions chan decisionLine
 	resumeID := opts.ResumeID
 	if resumeID == ResumeLatest {
@@ -95,6 +100,9 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	}
 	emit(ChatEvent{Event: "hello", Ts: nowRFC(), Schema: ChatSchemaVersion,
 		Mode: agent.Name(), Provider: agent.Name(), Capabilities: capabilities, Project: opts.Project, Resumed: resumeID})
+	if agent.Name() == "antigravity" && resumeID != "" {
+		emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: resumeID})
+	}
 	if agent.Name() == "codex" && resumeID != "" {
 		// This identifies the requested thread; the first vendor turn verifies
 		// resumability. A missing display file must not silently start fresh.
@@ -380,6 +388,9 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 	if terminal == nil {
 		return sessionID, fmt.Errorf("%s: process exited without a turn result", agent.Name())
 	}
+	if agent.Name() == "antigravity" && strings.TrimSpace(stderr.String()) != "" {
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Antigravity diagnostic (tools requiring approval may be denied even when the turn succeeds): " + oneLineTrunc(stderr.String(), 2000)})
+	}
 	emit(*terminal)
 	return sessionID, nil
 }
@@ -469,7 +480,7 @@ func codexSandbox(mode string) string {
 // codex -- so this is defense in depth, not the gate.
 func codexEffort(effort string) string {
 	switch effort {
-	case "minimal", "low", "medium", "high":
+	case "minimal", "low", "medium", "high", "xhigh", "max", "ultra":
 		return effort
 	}
 	return ""

@@ -4,6 +4,26 @@ import XCTest
 
 @MainActor
 final class GeminiIntegrationTests: XCTestCase {
+    func testSwitchToGeminiUsesOwnSavedSessionDespiteAnotherProviderPin() {
+        let project = "gemini-switch-" + UUID().uuidString
+        defer { ChatLiveSessionPrefs.clear(for: project, agent: "gemini") }
+        let foreignPicks: [SessionPick] = [.resume("claude-history"), .providerResume("codex", "codex-history")]
+        for pick in foreignPicks {
+            XCTAssertNil(CommandemChat.resumeID(agent: "gemini", pick: pick, project: project))
+        }
+        ChatLiveSessionPrefs.set("gemini-owned", for: project, agent: "gemini")
+        for pick in foreignPicks {
+            let resume = CommandemChat.resumeID(agent: "gemini", pick: pick, project: project)
+            XCTAssertEqual(resume, "gemini-owned")
+            let args = CommandemChat.launchArguments(project: project, mode: "plan", resume: resume,
+                                                     fork: false, model: "", effort: "", agent: "gemini")
+            XCTAssertTrue(args.contains("gemini-owned"))
+            XCTAssertTrue(args.contains("--resume"))
+        }
+        XCTAssertNil(CommandemChat.resumeID(agent: "gemini", pick: .fresh, project: project))
+        XCTAssertEqual(CommandemChat.resumeID(agent: "gemini", pick: .providerResume("gemini", "explicit"), project: project), "explicit")
+    }
+
     func testProviderHistoryModelSwitchAndExactResume() async throws {
         guard let cli = ProcessInfo.processInfo.environment["COMMANDEM_TEST_CHAT_CLI"] else {
             throw XCTSkip("Set COMMANDEM_TEST_CHAT_CLI to the built CLI")

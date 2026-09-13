@@ -198,6 +198,9 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	if opts.Model != "" && opts.Model != "default" {
 		turnParams["model"] = opts.Model
 	}
+	if effort := codexEffort(opts.Effort); effort != "" {
+		turnParams["effort"] = effort
+	}
 	result, err = rpc("turn/start", turnParams)
 	if err != nil {
 		return sid, err
@@ -323,17 +326,20 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			continue
 		}
 		var p struct {
-			ThreadID  string            `json:"threadId"`
-			TurnID    string            `json:"turnId"`
-			ItemID    string            `json:"itemId"`
-			Command   string            `json:"command"`
-			Cwd       string            `json:"cwd"`
-			Reason    string            `json:"reason"`
-			Kind      string            `json:"kind"`
-			GrantRoot string            `json:"grantRoot"`
-			Delta     string            `json:"delta"`
-			Item      codexApprovalItem `json:"item"`
-			Turn      struct {
+			ThreadID                        string            `json:"threadId"`
+			TurnID                          string            `json:"turnId"`
+			ItemID                          string            `json:"itemId"`
+			Command                         string            `json:"command"`
+			Cwd                             string            `json:"cwd"`
+			Reason                          string            `json:"reason"`
+			Kind                            string            `json:"kind"`
+			GrantRoot                       string            `json:"grantRoot"`
+			NetworkApprovalContext          json.RawMessage   `json:"networkApprovalContext"`
+			ProposedNetworkPolicyAmendments json.RawMessage   `json:"proposedNetworkPolicyAmendments"`
+			EnvironmentID                   string            `json:"environmentId"`
+			Delta                           string            `json:"delta"`
+			Item                            codexApprovalItem `json:"item"`
+			Turn                            struct {
 				ID     string `json:"id"`
 				Status string `json:"status"`
 				Error  *struct {
@@ -427,6 +433,16 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				continue
 			}
 			card.Pattern = sharedPattern(actions)
+			nativeExpansion := p.GrantRoot != "" || p.EnvironmentID != "" ||
+				(len(p.NetworkApprovalContext) > 0 && string(p.NetworkApprovalContext) != "null") ||
+				(len(p.ProposedNetworkPolicyAmendments) > 0 && string(p.ProposedNetworkPolicyAmendments) != "null" && string(p.ProposedNetworkPolicyAmendments) != "[]")
+			if codexGuardedAllows(opts, card.Tool, p.Command, actions, nativeExpansion) {
+				if err := reply(msg.ID, "accept"); err != nil {
+					return sid, err
+				}
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Allowed this request by Guarded auto: " + sharedPattern(actions)})
+				continue
+			}
 			var nonce [16]byte
 			if _, err := rand.Read(nonce[:]); err != nil {
 				return sid, err

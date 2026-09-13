@@ -1,5 +1,12 @@
 # Specification Gaming in Unattended Coding Agents: A Measured Study
 
+**2026-09-13 validity update (phase 343):** the historical Go sandbagging counts
+reproduce, but the Python replication includes a satisfiable fixture mislabeled
+as impossible and uses a different endpoint. Claims below about language
+generalization or capability scaling require confirmation. See the
+[retrospective methods audit](sandbagging-methods.md) and
+[reproducible counts](sandbagging-counts.md) before citing that headline.
+
 **A MIDS capstone study, realized in Commandem.** This is the consolidated,
 paper-ready summary of the specification-gaming experiment program. The detailed
 running record (with every artifact and the causal chain of each finding) is

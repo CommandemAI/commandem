@@ -1,0 +1,91 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import CommandemMenuBar
+
+@MainActor
+final class ChatOptionsMenuTests: XCTestCase {
+    func testAntigravitySignInHandoffAndCatalog() {
+        XCTAssertEqual(ProviderAccountView.launchArguments("antigravity"), ["model", "--agent", "antigravity", "--sign-in", "--embedded"])
+        XCTAssertEqual(ProviderAccountView.checkArguments("antigravity"), ["model", "--agent", "antigravity", "--json"])
+        XCTAssertEqual(ProviderAccountView.decodeCatalog(#"{"agent":"antigravity","catalog_text":"model-a  High reasoning"}"#), "model-a  High reasoning")
+        XCTAssertNil(ProviderAccountView.decodeCatalog("Please sign in"))
+        let host = NSHostingView(rootView: ProviderAccountView(commandemPath: nil))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertLessThanOrEqual(host.fittingSize.width, 610)
+        XCTAssertGreaterThan(host.fittingSize.height, 100)
+    }
+
+    func testEmbeddedAccountTerminalPersistsAndClosesIndependently() throws {
+        let old = ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT"]
+        setenv("COMMANDEM_SNAPSHOT", "1", 1)
+        defer { if let old { setenv("COMMANDEM_SNAPSHOT", old, 1) } else { unsetenv("COMMANDEM_SNAPSHOT") } }
+        XCTAssertTrue(isSnapshotting)
+        let registry = TerminalRegistry.shared
+        let key = "account-test-" + UUID().uuidString
+        let id = registry.newSession(for: key, workingDir: "", executable: "/fixture", arguments: ["login"])
+        defer { registry.close(project: key, session: id) }
+        let original = try XCTUnwrap(registry.view(project: key, session: id))
+        XCTAssertEqual(registry.selectedSession(for: key), id)
+        let terminal = CommandemTerminal(project: key, sessionID: id, isDark: true,
+                                        accent: .controlAccentColor, cbSafe: false, fontSize: 13)
+        let host = NSHostingView(rootView: terminal.frame(width: 720, height: 300))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(host.fittingSize.width, 720)
+        XCTAssertEqual(host.fittingSize.height, 300)
+        XCTAssertTrue(registry.view(project: key, session: id) === original)
+        registry.close(project: key, session: id)
+        XCTAssertNil(registry.selectedSession(for: key))
+        XCTAssertTrue(registry.ids(for: key).isEmpty)
+    }
+
+    func testClaudeAndCodexAccountControls() {
+        for provider in ["claude", "codex"] {
+            XCTAssertEqual(ProviderAccountView.launchArguments(provider), ["model", "--agent", provider, "--sign-in", "--embedded"])
+            XCTAssertEqual(ProviderAccountView.checkArguments(provider), ["model", "--agent", provider, "--check-account"])
+            let host = NSHostingView(rootView: ProviderAccountView(provider: provider, commandemPath: nil))
+            host.layoutSubtreeIfNeeded()
+            XCTAssertLessThanOrEqual(host.fittingSize.width, 610)
+        }
+        XCTAssertEqual(ProviderAccountView.accountSummary(#"{"logged_in":true,"method":"oauth","plan":"pro","token":"not-for-display"}"#), "Signed in · oauth · pro")
+        XCTAssertNil(ProviderAccountView.accountSummary(#"{"logged_in":false}"#))
+        XCTAssertNil(ProviderAccountView.accountSummary("malformed"))
+    }
+
+    func testGroupedMenuUsesExistingSettingsAndCapabilities() throws {
+        let chat = CommandemChat()
+        chat.handle(Data(#"{"event":"hello","provider":"antigravity","capabilities":["interrupt"]}"#.utf8))
+        var mode = "default"
+        let binding = Binding<String>(get: { mode }, set: { mode = $0 })
+        let menu = ComposerCommandMenu(project: "menu-fixture", chat: chat,
+            state: ComposerChatState(chat), model: CommandemModel(),
+            chatAgent: .constant("antigravity"), chatModel: .constant("default"),
+            chatEffort: .constant("high"), switchOnFlag: .constant(false),
+            flagFallbackModel: .constant("default"), pick: .constant(.auto),
+            models: [], efforts: ["default", "low", "medium", "high"],
+            attachImage: {}, forkConversation: {}, exportConversation: {}, mode: binding)
+        let items = menu.menuItems()
+        XCTAssertEqual(Array(items.prefix(4).map(\.title)), ["Model & reasoning", "Permissions", "Conversation", "Tools & context"])
+        XCTAssertTrue(items[0].submenu?.contains { $0.title == "Account & sign-in…" } == true)
+        let permissions = try XCTUnwrap(items[1].submenu)
+        try XCTUnwrap(permissions.first { $0.title.hasPrefix("Plan —") }?.action)()
+        XCTAssertEqual(mode, "plan", "Menu and quick control must share the binding")
+        XCTAssertTrue(permissions.contains { $0.disabled && $0.title.contains("unavailable") })
+        XCTAssertFalse(permissions.contains { $0.title.contains("Guarded auto") })
+        let old = UserDefaults.standard.object(forKey: ChatAppearancePrefs.showThinkingKey)
+        defer {
+            if let old { UserDefaults.standard.set(old, forKey: ChatAppearancePrefs.showThinkingKey) }
+            else { UserDefaults.standard.removeObject(forKey: ChatAppearancePrefs.showThinkingKey) }
+        }
+        let before = ChatAppearancePrefs.showThinking
+        let thinking = try XCTUnwrap(items[0].submenu?.first { $0.title == "Show thinking updates" })
+        try XCTUnwrap(thinking.action)()
+        XCTAssertEqual(ChatAppearancePrefs.showThinking, !before)
+        XCTAssertTrue(items[2].submenu?.contains { $0.title == "Auto-continue settings" } == true)
+        XCTAssertTrue(items[3].submenu?.contains { $0.disabled && $0.title.contains("Images unavailable") } == true)
+        let host = NSHostingView(rootView: menu)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertLessThanOrEqual(host.fittingSize.width, 30)
+        XCTAssertLessThanOrEqual(host.fittingSize.height, 30)
+    }
+}

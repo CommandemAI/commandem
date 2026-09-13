@@ -9,13 +9,17 @@ package actions
 
 import (
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/antigravitybin"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/agentcli"
 	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/codexbin"
 )
 
 // runCombined is the seam through which dispatch primitives spawn a
@@ -238,4 +242,96 @@ func OpenPathem(workingDir, name string) int {
 // quotes by closing, backslash-escaping, and reopening.
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// OpenAntigravitySignIn remains a compatibility entry point.
+func OpenAntigravitySignIn() int { return OpenProviderSignIn("antigravity") }
+
+// ProviderSignInCommand chooses only verified, interactive native login flows.
+func providerSignInExecutable(provider string) (string, []string, error) {
+	var bin string
+	var args []string
+	switch provider {
+	case "antigravity":
+		bin = antigravitybin.Path()
+	case "codex":
+		bin = codexbin.Path()
+		args = []string{"login"}
+	case "claude":
+		bin = claudebin.Path()
+		args = []string{"auth", "login"}
+	default:
+		return "", nil, fmt.Errorf("sign-in is unavailable for %s", provider)
+	}
+	if bin == "" {
+		return "", nil, fmt.Errorf("%s CLI not found; install it before signing in", provider)
+	}
+	return bin, args, nil
+}
+
+// RunProviderSignIn replaces this CLI process inside the caller-owned PTY.
+// The terminal retains ownership; closing it cannot orphan a wrapper process.
+func RunProviderSignIn(provider string) int {
+	bin, args, err := providerSignInExecutable(provider)
+	if err == nil {
+		env := os.Environ()
+		switch provider {
+		case "claude":
+			env = claudebin.CleanEnv()
+		case "codex":
+			env = codexbin.Env(bin)
+		case "antigravity":
+			env = antigravitybin.Env(bin)
+		}
+		err = syscall.Exec(bin, append([]string{bin}, args...), env)
+	}
+	fmt.Fprintf(os.Stderr, "Could not start %s sign-in: %v\n", provider, err)
+	return 1
+}
+
+func ProviderSignInCommand(provider string) (string, error) {
+	bin, args, err := providerSignInExecutable(provider)
+	if err != nil {
+		return "", err
+	}
+	parts := []string{}
+	// Preserve only the provider profile directory, never credentials. The
+	// Terminal shell may otherwise sign into a different profile than the app.
+	profileKey := ""
+	if provider == "codex" {
+		profileKey = "CODEX_HOME"
+	}
+	if provider == "claude" {
+		profileKey = "CLAUDE_CONFIG_DIR"
+	}
+	if profileKey != "" && os.Getenv(profileKey) != "" {
+		parts = append(parts, "env", shellQuote(profileKey+"="+os.Getenv(profileKey)))
+	}
+	parts = append(parts, shellQuote(bin))
+	for _, arg := range args {
+		parts = append(parts, shellQuote(arg))
+	}
+	return strings.Join(parts, " "), nil
+}
+
+// OpenProviderSignIn leaves OAuth/code entry entirely in the native CLI.
+func OpenProviderSignIn(provider string) int {
+	command, err := ProviderSignInCommand(provider)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	tag := fmt.Sprintf("%s sign-in %d", provider, time.Now().UnixNano())
+	out, err := openInTerminalTab(tag, "cd "+shellQuote(home)+" && "+command)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Could not open sign-in: %v: %s\n", err, out)
+		return 1
+	}
+	fmt.Println("Complete sign-in in Terminal and your browser. Follow the native instructions for any code, then return to Commandem to check the connection.")
+	return 0
 }

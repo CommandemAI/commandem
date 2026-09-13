@@ -170,7 +170,7 @@ final class CodexModelSwitchIntegrationTests: XCTestCase {
         ChatLiveSessionPrefs.set("different-auto-thread", for: project, agent: "codex")
         let explicit = CommandemChat.resumeID(agent: "codex", pick: ChatPickPrefs.pick(for: project), project: project)
         XCTAssertEqual(explicit, "fixture-thread")
-        XCTAssertNil(CommandemChat.resumeID(agent: "claude", pick: selected, project: project))
+        XCTAssertEqual(CommandemChat.resumeID(agent: "claude", pick: selected, project: project), "claude-thread")
         chat.stop()
         chat.start(commandemPath: shim.path, project: project, mode: "plan", resume: explicit,
                    model: "next-model", agent: "codex")

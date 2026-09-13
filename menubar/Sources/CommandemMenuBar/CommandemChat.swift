@@ -711,9 +711,9 @@ final class CommandemChat {
             // forwards its OWN effort vocabulary (model_reasoning_effort,
             // provider-isolated pref -- never the Claude tiers); gemini has
             // no verified effort control and passes none (395.1).
-            args = ["chat", "--agent", agent, "--mode", mode]
+            args = ["chat", "--agent", agent, "--mode", ChatModePrefs.effective(mode, agent: agent)]
             if model != "" && model != "default" { args += ["--model", model] }
-            if agent == "codex", ["minimal", "low", "medium", "high"].contains(effort) {
+            if (agent == "codex" || agent == "antigravity"), effort != "default", ChatEffortPrefs.all(for: agent).contains(effort) {
                 args += ["--effort", effort]
             }
             if let resume, !resume.isEmpty { args += ["--resume", resume] }
@@ -857,14 +857,13 @@ final class CommandemChat {
         // (the Go proxy ignores it otherwise). guarded/guarded-web install the
         // scoped gate (reversible auto, outward prompts); full = true full auto.
         // Skew-safe: an old binary ignores the unknown env var (prior behavior).
-        if isClaude {
+        if let tier = Self.launchAutonomy(agent: agent, configured: UserDefaults.standard.string(forKey: "commandem.chatAutonomy")) {
             // Default tier is "guarded" (paired with the bypassPermissions mode
             // default): the "Guarded auto" shipped posture. Set the env
             // ALWAYS (not only when non-standard) so the app's choice is
             // authoritative over the CLI's own default -- an explicit "standard"
             // must still read as standard even though the CLI default moved to
             // guarded. Skew-safe: an old binary ignores the unknown env var.
-            let tier = UserDefaults.standard.string(forKey: "commandem.chatAutonomy") ?? "guarded"
             env["COMMANDEM_CHAT_AUTONOMY"] = tier
         }
         p.environment = env
@@ -1073,12 +1072,21 @@ final class CommandemChat {
 
     // Legacy unqualified picks remain Claude-owned; explicit Codex picks carry
     // their provider. Auto continues to use only this app's saved thread.
+    static func launchAutonomy(agent: String, configured: String?) -> String? {
+        guard agent.isEmpty || agent == "claude" || agent == "codex" else { return nil }
+        return configured ?? "guarded"
+    }
+
     static func resumeID(agent: String, pick: SessionPick, project: String) -> String? {
-        guard agent == "claude" || agent == "codex" || agent == "gemini" else { return nil }
+        guard agent == "claude" || agent == "codex" || agent == "gemini" || agent == "antigravity" else { return nil }
         switch pick {
         case .fresh: return nil
-        case .resume(let id): return agent == "claude" ? id : nil
-        case .providerResume(let owner, let id): return owner == agent ? id : nil
+        // A history pin belongs to its provider. When switching providers,
+        // continue the destination's own saved conversation, never the pin.
+        case .resume(let id):
+            return agent == "claude" ? id : ChatLiveSessionPrefs.id(for: project, agent: agent)
+        case .providerResume(let owner, let id):
+            return owner == agent ? id : ChatLiveSessionPrefs.id(for: project, agent: agent)
         case .auto:
             return ChatLiveSessionPrefs.id(for: project, agent: agent)
                 ?? (agent == "claude" ? "@latest" : nil)
@@ -1747,13 +1755,13 @@ final class CommandemChat {
                     ChatPickPrefs.setPick(.auto, for: startedProject)
                 }
                 let provider = lastStartArgs?.agent ?? "claude"
-                if provider == "claude" || provider == "codex" || provider == "gemini" {
+                if provider == "claude" || provider == "codex" || provider == "gemini" || provider == "antigravity" {
                     ChatLiveSessionPrefs.set(s, for: startedProject, agent: provider)
                 }
                 // Auto now resolves to this newly saved ID. Rebase the live
                 // pane's matching key at the same time, or its next render
                 // interprets that persistence update as a conversation switch.
-                if (provider == "codex" || provider == "gemini"), wasAutoPick {
+                if (provider == "codex" || provider == "gemini" || provider == "antigravity"), wasAutoPick {
                     var parts = controlKey.components(separatedBy: "|")
                     if parts.count >= 4, parts[0] == startedProject,
                        parts[3] == provider, parts[1] == (requestedResume ?? "") {

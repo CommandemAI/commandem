@@ -94,3 +94,15 @@ for simple matching commands. Compound shell syntax does not inherit a legacy
 prefix grant; it needs an exact-operation grant. Those older policy rules remain
 visible and editable through the existing policy settings, separate from the
 new grant manager.
+# Codex Guarded auto update
+
+Codex now receives the desktop autonomy preference and consults the existing
+policy/tier classifier for native approval requests. In Guarded auto, familiar
+local commands (including direct Go/Swift builds and tests) and concrete
+project-local file edits can be accepted for that request without a card.
+Explicit asks/denies, hard-floor commands, compound shell expressions, wrappers,
+unknown scripts, remote environments, and native network/root expansion
+requests do not receive this automatic approval. Existing explicit grants
+remain available for recurring operations outside this conservative subset.
+This does not install native policy amendments or persistent sandbox roots;
+Codex still determines how an accepted individual command executes.

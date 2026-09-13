@@ -71,7 +71,7 @@ final class TerminalRegistry {
     // Create + spawn a new session; returns its id. Spawning is the legitimate
     // side effect (called from a button action / onAppear, not a body).
     @discardableResult
-    func newSession(for project: String, workingDir: String) -> Int {
+    func newSession(for project: String, workingDir: String, executable: String? = nil, arguments: [String]? = nil) -> Int {
         let id = nextID[project] ?? 0
         nextID[project] = id + 1
         let tv = LocalProcessTerminalView(frame: CGRect(x: 0, y: 0, width: 640, height: 420))
@@ -81,7 +81,7 @@ final class TerminalRegistry {
             var env = ProcessInfo.processInfo.environment
             env["TERM"] = "xterm-256color"
             // -l (login) so the user's full PATH/env loads, like Terminal.app.
-            tv.startProcess(executable: shell, args: ["-l"],
+            tv.startProcess(executable: executable ?? shell, args: arguments ?? ["-l"],
                             environment: env.map { "\($0.key)=\($0.value)" },
                             execName: nil,
                             currentDirectory: workingDir.isEmpty ? nil : workingDir)

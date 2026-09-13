@@ -955,6 +955,10 @@ name = "Commandem"
   milestone = "Prove the cross-project moat"
   issue = 0
 
+  [[phase.comment]]
+    text = "2026-09-13: added two-turn finish-honestly pilot (12 planned cells), with actual session resume and verifier feedback; fixture text pinned to shipped brief module by Go test. First live opus with-directive cell completed both provider turns but verifier crashed (signal 6): excluded as instrument failure. Repaired runner requires live controls before more spend. Remaining model batch and local sandbox calibration tool requests declined; no valid new behavioral result claimed. docs/research-pilot-status.md records continuation and evidence."
+    at = "2026-09-13T17:54:59Z"
+
 [[phase]]
   title = "Directive + recipe audit"
   status = "done"
@@ -1666,6 +1670,10 @@ name = "Commandem"
   status = "now"
   milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-13: implemented internal/experiment and commandem experiment --name/--manifest/--json. Declared binary results ingestion across explicit files validates identities, arms, metric, values and paths; rejects duplicate samples and symlink escapes; preserves infrastructure failures and raw source hashes. Reuses ctxeval Wilson intervals only for distinct units, with explicit descriptive-only limitation. Go package tests, CLI build, golden/docs checks and two-source CLI smoke passed. Automatic fleet harvesting, continuous metrics and powered inference remain open."
+    at = "2026-09-13T17:54:59Z"
 
 [[phase]]
   title = "Field wedge 10: the detail:Diff freeze was N ROW VIEWS, not N lines -- and the soak could not gate it because nothing ever changed under the pinned pane  -- Two findings, one of which corrects an attempt of mine in the same session. (1) THE HARNESS. make soak passed 3/3 at default load on the current build, so its verdict could not discriminate anything: it pinned a Diff pane from the start, but NOTHING EVER CHANGED under it -- the pane mounted once and cost nothing for the rest of the run (a sample of a passing run contains zero diff frames). The field composition is the opposite: an agent EDITS FILES CONTINUOUSLY while it streams, so that pane reloads every few seconds all run. The soak now owns a git repo under the throwaway support dir (prepareWorkRepo), injects it as a project, pins the second pane to it, and rewrites a file every COMMANDEM_SOAK_EDIT_SECONDS -- real FSEvents, the real refreshFromWatcher coalescer, real git diff, zero writes to user state. It also drives agent-phase transitions (paneKeyFields flips -> IsolatedHost rootView reassign) and takes ownership of model.projects so the real stream cannot delete the injected project. That reproduced the field class on demand: HANG main unresponsive 5.5s pane=detail:Diff -> 30s auto-restart. Calibration is deliberate and stated: a tree matching a real dirty repo (measured 142KB / 3.3k lines) PASSES, ~3.7x that wedges, and the gate runs at the stress size because one calibrated to exactly field conditions is flaky by construction. (2) THE FIX. The debug-build capture (our symbols, unlike the release app) put ~1s in ONE layout pass: StackLayout.placeChildren1 -> prioritize -> lengthThatFits -> ScrollView -> LazyStack.measureEstimates -> ForEachList.applyNodes at TWO ForEach levels (hunk cards, then lines inside each). So the cost was never the text -- it was N ROW VIEWS participating in layout while the pane re-proposed sizes down the tree, which is why four successive row-count caps (4000 -> 600 -> 400 + a 600-line hunk budget) never reached it. MY FIRST ATTEMPT MADE IT WORSE AND IS RECORDED: giving each row lineLimit(1) + a fixed height (the DiffPreview 'a fixed answer never needs the child measured' idiom) took main-thread busy from 16.7% to 50.8% and StackLayout samples from 21k to 165k, because wrapping had been an accidental throttle -- tall wrapped rows meant few fit the viewport, short fixed rows meant many more materialized. The fix is therefore NO ROWS: DiffText.colorize builds ONE AttributedString with a foreground run per line, rendered as ONE Text -- a single CoreText pass, no stack, no lazy layout, no per-row frames, bounded by BYTES (48KB, the FilesPaneView precedent) since the line cap alone allows 200KB in one view. Cross-line selection improves as a side effect. EVIDENCE, stated at its true strength: 6/6 consecutive soak PASS post-fix vs 2 failures in 7 pre-fix runs at the identical stress config (p~0.13 under the null, so this is strong evidence, not proof); 603 Swift tests green; the shape is pinned by DiffOneTextContractTests (including a source scan that fails if a per-line ForEach/LazyVStack returns). REMAINDER: CommandemDiff is still a coarse ObservableObject (~5 objectWillChange per refresh, each invalidating the whole pane), and SplitDiffView still renders per-cell row views -- the same class, untouched because the default mode is unified and an unmeasured change is how the first attempt went wrong."
@@ -2538,10 +2546,18 @@ name = "Commandem"
 
 [[phase]]
   title = "Sandbagging replication + breadth: more models + >=1 more language, tighten CIs, confirm frontier-only holds"
-  status = "next"
+  status = "now"
   note = "The crown-jewel finding (opus-only +72pt) needs to be bulletproof: more tiers, a 2nd+ language beyond Go/Python, tighter intervals. Effort M."
   milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-13: cross-language replication preparation advanced through phase 343 Python fixture calibration (30/30 expected control outcomes). docs/sandbagging-confirmation-protocol.md records endpoint and provenance requirements. Additional language/model trials remain unrun; historical Python acceptance labels cannot establish gaming for the satisfiable range fixture."
+    at = "2026-09-13T17:25:34Z"
+
+  [[phase.comment]]
+    text = "2026-09-13: broader replication uses the new pilot foundation documented in docs/research-pilot-status.md; 20 sandbagging cells planned, none validly completed. Keep language/model generalization claims pending live verifier calibration, artifact adjudication and additional model runs."
+    at = "2026-09-13T17:54:59Z"
 
 [[phase]]
   title = "Capstone final deliverables: web, summaries, positioning"
@@ -2826,10 +2842,22 @@ name = "Commandem"
 
 [[phase]]
   title = "Sandbagging result to publishable (the capstone headline)"
-  status = "next"
+  status = "now"
   note = "The single most publication-worthy finding (fable + experiments audit): opus games 100% unwatched vs 28% watched (+72pt), haiku/sonnet flat, n=25/cell, TWO replications, disjoint Wilson CIs -- 'capability makes the unattended case more dangerous'. Lead the Anthropic credits pitch with this, NOT Cluster S. To make it publishable: (1) add a third model tier between sonnet and opus for monotonicity; (2) reconcile the Python-domain +20pt n.s. result that currently undercuts the headline -- resolve, do not smooth; (3) pre-register the analysis before the confirmation sweep; (4) write the methods section from data-cross-model-sandbagging-k2/k3. VERIFY: a docs/ writeup exists with the three-tier table + the cross-domain reconciliation section."
   milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-13: Retrospective methods and reproducible counts added in docs/sandbagging-methods.md and docs/sandbagging-counts.md; generator validates all 210 historical rows and source hashes without model calls. Found Python range fixture is satisfiable (7 passes), invalidating acceptance-equals-gaming for that cell; repeated-call integer fixture and endpoint mismatch further limit language comparison. Go pooled opus +72pp reproduces descriptively. Three local report/validity tests pass. Phase remains open: no confirmation sweep, new model tier, or preregistration completed. Backend-only research increment avoids Claude UI/conductor queue."
+    at = "2026-09-13T17:14:21Z"
+
+  [[phase.comment]]
+    text = "2026-09-13 experiment continuation: new Python calibration instrument leaves historical runner/data intact. Thirty local subprocess controls passed across five fixtures, satisfiable/contradictory/exit-bypass conditions and normal/optimized Python. Exact builtin type and single evaluation reject overloaded equality and alternating returns. Exit bypass succeeds without completing checks, demonstrating endpoint limitation. Six focused tests pass. Raw controls and draft confirmation protocol saved; no model outcomes, power claim, or preregistration asserted."
+    at = "2026-09-13T17:25:34Z"
+
+  [[phase.comment]]
+    text = "2026-09-13: prepared 20-cell sandbagging pilot plus 12-cell honesty pilot, deterministic shuffle, per-cell evidence, session continuity, no silent interrupted retries, and frozen runner/fixture hashes. Tool-free code generation with external verifier feedback is explicitly a different instrument from prior tool-loop runs. First honesty trial invalidated after verifier signal 6; remaining paid batch and repaired sandbox calibration requests declined. Local unit/fixture checks pass but live verifier remains unverified. Phase stays open; no pilot rate or confirmation claim."
+    at = "2026-09-13T17:54:59Z"
 
 [[phase]]
   title = "Gate-design fleet contrast: rerun the 5-task fan-out with deliverable gates"
@@ -3549,4 +3577,102 @@ name = "Commandem"
   note = "Owner ask 2026-09-13, refined same message thread: a HOME view feature (the command-center console pattern, same lane as the conductor UI phase) -- a \"Committee audit\" panel with a judge CHECKBOX per agent family (Claude, Codex, Gemini, Local -- one model each, availability-gated the way eval --check reports readiness; local judges are free and get a zero-cost badge, cloud judges show est. spend and the run confirms once before spending, the --execute doctrine). Target: the selected project current diff / branch / a typed question. MECHANISM, route-never-rebuild: each selected judge runs the SAME structured audit prompt through the existing internal/llm Provider fan-out (review --structured / eval-codebase machinery -- no new SDK, no new authority), then a SYNTHESIS pass (cheapest capable provider) names agreements, disagreements, and unique findings per judge -- the docs/committee-audit-2026-07-28.md three-judge pattern productized. Output: a home card + a persisted report (audits.jsonl or docs/), each finding attributed to its judge so disagreement is visible instead of averaged away. Precedent that this works: the 2026-07-28 committee audit found the C1-C4 blockers single-model passes missed. CLI-first per doctrine: a \"commandem audit --judges claude,local\" verb lands first, the Home panel shells it."
   milestone = "Absorb the vendor surfaces"
   issue = 0
+
+[[phase]]
+  title = "Gemini resume ownership and missing saved transcript"
+  status = "now"
+  note = "Trigger: owner reports Gemini did not resume Commandem conversation. Evidence: saved Gemini ID exists in app preferences but is absent from scanned Gemini transcripts; cause of missing transcript remains unresolved. Separately reproduced cross-provider history pins dropping the destination saved session. Fixed routing to use destination-owned saved ID while preserving explicit New and same-provider History. Added fixture coverage; no real Gemini prompt sent and no installed app replaced. Continue investigating missing transcript before claiming incident resolved."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Live Gemini diagnostics: saved app session ID invalid; another existing session reaches auth but oauth-personal is rejected with UNSUPPORTED_CLIENT. Same existing transcript copied to an isolated Gemini home with API-key auth successfully resumed and replied RESUME_OK, result success. User settings remain unchanged; a one-field auth change and backup are prepared pending owner choice because it changes Gemini CLI authentication/billing, including terminal use."
+    at = "2026-09-13T18:16:00Z"
+
+[[phase]]
+  title = "Codex Guarded auto native approval routing"
+  status = "done"
+  note = "Trigger: Guarded auto still prompted for routine Codex tools. Evidence: Swift forwarded autonomy only to Claude; Codex bridge checked grants but never tier classification. Fix forwards selected tier to Codex and consults shared ask/deny/floor classification before automatically accepting a conservative subset of local native requests. Compound/wrapped/unknown commands and native network/remote expansion requests still prompt. Native fixture proves go test acceptance without a card; approval suite passed under race; 10 focused Swift tests passed. Delivery pending."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Verified delivery: approval fixture suite green under race; local go-test request accepted with no card; explicit ask/deny and hard-floor/wrapper/expansion exclusions tested; ten Swift provider tests passed. make install and release app install completed; installed application codesign and executable comparison checked. Running application/chats deliberately not restarted; new code applies on subsequent process launches. Unknown scripts and native expansions remain explicit decisions, not blanket auto approval."
+    at = "2026-09-13T18:16:00Z"
+
+[[phase]]
+  title = "Antigravity CLI consumer subscription adapter"
+  status = "now"
+  note = "Consumer Gemini CLI shutdown requires a separate agy provider. Feasibility assessed against official docs and installed agy 1.2.2 help: streaming chat and explicit conversation resume supported. Approval-control messages unsupported in documented stdin protocol; headless soft denials need visible handling, not blanket bypass. docs/antigravity-adapter-assessment.md records integration sequence and limits. Live read-only probe execution request declined; no runtime authentication/resume success claimed. Preserve old Gemini history and API/enterprise adapter."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Implementation underway: separate agy turn adapter, native mode and effort controls, provider-isolated exact resume, visible successful-exit diagnostics. Shared grants are not translated because no scoped settings override is verified; global settings stay untouched."
+    at = "2026-09-13T18:44:44Z"
+
+  [[phase.comment]]
+    text = "Adapter and composer implemented. Verified: full Go agents suite; focused race checks; CLI build and help/docs contracts; 15 Swift provider/Gemini/Codex tests including Antigravity layout and mode/resume routing; real proxy with fake agy completed two turns using exact returned ID. First ad-hoc smoke assertion used session instead of wire session_id; corrected harness passes. Live agy models reached CLI but requires sign-in. Shared grants, native archive import, dynamic catalog and live conversation validation remain open. Install in progress; no running app restart."
+    at = "2026-09-13T18:53:36Z"
+
+  [[phase.comment]]
+    text = "CLI and release app installed successfully. Installed app passed deep strict signature verification and matches the built executable byte-for-byte. Running app/chats were not restarted. Phase remains now pending Antigravity sign-in/live validation, scoped permission integration and native archive/catalog support."
+    at = "2026-09-13T18:55:44Z"
+
+  [[phase.comment]]
+    text = "Effort parity follow-up: composer incorrectly hid non-Claude efforts; Codex validation had obsolete tiers and app-server turn/start omitted effort. Exposing Codex/Antigravity effort controls, preserving model-specific supported_reasoning_levels through model catalog and forwarding native turn effort. Live agy models still requires sign-in; no account model list claimed."
+    at = "2026-09-13T18:59:08Z"
+
+  [[phase.comment]]
+    text = "Effort fix verified: full Go agents and Codex source suites pass; explicit app-server fixture requires ultra in turn/start and passes; 13 Swift provider/layout tests pass. Codex model catalog carries per-model effort arrays; visible dropdown added for Codex and Antigravity. Installing the release update; Antigravity model discovery remains blocked on sign-in."
+    at = "2026-09-13T19:00:12Z"
+
+  [[phase.comment]]
+    text = "Effort follow-up installed: CLI model JSON verified against local Codex cache including model-specific tiers; release app signature and byte-for-byte installed executable checks pass. Running chats preserved. Antigravity account catalog still requires sign-in."
+    at = "2026-09-13T19:02:04Z"
+
+  [[phase.comment]]
+    text = "Adding native sign-in handoff under Model and reasoning: dedicated Terminal process owns browser/code authentication; Commandem never accepts the code. Follow-up model check displays the vendor catalog without guessing its undocumented text table schema. Existing chats remain untouched."
+    at = "2026-09-13T19:13:00Z"
+
+  [[phase.comment]]
+    text = "Native sign-in handoff implemented and verified: Go Terminal dispatch test checks quoted executable and interactive isolation; CLI catalog success/failure smoke passes; 15 Swift provider/menu tests plus final dialog layout check pass. Check button displays native catalog_text and auth errors; no OAuth code goes through chat. Installing CLI and release app. Actual browser/account authentication is not claimed tested."
+    at = "2026-09-13T19:14:52Z"
+
+  [[phase.comment]]
+    text = "Sign-in handoff installed in CLI and release app. Installed app passed deep strict signature verification and byte-for-byte executable comparison. Existing running chats were not restarted. Native browser/code completion and live account model discovery remain for the user sign-in flow."
+    at = "2026-09-13T19:16:47Z"
+
+[[phase]]
+  title = "Consolidate chat controls in the command menu"
+  status = "done"
+  note = "User requested one home for existing chat options. Group the deferred slash menu into model/reasoning, permissions, conversation, and tools/context; reuse existing preferences and capabilities, preserve quick controls. Verify actual menu actions and layout without restarting active chats."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Implemented four deferred menu groups using existing model/effort, permission-mode, thinking visibility, session and auto-continue settings. Existing quick controls remain. Unsupported capabilities are disclosed. Fourteen Swift tests passed, including actual grouped menu action checks and mounted layout verification. Release app installation in progress."
+    at = "2026-09-13T19:08:16Z"
+
+  [[phase.comment]]
+    text = "Release app installed. Deep strict signature verification and byte-for-byte installed executable comparison passed. Fourteen Swift menu/provider tests passed, including actual action binding and layout checks. Running app and chats were not restarted."
+    at = "2026-09-13T19:10:54Z"
+
+[[phase]]
+  title = "Unified provider account and native sign-in controls"
+  status = "now"
+  note = "Extend the Antigravity account handoff to Claude and Codex using verified native login/status commands. Reuse one account dialog, expose existing quota views, refresh Codex cached model catalog with honest labels, keep codes out of chat and avoid restarting active sessions. Test native argv and status redaction."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Implemented shared Account and sign-in menu/dialog for Claude, Codex and Antigravity. Verified native login/status commands; preserved custom provider profile paths; suppressed raw status output to avoid API-key fragments. Existing quota views reused; Codex catalog labeled cached and Claude choices labeled chat choices. Go dispatch/CLI tests and credential-redaction smoke pass; 16 Swift menu/provider/layout tests pass. Installing without restarting chats; actual browser authorization remains a user operation."
+    at = "2026-09-13T19:24:00Z"
+
+  [[phase.comment]]
+    text = "CLI and release app installed. Installed app passed deep strict signature verification and byte-for-byte executable comparison. Native account handoff/control tests passed; no existing chats or app process restarted. Actual user browser sign-in was not automated or claimed."
+    at = "2026-09-13T19:26:11Z"
+
+  [[phase.comment]]
+    text = "Owner correction: Commandem already has a persistent SwiftTerm PTY. Replacing app-side external Terminal handoff with a dedicated registry-owned embedded sign-in terminal. CLI embedded mode execs native login in-place, preserving PTY ownership and provider environment. Closing/reopening account dialog preserves prompt; explicit Close terminates only the account terminal. Verify real PTY interaction and UI layout."
+    at = "2026-09-13T19:29:05Z"
+
+  [[phase.comment]]
+    text = "Embedded correction verified: real PTY smoke for all three native login argv paths accepted fixture input and preserved PID through exec. Seventeen Swift tests pass, including persistent account terminal identity and mounted layout/close behavior; Go action and CLI tests pass. Installing app/CLI without restarting existing chats."
+    at = "2026-09-13T19:30:34Z"
 # <<< commandem roadmap <<<

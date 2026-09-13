@@ -1,0 +1,115 @@
+package agents
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os/exec"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/antigravitybin"
+)
+
+// Antigravity's headless stream has no interactive permission protocol.
+// Never translate Guarded auto into its blanket permission bypass.
+type antigravityAgent struct{}
+
+func (*antigravityAgent) Name() string { return "antigravity" }
+func (*antigravityAgent) Command(ctx context.Context, dir, resume, prompt, model, mode, effort string) *exec.Cmd {
+	args := []string{"--output-format", "stream-json", "--sandbox", "--disable-slash-commands"}
+	switch mode {
+	case "", "default":
+	case "plan":
+		args = append(args, "--mode", "plan")
+	case "acceptEdits":
+		args = append(args, "--mode", "accept-edits")
+	default:
+		cmd := antigravitybin.Command(ctx)
+		cmd.Err = fmt.Errorf("Antigravity supports default, plan, or acceptEdits; %q cannot be enforced by its headless interface", mode)
+		return cmd
+	}
+	if resume != "" {
+		args = append(args, "--conversation", resume)
+	}
+	if model != "" && model != "default" {
+		args = append(args, "--model", model)
+	}
+	if effort != "" && effort != "default" {
+		args = append(args, "--effort", effort)
+	}
+	args = append(args, "-p", prompt)
+	cmd := antigravitybin.Command(ctx, args...)
+	cmd.Dir = dir
+	return cmd
+}
+
+func (*antigravityAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
+	var v struct {
+		Event        string `json:"event"`
+		Conversation string `json:"conversation_id"`
+		Step         struct {
+			Conversation string `json:"conversation_id"`
+			Index        int    `json:"step_index"`
+			State        string `json:"state"`
+			Type         string `json:"step_type"`
+			Delta        string `json:"text_delta"`
+			Tool         string `json:"tool_name"`
+			Info         struct {
+				Name       string          `json:"name"`
+				Parameters json.RawMessage `json:"parameters"`
+				Output     string          `json:"output"`
+				Error      json.RawMessage `json:"error"`
+			} `json:"tool_info"`
+		} `json:"step_update"`
+		Result struct {
+			Conversation string `json:"conversation_id"`
+			Status       string `json:"status"`
+			Response     string `json:"response"`
+			Error        string `json:"error"`
+		} `json:"result"`
+	}
+	if json.Unmarshal(line, &v) != nil {
+		return nil, ""
+	}
+	ts := now.UTC().Format(time.RFC3339)
+	switch v.Event {
+	case "init":
+		return nil, v.Conversation
+	case "step_update":
+		s := v.Step
+		if s.Type == "agent_response" && s.Delta != "" {
+			return []ChatEvent{{Event: "delta", Ts: ts, Text: s.Delta}}, s.Conversation
+		}
+		if s.Type == "tool" && s.State == "DONE" {
+			name := s.Tool
+			if name == "" {
+				name = s.Info.Name
+			}
+			id := fmt.Sprintf("agy-%s-%d", s.Conversation, s.Index)
+			failed := len(s.Info.Error) > 0 && string(s.Info.Error) != "null"
+			output := s.Info.Output
+			if failed {
+				output += "\n" + string(s.Info.Error)
+			}
+			return []ChatEvent{
+				{Event: "tool", Ts: ts, Tool: name, ToolID: id, ToolInput: cappedToolText(string(s.Info.Parameters))},
+				{Event: "tool_result", Ts: ts, Tool: name, ToolID: id, Text: cappedToolText(output), ToolError: failed},
+			}, s.Conversation
+		}
+	case "result":
+		r := v.Result
+		if r.Status != "SUCCESS" {
+			return []ChatEvent{{Event: "error", Ts: ts, Message: fmt.Sprintf("Antigravity ended with %s: %s", r.Status, r.Error)}}, r.Conversation
+		}
+		// Native usage is conversation-cumulative, not the turn/context usage the
+		// shared meter expects. Do not manufacture a context size or double count.
+		reported := false
+		events := []ChatEvent{}
+		if r.Response != "" {
+			events = append(events, ChatEvent{Event: "message", Ts: ts, Role: "assistant", Text: r.Response})
+		}
+		events = append(events, ChatEvent{Event: "result", Ts: ts, Session: r.Conversation, UsageReported: &reported})
+		return events, r.Conversation
+	}
+	return nil, ""
+}

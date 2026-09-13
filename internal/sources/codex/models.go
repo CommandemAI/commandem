@@ -21,8 +21,9 @@ import (
 // interpret it, but a consumer showing the list should be able to say how old
 // it is -- the usage-contract lesson: freshness is part of the data).
 type ModelCatalog struct {
-	Models    []string `json:"models"`
-	FetchedAt string   `json:"fetched_at,omitempty"`
+	Models    []string            `json:"models"`
+	Efforts   map[string][]string `json:"efforts,omitempty"`
+	FetchedAt string              `json:"fetched_at,omitempty"`
 }
 
 // modelsCachePath resolves CODEX_HOME the same way sessionsRoot does.
@@ -59,7 +60,10 @@ func Models() (ModelCatalog, error) {
 	var raw struct {
 		FetchedAt string `json:"fetched_at"`
 		Models    []struct {
-			Slug       string `json:"slug"`
+			Slug      string `json:"slug"`
+			Reasoning []struct {
+				Effort string `json:"effort"`
+			} `json:"supported_reasoning_levels"`
 			Visibility string `json:"visibility"`
 		} `json:"models"`
 	}
@@ -67,13 +71,18 @@ func Models() (ModelCatalog, error) {
 		return ModelCatalog{}, fmt.Errorf("parse %s: %w", path, err)
 	}
 	seen := map[string]bool{}
-	out := ModelCatalog{FetchedAt: raw.FetchedAt}
+	out := ModelCatalog{FetchedAt: raw.FetchedAt, Efforts: map[string][]string{}}
 	for _, m := range raw.Models {
 		if m.Slug == "" || m.Visibility == "hide" || seen[m.Slug] {
 			continue
 		}
 		seen[m.Slug] = true
 		out.Models = append(out.Models, m.Slug)
+		for _, r := range m.Reasoning {
+			if r.Effort != "" {
+				out.Efforts[m.Slug] = append(out.Efforts[m.Slug], r.Effort)
+			}
+		}
 	}
 	return out, nil
 }

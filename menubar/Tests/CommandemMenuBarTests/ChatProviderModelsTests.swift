@@ -4,6 +4,30 @@ import XCTest
 @testable import CommandemMenuBar
 
 final class ChatProviderModelsTests: XCTestCase {
+    @MainActor func testAntigravityNativeControlsAndResume() {
+        XCTAssertTrue(ChatAgentPrefs.all.contains("antigravity"))
+        XCTAssertEqual(ChatModePrefs.modes(for: "antigravity"), ["default", "acceptEdits", "plan"])
+        XCTAssertEqual(ChatModePrefs.providerLabel("bypassPermissions", agent: "antigravity"), "Default")
+        XCTAssertEqual(ChatEffortPrefs.all(for: "antigravity"), ["default", "low", "medium", "high"])
+        let args = CommandemChat.launchArguments(project: "test", mode: "bypassPermissions", resume: "agy-thread",
+                                                 fork: false, model: "custom-agy", effort: "high", agent: "antigravity")
+        XCTAssertEqual(args, ["chat", "--agent", "antigravity", "--mode", "default", "--model", "custom-agy",
+                              "--effort", "high", "--resume", "agy-thread", "test"])
+        XCTAssertNil(CommandemChat.launchAutonomy(agent: "antigravity", configured: "full"))
+        let project = "agy-resume-" + UUID().uuidString
+        defer { ChatLiveSessionPrefs.clear(for: project, agent: "antigravity") }
+        ChatLiveSessionPrefs.set("agy-thread", for: project, agent: "antigravity")
+        XCTAssertEqual(CommandemChat.resumeID(agent: "antigravity", pick: .auto, project: project), "agy-thread")
+        XCTAssertNil(CommandemChat.resumeID(agent: "antigravity", pick: .fresh, project: project))
+        XCTAssertEqual(CommandemChat.resumeID(agent: "antigravity", pick: .providerResume("gemini", "foreign"), project: project), "agy-thread")
+        XCTAssertEqual(ChatProviderModels.models(for: "antigravity", selected: "custom-agy"), ["default", "custom-agy"])
+    }
+
+    func testVendorEffortCatalog() {
+        let data = Data(#"{"models":[{"slug":"test-model","supported_reasoning_levels":[{"effort":"low"},{"effort":"ultra"}]}]}"#.utf8)
+        XCTAssertEqual(ChatProviderModels.decodeEfforts(data)["test-model"], ["low", "ultra"])
+    }
+
     func testCatalogExcludesHiddenModelsAndDeduplicates() {
         let data = Data(#"{"models":[{"slug":"visible","visibility":"list"},{"slug":"internal","visibility":"hide"},{"slug":"visible","visibility":"list"}]}"#.utf8)
         XCTAssertEqual(ChatProviderModels.decode(data), ["visible"])
@@ -57,9 +81,16 @@ final class ChatProviderModelsTests: XCTestCase {
         XCTAssertEqual(codexValue, ["chat", "--agent", "codex", "--mode", "plan", "--model", "test-model",
                                     "--effort", "minimal", "--resume", "thread-1", "test"])
         let claudeTier = CommandemChat.launchArguments(project: "test", mode: "plan", resume: "thread-1",
-                                                       fork: false, model: "test-model", effort: "max", agent: "codex")
+                                                       fork: false, model: "test-model", effort: "invalid", agent: "codex")
         XCTAssertEqual(claudeTier, ["chat", "--agent", "codex", "--mode", "plan", "--model", "test-model",
                                     "--resume", "thread-1", "test"])
+    }
+
+    @MainActor func testCodexReceivesConfiguredAutonomy() {
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "codex", configured: nil), "guarded")
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "codex", configured: "standard"), "standard")
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "codex", configured: "guarded-web"), "guarded-web")
+        XCTAssertNil(CommandemChat.launchAutonomy(agent: "gemini", configured: "full"))
     }
 
     @MainActor func testProviderResumeRecordsAndExplicitRouting() {
@@ -75,7 +106,7 @@ final class ChatProviderModelsTests: XCTestCase {
         XCTAssertEqual(CommandemChat.resumeID(agent: "claude", pick: .auto, project: project), "claude-thread")
         XCTAssertNil(CommandemChat.resumeID(agent: "codex", pick: .auto, project: project + "-other"))
         XCTAssertNil(CommandemChat.resumeID(agent: "codex", pick: .fresh, project: project))
-        XCTAssertNil(CommandemChat.resumeID(agent: "codex", pick: .resume("claude-history-id"), project: project))
+        XCTAssertEqual(CommandemChat.resumeID(agent: "codex", pick: .resume("claude-history-id"), project: project), "codex-thread")
         ChatLiveSessionPrefs.clear(for: project, agent: "codex")
         XCTAssertEqual(ChatLiveSessionPrefs.id(for: project), "claude-thread")
         let args = CommandemChat.launchArguments(project: project, mode: "plan", resume: nil,
@@ -89,6 +120,17 @@ final class ChatProviderModelsTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         XCTAssertLessThanOrEqual(host.fittingSize.width, 520)
         XCTAssertLessThanOrEqual(host.fittingSize.height, 80)
+    }
+
+    @MainActor func testAntigravityPickerFitsComposer() {
+        let host = NSHostingView(rootView: ChatProviderPicker(agent: .constant("antigravity"), model: .constant("default"), effort: .constant("high")))
+        host.frame = NSRect(x: 0, y: 0, width: 520, height: 80)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertLessThanOrEqual(host.fittingSize.width, 520)
+        XCTAssertLessThanOrEqual(host.fittingSize.height, 80)
+        let mode = NSHostingView(rootView: ModeMenu(mode: .constant("bypassPermissions"), agent: "antigravity"))
+        mode.layoutSubtreeIfNeeded()
+        XCTAssertLessThan(mode.fittingSize.width, 300)
     }
 
     @MainActor func testAdapterCapabilitiesControlMenuStateWithoutLosingLegacyClaude() {

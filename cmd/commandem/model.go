@@ -23,12 +23,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/actions"
+	"github.com/Scarcrux/commandem/internal/antigravitybin"
+	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/localchat"
 	codexsrc "github.com/Scarcrux/commandem/internal/sources/codex"
@@ -41,6 +46,21 @@ import (
 // consumer can show how old the list is instead of implying it is live.
 func cmdModelAgent(agent string, jsonOut bool) int {
 	switch agent {
+	case "antigravity":
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		output, err := antigravitybin.Command(ctx, "models").CombinedOutput()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Antigravity model check failed: %v\n%s", err, output)
+			return 1
+		}
+		// The vendor provides a human-readable catalog, not a verified JSON schema.
+		// Keep its model IDs/descriptions intact instead of guessing a table parser.
+		if jsonOut {
+			return emitJSON(map[string]any{"agent": agent, "catalog_text": strings.TrimSpace(string(output))})
+		}
+		fmt.Print(string(output))
+		return 0
 	case "codex":
 		cat, err := codexsrc.Models()
 		if err != nil {
@@ -49,10 +69,11 @@ func cmdModelAgent(agent string, jsonOut bool) int {
 		}
 		if jsonOut {
 			out := struct {
-				Agent     string   `json:"agent"`
-				Models    []string `json:"models"`
-				FetchedAt string   `json:"fetched_at,omitempty"`
-			}{Agent: agent, Models: cat.Models, FetchedAt: cat.FetchedAt}
+				Agent     string              `json:"agent"`
+				Efforts   map[string][]string `json:"efforts,omitempty"`
+				Models    []string            `json:"models"`
+				FetchedAt string              `json:"fetched_at,omitempty"`
+			}{Agent: agent, Models: cat.Models, FetchedAt: cat.FetchedAt, Efforts: cat.Efforts}
 			if out.Models == nil {
 				out.Models = []string{} // an empty catalog is [], never null
 			}
@@ -114,6 +135,18 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	urlFlag, _ := cmd.Flags().GetString("url")
 	tierFlag, _ := cmd.Flags().GetString("tier")
 	agentFlag, _ := cmd.Flags().GetString("agent")
+	signIn, _ := cmd.Flags().GetBool("sign-in")
+	if signIn {
+		embedded, _ := cmd.Flags().GetBool("embedded")
+		if embedded {
+			return actions.RunProviderSignIn(agentFlag)
+		}
+		return actions.OpenProviderSignIn(agentFlag)
+	}
+	checkAccount, _ := cmd.Flags().GetBool("check-account")
+	if checkAccount {
+		return cmdCheckProviderAccount(cmd.Context(), agentFlag)
+	}
 
 	// --agent: list a coding agent's CHAT models through the Go-owned
 	// boundary (provider-audit finding 7). The vendor CLI owns the catalog;
@@ -346,4 +379,47 @@ func modelInfo(models []string) []map[string]any {
 		})
 	}
 	return out
+}
+
+// Account checks never return credential files or native output that may contain
+// API-key fragments. Only selected non-secret metadata crosses this boundary.
+func cmdCheckProviderAccount(ctx context.Context, agent string) int {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	var command *exec.Cmd
+	switch agent {
+	case "codex":
+		command = codexbin.Command(ctx, "login", "status")
+	case "claude":
+		bin := claudebin.Path()
+		if bin == "" {
+			fmt.Fprintln(os.Stderr, "Claude CLI not found")
+			return 1
+		}
+		command = exec.CommandContext(ctx, bin, "auth", "status", "--json")
+		command.Env = claudebin.CleanEnv()
+	default:
+		fmt.Fprintln(os.Stderr, "Account check supports claude and codex; use the Antigravity model check for its connection.")
+		return 2
+	}
+	output, err := command.CombinedOutput()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s sign-in could not be confirmed. Complete native sign-in in Terminal, then retry.\n", agent)
+		return 1
+	}
+	report := map[string]any{"agent": agent, "logged_in": true}
+	if agent == "claude" {
+		var status struct {
+			LoggedIn         bool   `json:"loggedIn"`
+			AuthMethod       string `json:"authMethod"`
+			SubscriptionType string `json:"subscriptionType"`
+		}
+		if json.Unmarshal(output, &status) != nil || !status.LoggedIn {
+			fmt.Fprintln(os.Stderr, "Claude sign-in could not be confirmed.")
+			return 1
+		}
+		report["method"] = status.AuthMethod
+		report["plan"] = status.SubscriptionType
+	}
+	return emitJSON(report)
 }

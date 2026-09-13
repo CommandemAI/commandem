@@ -98,6 +98,10 @@ struct ComposerCommandMenu: View, Equatable {
     let attachImage: () -> Void
     let forkConversation: () -> Void
     let exportConversation: () -> Void
+    var mode: Binding<String> = .constant("default")
+    var sessions: [CommandemSessions.SessionInfo] = []
+    @State private var showPermissions = false
+    @State private var showProviderAccount = false
 
     static func == (a: Self, b: Self) -> Bool {
         a.project == b.project
@@ -110,6 +114,8 @@ struct ComposerCommandMenu: View, Equatable {
             && a.pick == b.pick
             && a.models == b.models
             && a.efforts == b.efforts
+            && a.mode.wrappedValue == b.mode.wrappedValue
+            && ComposerControlsCluster.sessionsMenuIdentity(a.sessions, b.sessions)
     }
 
     /// Group the slash commands claude advertises into labelled buckets.
@@ -188,6 +194,25 @@ struct ComposerCommandMenu: View, Equatable {
         // construction: there is no SwiftUI Menu label to restyle at all.
         DeferredMenu(glyph: "/", accessibilityLabel: "Command menu",
                      tint: .secondaryLabelColor) {
+            menuItems()
+        }
+        // Match the + attach button's 26x26 hit area.
+        .frame(width: 26, height: 26)
+        // Loaded OFF the render path: the menu is built at click time on main,
+        // so shelling the CLI there would block it. The section simply does not
+        // appear until the catalog lands (first open of a fresh launch).
+        .task { VerbCatalog.shared.loadIfNeeded(commandemPath: model.commandemPath) }
+        .help("Commands: chat actions + project commands (commandem CLI)")
+        .accessibilityLabel("Command menu")
+        .sheet(isPresented: $showPermissions) { SharedPermissionsView(commandemPath: model.commandemPath) }
+        .sheet(isPresented: $showProviderAccount) { ProviderAccountView(provider: chatAgent, model: model, commandemPath: model.commandemPath) }
+    }
+
+    /// One submenu per CLI group, each entry drafting its command line.
+    /// Empty until the catalog loads, which collapses the section rather than
+    /// showing a stub.
+
+    func menuItems() -> [DeferredMenu.Item] {
             // Sections are ordered by how often a chat user reaches for them:
             // conversation actions first, then the slash-command palette, then
             // the agent/model configuration, and finally the CLI project
@@ -197,8 +222,6 @@ struct ComposerCommandMenu: View, Equatable {
             // 1. CONVERSATION -- the everyday actions on the current chat.
             var items: [DeferredMenu.Item] = [
                 .init(title: "Conversation", isHeader: true),
-                .init(title: state.supports("images", agent: chatAgent) ? "Attach image…" : "Images unavailable for this agent",
-                      disabled: !state.supports("images", agent: chatAgent)) { attachImage() },
                 .init(title: "New conversation") { pick = .fresh },
                 // claude's /compact: condense the running conversation to free
                 // context. Allowed mid-turn -- claude auto-queues a stdin message
@@ -216,6 +239,34 @@ struct ComposerCommandMenu: View, Equatable {
                 // reply but keeps chatting).
                 .init(title: "End session",
                       disabled: !state.connected) { chat.stop() },
+            ]
+
+            items.append(.init(title: "Resume", submenu: sessions.filter { ($0.provider ?? "claude") == chatAgent }.map { session in
+                .init(title: session.title ?? session.id) { pick = session.resumePick }
+            }))
+            items.append(.init(title: "Auto-continue", checked: chat.autoContinue) { chat.autoContinue.toggle() })
+            items.append(.init(title: "Auto-continue settings", submenu: [
+                .init(title: "Nudge after idle for", submenu: [60.0, 120.0, 180.0, 300.0, 600.0, 900.0, 1800.0].map { seconds in
+                    .init(title: "\(Int(seconds / 60)) min", checked: chat.autoContinueDelaySec == seconds) {
+                        UserDefaults.standard.set(seconds, forKey: CommandemChat.autoContinueDelayKey)
+                    }
+                }),
+                .init(title: "Maximum nudges", submenu: [10, 25, 50, 100].map { count in
+                    .init(title: "\(count)", checked: chat.autoContinueCap == count) {
+                        UserDefaults.standard.set(count, forKey: "commandem.chat.autoContinueCap")
+                    }
+                }),
+                .init(title: "Reset nudge count", disabled: !chat.autoContinue) { chat.refillAutoContinue() },
+                .init(title: "Edit continuation message…") { chat.showContinueEditor = true },
+                .init(title: "Enable for new chats", checked: ChatAutoContinuePrefs.defaultOn) {
+                    ChatAutoContinuePrefs.setDefaultOn(!ChatAutoContinuePrefs.defaultOn)
+                },
+                .init(title: "Save as default") { chat.saveAutoContinueAsDefault() },
+            ]))
+            let conversationItems = items.filter { !$0.isHeader }
+            items = [
+                .init(title: state.supports("images", agent: chatAgent) ? "Attach image…" : "Images unavailable for this agent",
+                      disabled: !state.supports("images", agent: chatAgent)) { attachImage() },
             ]
 
             // 2. SLASH COMMANDS -- the live palette claude advertises. Grouped
@@ -252,6 +303,9 @@ struct ComposerCommandMenu: View, Equatable {
                 }
             }
 
+            let contextItems = items
+            items = []
+
             // 3. AGENT -- which engine drives this chat (claude/codex/gemini).
             items.append(.separator)
             items.append(.init(title: "Agent", isHeader: true))
@@ -260,12 +314,21 @@ struct ComposerCommandMenu: View, Equatable {
                                    checked: a == chatAgent) { chatAgent = a })
             }
 
-            if chatAgent == "codex" || chatAgent == "gemini" {
+            if chatAgent != "claude" {
                 items.append(.separator)
                 items.append(.init(title: "\(ChatAgentPrefs.label(chatAgent)) model", isHeader: true))
                 for m in ChatProviderModels.models(for: chatAgent, selected: chatModel) {
                     items.append(.init(title: ChatProviderModels.label(m, agent: chatAgent),
                                        checked: m == chatModel) { chatModel = m })
+                }
+            }
+
+            if chatAgent == "codex" || chatAgent == "antigravity" {
+                items.append(.separator)
+                items.append(.init(title: "Reasoning effort", isHeader: true))
+                for e in ChatProviderModels.efforts(for: chatAgent, model: chatModel) {
+                    items.append(.init(title: e == "default" ? "Provider default" : e.capitalized,
+                                       checked: e == chatEffort) { chatEffort = e })
                 }
             }
 
@@ -304,6 +367,32 @@ struct ComposerCommandMenu: View, Equatable {
                                        checked: m == flagFallbackModel) { flagFallbackModel = m })
                 }
             }
+
+            items.append(.separator)
+            items.append(.init(title: "Show thinking updates", checked: ChatAppearancePrefs.showThinking) {
+                UserDefaults.standard.set(!ChatAppearancePrefs.showThinking, forKey: ChatAppearancePrefs.showThinkingKey)
+            })
+            if ["claude", "codex", "antigravity"].contains(chatAgent) {
+                items.append(.separator)
+                items.append(.init(title: "Account & sign-in…") { showProviderAccount = true })
+            }
+            let modelItems = items
+            var permissionItems = ChatModePrefs.modes(for: chatAgent).map { value in
+                DeferredMenu.Item(title: "\(ChatModePrefs.providerLabel(value, agent: chatAgent)) — \(ChatModePrefs.providerDescription(value, agent: chatAgent))",
+                                  checked: value == ChatModePrefs.effective(mode.wrappedValue, agent: chatAgent)) { mode.wrappedValue = value }
+            }
+            permissionItems.append(.separator)
+            if state.supports("approvals", agent: chatAgent) {
+                permissionItems.append(.init(title: "Shared permissions…") { showPermissions = true })
+            } else {
+                permissionItems.append(.init(title: "Shared approvals unavailable for this connection", disabled: true) {})
+            }
+            items = [
+                .init(title: "Model & reasoning", submenu: modelItems),
+                .init(title: "Permissions", submenu: permissionItems),
+                .init(title: "Conversation", submenu: conversationItems),
+                .init(title: "Tools & context", submenu: contextItems),
+            ]
 
             // 4b. PROMPT SNIPPETS -- reusable prompt fragments. Unlike a slash
             // command (SENT to claude) these INSERT into the draft for the user
@@ -376,20 +465,7 @@ struct ComposerCommandMenu: View, Equatable {
                 }))
             }
             return items
-        }
-        // Match the + attach button's 26x26 hit area.
-        .frame(width: 26, height: 26)
-        // Loaded OFF the render path: the menu is built at click time on main,
-        // so shelling the CLI there would block it. The section simply does not
-        // appear until the catalog lands (first open of a fresh launch).
-        .task { VerbCatalog.shared.loadIfNeeded(commandemPath: model.commandemPath) }
-        .help("Commands: chat actions + project commands (commandem CLI)")
-        .accessibilityLabel("Command menu")
     }
-
-    /// One submenu per CLI group, each entry drafting its command line.
-    /// Empty until the catalog loads, which collapses the section rather than
-    /// showing a stub.
     private func allVerbItems(project: String) -> [DeferredMenu.Item] {
         let groups = VerbCatalog.shared.grouped
         guard !groups.isEmpty else { return [] }
@@ -425,9 +501,11 @@ struct ComposerControlsCluster: View, Equatable {
     @Binding var pick: SessionPick
     let sessions: [CommandemSessions.SessionInfo]
     let sessionLabel: String
+    var chatAgent: String = "claude"
 
     static func == (a: Self, b: Self) -> Bool {
         a.mode == b.mode
+            && a.chatAgent == b.chatAgent
             && a.pick == b.pick
             && sessionsMenuIdentity(a.sessions, b.sessions)
             && a.sessionLabel == b.sessionLabel
@@ -456,7 +534,7 @@ struct ComposerControlsCluster: View, Equatable {
     var body: some View {
         let _ = RenderWatch.tick("ComposerControlsCluster")
         HStack(spacing: 6) {
-            ModeMenu(mode: $mode)
+            ModeMenu(mode: $mode, agent: chatAgent)
                 .fixedSize()
             autoContinueToggle
             sessionMenu

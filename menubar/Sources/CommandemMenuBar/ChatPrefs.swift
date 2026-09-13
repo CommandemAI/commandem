@@ -33,6 +33,30 @@ enum ChatModePrefs {
     static let defaultKey = "commandem.defaultChatMode"
     private static func key(_ p: String) -> String { "commandem.chatMode.\(p)" }
 
+    static func modes(for agent: String) -> [String] {
+        agent == "antigravity" ? ["default", "acceptEdits", "plan"] : all
+    }
+    static func effective(_ mode: String, agent: String) -> String {
+        guard agent == "antigravity" else { return mode }
+        return modes(for: agent).contains(mode) ? mode : "default"
+    }
+    static func providerLabel(_ mode: String, agent: String) -> String {
+        guard agent == "antigravity" else { return label(mode) }
+        switch effective(mode, agent: agent) {
+        case "acceptEdits": return "Accept edits"
+        case "plan": return "Plan"
+        default: return "Default"
+        }
+    }
+    static func providerDescription(_ mode: String, agent: String) -> String {
+        guard agent == "antigravity" else { return description(mode) }
+        switch mode {
+        case "plan": return "planning instruction; native tool permissions still apply"
+        case "acceptEdits": return "applies edits; unapproved commands are denied"
+        default: return "native permissions; tools needing review are denied in chat"
+        }
+    }
+
     // Short display label for the compact composer trigger (the value stays the
     // raw claude --permission-mode string).
     static func label(_ m: String) -> String {
@@ -89,6 +113,7 @@ enum ChatModePrefs {
 // opaque. Used by the chat composer, the Actions pane, and Settings.
 struct ModeMenu: View {
     @Binding var mode: String
+    var agent: String = "claude"
     var body: some View {
         // DEFERRED, not a SwiftUI Menu (2026-08-12 field wedge, build 1114):
         // this control lives inside the streaming composer, and a Menu whose
@@ -98,15 +123,15 @@ struct ModeMenu: View {
         // 183 main-thread samples in exactly that updateNSView chain. While
         // closed this is ONE NSButton; items build at click time (the
         // DeferredMenu doctrine: menus in hot subtrees defer).
-        DeferredMenu(title: "Tools: \(ChatModePrefs.label(mode))",
-                     accessibilityLabel: "Tool-permission mode: \(ChatModePrefs.label(mode))") {
-            ChatModePrefs.all.map { m in
+        DeferredMenu(title: "Tools: \(ChatModePrefs.providerLabel(mode, agent: agent))",
+                     accessibilityLabel: "Tool-permission mode: \(ChatModePrefs.providerLabel(mode, agent: agent))") {
+            ChatModePrefs.modes(for: agent).map { m in
                 DeferredMenu.Item(
-                    title: "\(ChatModePrefs.label(m)) — \(ChatModePrefs.description(m))",
-                    checked: m == mode) { mode = m }
+                    title: "\(ChatModePrefs.providerLabel(m, agent: agent)) — \(ChatModePrefs.providerDescription(m, agent: agent))",
+                    checked: m == ChatModePrefs.effective(mode, agent: agent)) { mode = m }
             }
         }
-        .help("Claude tool-permission mode (plan / ask each / auto-edit / bypass)")
+        .help("Execution mode for \(ChatAgentPrefs.label(agent))")
     }
 }
 
@@ -420,7 +445,7 @@ enum ChatPickPrefs {
         if raw == "fresh" { return .fresh }
         if raw.hasPrefix("provider:") {
             let parts = raw.split(separator: ":", maxSplits: 2).map(String.init)
-            if parts.count == 3, (parts[1] == "codex" || parts[1] == "gemini"), !parts[2].isEmpty {
+            if parts.count == 3, (["codex", "gemini", "antigravity"].contains(parts[1])), !parts[2].isEmpty {
                 return .providerResume(parts[1], parts[2])
             }
             return .auto
@@ -583,7 +608,7 @@ enum ChatAgentPrefs {
     // "local" is the open-source-models agent (phase 412): a model on the
     // machine's own OpenAI-compatible server (ollama / LM Studio / llama.cpp),
     // chat-only until the gated tool loop ships, zero cloud spend.
-    static let all = ["claude", "codex", "gemini", "local"]
+    static let all = ["claude", "codex", "gemini", "antigravity", "local"]
     // Global default (audit quick-win #1): the agent a NEW project's chat
     // uses -- parity with model/mode/effort, which always had one. A
     // per-project pick still wins. PrefsSync reconciles this with
@@ -656,10 +681,11 @@ enum ChatEffortPrefs {
     // (xhigh/max) can never silently become a Codex setting -- the
     // provider-audit finding-7 sliver closed under 395.1. Gemini has no
     // verified effort control, so it offers only "default".
-    static let codexAll = ["default", "minimal", "low", "medium", "high"]
+    static let codexAll = ["default", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]
     static func all(for agent: String) -> [String] {
         switch agent {
         case "claude": return all
+        case "antigravity": return ["default", "low", "medium", "high"]
         case "codex": return codexAll
         default: return ["default"]
         }
@@ -921,7 +947,7 @@ final class ProjectViewState: ObservableObject {
     /// Open a session because the user asked for it. Always (re)loads.
     func selectSession(_ id: String, agent: String? = nil) {
         if let agent, chatAgent != agent { chatAgent = agent }
-        chatPick = (agent == "codex" || agent == "gemini") ? .providerResume(agent!, id) : .resume(id)
+        chatPick = (agent == "codex" || agent == "gemini" || agent == "antigravity") ? .providerResume(agent!, id) : .resume(id)
         chatReloadNonce &+= 1
         tab = .chat
     }
