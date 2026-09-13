@@ -167,6 +167,7 @@ enum TranscriptDoc {
         /// each message". The row survives as an opt-in for anyone who wants
         /// tap targets without hovering.
         var inlineActions: Bool = false
+        var agentName: String = "Assistant"
 
         var body: NSFont { TranscriptDoc.nsFont(size: bodySize, designName: designName) }
         var mono: NSFont { NSFont.monospacedSystemFont(ofSize: max(bodySize - 1, 9), weight: .regular) }
@@ -256,7 +257,7 @@ enum TranscriptDoc {
 
     static func fragmentKey(_ m: CommandemChat.ChatMessage, style: Style,
                             grouped: Bool = false) -> String {
-        let base = "\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(grouped)"
+        let base = "\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(grouped)"
         // Fold the copy-confirmation state into the key ONLY for messages that
         // contain a fence -- so a copy busts just those fragments and leaves
         // every prose fragment's cache entry untouched.
@@ -434,7 +435,7 @@ enum TranscriptDoc {
                     ]))
                 break
             }
-            let name = isUser ? "You" : "Claude"
+            let name = isUser ? "You" : style.agentName
             let nameColor: NSColor = isUser ? .controlAccentColor : .labelColor
             // Parity with ChatMessageRow: user turns sit on the TRAILING edge
             // in a solid pref-colored bubble with white text; assistant turns
@@ -2503,6 +2504,7 @@ final class HoverTextView: NSTextView {
 /// come from a per-width cache over layoutManager.usedRect -- the cheap
 /// sizeThatFits that made the FilesPane editor immune to the wedge class.
 struct TranscriptDocView: NSViewRepresentable {
+    @Environment(\.chatAgentName) private var agentName
     let messages: [CommandemChat.ChatMessage]
     let fontSizeName: String
     let fontDesignName: String
@@ -2532,7 +2534,8 @@ struct TranscriptDocView: NSViewRepresentable {
               bubbleName: bubbleColorName,
               showSender: ChatAppearancePrefs.showSender,
               showStamp: ChatAppearancePrefs.showTimestamp,
-              bubbleRadius: ChatAppearancePrefs.bubbleRadius)
+              bubbleRadius: ChatAppearancePrefs.bubbleRadius,
+              agentName: agentName)
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {

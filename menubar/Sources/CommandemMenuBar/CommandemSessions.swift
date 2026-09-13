@@ -8,16 +8,24 @@ import Foundation
 // bridge (click a past session, continue it live).
 enum CommandemSessions {
     // SessionInfo decodes one element of `sessions --json` (a JSON
-    // array of past Claude sessions for the project, newest first).
+    // listing of provider-qualified sessions for the project, newest first).
     struct SessionInfo: Decodable, Identifiable, Hashable {
         let id: String
+        var provider: String? = nil
+        var messagesTruncated: Bool? = nil
+
+        var resumePick: SessionPick {
+            (provider == "codex" || provider == "gemini") ? .providerResume(provider!, id) : .resume(id)
+        }
+        var messageCountLabel: String { "\(messages)\(messagesTruncated == true ? "+" : "") msgs" }
         let title: String?  // ai-title from claude, OR first user-msg snippet
         let lastActivity: String
         let messages: Int
         let path: String
 
         enum CodingKeys: String, CodingKey {
-            case id, title, messages, path
+            case id, title, messages, path, provider
+            case messagesTruncated = "messages_truncated"
             case lastActivity = "last_activity"
         }
 
@@ -48,7 +56,17 @@ enum CommandemSessions {
     private static let cache = CommandemCache<[SessionInfo]>(freshWindow: 60)
 
     // nil = the command failed (vs an empty array for "no sessions yet").
-    static func list(commandemPath: String?, project: String) async -> [SessionInfo]? {
+    static func cacheKey(commandemPath: String?, project: String, agent: String) -> String {
+        [commandemPath ?? "", project, agent].joined(separator: "\u{0}")
+    }
+
+    static func invalidate(commandemPath: String?, project: String, agent: String) {
+        cache.invalidate(cacheKey(commandemPath: commandemPath, project: project, agent: agent))
+    }
+
+    static func list(commandemPath: String?, project: String, agent: String = "claude") async -> [SessionInfo]? {
+        guard agent == "claude" || agent == "codex" || agent == "gemini" else { return [] }
+        let key = cacheKey(commandemPath: commandemPath, project: project, agent: agent)
         // Under the soak harness, serve a SYNTHETIC session list instead of
         // shelling the CLI. The composer's resume menu is an eager AppKit
         // pop-up whose rebuild cost scales with ITEM COUNT (per-item AX label
@@ -62,16 +80,16 @@ enum CommandemSessions {
         if let n = ProcessInfo.processInfo.environment["COMMANDEM_SOAK_SESSIONS"].flatMap(Int.init), n > 0 {
             return (0..<n).map { i in
                 SessionInfo(id: "soak-\(i)-aaaa-bbbb-cccc-ddddeeeeffff",
-                            title: "soak session \(i): a realistically long resume-menu title about fixing a bug",
+                            provider: agent, title: "soak session \(i): a realistically long resume-menu title about fixing a bug",
                             lastActivity: "2026-08-12T0\(i % 10):00:00Z",
                             messages: 40 + i, path: "/dev/null")
             }
         }
-        if let hit = cache.cached(project), hit.fresh { return hit.value }
+        if let hit = cache.cached(key), hit.fresh { return hit.value }
         let r = await CommandemExec.capture(commandemPath: commandemPath,
-                                          ["sessions", "--json", project])
+                                          ["sessions", "--json", "--agent", agent, project])
         guard r.ok, let data = r.output.data(using: .utf8) else {
-            return cache.cached(project)?.value // serve stale on failure
+            return cache.cached(key)?.value // serve stale on failure
         }
         // Tolerant of BOTH the object shape {"sessions":[...]} (the contract) and
         // the legacy bare array [...] -- so the Go side can migrate to the
@@ -84,16 +102,19 @@ enum CommandemSessions {
         } else if let bare = try? JSONDecoder().decode([SessionInfo].self, from: data) {
             sessions = bare
         } else {
-            return cache.cached(project)?.value
+            return cache.cached(key)?.value
         }
-        cache.set(project, sessions)
-        return sessions
+        // Old untagged data is only valid for Claude. Never relabel another
+        // provider's history when an installed backend is older than the app.
+        let matching = sessions.filter { ($0.provider ?? "claude") == agent }
+        cache.set(key, matching)
+        return matching
     }
 
     static func turns(commandemPath: String?, project: String,
-                      session: String, n: Int) async -> [Turn] {
+                      session: String, n: Int, agent: String = "claude") async -> [Turn] {
         // --session targets the selected session, not just the most recent.
-        var args = ["sessions", "--view", "--json", "--limit", String(n)]
+        var args = ["sessions", "--view", "--json", "--agent", agent, "--limit", String(n)]
         if !session.isEmpty { args += ["--session", session] }
         args.append(project)
         let r = await CommandemExec.capture(commandemPath: commandemPath, args)

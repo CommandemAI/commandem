@@ -25,6 +25,8 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/codexbin"
+	"github.com/Scarcrux/commandem/internal/geminibin"
 	"github.com/Scarcrux/commandem/internal/strutil"
 )
 
@@ -192,13 +194,9 @@ type geminiProvider struct{}
 
 func (geminiProvider) Name() string { return "gemini" }
 
-// Available requires a usable API KEY, not merely the CLI on PATH. commandem only
-// queries gemini HEADLESSLY (queryGemini shells `gemini -p` or the HTTP API),
-// and both need a key -- GEMINI_API_KEY for the CLI, GOOGLE_AI_STUDIO_API_KEY
-// for the HTTP fallback. A keyless CLI reports "available" but fails every query,
-// which made auto-routing (Route / --model auto) pick a dead provider. An
-// explicit `--model gemini` still uses Resolve (bypasses Available), so a
-// CLI-only setup can still opt in directly.
+// Automatic routing requires an API key so an unverified local CLI login
+// cannot draw background work. Explicit Gemini requests also support cached
+// CLI authentication, validated by Gemini itself.
 func (geminiProvider) Available() bool {
 	return os.Getenv("GEMINI_API_KEY") != "" ||
 		os.Getenv("GOOGLE_AI_STUDIO_API_KEY") != "" ||
@@ -258,21 +256,9 @@ func queryLocal(prompt string, maxTokens int) (string, error) {
 		os.Getenv("COMMANDEM_LOCAL_LLM_KEY"), localModel(), prompt, maxTokens)
 }
 
-func geminiCLIPath() string {
-	p, err := exec.LookPath("gemini")
-	if err != nil {
-		return ""
-	}
-	return p
-}
+func geminiCLIPath() string { return geminibin.Path() }
 
-func codexCLIPath() string {
-	p, err := exec.LookPath("codex")
-	if err != nil {
-		return ""
-	}
-	return p
-}
+func codexCLIPath() string { return codexbin.Path() }
 
 // queryClaude spawns `claude -p` with the given prompt. An empty model uses the
 // CLI default; a named tier (haiku/sonnet/opus) is passed as `--model`.
@@ -359,15 +345,8 @@ func queryGeminiCLI(bin, prompt string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, geminiCLIArgs(prompt)...)
-	// Key bridge: the gemini CLI's headless -p path REQUIRES GEMINI_API_KEY
-	// (its OAuth "Login with Google" only covers interactive use -- verified
-	// against gemini 0.44.1: even auth.selectedType=oauth-personal still
-	// demands the env key for -p). GEMINI_API_KEY and GOOGLE_AI_STUDIO_API_KEY
-	// are the same Google AI Studio key under two names, so if the user set
-	// only the latter (commandem's HTTP-fallback var), mirror it into
-	// GEMINI_API_KEY for the subprocess -- then ONE key makes the preferred
-	// CLI path work, not just the HTTP fallback.
-	cmd.Env = os.Environ()
+	// Preserve cached login and bridge the optional AI Studio key.
+	cmd.Env = geminibin.Env(bin)
 	if os.Getenv("GEMINI_API_KEY") == "" {
 		if k := os.Getenv("GOOGLE_AI_STUDIO_API_KEY"); k != "" {
 			cmd.Env = append(cmd.Env, "GEMINI_API_KEY="+k)
@@ -514,6 +493,7 @@ func queryCodexCLI(bin, prompt string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "exec", prompt)
+	cmd.Env = codexbin.Env(bin)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

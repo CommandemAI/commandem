@@ -82,6 +82,7 @@ struct ChatRowActions {
 // toolExpanded) or read live at tap time (see
 // ChatRowActions). Apply with `.equatable()` at the use site.
 struct ChatMessageRow: View, Equatable {
+    @Environment(\.chatAgentName) private var agentName
     let message: CommandemChat.ChatMessage
     // Global appearance prefs, passed as values so a pref change flows in
     // as a data change (and anything else leaves the row untouched).
@@ -496,7 +497,7 @@ struct ChatMessageRow: View, Equatable {
                         Circle()
                             .fill(isUser ? ChatAppearancePrefs.color(bubbleColorName) : Color.secondary)
                             .frame(width: 6, height: 6)
-                        Text(isUser ? "You" : (isSystem ? "System" : "Claude"))
+                        Text(isUser ? "You" : (isSystem ? "System" : agentName))
                             .font(ChatAppearancePrefs.chromeFont(11, weight: .semibold))
                             .foregroundStyle(isUser ? Color.accentColor : Color.primary)
                     }
@@ -557,7 +558,7 @@ struct ChatMessageRow: View, Equatable {
             // read as "not the active conversation".
             .opacity(message.historical || message.queued ? 0.55 : 1)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(isUser ? "You" : (isSystem ? "System" : "Claude")): \(text)")
+            .accessibilityLabel("\(isUser ? "You" : (isSystem ? "System" : agentName)): \(text)")
             .accessibilityHint(message.historical ? "Earlier message from history" : (message.queued ? "Queued, not yet sent" : ""))
             if !isUser { Spacer(minLength: 48) }
         }
@@ -780,6 +781,8 @@ enum LiveTextCap {
 }
 
 struct ChatThinkingIndicator: View, Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.text == rhs.text }
+    @Environment(\.chatAgentName) private var agentName
     let text: String
 
     var body: some View {
@@ -802,7 +805,7 @@ struct ChatThinkingIndicator: View, Equatable {
         .background(Color.secondary.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: Radius.lg))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Claude is thinking")
+        .accessibilityLabel("\(agentName) is thinking")
     }
 }
 
@@ -826,6 +829,11 @@ struct ChatThinkingIndicator: View, Equatable {
 /// gone and the header is constant across flushes. Equatable so a
 /// thinking-only delta (or any other transcript change) skips it.
 struct ChatStreamingBubble: View, Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.text == rhs.text && lhs.fontDesignName == rhs.fontDesignName
+            && lhs.fontSizeName == rhs.fontSizeName && lhs.groupedWithPrevious == rhs.groupedWithPrevious
+    }
+    @Environment(\.chatAgentName) private var agentName
     let text: String
     let fontDesignName: String
     let fontSizeName: String
@@ -846,7 +854,7 @@ struct ChatStreamingBubble: View, Equatable {
                         Text("\u{25CF}")
                             .font(.system(size: max(size - 5, 7)))
                             .foregroundStyle(Color(nsColor: .systemGray))
-                        Text("Claude")
+                        Text(agentName)
                             .font(.system(size: max(size - 2, 10), weight: .semibold))
                             .foregroundStyle(Color(nsColor: .labelColor))
                     }

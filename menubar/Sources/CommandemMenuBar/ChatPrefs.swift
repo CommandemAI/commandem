@@ -341,7 +341,7 @@ enum ChatDraftPrefs {
     }
 }
 
-// ChatLiveSessionPrefs records, PER PROJECT, the claude session id the app's
+// ChatLiveSessionPrefs records, PER PROJECT AND PROVIDER, the session id the app's
 // OWN chat last had live -- written on every `session` event, so it follows a
 // fork chain (claude --resume can mint a new id that continues the history).
 //
@@ -356,20 +356,23 @@ enum ChatDraftPrefs {
 // (true cold start). Cleared when that session proves unresumable twice (the
 // retry in the hello handler), so a deleted session can't be retried forever.
 enum ChatLiveSessionPrefs {
-    private static func key(_ p: String) -> String { "commandem.chatLiveSession.\(p)" }
+    private static func key(_ p: String, agent: String) -> String {
+        // Preserve the existing Claude record; never migrate it into Codex.
+        agent == "claude" ? "commandem.chatLiveSession.\(p)" : "commandem.chatLiveSessionByProvider.\(agent).\(p)"
+    }
 
-    static func id(for project: String) -> String? {
-        guard let v = UserDefaults.standard.string(forKey: key(project)), !v.isEmpty
+    static func id(for project: String, agent: String = "claude") -> String? {
+        guard let v = UserDefaults.standard.string(forKey: key(project, agent: agent)), !v.isEmpty
         else { return nil }
         return v
     }
 
-    static func set(_ id: String, for project: String) {
-        UserDefaults.standard.set(id, forKey: key(project))
+    static func set(_ id: String, for project: String, agent: String = "claude") {
+        UserDefaults.standard.set(id, forKey: key(project, agent: agent))
     }
 
-    static func clear(for project: String) {
-        UserDefaults.standard.removeObject(forKey: key(project))
+    static func clear(for project: String, agent: String = "claude") {
+        UserDefaults.standard.removeObject(forKey: key(project, agent: agent))
     }
 }
 
@@ -391,6 +394,13 @@ enum ChatPickPrefs {
         guard let raw = UserDefaults.standard.string(forKey: key(project)),
               !raw.isEmpty else { return .auto }
         if raw == "fresh" { return .fresh }
+        if raw.hasPrefix("provider:") {
+            let parts = raw.split(separator: ":", maxSplits: 2).map(String.init)
+            if parts.count == 3, (parts[1] == "codex" || parts[1] == "gemini"), !parts[2].isEmpty {
+                return .providerResume(parts[1], parts[2])
+            }
+            return .auto
+        }
         if raw.hasPrefix("resume:") {
             return .resume(String(raw.dropFirst("resume:".count)))
         }
@@ -406,6 +416,8 @@ enum ChatPickPrefs {
             UserDefaults.standard.set("fresh", forKey: k)
         case .resume(let id):
             UserDefaults.standard.set("resume:" + id, forKey: k)
+        case .providerResume(let agent, let id):
+            UserDefaults.standard.set("provider:" + agent + ":" + id, forKey: k)
         }
     }
 }
@@ -524,22 +536,25 @@ enum ChatModelPrefs {
         let m = UserDefaults.standard.string(forKey: defaultKey) ?? "default"
         return all.contains(m) ? m : "default"
     }
-    static func model(for project: String) -> String {
+    static func model(for project: String, agent: String = "claude") -> String {
+        if agent != "claude" {
+            return UserDefaults.standard.string(forKey: key(agent + "." + project))
+                ?? UserDefaults.standard.string(forKey: defaultKey + "." + agent) ?? "default"
+        }
         if let m = UserDefaults.standard.string(forKey: key(project)),
            all.contains(m) { return m }
         return defaultModel
     }
-    static func setModel(_ m: String, for project: String) {
-        UserDefaults.standard.set(m, forKey: key(project))
+    static func setModel(_ m: String, for project: String, agent: String = "claude") {
+        UserDefaults.standard.set(m, forKey: key(agent == "claude" ? project : agent + "." + project))
     }
 }
 
 // ChatAgentPrefs persists which coding agent a project's chat proxies, per
 // project. "claude" is the default (the full persistent stream proxy);
 // "codex"/"gemini" route to the resume-per-turn proxy (`commandem chat --agent`).
-// The model/effort/mode controls are claude-specific and are NOT sent to a
-// non-claude agent (they'd be invalid there), so switching agent starts a
-// fresh session.
+// Model and live-session preferences are isolated by provider; switching agents
+// restores that provider's own conversation, or starts fresh if it has none.
 enum ChatAgentPrefs {
     static let all = ["claude", "codex", "gemini"]
     // Global default (audit quick-win #1): the agent a NEW project's chat
@@ -596,7 +611,10 @@ enum ChatEffortPrefs {
 // .auto = "not chosen yet": resolve to the project's most recently
 // modified session (or fresh if it has none). .fresh / .resume are
 // explicit user choices that override the default.
-enum SessionPick: Equatable { case auto, fresh, resume(String) }
+enum SessionPick: Equatable {
+    case auto, fresh, resume(String) // legacy unqualified IDs belong to Claude
+    case providerResume(String, String)
+}
 // (LastSession removed: .auto -> "@latest" resolves the most-recent
 // session server-side by mtime - that already restores "the last
 // conversation" across app restarts, and keeps chatKey stable so a
@@ -795,13 +813,17 @@ final class ProjectViewState: ObservableObject {
         didSet { ChatModePrefs.setMode(chatMode, for: project) }
     }
     @Published var chatModel: String {
-        didSet { ChatModelPrefs.setModel(chatModel, for: project) }
+        didSet { ChatModelPrefs.setModel(chatModel, for: project, agent: chatAgent) }
     }
     @Published var chatEffort: String {
         didSet { ChatEffortPrefs.setEffort(chatEffort, for: project) }
     }
     @Published var chatAgent: String {
-        didSet { ChatAgentPrefs.setAgent(chatAgent, for: project) }
+        didSet {
+            ChatAgentPrefs.setAgent(chatAgent, for: project)
+            chatModel = ChatModelPrefs.model(for: project, agent: chatAgent)
+            chatPick = .auto
+        }
     }
     @Published var chatPick: SessionPick {
         didSet { ChatPickPrefs.setPick(chatPick, for: project) }
@@ -819,8 +841,9 @@ final class ProjectViewState: ObservableObject {
     @Published var chatReloadNonce: Int = 0
 
     /// Open a session because the user asked for it. Always (re)loads.
-    func selectSession(_ id: String) {
-        chatPick = .resume(id)
+    func selectSession(_ id: String, agent: String? = nil) {
+        if let agent, chatAgent != agent { chatAgent = agent }
+        chatPick = (agent == "codex" || agent == "gemini") ? .providerResume(agent!, id) : .resume(id)
         chatReloadNonce &+= 1
         tab = .chat
     }
@@ -837,7 +860,7 @@ final class ProjectViewState: ObservableObject {
             ?? UserDefaults.standard.string(forKey: "commandem.lastTab")
         self.tab = ProjectDetailView.Tab(rawValue: saved ?? "") ?? .chat
         self.chatMode = ChatModePrefs.mode(for: project)
-        self.chatModel = ChatModelPrefs.model(for: project)
+        self.chatModel = ChatModelPrefs.model(for: project, agent: ChatAgentPrefs.agent(for: project))
         self.chatEffort = ChatEffortPrefs.effort(for: project)
         self.chatAgent = ChatAgentPrefs.agent(for: project)
         self.chatPick = ChatPickPrefs.pick(for: project)

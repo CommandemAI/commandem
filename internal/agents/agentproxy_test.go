@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os/exec"
 	"strings"
 	"testing"
@@ -50,6 +51,18 @@ func TestCodexMapEvent(t *testing.T) {
 	}
 }
 
+func TestCodexModelOverrideOnFirstAndResumedTurns(t *testing.T) {
+	for _, resume := range []string{"", "thread-1"} {
+		cmd := (codexAgent{}).Command(t.Context(), "/repo", resume, "hello", "test-model", "default")
+		if !hasSeq(cmd.Args, "-m", "test-model") {
+			t.Fatalf("resume=%q: selected model lost: %v", resume, cmd.Args)
+		}
+		if resume != "" && contains(cmd.Args, "-s") {
+			t.Fatal("resume does not accept the exec-only -s flag")
+		}
+	}
+}
+
 func TestCodexCommandShape(t *testing.T) {
 	a := codexAgent{}
 	// Default mode => the FLOOR: workspace-write sandbox (edits+commit, network
@@ -72,13 +85,22 @@ func TestCodexCommandShape(t *testing.T) {
 	if !contains(full.Args, "danger-full-access") {
 		t.Errorf("bypassPermissions must lift to danger-full-access, got: %v", full.Args)
 	}
-	// Resume turn: `exec resume --json <id> <prompt>`, no -s/-m (exec-only).
+	// Resume uses the config override for sandbox policy (-s is exec-only).
 	res := a.Command(t.Context(), "/repo", "sess-1", "keep going", "", "")
 	if !hasSeq(res.Args, "exec", "resume", "--json") || !contains(res.Args, "sess-1") {
 		t.Errorf("resume args wrong: %v", res.Args)
 	}
 	if contains(res.Args, "-s") || contains(res.Args, "danger-full-access") {
 		t.Errorf("resume must not carry -s/sandbox (exec-only): %v", res.Args)
+	}
+}
+
+func TestCodexResumeCarriesCurrentSandbox(t *testing.T) {
+	for _, mode := range []string{"plan", "default", "bypassPermissions"} {
+		cmd := (codexAgent{}).Command(t.Context(), "/repo", "saved-thread", "continue", "", mode)
+		if !hasSeq(cmd.Args, "-c", "sandbox_mode="+codexSandbox(capUnattendedMode(mode))) {
+			t.Fatalf("resumed mode %s was not propagated: %v", mode, cmd.Args)
+		}
 	}
 }
 
@@ -100,10 +122,10 @@ func TestGeminiCommandShape(t *testing.T) {
 	if !contains(full.Args, "--yolo") || contains(full.Args, "-s") {
 		t.Errorf("bypassPermissions must be --yolo with no sandbox, got: %v", full.Args)
 	}
-	// Resume => --resume latest (index-based, not the codex UUID model).
+	// Resume the exact owned session, independent of another recent session.
 	res := a.Command(t.Context(), "/repo", "some-uuid", "more", "", "")
-	if !hasSeq(res.Args, "--resume", "latest") {
-		t.Errorf("gemini resume must use 'latest', got: %v", res.Args)
+	if !hasSeq(res.Args, "--resume", "some-uuid") {
+		t.Errorf("gemini resume must use the exact ID, got: %v", res.Args)
 	}
 	// The adapter maps GOOGLE_AI_STUDIO_API_KEY -> GEMINI_API_KEY without
 	// overriding an explicit GEMINI_API_KEY.
@@ -483,5 +505,110 @@ func TestGeminiTurnIsAllDeltas(t *testing.T) {
 	if msgs != 0 {
 		t.Fatalf("gemini emitted %d consolidated message(s) -- the transcript's "+
 			"result-time salvage may now double-post; re-check CommandemChat", msgs)
+	}
+}
+
+// A model-switch client withholds its message until ready. Use live pipes,
+// rather than prefilled stdin, so omitting ready reproduces the real deadlock.
+func TestChatViaAgentReadyUnblocksModelSwitch(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	for _, tc := range []struct{ name, model, resume string }{
+		{"initial", "first-model", ""}, {"switched", "next-model", "S1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			input, send := io.Pipe()
+			receive, output := io.Pipe()
+			closePipes := func() { input.Close(); send.Close(); receive.Close(); output.Close() }
+			defer closePipes()
+			stopTimeout := context.AfterFunc(ctx, closePipes)
+			defer stopTimeout()
+			agent := &modelSwitchAgent{}
+			workingDir := t.TempDir()
+			done := make(chan error, 1)
+			go func() {
+				err := ChatViaAgent(ctx, agent, ChatOpts{Project: "fixture", WorkingDir: workingDir, Model: tc.model, ResumeID: tc.resume}, input, output)
+				output.Close()
+				done <- err
+			}()
+			decoder := json.NewDecoder(receive)
+			for _, kind := range []string{"hello", "ready"} {
+				var event ChatEvent
+				if err := decoder.Decode(&event); err != nil {
+					t.Fatalf("waiting for %s before sending queued message: %v", kind, err)
+				}
+				if event.Event != kind {
+					t.Fatalf("got %q, want %q", event.Event, kind)
+				}
+			}
+			if err := json.NewEncoder(send).Encode(map[string]string{"text": "queued message"}); err != nil {
+				t.Fatal(err)
+			}
+			send.Close()
+			var messages, results, sessions int
+			for {
+				var event ChatEvent
+				err := decoder.Decode(&event)
+				if err == io.EOF {
+					break
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				switch event.Event {
+				case "session":
+					sessions++
+					if event.Session != "S1" {
+						t.Errorf("session event = %q", event.Session)
+					}
+				case "message":
+					messages++
+				case "result":
+					results++
+					if event.Session != "S1" {
+						t.Errorf("session = %q", event.Session)
+					}
+				case "error":
+					t.Errorf("proxy error: %s", event.Message)
+				case "ready":
+					t.Error("ready must occur once per proxy start")
+				}
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			if messages != 1 || results != 1 || sessions != 1 {
+				t.Fatalf("session/message/results = %d/%d/%d", sessions, messages, results)
+			}
+			if len(agent.seenModels) != 1 || agent.seenModels[0] != tc.model {
+				t.Fatalf("model lost: %v", agent.seenModels)
+			}
+			if len(agent.seenResume) != 1 || agent.seenResume[0] != tc.resume {
+				t.Fatalf("resume lost: %v", agent.seenResume)
+			}
+		})
+	}
+}
+
+type modelSwitchAgent struct {
+	fakeAgent
+	seenModels []string
+}
+
+func (a *modelSwitchAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode string) *exec.Cmd {
+	a.seenModels = append(a.seenModels, model)
+	return a.fakeAgent.Command(ctx, workingDir, resumeID, prompt, model, mode)
+}
+
+func TestGeminiErrorOutcomes(t *testing.T) {
+	a := geminiAgent{}
+	events, _ := a.MapEvent([]byte(`{"type":"result","status":"error","error":{"message":"quota exhausted"}}`), time.Now())
+	if len(events) != 1 || events[0].Event != "error" || events[0].Message != "quota exhausted" {
+		t.Fatalf("%+v", events)
+	}
+	events, _ = a.MapEvent([]byte(`{"type":"error","severity":"warning","message":"retrying"}`), time.Now())
+	if len(events) != 1 || events[0].Event != "notice" {
+		t.Fatalf("warning terminated turn: %+v", events)
 	}
 }

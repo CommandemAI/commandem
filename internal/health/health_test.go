@@ -1169,3 +1169,42 @@ func TestCheckCLAUDEMDBrief_ParityWithBriefWriter(t *testing.T) {
 		t.Errorf("Dockerfile added: check should flag out-of-date, got %s (%s)", r.Status, r.Message)
 	}
 }
+
+func TestBriefMirrorsDetectAndRepairDrift(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	dir := t.TempDir()
+	directives, _, err := brief.LoadOrScaffoldDirectives()
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := brief.RenderBlock(expectedBriefContent("proj", dir, directives))
+	for _, name := range []string{"CLAUDE.md", "AGENTS.md", "GEMINI.md"} {
+		content := block
+		if name != "CLAUDE.md" {
+			content = "# Local guide\n" + brief.RenderBlock("stale")
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := checkCLAUDEMDBrief("proj", dir)
+	if r.Status != StatusFail || !r.Fixable || !strings.Contains(r.Message, "AGENTS.md") {
+		t.Fatalf("drift: %+v", r)
+	}
+	if !applyFixBrief("proj", dir, &r) || r.Status != StatusPass {
+		t.Fatalf("repair: %+v", r)
+	}
+	for _, name := range []string{"AGENTS.md", "GEMINI.md"} {
+		data, _ := os.ReadFile(filepath.Join(dir, name))
+		if !strings.Contains(string(data), "# Local guide") || !strings.Contains(string(data), block) {
+			t.Fatalf("incorrect repair: %s", name)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte(brief.StartMarker), 0644); err != nil {
+		t.Fatal(err)
+	}
+	r = checkCLAUDEMDBrief("proj", dir)
+	if r.Status != StatusFail || r.Fixable {
+		t.Fatalf("malformed: %+v", r)
+	}
+}

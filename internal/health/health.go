@@ -524,18 +524,38 @@ func checkGitClean(workingDir string) Result {
 	return r
 }
 
+// Keep the stable check ID for existing clients, while auditing every mirror.
 func checkCLAUDEMDBrief(name, workingDir string) Result {
+	result := Result{Name: "claudemd_brief", Status: StatusSkip, Message: "no CLAUDE.md"}
+	for _, filename := range brief.Targets(workingDir, false) {
+		r := checkAgentBrief(name, workingDir, filename)
+		if r.Status == StatusFail {
+			r.Message = filename + ": " + r.Message
+			return r
+		}
+		if r.Status == StatusSkip && r.Message != "no "+filename {
+			r.Status = StatusFail
+			return r
+		}
+		if r.Status == StatusPass {
+			result = r
+		}
+	}
+	return result
+}
+
+func checkAgentBrief(name, workingDir, filename string) Result {
 	r := Result{Name: "claudemd_brief"}
 
-	claudemd := filepath.Join(workingDir, "CLAUDE.md")
+	claudemd := filepath.Join(workingDir, filename)
 	existing, err := os.ReadFile(claudemd)
 	if err != nil {
 		if os.IsNotExist(err) {
 			r.Status = StatusSkip
-			r.Message = "no CLAUDE.md"
+			r.Message = "no " + filename
 		} else {
 			r.Status = StatusSkip
-			r.Message = fmt.Sprintf("could not read CLAUDE.md: %v", err)
+			r.Message = fmt.Sprintf("could not read %s: %v", filename, err)
 		}
 		return r
 	}
@@ -1381,40 +1401,40 @@ func expectedBriefContent(name, workingDir, directives string) string {
 }
 
 func applyFixBrief(name, workingDir string, c *Result) bool {
-	directives, _, loadErr := brief.LoadOrScaffoldDirectives()
-	if loadErr != nil {
-		fmt.Fprintf(os.Stderr,
-			"commandem: cannot load directives for brief fix: %v\n", loadErr)
+	directives, _, err := brief.LoadOrScaffoldDirectives()
+	if err != nil {
 		return false
 	}
-
-	claudemd := filepath.Join(workingDir, "CLAUDE.md")
-	existing := ""
-	if b, err := os.ReadFile(claudemd); err == nil {
-		existing = string(b)
-	} else if !os.IsNotExist(err) {
-		fmt.Fprintf(os.Stderr,
-			"commandem: cannot read CLAUDE.md in %s: %v\n", workingDir, err)
-		return false
-	}
-
 	block := brief.RenderBlock(expectedBriefContent(name, workingDir, directives))
-	next, action := brief.Merge(existing, block)
-
-	if action == brief.ActionInSync || action == brief.ActionSkip {
-		return false
+	changed := false
+	for _, filename := range brief.Targets(workingDir, false) {
+		path := filepath.Join(workingDir, filename)
+		existing, err := os.ReadFile(path)
+		if err != nil && !os.IsNotExist(err) {
+			*c = checkCLAUDEMDBrief(name, workingDir)
+			return false
+		}
+		next, action := brief.Merge(string(existing), block)
+		if action == brief.ActionSkip {
+			*c = checkCLAUDEMDBrief(name, workingDir)
+			return false
+		}
+		if action == brief.ActionInSync {
+			continue
+		}
+		if err := brief.AtomicWrite(path, []byte(next)); err != nil {
+			c.Status = StatusFail
+			c.Message = fmt.Sprintf("write %s: %v", filename, err)
+			return false
+		}
+		changed = true
 	}
-
-	if err := brief.AtomicWrite(claudemd, []byte(next)); err != nil {
-		fmt.Fprintf(os.Stderr,
-			"commandem: write CLAUDE.md in %s: %v\n", workingDir, err)
-		return false
+	*c = checkCLAUDEMDBrief(name, workingDir)
+	if changed && c.Status == StatusPass {
+		c.Message = "brief synced (applied)"
+		return true
 	}
-
-	c.Status = StatusPass
-	c.Message = "brief synced (applied)"
-	fmt.Printf("    (applied) CLAUDE.md brief %s in %s\n", action, workingDir)
-	return true
+	return false
 }
 
 func applyFixLinter(workingDir string, c *Result) bool {

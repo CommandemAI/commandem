@@ -1,3 +1,11 @@
+# Project guidance
+
+Read [CLAUDE.md](CLAUDE.md) for the shared project architecture, build, test,
+installation, and contribution instructions before changing this repository.
+That file is the canonical project guide for all coding agents; instructions
+specific to a provider apply when working with that provider. Standing
+directives below are maintained by `commandem brief`.
+
 <!-- commandem:managed:start -->
 <!-- Managed by `commandem brief`. Do not edit between these markers;
      edit the commandem directives file and re-run `commandem brief`. -->
@@ -23,6 +31,47 @@ Never commit API keys, tokens, or credentials. Keep them in gitignored env files
 ## Finish the work honestly
 
 Don't report a task done without verifying it. Run the project's tests / build LOCALLY before claiming done. If tests fail, say so with the output; if a step was skipped, say that. For a UI change, verify with a scripted check or screenshot -- don't ask the user to click through it.
+
+## Repository visibility: never publish without approval
+
+Never make a repository public, or change any repo from private to
+public, without the user's explicit manual approval FIRST. This is a
+hard rule, not a default to weigh against convenience.
+
+- Treat as blocked-pending-approval: `gh repo edit --visibility public`,
+  creating a repo with `--public`, flipping visibility in GitHub
+  settings, transferring a repo to a public org, or removing access
+  controls that make private content reachable.
+- The same holds for anything that publishes private code by side
+  effect: pushing a private repo to a public mirror/remote, publishing a
+  package/image built from it, deploying it to a public URL that exposes
+  source, or opening a public PR from a private repo.
+- If a task seems to require going public, STOP and ask with a tappable
+  option to approve or decline -- state exactly what would become
+  visible. A public change is effectively irreversible (it may be
+  cloned, cached, or indexed within seconds), so the bar is prior
+  approval, never after-the-fact disclosure.
+
+## Renaming a project folder: migrate its chat history
+
+Claude stores each session under `~/.claude/projects/<cwd-with-slashes-as-dashes>/`,
+keyed by the working directory. So renaming or moving a project's folder on
+disk ORPHANS its chat history: the sessions stay under the OLD encoded path
+while the project now resolves to the new one, and months of history look lost.
+
+When you rename or move a project folder, migrate the sessions in the SAME step:
+
+- Copy (don't move) the old encoded session dir into the new path's encoding,
+  preserving the originals as a backup -- e.g.
+  `~/.claude/projects/-Users-you-Code-old` -> `-Users-you-Code-new`.
+- Update the project's registry working_dir (`commandem add <new-path>`) and the
+  in-repo manifest so commandem points at the moved folder.
+- Verify with `commandem sessions <project>` that the history resolves under
+  the new location.
+
+Don't call the rename done until the chat history shows up under the new path.
+A folder rename that silently drops session history is a data-loss bug, not a
+cosmetic change.
 
 ## Keep the roadmap current
 
@@ -58,6 +107,34 @@ appear" is friction for information that could have been two taps.
 This is not license to ask more often. Decide what you can decide; when a
 question is genuinely the user's call, make it tappable.
 
+**Make the options machine-readable so the app can render them as chips.**
+Whenever you offer the user a choice, ALSO emit the options in a fenced
+` ```options ` block, one option per line (the prose version can stay above it
+for readability). Commandem parses that block and renders each line as a
+tappable chip the user selects or edits in one tap -- so a decision never
+requires typing. Example:
+
+```options
+Add tests now
+Refactor the tokenizer first
+Refactor, then tests
+```
+
+Keep each option short (it becomes a row in the list). Emit the block only for a
+real choice, not for open-ended questions that need a typed answer.
+
+**When SEVERAL answers can apply at once, use ` ```options-multi ` instead.**
+Commandem renders that as CHECKBOXES with a "Use N selected" action, so the user
+can tick more than one and send them together:
+
+```options-multi
+Run the tests
+Update the docs
+Bump the version
+```
+
+Use `options` for a single choice and `options-multi` for "pick any that apply".
+
 ## Causal design: every change explains itself
 
 Work here is CAUSAL by requirement, not by habit: design, code, and
@@ -91,7 +168,9 @@ unconvicted fix regressed.
 
 ## Lessons from your own history
 
-- fix(ui): approval cards fill the pane width so long previews truncate The permission/approval card's outer VStack had no width bound, so it sized to its widest child. A long, unbreakable preview ...
-- docs: strike the unbounded-render gaps closed by the follow-up wave Files changed: commit 5f25d189210f352ccf94d68f1ed32148b988125b Author: Test <test@test.com> Date: Thu Aug 13 15:10:26 2026 -0400 ...
-- docs: roadmap -- wave 2 record (field wedge 17: both mechanisms, honest gate) Phase: 146 Files changed: commit 67b266503bfe7df893414f92e4c216543dad41bf Author: Scarcrux ...
+Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
+
+- [2026-09-13; mem-b731a2a0167a] Release direction recorded 2026-09-11 in CLAUDE.md: prepare an open-source release; remain private until the owner explicitly approves publication.
+- [2026-09-07; mem-fae44bd918f8] CORRECTION to the earlier core.hooksPath lesson: the stale-hooksPath bug silently disabled every hook the repo ALREADY HAD, which is not the same as 'disabled the ...
+- [2026-09-07; mem-efc1e3d361ce] Renaming a project FOLDER can silently disable every git hook in that repo. If .git/config has core.hooksPath set to an absolute path, the rename does NOT update it ...
 <!-- commandem:managed:end -->

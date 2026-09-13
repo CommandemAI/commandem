@@ -29,6 +29,7 @@ package main
 // writes are to ~/Library/Application Support/commandem/projects/*.toml.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,6 +44,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/codexbin"
+	"github.com/Scarcrux/commandem/internal/geminibin"
 	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/icloud"
 	"github.com/Scarcrux/commandem/internal/llm"
@@ -169,20 +172,15 @@ func depsAudit(asJSON bool) int {
 	return 0
 }
 
-// geminiDepCheck reflects the real gemini access rule (the fix we shipped this
-// cycle): the CLI's headless `-p` path needs an API key -- its Google login
-// only works interactively -- and GEMINI_API_KEY / GOOGLE_AI_STUDIO_API_KEY are
-// the same Google AI Studio key. So a CLI with no key is a nudge, not "ready".
+// Gemini owns authentication validation, including cached Google login.
 func geminiDepCheck() depCheck {
 	hasKey := os.Getenv("GEMINI_API_KEY") != "" || os.Getenv("GOOGLE_AI_STUDIO_API_KEY") != ""
-	_, cliErr := exec.LookPath("gemini")
-	cli := cliErr == nil
+	cliAvailable := geminibin.Path() != ""
 	switch {
 	case hasKey:
 		return dep("gemini", depOK, false, "key set (CLI + HTTP paths usable)", "")
-	case cli:
-		return dep("gemini", depWarn, false, "CLI installed but no API key (its Google login only works interactively)",
-			"set GEMINI_API_KEY or GOOGLE_AI_STUDIO_API_KEY (the same Google AI Studio key)")
+	case cliAvailable:
+		return dep("gemini", depOK, false, "CLI installed; Gemini validates cached login or configured credentials at launch", "")
 	default:
 		return dep("gemini", depSkip, false, "not set up (optional LLM provider for eval/route)",
 			"install the gemini CLI or set GOOGLE_AI_STUDIO_API_KEY")
@@ -193,14 +191,13 @@ func geminiDepCheck() depCheck {
 // login (`codex login status` -> "Logged in using ChatGPT"). Probed the same
 // way the gh check probes `gh auth status` rather than assuming from presence.
 func codexLoggedIn() bool {
-	out, err := exec.Command("codex", "login", "status").CombinedOutput()
+	out, err := codexbin.Command(context.Background(), "login", "status").CombinedOutput()
 	return err == nil && strings.Contains(strings.ToLower(string(out)), "logged in")
 }
 
 func openaiDepCheck() depCheck {
 	hasKey := os.Getenv("OPENAI_API_KEY") != ""
-	_, cliErr := exec.LookPath("codex")
-	cli := cliErr == nil
+	cli := codexbin.Path() != ""
 	// The probe is the only impure part, so it is skipped when it cannot
 	// change the answer (a key already covers both paths).
 	return openaiDepDecision(hasKey, cli, cli && !hasKey && codexLoggedIn())

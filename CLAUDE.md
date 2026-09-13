@@ -170,9 +170,11 @@ commandem brief --apply         # write the managed block (idempotent; your
                               #   from your own history" section from the
                               #   project's own commandem memory (C1, cap 3,
                               #   only where lessons exist)
-commandem brief --mirrors       # also write AGENTS.md + GEMINI.md mirrors so
+commandem brief Commandem # scope to one exact registered project
+commandem brief --mirrors       # create missing AGENTS.md + GEMINI.md mirrors so
                               #   codex/gemini load the same directives
-                              #   natively (managed block, prose preserved)
+                              #   natively (managed block, prose preserved).
+                              #   Existing mirrors sync on every brief run.
 
 # Registry hygiene + observation
 commandem doctor                # audit registry for stale working_dirs,
@@ -3391,7 +3393,9 @@ unconvicted fix regressed.
 
 ## Lessons from your own history
 
-- CORRECTION to the earlier core.hooksPath lesson: the stale-hooksPath bug silently disabled every hook the repo ALREADY HAD, which is not the same as 'disabled the secret-scan gate in three repos'. ...
-- Renaming a project FOLDER can silently disable every git hook in that repo. If .git/config has core.hooksPath set to an absolute path, the rename does NOT update it, and git runs NO hooks at all when ...
-- POSITIONING DECISION (owner, updated 2026-09-11): Commandem WILL be released publicly as open source (reversing the earlier friends-and-family call). The repo stays PRIVATE until ready -- the public visibility flip needs the owner's EXPLICIT go-ahead (never on inference), and the API key is rotated before any public announce. The main Positioning section already frames OSS/GitHub as the channel; the v1.0 milestone is now 'Ship v1.0 (public open-source release)'.
+Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
+
+- [2026-09-13; mem-b731a2a0167a] Release direction recorded 2026-09-11 in CLAUDE.md: prepare an open-source release; remain private until the owner explicitly approves publication.
+- [2026-09-07; mem-fae44bd918f8] CORRECTION to the earlier core.hooksPath lesson: the stale-hooksPath bug silently disabled every hook the repo ALREADY HAD, which is not the same as 'disabled the ...
+- [2026-09-07; mem-efc1e3d361ce] Renaming a project FOLDER can silently disable every git hook in that repo. If .git/config has core.hooksPath set to an absolute path, the rename does NOT update it ...
 <!-- commandem:managed:end -->

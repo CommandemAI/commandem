@@ -30,6 +30,9 @@ func sessionsRoot() (string, bool) {
 		return "", false
 	}
 	root := filepath.Join(home, ".codex", "sessions")
+	if configured := os.Getenv("CODEX_HOME"); configured != "" {
+		root = filepath.Join(configured, "sessions")
+	}
 	if info, err := os.Stat(root); err != nil || !info.IsDir() {
 		return "", false
 	}

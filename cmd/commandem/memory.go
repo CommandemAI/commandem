@@ -47,6 +47,11 @@ func cmdRemember(cmd *cobra.Command, args []string) int {
 	kind, _ := cmd.Flags().GetString("kind")
 	tagsStr, _ := cmd.Flags().GetString("tags")
 	doImport, _ := cmd.Flags().GetBool("import")
+	supersedes, _ := cmd.Flags().GetStringSlice("supersedes")
+	if doImport && len(supersedes) > 0 {
+		fmt.Fprintln(os.Stderr, "commandem: --supersedes requires an explicit replacement lesson, not --import")
+		return 2
+	}
 
 	// --import mines the project's existing claude sessions for lessons (LLM
 	// extraction) instead of recording a literal one -- bootstraps the memory
@@ -90,7 +95,7 @@ func cmdRemember(cmd *cobra.Command, args []string) int {
 	}
 
 	e, err := memory.Add(memory.Entry{
-		Project: match.Name, Kind: kind, Text: text, Tags: tags,
+		Project: match.Name, Kind: kind, Text: text, Tags: tags, Supersedes: supersedes,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -159,7 +164,7 @@ func cmdRecall(cmd *cobra.Command, args []string) int {
 	// (no query needed): lessons as nodes, semantic/shared-tag edges between
 	// them. text (default) | dot (graphviz) | json.
 	if graph {
-		all, err := memory.All()
+		all, err := memory.Active()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1

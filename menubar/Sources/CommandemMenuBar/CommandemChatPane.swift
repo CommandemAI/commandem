@@ -186,16 +186,7 @@ struct ChatPaneView: View {
 
     // internal (not private): ChatActions' restartOnCurrentSettings resumes by it.
     var effectiveResume: String? {
-        // The session picker (@latest / a picked id) is claude-specific -- those
-        // ids belong to claude sessions and can't be resumed under codex/gemini,
-        // and codex/gemini chain their own resume in-memory within a live
-        // session. So a non-claude agent always starts fresh here.
-        // Delegates to CommandemChat.resumeID -- the SINGLE source of truth it
-        // shares with the launch resume pass, so the two cannot drift (a drift
-        // here breaks the controlKey reattach and double-starts the session).
-        // Auto resolves to the app's own recorded live session for this project
-        // (ChatLiveSessionPrefs) and only falls back to the proxy's "@latest"
-        // on a true cold start -- see resumeID for the reboot-drift rationale.
+        // Shared with the launch pass; saved live sessions are provider-owned.
         return CommandemChat.resumeID(agent: chatAgent, pick: pick, project: project)
     }
 
@@ -204,6 +195,7 @@ struct ChatPaneView: View {
         case .auto: return "Most recent"
         case .fresh: return "New conversation"
         case .resume(let id): return "Session " + id.prefix(8)
+        case .providerResume(let provider, let id): return "\(ChatAgentPrefs.label(provider)) session " + id.prefix(8)
         }
     }
 
@@ -791,10 +783,9 @@ struct ChatPaneView: View {
             // spawned a brand-new session and the current one "disappeared"
             // (field report 2026-08-22). Captured BEFORE stop() in case teardown
             // clears it; a fresh chat with no turn yet has no id and falls back.
-            let liveSession = chat.sessionID
+            let resumeTarget = chat.restartResume(agent: chatAgent, pick: pick, project: project)
             chat.stop()
             chat.controlKey = chatKey
-            let resumeTarget = (liveSession?.isEmpty == false) ? liveSession : effectiveResume
             chat.start(commandemPath: model.commandemPath, project: project,
                        mode: mode, resume: resumeTarget,
                        model: chatModel, effort: chatEffort, agent: chatAgent)
@@ -814,15 +805,17 @@ struct ChatPaneView: View {
                        mode: mode, resume: effectiveResume,
                        model: chatModel, effort: chatEffort, agent: chatAgent)
         }
-        .task(id: project) {
+        .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: chatAgent)) {
+            sessions = []
             // Picker menu only - no longer on the chat-start path, so
             // a slow full session scan never delays opening a chat.
             let loaded = await CommandemSessions.list(
-                commandemPath: model.commandemPath, project: project)
+                commandemPath: model.commandemPath, project: project, agent: chatAgent)
             guard !Task.isCancelled else { return }
             sessions = loaded ?? []   // picker convenience; nil (failure) -> empty
         }
-        .task(id: project) {
+        .task(id: "\(project)|\(chatAgent)") {
+            guard chatAgent == "claude" else { usage = nil; return }
             // Seed the composer usage ring (estimate). The live color
             // escalation comes from chat.rateLimit, refreshed below.
             let report = await CommandemUsage.fetch(commandemPath: model.commandemPath)
@@ -830,6 +823,7 @@ struct ChatPaneView: View {
             usage = report
         }
         .onChange(of: chat.rateLimit) { _ in
+            guard chatAgent == "claude" else { return }
             // A real rate-limit event just arrived (mid/post-turn) - the
             // estimate has likely moved too, so re-pull it. Cancel any
             // in-flight fetch first so two rapid distinct events can't
@@ -847,12 +841,13 @@ struct ChatPaneView: View {
             // auto-retry on the fallback model (mirrors claude). Otherwise
             // the banner offers a manual retry. retryFlaggedOnFallback() is
             // a no-op if we're already on the fallback, so it can't loop.
-            guard newValue != nil, switchOnFlag else { return }
+            guard newValue != nil, switchOnFlag, chatAgent == "claude" else { return }
             retryFlaggedOnFallback()
         }
         // A model/effort change mid-session is DEFERRED to the next send
         // (no instant restart + history replay). The flagged-retry flow
         // (pendingResend set) restarts immediately to deliver the retry.
+        .environment(\.chatAgentName, ChatAgentPrefs.label(chatAgent))
         .onChange(of: chatModel) { _ in queueModelSwitch() }
         .onChange(of: chatEffort) { _ in queueModelSwitch() }
         // Persistence of mode/chatModel/chatEffort/chatPick to
@@ -1016,7 +1011,7 @@ struct ChatPaneView: View {
                 Button("Start a fresh session") { startFreshAfterRefusal() }
                     .font(.caption)
                     .help("A retry normally reattaches to the same transcript, so it refuses identically.")
-                if flagFallbackModel != chatModel {
+                if chatAgent == "claude", flagFallbackModel != chatModel {
                     Button("Retry on \(ChatModelPrefs.label(flagFallbackModel))") {
                         retryFlaggedOnFallback()
                     }

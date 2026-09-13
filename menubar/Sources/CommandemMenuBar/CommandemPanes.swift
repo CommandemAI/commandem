@@ -678,6 +678,7 @@ struct ConfigPaneView: View {
 
 struct HistoryPaneView: View {
     let project: String
+    var agent: String = "claude"
     let model: CommandemModel
     let onResume: (String) -> Void
 
@@ -719,7 +720,11 @@ struct HistoryPaneView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityLabel("Clear search")
                     }
-                    Button("Refresh") { Self.cache.invalidate(project); reload += 1 }
+                    Button("Refresh") {
+                        Self.cache.invalidate(CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent))
+                        CommandemSessions.invalidate(commandemPath: model.commandemPath, project: project, agent: agent)
+                        reload += 1
+                    }
                 }
                 .padding(.horizontal, 6).padding(.top, 6)
                 if loading {
@@ -728,7 +733,7 @@ struct HistoryPaneView: View {
                     Text("Couldn't load sessions for \(project). Tap Refresh.")
                         .font(.caption).foregroundStyle(.secondary).padding()
                 } else if sessions.isEmpty {
-                    Text("No Claude sessions for \(project).")
+                    Text("No \(ChatAgentPrefs.label(agent)) sessions for \(project).")
                         .font(.caption).foregroundStyle(.secondary).padding()
                 } else if filteredSessions.isEmpty {
                     Text("No sessions match \"\(search)\".")
@@ -741,7 +746,7 @@ struct HistoryPaneView: View {
                         HStack(spacing: 6) {
                             Text(s.lastActivity.prefix(16))
                             Text("·")
-                            Text("\(s.messages) msgs")
+                            Text(s.messageCountLabel)
                         }
                         .font(.caption).foregroundStyle(.secondary)
                     }
@@ -834,8 +839,9 @@ struct HistoryPaneView: View {
                 }
             }
         }
-        .task(id: "\(project)|\(reload)") {
-            if let hit = Self.cache.cached(project) {
+        .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent) + "|\(reload)") {
+            let cacheKey = CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent)
+            if let hit = Self.cache.cached(cacheKey) {
                 sessions = hit.value
                 sessionsFailed = false
                 loading = false
@@ -844,11 +850,12 @@ struct HistoryPaneView: View {
                 loading = true
             }
             let fetched = await CommandemSessions.list(
-                commandemPath: model.commandemPath, project: project)
+                commandemPath: model.commandemPath, project: project, agent: agent)
+            guard !Task.isCancelled else { return }
             if let fetched {
                 sessions = fetched
                 sessionsFailed = false
-                Self.cache.set(project, fetched)
+                Self.cache.set(cacheKey, fetched)
             } else if sessions.isEmpty {
                 sessionsFailed = true
             }
@@ -860,7 +867,8 @@ struct HistoryPaneView: View {
             Task {
                 let t = await CommandemSessions.turns(
                     commandemPath: model.commandemPath, project: project,
-                    session: sel.id, n: 200)
+                    session: sel.id, n: 200, agent: agent)
+                guard selected?.id == sel.id else { return }
                 turns = t
                 turnsLoading = false
             }

@@ -273,13 +273,13 @@ func subcommands() []*cobra.Command {
 				fs.Bool("uninstall", false, "Remove the Slack launchd agent.")
 				fs.Bool("test", false, "Send a test message and confirm delivery.")
 			}, cmdSlack),
-		fleetWide(leafCobra("brief", "Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).",
+		leafCobra("brief", "Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Write the changes (default: dry run, writes nothing).")
 				fs.Bool("edit", false, "Open the directives source (directives.md) in $EDITOR, then exit.")
 				fs.String("group", "", "Scope to one group's projects, and append that group's directives.")
-				fs.Bool("mirrors", false, "Also write AGENTS.md + GEMINI.md mirrors (non-claude models load the same directives).")
-			}, cmdBrief)),
+				fs.Bool("mirrors", false, "Create missing AGENTS.md + GEMINI.md mirrors; existing mirrors always sync.")
+			}, cmdBrief),
 		leafCobra("onboard", "Configure the standard directive modules (privacy/secrets/finish/commit) that `brief` propagates.",
 			func(fs *pflag.FlagSet) {
 				fs.String("enable", "", "Enable a module by id (privacy|secrets|finish|commit).")
@@ -680,9 +680,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("uninstall", false, "Unload + remove the launchd agent, then exit.")
 				fs.Bool("from-launchd", false, "Honor a commandem kill stop sentinel by exiting (used by launchd).")
 			}, cmdRunner),
-		withProjectCompletion(leafCobra("sessions [flags] <pattern>", "List claude sessions for a project; --view tails one.",
+		withProjectCompletion(leafCobra("sessions [flags] <pattern>", "List sessions for a project; --agent selects Claude, Codex, or Gemini; --view tails one.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("view", false, "Show recent conversation turns of a session.")
+				fs.String("agent", "claude", "Session provider: claude, codex, or gemini (listing/view only).")
 				fs.Bool("ledger", false, "Show the compaction re-seed ledger (facts recovered across auto-compacts) for a session.")
 				fs.String("session", "", "With --view/--ledger: target this session id (default: most recent).")
 				fs.StringP("limit", "n", "0", "Limit: sessions listed, or turns shown with --view (0 = sensible default).")
@@ -703,9 +704,9 @@ func subcommands() []*cobra.Command {
 			}, cmdTrace)),
 		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|goose for a resume-per-turn session).",
 			func(fs *pflag.FlagSet) {
-				fs.String("agent", "claude", "Agent to proxy: claude (default), codex, or gemini (resume-per-turn; gemini needs GEMINI_API_KEY / GOOGLE_AI_STUDIO_API_KEY).")
+				fs.String("agent", "claude", "Agent to proxy: claude (default), codex, or gemini (resume-per-turn; Gemini uses its configured login or API key).")
 				fs.String("mode", "default", "Claude permission mode ("+agents.ModesHelp()+").")
-				fs.String("resume", "", "Resume a prior Claude session id.")
+				fs.String("resume", "", "Resume a session ID owned by the selected agent.")
 				fs.Bool("fork", false, "With --resume: branch into a NEW session (leaves the original).")
 				fs.String("model", "", "Claude model (empty = default).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
@@ -724,6 +725,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("remember <pattern> \"<lesson>\"", "Record a cross-project lesson from a project (decision/mistake/pattern/fix).",
 			func(fs *pflag.FlagSet) {
 				fs.String("kind", "note", "Entry kind: decision | mistake | pattern | fix | note.")
+				fs.StringSlice("supersedes", nil, "IDs of older lessons this explicit replacement supersedes (same project).")
 				fs.String("tags", "", "Comma-separated topic tags.")
 				fs.Bool("import", false, "Instead of a literal lesson, mine the project's existing claude sessions for lessons (LLM extraction).")
 				fs.Bool("execute", false, "With --import, actually call the model + store (default lists sessions only).")
@@ -760,6 +762,7 @@ func subcommands() []*cobra.Command {
 			}, cmdStats)),
 		leafCobra("usage", "Aggregate Claude usage across projects. Set ANTHROPIC_ADMIN_KEY to also report ground-truth API tokens + billed cost from a Console org.",
 			func(fs *pflag.FlagSet) {
+				fs.String("agent", "claude", "Usage provider: claude or codex (read-only live account quota).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("analysis", false, "Show the weekly claude activity breakdown (from stats-cache.json).")
 				fs.Bool("refresh", false, "Harvest EXACT usage % now: run one brief interactive claude turn (Haiku) in a probe dir so its statusLine reports rate_limits (the only way to get exact % -- statusLine is terminal-only). Spends a tiny turn.")

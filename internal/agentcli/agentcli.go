@@ -10,6 +10,7 @@
 package agentcli
 
 import (
+	"github.com/Scarcrux/commandem/internal/geminibin"
 	"os/exec"
 	"strings"
 )
@@ -101,6 +102,9 @@ func ResolveWithDefault(flagValue, projectAgent, globalDefault string) (Agent, e
 
 // Path returns the resolved binary path, or "" if the CLI isn't installed.
 func (a Agent) Path() string {
+	if a.Name == "gemini" {
+		return geminibin.Path()
+	}
 	p, err := exec.LookPath(a.Bin)
 	if err != nil {
 		return ""

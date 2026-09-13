@@ -1,0 +1,278 @@
+package gemini
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+const transcriptBytes = 16 * 1024 * 1024
+
+type HistoryMessage struct{ Role, Text string }
+type History struct {
+	Messages  []HistoryMessage
+	Truncated bool
+}
+type ListedSession struct {
+	ID                string `json:"id"`
+	Provider          string `json:"provider"`
+	Title             string `json:"title"`
+	LastActivity      string `json:"last_activity"`
+	Messages          int    `json:"messages"`
+	MessagesTruncated bool   `json:"messages_truncated,omitempty"`
+	Path              string `json:"path"`
+}
+type diskMessage struct {
+	ID      string          `json:"id"`
+	Type    string          `json:"type"`
+	Content json.RawMessage `json:"content"`
+}
+type transcript struct {
+	ID          string
+	Kind        string
+	Summary     string
+	LastUpdated string
+	Messages    []diskMessage
+	Truncated   bool
+}
+
+// Fold 0.58 append/update/rewind records and older full JSON or $set snapshots.
+// Reads are bounded; incomplete display data never changes the vendor session.
+func readTranscript(path string) (transcript, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return transcript{}, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, transcriptBytes+1))
+	if err != nil {
+		return transcript{}, err
+	}
+	t := transcript{Truncated: len(data) > transcriptBytes}
+	if t.Truncated {
+		data = data[:transcriptBytes]
+		if i := bytes.LastIndexByte(data, '\n'); i >= 0 {
+			data = data[:i]
+		}
+	}
+	apply := func(raw []byte) {
+		var r struct {
+			SessionID   string          `json:"sessionId"`
+			Kind        string          `json:"kind"`
+			Summary     string          `json:"summary"`
+			LastUpdated string          `json:"lastUpdated"`
+			Messages    []diskMessage   `json:"messages"`
+			Set         json.RawMessage `json:"$set"`
+			Rewind      *string         `json:"$rewindTo"`
+			diskMessage
+		}
+		if json.Unmarshal(raw, &r) != nil {
+			t.Truncated = true
+			return
+		}
+		if len(r.Set) > 0 {
+			if json.Unmarshal(r.Set, &r) != nil {
+				t.Truncated = true
+				return
+			}
+		}
+		if r.SessionID != "" {
+			t.ID = r.SessionID
+		}
+		if r.Kind != "" {
+			t.Kind = r.Kind
+		}
+		if r.Summary != "" {
+			t.Summary = r.Summary
+		}
+		if r.LastUpdated != "" {
+			t.LastUpdated = r.LastUpdated
+		}
+		if r.Messages != nil {
+			t.Messages = r.Messages
+		}
+		if r.Rewind != nil {
+			n := 0
+			for i, m := range t.Messages {
+				if m.ID == *r.Rewind {
+					n = i
+					break
+				}
+			}
+			t.Messages = t.Messages[:n]
+		}
+		if r.ID != "" && r.Type != "" {
+			for i, m := range t.Messages {
+				if m.ID == r.ID {
+					t.Messages[i] = r.diskMessage
+					return
+				}
+			}
+			t.Messages = append(t.Messages, r.diskMessage)
+		}
+	}
+	if strings.HasSuffix(path, ".json") {
+		apply(data)
+	} else {
+		sc := bufio.NewScanner(bytes.NewReader(data))
+		sc.Buffer(make([]byte, 4096), transcriptBytes)
+		for sc.Scan() {
+			if len(bytes.TrimSpace(sc.Bytes())) > 0 {
+				apply(sc.Bytes())
+			}
+		}
+		if sc.Err() != nil {
+			t.Truncated = true
+		}
+	}
+	if t.ID == "" {
+		return t, fmt.Errorf("Gemini transcript has no session ID")
+	}
+	return t, nil
+}
+func displayMessage(m diskMessage) (HistoryMessage, bool) {
+	role := ""
+	switch m.Type {
+	case "user":
+		role = "user"
+	case "gemini", "model":
+		role = "assistant"
+	default:
+		return HistoryMessage{}, false
+	}
+	var text string
+	if json.Unmarshal(m.Content, &text) != nil {
+		var parts []struct {
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(m.Content, &parts) != nil {
+			return HistoryMessage{}, false
+		}
+		for _, p := range parts {
+			text += p.Text
+		}
+	}
+	return HistoryMessage{role, text}, strings.TrimSpace(text) != ""
+}
+func transcriptPaths(workingDir string) ([]string, error) {
+	root, ok := geminiHome()
+	if !ok {
+		return nil, nil
+	}
+	proj := projectDir(root, workingDir)
+	if proj == "" {
+		return nil, nil
+	}
+	dir := filepath.Join(root, "tmp", proj, "chats")
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, e := range entries {
+		if e.Type().IsRegular() && strings.HasPrefix(e.Name(), "session-") && (strings.HasSuffix(e.Name(), ".jsonl") || strings.HasSuffix(e.Name(), ".json")) {
+			paths = append(paths, filepath.Join(dir, e.Name()))
+		}
+	}
+	return paths, nil
+}
+func ListSessions(workingDir string) ([]ListedSession, error) {
+	paths, err := transcriptPaths(workingDir)
+	if err != nil {
+		return nil, err
+	}
+	out := []ListedSession{}
+	byID := map[string]ListedSession{}
+	for _, path := range paths {
+		t, err := readTranscript(path)
+		if err != nil || t.Kind == "subagent" {
+			continue
+		}
+		s := ListedSession{ID: t.ID, Provider: "gemini", Path: path, MessagesTruncated: t.Truncated}
+		if info, err := os.Stat(path); err == nil {
+			s.LastActivity = info.ModTime().UTC().Format(time.RFC3339Nano)
+		}
+		if updated, err := time.Parse(time.RFC3339Nano, t.LastUpdated); err == nil {
+			s.LastActivity = updated.UTC().Format(time.RFC3339Nano)
+		}
+		s.Title = trunc(t.Summary, 80)
+		for _, m := range t.Messages {
+			d, ok := displayMessage(m)
+			if !ok {
+				continue
+			}
+			s.Messages++
+			if s.Title == "" && d.Role == "user" {
+				s.Title = trunc(d.Text, 80)
+			}
+		}
+		if s.Messages == 0 {
+			continue
+		}
+		if old, ok := byID[s.ID]; !ok || sessionTime(old.LastActivity).Before(sessionTime(s.LastActivity)) {
+			byID[s.ID] = s
+		}
+	}
+	for _, s := range byID {
+		out = append(out, s)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].LastActivity == out[j].LastActivity {
+			return out[i].ID < out[j].ID
+		}
+		return sessionTime(out[i].LastActivity).After(sessionTime(out[j].LastActivity))
+	})
+	return out, nil
+}
+func ReadHistory(workingDir, id string) (History, error) {
+	if id == "" {
+		return History{}, os.ErrNotExist
+	}
+	sessions, err := ListSessions(workingDir)
+	if err != nil {
+		return History{}, err
+	}
+	for _, s := range sessions {
+		if s.ID != id {
+			continue
+		}
+		t, err := readTranscript(s.Path)
+		if err != nil {
+			return History{}, err
+		}
+		if t.ID != id {
+			return History{}, os.ErrNotExist
+		}
+		h := History{Truncated: t.Truncated}
+		for _, m := range t.Messages {
+			d, ok := displayMessage(m)
+			if !ok {
+				continue
+			}
+			r := []rune(d.Text)
+			if len(r) > 8000 {
+				d.Text = string(r[:8000]) + "\n[display truncated]"
+				h.Truncated = true
+			}
+			h.Messages = append(h.Messages, d)
+		}
+		if len(h.Messages) > 120 {
+			h.Messages = h.Messages[len(h.Messages)-120:]
+			h.Truncated = true
+		}
+		return h, nil
+	}
+	return History{}, os.ErrNotExist
+}
+
+func sessionTime(value string) time.Time { t, _ := time.Parse(time.RFC3339Nano, value); return t }

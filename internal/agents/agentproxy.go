@@ -11,6 +11,11 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/codexbin"
+	"github.com/Scarcrux/commandem/internal/geminibin"
+	"github.com/Scarcrux/commandem/internal/sources/codex"
+	"github.com/Scarcrux/commandem/internal/sources/gemini"
 )
 
 // TurnAgent drives a coding-agent CLI in the RESUME-PER-TURN model: unlike
@@ -51,18 +56,14 @@ func LookupTurnAgent(name string) (TurnAgent, bool) {
 	return nil, false
 }
 
-// GeminiKeyReady reports whether the env has a key gemini's headless mode can
-// use (its own GEMINI_API_KEY, or commandem's GOOGLE_AI_STUDIO_API_KEY which the
-// adapter maps through). gemini's interactive OAuth creds do NOT work headless,
-// so without a key a gemini chat can only fail -- the caller checks this to give
-// a clear message instead of a raw CLI error.
+// GeminiKeyReady reports API-key availability; cached CLI login is separate.
 func GeminiKeyReady() bool {
 	return os.Getenv("GEMINI_API_KEY") != "" || os.Getenv("GOOGLE_AI_STUDIO_API_KEY") != ""
 }
 
 // ChatViaAgent is the live chat proxy for a resume-per-turn agent. It mirrors
 // Chat's contract exactly -- reads commandem user-turn lines ({"text":"..."}) from
-// in, emits ChatEvent NDJSON on out (hello -> per-turn message/tool/result, or
+// in, emits ChatEvent NDJSON on out (hello -> ready -> per-turn message/tool/result, or
 // error) -- so the same client drives claude and these agents interchangeably.
 // Each turn takes the per-project single-flight quota lock (like autopilot),
 // serializing against other agent work on the project.
@@ -71,39 +72,212 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	enc := json.NewEncoder(out)
 	emit := func(e ChatEvent) { emitMu.Lock(); _ = enc.Encode(e); emitMu.Unlock() }
 
-	emit(ChatEvent{
-		Event: "hello", Ts: nowRFC(), Schema: ChatSchemaVersion,
-		Mode: agent.Name(), Project: opts.Project, Resumed: opts.ResumeID,
-	})
-
+	interactive := agent.Name() == "codex" && CodexApprovalEnabled(opts)
+	capabilities := []string{"interrupt"}
+	if interactive {
+		capabilities = append(capabilities, "approvals")
+	}
+	var decisions chan decisionLine
 	resumeID := opts.ResumeID
 	if resumeID == ResumeLatest {
-		// These agents have no cross-invocation "latest" the proxy can resume
-		// blind; a fresh session starts and its id is captured on turn 1.
 		resumeID = ""
 	}
-
-	sc := bufio.NewScanner(in)
-	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
-	for sc.Scan() {
-		var msg struct {
-			Text string `json:"text"`
-		}
-		if json.Unmarshal(sc.Bytes(), &msg) != nil || strings.TrimSpace(msg.Text) == "" {
-			continue
-		}
-		sid, err := runAgentTurn(ctx, agent, opts, resumeID, msg.Text, emit)
-		if sid != "" {
-			resumeID = sid
-		}
+	emit(ChatEvent{Event: "hello", Ts: nowRFC(), Schema: ChatSchemaVersion,
+		Mode: agent.Name(), Provider: agent.Name(), Capabilities: capabilities, Project: opts.Project, Resumed: resumeID})
+	if agent.Name() == "codex" && resumeID != "" {
+		// This identifies the requested thread; the first vendor turn verifies
+		// resumability. A missing display file must not silently start fresh.
+		emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: resumeID})
+		history, err := codex.ReadHistory(opts.WorkingDir, resumeID)
 		if err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex transcript could not be loaded locally. Your next message will still resume the saved thread; any resume failure will be reported."})
+		} else {
+			for _, m := range history.Messages {
+				emit(ChatEvent{Event: "message", Ts: nowRFC(), Role: m.Role, Text: m.Text, Historical: true})
 			}
-			emit(ChatEvent{Event: "error", Ts: nowRFC(), Message: err.Error()})
+			if history.Truncated {
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Showing a bounded tail of the Codex transcript. The complete conversation remains in Codex."})
+			}
 		}
 	}
-	return sc.Err()
+	if agent.Name() == "gemini" && resumeID != "" {
+		emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: resumeID})
+		h, err := gemini.ReadHistory(opts.WorkingDir, resumeID)
+		if err != nil {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Gemini transcript could not be loaded locally. The next message will still request the saved session; resume failures will be reported."})
+		} else {
+			for _, m := range h.Messages {
+				emit(ChatEvent{Event: "message", Ts: nowRFC(), Role: m.Role, Text: m.Text, Historical: true})
+			}
+			if h.Truncated {
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Showing a bounded Gemini transcript. The complete conversation remains in Gemini."})
+			}
+		}
+	}
+
+	// History precedes ready, which drains the desktop's queued message.
+	emit(ChatEvent{Event: "ready", Ts: nowRFC()})
+
+	// Scan independently of vendor execution: Stop and sidecar controls must
+	// still be readable while a turn owns the subprocess. Pending user inputs
+	// remain ordered; validation errors consume their own position in that queue
+	// so they cannot incorrectly finish a different, active desktop turn.
+	readCtx, stopReading := context.WithCancel(ctx)
+	defer stopReading()
+	lines := make(chan []byte)
+	readErr := make(chan error, 1)
+	go func() {
+		defer close(lines)
+		sc := bufio.NewScanner(in)
+		sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+		for sc.Scan() {
+			line := append([]byte(nil), sc.Bytes()...)
+			select {
+			case lines <- line:
+			case <-readCtx.Done():
+				return
+			}
+		}
+		readErr <- sc.Err()
+	}()
+	// Interrupt a blocked pipe read on session cancellation. Plain readers
+	// without Close retain the caller's responsibility to unblock reads.
+	context.AfterFunc(readCtx, func() {
+		if closer, ok := in.(io.ReadCloser); ok {
+			_ = closer.Close()
+		}
+	})
+	type completion struct {
+		sid      string
+		err      error
+		terminal *ChatEvent
+	}
+	done := make(chan completion, 1)
+	var cancelTurn context.CancelFunc
+	var pending [][]byte
+	pendingBytes := 0
+	for lines != nil || cancelTurn != nil || len(pending) > 0 {
+		if cancelTurn == nil && len(pending) > 0 {
+			line := pending[0]
+			pendingBytes -= len(line)
+			pending[0] = nil
+			pending = pending[1:]
+			var msg userTurn
+			if err := json.Unmarshal(line, &msg); err != nil {
+				emit(ChatEvent{Event: "error", Ts: nowRFC(), Message: agent.Name() + ": invalid chat input; expected a JSON text message"})
+				continue
+			}
+			if len(msg.Images) > 0 {
+				emit(ChatEvent{Event: "error", Ts: nowRFC(), Message: agent.Name() + ": image attachments are not supported by this chat adapter; no part of this message was sent"})
+				continue
+			}
+			text := strings.TrimSpace(msg.Text)
+			if text == "" {
+				continue
+			}
+			if strings.Fields(text)[0] == "/compact" || strings.Fields(text)[0] == "/fork" {
+				emit(ChatEvent{Event: "error", Ts: nowRFC(), Message: agent.Name() + ": this chat adapter does not support " + strings.Fields(text)[0] + "; the command was not sent as a prompt"})
+				continue
+			}
+			turnCtx, cancel := context.WithCancel(ctx)
+			cancelTurn = cancel
+			sid := resumeID
+			turnOpts := opts
+			if interactive {
+				decisions = make(chan decisionLine, 16)
+				turnOpts.approvalDecisions = decisions
+			}
+			go func() {
+				// Publish the terminal only from the owner loop. Otherwise a
+				// Stop between a vendor result and this completion can emit
+				// both success and interrupted for the same desktop turn.
+				var terminal *ChatEvent
+				emitTurn := func(e ChatEvent) {
+					if e.Event == "result" || e.Event == "error" {
+						terminal = &e
+					} else {
+						emit(e)
+					}
+				}
+				next, err := runAgentTurn(turnCtx, agent, turnOpts, sid, msg.Text, emitTurn)
+				if turnCtx.Err() != nil {
+					err = fmt.Errorf("%s: turn interrupted; the conversation is retained", agent.Name())
+				}
+				done <- completion{next, err, terminal}
+			}()
+		}
+		select {
+		case <-ctx.Done():
+			if cancelTurn != nil {
+				cancelTurn()
+				<-done
+			}
+			return ctx.Err()
+		case result := <-done:
+			cancelTurn()
+			cancelTurn = nil
+			decisions = nil
+			if result.sid != "" {
+				resumeID = result.sid
+			}
+			if result.err != nil {
+				emit(ChatEvent{Event: "error", Ts: nowRFC(), Message: result.err.Error()})
+			} else if result.terminal != nil {
+				emit(*result.terminal)
+			}
+		case line, ok := <-lines:
+			if !ok {
+				lines = nil
+				if interactive && cancelTurn != nil {
+					cancelTurn()
+				}
+				continue
+			}
+			var ctl struct {
+				Interrupt bool   `json:"interrupt"`
+				ConfirmID string `json:"confirm_id"`
+				Type      string `json:"type"`
+				ID        string `json:"id"`
+			}
+			controlOK := json.Unmarshal(line, &ctl) == nil
+			switch {
+			case controlOK && ctl.Interrupt:
+				if cancelTurn != nil {
+					cancelTurn()
+				}
+			case controlOK && ctl.Type == "sidecar":
+				emit(ChatEvent{Event: "sidecar_error", Ts: nowRFC(), SidecarID: ctl.ID, Message: agent.Name() + ": side questions are not supported by this chat adapter; nothing was sent to the main conversation"})
+			case controlOK && ctl.ConfirmID != "" && interactive:
+				if decisions != nil {
+					var d decisionLine
+					if json.Unmarshal(line, &d) == nil {
+						select {
+						case decisions <- d:
+						default:
+							cancelTurn()
+						}
+					}
+				} else {
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex approval is no longer pending; the reply was ignored."})
+				}
+			case controlOK && (ctl.ConfirmID != "" || ctl.Type != ""):
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: agent.Name() + ": unsupported chat control; this adapter has no interactive approval bridge"})
+			default:
+				// Bound buffered prompts without blocking Stop behind a full
+				// queue. An overflowing client must reconnect explicitly.
+				if len(pending) >= 64 || pendingBytes+len(line) > 16*1024*1024 {
+					if cancelTurn != nil {
+						cancelTurn()
+						<-done
+					}
+					return fmt.Errorf("%s: pending chat input limit reached (64 messages or 16 MiB); reconnect before sending more", agent.Name())
+				}
+				pending = append(pending, line)
+				pendingBytes += len(line)
+			}
+		}
+	}
+	return <-readErr
 }
 
 // runAgentTurn runs one resume-per-turn invocation: spawn, stream-map its events
@@ -115,8 +289,12 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 		return "", fmt.Errorf("%s is busy on another run: %w", agent.Name(), err)
 	}
 	defer release()
+	if agent.Name() == "codex" && CodexApprovalEnabled(opts) {
+		return runCodexApprovalTurn(ctx, opts, resumeID, text, emit)
+	}
 
 	cmd := agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, opts.Mode)
+	reapProcessGroup(cmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return "", err
@@ -127,24 +305,56 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 		return "", err
 	}
 
-	sessionID := ""
+	sessionID := resumeID
+	announcedID := ""
+	var terminal *ChatEvent
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	for sc.Scan() {
 		evts, sid := agent.MapEvent(sc.Bytes(), time.Now())
-		if sid != "" {
+		if sid != "" && sid != announcedID {
 			sessionID = sid
+			announcedID = sid
+			// The desktop tracks session ownership from session events, not
+			// result accounting. Without this, a model-switch restart has no
+			// resume ID and sends the queued message into a fresh conversation.
+			emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: sid})
 		}
 		for _, e := range evts {
 			if e.Event == "result" && e.Session == "" {
 				e.Session = sessionID
 			}
-			emit(e)
+			if e.Event == "result" || e.Event == "error" {
+				copy := e
+				terminal = &copy
+			} else {
+				emit(e)
+			}
 		}
 	}
-	if werr := cmd.Wait(); werr != nil {
+	if sc.Err() != nil {
+		// A scanner limit/error must stop the producer before Wait, or a
+		// vendor still writing its output can block forever on a full pipe.
+		_ = cmd.Cancel()
+		_ = stdout.Close()
+	}
+	werr := cmd.Wait()
+	if err := sc.Err(); err != nil {
+		return sessionID, fmt.Errorf("%s: reading turn output: %w", agent.Name(), err)
+	}
+	if werr != nil {
+		if terminal != nil && terminal.Event == "error" && terminal.Message != "" {
+			return sessionID, fmt.Errorf("%s: %v: %s", agent.Name(), werr, oneLineTrunc(terminal.Message, 1000))
+		}
 		return sessionID, fmt.Errorf("%s: %v: %s", agent.Name(), werr, oneLineTrunc(stderr.String(), 200))
 	}
+	if ctx.Err() != nil {
+		return sessionID, ctx.Err()
+	}
+	if terminal == nil {
+		return sessionID, fmt.Errorf("%s: process exited without a turn result", agent.Name())
+	}
+	emit(*terminal)
 	return sessionID, nil
 }
 
@@ -177,7 +387,7 @@ func oneLineTrunc(s string, n int) string {
 // Contract derived + verified against codex-cli 0.135 (see the multi-agent
 // proxy memory). Turn 1: `codex exec --json -s danger-full-access
 // --skip-git-repo-check <prompt>`; turn N: `codex exec resume --json <thread>
-// <prompt>` (sandbox + model inherit -- -s/-m are not valid on `resume`).
+// <prompt>`. Resume inherits the sandbox and accepts an explicit -m override.
 // Full auto-approve + full access per the user's chosen posture.
 
 type codexAgent struct{}
@@ -231,19 +441,22 @@ func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 	mode = capUnattendedMode(mode) // no human -> never danger-full-access
 	var args []string
 	if resumeID == "" {
-		// -s is exec-only, so a resume inherits the session's sandbox -- and mode
-		// is part of the chatKey, so a mode change restarts a fresh session with
-		// the right sandbox rather than resuming.
+		// First turns accept the dedicated sandbox option.
 		args = []string{"exec", "--json", "-s", codexSandbox(mode), "--skip-git-repo-check"}
 		if model != "" && model != "default" {
 			args = append(args, "-m", model)
 		}
 		args = append(args, prompt)
 	} else {
-		// resume inherits the session's sandbox + model; -s/-m are exec-only.
-		args = []string{"exec", "resume", "--json", resumeID, prompt}
+		// Resume has no -s flag. Carry the current policy through its supported
+		// config override, so reopening a thread cannot inherit an older mode.
+		args = []string{"exec", "resume", "--json", "-c", "sandbox_mode=" + codexSandbox(mode)}
+		if model != "" && model != "default" {
+			args = append(args, "-m", model)
+		}
+		args = append(args, resumeID, prompt)
 	}
-	cmd := exec.CommandContext(ctx, "codex", args...)
+	cmd := codexbin.Command(ctx, args...)
 	cmd.Dir = workingDir
 	return cmd
 }
@@ -257,7 +470,7 @@ func (codexAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 			Text    string `json:"text"`
 			Command string `json:"command"`
 		} `json:"item"`
-		Usage struct {
+		Usage *struct {
 			InputTokens  int `json:"input_tokens"`
 			OutputTokens int `json:"output_tokens"`
 		} `json:"usage"`
@@ -288,8 +501,12 @@ func (codexAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 			return []ChatEvent{{Event: "tool", Tool: e.Item.Type, ToolInput: input, Ts: ts}}, ""
 		}
 	case "turn.completed":
+		known := e.Usage != nil
+		if !known {
+			return []ChatEvent{{Event: "result", Ts: ts, UsageReported: &known}}, ""
+		}
 		return []ChatEvent{{
-			Event: "result", Ts: ts,
+			Event: "result", Ts: ts, UsageReported: &known,
 			PromptTokens: e.Usage.InputTokens, OutputTokens: e.Usage.OutputTokens,
 		}}, ""
 	}
@@ -298,20 +515,8 @@ func (codexAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 
 // --- gemini adapter -------------------------------------------------------
 //
-// Schema grounded in real init/message captures (gemini-cli 0.44) + the
-// official stream-json event docs (init | message{role} | tool_use |
-// tool_result | error | result{stats}). Two integration facts differ from
-// codex:
-//   - Headless REQUIRES a key: gemini's interactive OAuth creds do NOT work
-//     under `-p`. The adapter maps commandem's GOOGLE_AI_STUDIO_API_KEY ->
-//     GEMINI_API_KEY (never overriding an explicit GEMINI_API_KEY).
-//   - Resume is by "latest"/index, NOT by session UUID like codex. Within one
-//     sequential proxy session (which holds the per-project lock, so no other
-//     gemini session interleaves) turns 2+ resume the session turn 1 created.
-//
-// Full auto-approve via --yolo (the chosen posture). NB: the assistant/result
-// event MAPPING is docs-grounded; the live round-trip was blocked by a 429 on
-// the test key at build time -- re-verify a real turn when quota is available.
+// Gemini CLI 0.58 supports exact UUID resume and cached authentication in
+// headless mode. Permission modes retain the sandbox floor below.
 type geminiAgent struct{}
 
 func (geminiAgent) Name() string { return "gemini" }
@@ -338,12 +543,11 @@ func (geminiAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mo
 		args = append(args, "-m", model)
 	}
 	if resumeID != "" {
-		// gemini --resume takes "latest"/an index, not a UUID; within one proxy
-		// session the most-recent session is the one we started.
-		args = append(args, "--resume", "latest")
+		// Resume the owned thread even if another Gemini session was created.
+		args = append(args, "--resume", resumeID)
 	}
 	args = append(args, "-p", prompt)
-	cmd := exec.CommandContext(ctx, "gemini", args...)
+	cmd := geminibin.Command(ctx, args...)
 	cmd.Dir = workingDir
 	cmd.Env = geminiEnv()
 	return cmd
@@ -352,7 +556,7 @@ func (geminiAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mo
 // geminiEnv maps commandem's GOOGLE_AI_STUDIO_API_KEY to the GEMINI_API_KEY that
 // gemini's headless mode needs, when only the commandem-name is set.
 func geminiEnv() []string {
-	env := os.Environ()
+	env := geminibin.Env(geminibin.Path())
 	if os.Getenv("GEMINI_API_KEY") == "" {
 		if k := os.Getenv("GOOGLE_AI_STUDIO_API_KEY"); k != "" {
 			env = append(env, "GEMINI_API_KEY="+k)
@@ -374,7 +578,11 @@ func (geminiAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 		Output    string          `json:"output"`
 		Status    string          `json:"status"`
 		Message   string          `json:"message"`
-		Stats     struct {
+		Severity  string          `json:"severity"`
+		Error     struct {
+			Message string `json:"message"`
+		} `json:"error"`
+		Stats struct {
 			InputTokens  int `json:"input_tokens"`
 			OutputTokens int `json:"output_tokens"`
 		} `json:"stats"`
@@ -403,8 +611,18 @@ func (geminiAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 		// in the session file.
 		return []ChatEvent{{Event: "tool_result", ToolID: e.ToolID, Text: cappedToolText(e.Output), ToolError: e.Status != "" && e.Status != "success", Ts: ts}}, ""
 	case "error":
+		if e.Severity == "warning" {
+			return []ChatEvent{{Event: "notice", Text: e.Message, Ts: ts}}, ""
+		}
 		return []ChatEvent{{Event: "error", Message: e.Message, Ts: ts}}, ""
 	case "result":
+		if e.Status != "" && e.Status != "success" {
+			message := e.Error.Message
+			if message == "" {
+				message = "Gemini turn ended with status " + e.Status
+			}
+			return []ChatEvent{{Event: "error", Message: message, Ts: ts}}, ""
+		}
 		return []ChatEvent{{Event: "result", Ts: ts, PromptTokens: e.Stats.InputTokens, OutputTokens: e.Stats.OutputTokens}}, ""
 	}
 	return nil, ""

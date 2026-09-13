@@ -444,6 +444,30 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	analysis, _ := cmd.Flags().GetBool("analysis")
 	refresh, _ := cmd.Flags().GetBool("refresh")
 
+	agent, _ := cmd.Flags().GetString("agent")
+	if agent == "codex" {
+		if analysis || refresh {
+			fmt.Fprintln(os.Stderr, "commandem: --analysis and --refresh are Claude-only; Codex quota reads are always fresh and spend no model turn")
+			return 1
+		}
+		report, err := agents.ReadCodexQuota(cmd.Context())
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 1
+		}
+		if jsonOut {
+			_ = json.NewEncoder(os.Stdout).Encode(report)
+		} else {
+			b, _ := json.MarshalIndent(report, "", "  ")
+			fmt.Println(string(b))
+		}
+		return 0
+	}
+	if agent != "" && agent != "claude" {
+		fmt.Fprintln(os.Stderr, "commandem: usage --agent must be claude or codex")
+		return 1
+	}
+
 	// --refresh harvests the EXACT usage % first (statusLine is terminal-only,
 	// so we run one brief interactive claude turn ourselves). Disclosed: it
 	// spends a tiny turn. Non-fatal on failure -- the report still renders the

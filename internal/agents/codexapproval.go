@@ -1,0 +1,478 @@
+package agents
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/codexbin"
+)
+
+// CodexApprovalEnabled requires a watching client. Plan and explicit full auto
+// retain their noninteractive semantics; unattended runs never gain a gate.
+func CodexApprovalEnabled(opts ChatOpts) bool {
+	return opts.InteractiveApproval && os.Getenv("COMMANDEM_AGENT_RUN") != "1" && opts.Mode != "plan" &&
+		(opts.Mode != "bypassPermissions" || opts.Autonomy.isBypassTier())
+}
+
+type codexRPC struct {
+	ID     json.RawMessage `json:"id,omitempty"`
+	Method string          `json:"method,omitempty"`
+	Params json.RawMessage `json:"params,omitempty"`
+	Result json.RawMessage `json:"result,omitempty"`
+	Error  *struct {
+		Message string `json:"message"`
+	} `json:"error,omitempty"`
+}
+type codexFileChange struct {
+	Path string `json:"path"`
+	Diff string `json:"diff"`
+}
+
+type codexApprovalItem struct {
+	ID               string            `json:"id"`
+	Type             string            `json:"type"`
+	Text             string            `json:"text"`
+	Command          string            `json:"command"`
+	Cwd              string            `json:"cwd"`
+	Status           string            `json:"status"`
+	AggregatedOutput string            `json:"aggregatedOutput"`
+	ExitCode         *int              `json:"exitCode"`
+	Changes          []codexFileChange `json:"changes"`
+}
+type codexPendingApproval struct {
+	rpcID   json.RawMessage
+	card    ChatEvent
+	expires time.Time
+}
+type codexStderr struct{ data []byte }
+
+func (w *codexStderr) Write(p []byte) (int, error) {
+	n := len(p)
+	if left := 16384 - len(w.data); left > 0 {
+		if len(p) > left {
+			p = p[:left]
+		}
+		w.data = append(w.data, p...)
+	}
+	return n, nil
+}
+
+// Each watched turn owns its app-server process. The thread persists in Codex;
+// stdin remains available for request responses while generation is in flight.
+func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (sid string, retErr error) {
+	sid = resume
+	cmd := codexbin.Command(ctx, "app-server", "--listen", "stdio://")
+	cmd.Dir = opts.WorkingDir
+	reapProcessGroup(cmd)
+	var stderr codexStderr
+	cmd.Stderr = &stderr
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return sid, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return sid, err
+	}
+	if err = cmd.Start(); err != nil {
+		return sid, err
+	}
+	defer func() {
+		_ = stdin.Close()
+		_ = cmd.Cancel()
+		_ = stdout.Close()
+		_ = cmd.Wait()
+		if retErr != nil && len(stderr.data) > 0 {
+			retErr = fmt.Errorf("%w (%s)", retErr, oneLineTrunc(string(stderr.data), 500))
+		}
+	}()
+	incoming := make(chan codexRPC, 16)
+	readErr := make(chan error, 1)
+	readCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	go func() {
+		readFailure := error(io.EOF)
+		defer func() { readErr <- readFailure; close(incoming) }()
+		sc := bufio.NewScanner(stdout)
+		sc.Buffer(make([]byte, 4096), 16*1024*1024)
+		for sc.Scan() {
+			var msg codexRPC
+			if err := json.Unmarshal(sc.Bytes(), &msg); err != nil {
+				readFailure = fmt.Errorf("invalid Codex app-server JSON: %w", err)
+				return
+			}
+			select {
+			case incoming <- msg:
+			case <-readCtx.Done():
+				return
+			}
+		}
+		err := sc.Err()
+		if err == nil {
+			err = io.EOF
+		}
+		readFailure = err
+	}()
+	enc := json.NewEncoder(stdin)
+	var backlog []codexRPC
+	nextID := 0
+	rpc := func(method string, params any) (json.RawMessage, error) {
+		nextID++
+		id := fmt.Sprintf("commandem-%d", nextID)
+		encodedID, _ := json.Marshal(id)
+		if err := enc.Encode(map[string]any{"id": id, "method": method, "params": params}); err != nil {
+			return nil, err
+		}
+		timeout := time.NewTimer(20 * time.Second)
+		defer timeout.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-timeout.C:
+				return nil, fmt.Errorf("Codex %s timed out", method)
+			case msg, ok := <-incoming:
+				if !ok {
+					return nil, fmt.Errorf("Codex app-server disconnected during %s: %w", method, <-readErr)
+				}
+				if msg.Method == "" && string(msg.ID) == string(encodedID) {
+					if msg.Error != nil {
+						return nil, fmt.Errorf("Codex %s: %s", method, msg.Error.Message)
+					}
+					return msg.Result, nil
+				}
+				backlogBytes := len(msg.Params) + len(msg.Result)
+				for _, old := range backlog {
+					backlogBytes += len(old.Params) + len(old.Result)
+				}
+				if len(backlog) >= 64 || backlogBytes > 16*1024*1024 {
+					return nil, fmt.Errorf("Codex initialization event limit exceeded")
+				}
+				backlog = append(backlog, msg)
+			}
+		}
+	}
+	if _, err = rpc("initialize", map[string]any{"clientInfo": map[string]string{"name": "commandem", "version": "1"}, "capabilities": map[string]bool{"experimentalApi": false}}); err != nil {
+		return sid, err
+	}
+	if err = enc.Encode(map[string]any{"method": "initialized"}); err != nil {
+		return sid, err
+	}
+	params := map[string]any{"cwd": opts.WorkingDir, "approvalPolicy": "untrusted", "approvalsReviewer": "user", "sandbox": "workspace-write"}
+	if opts.Model != "" && opts.Model != "default" {
+		params["model"] = opts.Model
+	}
+	method := "thread/start"
+	if sid != "" {
+		method = "thread/resume"
+		params["threadId"] = sid
+		params["excludeTurns"] = true
+	}
+	result, err := rpc(method, params)
+	if err != nil {
+		return sid, err
+	}
+	var thread struct {
+		Thread struct {
+			ID string `json:"id"`
+		} `json:"thread"`
+	}
+	if json.Unmarshal(result, &thread) != nil || thread.Thread.ID == "" {
+		return sid, fmt.Errorf("Codex %s returned no thread ID", method)
+	}
+	if sid != "" && thread.Thread.ID != sid {
+		return sid, fmt.Errorf("Codex resumed an unexpected thread")
+	}
+	sid = thread.Thread.ID
+	emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: sid})
+	turnParams := map[string]any{"threadId": sid, "cwd": opts.WorkingDir, "approvalPolicy": "untrusted", "approvalsReviewer": "user", "sandboxPolicy": map[string]any{"type": "workspaceWrite", "writableRoots": []string{opts.WorkingDir}, "networkAccess": false}, "input": []any{map[string]any{"type": "text", "text": prompt, "text_elements": []any{}}}}
+	if opts.Model != "" && opts.Model != "default" {
+		turnParams["model"] = opts.Model
+	}
+	result, err = rpc("turn/start", turnParams)
+	if err != nil {
+		return sid, err
+	}
+	var start struct {
+		Turn struct {
+			ID string `json:"id"`
+		} `json:"turn"`
+	}
+	if json.Unmarshal(result, &start) != nil || start.Turn.ID == "" {
+		return sid, fmt.Errorf("Codex turn/start returned no turn ID")
+	}
+	turnID := start.Turn.ID
+	var pending []codexPendingApproval
+	defer func() {
+		for _, p := range pending {
+			emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: p.card.ConfirmID})
+		}
+	}()
+	items := map[string]codexApprovalItem{}
+	cacheFile := func(item codexApprovalItem) error {
+		size := func(x codexApprovalItem) int {
+			n := len(x.ID)
+			for _, c := range x.Changes {
+				n += len(c.Path) + len(c.Diff)
+			}
+			return n
+		}
+		total := size(item)
+		for id, old := range items {
+			if id != item.ID {
+				total += size(old)
+			}
+		}
+		if len(items) >= 256 || total > 4*1024*1024 {
+			return fmt.Errorf("Codex pending file previews exceeded 4 MiB or 256 items; no approval granted")
+		}
+		items[item.ID] = item
+		return nil
+	}
+	reply := func(id json.RawMessage, decision string) error {
+		return enc.Encode(map[string]any{"id": id, "result": map[string]string{"decision": decision}})
+	}
+	resolve := func(index int, decision string) error {
+		p := pending[index]
+		if err := reply(p.rpcID, decision); err != nil {
+			return err
+		}
+		emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: p.card.ConfirmID})
+		pending = append(pending[:index], pending[index+1:]...)
+		if index == 0 && len(pending) > 0 {
+			emit(pending[0].card)
+		}
+		return nil
+	}
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	approvalTimeout := permTimeout
+	if opts.approvalTimeout > 0 {
+		approvalTimeout = opts.approvalTimeout
+	}
+	inputTokens, outputTokens := 0, 0
+	usageReported := false
+	for {
+		var msg codexRPC
+		if len(backlog) > 0 {
+			msg = backlog[0]
+			backlog = backlog[1:]
+		} else {
+			select {
+			case <-ctx.Done():
+				return sid, ctx.Err()
+			case d := <-opts.approvalDecisions:
+				if len(pending) == 0 || pending[0].card.ConfirmID != d.ConfirmID {
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex approval reply did not match the pending request; ignored."})
+					continue
+				}
+				decision := "decline"
+				if d.Decision == "allow" && d.Scope == "" && d.Pattern == "" {
+					decision = "accept"
+				} else if d.Decision != "deny" {
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex supports one-time Allow or Deny here; this unsupported decision was denied."})
+				}
+				if err := resolve(0, decision); err != nil {
+					return sid, err
+				}
+				continue
+			case <-ticker.C:
+				if len(pending) > 0 && time.Now().After(pending[0].expires) {
+					if err := resolve(0, "decline"); err != nil {
+						return sid, err
+					}
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex approval timed out and was denied."})
+				}
+				continue
+			case m, ok := <-incoming:
+				if !ok {
+					return sid, fmt.Errorf("Codex app-server disconnected before turn completion: %w", <-readErr)
+				}
+				msg = m
+			}
+		}
+		if msg.Method == "" {
+			if msg.Error != nil {
+				return sid, fmt.Errorf("Codex app-server: %s", msg.Error.Message)
+			}
+			continue
+		}
+		var p struct {
+			ThreadID  string            `json:"threadId"`
+			TurnID    string            `json:"turnId"`
+			ItemID    string            `json:"itemId"`
+			Command   string            `json:"command"`
+			Cwd       string            `json:"cwd"`
+			Reason    string            `json:"reason"`
+			Kind      string            `json:"kind"`
+			GrantRoot string            `json:"grantRoot"`
+			Delta     string            `json:"delta"`
+			Item      codexApprovalItem `json:"item"`
+			Turn      struct {
+				ID     string `json:"id"`
+				Status string `json:"status"`
+				Error  *struct {
+					Message string `json:"message"`
+				} `json:"error"`
+			} `json:"turn"`
+			TokenUsage struct {
+				Last struct {
+					Input  int `json:"inputTokens"`
+					Output int `json:"outputTokens"`
+				} `json:"last"`
+			} `json:"tokenUsage"`
+		}
+		if err := json.Unmarshal(msg.Params, &p); err != nil {
+			return sid, fmt.Errorf("Codex malformed %s params", msg.Method)
+		}
+		if len(msg.ID) > 0 {
+			supported := msg.Method == "item/commandExecution/requestApproval" || msg.Method == "item/fileChange/requestApproval"
+			if !supported {
+				if err := enc.Encode(map[string]any{"id": msg.ID, "error": map[string]any{"code": -32601, "message": "Commandem does not support this server request; no permission granted"}}); err != nil {
+					return sid, err
+				}
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex requested unsupported interaction: " + msg.Method + ". No permission was granted."})
+				continue
+			}
+			if p.ThreadID != sid || p.TurnID != turnID || p.ItemID == "" {
+				if err := reply(msg.ID, "decline"); err != nil {
+					return sid, err
+				}
+				continue
+			}
+			for _, old := range pending {
+				if string(old.rpcID) == string(msg.ID) {
+					return sid, fmt.Errorf("Codex repeated a pending approval request ID")
+				}
+			}
+			if len(pending) >= 16 {
+				return sid, fmt.Errorf("Codex pending approval limit exceeded")
+			}
+			card := ChatEvent{Event: "confirm", Ts: nowRFC(), Tool: "Bash", ToolInput: cappedToolText(p.Command + "\nWorking directory: " + p.Cwd + "\n" + p.Reason)}
+			if msg.Method == "item/fileChange/requestApproval" {
+				item, ok := items[p.ItemID]
+				if !ok || len(item.Changes) == 0 || p.GrantRoot != "" {
+					if err := reply(msg.ID, "decline"); err != nil {
+						return sid, err
+					}
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex file approval lacked a concrete diff or requested a lasting root grant; denied."})
+					continue
+				}
+				card.Tool = "Edit"
+				card.ToolInput = p.Reason
+				for _, change := range item.Changes {
+					card.ToolInput += "\n" + change.Path
+					card.Diff += "\n" + change.Path + "\n" + change.Diff
+				}
+				card.ToolInput = cappedToolText(card.ToolInput)
+				card.Diff = cappedToolText(card.Diff)
+			} else if p.Command == "" || (p.Kind != "" && p.Kind != "command") {
+				if err := reply(msg.ID, "decline"); err != nil {
+					return sid, err
+				}
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex command approval lacked a command or used an unsupported approval kind; denied."})
+				continue
+			}
+			var nonce [16]byte
+			if _, err := rand.Read(nonce[:]); err != nil {
+				return sid, err
+			}
+			card.ConfirmID = "codex-" + hex.EncodeToString(nonce[:])
+			pending = append(pending, codexPendingApproval{msg.ID, card, time.Now().Add(approvalTimeout)})
+			if len(pending) == 1 {
+				emit(card)
+			}
+			continue
+		}
+		if msg.Method == "serverRequest/resolved" {
+			var resolved struct {
+				ThreadID  string          `json:"threadId"`
+				RequestID json.RawMessage `json:"requestId"`
+			}
+			_ = json.Unmarshal(msg.Params, &resolved)
+			if resolved.ThreadID == sid {
+				for i, old := range pending {
+					if string(old.rpcID) == string(resolved.RequestID) {
+						emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: old.card.ConfirmID})
+						pending = append(pending[:i], pending[i+1:]...)
+						if i == 0 && len(pending) > 0 {
+							emit(pending[0].card)
+						}
+						break
+					}
+				}
+			}
+			continue
+		}
+		if p.ThreadID != "" && p.ThreadID != sid {
+			continue
+		}
+		if p.TurnID != "" && p.TurnID != turnID {
+			continue
+		}
+		switch msg.Method {
+		case "item/fileChange/patchUpdated":
+			var patch struct {
+				ItemID  string            `json:"itemId"`
+				Changes []codexFileChange `json:"changes"`
+			}
+			if json.Unmarshal(msg.Params, &patch) != nil {
+				return sid, fmt.Errorf("Codex malformed file patch")
+			}
+			if err := cacheFile(codexApprovalItem{ID: patch.ItemID, Type: "fileChange", Changes: patch.Changes}); err != nil {
+				return sid, err
+			}
+		case "item/agentMessage/delta":
+			emit(ChatEvent{Event: "delta", Ts: nowRFC(), Text: p.Delta})
+		case "item/started":
+			item := p.Item
+			if item.Type == "fileChange" {
+				if err := cacheFile(item); err != nil {
+					return sid, err
+				}
+			}
+			if item.Type == "commandExecution" {
+				emit(ChatEvent{Event: "tool", Ts: nowRFC(), Tool: "Bash", ToolID: item.ID, ToolInput: cappedToolText(item.Command)})
+			}
+		case "item/completed":
+			item := p.Item
+			switch item.Type {
+			case "agentMessage":
+				emit(ChatEvent{Event: "message", Ts: nowRFC(), Role: "assistant", Text: item.Text})
+			case "commandExecution":
+				emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: item.ID, Text: cappedToolText(item.AggregatedOutput), ToolError: item.Status != "completed" || (item.ExitCode != nil && *item.ExitCode != 0)})
+			case "fileChange":
+				delete(items, item.ID)
+				emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: item.ID, Text: "Codex file changes: " + item.Status, ToolError: item.Status != "completed"})
+			}
+		case "thread/tokenUsage/updated":
+			usageReported = true
+			inputTokens = p.TokenUsage.Last.Input
+			outputTokens = p.TokenUsage.Last.Output
+			emit(ChatEvent{Event: "usage", Ts: nowRFC(), UsageReported: &usageReported, PromptTokens: inputTokens, OutputTokens: outputTokens})
+		case "turn/completed":
+			if p.Turn.ID != turnID {
+				continue
+			}
+			if len(pending) > 0 {
+				return sid, fmt.Errorf("Codex completed a turn with unresolved approvals")
+			}
+			if p.Turn.Status != "completed" {
+				detail := p.Turn.Status
+				if p.Turn.Error != nil {
+					detail = p.Turn.Error.Message
+				}
+				return sid, fmt.Errorf("Codex turn failed: %s", detail)
+			}
+			emit(ChatEvent{Event: "result", Ts: nowRFC(), Session: sid, UsageReported: &usageReported, PromptTokens: inputTokens, OutputTokens: outputTokens})
+			return sid, nil
+		}
+	}
+}

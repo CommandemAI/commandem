@@ -69,7 +69,7 @@ func briefSyncOne(label, path, composed string, apply bool) (changed, errored bo
 		return false, false
 	case brief.ActionSkip:
 		fmt.Printf("  skip      %s  (hand-edited markers - fix manually)\n", label)
-		return false, false
+		return false, true
 	}
 	if !apply {
 		fmt.Printf("  %-9s %s  (would write %s)\n", action, label, path)
@@ -83,7 +83,11 @@ func briefSyncOne(label, path, composed string, apply bool) (changed, errored bo
 	return true, false
 }
 
-func cmdBrief(cmd *cobra.Command, _ []string) int {
+func cmdBrief(cmd *cobra.Command, args []string) int {
+	if len(args) > 1 {
+		fmt.Fprintln(os.Stderr, "commandem: brief accepts at most one exact project name")
+		return 1
+	}
 	apply, _ := cmd.Flags().GetBool("apply")
 	group, _ := cmd.Flags().GetString("group")
 	mirrors, _ := cmd.Flags().GetBool("mirrors")
@@ -115,6 +119,23 @@ func cmdBrief(cmd *cobra.Command, _ []string) int {
 	if len(configs) == 0 {
 		fmt.Println("commandem: no registered projects (`commandem add <path>`).")
 		return 0
+	}
+
+	if len(args) == 1 {
+		project := args[0]
+		found := false
+		for _, c := range configs {
+			if c.Name == project {
+				configs = configs[:0]
+				configs = append(configs, c)
+				found = true
+				break
+			}
+		}
+		if !found {
+			fmt.Fprintf(os.Stderr, "commandem: unknown project %q\n", project)
+			return 1
+		}
 	}
 
 	// A multi-project brief sweep is BATCH work: self-demote so composing +
@@ -166,20 +187,8 @@ func cmdBrief(cmd *cobra.Command, _ []string) int {
 		// health's claudemd_brief check composes through the same
 		// function, so the two can never drift.
 		composed := brief.ComposeForProject(c.Name, c.WorkingDir, gmap[c.Name], directives)
-		// CLAUDE.md always; the AGENTS.md/GEMINI.md mirrors only with
-		// --mirrors so non-claude models (codex/gemini) load the same
-		// directives natively from their own context files.
-		targets := []struct{ label, path string }{
-			{c.Name, filepath.Join(c.WorkingDir, "CLAUDE.md")},
-		}
-		if mirrors {
-			targets = append(targets,
-				struct{ label, path string }{c.Name + " (AGENTS.md)", filepath.Join(c.WorkingDir, "AGENTS.md")},
-				struct{ label, path string }{c.Name + " (GEMINI.md)", filepath.Join(c.WorkingDir, "GEMINI.md")},
-			)
-		}
-		for _, t := range targets {
-			ch, er := briefSyncOne(t.label, t.path, composed, apply)
+		for _, name := range brief.Targets(c.WorkingDir, mirrors) {
+			ch, er := briefSyncOne(c.Name+" ("+name+")", filepath.Join(c.WorkingDir, name), composed, apply)
 			if ch {
 				changed++
 			}
@@ -191,13 +200,13 @@ func cmdBrief(cmd *cobra.Command, _ []string) int {
 
 	fmt.Println()
 	if errs > 0 {
-		fmt.Fprintf(os.Stderr, "commandem: %d project(s) errored.\n", errs)
+		fmt.Fprintf(os.Stderr, "commandem: %d file(s) errored.\n", errs)
 	}
 	if !apply {
-		fmt.Printf("commandem: dry run - %d project(s) would change. "+
+		fmt.Printf("commandem: dry run - %d file(s) would change. "+
 			"Re-run `commandem brief --apply` to write.\n", changed)
 	} else {
-		fmt.Printf("commandem: applied to %d project(s).\n", changed)
+		fmt.Printf("commandem: applied to %d file(s).\n", changed)
 	}
 	if errs > 0 {
 		return 1

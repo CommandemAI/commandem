@@ -51,6 +51,17 @@ final class CommandemChat {
     // (AppKitPopUpAdaptor, each doing uncached CFBundle localized/AX-label
     // lookups) were rebuilt at flush rate, times every live chat pane. These
     // flags flip only at turn boundaries, so reading them is nearly free.
+    // Nil is an older backend. Only its established Claude actions are assumed.
+    private(set) var adapterCapabilities: [String]?
+    private(set) var capabilityProvider: String?
+
+    func supportsAction(_ action: String, agent: String) -> Bool {
+        if capabilityProvider == agent, let adapterCapabilities {
+            return adapterCapabilities.contains(action)
+        }
+        return agent.isEmpty || agent == "claude"
+    }
+
     private(set) var hasMessages = false
     private(set) var lastVisibleRole = "" // role of the newest non-historical, non-system message
 
@@ -193,6 +204,7 @@ final class CommandemChat {
     var costUSD: Double = 0
     // Token accounting from the latest result: context sent, output, and
     // the model's window — drives the context/token meter in the header.
+    var tokenUsageReported = false
     var promptTokens: Int = 0
     var outputTokens: Int = 0
     var contextWindow: Int = 0
@@ -675,9 +687,36 @@ final class CommandemChat {
         return registryProject.isEmpty ? "?" : "unstarted:\(registryProject)"
     }
 
+    /// Shared by launch and regression tests: provider/model selections must
+    /// reach the CLI unchanged on both first and resumed turns.
+    static func launchArguments(project: String, mode: String, resume: String?,
+                                fork: Bool, model: String, effort: String, agent: String) -> [String] {
+        // Stdlib `flag` quirk: flags MUST precede the positional.
+        let isClaude = agent.isEmpty || agent == "claude"
+        var args: [String]
+        if isClaude {
+            args = ["chat", "--agent", "claude", "--mode", mode]
+            if model != "" && model != "default" { args += ["--model", model] }
+            if ["low", "medium", "high"].contains(effort) {
+                args += ["--effort", effort]
+            }
+            if let resume, !resume.isEmpty {
+                args += ["--resume", resume]
+                if fork { args.append("--fork") } // branch into a new session id
+            }
+        } else {
+            // Non-Claude models use provider-isolated preferences. Effort is
+            // still Claude-specific; the other CLIs retain their own defaults.
+            args = ["chat", "--agent", agent, "--mode", mode]
+            if model != "" && model != "default" { args += ["--model", model] }
+            if let resume, !resume.isEmpty { args += ["--resume", resume] }
+        }
+        args.append(project)
+        return args
+    }
+
     // start launches the proxy for `project`. `resume` continues a
-    // prior claude session id (the History -> Chat bridge). Safe to
-    // call again after stop(); a no-op if already running.
+    // prior session. Safe to call again after stop(); a no-op if already running.
     // noSeed suppresses the invisible carried-context seeds (compaction
     // re-seed + oversize continuation) for this session, so claude receives
     // exactly what the user typed. Used by the refusal-recovery action:
@@ -707,6 +746,9 @@ final class CommandemChat {
         // refuses to --resume a session still being released, and the old
         // behavior silently accepted a FRESH session + wiped the pick -- the
         // "switching models lands me in a different chat" report, 2026-09-10).
+        adapterCapabilities = nil
+        capabilityProvider = nil
+        let sameProvider = lastStartArgs == nil || lastStartArgs?.agent == agent
         lastStartArgs = StartArgs(commandemPath: commandemPath, project: project,
                                   mode: mode, model: model, effort: effort,
                                   agent: agent, noSeed: noSeed)
@@ -751,44 +793,21 @@ final class CommandemChat {
         if let sid = sessionID, !messages.isEmpty {
             ChatTranscriptCache.set(sid, messages)
         }
-        prepareTranscriptForStart(resume: resume, fork: fork, project: project)
+        prepareTranscriptForStart(resume: resume, fork: fork, project: project, sameProvider: sameProvider)
         streaming = ""
         lastError = nil
         notice = nil
         costUSD = 0
+        tokenUsageReported = false
         promptTokens = 0
         outputTokens = 0
         contextWindow = 0
 
         let p = Process()
         p.executableURL = URL(fileURLWithPath: commandemPath)
-        // Stdlib `flag` quirk: flags MUST precede the positional.
         let isClaude = agent.isEmpty || agent == "claude"
-        var args: [String]
-        if isClaude {
-            args = ["chat", "--mode", mode]
-            if model != "" && model != "default" { args += ["--model", model] }
-            if ["low", "medium", "high"].contains(effort) {
-                args += ["--effort", effort]
-            }
-            if let resume, !resume.isEmpty {
-                args += ["--resume", resume]
-                if fork { args.append("--fork") } // branch into a new session id
-            }
-        } else {
-            // codex/gemini: the resume-per-turn proxy. model/effort are
-            // claude-specific (a claude model id would be invalid here), so they
-            // are omitted -- the agent uses its own default. mode IS passed:
-            // "plan" runs the agent read-only (codex -s read-only / gemini
-            // --approval-mode plan); any other mode is the full-access default.
-            // resume is passed only if the caller has an id for THIS agent (the
-            // pane clears it across agents, so a claude session is never
-            // cross-resumed).
-            args = ["chat", "--agent", agent, "--mode", mode]
-            if let resume, !resume.isEmpty { args += ["--resume", resume] }
-        }
-        args.append(project)
-        p.arguments = args
+        p.arguments = Self.launchArguments(project: project, mode: mode, resume: resume,
+                                           fork: fork, model: model, effort: effort, agent: agent)
         // Opt into interactive per-tool approval via the environment,
         // NOT a --flag: an older commandem binary errors on an unknown
         // flag but ignores an unknown env var, so a new-app/old-binary
@@ -801,9 +820,8 @@ final class CommandemChat {
         // an older commandem binary errors on an unknown flag but ignores an
         // unknown env var, so new-app/old-binary degrades to prior behavior.
         if noSeed { env["COMMANDEM_CHAT_NO_SEED"] = "1" }
-        // Interactive approval is claude-proxy-only; codex/gemini auto-approve
-        // via their own flags (their proxy ignores these env vars anyway).
-        if isClaude { env["POLARIS_CHAT_APPROVE"] = "1" }
+        // Claude uses its hook gate; watched Codex uses native app-server approvals.
+        if isClaude || agent == "codex" { env["COMMANDEM_CHAT_APPROVE"] = "1" }
         // Elevated approval (opt-in, persisted): let normally-denied tools
         // (git push / gh / curl / wget / WebFetch) PROMPT instead of being
         // hard-walled. Passed via env for the same skew-safety as APPROVE (an
@@ -1041,23 +1059,27 @@ final class CommandemChat {
         severity == .blocked || severity == .overage
     }
 
-    // resumeID maps a project's persisted session pick to a claude --resume value
-    // (nil for a non-claude agent or a fresh session). Shared by the chat pane
-    // and the launch resume pass so they agree on what a project resumes.
+    // Legacy unqualified picks remain Claude-owned; explicit Codex picks carry
+    // their provider. Auto continues to use only this app's saved thread.
     static func resumeID(agent: String, pick: SessionPick, project: String) -> String? {
-        if agent != "claude" { return nil }
+        guard agent == "claude" || agent == "codex" || agent == "gemini" else { return nil }
         switch pick {
         case .fresh: return nil
-        case .resume(let id): return id
+        case .resume(let id): return agent == "claude" ? id : nil
+        case .providerResume(let owner, let id): return owner == agent ? id : nil
         case .auto:
-            // Auto = "the session THIS app was in here" (ChatLiveSessionPrefs,
-            // written on every session event), NOT the proxy's "@latest" --
-            // whose step-1 record is a shared per-project slot any claude
-            // process in the repo clobbers (the reboot-lands-elsewhere drift,
-            // owner 2026-09-10). "@latest" remains only the cold-start
-            // fallback, when this app has no recorded session of its own.
-            return ChatLiveSessionPrefs.id(for: project) ?? "@latest"
+            return ChatLiveSessionPrefs.id(for: project, agent: agent)
+                ?? (agent == "claude" ? "@latest" : nil)
         }
+    }
+
+    // A live ID belongs to the provider that launched it, not the newly
+    // selected preference. Explicit New/History choices take precedence.
+    func restartResume(agent: String, pick: SessionPick, project: String) -> String? {
+        let consumedFresh = pick == .fresh && ChatPickPrefs.pick(for: project) == .auto
+        if (pick == .auto || consumedFresh), lastStartArgs?.agent == agent,
+           startedProject == project, let sid = sessionID, !sid.isEmpty { return sid }
+        return Self.resumeID(agent: agent, pick: pick, project: project)
     }
 
     // controlKey is the conversation-identity string. SINGLE source of truth for
@@ -1593,6 +1615,8 @@ final class CommandemChat {
         }
         switch ev.event {
         case "hello":
+            adapterCapabilities = ev.capabilities
+            capabilityProvider = ev.provider
             connected = true
             lastError = nil
             // A specific resume that SUCCEEDED clears the retry guard, so a
@@ -1634,8 +1658,8 @@ final class CommandemChat {
                 // fresh pick -- and drop the app's own live-session record if
                 // it points at this id, or every future Auto open would retry
                 // the dead session once per open.
-                if ChatLiveSessionPrefs.id(for: startedProject) == req {
-                    ChatLiveSessionPrefs.clear(for: startedProject)
+                if ChatLiveSessionPrefs.id(for: startedProject, agent: lastStartArgs?.agent ?? "claude") == req {
+                    ChatLiveSessionPrefs.clear(for: startedProject, agent: lastStartArgs?.agent ?? "claude")
                 }
                 ChatTrace.note("RESUME-DEGRADED \(startedProject) id=\(req.prefix(8))")
                 ChatPickPrefs.setPick(.auto, for: startedProject)
@@ -1676,6 +1700,7 @@ final class CommandemChat {
             timingLogger?("received hello")
         case "session":
             if let s = ev.sessionID, !s.isEmpty {
+                let wasAutoPick = ChatPickPrefs.pick(for: startedProject) == .auto
                 sessionID = s
                 // "New conversation" is a ONE-SHOT, not a sticky mode. Once the
                 // fresh session has a real id, revert the persisted pick from
@@ -1687,13 +1712,20 @@ final class CommandemChat {
                 if ChatPickPrefs.pick(for: startedProject) == .fresh {
                     ChatPickPrefs.setPick(.auto, for: startedProject)
                 }
-                // Record the app's OWN live session for this project -- what the
-                // Auto pick resumes across restarts/reboots (ChatLiveSessionPrefs;
-                // follows a resume-fork chain, since claude can mint a new id that
-                // continues the history). claude only: codex/gemini ids are not
-                // claude-resumable, and Auto's consumption is claude-gated.
-                if (lastStartArgs?.agent ?? "claude") == "claude" {
-                    ChatLiveSessionPrefs.set(s, for: startedProject)
+                let provider = lastStartArgs?.agent ?? "claude"
+                if provider == "claude" || provider == "codex" || provider == "gemini" {
+                    ChatLiveSessionPrefs.set(s, for: startedProject, agent: provider)
+                }
+                // Auto now resolves to this newly saved ID. Rebase the live
+                // pane's matching key at the same time, or its next render
+                // interprets that persistence update as a conversation switch.
+                if (provider == "codex" || provider == "gemini"), wasAutoPick {
+                    var parts = controlKey.components(separatedBy: "|")
+                    if parts.count >= 4, parts[0] == startedProject,
+                       parts[3] == provider, parts[1] == (requestedResume ?? "") {
+                        parts[1] = s
+                        controlKey = parts.joined(separator: "|")
+                    }
                 }
             }
             if let sc = ev.slashCommands, !sc.isEmpty { slashCommands = sc }
@@ -1858,6 +1890,8 @@ final class CommandemChat {
                     floor: ev.floor ?? false,
                     floorNote: ev.floorNote ?? "")
             }
+        case "confirm_resolved":
+            if pendingConfirm?.id == ev.confirmID { pendingConfirm = nil }
         case "plan":
             flushHistory()
             // Only surface a LIVE plan card. A REPLAYED (historical) ExitPlanMode
@@ -1869,6 +1903,10 @@ final class CommandemChat {
                let p = ev.text, !p.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 pendingPlan = p
             }
+        case "usage":
+            tokenUsageReported = ev.usageReported ?? (ev.promptTokens != nil || ev.outputTokens != nil)
+            promptTokens = ev.promptTokens ?? 0
+            outputTokens = ev.outputTokens ?? 0
         case "result":
             // SALVAGE STREAMED TEXT THAT NO `message` EVENT EVER COMMITTED.
             //
@@ -1894,6 +1932,8 @@ final class CommandemChat {
             }
             commitLive()  // the turn is over: settle the transcript before the summary state lands
             if let c = ev.costUSD { costUSD = c }
+            tokenUsageReported = ev.usageReported ?? (ev.promptTokens != nil || ev.outputTokens != nil)
+            if ev.usageReported != nil { promptTokens = ev.promptTokens ?? 0; outputTokens = ev.outputTokens ?? 0 }
             if let p = ev.promptTokens { promptTokens = p }
             if let o = ev.outputTokens { outputTokens = o }
             if let w = ev.contextWindow, w > 0 { contextWindow = w }
@@ -2062,14 +2102,15 @@ final class CommandemChat {
     //    session picker) -> that cache is the truthful preview; it still wins.
     //  - a FRESH start (resume nil/empty, the .fresh pick) or a FORK -> clear,
     //    as before: those genuinely begin a new conversation.
-    private func prepareTranscriptForStart(resume: String?, fork: Bool, project: String) {
+    private func prepareTranscriptForStart(resume: String?, fork: Bool, project: String, sameProvider: Bool = true) {
         let priorSID = sessionID
         let resuming = !fork && (resume?.isEmpty == false)
         // The picked-a-different-conversation case: an explicit resume id that
         // is not the live session and has its own cached rows.
         let pickedCached = resuming && resume != "@latest" && resume != priorSID
             && ChatTranscriptCache.get(resume!) != nil
-        let keepAcrossRestart = resuming && !messages.isEmpty && !pickedCached
+        let keepAcrossRestart = sameProvider && resuming && !messages.isEmpty && !pickedCached
+            && (priorSID == nil || resume == priorSID || resume == "@latest")
         if keepAcrossRestart {
             NSLog("commandem-chat: transcript kept across restart for %@ (resume=%@, %d msgs)",
                   project, resume ?? "?", messages.count)
@@ -2283,6 +2324,8 @@ func parseEventTS(_ s: String?) -> Date {
 // ChatEvent mirrors agents.ChatEvent (Go) with matching JSON tags.
 // The window decodes only this stable commandem surface, never claude's.
 struct ChatEvent: Decodable {
+    let capabilities: [String]?
+    let provider: String?
     let event: String
     let ts: String?
     let text: String?
@@ -2305,6 +2348,7 @@ struct ChatEvent: Decodable {
     let floor: Bool?         // confirm: a HARD-FLOOR call under an armed override
     let floorNote: String?   // confirm: friendly label of the floor tool
     let elevatedNote: String? // confirm: friendly label of the elevated tool ("git push")
+    let usageReported: Bool?
     let promptTokens: Int?    // result: full context sent this turn
     let outputTokens: Int?    // result: output tokens this turn
     let contextWindow: Int?   // result: model's max context
@@ -2333,11 +2377,13 @@ struct ChatEvent: Decodable {
         case elevatedNote = "elevated_note"
         case pattern, floor
         case floorNote = "floor_note"
+        case usageReported = "usage_reported"
         case promptTokens = "prompt_tokens"
         case outputTokens = "output_tokens"
         case contextWindow = "context_window"
         case costUSD = "cost_usd"
         case sessionID = "session_id"
+        case capabilities, provider
         case schemaVersion = "schema_version"
         case confirmID = "confirm_id"
         case toolInput = "tool_input"
@@ -2384,6 +2430,13 @@ enum ChatTranscriptCache {
     // session is generous and the ceiling drops ~10x.
     private static let limit = 12
     static let preloadRowCap = 120
+
+    #if DEBUG
+    static func clearForTesting() {
+        lock.lock(); defer { lock.unlock() }
+        store.removeAll(); order.removeAll()
+    }
+    #endif
 
     static func get(_ sid: String) -> [CommandemChat.ChatMessage]? {
         lock.lock(); defer { lock.unlock() }
@@ -2652,7 +2705,7 @@ final class ChatRegistry: ObservableObject {
                 let c = self.chat(for: project)
                 guard !c.isRunning else { return } // already open/running
                 let mode = ChatModePrefs.mode(for: project)
-                let modelName = ChatModelPrefs.model(for: project)
+                let modelName = ChatModelPrefs.model(for: project, agent: ChatAgentPrefs.agent(for: project))
                 let effort = ChatEffortPrefs.effort(for: project)
                 let agent = ChatAgentPrefs.agent(for: project)
                 let resume = CommandemChat.resumeID(agent: agent, pick: ChatPickPrefs.pick(for: project), project: project)

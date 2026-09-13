@@ -69,14 +69,14 @@ extension ChatPaneView {
             return
         }
         chat.pendingModelSwitch = true
-        chat.notice = "Model set to \(ChatModelPrefs.label(chatModel)) (effort \(chatEffort)). Applies on your next message."
+        chat.notice = "Model set to \(ChatProviderModels.label(chatModel, agent: chatAgent)). Applies on your next message."
     }
 
     // restartOnCurrentSettings respawns the proxy on the CURRENT model/effort,
     // resuming this same conversation. The brief delay lets the stopped
     // process flush its session file so the resume finds the latest state.
     func restartOnCurrentSettings() {
-        let sid = chat.sessionID
+        let sid = chat.restartResume(agent: chatAgent, pick: pick, project: project)
         chat.stop()
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 300_000_000)
@@ -131,6 +131,9 @@ extension ChatPaneView {
     // from this session's id with fork=true. The original session is left on
     // disk untouched; the chat continues in the new branch.
     func forkConversation() {
+        guard chat.supportsAction("fork", agent: chatAgent) else {
+            chat.notice = "Fork is not supported by this chat agent."; return
+        }
         guard let sid = chat.sessionID, !sid.isEmpty else { return }
         chat.stop()
         Task { @MainActor in
@@ -147,6 +150,10 @@ extension ChatPaneView {
     // original session is untouched; on any failure it degrades to a normal
     // send so the message is never lost.
     func editAndRewind(text: String, beforeUserIndex: Int) {
+        guard chat.supportsAction("fork", agent: chatAgent) else {
+            chat.notice = "Rewind is unavailable for this agent; sent as a new message."
+            chat.send(text); return
+        }
         guard let sid = chat.sessionID, !sid.isEmpty else {
             chat.send(text); return
         }
@@ -191,6 +198,7 @@ extension ChatPaneView {
     }
 
     func handleChatDrop(_ providers: [NSItemProvider]) -> Bool {
+        guard chat.supportsAction("images", agent: chatAgent) else { return false }
         var accepted = false
         for p in providers where providerIsImage(p) {
             accepted = true
@@ -218,6 +226,7 @@ extension ChatPaneView {
     // drag-drop. Returns how many it added.
     @discardableResult
     private func addImages(from urls: [URL]) -> Int {
+        guard chat.supportsAction("images", agent: chatAgent) else { return 0 }
         var n = 0
         for url in urls {
             if let img = NSImage(contentsOf: url),
@@ -234,6 +243,7 @@ extension ChatPaneView {
     // Shared by the paperclip button and the ⌘V paste command.
     @discardableResult
     func addClipboardImages() -> Bool {
+        guard chat.supportsAction("images", agent: chatAgent) else { return false }
         let pb = NSPasteboard.general
         var added = false
         if let imgs = pb.readObjects(
@@ -254,6 +264,9 @@ extension ChatPaneView {
     }
 
     func attachImage() {
+        guard chat.supportsAction("images", agent: chatAgent) else {
+            chat.notice = "Image attachments are unavailable for this chat agent."; return
+        }
         if addClipboardImages() { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = true

@@ -26,6 +26,9 @@ func geminiHome() (string, bool) {
 	if err != nil {
 		return "", false
 	}
+	if override := os.Getenv("GEMINI_CLI_HOME"); override != "" {
+		home = override
+	}
 	g := filepath.Join(home, ".gemini")
 	if info, err := os.Stat(g); err != nil || !info.IsDir() {
 		return "", false
@@ -37,22 +40,26 @@ func geminiHome() (string, bool) {
 // workingDir, by scanning ~/.gemini/history/*/.project_root.
 func projectDir(geminiRoot, workingDir string) string {
 	want := filepath.Clean(workingDir)
-	entries, err := os.ReadDir(filepath.Join(geminiRoot, "history"))
-	if err != nil {
-		return ""
-	}
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		b, err := os.ReadFile(filepath.Join(geminiRoot, "history", e.Name(), ".project_root"))
+
+	for _, base := range []string{"history", "tmp"} {
+		entries, err := os.ReadDir(filepath.Join(geminiRoot, base))
 		if err != nil {
 			continue
 		}
-		if filepath.Clean(strings.TrimSpace(string(b))) == want {
-			return e.Name()
+		for _, e := range entries {
+			if !e.IsDir() {
+				continue
+			}
+			b, err := os.ReadFile(filepath.Join(geminiRoot, base, e.Name(), ".project_root"))
+			if err != nil {
+				continue
+			}
+			if filepath.Clean(strings.TrimSpace(string(b))) == want {
+				return e.Name()
+			}
 		}
 	}
+
 	return ""
 }
 

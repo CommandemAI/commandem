@@ -263,6 +263,20 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	analyze, _ := cmd.Flags().GetBool("analyze")
 	model, _ := cmd.Flags().GetString("model")
 
+	agent, _ := cmd.Flags().GetString("agent")
+	if agent == "" {
+		agent = "claude"
+	}
+	ledger, _ := cmd.Flags().GetBool("ledger")
+	if agent != "claude" && agent != "codex" && agent != "gemini" {
+		fmt.Fprintln(os.Stderr, "commandem: sessions --agent must be claude, codex, or gemini")
+		return 2
+	}
+	if agent != "claude" && (graph || ledger || all || analyze || dot) {
+		fmt.Fprintln(os.Stderr, "commandem: --agent codex/gemini supports session listing and --view; graph/ledger options are separate")
+		return 2
+	}
+
 	n, err := strconv.Atoi(nStr)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: invalid --n %q: %v\n", nStr, err)
@@ -300,6 +314,13 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 
+	if agent == "gemini" {
+		return cmdGeminiSessions(*cfg, view, sessionID, n, jsonOut)
+	}
+	if agent == "codex" {
+		return cmdCodexSessions(*cfg, view, sessionID, n, jsonOut)
+	}
+
 	sessions, err := claude.Sessions(cfg.WorkingDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: reading sessions for %s: %v\n", cfg.Name, err)
@@ -335,6 +356,9 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	}
 
 	if len(sessions) == 0 {
+		if jsonOut && !view && !ledger {
+			return emitJSON(map[string]any{"provider": "claude", "sessions": []claude.Session{}})
+		}
 		fmt.Printf("No Claude sessions for %s (%s).\n", cfg.Name, cfg.WorkingDir)
 		return 0
 	}
@@ -446,7 +470,7 @@ func printSessionsList(projectName, pattern string, sessions []claude.Session, n
 			sessions = []claude.Session{}
 		}
 		enc := json.NewEncoder(os.Stdout)
-		_ = enc.Encode(map[string]any{"sessions": sessions})
+		_ = enc.Encode(map[string]any{"provider": "claude", "sessions": sessions})
 		return
 	}
 	limit := len(sessions)

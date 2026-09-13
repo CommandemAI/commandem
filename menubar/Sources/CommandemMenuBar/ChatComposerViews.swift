@@ -191,6 +191,7 @@ extension ChatPaneView {
                          && chat.pendingImages.isEmpty) || !chat.connected
                         || chat.pendingConfirm != nil)
         return VStack(spacing: 0) {
+            ChatProviderPicker(agent: $chatAgent, model: $chatModel)
             rewindBar
             // Not "Message <project>" -- a project isn't a person, and the
             // composer takes TASKS as much as questions. "What's next" is the
@@ -229,14 +230,24 @@ extension ChatPaneView {
                                     forkConversation: forkConversation,
                                     exportConversation: exportConversation)
                     .equatable()
-                usageIndicator
+                if chatAgent == "claude" {
+                    usageIndicator
+                } else if chatAgent == "codex" {
+                    CodexQuotaIndicator(commandemPath: model.commandemPath,
+                                        inputTokens: chat.promptTokens, outputTokens: chat.outputTokens,
+                                        tokensReported: chat.tokenUsageReported)
+                } else {
+                    Text("\(ChatAgentPrefs.label(chatAgent)): \(chat.promptTokens) in · \(chat.outputTokens) out")
+                        .font(.caption2).foregroundStyle(.secondary)
+                        .help("Tokens reported for the latest turn. Subscription quota is not available from this chat connection.")
+                }
                 Spacer(minLength: 8)
                 // The text-size (zoom) control lives with the bottom-bar
                 // controls (where utility buttons belong), left of mode/
                 // session; Send stays in the actual bottom-right corner.
                 appearanceMenu
                 ComposerControlsCluster(chat: chat, model: model, mode: $mode, pick: $pick,
-                                        sessions: sessions, sessionLabel: sessionLabel)
+                                        sessions: sessions.filter { ($0.provider ?? "claude") == chatAgent }, sessionLabel: sessionLabel)
                     .equatable()
                 sidecarButton
                 // Mic sits HERE, not in the left utility cluster (owner:
@@ -760,6 +771,10 @@ extension ChatPaneView {
     private func submit() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !chat.pendingImages.isEmpty else { return }
+        guard chat.pendingImages.isEmpty || chat.supportsAction("images", agent: chatAgent) else {
+            chat.notice = "This agent cannot receive images. Remove the attachments or switch agents; your draft is kept."
+            return
+        }
         // Sending consumes the composer -> leave the history ring. Keep any
         // armed rewind: a recalled-then-edited turn SHOULD branch on send (the
         // rewind paths below own clearing rewindBeforeIndex).
@@ -781,7 +796,7 @@ extension ChatPaneView {
             // them to the resend -- so they are NOT cleared here.
             chat.pendingResend = text
             restartOnCurrentSettings()
-        } else if let task = CommanderSummon.parse(text, agentName: AgentIdentityPrefs.name) {
+        } else if chatAgent == "claude", let task = CommanderSummon.parse(text, agentName: AgentIdentityPrefs.name) {
             // Addressed to the super-agent by name ("@Commander ..." or spoken
             // "Commander, ..."): the bubble stays as typed, the wire delegates to
             // the orchestrator subagent (claude's documented delegation).

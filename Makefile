@@ -12,11 +12,16 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal test test-race e2e menubar-test ios-test ios-test-sim vet fmt lint coverage vulncheck golangci ci-local hooks man recipes-index gallery snapshots live-snapshots soak cli-docs
+.PHONY: build install universal test test-race e2e menubar-test menubar-chat-test ios-test ios-test-sim vet fmt lint coverage vulncheck golangci ci-local hooks man recipes-index gallery snapshots live-snapshots soak cli-docs
 
-# Fast native single-arch build for local iteration.
+# Fast native single-arch build for local iteration. Build separately because
+# Go refuses to overwrite a universal Mach-O produced by the install path.
+# Replace the prior executable only after a successful build.
 build:
-	CGO_ENABLED=0 go build $(LDFLAGS) -o ./commandem ./cmd/commandem
+	@build_tmp=$$(mktemp -d .commandem-build.XXXXXX) || exit $$?; \
+	trap 'rm -rf "$$build_tmp"' EXIT; \
+	CGO_ENABLED=0 go build $(LDFLAGS) -o "$$build_tmp/commandem" ./cmd/commandem && \
+	mv "$$build_tmp/commandem" ./commandem
 
 # Generate the groff man page (man/commandem.1) from the live command tree.
 # Packagers install it into a $MANPATH/man1 directory.
@@ -75,6 +80,10 @@ e2e:
 	go test -v -count=1 ./test/e2e/
 menubar-test:
 	cd menubar && swift test
+# Exercise the actual desktop transport and Go chat proxy with a fixture vendor
+# executable. Building the CLI here prevents accidentally testing stale logic.
+menubar-chat-test: build
+	cd menubar && COMMANDEM_TEST_CHAT_CLI="$(CURDIR)/commandem" /usr/bin/xcrun --toolchain XcodeDefault swift test --filter CodexModelSwitchIntegrationTests
 # iOS unit tests: regenerate the Xcode project from project.yml, then run the
 # PolarisTests bundle on the installed simulator runtime. Same tier as
 # `make snapshots` -- dev-run, deliberately NOT in pre-commit (xcodebuild

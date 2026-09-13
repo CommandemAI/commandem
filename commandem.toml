@@ -3261,4 +3261,162 @@ name = "Commandem"
   status = "done"
   note = "Owner decision 2026-09-10 (queued in memory), built 2026-09-12. PART A -- unify the display identity and the orchestrator into ONE super-agent named Commander: Go DefaultAgentName Em->Commander (internal/support/prefs.go) and Swift AgentIdentityPrefs.defaultName Em->Commander (ChatPrefs.swift), tests updated (prefs_test uses the const so stayed green; AgentIdentityPrefsTests flipped to Commander); RENAMED the orchestrator subagent .claude/agents/computer.md -> commander.md (name: commander, persona 'You are Commander'), and every reference: agents_test normalization case, agents.go/cobracmd.go comments+help, CLAUDE.md (0 'Computer' left), golden help regenerated. Safe because there is NO Go/Swift runtime dispatch to the subagent by literal name (grep-verified) -- it is a Claude Code subagent handle, so @computer simply becomes @commander (which is the point). PART B -- summon it by name: CommanderSummon (pure, unit-tested, CommanderSummonTests x5) detects a leading '@Commander ...' (typed) or 'Commander, ...' (spoken -- voice dictation already lands in the same draft) with strict leading-only + boundary rules so 'Commanders'/mid-sentence mentions are NOT summons; on send the composer keeps the raw bubble but the WIRE is rewritten to claude's documented subagent-delegation ('Use the commander subagent to handle this: <task>') via a new display-vs-wire wire: param on CommandemChat.send (the same split the auto-continue marker uses). HONESTY: the proxy has no subagent awareness of its own, so end-to-end delegation is claude's contract (the same trust the stream-json proxy already places in claude), not something Commandem enforces -- the detection+transform is what's convicted here. Evidence: full Go suite green, full Swift suite 1148/0-fail, release build clean (no type-check ceiling). NOT DONE (follow-on, deliberately): the '@' TYPEAHEAD popup in the composer -- discoverability polish on the composer, a storm-prone surface (ComposerCommandMenu had a measured 190/s storm), so it needs its own make soak before shipping; the functional summon works today without it (type @Commander or speak the name)."
   issue = 0
+
+[[phase]]
+  title = "Repair Codex discovery for desktop chat"
+  status = "done"
+  note = "Trigger: desktop ChatGPT chat failed with exec: codex: executable file not found in $PATH despite a working Homebrew install. Evidence: GUI-minimal PATH cannot locate codex; chat used a bare executable while Claude already had fallback discovery. Change: shared codexbin resolver for chat, LLM availability/execution and doctor; preserve PATH-selected installs, search Homebrew and ~/.local/bin, support an explicit absolute COMMANDEM_CODEX_BIN override, prepare child PATH for sibling runtimes, and explain missing installations. Verification: minimal-PATH subprocess regression with a sibling interpreter passes; invalid overrides cannot launch another install; nonexecutable candidates are rejected. Relevant packages and full Go suite pass outside sandbox restrictions. Live authenticated model response is not claimed."
+  issue = 0
+
+[[phase]]
+  title = "Provider-aware chat models and identity"
+  status = "now"
+  note = "Provider implementation remains in progress. Ready/session/result delivery and model-switch queuing are verified through real desktop/Go pipes. Auto-resume now saves Codex threads per provider/project, restores bounded transcript history, preserves compatible live IDs, honors explicit New and routes Claude explicitly. 96 focused Swift tests and relevant Go race tests pass, including a reproduced/fixed pane-key regression caused by first-thread persistence. Remaining: inherited defaults and actual-provider attribution, broader provider-switch/actions/cancellation verification, capability gating and selectable cross-provider history, shared model/effort/usage contracts, snapshots and a matched installation. See docs/commandem-provider-audit.md. Installed copies remain unchanged in this sandbox."
+  issue = 0
+
+  [[phase.task]]
+    title = "Unify explicit provider routing and session ownership"
+
+  [[phase.task]]
+    title = "Complete turn-proxy lifecycle and verify model-switch message delivery"
+    done = true
+
+  [[phase.task]]
+    title = "Gate unsupported actions and implement provider-qualified history"
+
+  [[phase.task]]
+    title = "Share model/capability discovery and provider-specific usage through Go contracts"
+
+  [[phase.task]]
+    title = "Verify provider snapshots and a matched app/CLI installation"
+
+  [[phase.comment]]
+    text = "Reopened during architecture audit: focused argv/layout tests did not prove provider lifecycle parity. Codex proxy omits ready while the new model-switch flow waits on ready to send; shared restart path also reuses live session IDs across agent changes. Previous done status was premature. See docs/commandem-provider-audit.md for graded findings and remaining acceptance gates."
+    at = "2026-09-13T00:52:44Z"
+
+  [[phase.comment]]
+    text = "Finding 1 fixed and verified locally: ready/session events now support exactly-once queued model-switch delivery on the same thread. See repair phase and make menubar-chat-test. Do not interpret this as completion of provider switching, preference resolution, cross-launch history, capability/usage parity or installed-app verification."
+    at = "2026-09-13T01:03:29Z"
+
+  [[phase.comment]]
+    text = "Owner requested push and install after updating Codex CLI to 0.154.0. Native and universal Commandem CLI builds pass; 41 focused Swift tests including real desktop/Go transport with fixture Codex pass; focused proxy race tests and executable-discovery tests pass. Delivery remains pending: this session permits repository source writes but denies .git, the installed CLI directory and /Applications, so no commit, push or installed-app replacement was performed. Broader agent-suite failures from the prior check include denied sockets/process inspection and lock assertions; full release validation and matched installed UI are not claimed."
+    at = "2026-09-13T01:22:26Z"
+
+  [[phase.comment]]
+    text = "Owner reports Claude can install from Commandem while Codex cannot. Source comparison confirms a provider integration gap: desktop sets POLARIS_CHAT_APPROVE and elevated/override approval settings only for Claude; Codex defaults to a workspace-write sandbox and the turn adapter has no equivalent interactive approval bridge. This chat also has approval_policy=never and no configured CapBroker connection. Claude ability does not establish Codex permission parity. A provider-neutral approved execution path remains required; do not present manual Shell installation as completion of that subsystem."
+    at = "2026-09-13T02:20:07Z"
+
+[[phase]]
+  title = "Audit provider architecture and desktop delivery"
+  status = "done"
+  note = "Completed provider-focused architecture and delivery audit: docs/commandem-provider-audit.md. Three Swift and two Go local fixture probes confirm omitted provider routing, pending-message/ready mismatch, ignored Codex resume selection, missing lifecycle metadata, and image-only input loss. Compared affected code with HEAD to distinguish existing defects from the new model-switch regression. Mapped registry, source/attention, native dispatch, chat adapters, one-shot LLMs, history, usage, preferences, identity and normal two-artifact install/relaunch flow. No production code changed during audit; no account calls or installed-app parity claimed. Provider implementation reopened rather than treating the earlier narrow green tests as completion."
+  issue = 0
+
+[[phase]]
+  title = "Repair Codex model-switch readiness and session events"
+  status = "done"
+  note = "Trigger: owner selected the first provider-audit finding. Evidence: live-pipe test reproduced a client waiting for ready while ChatViaAgent waited for input; desktop integration additionally proved result session IDs were not enough for the UI to retain its thread. Change: emit ready before reading stdin and publish discovered session IDs through session events. Effect: real Swift transport + built Go CLI + fixture Codex executable delivers the queued message exactly once after restart, using next-model and the existing thread. Red/green: old CLI loses session ID and times out awaiting queued result; fixed CLI passes. Verification: 41 focused Swift tests, relevant Go adapter tests and race-enabled tests pass; Go CLI builds. Initial integration fixture failure (JSON slash escaping invalid in TOML) was corrected before before/after comparison. Added make menubar-chat-test as the repeatable gate. Installed copies unchanged under session write restrictions; no live-account claim. Other audit findings remain open."
+  issue = 0
+
+[[phase]]
+  title = "Use matching Xcode tools for desktop installation"
+  status = "done"
+  note = "Trigger: desktop installation failed with standalone Swift 6.1.2 mixed with Xcode SDK. Matching XcodeDefault tooling now builds and installs the release app successfully in the unrestricted session. The normal script completed release build/package/install; installed app binary matches the packaged binary and deep/strict codesign verification passes. make build also reproduced Go refusing to overwrite the previous universal Mach-O; temporary build output now replaces the executable only after success. make build install succeeds and installs both arm64/x86_64 CLI slices. Desktop/Go fixture tests verify lifecycle; no live-account response or installed-app reboot/update-banner interaction is claimed."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Validation: Xcode-selected swift package dump-package compiles and links the manifest successfully; bash syntax and diff checks pass. Release build attempted and passed the original manifest/toolchain failure, then stopped on unavailable dependency fetch (github.com DNS blocked), missing CodeLanguagesContainer artifact and existing dependency identity warnings. Full release/install remains unverified; phase stays now."
+    at = "2026-09-13T01:28:05Z"
+
+  [[phase.comment]]
+    text = "Current unrestricted session can install: universal CLI installation succeeded. Reproduced make build refusing to overwrite the prior universal Mach-O; build now uses a temporary output and replaces only on success. Focused desktop tests passed; normal release app build/install is running with the matching Xcode toolchain."
+    at = "2026-09-13T02:36:39Z"
+
+[[phase]]
+  title = "Restore Codex conversations across app launches"
+  status = "done"
+  note = "Implemented and verified locally. Trigger: returning to Commandem opened a fresh Codex chat. Evidence: Claude-only saved IDs/resume selection plus absent Codex replay; previous session recovered and subsystem audit reviewed. Change: provider/project-owned saved Codex thread, bounded verified history replay before ready, provider-compatible restarts and explicit Claude routing, current sandbox config on resumed Codex commands. An assertion reproduced first-thread persistence changing the pane key and causing an unwanted restart; matching key now rebases with the saved ID. Effect: 96 focused Swift tests pass, including real desktop/Go pipes with discarded owner/cache, restored messages and exactly-once queued model change; relevant Go race tests and full Codex reader/resolver packages pass. Broader agent tests fail on sandbox-restricted sockets and process checks. Built universal arm64/x86_64 CLI in the repo and signed release app bundle. Deep/strict signature verification passes; packaged Mach-O code section matches the release build (raw bytes differ after signing). Normal installation was denied by sandbox; local GOBINDIR override produced the artifact without changing installed copies. No push, live-account or installed-reboot claim. Cold-start migration does not guess an older external CLI thread. Delivery remains in phase 398; broader subsystem work remains in phase 395."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Local verification: 96 Swift tests pass via normal SwiftPM, including real desktop/Go pipes with a discarded desktop owner/cache, saved Codex identity, history replay, and exactly-once model-switch delivery. Go history/proxy race tests pass; full codex reader/resolver packages pass. Broader agents suite fails under socket/process-inspection sandbox restrictions. Source fix also explicitly routes Claude, checks provider ownership on restarts and propagates the current Codex sandbox config. Release build/package in progress; installed app and CLI remain unchanged. Prior builds lack a Codex app-owned preference, so no arbitrary CLI session is selected as a migration fallback."
+    at = "2026-09-13T02:05:16Z"
+
+  [[phase.comment]]
+    text = "Packaging verification correction: raw cmp differs after the installer ad-hoc signs the copied executable, so raw byte identity is not claimed. Deep/strict bundle signature verification passes; Mach-O __TEXT,__text SHA-256 matches the release build. Initial Go build followed the configured amd64 target; preparing the universal arm64/x86_64 CLI used by the normal installation path."
+    at = "2026-09-13T02:09:57Z"
+
+  [[phase.comment]]
+    text = "Final delivery check: the real desktop/Go Codex resume/model-switch integration also passes against the completed universal CLI artifact. Release bundle passes deep/strict codesign verification. Install destinations remain unchanged."
+    at = "2026-09-13T02:10:58Z"
+
+[[phase]]
+  title = "Repair turn-agent input and cancellation contracts"
+  status = "done"
+  note = "Trigger: owner requested further provider subsystem work. Evidence: old proxy executed five turns for one supported text prompt and could not read Stop while a vendor turn was active. Changes: concurrent control reading with bounded ordered input, process-group cancellation retaining session IDs, explicit attachment/control/compact/fork rejection, correlated sidecar errors, one terminal outcome after process completion, and scanner-failure context. Backend provider/capability metadata disables unsupported desktop actions; image drafts survive provider switches; Codex is not rewritten into Claude delegation or passed to Claude rewind. Full-suite follow-up caught and fixed an omitted Codex default-model Settings reset key; header tests now explicitly cover Codex after earlier provider-neutral rendering. Verification: full Go suite, full agents race suite, final focused race regressions; full Swift 1157 tests, 20 skipped, zero failures including UI snapshots and desktop/installed-Go fixture lifecycle (relaunch, model switch, Stop then same-thread exactly-once continuation). Universal CLI installed; release app installed and final Settings correction being refreshed through normal delivery. No authenticated model or interactive approval parity claim. App-server approval work is tracked in the next phase."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Implemented input/control separation, bounded ordered queue, process-group cancellation with retained sessions, and explicit unsupported-input failures. Red fixture executed five turns for one supported prompt; old Stop test blocked in io.pipe.write. New Go race tests and desktop/Go integration pass, including Stop then exactly-once continuation. Backend capability metadata now disables unsupported desktop actions and preserves image drafts. Full Go and agents race suites passed. Release installation and full Swift suite are in progress; interactive app-server approvals and provider-specific effort remain open."
+    at = "2026-09-13T02:36:39Z"
+
+  [[phase.comment]]
+    text = "First full Swift run: 1157 tests, 20 skipped, four failing assertions. ResetCompletenessTests exposed an omitted Codex default-model preference; added it to Settings reset. Three TranscriptHeaderTests assertions still hard-coded Claude despite the earlier provider-neutral default; now explicitly exercise a Codex sender. Reset + installed-CLI integration rerun passes. SnapshotTests passed; final full Swift rerun and installed-app refresh pending."
+    at = "2026-09-13T02:40:37Z"
+
+  [[phase.comment]]
+    text = "Final delivery complete: refreshed release app includes the Settings reset correction. Installed /Applications/Commandem.app matches the packaged executable and passes deep/strict codesign verification. Installed universal CLI native slice is byte-identical to the tested local build. Full Swift suite has 1157 tests, 20 skipped and zero failures; no installed-app restart/live-account claim. Changes remain uncommitted."
+    at = "2026-09-13T02:44:29Z"
+
+[[phase]]
+  title = "Connect Codex interactive approvals through app-server"
+  status = "done"
+  note = "Implemented watched Codex command/file approvals through native app-server, using exact thread resume and user review within workspace sandbox. Default/acceptEdits and guarded modes use the gate; plan, full auto and unattended retain explicit noninteractive behavior. Requests have unique UI IDs and FIFO cards; Allow/Deny maps to the matching native request. Concrete file previews include patch updates; unsupported interactions/lasting grants fail closed. Timeout denies; Stop/disconnect cancel the owned process group and clear cards while retaining the thread. Local installed-Codex initialize/thread-start accepted protocol/policy parameters without a model turn. Full Go suite and memory/brief/full-adapter race tests pass; final approval race regressions cover timeout, stale IDs, allow/deny, patches, cancel/disconnect and mode boundaries. Full Swift: 1161 tests, 20 skipped, zero failures including snapshots. Desktop/Go approval integration passed again against installed universal CLI. Installed release app matches packaged executable and passes deep/strict codesign. No authenticated model-generated approval, Claude denylist parity, standing grants, or global approval-inbox integration claimed. No deliberate app restart, commit or push."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Resumed by owner. Implement native app-server request/response transport for watched Codex chat, with command/file approvals routed to confirm cards, exact request correlation and fail-closed cancellation/disconnect. Preserve noninteractive exec and unattended sandbox behavior; validate with local protocol schema and fixtures."
+    at = "2026-09-13T03:31:27Z"
+
+[[phase]]
+  title = "Show and resume history for the selected chat provider"
+  status = "done"
+  note = "Trigger: owner saw Claude history while using Codex. Evidence: picker invoked Claude-only sessions --json; caches omitted provider and explicit IDs were Claude-owned. Change: sessions --agent codex supports bounded project-scoped listing and selected preview; desktop caches include provider/backend, reload/filter on provider changes, and Refresh invalidates both levels. Explicit Codex IDs persist with provider ownership and take precedence over Auto; History-tab resume carries its provider. Verification: mixed-provider CLI fixtures, modern/legacy reader tests, full Go suite, Codex-reader race tests, 60 focused Swift tests. Real desktop/Go integration proves Claude/Codex cache isolation, preview and exactly-once selected-thread continuation despite a different saved Auto ID; repeated successfully against installed universal CLI. Live read-only listing showed four Codex versus 733 Claude sessions for this project. Release app and universal CLI installed; installed app matches packaged executable and passes deep/strict codesign verification. CLI help golden updated. Intermediate compile failures corrected before passing checks. No live-account or installed-reboot claim; graph selection remains separate."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Implemented provider-aware session listing/view, provider+backend cache keys, provider-filtered picker reload, History-tab routing, and persisted qualified Codex picks. Live read-only probe: four Codex versus 733 Claude sessions for this project. Full Go suite, Codex reader race tests and 60 focused Swift tests pass. Mixed-provider desktop/Go integration proves cache isolation, preview and explicit resume winning over a different Auto thread. CLI help baseline updated; intermediate compile failures corrected. Building/installing matched app and universal CLI."
+    at = "2026-09-13T02:55:12Z"
+
+[[phase]]
+  title = "Keep provider directives and health in parity"
+  status = "done"
+  note = "Trigger: AGENTS.md lacked directives and project guidance present in CLAUDE.md. Proven mechanism: ordinary brief sync and health only considered CLAUDE.md. Shared target selection now includes existing AGENTS.md and GEMINI.md; --mirrors creates missing files. Brief accepts one exact project name and rejects unknown names; malformed markers fail. AGENTS.md links canonical project guide. Regenerated all three managed blocks via brief and verified equality. Full Go suite including e2e passes; brief and health race tests pass; mixed-target integration verifies preview, isolation and prose preservation. Installed universal CLI reports zero drift and health brief current. Intermediate help, flag-convention and old count assertions corrected before final passing run. Separate next phase records historical lesson supersession defect; interactive Codex approvals remain next."
+  issue = 0
+
+[[phase]]
+  title = "Prevent superseded memory decisions from reappearing in briefs"
+  status = "done"
+  note = "Trigger: generated brief resurfaced a superseded positioning decision. Proven cause: the newer correction was only in committed CLAUDE.md while the older memory record stayed active; no supersession model existed. Added remember --supersedes with same-project validation and append-only replacement links. Active recall, recent/project retrieval, graph retrieval and MCP exclude superseded records and exact text reimports; raw All/export preserve audit history. Dated/identified historical notes are distinguished from standing directives. Recorded the 2026-09-11 correction from HEAD:CLAUDE.md as an explicit replacement of mem-a86398d5e285; no publication authorized. Regenerated all provider briefs; equal and in sync, old decision absent, private-until-approved constraint intact. Memory/brief race tests and full Go suite pass. Installed recall returns replacement entry rather than obsolete entry (the old ID remains correctly in supersedes metadata)."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Proven mechanism: newer correction existed only in CLAUDE.md; old memory entry remained active, and brief regenerated it. Implement explicit same-project supersedes links, raw audit retention, active retrieval filtering and stale-text reimport suppression. Add recorded-date/ID context to brief lessons."
+    at = "2026-09-13T03:31:28Z"
+
+[[phase]]
+  title = "Repair Gemini CLI discovery, resume, history and model selection"
+  status = "done"
+  note = "Trigger: owner requested Gemini parity with Codex. Evidence: key-only preflight rejected cached login; resume used latest; desktop omitted Gemini history, Auto ownership, and custom models; legacy reader missed current message records. Changes: GUI executable discovery with COMMANDEM_GEMINI_BIN, optional key bridge and vendor-owned auth validation, exact UUID resume, bounded JSON/JSONL reader with updates/rewinds/subagent exclusion, provider-owned history and saved picks, model entry/menu, GEMINI.md project-guide reference, warning/result-error mapping and preserved subprocess error details. Verified full Go suite, adapter/discovery/reader race tests, and full Swift suite (1160 tests, 20 skipped, zero failures including snapshots). Real desktop/Go fixture verifies replay, delta-only reply retention, model changes, exact thread reuse, Stop recovery, and once-only prompts; repeated against installed universal CLI. Installed CLI lists 10 local Gemini sessions. Release app installed, matches packaged executable, and passes deep/strict codesign. Initial fixture TOML escaping and obsolete key-gate assertion corrected before final checks. No live-account response or interactive approval parity claimed; existing sandbox policy preserved. No commit, push, or deliberate app restart."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Implemented Gemini GUI executable discovery and optional key bridge; removed key-only chat rejection; exact UUID resume and provider-owned saved threads; bounded current/legacy history reader including updates, rewinds and subagent exclusion; Gemini custom model and composer menu; vendor result errors preserved. Full Go suite and adapter/discovery/reader race tests pass. Full Swift: 1160 tests, 20 skipped, zero failures including snapshots and Gemini desktop/Go integration. Installed universal CLI lists 10 local project sessions. Release app packaging and installed-CLI integration remain in progress. No live-account turn claimed."
+    at = "2026-09-13T03:22:59Z"
+
+[[phase]]
+  title = "Codex live quota display with token tooltip"
+  status = "done"
+  note = "Trigger: Codex composer showed default 0 in / 0 out instead of subscription quota. Evidence: UI rendered initialized counters and no account quota read existed. Added read-only usage --agent codex --json through bounded app-server account/rateLimits/read, with no thread/model turn. Composer refreshes visible quota about every 30 seconds via shared cache, shows server window percentages/reset times, and keeps tokens in hover. Unknown token usage differs from confirmed zero; app-server token notifications update desktop mid-turn. Proven: live and installed-CLI quota reads returned both 300-minute and 10080-minute windows; full Go suite and targeted adapter race tests pass; all 1165 Swift tests pass (20 skipped), including rendered indicator and Go-to-Swift token/approval integration, repeated against installed universal CLI. Initial Swift optional-path compile failure corrected. Release app installed, packaged executable matches installed executable, and deep/strict codesign passes. Updates use polling including idle/noninteractive modes, not persistent push. No live model turn, commit, push or app restart."
+  issue = 0
 # <<< commandem roadmap <<<

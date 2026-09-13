@@ -163,7 +163,7 @@ final class TranscriptHeaderTests: XCTestCase {
         m.timestamp = Date(timeIntervalSince1970: t)
         return m
     }
-    private let style = TranscriptDoc.Style(bodySize: 13, designName: "System")
+    private let style = TranscriptDoc.Style(bodySize: 13, designName: "System", agentName: "Codex")
 
     func testConsecutiveSameSpeakerTurnsGroup() {
         // "weird how it says who sent the message repeatedly" -- the fix.
@@ -191,10 +191,10 @@ final class TranscriptHeaderTests: XCTestCase {
             let full = TranscriptDoc.fragment(m, style: st).string
             return String(full.prefix(while: { $0 != "\n" }))
         }
-        XCTAssertTrue(header(sender: true, stamp: true).contains("Claude"))
-        XCTAssertFalse(header(sender: false, stamp: true).contains("Claude"),
+        XCTAssertTrue(header(sender: true, stamp: true).contains("Codex"))
+        XCTAssertFalse(header(sender: false, stamp: true).contains("Codex"),
                        "sender off removes the name but keeps the stamp line")
-        XCTAssertTrue(header(sender: true, stamp: false).contains("Claude"))
+        XCTAssertTrue(header(sender: true, stamp: false).contains("Codex"))
         // Both off: no header line at all -- the body starts the fragment.
         XCTAssertEqual(header(sender: false, stamp: false), "body",
                        "with both suppressed the turn opens with its content")
@@ -204,7 +204,7 @@ final class TranscriptHeaderTests: XCTestCase {
         let a = msg("assistant", "one", at: 1000)
         let b = msg("assistant", "two", at: 1050)
         let doc = TranscriptDoc.build([a, b], style: style, newMarker: nil).string
-        XCTAssertEqual(doc.components(separatedBy: "Claude").count - 1, 1,
+        XCTAssertEqual(doc.components(separatedBy: "Codex").count - 1, 1,
                        "one header for the block, not one per message")
     }
 
