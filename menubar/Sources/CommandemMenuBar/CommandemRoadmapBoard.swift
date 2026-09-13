@@ -21,6 +21,10 @@ enum CommandemRoadmapBoard {
         let tasksDone: Int?
         let tasksTotal: Int?
         let due: String?
+        // Newest phase-thread comment (additive, phase 289): feeds the home
+        // "Recent notes" strip. Optional so an older CLI decodes fine.
+        var lastComment: String? = nil
+        var lastCommentAt: String? = nil
 
         var id: String { "\(project)\t\(index)" }
 
@@ -29,6 +33,8 @@ enum CommandemRoadmapBoard {
             case workingDir = "working_dir"
             case tasksDone = "tasks_done"
             case tasksTotal = "tasks_total"
+            case lastComment = "last_comment"
+            case lastCommentAt = "last_comment_at"
         }
     }
 

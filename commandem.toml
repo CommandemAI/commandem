@@ -2216,6 +2216,10 @@ name = "Commandem"
     text = "Advanced: the sparse 'Git across projects' section folded into the at-a-glance bar (one fewer low-density section). Remaining: balance the grid columns (ragged tall-left/short-right) + tighten section headers."
     at = "2026-08-27T00:08:25Z"
 
+  [[phase.comment]]
+    text = "Legs 1-2 shipped 2026-09-13 (density: section headers .headline -> .subheadline/semibold; caps approvals/messages/lessons 6->10, branches 5->8, queued 3->6). REMAINING: the grid-balance leg -- the LazyVGrid pairs sections row-major, so a tall section beside a short one still leaves the ragged gap; needs a real layout decision (height-aware column assignment that respects the user's section order), not a cap tweak."
+    at = "2026-09-13T16:57:48Z"
+
 [[phase]]
   title = "Home overhaul: de-duplicate surfaces — fold the running/queued glances into the Fleet header (one fact, one place)"
   status = "done"
@@ -2262,9 +2266,13 @@ name = "Commandem"
 
 [[phase]]
   title = "Home: feature roadmap phase comments — surface recent phase comments on the home (they only live in the roadmap detail today)"
-  status = "next"
+  status = "done"
   milestone = "Reach native parity across every surface"
   issue = 0
+
+  [[phase.comment]]
+    text = "SHIPPED 2026-09-13: the board Card gains additive last_comment/last_comment_at (internal/roadmap.Board reads each phase thread's newest entry; frozen shape untouched -- additive object fields), the Swift Card decodes them optionally, and HomeRoadmapSummary gains a Recent-notes strip: five flat rows newest-first (the short-shallow list the document doctrine exempts), each project #N + first line, tap opens the board, full text on hover. Live-verified: 78 commented phases across the fleet, today's notes ranked first."
+    at = "2026-09-13T16:57:48Z"
 
 [[phase]]
   title = "Chat: render resume context summaries as a compact gray note, not a giant blue user bubble"

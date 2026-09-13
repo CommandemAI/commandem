@@ -36,6 +36,7 @@ struct HomeRoadmapSummary: View {
                     laneColumn("next", "Next", StatusPalette.info)
                     laneColumn("later", "Later", Color.secondary)
                 }
+                recentNotes
                 doneStrip
             }
             .task {
@@ -79,6 +80,37 @@ struct HomeRoadmapSummary: View {
         .padding(Space.sm)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.md))
+    }
+
+    /// Recent phase comments across the fleet (phase 289: they lived only in
+    /// the roadmap detail). Five flat rows, newest first -- the short-shallow
+    /// list the scrolled-region doctrine explicitly exempts. Tapping a row
+    /// opens the board, where the full thread lives.
+    @ViewBuilder private var recentNotes: some View {
+        let noted = cards.filter { !($0.lastComment ?? "").isEmpty }
+            .sorted { ($0.lastCommentAt ?? "") > ($1.lastCommentAt ?? "") }
+            .prefix(5)
+        if !noted.isEmpty {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Recent notes").font(.caption).fontWeight(.semibold)
+                    .foregroundStyle(.secondary).kerning(0.5)
+                ForEach(Array(noted), id: \.id) { c in
+                    Button { onBoard() } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                            Text("\(c.project) #\(c.index)")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .layoutPriority(1)
+                            Text(String((c.lastComment ?? "").prefix(160)))
+                                .font(.caption2).foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .help(String((c.lastComment ?? "").prefix(600)))
+                }
+            }
+        }
     }
 
     // doneStrip condenses the Done lane to one line: the count plus the most
