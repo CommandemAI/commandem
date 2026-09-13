@@ -173,6 +173,10 @@ struct ChatPaneView: View {
     // boundary (a rare re-render, not per-tick); bumping chatJumpToken tells the
     // AppKit transcript to scroll to the newest message.
     @State private var chatScrolledUp = false
+    /// The isolated bottom bar's reported height (IsolatedHost is fill-only;
+    /// the height travels out as a number -- the arm-F plumbing). 34 is the
+    /// bar's resting height; the first report corrects it.
+    @State var composerBarHeight: CGFloat = 34
     @State private var chatJumpToken = 0
     // displayedMessages mirrors ChatTranscriptView's painted slice for
     // findStep (which must know whether a match is clamped away).
