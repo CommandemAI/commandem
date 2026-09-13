@@ -1534,7 +1534,7 @@ func mcpProjectsResource() any {
 // mcpMemoryResource returns every cross-project lesson, newest first (the whole
 // store; sparse by design). memory.All is oldest-first, so it is reversed.
 func mcpMemoryResource() any {
-	entries, err := memory.All()
+	entries, err := memory.Active()
 	if err != nil {
 		return map[string]any{"error": err.Error()}
 	}

@@ -230,12 +230,15 @@ const claudeStopRefusal = "refusal"
 // A small, stable surface mapped from claude's stream-json so the
 // Swift side never parses claude's schema directly.
 type ChatEvent struct {
-	Event   string `json:"event"` // hello|delta|thinking|message|tool|tool_result|result|error|confirm|ratelimit|queued|accepted_mid_turn|plan|sidecar_start|sidecar_result|sidecar_error
-	Ts      string `json:"ts"`
-	Text    string `json:"text,omitempty"`    // delta/message/tool_result text
-	Role    string `json:"role,omitempty"`    // message: assistant|user|system
-	Tool    string `json:"tool,omitempty"`    // tool/confirm: tool name
-	Message string `json:"message,omitempty"` // error: detail
+	// Capabilities describes implemented adapter actions, not vendor CLI features.
+	Capabilities []string `json:"capabilities,omitempty"`
+	Provider     string   `json:"provider,omitempty"`
+	Event        string   `json:"event"` // hello|delta|thinking|message|tool|tool_result|result|error|confirm|ratelimit|queued|accepted_mid_turn|plan|sidecar_start|sidecar_result|sidecar_error
+	Ts           string   `json:"ts"`
+	Text         string   `json:"text,omitempty"`    // delta/message/tool_result text
+	Role         string   `json:"role,omitempty"`    // message: assistant|user|system
+	Tool         string   `json:"tool,omitempty"`    // tool/confirm: tool name
+	Message      string   `json:"message,omitempty"` // error: detail
 	// confirm: a gated tool is awaiting the user's Allow/Deny. The
 	// window answers by writing {"confirm_id":..,"decision":..} back
 	// on the proxy stdin. See chatperm.go.
@@ -291,9 +294,10 @@ type ChatEvent struct {
 	// result: token accounting for the context/token meter. PromptTokens
 	// is the full context sent this turn (fresh + cached); ContextWindow
 	// is the model's max. omitempty so non-result events are unchanged.
-	PromptTokens  int `json:"prompt_tokens,omitempty"`
-	OutputTokens  int `json:"output_tokens,omitempty"`
-	ContextWindow int `json:"context_window,omitempty"`
+	UsageReported *bool `json:"usage_reported,omitempty"`
+	PromptTokens  int   `json:"prompt_tokens,omitempty"`
+	OutputTokens  int   `json:"output_tokens,omitempty"`
+	ContextWindow int   `json:"context_window,omitempty"`
 	// result: stop_reason == "refusal" means Anthropic's safety system
 	// flagged/declined this turn (any assistant text is a refusal, not a
 	// real answer). Flagged is the derived boolean the window acts on;
@@ -353,11 +357,14 @@ type ChatOpts struct {
 	Model      string // claude --model; "" / "default" -> claude default
 	Effort     string // claude --effort low|medium|high; "" -> default
 	// InteractiveApproval opts this session into per-tool Allow/Deny
-	// prompts (the chat client proves it can render them). Only honored
-	// in "default" mode: the other modes have explicit non-interactive
-	// semantics the user deliberately chose. Off -> exact prior
+	// prompts (the chat client proves it can render them). Claude uses its
+	// hook gate; Codex uses app-server in watched/default or guarded modes.
+	// Plan, explicit full auto, and unattended Codex keep their separate
+	// noninteractive semantics. Off -> exact prior
 	// behavior, so a raw `commandem chat` / old client never regresses.
 	InteractiveApproval bool
+	approvalDecisions   <-chan decisionLine
+	approvalTimeout     time.Duration
 	// AllowElevated opts this session into ELEVATED approval: the liftable
 	// RiskyToolDenylist entries (git push / gh / curl / wget / WebFetch) are
 	// dropped from --disallowedTools so they reach the interactive gate for a

@@ -1,0 +1,231 @@
+package agents
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The test executable is the vendor: no network, model, or user credentials.
+func TestCodexAppServerFixture(t *testing.T) {
+	if os.Getenv("COMMANDEM_CODEX_RPC_FIXTURE") != "1" {
+		return
+	}
+	enc := json.NewEncoder(os.Stdout)
+	dec := json.NewDecoder(os.Stdin)
+	for {
+		var m struct {
+			ID     json.RawMessage
+			Method string
+			Params json.RawMessage
+			Result struct{ Decision string }
+		}
+		if dec.Decode(&m) != nil {
+			os.Exit(0)
+		}
+		send := func(v any) {
+			if enc.Encode(v) != nil {
+				os.Exit(2)
+			}
+		}
+		response := func(v any) { send(map[string]any{"id": m.ID, "result": v}) }
+		note := func(method string, p any) { send(map[string]any{"method": method, "params": p}) }
+		switch m.Method {
+		case "initialize":
+			response(map[string]any{"userAgent": "fixture"})
+		case "initialized":
+		case "thread/start", "thread/resume":
+			var p struct{ ApprovalPolicy, Sandbox, ApprovalsReviewer, ThreadID string }
+			_ = json.Unmarshal(m.Params, &p)
+			if p.ApprovalPolicy != "untrusted" || p.Sandbox != "workspace-write" || p.ApprovalsReviewer != "user" {
+				os.Exit(3)
+			}
+			response(map[string]any{"thread": map[string]string{"id": "owned-thread"}})
+		case "turn/start":
+			var p struct {
+				ThreadID      string
+				SandboxPolicy struct {
+					Type          string
+					NetworkAccess bool
+				}
+				Input []struct{ Text string }
+			}
+			_ = json.Unmarshal(m.Params, &p)
+			if p.ThreadID != "owned-thread" || p.SandboxPolicy.Type != "workspaceWrite" || p.SandboxPolicy.NetworkAccess {
+				os.Exit(4)
+			}
+			response(map[string]any{"turn": map[string]string{"id": "turn"}})
+			if p.Input[0].Text == "disconnect" {
+				os.Exit(0)
+			}
+			method := "item/commandExecution/requestApproval"
+			params := map[string]any{"threadId": "owned-thread", "turnId": "turn", "itemId": "item", "command": "git push origin main", "cwd": "/fixture", "reason": "Publish changes"}
+			if p.Input[0].Text == "file" || p.Input[0].Text == "file-updated" {
+				method = "item/fileChange/requestApproval"
+				delete(params, "command")
+				note("item/started", map[string]any{"threadId": "owned-thread", "turnId": "turn", "item": map[string]any{"type": "fileChange", "id": "item", "changes": []any{map[string]any{"path": "/fixture/file", "diff": "-old\n+new"}}}})
+			}
+			if p.Input[0].Text == "file-updated" {
+				note("item/fileChange/patchUpdated", map[string]any{"threadId": "owned-thread", "turnId": "turn", "itemId": "item", "changes": []any{map[string]any{"path": "/fixture/file", "diff": "-old\n+updated"}}})
+			}
+			send(map[string]any{"id": 17, "method": method, "params": params})
+		case "":
+			if string(m.ID) != "17" {
+				os.Exit(5)
+			}
+			if m.Result.Decision != "accept" && m.Result.Decision != "decline" {
+				os.Exit(6)
+			}
+			note("item/completed", map[string]any{"threadId": "owned-thread", "turnId": "turn", "item": map[string]any{"type": "agentMessage", "id": "answer", "text": "decision=" + m.Result.Decision}})
+			note("turn/completed", map[string]any{"threadId": "owned-thread", "turn": map[string]string{"id": "turn", "status": "completed"}})
+		default:
+			os.Exit(7)
+		}
+	}
+}
+func codexApprovalFixture(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "state"))
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A shell wrapper discards app-server argv and launches this test helper.
+	wrapper := filepath.Join(home, "codex")
+	body := "#!/bin/sh\nCOMMANDEM_CODEX_RPC_FIXTURE=1 exec '" + strings.ReplaceAll(exe, "'", "'\\''") + "' -test.run=^TestCodexAppServerFixture$\n"
+	if err := os.WriteFile(wrapper, []byte(body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CODEX_BIN", wrapper)
+}
+func TestCodexApprovalAllowDenyFileAndStaleReply(t *testing.T) {
+	for _, kind := range []string{"allow", "deny", "file", "file-updated"} {
+		t.Run(kind, func(t *testing.T) {
+			codexApprovalFixture(t)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			decisions := make(chan decisionLine, 4)
+			opts := ChatOpts{WorkingDir: t.TempDir(), Mode: "default", InteractiveApproval: true, approvalDecisions: decisions}
+			var events []ChatEvent
+			sid, err := runCodexApprovalTurn(ctx, opts, "owned-thread", kind, func(e ChatEvent) {
+				events = append(events, e)
+				if e.Event == "confirm" {
+					if (kind == "file" && !strings.Contains(e.Diff, "+new")) || (kind == "file-updated" && !strings.Contains(e.Diff, "+updated")) {
+						t.Error("missing concrete diff")
+					}
+					decisions <- decisionLine{ConfirmID: "stale", Decision: "allow"}
+					d := "allow"
+					if kind == "deny" {
+						d = "deny"
+					}
+					decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: d}
+				}
+			})
+			if err != nil || sid != "owned-thread" {
+				t.Fatalf("%s %v %+v", sid, err, events)
+			}
+			joined := ""
+			for _, e := range events {
+				joined += e.Text + " " + e.Event + "\n"
+			}
+			want := "decision=accept"
+			if kind == "deny" {
+				want = "decision=decline"
+			}
+			if !strings.Contains(joined, want) || !strings.Contains(joined, "did not match") || !strings.Contains(joined, "confirm_resolved") {
+				t.Fatal(joined)
+			}
+		})
+	}
+}
+func TestCodexApprovalCancelAndDisconnect(t *testing.T) {
+	for _, prompt := range []string{"cancel", "disconnect"} {
+		t.Run(prompt, func(t *testing.T) {
+			codexApprovalFixture(t)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			_, err := runCodexApprovalTurn(ctx, ChatOpts{WorkingDir: t.TempDir(), Mode: "default", InteractiveApproval: true}, "owned-thread", prompt, func(e ChatEvent) {
+				if e.Event == "confirm" {
+					cancel()
+				}
+			})
+			if err == nil {
+				t.Fatal("incomplete turn reported success")
+			}
+		})
+	}
+}
+func TestCodexApprovalProxyDisconnectFailsClosed(t *testing.T) {
+	codexApprovalFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	inputR, inputW := io.Pipe()
+	outputR, outputW := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		done <- ChatViaAgent(ctx, codexAgent{}, ChatOpts{WorkingDir: t.TempDir(), Project: "fixture", Mode: "default", InteractiveApproval: true}, inputR, outputW)
+		_ = outputW.Close()
+	}()
+	go func() { _, _ = io.WriteString(inputW, "{\"text\":\"approve\"}\n") }()
+	dec := json.NewDecoder(outputR)
+	confirmed := false
+	failed := false
+	for {
+		var e ChatEvent
+		if dec.Decode(&e) != nil {
+			break
+		}
+		if e.Event == "confirm" {
+			confirmed = true
+			_ = inputW.Close()
+		}
+		if e.Event == "error" {
+			failed = true
+		}
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !confirmed || !failed {
+		t.Fatal("disconnect failed to cancel pending approval")
+	}
+}
+func TestCodexApprovalModeBoundary(t *testing.T) {
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	if !CodexApprovalEnabled(ChatOpts{InteractiveApproval: true, Mode: "default"}) {
+		t.Fatal("watched default disabled")
+	}
+	if !CodexApprovalEnabled(ChatOpts{InteractiveApproval: true, Mode: "bypassPermissions", Autonomy: AutonomyGuarded}) {
+		t.Fatal("guarded disabled")
+	}
+	if CodexApprovalEnabled(ChatOpts{InteractiveApproval: true, Mode: "bypassPermissions", Autonomy: AutonomyFull}) {
+		t.Fatal("full auto gained prompts")
+	}
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	if CodexApprovalEnabled(ChatOpts{InteractiveApproval: true, Mode: "default"}) {
+		t.Fatal("unattended gained permission gate")
+	}
+}
+
+func TestCodexApprovalTimeoutDenies(t *testing.T) {
+	codexApprovalFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var answer string
+	_, err := runCodexApprovalTurn(ctx, ChatOpts{WorkingDir: t.TempDir(), Mode: "default", InteractiveApproval: true, approvalTimeout: time.Millisecond}, "owned-thread", "timeout", func(e ChatEvent) {
+		if e.Event == "message" {
+			answer = e.Text
+		}
+	})
+	if err != nil || answer != "decision=decline" {
+		t.Fatalf("timeout result %q %v", answer, err)
+	}
+}

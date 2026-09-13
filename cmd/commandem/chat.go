@@ -105,13 +105,6 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 				agentName)
 			return 2
 		}
-		// gemini's headless mode needs an API key (its interactive OAuth creds
-		// don't work under -p); fail clearly instead of a raw CLI error.
-		if ta.Name() == "gemini" && !agents.GeminiKeyReady() {
-			fmt.Fprintln(os.Stderr,
-				"commandem: chat --agent gemini needs GEMINI_API_KEY (or GOOGLE_AI_STUDIO_API_KEY) in the env -- gemini's interactive OAuth login is not used in headless mode.")
-			return 2
-		}
 		// Disclose the safety posture honestly: codex/gemini run under their OWN
 		// sandbox model (NOT commandem's claude-specific denylist), but commandem maps
 		// the permission mode to a real floor. Logged to stderr every run (the app
@@ -124,14 +117,19 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		case "bypassPermissions":
 			posture = "FULL access, floor LIFTED (bypassPermissions -- no sandbox, egress allowed)"
 		}
+		if agentName == "codex" && agents.CodexApprovalEnabled(agents.ChatOpts{InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1", Mode: mode, Autonomy: agents.ParseAutonomyTier(autonomy)}) {
+			posture = "Codex workspace sandbox with native one-time approval prompts (network restricted until explicitly approved)"
+		}
 		fmt.Fprintf(os.Stderr, "commandem: chat --agent %s runs under %s.\n", agentName, posture)
 		err := agents.ChatViaAgent(ctx, ta, agents.ChatOpts{
-			Project:    cfg.Name,
-			WorkingDir: cfg.WorkingDir,
-			Mode:       mode,
-			ResumeID:   resume,
-			Model:      model,
-			MemLimitMB: resolveMemLimit(cfg),
+			Project:             cfg.Name,
+			WorkingDir:          cfg.WorkingDir,
+			Mode:                mode,
+			ResumeID:            resume,
+			Model:               model,
+			MemLimitMB:          resolveMemLimit(cfg),
+			InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1",
+			Autonomy:            agents.ParseAutonomyTier(autonomy),
 		}, os.Stdin, os.Stdout)
 		if err != nil && ctx.Err() == nil {
 			fmt.Fprintf(os.Stderr, "commandem: chat (%s): %v\n", agentName, err)

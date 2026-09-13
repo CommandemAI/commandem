@@ -249,7 +249,7 @@ func renderLessons(lessons []string) string {
 	if len(lines) == 0 {
 		return ""
 	}
-	return LessonsHeading + "\n\n" + strings.Join(lines, "\n")
+	return LessonsHeading + "\n\nHistorical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.\n\n" + strings.Join(lines, "\n")
 }
 
 // truncateAtWord cuts s to at most max runes at a word boundary, marking
@@ -279,7 +279,7 @@ func ProjectLessons(project string) []string {
 	}
 	var out []string
 	for _, e := range entries {
-		out = append(out, e.Text)
+		out = append(out, "["+e.CreatedAt.UTC().Format("2006-01-02")+"; "+e.ID+"] "+e.Text)
 	}
 	return out
 }

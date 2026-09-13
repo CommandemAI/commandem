@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"sort"
 	"strings"
@@ -36,13 +37,14 @@ const (
 
 // Entry is one recorded lesson.
 type Entry struct {
-	ID        string    `json:"id"`
-	Project   string    `json:"project"`
-	Kind      string    `json:"kind"`
-	Text      string    `json:"text"`
-	Tags      []string  `json:"tags,omitempty"`
-	Source    string    `json:"source,omitempty"` // manual | commit:<sha> | run:<id>
-	CreatedAt time.Time `json:"created_at"`
+	ID         string    `json:"id"`
+	Project    string    `json:"project"`
+	Kind       string    `json:"kind"`
+	Text       string    `json:"text"`
+	Tags       []string  `json:"tags,omitempty"`
+	Source     string    `json:"source,omitempty"` // manual | commit:<sha> | run:<id>
+	CreatedAt  time.Time `json:"created_at"`
+	Supersedes []string  `json:"supersedes,omitempty"`
 	// Embedding is the optional semantic vector for this entry (present only
 	// when an embedding model was configured at Add time, or after Reindex).
 	// omitempty keeps the JSONL identical for the term-overlap-only case.
@@ -84,7 +86,26 @@ func Add(e Entry) (Entry, error) {
 	if err != nil {
 		return Entry{}, err
 	}
-	if err := store.AppendLine(path(), b, 0o644); err != nil {
+	if err := store.WithLock(path(), func() error {
+		all, err := All()
+		if err != nil {
+			return err
+		}
+		byID := map[string]Entry{}
+		for _, old := range all {
+			byID[old.ID] = old
+		}
+		if _, exists := byID[e.ID]; exists {
+			return fmt.Errorf("memory: ID %s already exists", e.ID)
+		}
+		for _, id := range e.Supersedes {
+			old, exists := byID[id]
+			if !exists || !strings.EqualFold(old.Project, e.Project) {
+				return fmt.Errorf("memory: superseded ID %s must exist in the same project", id)
+			}
+		}
+		return store.AppendLine(path(), b, 0o644)
+	}); err != nil {
 		return Entry{}, err
 	}
 	return e, nil
@@ -115,7 +136,7 @@ func All() ([]Entry, error) {
 		}
 		out = append(out, e)
 	}
-	return out, nil
+	return out, sc.Err()
 }
 
 // Scored is an Entry with its relevance score for a query.
@@ -128,7 +149,7 @@ type Scored struct {
 // ("" = every project, the cross-project case). Returns up to limit results,
 // highest score first; entries with zero term overlap are dropped.
 func Search(query, project string, limit int) ([]Scored, error) {
-	all, err := All()
+	all, err := Active()
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +197,7 @@ func Search(query, project string, limit int) ([]Scored, error) {
 // tiebreaker is the whole ranking. Deterministic given the store state,
 // so brief's re-derived render stays idempotent between memory changes.
 func TopForProject(project string, limit int) ([]Entry, error) {
-	all, err := All()
+	all, err := Active()
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +222,7 @@ func TopForProject(project string, limit int) ([]Entry, error) {
 // is no goal to score term overlap against, so recency is the whole ordering.
 // A missing store is empty, not an error.
 func Recent(limit int) ([]Entry, error) {
-	all, err := All()
+	all, err := Active()
 	if err != nil {
 		return nil, err
 	}
@@ -320,4 +341,40 @@ func newID() string {
 		return "mem-" + time.Now().Format("20060102150405")
 	}
 	return "mem-" + hex.EncodeToString(b)
+}
+
+// Active excludes explicitly replaced records and re-imports of their text.
+// All remains the append-only audit/export surface. Replacement records can
+// intentionally restore a prior decision; unlinked historical imports cannot.
+func Active() ([]Entry, error) {
+	all, err := All()
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]Entry{}
+	for _, e := range all {
+		byID[e.ID] = e
+	}
+	replaced := map[string]bool{}
+	texts := map[string]bool{}
+	key := func(e Entry) string {
+		return strings.ToLower(e.Project) + "\x00" + strings.Join(strings.Fields(e.Text), " ")
+	}
+	for _, e := range all {
+		for _, id := range e.Supersedes {
+			old, ok := byID[id]
+			if ok && id != e.ID && strings.EqualFold(old.Project, e.Project) {
+				replaced[id] = true
+				texts[key(old)] = true
+			}
+		}
+	}
+	var out []Entry
+	for _, e := range all {
+		if replaced[e.ID] || (len(e.Supersedes) == 0 && texts[key(e)]) {
+			continue
+		}
+		out = append(out, e)
+	}
+	return out, nil
 }

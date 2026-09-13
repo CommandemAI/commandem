@@ -141,3 +141,20 @@ final class WindowPrefsTests: XCTestCase {
         "TestProject-\(UUID().uuidString.prefix(8))"
     }
 }
+
+final class ProviderSessionPickTests: XCTestCase {
+    func testQualifiedPickSurvivesReloadWithoutBecomingClaude() {
+        let project = "provider-history-" + UUID().uuidString
+        defer { ChatPickPrefs.setPick(.auto, for: project) }
+        ChatPickPrefs.setPick(.providerResume("codex", "selected-thread"), for: project)
+        XCTAssertEqual(ChatPickPrefs.pick(for: project), .providerResume("codex", "selected-thread"))
+        ChatPickPrefs.setPick(.resume("legacy-thread"), for: project)
+        XCTAssertEqual(ChatPickPrefs.pick(for: project), .resume("legacy-thread"))
+    }
+
+    func testSessionCacheIncludesProviderAndBackend() {
+        let key = CommandemSessions.cacheKey(commandemPath: "/cli", project: "p", agent: "codex")
+        XCTAssertNotEqual(key, CommandemSessions.cacheKey(commandemPath: "/cli", project: "p", agent: "claude"))
+        XCTAssertNotEqual(key, CommandemSessions.cacheKey(commandemPath: "/other-cli", project: "p", agent: "codex"))
+    }
+}

@@ -170,9 +170,11 @@ commandem brief --apply         # write the managed block (idempotent; your
                               #   from your own history" section from the
                               #   project's own commandem memory (C1, cap 3,
                               #   only where lessons exist)
-commandem brief --mirrors       # also write AGENTS.md + GEMINI.md mirrors so
+commandem brief Commandem # scope to one exact registered project
+commandem brief --mirrors       # create missing AGENTS.md + GEMINI.md mirrors so
                               #   codex/gemini load the same directives
-                              #   natively (managed block, prose preserved)
+                              #   natively (managed block, prose preserved).
+                              #   Existing mirrors sync on every brief run.
 
 # Registry hygiene + observation
 commandem doctor                # audit registry for stale working_dirs,
