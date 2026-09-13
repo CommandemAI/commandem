@@ -80,7 +80,7 @@ final class TranscriptDocTests: XCTestCase {
         let u = TranscriptDoc.fragment(msg("user", "hi"), style: style).string
         let a = TranscriptDoc.fragment(msg("assistant", "yo"), style: style).string
         XCTAssertTrue(u.hasPrefix("\u{25CF} You"), "user header: role dot then name, got \(u.prefix(12))")
-        XCTAssertTrue(a.hasPrefix("\u{25CF} Claude"), "assistant header: role dot then name")
+        XCTAssertTrue(a.hasPrefix("\u{25CF} Assistant"), "assistant header: role dot then name")
     }
 
     func testUserTurnsCarryABubbleAndAssistantTurnsACard() {

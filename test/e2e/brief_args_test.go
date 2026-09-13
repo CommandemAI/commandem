@@ -1,6 +1,8 @@
 package e2e
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -18,7 +20,7 @@ import (
 // registers projects. Only the dry-run default stood between a typo and a
 // fleet-wide write.
 func TestFleetVerbsRefuseAStrayPattern(t *testing.T) {
-	for _, verb := range []string{"brief", "doctor", "import"} {
+	for _, verb := range []string{"doctor", "import"} {
 		t.Run(verb, func(t *testing.T) {
 			c := newCLI(t)
 			c.gitRepo("someproj")
@@ -55,5 +57,41 @@ func TestFleetVerbsBareStillDryRun(t *testing.T) {
 				t.Errorf("bare %s must be a dry run, not a write:\n%s", verb, out)
 			}
 		})
+	}
+}
+
+func TestBriefProjectUpdatesExistingMirrorsOnly(t *testing.T) {
+	c := newCLI(t)
+	project := c.gitRepo("parity")
+	other := c.gitRepo("untouched")
+	if err := os.WriteFile(filepath.Join(project, "AGENTS.md"), []byte("# Keep my guide\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{project, other} {
+		if out, errb, code := c.run("add", dir); code != 0 {
+			t.Fatalf("add: %s %s", out, errb)
+		}
+	}
+	if out, errb, code := c.run("brief", "parity"); code != 0 {
+		t.Fatalf("preview: %s %s", out, errb)
+	}
+	before, _ := os.ReadFile(filepath.Join(project, "AGENTS.md"))
+	if string(before) != "# Keep my guide\n" {
+		t.Fatal("preview wrote file")
+	}
+	if out, errb, code := c.run("brief", "parity", "--apply"); code != 0 {
+		t.Fatalf("apply: %s %s", out, errb)
+	}
+	after, _ := os.ReadFile(filepath.Join(project, "AGENTS.md"))
+	if !strings.Contains(string(after), "# Keep my guide") || !strings.Contains(string(after), "commandem:managed:start") {
+		t.Fatal("mirror not preserved and synced")
+	}
+	for _, path := range []string{filepath.Join(other, "CLAUDE.md"), filepath.Join(project, "GEMINI.md")} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("unexpected write: %s", path)
+		}
+	}
+	if _, _, code := c.run("brief", "missing", "--apply"); code == 0 {
+		t.Fatal("unknown project accepted")
 	}
 }

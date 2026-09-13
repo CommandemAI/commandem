@@ -416,9 +416,7 @@ func TestAgentsRename(t *testing.T) {
 	}
 }
 
-// TestChatAgentGating drives the multi-agent chat entry: an unknown agent and a
-// keyless gemini both refuse cleanly (exit 2) WITHOUT spawning any agent CLI --
-// the gate the safety story depends on.
+// Unknown providers fail; Gemini owns validation of cached login or API keys.
 func TestChatAgentGating(t *testing.T) {
 	c := newCLI(t)
 	c.gitRepo("alpha")
@@ -427,14 +425,14 @@ func TestChatAgentGating(t *testing.T) {
 	if _, _, code := c.run("chat", "--agent", "bogus", "alpha"); code != 2 {
 		t.Errorf("chat --agent bogus: exit %d, want 2", code)
 	}
-	// gemini with no key -> clear refusal naming the key, never spawns gemini.
+	// A keyless Gemini proxy can become ready without a model request.
 	// COMMANDEM_NO_DOTENV=1 guarantees no .env supplies a key regardless of cwd.
 	out, stderr, code := c.runEnv([]string{"COMMANDEM_NO_DOTENV=1"}, "chat", "--agent", "gemini", "alpha")
-	if code != 2 {
-		t.Fatalf("chat --agent gemini (no key): exit %d, want 2\nout=%s\nerr=%s", code, out, stderr)
+	if code != 0 {
+		t.Fatalf("chat --agent gemini (no key): exit %d, want 0\nout=%s\nerr=%s", code, out, stderr)
 	}
-	if !strings.Contains(stderr, "GEMINI_API_KEY") {
-		t.Errorf("gemini no-key refusal should name the key: %s", stderr)
+	if !strings.Contains(out, `"event":"ready"`) {
+		t.Errorf("keyless Gemini should reach ready: %s", out)
 	}
 }
 
@@ -2145,7 +2143,7 @@ func TestBriefConditionalAndLessons(t *testing.T) {
 
 	// Idempotence: an immediate re-apply changes nothing.
 	out, _, code := c.run("brief", "--apply")
-	if code != 0 || !strings.Contains(out, "in-sync") || !strings.Contains(out, "applied to 0 project(s)") {
+	if code != 0 || !strings.Contains(out, "in-sync") || !strings.Contains(out, "applied to 0 file(s)") {
 		t.Errorf("re-apply should be in-sync/0 changes:\n%s", out)
 	}
 
@@ -2198,5 +2196,40 @@ func TestDoctorNoRemote(t *testing.T) {
 	f.Close()
 	if out, _, _ = c.run("doctor"); strings.Contains(out, "NO remote") {
 		t.Errorf("forge = \"none\" repo still flagged:\n%s", out)
+	}
+}
+
+func TestSessionsProviderListingAndSelectedView(t *testing.T) {
+	c := newCLI(t)
+	repo := c.gitRepo("history-provider")
+	c.seedClaudeSession(repo, "claude-thread")
+	c.seedCodexSession(repo, "codex-thread")
+	other := c.gitRepo("history-other")
+	c.seedCodexSession(other, "foreign-thread")
+	for _, agent := range []string{"claude", "codex"} {
+		out, stderr, code := c.run("sessions", "--json", "--agent", agent, "history-provider")
+		if code != 0 {
+			t.Fatalf("%s list: %d %s", agent, code, stderr)
+		}
+		var result struct {
+			Provider string
+			Sessions []struct{ ID string }
+		}
+		if err := json.Unmarshal([]byte(out), &result); err != nil {
+			t.Fatal(err)
+		}
+		if result.Provider != agent || len(result.Sessions) != 1 || result.Sessions[0].ID != agent+"-thread" {
+			t.Fatalf("provider leak: %s", out)
+		}
+	}
+	out, stderr, code := c.run("sessions", "--json", "--view", "--agent", "codex", "--session", "codex-thread", "history-provider")
+	if code != 0 || !strings.Contains(out, "codex retry logic") {
+		t.Fatalf("Codex view: %d %s %s", code, out, stderr)
+	}
+	if _, _, code := c.run("sessions", "--view", "--agent", "codex", "--session", "foreign-thread", "history-provider"); code == 0 {
+		t.Fatal("resumed foreign project")
+	}
+	if _, _, code := c.run("sessions", "--json", "--agent", "unsupported", "history-provider"); code != 2 {
+		t.Fatalf("unsupported provider exit %d", code)
 	}
 }

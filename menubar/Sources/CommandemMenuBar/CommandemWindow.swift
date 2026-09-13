@@ -61,6 +61,7 @@ enum ProjectPrefs {
     /// helpers in ChatPrefs.swift.
     static let perProjectPrefixes = [
         "commandem.chatMode.", "commandem.chatModel.", "commandem.chatEffort.",
+        "commandem.chatModel.codex.", "commandem.chatModel.gemini.",
         "commandem.chatAgent.", "commandem.chatPick.", "commandem.chatDraft.",
         "commandem.chatLastRead.", "commandem.chatAutoContinue.",
         "commandem.defaultView.",
@@ -3838,10 +3839,10 @@ struct ProjectDetailView: View {
                 StatsPaneView(project: project.name, model: model)
                     .id(project.name)
             case .history:
-                HistoryPaneView(project: project.name, model: model) { sessionID in
-                    state.selectSession(sessionID)
+                HistoryPaneView(project: project.name, agent: state.chatAgent, model: model) { sessionID in
+                    state.selectSession(sessionID, agent: state.chatAgent)
                 }
-                .id(project.name)
+                .id("\(project.name)|\(state.chatAgent)")
             case .graph:
                 SessionGraphView(project: project.name, commandemPath: model.commandemPath) { sessionID in
                     state.selectSession(sessionID)

@@ -16,6 +16,7 @@ struct SettingsWindowView: View {
     let model: CommandemModel
 
     @AppStorage(ChatModelPrefs.defaultKey) private var defaultModel = "default"
+    @AppStorage("commandem.defaultChatModel.codex") private var defaultCodexModel = "default"
     @AppStorage(ChatModePrefs.defaultKey) private var defaultMode = "default"
     @AppStorage(ChatEffortPrefs.defaultKey) private var defaultEffort = "default"
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
@@ -190,8 +191,13 @@ struct SettingsWindowView: View {
                     set: { UserDefaults.standard.set($0, forKey: ChatAgentPrefs.defaultKey) })) {
                     ForEach(ChatAgentPrefs.all, id: \.self) { Text(ChatAgentPrefs.label($0)).tag($0) }
                 }
-                Picker("Default model", selection: $defaultModel) {
+                Picker("Default Claude model", selection: $defaultModel) {
                     ForEach(ChatModelPrefs.all, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
+                }
+                Picker("Default Codex model", selection: $defaultCodexModel) {
+                    ForEach(ChatProviderModels.models(for: "codex", selected: defaultCodexModel), id: \.self) {
+                        Text(ChatProviderModels.label($0, agent: "codex")).tag($0)
+                    }
                 }
                 Picker("Default mode", selection: $defaultMode) {
                     ForEach(ChatModePrefs.all, id: \.self) { Text(ChatModePrefs.label($0)).tag($0) }
@@ -662,7 +668,8 @@ struct SettingsWindowView: View {
     // a future key can't be silently forgotten (the audit's completeness item
     // made a guard instead of another hand-list pass).
     static let resettableKeys: [String] = [
-        ChatModelPrefs.defaultKey, ChatModePrefs.defaultKey, ChatEffortPrefs.defaultKey,
+        ChatModelPrefs.defaultKey, "commandem.defaultChatModel.codex",
+        ChatModePrefs.defaultKey, ChatEffortPrefs.defaultKey,
         "commandem.chatModelNudge", "commandem.switchModelOnFlag", "commandem.flagFallbackModel",
         "commandem.chatAllowElevated", "commandem.chatAllowOverride",
         ThemePrefs.modeKey, ThemePrefs.accentKey, StatusPalette.styleKey,

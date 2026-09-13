@@ -59,9 +59,18 @@ struct ComposerChatState: Equatable {
     // The model claude resolved for the session, so the menu can show what
     // "Default" actually is. Empty until the session lands.
     var sessionModel = ""
+    var capabilities: [String]?
+    var capabilityProvider: String?
+
+    func supports(_ action: String, agent: String) -> Bool {
+        if capabilityProvider == agent, let capabilities { return capabilities.contains(action) }
+        return agent.isEmpty || agent == "claude"
+    }
 
     init() {}
     @MainActor init(_ chat: CommandemChat) {
+        capabilities = chat.adapterCapabilities
+        capabilityProvider = chat.capabilityProvider
         connected = chat.connected
         busy = chat.busy
         hasSession = !(chat.sessionID ?? "").isEmpty
@@ -188,18 +197,19 @@ struct ComposerCommandMenu: View, Equatable {
             // 1. CONVERSATION -- the everyday actions on the current chat.
             var items: [DeferredMenu.Item] = [
                 .init(title: "Conversation", isHeader: true),
-                .init(title: "Attach image…") { attachImage() },
+                .init(title: state.supports("images", agent: chatAgent) ? "Attach image…" : "Images unavailable for this agent",
+                      disabled: !state.supports("images", agent: chatAgent)) { attachImage() },
                 .init(title: "New conversation") { pick = .fresh },
                 // claude's /compact: condense the running conversation to free
                 // context. Allowed mid-turn -- claude auto-queues a stdin message
                 // sent during a turn as the NEXT turn (reference_claude_midturn_
                 // stdin_autoqueue), so it need not be greyed while busy.
-                .init(title: "Compact conversation",
-                      disabled: !state.connected) { chat.send("/compact") },
+                .init(title: state.supports("compact", agent: chatAgent) ? "Compact conversation" : "Compaction unavailable for this agent",
+                      disabled: !state.connected || !state.supports("compact", agent: chatAgent)) { chat.send("/compact") },
                 // Branch into a new session, leaving the original intact
                 // (claude --fork-session).
-                .init(title: "Fork conversation",
-                      disabled: !state.hasSession || state.busy) { forkConversation() },
+                .init(title: state.supports("fork", agent: chatAgent) ? "Fork conversation" : "Fork unavailable for this agent",
+                      disabled: !state.hasSession || state.busy || !state.supports("fork", agent: chatAgent)) { forkConversation() },
                 .init(title: "Export conversation…",
                       disabled: !state.hasMessages) { exportConversation() },
                 // End the session entirely (not Stop, which interrupts one
@@ -248,6 +258,15 @@ struct ComposerCommandMenu: View, Equatable {
             for a in ChatAgentPrefs.all {
                 items.append(.init(title: ChatAgentPrefs.label(a),
                                    checked: a == chatAgent) { chatAgent = a })
+            }
+
+            if chatAgent == "codex" || chatAgent == "gemini" {
+                items.append(.separator)
+                items.append(.init(title: "\(ChatAgentPrefs.label(chatAgent)) model", isHeader: true))
+                for m in ChatProviderModels.models(for: chatAgent, selected: chatModel) {
+                    items.append(.init(title: ChatProviderModels.label(m, agent: chatAgent),
+                                       checked: m == chatModel) { chatModel = m })
+                }
             }
 
             // 4. MODEL & EFFORT -- claude-only (a claude model id is invalid
@@ -431,7 +450,7 @@ struct ComposerControlsCluster: View, Equatable {
     /// separately above and stays fresh.
     static func sessionsMenuIdentity(_ a: [CommandemSessions.SessionInfo],
                                      _ b: [CommandemSessions.SessionInfo]) -> Bool {
-        a.count == b.count && zip(a, b).allSatisfy { $0.id == $1.id && $0.title == $1.title }
+        a.count == b.count && zip(a, b).allSatisfy { $0.id == $1.id && $0.provider == $1.provider && $0.title == $1.title }
     }
 
     var body: some View {
@@ -572,8 +591,8 @@ struct ComposerControlsCluster: View, Equatable {
                 items.append(.init(title: "Resume a session", isHeader: true))
                 for s in sessions.prefix(Self.menuSessionCap) {
                     items.append(.init(
-                        title: "\(s.displayTitle)  ·  \(s.lastActivity.prefix(16))  ·  \(s.messages) msgs",
-                        checked: pick == .resume(s.id)) { pick = .resume(s.id) })
+                        title: "\(s.displayTitle)  ·  \(s.lastActivity.prefix(16))  ·  \(s.messageCountLabel)",
+                        checked: pick == s.resumePick) { pick = s.resumePick })
                 }
                 if sessions.count > Self.menuSessionCap {
                     items.append(.separator)
