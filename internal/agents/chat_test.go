@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -700,5 +701,27 @@ func TestToolProgressKnownAndIgnored(t *testing.T) {
 	}
 	if evs := mapClaudeEvent(raw, time.Now()); len(evs) != 0 {
 		t.Fatalf("tool_progress should map to no events, got %+v", evs)
+	}
+}
+
+// Thinking blocks persist in the transcript, so replay must surface them --
+// the reasoning is conversation record, not stream-only ephemera (owner,
+// 2026-09-13). Order matters: the thinking event precedes the message text.
+func TestMapClaudeEventReplaysThinkingBlocks(t *testing.T) {
+	raw := []byte(`{"type":"assistant","message":{"role":"assistant","content":[` +
+		`{"type":"thinking","thinking":"weigh the options"},` +
+		`{"type":"text","text":"the answer"}]}}`)
+	evs := mapClaudeEvent(raw, time.Now())
+	var kinds []string
+	for _, e := range evs {
+		kinds = append(kinds, e.Event)
+	}
+	ti := slices.Index(kinds, "thinking")
+	mi := slices.Index(kinds, "message")
+	if ti < 0 || mi < 0 || ti > mi {
+		t.Fatalf("want thinking before message, got %v", kinds)
+	}
+	if evs[ti].Text != "weigh the options" {
+		t.Fatalf("thinking text = %q", evs[ti].Text)
 	}
 }

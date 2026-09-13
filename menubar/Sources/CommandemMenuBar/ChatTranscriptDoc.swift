@@ -371,6 +371,38 @@ enum TranscriptDoc {
                 }
             }
 
+        case "thinking":
+            // Extended-thinking kept as RECORD, rendered QUIET (owner asked
+            // for thinking in the history -- while also asking for LESS
+            // transcript noise, so the default is one dim line). Same
+            // in-place toggle as a tool result: the arrowhead expands the
+            // full reasoning, capped like every other text sink.
+            let headPara = para(before: 8, spacing: 2)
+            let headFont = NSFont.systemFont(ofSize: 10, weight: .semibold)
+            func thinkRun(_ s: String, link: URL? = nil) -> NSAttributedString {
+                var a: [NSAttributedString.Key: Any] = [
+                    .font: headFont, .foregroundColor: NSColor.tertiaryLabelColor,
+                    .paragraphStyle: headPara]
+                if let link { a[.link] = link }
+                return NSAttributedString(string: s, attributes: a)
+            }
+            out.append(thinkRun("\u{2733} Thinking"))
+            out.append(thinkRun(expandedTool ? "  \u{25B4}" : "  \u{25BE}",
+                                link: linkURL(action: "tool", message: m.id)))
+            out.append(thinkRun("\n"))
+            if expandedTool {
+                let slice = DisplaySlice.head(m.text, cap: DisplaySlice.rowCap)
+                out.append(NSAttributedString(string: String(slice.shown) + "\n", attributes: [
+                    .font: italicized(NSFont.systemFont(ofSize: max(style.bodySize - 1, 9))),
+                    .foregroundColor: NSColor.secondaryLabelColor,
+                    .paragraphStyle: para(spacing: 2),
+                ]))
+                if slice.hidden > 0 {
+                    out.append(chrome("… +\(slice.hidden) more chars\n",
+                                      style: style, color: .tertiaryLabelColor))
+                }
+            }
+
         case "system":
             out.append(NSAttributedString(string: String(m.text.prefix(2000)) + "\n", attributes: [
                 .font: NSFont.systemFont(ofSize: 10),
@@ -1482,6 +1514,11 @@ enum TranscriptDoc {
         var expanded: Set<UUID>
         /// Tool rows currently expanded.
         var expandedTools: Set<UUID>
+        /// Collapsed tool-call RUNS currently expanded, keyed by the run
+        /// head's message id. A separate set from expandedTools on purpose:
+        /// the head row's own result arrowhead must keep toggling ITS result,
+        /// not fold the whole run back.
+        var expandedRuns: Set<UUID> = []
     }
 
     /// A decoration range with trailing newlines removed.
@@ -1576,6 +1613,70 @@ enum TranscriptDoc {
         return m.timestamp.timeIntervalSince(prev.timestamp) < 300
     }
 
+    /// A run of consecutive tool rows at least this long folds to one summary
+    /// line ("⚙ 12 tool calls · Bash ×10, Read ×2 ▾"). Below it, rows render
+    /// individually -- three tool calls are signal, twelve are noise.
+    static let toolRunFoldThreshold = 4
+
+    /// Maps each index of a collapsible tool run to the run head's message
+    /// id. Runs break at the New-marker boundary so the divider still renders.
+    static func toolRunHeads(_ messages: [CommandemChat.ChatMessage],
+                             boundary: Int = -1) -> [Int: UUID] {
+        var out: [Int: UUID] = [:]
+        var i = 0
+        while i < messages.count {
+            guard messages[i].role == "tool" else { i += 1; continue }
+            var j = i + 1
+            while j < messages.count, messages[j].role == "tool", j != boundary { j += 1 }
+            if j - i >= toolRunFoldThreshold {
+                let head = messages[i].id
+                for k in i..<j { out[k] = head }
+            }
+            i = j
+        }
+        return out
+    }
+
+    private static func toolRunLine(_ label: String, arrow: String, head: UUID,
+                                    failed: Bool) -> NSAttributedString {
+        let font = NSFont.monospacedSystemFont(ofSize: 10, weight: .regular)
+        let p = para(before: 8, spacing: 2)
+        let s = NSMutableAttributedString()
+        s.append(NSAttributedString(string: label, attributes: [
+            .font: font, .paragraphStyle: p,
+            .foregroundColor: failed ? NSColor.systemRed : NSColor.secondaryLabelColor,
+        ]))
+        s.append(NSAttributedString(string: "  " + arrow + "\n", attributes: [
+            .font: font, .paragraphStyle: p,
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .link: linkURL(action: "toolrun", message: head),
+        ]))
+        return s
+    }
+
+    private static func toolRunSummary(_ run: [CommandemChat.ChatMessage],
+                                       head: UUID, style: Style) -> NSAttributedString {
+        var counts: [String: Int] = [:]
+        var order: [String] = []
+        for r in run where !r.toolName.isEmpty {
+            if counts[r.toolName] == nil { order.append(r.toolName) }
+            counts[r.toolName, default: 0] += 1
+        }
+        let failed = run.filter { $0.toolError && $0.toolName != "AskUserQuestion" }.count
+        var label = "\u{2699} \(run.count) tool calls"
+        let parts = order.prefix(4).map { name -> String in
+            let n = counts[name] ?? 0
+            return n > 1 ? "\(name) \u{00D7}\(n)" : name
+        }
+        if !parts.isEmpty { label += "  \u{00B7}  " + parts.joined(separator: ", ") }
+        if failed > 0 { label += "  \u{00B7}  \(failed) failed" }
+        return toolRunLine(label, arrow: "\u{25BE}", head: head, failed: failed > 0)
+    }
+
+    private static func toolRunHeader(_ head: UUID, style: Style) -> NSAttributedString {
+        toolRunLine("\u{2699} tool calls", arrow: "\u{25B4}", head: head, failed: false)
+    }
+
     static func buildWithRanges(_ messages: [CommandemChat.ChatMessage], style: Style,
                                 newMarker: Date?, policy: ActionPolicy? = nil)
         -> (text: NSAttributedString, ranges: [UUID: NSRange]) {
@@ -1585,7 +1686,32 @@ enum TranscriptDoc {
         var ranges: [UUID: NSRange] = [:]
         let out = NSMutableAttributedString()
         let boundary = ChatTranscriptView.firstNewBoundary(messages, marker: newMarker)
+        // Runs of consecutive tool rows COLLAPSE to one summary line (owner,
+        // 2026-09-13: "the bash commands in message histories can be kinda
+        // excessive... condense blocks of them into a collapsed message").
+        // headOf[i] names the run's first message when the run is long enough
+        // to fold; the head's id keys the expand state (ActionPolicy's
+        // expandedRuns -- its own set, so the head row's result arrowhead
+        // keeps its own meaning when the run is open).
+        let headOf = toolRunHeads(messages, boundary: boundary ?? -1)
         for (i, m) in messages.enumerated() {
+            if let head = headOf[i] {
+                if !(policy?.expandedRuns.contains(head) ?? false) {
+                    if m.id == head {
+                        var run: [CommandemChat.ChatMessage] = []
+                        var k = i
+                        while k < messages.count, headOf[k] == head { run.append(messages[k]); k += 1 }
+                        let start = out.length
+                        out.append(toolRunSummary(run, head: head, style: style))
+                        for r in run { ranges[r.id] = NSRange(location: start, length: out.length - start) }
+                    }
+                    continue // non-head rows of a folded run render nothing
+                }
+                if m.id == head {
+                    // Expanded: a fold-back line above the rows.
+                    out.append(toolRunHeader(head, style: style))
+                }
+            }
             if i == boundary {
                 out.append(NSAttributedString(string: "\u{2500}\u{2500} New \u{2500}\u{2500}\n", attributes: [
                     .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
@@ -2162,8 +2288,14 @@ final class HoverActionBar: NSView {
     // The bar is a floating control, so it moves like one: press anywhere on
     // its CHROME (not on a button -- those handle their own clicks) and drag.
     // The position persists, because a control you placed once should stay
-    // placed. `onMoved` reports the new offset from the pane's top-right.
-    var onMoved: ((CGPoint) -> Void)?
+    // placed. `onMoved` reports the new FRAME (parent coords); the OWNER
+    // translates it into its own offset semantics -- anchor-delta for the
+    // per-message placement, corner-relative for the fallback. The bar used
+    // to bake in corner-relative reporting while updateBar applied the value
+    // as an anchor delta: one drag near the bottom of a tall transcript
+    // stored a ~1979pt "fine-tune" that pinned every later bar to the pane
+    // corner (owner report 2026-09-13).
+    var onMoved: ((NSRect) -> Void)?
     private var dragOrigin: NSPoint?
 
     override func mouseDown(with event: NSEvent) {
@@ -2180,11 +2312,7 @@ final class HoverActionBar: NSView {
         f.origin.x = min(max(0, f.origin.x), max(0, parent.bounds.width - f.width))
         f.origin.y = min(max(0, f.origin.y), max(0, parent.bounds.height - f.height))
         frame = f
-        // Report as an offset from the TOP-RIGHT corner, which is the anchor
-        // the default is expressed in -- so a resized pane keeps the bar in
-        // the same relationship to the corner rather than drifting.
-        onMoved?(CGPoint(x: parent.bounds.width - f.maxX,
-                         y: parent.bounds.height - f.maxY))
+        onMoved?(f)
     }
 
     override func mouseUp(with event: NSEvent) { dragOrigin = nil }
@@ -2328,7 +2456,6 @@ final class HoverTextView: NSTextView {
         let b = HoverActionBar(spec: spec) { [weak self] action, id in
             self?.onBarAction?(action, id)
         }
-        b.onMoved = { ChatAppearancePrefs.setHoverBarOffset($0) }
         let size = b.fittingSize
         let off = ChatAppearancePrefs.hoverBarOffset
         // PER-MESSAGE anchor: float the bar at the hovered bubble's RIGHT edge,
@@ -2346,15 +2473,31 @@ final class HoverTextView: NSTextView {
             // center on the text it's supposed to apply to"). The bar's right
             // edge meets the bubble's right edge; its vertical center meets the
             // bubble's. The stored offset stays a draggable global fine-tune.
-            var x = bubble.maxX - size.width + off.x
-            var y = bubble.midY - size.height / 2 + off.y
+            let anchorX = bubble.maxX - size.width
+            let anchorY = bubble.midY - size.height / 2
+            var x = anchorX + off.x
+            var y = anchorY + off.y
             x = min(max(0, x), max(0, bounds.width - size.width))
             y = min(max(0, y), max(0, bounds.height - size.height))
             b.frame = NSRect(x: x, y: y, width: size.width, height: size.height)
+            // A drag stores the DELTA FROM THE ANCHOR (the setter clamps it to
+            // the fine-tune band) -- never a corner-relative distance, which is
+            // what pinned the bar to the pane corner (see onMoved's doc).
+            b.onMoved = { f in
+                ChatAppearancePrefs.setHoverBarOffset(
+                    CGPoint(x: f.origin.x - anchorX, y: f.origin.y - anchorY))
+            }
             addSubview(b)
         } else {
-            // Rect unavailable (rare): fall back to the pane-corner placement.
+            // Rect unavailable (rare): fall back to the pane-corner placement,
+            // where a drag keeps the historical corner-relative meaning (the
+            // setter's band clamp bounds it either way).
             b.frame = Self.barFrame(size: size, in: host.bounds, offset: off)
+            b.onMoved = { [weak host] f in
+                guard let hb = host?.bounds else { return }
+                ChatAppearancePrefs.setHoverBarOffset(
+                    CGPoint(x: hb.width - f.maxX, y: hb.height - f.maxY))
+            }
             host.addSubview(b)
         }
         bar = b

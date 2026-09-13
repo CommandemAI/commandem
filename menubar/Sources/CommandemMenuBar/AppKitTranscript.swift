@@ -81,6 +81,14 @@ struct AppKitTranscriptView: NSViewRepresentable {
     /// to the bottom. Both stay OUT of the document rebuild (the key guard).
     var onScrolledUpChanged: ((Bool) -> Void)? = nil
     var scrollToLatestToken: Int = 0
+    /// The sender label for assistant turns ("Claude", "Codex", ...). This
+    /// view NEVER set it, so the document path -- the shipped renderer --
+    /// showed the Style default "Assistant" no matter which agent was picked
+    /// (owner report 2026-09-13); the chatAgentName environment only fed the
+    /// pre-conversion SwiftUI transcript. Passed explicitly because an
+    /// explicit argument cannot silently miss a representable the way an
+    /// environment default can.
+    var agentName: String = "Assistant"
 
     private var style: TranscriptDoc.Style {
         .init(bodySize: ChatAppearancePrefs.size(fontSizeName),
@@ -89,7 +97,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
               showSender: ChatAppearancePrefs.showSender,
               showStamp: ChatAppearancePrefs.showTimestamp,
               bubbleRadius: ChatAppearancePrefs.bubbleRadius,
-              inlineActions: ChatAppearancePrefs.inlineActions)
+              inlineActions: ChatAppearancePrefs.inlineActions,
+              agentName: agentName)
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
@@ -99,6 +108,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
         /// SwiftUI binding would re-render the pane on every disclosure.
         var expanded: Set<UUID> = []
         var expandedTools: Set<UUID> = []
+        /// Collapsed tool-call runs the user opened (keyed by run head id).
+        var expandedRuns: Set<UUID> = []
         var actions: ChatRowActions?
         var messages: [CommandemChat.ChatMessage] = []
         var onShowAllHistory: (() -> Void)?
@@ -248,6 +259,11 @@ struct AppKitTranscriptView: NSViewRepresentable {
             case "tool":
                 if expandedTools.contains(id) { expandedTools.remove(id) }
                 else { expandedTools.insert(id) }
+                rebuild?()
+                return true
+            case "toolrun":
+                if expandedRuns.contains(id) { expandedRuns.remove(id) }
+                else { expandedRuns.insert(id) }
                 rebuild?()
                 return true
             default:
@@ -489,7 +505,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
         }
         let policy = actions == nil ? nil : TranscriptDoc.ActionPolicy(
             canRetry: canRetry,
-            expanded: c.expanded, expandedTools: c.expandedTools)
+            expanded: c.expanded, expandedTools: c.expandedTools,
+            expandedRuns: c.expandedRuns)
         let built = TranscriptDoc.buildWithRanges(painted, style: style,
                                                   newMarker: newMarker, policy: policy)
         out.append(built.text)

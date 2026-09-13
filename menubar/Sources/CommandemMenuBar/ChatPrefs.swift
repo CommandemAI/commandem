@@ -222,14 +222,30 @@ enum ChatAppearancePrefs {
     /// put it -- dragging it is the customization.
     static let hoverBarDXKey = "commandem.chatHoverBarDX"
     static let hoverBarDYKey = "commandem.chatHoverBarDY"
+    /// The offset is a small FINE-TUNE around the per-message anchor. It was
+    /// originally corner-relative (pre 2026-08-29), so a legacy value can be
+    /// enormous -- one stored DY of 1979 pinned the bar to the pane corner on
+    /// every hover (the clamp ate the anchor; owner report 2026-09-13). Any
+    /// component beyond the band is a corner-era value with no meaning under
+    /// anchor semantics: self-heal to zero rather than clamp, because a
+    /// clamped 1979 is still an arbitrary 60pt shove nobody asked for.
+    static let hoverBarFineTuneBand: CGFloat = 60
     static var hoverBarOffset: CGPoint {
         let d = UserDefaults.standard
-        return CGPoint(x: d.double(forKey: hoverBarDXKey), y: d.double(forKey: hoverBarDYKey))
+        let p = CGPoint(x: d.double(forKey: hoverBarDXKey), y: d.double(forKey: hoverBarDYKey))
+        if abs(p.x) > hoverBarFineTuneBand || abs(p.y) > hoverBarFineTuneBand {
+            setHoverBarOffset(.zero)
+            return .zero
+        }
+        return p
     }
     static func setHoverBarOffset(_ p: CGPoint) {
         let d = UserDefaults.standard
-        d.set(Double(p.x), forKey: hoverBarDXKey)
-        d.set(Double(p.y), forKey: hoverBarDYKey)
+        let clamp: (CGFloat) -> Double = {
+            Double(min(max($0, -hoverBarFineTuneBand), hoverBarFineTuneBand))
+        }
+        d.set(clamp(p.x), forKey: hoverBarDXKey)
+        d.set(clamp(p.y), forKey: hoverBarDYKey)
     }
 
     static let animationSpeeds = ["Instant", "Fast", "Normal", "Slow"]

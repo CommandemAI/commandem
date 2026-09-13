@@ -1022,6 +1022,7 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 			var blocks []struct {
 				Type      string          `json:"type"`
 				Text      string          `json:"text"`
+				Thinking  string          `json:"thinking"`
 				Name      string          `json:"name"`
 				ID        string          `json:"id"`
 				Input     json.RawMessage `json:"input"`
@@ -1034,6 +1035,17 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 				switch c.Type {
 				case "text":
 					b.WriteString(c.Text)
+				case "thinking":
+					// Extended-thinking blocks persist in the transcript, so a
+					// resumed session replays them too -- the reasoning is part
+					// of the conversation record, not stream-only ephemera
+					// (owner: "why aren't the thinking comments shown and kept
+					// in the message history?"). Capped like tool results; the
+					// full text lives in the session file.
+					if c.Thinking != "" {
+						capped, _ := capText(c.Thinking)
+						out = append(out, ChatEvent{Event: "thinking", Ts: ts, Text: capped})
+					}
 				case "tool_use":
 					if c.Name == "ExitPlanMode" {
 						// Plan mode finished: surface the plan for an

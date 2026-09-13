@@ -1388,6 +1388,19 @@ final class CommandemChat {
         }
     }
 
+    /// Settle the live thinking buffer into the transcript as its own row
+    /// instead of discarding it (owner: "why aren't the thinking comments
+    /// shown and kept in the message history?"). Called at each boundary that
+    /// used to zero the buffer mid-turn -- first answer delta, a tool call,
+    /// the assistant message -- so the record keeps the reasoning in the
+    /// order it happened. Error/stop/reset paths still discard: a torn
+    /// half-thought from an aborted turn is noise, not record.
+    private func commitThinking() {
+        guard !thinkingBuf.isEmpty else { return }
+        liveBuf.append(ChatMessage(role: "thinking", text: thinkingBuf))
+        thinkingBuf = ""
+    }
+
     private func flushRender() {
         renderScheduled = false
         commitLive()
@@ -1786,11 +1799,20 @@ final class CommandemChat {
             // storm), bypassing scheduleRender's coalescing entirely.
             if loading { loading = false }
             flushHistory()
-            if let t = ev.text { thinkingBuf += t; scheduleRender() }
+            if ev.historical ?? false {
+                // A resumed session replays its thinking blocks (whole, one
+                // event per block, never a token stream): keep them in the
+                // record like any other turn content.
+                if let t = ev.text, !t.isEmpty {
+                    appendHistory(ChatMessage(role: "thinking", text: t,
+                                              timestamp: parseEventTS(ev.ts),
+                                              historical: true))
+                }
+            } else if let t = ev.text { thinkingBuf += t; scheduleRender() }
         case "delta":
             if loading { loading = false }
             flushHistory()
-            thinkingBuf = ""
+            commitThinking()
             if let t = ev.text { streamingBuf += t; scheduleRender() }
         case "message":
             let role = ev.role ?? "assistant"
@@ -1819,12 +1841,13 @@ final class CommandemChat {
                        ?? messages.last(where: { $0.role == "system" }))?.text == text {
                     break
                 }
+                if role == "assistant" { commitThinking() }
                 liveBuf.append(ChatMessage(role: role, text: text, timestamp: ts))
                 // Message events are 1-2 per turn (never the burst source --
                 // that's tools), so they commit SYNCHRONOUSLY: through the
                 // buffer to preserve ordering after coalesced tool rows, then
                 // an immediate flush so the paint-immediately contract holds.
-                if role == "assistant" { streamingBuf = ""; thinkingBuf = "" }
+                if role == "assistant" { streamingBuf = "" }
                 flushRender()
             }
         case "tool":
@@ -1882,8 +1905,8 @@ final class CommandemChat {
                 appendHistory(m)  // batched + bounded like other history
             } else {
                 flushHistory()
+                commitThinking()  // reasoning that preceded this tool call
                 liveBuf.append(m)
-                thinkingBuf = ""
                 scheduleRender()  // coalesced: commits on the render tick
             }
         case "tool_result":

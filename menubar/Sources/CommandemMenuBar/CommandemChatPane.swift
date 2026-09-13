@@ -493,14 +493,18 @@ struct ChatPaneView: View {
                     // to the newest message. Restores the pill the SwiftUI
                     // transcript had before the 229x document conversion.
                     onScrolledUpChanged: { chatScrolledUp = $0 },
-                    scrollToLatestToken: chatJumpToken)
+                    scrollToLatestToken: chatJumpToken,
+                    agentName: ChatAgentPrefs.label(chatAgent))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     // Parity with the SwiftUI path: the optional chat
                     // background shows through (the scroll view draws none),
                     // and right-click changes appearance in context.
                     .background(ChatBackgroundView(bg: ChatBackgroundCatalog.byID(chatBackground)))
                     .contextMenu { chatAppearanceMenu }
-                    .overlay(alignment: .bottomTrailing) {
+                    // Bottom-CENTER (owner, 2026-09-13): the trailing corner is
+                    // where the hover bar and scrollbar live; centered matches
+                    // the jump-to-latest affordance in every messaging app.
+                    .overlay(alignment: .bottom) {
                         if chatScrolledUp {
                             Button { chatJumpToken &+= 1 } label: {
                                 Image(systemName: "chevron.down")

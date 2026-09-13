@@ -154,3 +154,41 @@ final class HoverBarPlacementTests: XCTestCase {
         XCTAssertEqual(f.minY, 0, accuracy: 0.5)
     }
 }
+
+/// The stored offset is a small FINE-TUNE around the per-message anchor.
+/// A legacy corner-era value (one drag stored DY=1979) applied as an anchor
+/// delta pinned the bar to the pane corner on every hover -- so out-of-band
+/// values self-heal to zero and the setter clamps into the band.
+final class HoverBarOffsetPrefTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        UserDefaults.standard.removeObject(forKey: ChatAppearancePrefs.hoverBarDXKey)
+        UserDefaults.standard.removeObject(forKey: ChatAppearancePrefs.hoverBarDYKey)
+    }
+    override func tearDown() {
+        UserDefaults.standard.removeObject(forKey: ChatAppearancePrefs.hoverBarDXKey)
+        UserDefaults.standard.removeObject(forKey: ChatAppearancePrefs.hoverBarDYKey)
+        super.tearDown()
+    }
+
+    func testLegacyCornerEraOffsetSelfHealsToZero() {
+        UserDefaults.standard.set(22.41, forKey: ChatAppearancePrefs.hoverBarDXKey)
+        UserDefaults.standard.set(1978.83, forKey: ChatAppearancePrefs.hoverBarDYKey)
+        XCTAssertEqual(ChatAppearancePrefs.hoverBarOffset, .zero,
+                       "a corner-era value has no meaning under anchor semantics")
+        XCTAssertEqual(UserDefaults.standard.double(forKey: ChatAppearancePrefs.hoverBarDYKey), 0,
+                       "the heal persists so the bad value cannot come back")
+    }
+
+    func testSetterClampsIntoTheFineTuneBand() {
+        ChatAppearancePrefs.setHoverBarOffset(CGPoint(x: -500, y: 500))
+        let p = ChatAppearancePrefs.hoverBarOffset
+        XCTAssertEqual(p.x, -ChatAppearancePrefs.hoverBarFineTuneBand)
+        XCTAssertEqual(p.y, ChatAppearancePrefs.hoverBarFineTuneBand)
+    }
+
+    func testInBandOffsetRoundTrips() {
+        ChatAppearancePrefs.setHoverBarOffset(CGPoint(x: 12, y: -8))
+        XCTAssertEqual(ChatAppearancePrefs.hoverBarOffset, CGPoint(x: 12, y: -8))
+    }
+}
