@@ -43,6 +43,7 @@ struct SettingsWindowView: View {
     @AppStorage(ChatAppearancePrefs.thinkingIconKey) private var thinkingIcon = ""
     @AppStorage(ChatAppearancePrefs.bubbleRadiusKey) private var bubbleRadius = 14.0
     @AppStorage(ChatAppearancePrefs.inlineActionsKey) private var inlineActions = false
+    @AppStorage(ChatAppearancePrefs.foldStepsKey) private var foldSteps = true
     @AppStorage(ChatAppearancePrefs.showThinkingKey) private var chatShowThinking = true
     @AppStorage(ChatAppearancePrefs.stampKey) private var chatShowTimestamp = true
     // Customizable flavor text (CustomMessages). Empty => the built-in defaults.
@@ -360,6 +361,10 @@ struct SettingsWindowView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Toggle("Show actions under each message", isOn: $inlineActions)
                 Text("Off: actions appear as a small bar when you hover a message (Copy, Reply, Edit\u{2026}). On: the old always-visible text row returns as well.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Toggle("Condense steps into one line", isOn: $foldSteps)
+                Text("On (default): runs of tool calls and thinking collapse to a single \u{201C}\u{2699} N steps\u{201D} line you can expand in place. Off: every step keeps its own row.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Independent: turn either off and the other still shows. Consecutive messages from the same sender are already grouped under one header, so turning both off leaves a clean run of messages.")

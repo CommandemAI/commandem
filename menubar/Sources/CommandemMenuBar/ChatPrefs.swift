@@ -184,6 +184,14 @@ enum ChatAppearancePrefs {
         UserDefaults.standard.object(forKey: showThinkingKey) as? Bool ?? true
     }
 
+    /// Fold runs of consecutive tool/thinking rows into one "N steps" line.
+    /// COLLAPSED is the default (the owner's call, same message that asked
+    /// for the pref); off keeps every step as its own row.
+    static let foldStepsKey = "commandem.chatFoldSteps"
+    static var foldSteps: Bool {
+        UserDefaults.standard.object(forKey: foldStepsKey) as? Bool ?? true
+    }
+
     static var showSender: Bool {
         (UserDefaults.standard.object(forKey: senderKey) as? NSNumber)?.boolValue ?? true
     }
@@ -572,7 +580,10 @@ enum ChatModelPrefs {
 // Model and live-session preferences are isolated by provider; switching agents
 // restores that provider's own conversation, or starts fresh if it has none.
 enum ChatAgentPrefs {
-    static let all = ["claude", "codex", "gemini"]
+    // "local" is the open-source-models agent (phase 412): a model on the
+    // machine's own OpenAI-compatible server (ollama / LM Studio / llama.cpp),
+    // chat-only until the gated tool loop ships, zero cloud spend.
+    static let all = ["claude", "codex", "gemini", "local"]
     // Global default (audit quick-win #1): the agent a NEW project's chat
     // uses -- parity with model/mode/effort, which always had one. A
     // per-project pick still wins. PrefsSync reconciles this with

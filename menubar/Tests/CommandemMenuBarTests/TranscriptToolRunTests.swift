@@ -106,3 +106,17 @@ extension TranscriptToolRunTests {
                       "a thought must not push a single tool call over the fold threshold")
     }
 }
+
+/// The pref: collapsed by default; off keeps every row (owner ask).
+extension TranscriptToolRunTests {
+    func testFoldStepsOffKeepsEveryRow() {
+        let messages = [msg("user", "go")] + (0..<5).map { _ in tool() } + [msg("assistant", "ok")]
+        var st = style; st.foldSteps = false
+        let open = TranscriptDoc.build(messages, style: st, newMarker: nil,
+                                       policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertEqual(open.string.components(separatedBy: "\u{2699}").count - 1, 5,
+                       "pref off: every step keeps its own row")
+        XCTAssertFalse(open.string.contains("steps"), "no summary line when unfolded")
+        XCTAssertTrue(ChatAppearancePrefs.foldSteps, "collapsed is the shipped default")
+    }
+}

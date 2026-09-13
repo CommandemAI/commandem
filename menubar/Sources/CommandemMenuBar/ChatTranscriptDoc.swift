@@ -168,6 +168,10 @@ enum TranscriptDoc {
         /// tap targets without hovering.
         var inlineActions: Bool = false
         var agentName: String = "Assistant"
+        /// Fold 2+ step runs to one line (the owner's default); the Settings
+        /// toggle turns it off for always-expanded rows. Rides Style so a
+        /// flip re-keys the document.
+        var foldSteps: Bool = true
 
         var body: NSFont { TranscriptDoc.nsFont(size: bodySize, designName: designName) }
         var mono: NSFont { NSFont.monospacedSystemFont(ofSize: max(bodySize - 1, 9), weight: .regular) }
@@ -1714,7 +1718,7 @@ enum TranscriptDoc {
         // to fold; the head's id keys the expand state (ActionPolicy's
         // expandedRuns -- its own set, so the head row's result arrowhead
         // keeps its own meaning when the run is open).
-        let headOf = toolRunHeads(messages, boundary: boundary ?? -1)
+        let headOf = style.foldSteps ? toolRunHeads(messages, boundary: boundary ?? -1) : [:]
         for (i, m) in messages.enumerated() {
             if let head = headOf[i] {
                 if !(policy?.expandedRuns.contains(head) ?? false) {
