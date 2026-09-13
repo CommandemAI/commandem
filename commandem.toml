@@ -215,6 +215,10 @@ name = "Commandem"
   milestone = "Reach native parity across every surface"
   issue = 0
 
+  [[phase.comment]]
+    text = "FIRST TASK DONE 2026-09-13: the real-composition probe exists (ChatPaneRealCompositionProbeTests, 164334b8) and its first run answers the phase's open question in the direction it suspected. Composition: TextKit document transcript + the REAL composer clusters (ComposerCommandMenu + ComposerControlsCluster, 5-session resume menu). SCROLL: doc alone 116us median/pass; real chrome +136% but tiny in absolute terms (273us per 120-step pass) and isolation recovers only 6% -- scroll is NOT the lever. TICK (the GraphHost.flushTransactions path the field samples name): 5.8ms -> 15.3ms per 40 published ticks under real chrome (381us/tick), and an IsolatedHost boundary around the chrome recovers 96% of the tax (6.1ms, back to bare). READING: the port may be unnecessary -- the cheap fix is hosting the real composer chrome in the existing IsolatedHost, which the synthetic probe's arm D/E already prototyped with height plumbing. CAVEAT, stated: run captured at load 8.1/16 cores (0.5/core, above the soak gate's threshold); the 96% recovery is consistent across reps (spread 5952-8015us vs 14130-20139us, no overlap) so the SIGNAL stands, but rerun quiet before shipping. NEXT: wire the isolated-chrome arrangement behind a flag, rerun the probe quiet, then 3x soak before it ships (UI-perf bar)."
+    at = "2026-09-13T15:23:46Z"
+
 [[phase]]
   title = "Pass cost, not publish rate: chat header telemetry moves to a leaf"
   status = "done"
