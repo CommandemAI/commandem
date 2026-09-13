@@ -31,14 +31,47 @@ enum ChatProviderModels {
         }.map(\.slug)
     }
 
-    // One disk read per app launch; never perform file IO at token-render rate.
-    static let codexModels: [String] = {
+    // Seeded synchronously from the local cache at launch (cheap, keeps the
+    // first paint populated), then REFRESHED through the Go contract
+    // (`commandem model --agent codex --json`, phase 395.4) whenever the
+    // provider picker shows codex -- so the list is no longer frozen at
+    // whatever the file held at process start (provider-audit finding 7),
+    // and every client shares the CLI's catalog read. Main-actor: readers
+    // are SwiftUI bodies; never perform file IO at token-render rate.
+    @MainActor private(set) static var codexModels: [String] = {
         let home = ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
         guard let data = try? Data(contentsOf: home.appendingPathComponent("models_cache.json")) else { return [] }
         return decode(data)
     }()
 
+    /// The CLI wire shape ({"agent","models","fetched_at"}); pure for tests.
+    static func decodeWire(_ data: Data) -> [String]? {
+        struct Wire: Decodable { let models: [String] }
+        return (try? JSONDecoder().decode(Wire.self, from: data))?.models
+    }
+
+    @MainActor private static var lastCodexRefresh: Date?
+    @MainActor private static var codexRefreshInFlight = false
+
+    /// Refresh the codex catalog through the Go-owned contract. At most one
+    /// in flight; at most one per minute (the vendor cache itself changes
+    /// rarely -- this exists so a list fetched after launch is SEEN without
+    /// an app restart, not to poll). A failed shell keeps the current list.
+    @MainActor static func refreshCodex(commandemPath: String?) async {
+        guard let commandemPath, !codexRefreshInFlight else { return }
+        if let last = lastCodexRefresh, Date().timeIntervalSince(last) < 60 { return }
+        codexRefreshInFlight = true
+        defer { codexRefreshInFlight = false }
+        lastCodexRefresh = Date()
+        let result = await CommandemExec.capture(commandemPath: commandemPath,
+                                                 ["model", "--agent", "codex", "--json"])
+        guard result.ok, let fresh = decodeWire(Data(result.output.utf8)),
+              !fresh.isEmpty, fresh != codexModels else { return }
+        codexModels = fresh
+    }
+
+    @MainActor
     static func models(for agent: String, selected: String = "default") -> [String] {
         var result = agent == "claude" ? ChatModelPrefs.all
             : ["default"] + (agent == "codex" ? codexModels : [])
@@ -56,6 +89,9 @@ enum ChatProviderModels {
 struct ChatProviderPicker: View {
     @Binding var agent: String
     @Binding var model: String
+    // For the codex catalog refresh through the Go contract; nil skips
+    // (CommandemExec.capture refuses a nil path cleanly).
+    var commandemPath: String? = nil
     @State private var editingModel = false
     @State private var customModel = ""
 
@@ -98,6 +134,14 @@ struct ChatProviderPicker: View {
         }
         .font(.caption)
         .padding(8)
+        // Refresh the codex catalog when the picker shows codex (appear or a
+        // provider change) -- an event path, not a render path; .task dies
+        // with the view and refreshCodex self-limits to one shell per minute.
+        .task(id: agent) {
+            if agent == "codex" {
+                await ChatProviderModels.refreshCodex(commandemPath: commandemPath)
+            }
+        }
     }
 
     private func applyCustomModel() {
