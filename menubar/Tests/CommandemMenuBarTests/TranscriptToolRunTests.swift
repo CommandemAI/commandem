@@ -18,9 +18,12 @@ final class TranscriptToolRunTests: XCTestCase {
         let heads = TranscriptDoc.toolRunHeads(long)
         XCTAssertEqual(heads.count, 5, "all five rows belong to the run")
         XCTAssertEqual(Set(heads.values), [long[1].id], "keyed by the head row")
-        let short = [msg("user", "hi")] + (0..<3).map { _ in tool() } + [msg("assistant", "done")]
-        XCTAssertTrue(TranscriptDoc.toolRunHeads(short).isEmpty,
-                      "three tool calls are signal, not noise")
+        let pair = [msg("user", "hi")] + (0..<2).map { _ in tool() } + [msg("assistant", "done")]
+        XCTAssertEqual(TranscriptDoc.toolRunHeads(pair).count, 2,
+                       "two calls consolidate (owner: fold the not-useful runs too)")
+        let single = [msg("user", "hi"), tool(), msg("assistant", "done")]
+        XCTAssertTrue(TranscriptDoc.toolRunHeads(single).isEmpty,
+                      "a single call keeps its own row: one line folded into one line buys nothing")
     }
 
     func testFoldedRunRendersOneSummaryLineAndExpands() {
@@ -28,7 +31,7 @@ final class TranscriptToolRunTests: XCTestCase {
         let messages = [msg("user", "go")] + run + [msg("assistant", "ok")]
         let folded = TranscriptDoc.build(messages, style: style, newMarker: nil,
                                          policy: .init(canRetry: false, expanded: [], expandedTools: []))
-        XCTAssertTrue(folded.string.contains("5 tool calls"), "one summary line")
+        XCTAssertTrue(folded.string.contains("5 steps"), "one summary line")
         XCTAssertTrue(folded.string.contains("Bash \u{00D7}4"), "per-tool counts")
         XCTAssertEqual(folded.string.components(separatedBy: "\u{2699}").count - 1, 1,
                        "folded: exactly one gear glyph, not one per row")
@@ -85,8 +88,8 @@ extension TranscriptToolRunTests {
         XCTAssertEqual(heads.count, 6, "all six rows (5 tools + 1 thought) fold together")
         let folded = TranscriptDoc.build(messages, style: style, newMarker: nil,
                                          policy: .init(canRetry: false, expanded: [], expandedTools: []))
-        XCTAssertTrue(folded.string.contains("5 tool calls"), "thoughts don't inflate the tool count")
-        XCTAssertTrue(folded.string.contains("1 thought"), "but they are named")
+        XCTAssertTrue(folded.string.contains("6 steps"), "steps = every consolidated row")
+        XCTAssertTrue(folded.string.contains("1 thought"), "thoughts are named")
         XCTAssertEqual(folded.string.components(separatedBy: "\u{2699}").count - 1, 1,
                        "exactly one summary line")
         XCTAssertFalse(folded.string.contains("\u{2733} Thinking"),
@@ -98,9 +101,8 @@ extension TranscriptToolRunTests {
                         msg("thinking", "c"), msg("thinking", "d"), msg("assistant", "ok")]
         XCTAssertTrue(TranscriptDoc.toolRunHeads(messages).isEmpty,
                       "a pure thinking run keeps its own quiet headers")
-        let three = [msg("user", "go"), msg("thinking", "a")] + (0..<3).map { _ in tool() }
-            + [msg("assistant", "ok")]
-        XCTAssertTrue(TranscriptDoc.toolRunHeads(three).isEmpty,
-                      "a thought must not push three tool calls over the fold threshold")
+        let one = [msg("user", "go"), msg("thinking", "a"), tool(), msg("assistant", "ok")]
+        XCTAssertTrue(TranscriptDoc.toolRunHeads(one).isEmpty,
+                      "a thought must not push a single tool call over the fold threshold")
     }
 }

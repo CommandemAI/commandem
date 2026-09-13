@@ -1613,10 +1613,13 @@ enum TranscriptDoc {
         return m.timestamp.timeIntervalSince(prev.timestamp) < 300
     }
 
-    /// A run of consecutive tool rows at least this long folds to one summary
-    /// line ("⚙ 12 tool calls · Bash ×10, Read ×2 ▾"). Below it, rows render
-    /// individually -- three tool calls are signal, twelve are noise.
-    static let toolRunFoldThreshold = 4
+    /// A run with at least this many TOOL calls folds to one summary line
+    /// ("⚙ 12 steps · Bash ×10, Read ×2 ▾"). Two owner calibrations, same
+    /// day: 4 first, then "include the bash calls that aren't useful along
+    /// with the tool calls" -- so any run of 2+ consolidates and only a
+    /// SINGLE call keeps its own row (folding one row into one row buys
+    /// nothing).
+    static let toolRunFoldThreshold = 2
 
     /// Maps each index of a collapsible WORK BLOCK to the block head's
     /// message id. A block is a maximal run of tool + thinking rows: the
@@ -1676,19 +1679,23 @@ enum TranscriptDoc {
         let failed = run.filter { $0.toolError && $0.toolName != "AskUserQuestion" }.count
         let tools = run.filter { $0.role == "tool" }.count
         let thoughts = run.count - tools
-        var label = "\u{2699} \(tools) tool calls"
+        // "steps", not "tool calls" (owner rename): the block absorbs
+        // thoughts too, and a step is what both have in common.
+        var label = "\u{2699} \(run.count) step\(run.count == 1 ? "" : "s")"
         let parts = order.prefix(4).map { name -> String in
             let n = counts[name] ?? 0
             return n > 1 ? "\(name) \u{00D7}\(n)" : name
         }
         if !parts.isEmpty { label += "  \u{00B7}  " + parts.joined(separator: ", ") }
-        if thoughts > 0 { label += "  \u{00B7}  \(thoughts) thought\(thoughts == 1 ? "" : "s")" }
+        if thoughts > 0, tools > 0 {
+            label += "  \u{00B7}  \(thoughts) thought\(thoughts == 1 ? "" : "s")"
+        }
         if failed > 0 { label += "  \u{00B7}  \(failed) failed" }
         return toolRunLine(label, arrow: "\u{25BE}", head: head, failed: failed > 0)
     }
 
     private static func toolRunHeader(_ head: UUID, style: Style) -> NSAttributedString {
-        toolRunLine("\u{2699} tool calls", arrow: "\u{25B4}", head: head, failed: false)
+        toolRunLine("\u{2699} steps", arrow: "\u{25B4}", head: head, failed: false)
     }
 
     static func buildWithRanges(_ messages: [CommandemChat.ChatMessage], style: Style,
