@@ -1810,6 +1810,14 @@ enum Snapshot {
                     .padding(.horizontal, 8)
             }.padding(12)
         }
+        // 53: the LOCAL agent picker state (phase 412) -- an open-source
+        // model selected, quota-free by construction (no quota indicator).
+        trace("53-local-provider-picker")
+        shot("53-local-provider-picker", into: dir, size: CGSize(width: 560, height: 100)) {
+            ChatProviderPicker(agent: .constant("local"),
+                               model: .constant("qwen3:8b"))
+                .padding(12)
+        }
         // 49: the shared-grants manager with fixture rows (the preview seam;
         // never shells the CLI under the harness).
         trace("52-shared-permissions")
