@@ -192,7 +192,7 @@ extension ChatPaneView {
                         || chat.pendingConfirm != nil)
         return VStack(spacing: 0) {
             ChatProviderPicker(agent: $chatAgent, model: $chatModel,
-                               commandemPath: model.commandemPath)
+                               commandemPath: model.commandemPath, effort: $chatEffort)
             rewindBar
             // Not "Message <project>" -- a project isn't a person, and the
             // composer takes TASKS as much as questions. "What's next" is the
@@ -234,7 +234,7 @@ extension ChatPaneView {
                                     models: models, efforts: efforts,
                                     attachImage: attachImage,
                                     forkConversation: forkConversation,
-                                    exportConversation: exportConversation)
+                                    exportConversation: exportConversation, mode: $mode, sessions: sessions)
                     .equatable()
                 if chatAgent == "claude" {
                     usageIndicator
@@ -253,7 +253,7 @@ extension ChatPaneView {
                 // session; Send stays in the actual bottom-right corner.
                 appearanceMenu
                 ComposerControlsCluster(chat: chat, model: model, mode: $mode, pick: $pick,
-                                        sessions: sessions.filter { ($0.provider ?? "claude") == chatAgent }, sessionLabel: sessionLabel)
+                                        sessions: sessions.filter { ($0.provider ?? "claude") == chatAgent }, sessionLabel: sessionLabel, chatAgent: chatAgent)
                     .equatable()
                 sidecarButton
                 // Mic sits HERE, not in the left utility cluster (owner:

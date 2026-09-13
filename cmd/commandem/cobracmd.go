@@ -175,7 +175,7 @@ var verbGroupID = map[string]string{
 	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
 	"commit":        "agent",
-	"eval-codebase": "agent", "route": "agent", "measure": "agent",
+	"eval-codebase": "agent", "route": "agent", "measure": "agent", "experiment": "agent",
 	"model":    "agent",
 	"policy":   "agent",
 	"analyze":  "agent",
@@ -702,9 +702,9 @@ func subcommands() []*cobra.Command {
 				fs.IntP("limit", "n", 40, "Tail the last N events (0 = all).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdTrace)),
-		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|goose for a resume-per-turn session).",
+		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|antigravity|goose for a resume-per-turn session).",
 			func(fs *pflag.FlagSet) {
-				fs.String("agent", "claude", "Agent to proxy: claude (default), codex, or gemini (resume-per-turn; Gemini uses its configured login or API key).")
+				fs.String("agent", "claude", "Agent to proxy: claude (default), codex, gemini, antigravity, goose, or local. Antigravity uses agy with native headless permissions.")
 				fs.String("mode", "default", "Claude permission mode ("+agents.ModesHelp()+").")
 				fs.String("resume", "", "Resume a session ID owned by the selected agent.")
 				fs.Bool("fork", false, "With --resume: branch into a NEW session (leaves the original).")
@@ -1302,6 +1302,12 @@ func subcommands() []*cobra.Command {
 				fs.Int("max-tokens", 1000, "With --run: maximum output tokens.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdRoute),
+		leafCobra("experiment", "Summarize declared binary experiment results without running models or hooks.",
+			func(fs *pflag.FlagSet) {
+				fs.String("manifest", "commandem.toml", "Manifest declaring the experiment and relative results files.")
+				fs.String("name", "", "Declared experiment name (required).")
+				fs.Bool("json", false, "Emit counts, source hashes, and descriptive intervals.")
+			}, cmdExperiment),
 		withLong(leafCobra("measure [all|directives|recipes|seeds]",
 			"Measure whether injected context (directives, recipes, memory seeds) changes agent behavior: with/without A/B, deterministic checkers.",
 			func(fs *pflag.FlagSet) {
@@ -1328,6 +1334,9 @@ func subcommands() []*cobra.Command {
 		leafCobra("model [flags] [<name>]",
 			"Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persists for the CLI + app).",
 			func(fs *pflag.FlagSet) {
+				fs.Bool("sign-in", false, "With --agent claude|codex|antigravity: open native interactive sign-in in Terminal.")
+				fs.Bool("embedded", false, "With --sign-in: run native login in the current terminal instead of opening Terminal.app.")
+				fs.Bool("check-account", false, "With --agent claude|codex: check native sign-in without exposing credentials.")
 				fs.String("agent", "", "List a coding AGENT's chat models instead (codex today; the vendor CLI owns the catalog). Distinct from the local-server model this verb otherwise manages.")
 				fs.String("url", "", "The OpenAI-compatible server URL (default: auto-discover).")
 				fs.String("tier", "", "Override the inferred capability tier: low|medium|high.")

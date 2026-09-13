@@ -48,6 +48,7 @@ func TestCodexAppServerFixture(t *testing.T) {
 			response(map[string]any{"thread": map[string]string{"id": "owned-thread"}})
 		case "turn/start":
 			var p struct {
+				Effort        string
 				ThreadID      string
 				SandboxPolicy struct {
 					Type          string
@@ -58,6 +59,9 @@ func TestCodexAppServerFixture(t *testing.T) {
 			_ = json.Unmarshal(m.Params, &p)
 			if p.ThreadID != "owned-thread" || p.SandboxPolicy.Type != "workspaceWrite" || p.SandboxPolicy.NetworkAccess {
 				os.Exit(4)
+			}
+			if want := os.Getenv("COMMANDEM_TEST_EXPECT_EFFORT"); want != "" && p.Effort != want {
+				os.Exit(9)
 			}
 			response(map[string]any{"turn": map[string]string{"id": "turn"}})
 			if p.Input[0].Text == "disconnect" {
