@@ -67,7 +67,8 @@ struct HomeRoadmapSummary: View {
             } else {
                 ForEach(cs.prefix(laneCap), id: \.id) { card in
                     HomeRoadmapSummaryRow(title: card.title, project: card.project,
-                                          index: card.index,
+                                          index: card.index, issue: card.issue ?? 0,
+                                          workingDir: card.workingDir,
                                           accent: color, onBoard: onBoard)
                         .equatable()
                 }
@@ -157,16 +158,29 @@ struct HomeRoadmapSummaryRow: View, Equatable {
     // #N so the app views correlate with the CLI; it reads out-of-sequence in
     // workflow-sorted lanes by design (an address, not a rank).
     let index: Int
+    /// Linked GitHub issue number (0 = not promoted) -- powers the
+    /// right-click "Open issue on GitHub" (272's secondary-action leg).
+    var issue: Int = 0
+    var workingDir: String = ""
     let accent: Color
     let onBoard: () -> Void
 
     static func == (a: HomeRoadmapSummaryRow, b: HomeRoadmapSummaryRow) -> Bool {
         a.title == b.title && a.project == b.project
-            && a.index == b.index && a.accent == b.accent
+            && a.index == b.index && a.accent == b.accent && a.issue == b.issue
     }
 
     var body: some View {
-        Button { onBoard() } label: {
+        // A card tap navigates PRECISELY (272 leg 3): the commandem://roadmap
+        // deep link lands on THIS phase (project -> Roadmap tab -> phase),
+        // not the generic board.
+        Button {
+            if let url = URL(string: "commandem://roadmap/\(project)/\(index)") {
+                NSWorkspace.shared.open(url)
+            } else {
+                onBoard()
+            }
+        } label: {
             HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
                 RoundedRectangle(cornerRadius: 1).fill(accent).frame(width: 2.5, height: 11)
                 VStack(alignment: .leading, spacing: 0) {
@@ -182,6 +196,22 @@ struct HomeRoadmapSummaryRow: View, Equatable {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button("Open on the board") { onBoard() }
+            if issue > 0 {
+                // A promoted phase's canonical shared copy (gh-backed; the
+                // browser is the confirm surface, nothing mutates).
+                Button("Open issue #\(issue) on GitHub") {
+                    let p = Process()
+                    p.executableURL = URL(fileURLWithPath: "/bin/zsh")
+                    p.arguments = ["-lc", "gh issue view \(issue) --web"]
+                    if !workingDir.isEmpty {
+                        p.currentDirectoryURL = URL(fileURLWithPath: workingDir)
+                    }
+                    try? p.run()
+                }
+            }
+        }
         .accessibilityLabel("\(title), \(project), phase \(index)")
     }
 }
