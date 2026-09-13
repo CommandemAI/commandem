@@ -36,10 +36,12 @@ final class EditorSegmentMemoTests: XCTestCase {
         // Now through the memo, exactly as the view does it.
         let hDoc = DocMemo.doc(RoadmapView.editorSite(slot: .head),
                                key: RoadmapView.editorKey(generation: 1, selected: selected,
-                                                          slot: .head)) { head }
+                                                          slot: .head,
+                                                          count: seg.head.count)) { head }
         let tDoc = DocMemo.doc(RoadmapView.editorSite(slot: .tail),
                                key: RoadmapView.editorKey(generation: 1, selected: selected,
-                                                          slot: .tail)) { tail }
+                                                          slot: .tail,
+                                                          count: seg.tail.count)) { tail }
 
         XCTAssertEqual(hDoc.string, head.string, "head segment must render head's phases")
         XCTAssertEqual(tDoc.string, tail.string,
@@ -49,12 +51,16 @@ final class EditorSegmentMemoTests: XCTestCase {
 
     /// And the key must still invalidate on the things that change the output.
     func testEditorKeyInvalidatesOnGenerationAndSelection() {
-        let a = RoadmapView.editorKey(generation: 1, selected: 4, slot: .head)
-        XCTAssertNotEqual(a, RoadmapView.editorKey(generation: 2, selected: 4, slot: .head),
+        let a = RoadmapView.editorKey(generation: 1, selected: 4, slot: .head, count: 12)
+        XCTAssertNotEqual(a, RoadmapView.editorKey(generation: 2, selected: 4, slot: .head, count: 12),
                           "a roadmap edit must invalidate the segment")
-        XCTAssertNotEqual(a, RoadmapView.editorKey(generation: 1, selected: 5, slot: .head),
+        XCTAssertNotEqual(a, RoadmapView.editorKey(generation: 1, selected: 5, slot: .head, count: 12),
                           "moving the selection re-splits the segments")
-        XCTAssertNotEqual(a, RoadmapView.editorKey(generation: 1, selected: 4, slot: .tail),
+        XCTAssertNotEqual(a, RoadmapView.editorKey(generation: 1, selected: 4, slot: .tail, count: 12),
                           "head and tail must never share a key")
+        XCTAssertNotEqual(a, RoadmapView.editorKey(generation: 1, selected: 4, slot: .head, count: 42),
+                          "'Show N more open phases' grows the slice WITHOUT touching generation "
+                          + "or selection; a key blind to the count returns the short cached "
+                          + "document and the click does nothing (owner report 2026-09-13)")
     }
 }

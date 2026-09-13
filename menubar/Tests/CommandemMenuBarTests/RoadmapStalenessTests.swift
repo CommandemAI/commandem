@@ -21,8 +21,8 @@ final class RoadmapStalenessTests: XCTestCase {
                           "milestones must rebuild on a new generation")
         XCTAssertNotEqual(RoadmapView.genKey(1, 3, 0), RoadmapView.genKey(2, 3, 0),
                           "the done tail must rebuild on a new generation")
-        XCTAssertNotEqual(RoadmapView.editorKey(generation: 1, selected: nil, slot: .head),
-                          RoadmapView.editorKey(generation: 2, selected: nil, slot: .head),
+        XCTAssertNotEqual(RoadmapView.editorKey(generation: 1, selected: nil, slot: .head, count: 8),
+                          RoadmapView.editorKey(generation: 2, selected: nil, slot: .head, count: 8),
                           "the open editor must rebuild on a new generation")
     }
 
@@ -32,8 +32,8 @@ final class RoadmapStalenessTests: XCTestCase {
         let keys = Set([
             RoadmapView.genKey(7, 1, 0),
             RoadmapView.genKey(7, 3, 0),
-            RoadmapView.editorKey(generation: 7, selected: nil, slot: .head),
-            RoadmapView.editorKey(generation: 7, selected: nil, slot: .tail),
+            RoadmapView.editorKey(generation: 7, selected: nil, slot: .head, count: 8),
+            RoadmapView.editorKey(generation: 7, selected: nil, slot: .tail, count: 8),
         ])
         XCTAssertEqual(keys.count, 4, "every document site needs its own key")
     }
