@@ -170,7 +170,7 @@ var verbGroupID = map[string]string{
 	"deploy":  "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
-	"enqueue": "agent", "saturate": "agent", "handoff": "agent", "assist": "agent", "queue": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "a2a": "agent", "cap": "agent",
+	"enqueue": "agent", "saturate": "agent", "handoff": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "a2a": "agent", "cap": "agent",
 	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "nudge": "agent",
 	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
@@ -473,6 +473,13 @@ func subcommands() []*cobra.Command {
 			}, cmdEnqueue)),
 		withProjectCompletion(leafCobra("assist <pattern> <request...>", "Request orchestrator help from inside a project: stages a plan-only help run for owner approval + posts a board note (no run starts; the enqueue safety class). See also: enqueue, handoff, board.",
 			func(fs *pflag.FlagSet) {}, cmdAssist)),
+		withProjectCompletion(leafCobra("audit [flags] <pattern>", "Committee audit: fan one structured audit prompt out to a panel of independent model judges, then synthesize consensus/disagreements/unique findings. Dry-run by default; --execute spends (local/apple judges are free). See also: review, eval-codebase.",
+			func(fs *pflag.FlagSet) {
+				fs.String("judges", "claude", "Comma-separated panel: claude, codex, gemini, local, apple.")
+				fs.String("question", "", "An owner question the panel answers alongside the findings.")
+				fs.Bool("execute", false, "Run the panel (spends the cloud judges' tokens).")
+				fs.Bool("json", false, "Emit the verdicts + synthesis as JSON (also appended to audits.jsonl).")
+			}, cmdAudit)),
 		leafCobra("saturate [flags]", "Quota-maximizing worker: propose (and --stage plan-only) roadmap-derived agent work sized to your UNUSED weekly Claude allowance. Dry-run by default; nothing runs until `commandem runner`. See also: enqueue, runner, usage.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("stage", false, "Enqueue the proposed tasks plan-only (still nothing runs until `commandem runner`).")
