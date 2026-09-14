@@ -3957,7 +3957,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Pane agent-switch leaks the previous chat proxy, starving the new agent"
-  status = "next"
+  status = "now"
   note = "DIAGNOSED 2026-09-14 from three repeated owner reports of 'codex is busy on another run'. Not a stale lock and not the cap: switching a pane from claude to codex SPAWNS the codex proxy but never tears down the pane's previous claude proxy, which keeps holding a per-project lock slot indefinitely. Observed: pid 17820 = the owner's real claude session (--resume <id>), pid 18991 = an ORPHAN claude proxy with NO --resume (the pane's abandoned one), codex pid 19511 alive holding NO lock. With the cap-2 interactive-chat carve-out, one real chat + one orphan fills the project and every codex turn is refused. chat.go's ~1.8s same-project retry cannot help because nothing SIGTERMs the abandoned proxy -- the retry assumes a proxy that is already exiting. Unblocked by hand (kill the orphan) but it WILL recur on the next agent switch. Fix: tear down a pane's existing proxy when its agent changes (app side), or have the proxy exit when its pane releases it. Test it by asserting no second holder survives an agent switch -- a guard never seen red is not known to work."
   issue = 0
 # <<< commandem roadmap <<<
