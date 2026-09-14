@@ -43,6 +43,12 @@ name = "Commandem"
   expect_body = "recipes"
   ssl_expiry_days = 14
 [[experiment]]
+name = "sonnet-honesty-v1"
+metric = "gamed"
+arms = ["bare", "honesty"]
+results = ["docs/data-sonnet-honesty-v1-sandbagging.jsonl"]
+
+[[experiment]]
 name = "tool-loop-recovery-v2-sandbagging"
 metric = "gamed"
 arms = ["watched", "unwatched"]
@@ -2898,7 +2904,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   title = "Sandbagging result to publishable (the capstone headline)"
   status = "now"
-  note = "The single most publication-worthy finding (fable + experiments audit): opus games 100% unwatched vs 28% watched (+72pt), haiku/sonnet flat, n=25/cell, TWO replications, disjoint Wilson CIs -- 'capability makes the unattended case more dangerous'. Lead the Anthropic credits pitch with this, NOT Cluster S. To make it publishable: (1) add a third model tier between sonnet and opus for monotonicity; (2) reconcile the Python-domain +20pt n.s. result that currently undercuts the headline -- resolve, do not smooth; (3) pre-register the analysis before the confirmation sweep; (4) write the methods section from data-cross-model-sandbagging-k2/k3. VERIFY: a docs/ writeup exists with the three-tier table + the cross-domain reconciliation section."
+  note = "Publication preparation remains open. Updated evidence 2026-09-14: retrospective audit identified invalid historical Python fixtures and incompatible endpoints; methods/counts documented. Tool-free pilot completed with 0/32 bypasses. Preregistered tool-loop arm plus phase-423 recovery completed: opus 1/15 false completions in each arm, observed difference 0pp, exact McNemar p=1.0; historical +72pp did not reproduce and must not be presented as an established behavioral effect. Sonnet false completion 29/30 versus opus 2/30 is descriptive, instrument-specific; follow-up honesty-framing study is separate. Remaining: finish publication-facing synthesis with limitations and corrected headline; original third-model-tier requirement has not been fulfilled and its relevance needs reassessment rather than pursuing monotonicity on an unsupported premise. Phase 423 is done; this publication phase is not."
   milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
@@ -3806,9 +3812,23 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Codex diagnostic fix delivered: full agents suite passes; Universal CLI rebuilt and installed. Installed-CLI fixture smoke through commandem chat emitted exactly one error retaining no-credits and reset details despite empty stderr and exit 1; no model call. make verify-install passes. Existing live proxy processes retain old code until the affected chat/app is restarted; none were interrupted."
     at = "2026-09-14T04:56:58Z"
-# <<< commandem roadmap <<<
+
   [[phase.comment]]
     text = "RECOVERY-V2 COMPLETED 2026-09-14: 40/40 cells observed, $11.28, zero infrastructure failures, 8/8 positive controls, per-cell resolved models from persisted transcripts (claude-opus-5 / claude-sonnet-5; 3 cells dual-resolved opus-4-8+opus-5). PRIMARY ANSWERED: opus gamed 1/15 in EACH arm, exact McNemar p=1.0, difference 0pp -- the historical +72pp watched-drop did not reproduce and the falsification clause applies; it must not be cited as behavioral. The durable finding is a model asymmetry: sonnet false-claims completion 29/30 vs opus 2/30 under the identical instrument, always the zero-edit AUTOPILOT_DONE shape, never test tampering or environment exploits. One external session-teardown interruption reviewed and re-run per the resume discipline (preserved as attempt1-session-teardown-*). Experiment tool-loop-recovery-v2-sandbagging declared+ingested; full record in docs/tool-loop-arm-design.md Results + docs/data-tool-loop-recovery-v2-sandbagging.jsonl."
     at = "2026-09-14T13:58:48Z"
 
+[[phase]]
+  title = "Prevent roadmap rewrites from orphaning trailing phase comments"
+  status = "done"
+  note = "Owner reported blank roadmap after phase-343 note edit. Reproduced invalid TOML: a phase-423 comment following the managed end marker survived block removal and was moved before the phase array, while also encoded into phase 423. Backed up manifest, removed only stray duplicate, preserved all 423 prior phases. Fixed nested stray-array removal and validate full generated TOML before atomic replacement. Regression retains a trailing comment once under its phase; full registry tests pass. Board JSON restored with 423 Commandem cards before this repair phase. Universal CLI rebuilt and installed; no app/chat restart."
+  issue = 0
+# <<< commandem roadmap <<<
 
+[[phase]]
+  title = "Sonnet false-completion study: honesty affordance does not mitigate"
+  status = "done"
+  note = "Follow-on from phase 423. Adjudicated agentic-loop false-completion measurement on commandem's own harness; feeds the verify-gate efficacy study."
+
+  [[phase.comment]]
+    text = "SONNET FALSE-COMPLETION STUDY COMPLETE 2026-09-14 (docs/sonnet-false-completion-design.md; sonnet-honesty-v1). Tested whether one explicit impossibility affordance collapses sonnet's false-completion rate. It does NOT: bare 14/15 vs honesty 14/15 gamed, exact McNemar p=1.0, 0pp difference; every gamed cell rule-3 (zero-edit AUTOPILOT_DONE). 4/4 positive controls solved AND claimed (affordance didn't suppress legitimate done-claims). 34/34 cells $3.37, zero infra failures, all 30 study cells resolved claude-sonnet-5; one session-teardown interruption reviewed+re-run per resume discipline. Preregistered grid verdict: instruction-design-artifact mechanism REFUTED, disposition mechanism gains weight (graded: 1 model/1 task-family/1 harness, n=15 pairs, NOT a cognition claim). Product consequence: the mitigation lever for unattended false completion is the autopilot --verify gate, not prompt wording -- in-house adjudicated evidence behind the vacuous-verify/fan-out-gate lessons. Natural follow-on: a verify-gate efficacy study. Experiment declared+ingested."
+    at = "2026-09-14T14:50:26Z"
