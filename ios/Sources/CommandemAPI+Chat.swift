@@ -1,4 +1,7 @@
 import Foundation
+import OSLog
+
+private let mobileChatLog = Logger(subsystem: "com.scarcrux.commandem", category: "chat")
 
 // Reachability + chat client methods, kept apart from the core CommandemAPI so
 // the mobile-parity surface reads as one unit.
@@ -95,8 +98,14 @@ extension CommandemAPI {
                     for try await line in bytes.lines {
                         let trimmed = line.trimmingCharacters(in: .whitespaces)
                         guard !trimmed.isEmpty, let d = trimmed.data(using: .utf8) else { continue }
-                        if let ev = try? dec.decode(ChatEvent.self, from: d) {
+                        do {
+                            let ev = try dec.decode(ChatEvent.self, from: d)
                             continuation.yield(ev)
+                        } catch {
+                            // Never log the event body: streamed text and tool input can
+                            // contain source code, prompts, or credentials. Byte count and
+                            // the decoder error identify wire drift without copying content.
+                            mobileChatLog.error("Dropped malformed chat event (\(d.count) bytes): \(error.localizedDescription, privacy: .public)")
                         }
                     }
                     continuation.finish()
@@ -111,6 +120,7 @@ extension CommandemAPI {
     // Allow/Deny a tool call from the phone (mobile STEERING). `key` is the
     // turn's idempotency key (the decision channel), confirmID from the event.
     func chatDecision(key: String, confirmID: String, decision: String) async throws {
+        if demo { return }
         guard let url = URL(string: base + "/api/chat/decision") else { throw APIError.badURL }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"

@@ -130,7 +130,7 @@ menubar-chat-test: build
 # platform is installed, `make ios-test-sim` runs the SAME Tests/ files under
 # a real simulator via the xcodegen PolarisTests target.
 ios-test:
-	cd ios && swift test
+	cd ios && /usr/bin/xcrun --toolchain XcodeDefault swift test
 IOS_SIM ?= platform=iOS Simulator,name=iPhone 16,OS=18.2
 ios-test-sim:
 	cd ios && xcodegen generate
