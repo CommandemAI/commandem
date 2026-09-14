@@ -13,13 +13,15 @@ final class LaunchPaneReservationTests: XCTestCase {
                         lastSelection: String = "",
                         defaultSecondPane: String = "roadmap",
                         dualPaneDefault: Bool = true,
-                        roadmapCompanionHidden: Bool = false) -> Bool {
+                        roadmapCompanionHidden: Bool = false,
+                        savedSecondaryTab: String? = nil) -> Bool {
         LaunchPaneReservation.expect(lastSecondaryRaw: lastSecondaryRaw,
                                      companionExpected: companionExpected,
                                      lastSelection: lastSelection,
                                      defaultSecondPane: defaultSecondPane,
                                      dualPaneDefault: dualPaneDefault,
-                                     roadmapCompanionHidden: roadmapCompanionHidden)
+                                     roadmapCompanionHidden: roadmapCompanionHidden,
+                                     savedSecondaryTab: savedSecondaryTab)
     }
 
     func testFreshDefaultsReserveNothing() {
@@ -50,13 +52,16 @@ final class LaunchPaneReservationTests: XCTestCase {
                              lastSelection: "alpha"))
     }
 
-    func testSameProjectPinDoesNotReserveOutsideNoneMode() {
-        // restoreSecondaryContent DROPS a same-project pin (the invisible
-        // permanent pin case) except in "none" mode, where pins are the user's
-        // own layout and restore verbatim.
+    func testSameProjectChatReservesButOtherTabsDoNot() {
+        // A pane-scoped chat is deliberate and restores FOLLOWING selection;
+        // roadmap/diff retain the invisible-permanent-pin protection.
         let pin = PaneContent.project("alpha").encoded
         XCTAssertFalse(expect(lastSecondaryRaw: pin, companionExpected: "",
                               lastSelection: "alpha", roadmapCompanionHidden: true))
+        XCTAssertFalse(expect(lastSecondaryRaw: pin, lastSelection: "alpha",
+                              savedSecondaryTab: ProjectDetailView.Tab.diff.rawValue))
+        XCTAssertTrue(expect(lastSecondaryRaw: pin, lastSelection: "alpha",
+                             savedSecondaryTab: ProjectDetailView.Tab.chat.rawValue))
         XCTAssertTrue(expect(lastSecondaryRaw: pin, lastSelection: "alpha",
                              defaultSecondPane: "none"))
     }
@@ -77,5 +82,20 @@ final class LaunchPaneReservationTests: XCTestCase {
         // No last selection -> the launch lands on home/no project; nothing
         // will auto-open a split, so reserving would paint a ghost forever.
         XCTAssertFalse(expect(defaultSecondPane: "diff"))
+    }
+
+    func testDefaultsPathReadsThePaneQualifiedSecondaryChatTab() {
+        let suite = "LaunchPaneReservationTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let paneKey = ChatRegistry.storageKey(for: "alpha", secondary: true)
+        defaults.set(PaneContent.project("alpha").encoded,
+                     forKey: "commandem.lastSecondary")
+        defaults.set("alpha", forKey: "commandem.lastSelection")
+        defaults.set(ProjectDetailView.Tab.chat.rawValue,
+                     forKey: "commandem.tab.\(paneKey)")
+
+        XCTAssertTrue(LaunchPaneReservation.expect(defaults: defaults),
+                      "the first frame must reserve the split that restore will create")
     }
 }
