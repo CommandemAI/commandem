@@ -22,9 +22,13 @@ struct ProviderAccountView: View {
     }
     static func instructions(_ provider: String) -> String {
         if provider == "antigravity" {
-            return "Complete Google sign-in in your browser. Paste any authorization code into the same waiting Antigravity terminal below. If you closed it, start a new sign-in flow."
+            return "Complete Google sign-in in your browser. When the terminal asks for an authorization code, click inside that prompt, paste the code, then press Enter. On the consent screen, leave the optional data-sharing box clear to opt out or press Space to toggle it. Then use Down Arrow or Tab to highlight “Select & Continue” and press Enter. Use the same waiting sign-in flow. If it ended, start a new sign-in and use its new code."
         }
         return "Complete sign-in using the browser and the instructions in the terminal below. If a code is shown, follow the provider’s instructions for where to enter it."
+    }
+    static func connectionFailure(_ diagnostic: String) -> String {
+        let detail = diagnostic.trimmingCharacters(in: .whitespacesAndNewlines)
+        return detail.isEmpty ? "Could not confirm sign-in. Complete it in the terminal below and try again." : String(detail.prefix(2000))
     }
     static func accountSummary(_ text: String) -> String? {
         struct Report: Decodable { let logged_in: Bool; let method: String?; let plan: String? }
@@ -54,7 +58,10 @@ struct ProviderAccountView: View {
             if let terminalID {
                 CommandemTerminal(project: terminalKey, sessionID: terminalID, isDark: colorScheme == .dark,
                                   accent: .controlAccentColor, cbSafe: false, fontSize: 13)
-                    .id(terminalID).frame(height: 300)
+                    // Antigravity's first-run consent form places Select & Continue
+                    // below a long security notice. Keep the whole native control in
+                    // view so its alternate-screen buffer cannot hide the only exit.
+                    .id(terminalID).frame(height: provider == "antigravity" ? 520 : 300)
                 Button("Close sign-in terminal") {
                     TerminalRegistry.shared.close(project: terminalKey, session: terminalID)
                     self.terminalID = nil
@@ -75,7 +82,7 @@ struct ProviderAccountView: View {
                         .sheet(isPresented: $showUsage) { UsageView(model: model) }
                 }
             }
-        }.padding(20).frame(width: terminalID == nil ? 560 : 760)
+        }.padding(20).frame(width: terminalID == nil ? 560 : (provider == "antigravity" ? 900 : 760))
         .onAppear { terminalID = TerminalRegistry.shared.selectedSession(for: terminalKey) }
     }
 
@@ -95,7 +102,7 @@ struct ProviderAccountView: View {
         connected = false
         catalog = ""
         guard result.ok else {
-            status = result.output.isEmpty ? "Could not confirm sign-in. Complete it in the terminal below and try again." : result.output
+            status = Self.connectionFailure(result.combined)
             return
         }
         if provider == "antigravity" {

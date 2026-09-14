@@ -152,6 +152,13 @@ final class ProviderSessionPickTests: XCTestCase {
         XCTAssertEqual(ChatPickPrefs.pick(for: project), .resume("legacy-thread"))
     }
 
+    func testLocalQualifiedPickSurvivesReload() {
+        let project = "provider-history-local-" + UUID().uuidString
+        defer { ChatPickPrefs.setPick(.auto, for: project) }
+        ChatPickPrefs.setPick(.providerResume("local", "local-thread"), for: project)
+        XCTAssertEqual(ChatPickPrefs.pick(for: project), .providerResume("local", "local-thread"))
+    }
+
     func testSessionCacheIncludesProviderAndBackend() {
         let key = CommandemSessions.cacheKey(commandemPath: "/cli", project: "p", agent: "codex")
         XCTAssertNotEqual(key, CommandemSessions.cacheKey(commandemPath: "/cli", project: "p", agent: "claude"))

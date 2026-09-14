@@ -45,7 +45,7 @@ Status & observation:
   reviews                Show GitHub PRs awaiting your review across all (or one) registered project(s).
   screenshots            List recent screenshots, or --watch for new ones to analyze.
   search                 git grep across every registered project, in parallel.
-  sessions               List sessions for a project; --agent selects Claude, Codex, or Gemini; --view tails one.
+  sessions               List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --view tails one.
   stalled                List stuck Claude sessions (idle mid-task, or a chat left waiting on you); owned ones can `commandem nudge`, external ones adopt via `commandem chat`.
   stash                  Show git stashes across all (or one) registered project(s).
   stats                  Per-project stats: messages, tokens, git commits/files.
