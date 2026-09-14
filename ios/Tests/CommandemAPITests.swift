@@ -124,6 +124,7 @@ final class CommandemAPITests: XCTestCase {
         try await api.dispatch(action: "kill", flags: ["all": "true"])
         let plan = try await api.conductPlan(goal: "g")
         try await api.conductExecute(goal: "g", assigns: plan)
+        try await api.chatDecision(key: "demo-key", confirmID: "demo-confirm", decision: "allow")
         XCTAssertFalse(plan.isEmpty)
         XCTAssertTrue(StubURLProtocol.captured.isEmpty,
                       "demo mode sent \(StubURLProtocol.captured.count) network request(s)")

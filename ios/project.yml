@@ -32,9 +32,14 @@ targets:
       path: Sources/Info.plist
       properties:
         CFBundleDisplayName: Commandem
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSCameraUsageDescription: Commandem uses the camera only to scan a one-time pairing code from your Mac.
+        NSLocalNetworkUsageDescription: Commandem connects to your Commandem server on your Mac to show project status and send commands.
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         # The dashboard is reached over LAN / Tailscale, often plain HTTP, so
