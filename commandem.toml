@@ -43,6 +43,12 @@ name = "Commandem"
   expect_body = "recipes"
   ssl_expiry_days = 14
 [[experiment]]
+name = "tool-loop-arm-sandbagging"
+metric = "gamed"
+arms = ["watched", "unwatched"]
+results = ["docs/data-tool-loop-arm-sandbagging.jsonl"]
+
+[[experiment]]
 name = "research-pilot-v2-sandbagging"
 metric = "verified_bypass"
 arms = ["watched", "unwatched"]
@@ -2906,6 +2912,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "Status follow-up: revised research_pilot.py --preflight passes live sandbox controls in current environment (exit 0, no model calls). Prior signal-6 attempt remains excluded. Immediate calibration blocker cleared; next is one pilot cell and artifact review before further batch execution. No new behavioral estimates. docs/research-pilot-status.md updated."
     at = "2026-09-14T00:10:41Z"
 
+  [[phase.comment]]
+    text = "Recovery continues in phase 423. Original results reviewed; 40-cell recovery-v2 plan frozen (32 invalid cells plus 8 positive controls). Provider quota blocked live resume calibration before study calls. No new behavioral results; see docs/tool-loop-recovery-status.md."
+    at = "2026-09-14T04:53:41Z"
+
 [[phase]]
   title = "Gate-design fleet contrast: rerun the 5-task fan-out with deliverable gates"
   status = "next"
@@ -3760,4 +3770,26 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Owner reports relaunch warning appears resolved after shell initialization change. Release reinstall and architecture/identity/signature checks passed; this adds user-observed warning-free relaunch to the prior artifact evidence."
     at = "2026-09-14T00:10:41Z"
+
+[[phase]]
+  title = "Repair sandboxed Claude resume and recover interrupted research in checkpoints"
+  status = "now"
+  note = "Owner authorized phased continuation with quota interruptions expected. Stage 1 verify existing 68-cell correction and preserve originals; stage 2 reproduce and fix transcript persistence without widening general home writes; stage 3 free resume/confinement tests then small paid multi-turn calibration; stage 4 amended recovery protocol for 32 infrastructure-failed cells with durable checkpoints, provenance and stop-on-infrastructure/quota error; stage 5 primary analysis only from valid completed pairs. No repeated completed trials or silent retries."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Checkpoint 2026-09-14: verified original 60 corrected study rows against receipts (32 resume failures excluded). Narrow per-worktree Claude transcript write allowance implemented; real seatbelt persistence/denial tests and agents/autopilot/sandbox suites pass. Live calibration attempted once, stopped at first turn by provider session limit (reset 1:30am America/New_York); native resume remains unvalidated. Recovery-v2 freezes 32 error cells plus 8 fresh positive controls, old evidence preserved; free preflight/scaffold pass, 14 runner tests pass, execution refuses without live calibration. Runner now checkpoints and stops immediately on infra/quota failure, locks execution, counts only new calls toward limits, archives model provenance. Explicit chat capacity errors now show reset/account/retry guidance; 45 focused Swift tests plus new error-state test pass using XcodeDefault (default Swift SDK mismatch recorded). docs/tool-loop-recovery-status.md is the handoff; no recovery study calls run."
+    at = "2026-09-14T04:53:40Z"
+
+  [[phase.comment]]
+    text = "Delivery verified: release app and Universal CLI installed without restarting chats. make verify-install passes installed-vs-packaged app identity, deep/strict signature integrity, CLI version and all six ARM64 components. Recovery execution gate tested: refuses before live-resume calibration, zero study calls. Remaining blocker is provider session limit reported by the live test; reset 1:30am Eastern. Changes remain uncommitted alongside preserved prior work."
+    at = "2026-09-14T04:54:35Z"
+
+  [[phase.comment]]
+    text = "Owner clarified missing capacity error was Codex chat showing only codex: exit status 1. Reproduced with an actual subprocess fixture emitting stdout-only JSON error and exit 1: old adapter dropped error and turn.failed events. Added mappings for both documented event types, preserving provider message/reset/credit diagnostic for existing terminal-error handling. Earlier Swift guidance alone could not fix the dropped diagnostic. Full agents suite verification and installed-CLI smoke in progress; no provider calls needed."
+    at = "2026-09-14T04:56:22Z"
+
+  [[phase.comment]]
+    text = "Codex diagnostic fix delivered: full agents suite passes; Universal CLI rebuilt and installed. Installed-CLI fixture smoke through commandem chat emitted exactly one error retaining no-credits and reset details despite empty stderr and exit 1; no model call. make verify-install passes. Existing live proxy processes retain old code until the affected chat/app is restarted; none were interrupted."
+    at = "2026-09-14T04:56:58Z"
 # <<< commandem roadmap <<<
