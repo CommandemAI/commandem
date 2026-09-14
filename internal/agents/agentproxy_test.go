@@ -4,11 +4,32 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestCodexFailureDiagnosticSurvivesExitOne(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	for _, event := range []string{
+		`{"type":"error","message":"You've hit your usage limit. No credits remaining; resets at 01:30."}`,
+		`{"type":"turn.failed","error":{"message":"You've hit your usage limit. No credits remaining; resets at 01:30."}}`,
+	} {
+		bin := filepath.Join(t.TempDir(), "codex-fixture")
+		// No stderr: the provider diagnostic exists ONLY in the JSON stream.
+		if err := os.WriteFile(bin, []byte("#!/bin/sh\ncat <<'EVENT'\n"+event+"\nEVENT\nexit 1\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("COMMANDEM_CODEX_BIN", bin)
+		_, err := runAgentTurn(context.Background(), codexAgent{}, ChatOpts{WorkingDir: t.TempDir(), Project: "capacity-fixture"}, "", "probe", func(ChatEvent) {})
+		if err == nil || !strings.Contains(err.Error(), "No credits remaining") || !strings.Contains(err.Error(), "01:30") {
+			t.Fatalf("lost provider diagnostic: %v", err)
+		}
+	}
+}
 
 // Real codex-cli 0.135 `exec --json` output lines (captured; see the multi-agent
 // proxy memory). The adapter must map these to the shared ChatEvent protocol.
