@@ -60,15 +60,32 @@ The CLI equivalent is `commandem policy grants [project] --json` and
 request, including in already-open chats. It cannot undo an action already
 approved. Existing policy rules remain a separate source of native permissions.
 
-Claude's hook gate and Codex's native app-server approvals consult this store.
+Claude's hook gate, Codex's native app-server approvals, Gemini's ACP
+permission requests, and Commandem's local-model tool executor consult this
+store.
 Codex uses on-request approval policy, and its per-turn app-server restarts no
 longer discard Commandem conversation/project grants. Readable Codex reasoning
 summary deltas are forwarded to the existing thinking display.
 
-Gemini's current headless transport has no verified equivalent approval-response
-bridge. It reports that shared grants are unavailable and retains its native
-permission mode. No approval equivalence is claimed for it, and no native rule
-files or approval bypass flags are added to simulate support.
+Gemini CLI 0.59 added stable ACP, whose `session/request_permission` method is
+the verified approval-response bridge. Watched chats map Gemini's command and
+file requests to the same provider-independent operations, so a Claude/Codex
+project grant can answer Gemini and vice versa. Unsupported ACP client requests
+fail closed. Gemini's own `-s` wrapper consumes stdin until EOF before re-exec,
+which deadlocks a persistent ACP connection; Commandem therefore applies its
+own macOS seatbelt around ACP, confines writes to the workspace and Gemini
+state, and forces egress through a `.googleapis.com`-only loopback proxy. A live
+isolated API-key smoke received a real file confirmation, approved it once,
+and verified the exact file content. Full-auto and unattended paths do not gain
+this watched approval channel.
+
+Local OpenAI-compatible servers receive schemas but no execution authority.
+For watched chats, Commandem is the sole executor: read/search paths are
+canonicalized and confined to the project, and exact edits or shell commands
+pass through explicit denies, cross-provider grants, mode/autonomy rules, and
+the existing confirmation card. Plan and unwatched local turns send no tool
+schemas. A model cannot bypass a denial by changing tool names because unknown
+schemas fail and the server itself has no filesystem or subprocess handle.
 
 Causal record: the prior Claude scoped menu wrote its own session lists/policy,
 while Codex only accepted one-time replies and never consulted those grants.
