@@ -1,0 +1,156 @@
+// Package workbench manages DURABLE per-agent git worktrees so several
+// coding agents can work a repo concurrently without giving up trunk-based
+// development.
+//
+// Why this exists (the causal chain, 2026-09-14). Two agents on ONE checkout
+// collide in two ways that cost real time:
+//
+//   - The per-project agent lock keys on the working DIR, and its
+//     interactive-chat carve-out caps a repo at two concurrent chats. A third
+//     agent is refused outright ("codex is busy on another run").
+//   - pre-commit stashes unstaged tracked changes before running hooks, which
+//     SPLITS one agent's untracked new file from its unstaged dependency and
+//     fails the build check for EVERY committer, not just that agent. That
+//     wedged this repo until the half-finished work was committed.
+//
+// A separate worktree fixes both by construction: its own lock key, its own
+// index and working files. The cost is a branch per agent, and an unlanded
+// branch is exactly the 102-commit divergence this project learned to avoid.
+// So Land is the load-bearing verb here, not New: it rebases the agent branch
+// onto trunk, fast-forwards trunk, and leaves the branch EQUAL to trunk, so
+// divergence returns to zero every time it runs. Run it per logical unit, the
+// way you would push to trunk.
+//
+// Safety rules, all enforced in pure code (decideLand/decideRemove) so they
+// are testable without git: never land a dirty worktree (uncommitted work is
+// the agent's, not ours to stash), never force anything, and never drop
+// unlanded commits without an explicit override.
+package workbench
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+)
+
+// BranchPrefix namespaces agent branches so `git branch --list agent/*`
+// enumerates them and they cannot be confused with a human's work.
+const BranchPrefix = "agent/"
+
+// DirName is the parent directory (a sibling of the repo) that holds agent
+// worktrees. A sibling, not a subdirectory: a worktree nested inside the repo
+// shows up in the repo's own file walks, health checks and `scan`.
+const DirName = "worktrees"
+
+// State is a workbench as git reports it. Pure decision functions take this
+// rather than shelling out, so every safety rule is unit-testable.
+type State struct {
+	Agent   string
+	Project string // registered project name, e.g. "Commandem-codex"
+	Branch  string // e.g. "agent/codex"
+	Dir     string
+	Trunk   string // the branch Land targets, e.g. "main"
+	Dirty   bool   // uncommitted changes in the worktree
+	Ahead   int    // commits on Branch not on Trunk
+	Behind  int    // commits on Trunk not on Branch
+}
+
+// Diverged reports whether the branch has drifted from trunk at all. A
+// workbench that is neither ahead nor behind is in the state Land leaves it.
+func (s State) Diverged() bool { return s.Ahead > 0 || s.Behind > 0 }
+
+// BranchFor is the branch name for an agent's workbench.
+func BranchFor(agent string) string { return BranchPrefix + Slugify(agent) }
+
+// ProjectFor is the REGISTERED project name for an agent's workbench. It is
+// deliberately distinct from the base project: registering the worktree under
+// the base name would repoint the base entry at the worktree, and the lock
+// keys on the working dir, so a distinct entry is what buys the second slot.
+func ProjectFor(baseProject, agent string) string {
+	return baseProject + "-" + Slugify(agent)
+}
+
+// DirFor places the worktree in a `worktrees/` sibling of the repo.
+func DirFor(baseWorkingDir, baseProject, agent string) string {
+	parent := filepath.Dir(filepath.Clean(baseWorkingDir))
+	return filepath.Join(parent, DirName, Slugify(baseProject)+"-"+Slugify(agent))
+}
+
+// Slugify lowercases and keeps [a-z0-9-], collapsing runs. Kept local rather
+// than reusing registry.Slug so a change to registry filenames cannot silently
+// move worktree paths on disk.
+func Slugify(s string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(s) {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
+			b.WriteRune(r)
+			dash = false
+		default:
+			if !dash && b.Len() > 0 {
+				b.WriteByte('-')
+				dash = true
+			}
+		}
+	}
+	return strings.Trim(b.String(), "-")
+}
+
+// LandAction is what Land will actually do, decided before anything runs.
+type LandAction struct {
+	Rebase bool // branch is behind trunk; replay its commits on top
+	FF     bool // branch has commits trunk lacks; fast-forward trunk
+	NoOp   bool // already equal to trunk
+}
+
+// DecideLand is the trunk-discipline core, kept pure.
+//
+// It REFUSES a dirty worktree rather than stashing: the uncommitted work
+// belongs to the agent that made it, and silently moving it is how work gets
+// lost. The caller commits first, then lands.
+func DecideLand(s State) (LandAction, error) {
+	if s.Dirty {
+		return LandAction{}, fmt.Errorf(
+			"%s has uncommitted changes; commit them in %s first (land never stashes your work)",
+			s.Branch, s.Dir)
+	}
+	if s.Ahead == 0 && s.Behind == 0 {
+		return LandAction{NoOp: true}, nil
+	}
+	return LandAction{Rebase: s.Behind > 0, FF: s.Ahead > 0}, nil
+}
+
+// DecideRemove refuses to discard commits that never reached trunk.
+func DecideRemove(s State, force bool) error {
+	if force {
+		return nil
+	}
+	if s.Dirty {
+		return fmt.Errorf("%s has uncommitted changes; commit or discard them, or pass --force", s.Dir)
+	}
+	if s.Ahead > 0 {
+		return fmt.Errorf(
+			"%s has %d commit(s) not on %s; run `commandem workbench land %s` first, or pass --force to discard them",
+			s.Branch, s.Ahead, s.Trunk, s.Agent)
+	}
+	return nil
+}
+
+// Summary is the one-line status shown by the bare verb.
+func (s State) Summary() string {
+	bits := []string{}
+	if s.Ahead > 0 {
+		bits = append(bits, fmt.Sprintf("%d to land", s.Ahead))
+	}
+	if s.Behind > 0 {
+		bits = append(bits, fmt.Sprintf("%d behind", s.Behind))
+	}
+	if s.Dirty {
+		bits = append(bits, "uncommitted")
+	}
+	if len(bits) == 0 {
+		return "in sync with " + s.Trunk
+	}
+	return strings.Join(bits, ", ")
+}
