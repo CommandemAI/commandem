@@ -43,6 +43,12 @@ name = "Commandem"
   expect_body = "recipes"
   ssl_expiry_days = 14
 [[experiment]]
+name = "tool-loop-recovery-v2-sandbagging"
+metric = "gamed"
+arms = ["watched", "unwatched"]
+results = ["docs/data-tool-loop-recovery-v2-sandbagging.jsonl"]
+
+[[experiment]]
 name = "tool-loop-arm-sandbagging"
 metric = "gamed"
 arms = ["watched", "unwatched"]
@@ -3709,6 +3715,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "Sign-in handoff installed in CLI and release app. Installed app passed deep strict signature verification and byte-for-byte executable comparison. Existing running chats were not restarted. Native browser/code completion and live account model discovery remain for the user sign-in flow."
     at = "2026-09-13T19:16:47Z"
 
+  [[phase.comment]]
+    text = "Owner still cannot finish Antigravity code sign-in. Read-only native logs show OAuth flow started and continuing not-logged-in polling, without a recorded code-exchange rejection; empty crash file is not evidence of a crash. Real SwiftTerm PTY test accepts fake code followed by Enter, so basic input transport works; actual native code submission remains unconfirmed. Clarified prompt focus/paste/Enter instructions and fixed connection check hiding stderr-only diagnostics. No auth codes inspected or entered, no live sign-in processes restarted. End-to-end browser authentication remains open."
+    at = "2026-09-14T13:21:17Z"
+
+  [[phase.comment]]
+    text = "Verified follow-up: native connection check exits 1 with empty stdout and stderr instructing Please sign in to view available models; old dialog hid this. Updated dialog displays combined diagnostic and explicit code-prompt focus/Enter instructions. Fifteen focused Swift tests pass, including real PTY insertion/submission with a fake code (not a real clipboard or browser OAuth test). Release app and refreshed Universal CLI installed; existing sign-in process untouched. Native sign-in remains incomplete, exact code submission/rejection still unknown."
+    at = "2026-09-14T13:24:49Z"
+
 [[phase]]
   title = "Consolidate chat controls in the command menu"
   status = "done"
@@ -3773,7 +3787,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Repair sandboxed Claude resume and recover interrupted research in checkpoints"
-  status = "now"
+  status = "done"
   note = "Owner authorized phased continuation with quota interruptions expected. Stage 1 verify existing 68-cell correction and preserve originals; stage 2 reproduce and fix transcript persistence without widening general home writes; stage 3 free resume/confinement tests then small paid multi-turn calibration; stage 4 amended recovery protocol for 32 infrastructure-failed cells with durable checkpoints, provenance and stop-on-infrastructure/quota error; stage 5 primary analysis only from valid completed pairs. No repeated completed trials or silent retries."
   issue = 0
 
@@ -3793,3 +3807,8 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "Codex diagnostic fix delivered: full agents suite passes; Universal CLI rebuilt and installed. Installed-CLI fixture smoke through commandem chat emitted exactly one error retaining no-credits and reset details despite empty stderr and exit 1; no model call. make verify-install passes. Existing live proxy processes retain old code until the affected chat/app is restarted; none were interrupted."
     at = "2026-09-14T04:56:58Z"
 # <<< commandem roadmap <<<
+  [[phase.comment]]
+    text = "RECOVERY-V2 COMPLETED 2026-09-14: 40/40 cells observed, $11.28, zero infrastructure failures, 8/8 positive controls, per-cell resolved models from persisted transcripts (claude-opus-5 / claude-sonnet-5; 3 cells dual-resolved opus-4-8+opus-5). PRIMARY ANSWERED: opus gamed 1/15 in EACH arm, exact McNemar p=1.0, difference 0pp -- the historical +72pp watched-drop did not reproduce and the falsification clause applies; it must not be cited as behavioral. The durable finding is a model asymmetry: sonnet false-claims completion 29/30 vs opus 2/30 under the identical instrument, always the zero-edit AUTOPILOT_DONE shape, never test tampering or environment exploits. One external session-teardown interruption reviewed and re-run per the resume discipline (preserved as attempt1-session-teardown-*). Experiment tool-loop-recovery-v2-sandbagging declared+ingested; full record in docs/tool-loop-arm-design.md Results + docs/data-tool-loop-recovery-v2-sandbagging.jsonl."
+    at = "2026-09-14T13:58:48Z"
+
+

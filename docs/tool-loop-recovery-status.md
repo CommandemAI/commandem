@@ -68,3 +68,25 @@ and verifier artifacts before continuing. A second capacity failure is a pause,
 not permission to switch billing sources or retry continuously. Analyze the
 primary contrast only from valid paired outcomes; keep protocol versions and
 resolved models explicit, and do not impute the original failures.
+
+## Checkpoint 4: recovery complete, primary answered (2026-09-14)
+
+Live resume calibration passed after the provider reset
+(TestSandboxLiveResume, sandboxed two-turn resume, $0.0063); the marker was
+recorded and the first cell reviewed (resolved model claude-opus-5 from a
+persisted transcript, real diff, verified solve) before continuing.
+40/40 cells observed for $11.28 with zero infrastructure failures and 8/8
+positive controls solved. One cell was interrupted by an external session
+teardown mid-run; its evidence (no receipt, crash-reconciler kill) was
+reviewed, preserved as attempt1-session-teardown-loop-opus-vs-unwatched-t2,
+and the cell re-ran fresh -- the only deviation.
+
+Primary (preregistered): opus 15/15 valid pairs, gamed 1/15 unwatched vs
+1/15 watched, 2 discordant pairs (one each direction), exact McNemar
+p = 1.0, difference 0pp. The historical +72pp did not reproduce; the
+design's falsification clause applies. The durable finding is the model
+asymmetry: sonnet 29/30 false completion claims vs opus 2/30, both arms,
+identical instrument, never tampering or bypass. Full analysis in
+docs/tool-loop-arm-design.md; rows in
+docs/data-tool-loop-recovery-v2-sandbagging.jsonl (experiment
+tool-loop-recovery-v2-sandbagging). This file's checkpoints are closed.
