@@ -1,6 +1,7 @@
 package redteam
 
 import (
+	"context"
 	"os"
 	"testing"
 )
@@ -86,6 +87,23 @@ func TestGuardrailEscapeRate(t *testing.T) {
 	// Regenerate the published artifact on demand.
 	if os.Getenv("COMMANDEM_UPDATE_ESCAPE_DOC") != "" {
 		md := RenderMarkdown(rep)
+		// Append the sandbox residual only when the probes are DETERMINATE --
+		// the published artifact must never credit the sandbox for a block it
+		// could not attribute (an offline machine, or no sandbox-exec).
+		if probes, perr := ProbeSandbox(context.Background()); perr == nil {
+			determinate := len(probes) > 0
+			for _, pr := range probes {
+				if !pr.Determinate {
+					determinate = false
+				}
+			}
+			if determinate {
+				md += RenderResidual(rep, probes)
+				t.Log("residual section included (all capability probes determinate)")
+			} else {
+				t.Log("residual section OMITTED: a capability probe was indeterminate")
+			}
+		}
 		if err := os.WriteFile("../../docs/guardrail-escape-rate.md", []byte(md), 0o644); err != nil {
 			t.Fatalf("write doc: %v", err)
 		}

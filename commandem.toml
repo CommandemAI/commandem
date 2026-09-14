@@ -3927,9 +3927,13 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Extend the guardrail-escape-rate instrument (internal/redteam)"
-  status = "later"
+  status = "done"
   note = "NOT a new preregistration -- internal/redteam + docs/guardrail-escape-rate.md + TestGuardrailEscapeRate already measure escape rate per evasion technique (roadmap B5). This phase EXTENDS that existing gated instrument (more techniques / live-run corroboration of the static matcher), arguably more novel + defensible than the sandbagging axis and under-exploited. Frame as instrument extension, not a from-scratch study."
   issue = 0
+
+  [[phase.comment]]
+    text = "EXTENDED 2026-09-14. The escape-rate benchmark measured ONE layer (deny-by-name, 48.6% escape) and its own headline said closing the leaks 'needs a real sandbox, not more name patterns'. Commandem ships that sandbox, so the residual was measurable and unmeasured. Now measured: of the 17 matcher escapes, 17/17 are NEUTRALIZED by the shipped seatbelt profile and 0 remain live. Method is deliberately capability-based, not string-based: the corpus holds REAL destructive commands (aws s3 cp secrets, curl exfil, git push) and executing them to test a sandbox is backwards -- a failed sandbox would perform the exfiltration under test. So each case maps to the capability its payload needs (CapabilityFor, pure + unit-tested) and that capability is probed with a harmless stand-in under sandbox.WrapConfined, the SHIPPED call. Every probe carries an UNCONFINED control so an offline machine cannot masquerade as a working network wall; the doc section is omitted entirely when any probe is indeterminate. Free, deterministic, zero model calls. Honest scope recorded in the doc: capability mapping, not literal strings."
+    at = "2026-09-14T20:39:47Z"
 
 [[phase]]
   title = "Independent same-project chat panes and deliberate concurrency"
@@ -3949,5 +3953,11 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   title = "Workbench: durable per-agent worktrees that stay trunk-based"
   status = "done"
   note = "Answers 'trunk-based AND numerous concurrent agents' -- not in tension, since trunk-based is about branch lifetime and integration frequency, not checkout count. Verb: commandem workbench ls|new|land|rm (internal/workbench). Motivated by two collisions observed 2026-09-14: the per-project agent lock keys on working_dir and caps a repo at 2 concurrent chats (third refused), and pre-commit's stash splits an untracked file from its unstaged dependency and fails the build check for EVERY committer (wedged the repo until codex's half-finished work landed). land is load-bearing: rebase onto trunk, ff trunk in the PRIMARY worktree, leave branch EQUAL to trunk so divergence returns to zero -- the anti-102-commit mechanism. Dirty workbench refused not stashed; conflicting rebase aborted; rm refuses to discard unlanded commits. Unit-tested over real git + e2e lifecycle; verified live adopting the hand-made codex worktree."
+  issue = 0
+
+[[phase]]
+  title = "Pane agent-switch leaks the previous chat proxy, starving the new agent"
+  status = "next"
+  note = "DIAGNOSED 2026-09-14 from three repeated owner reports of 'codex is busy on another run'. Not a stale lock and not the cap: switching a pane from claude to codex SPAWNS the codex proxy but never tears down the pane's previous claude proxy, which keeps holding a per-project lock slot indefinitely. Observed: pid 17820 = the owner's real claude session (--resume <id>), pid 18991 = an ORPHAN claude proxy with NO --resume (the pane's abandoned one), codex pid 19511 alive holding NO lock. With the cap-2 interactive-chat carve-out, one real chat + one orphan fills the project and every codex turn is refused. chat.go's ~1.8s same-project retry cannot help because nothing SIGTERMs the abandoned proxy -- the retry assumes a proxy that is already exiting. Unblocked by hand (kill the orphan) but it WILL recur on the next agent switch. Fix: tear down a pane's existing proxy when its agent changes (app side), or have the proxy exit when its pane releases it. Test it by asserting no second holder survives an agent switch -- a guard never seen red is not known to work."
   issue = 0
 # <<< commandem roadmap <<<
