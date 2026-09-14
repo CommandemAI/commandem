@@ -2038,7 +2038,7 @@ final class CommandemChat {
                 advanceQueue()
                 break
             }
-            lastError = ev.message ?? "chat error"
+            lastError = ChatCapacityError.message(ev.message ?? "chat error")
             loading = false
             streamingBuf = ""; thinkingBuf = ""; flushRender()
             busy = false
