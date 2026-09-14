@@ -5,6 +5,26 @@ import XCTest
 // displayTitle fallback that surfaces a useful label even when
 // claude's own ai-title wasn't recorded.
 final class CommandemSessionsTests: XCTestCase {
+    func testConflictingProviderRequiresPositiveForeignOwnership() {
+        func row(_ id: String, _ provider: String) -> CommandemSessions.SessionInfo {
+            CommandemSessions.SessionInfo(id: id, provider: provider, title: nil,
+                                          lastActivity: "2026-09-14T00:00:00Z",
+                                          messages: 1, path: "/tmp/" + id)
+        }
+        let inventories = [
+            "gemini": [row("gemini-owned", "gemini")],
+            "codex": [row("misfiled", "codex")],
+            "local": [row("local-owned", "local")],
+        ]
+        XCTAssertEqual(CommandemSessions.conflictingProvider(
+            for: "misfiled", currentProvider: "gemini", inventories: inventories), "codex")
+        XCTAssertNil(CommandemSessions.conflictingProvider(
+            for: "gemini-owned", currentProvider: "gemini", inventories: inventories))
+        XCTAssertNil(CommandemSessions.conflictingProvider(
+            for: "remote-or-new-format", currentProvider: "gemini", inventories: inventories),
+            "Absence is not enough evidence to clear a provider's saved session")
+    }
+
 
     func testDecodeSessionInfoWithAllFields() throws {
         let json = """
@@ -51,6 +71,14 @@ final class CommandemSessionsTests: XCTestCase {
         // possible) must NOT win the displayTitle race.
         let s = make(id: "abcdef1234567890", title: "")
         XCTAssertEqual(s.displayTitle, "Session abcdef12")
+    }
+
+    func testLocalSessionKeepsProviderOwnershipWhenResumed() throws {
+        let json = """
+        {"id":"local-thread","provider":"local","title":"Local work","last_activity":"2026-09-14T12:00:00Z","messages":2,"path":"/p"}
+        """.data(using: .utf8)!
+        let s = try JSONDecoder().decode(CommandemSessions.SessionInfo.self, from: json)
+        XCTAssertEqual(s.resumePick, .providerResume("local", "local-thread"))
     }
 
     private func make(id: String, title: String?) -> CommandemSessions.SessionInfo {

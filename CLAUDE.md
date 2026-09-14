@@ -40,6 +40,16 @@ when `gh` is absent.
 
 The language choice (Go, not Python) is deliberate: commandem is a hot-path CLI with sub-10ms cold-start, single-binary distribution, and native goroutines for the parallel source fan-out coming in phase 3. Beacon stays in Python because it's a daemon (cold-start paid once via launchd) and tied to `rumps` for its menubar — the language asymmetry is intentional and the two communicate via JSON (`beacon status --json`, `beacon projects --json`), not shared code.
 
+## Apple silicon release verification
+
+Run `make verify-install` before release: it checks installed app/CLI identity,
+signing, and ARM64 support in the app bundle and every installed commandem-*
+helper. `make verify-architectures` runs only the architecture audit. App
+packaging also rejects Intel-only nested Mach-O files before installation.
+The optional research helper is installed with `make install-sweep`, which
+builds a Universal binary explicitly, independent of the Go toolchain host
+architecture. Do not use an unqualified Intel-host build for distributed helpers.
+
 ## Build & Run
 
 ```bash
@@ -1933,7 +1943,7 @@ and **no silent execution**:
   `--yes` (no silent escalation). "Non-overridable floor" is now precise:
   non-overridable EXCEPT this named, logged, opt-in web subset.
 - A SECOND named exception, INTERACTIVE-only: `commandem chat --approve
-  --allow-elevated` (env `POLARIS_CHAT_ALLOW_ELEVATED=1`; `agents.ChatDenylist`
+  --allow-elevated` (env `COMMANDEM_CHAT_ALLOW_ELEVATED=1`; `agents.ChatDenylist`
   / `agents.MatchElevatedTool`). In interactive chat there is a human watching
   every turn, so the floor's *liftable* remainder (the SAME set `--allow`
   reaches: git push / gh / curl / wget / WebFetch) is dropped from
@@ -2527,27 +2537,31 @@ standard `brief` was held to):
   works today (`codex exec --json` + `exec resume`; full auto-approve via
   `-s danger-full-access`, the user's chosen posture), verified end to
   end. Gemini (0.44) now has an adapter too, with an honesty caveat:
-  headless `gemini -p` requires `GEMINI_API_KEY` (it won't use the
-  interactive OAuth creds; the adapter maps commandem's
-  GOOGLE_AI_STUDIO_API_KEY through), and resume is by "latest"/index not
-  by UUID. Its event schema is DOCS-GROUNDED (official gemini-cli
-  stream-json docs: init | message{role} | tool_use | tool_result |
-  error | result{stats}) PLUS the real init/message lines captured from
-  the CLI -- not guessed. The wiring is verified (routing, key preflight,
-  key mapping, spawn), but the LIVE round-trip was blocked by a 429
-  RESOURCE_EXHAUSTED on the test key, so the assistant/result MAPPING is
-  not yet confirmed against live output -- re-verify a real gemini turn
-  when the key's quota frees up, and fix any field-name drift. The SAFETY
+  Gemini has two verified transports. Unwatched turns retain headless
+  `gemini -p -o stream-json`; watched desktop/`--approve` turns use Gemini
+  0.59 ACP over stdio, including exact session load, thinking/message/tool
+  updates, token usage, and `session/request_permission`. ACP is live-verified
+  with API-key auth and a real approved file write. When a key is configured,
+  Commandem selects it through an ephemeral system-settings override, leaving
+  the user's interactive OAuth selection and transcript home unchanged.
+  The SAFETY
   asymmetry is recorded honestly: the claude egress floor
   (`--disallowedTools`) is not portable, so commandem maps `--mode` to each
-  agent's NATIVE SANDBOX instead -- CROSS-AGENT GUARDRAIL PARITY, the
-  floor on by default for all three (INTERACTIVE chat only; the unattended
-  runner/autopilot stays claude-only). codex: default `-s workspace-write`
+  agent's native sandbox or owns execution itself -- CROSS-AGENT GUARDRAIL
+  PARITY (INTERACTIVE chat only; the unattended runner/autopilot stays
+  claude-only). codex: default `-s workspace-write`
   (a real macOS seatbelt sandbox -- confines writes to the workspace +
   BLOCKS NETWORK, verified via `codex sandbox curl`; arguably STRONGER
-  than claude's deny-by-name), `plan` => read-only. gemini: default `-s`
-  (its sandbox) + auto-approve within it (best-effort -- depends on
-  gemini's sandbox being available), `plan` => `--approval-mode plan`.
+  than claude's deny-by-name), `plan` => read-only. gemini: watched ACP runs
+  inside Commandem's seatbelt (workspace/Gemini-state writes only, Google API
+  egress only) and routes mutating tools through the shared grant store;
+  unwatched headless keeps native `-s`; `plan` => `--approval-mode plan`.
+  local: watched turns give the OpenAI-compatible server four schemas but no
+  executor; Commandem confines read/search/exact-edit paths to the project,
+  routes edit/shell proposals through shared policy + grants + confirmation,
+  and executes an allowed call itself. Plan/unwatched turns send no tools.
+  Live qwen3:8b smokes verified a confined read and a real Edit confirmation,
+  one-time approval, exact write, and continuation.
   `bypassPermissions` is the explicit opt-out (codex `danger-full-access`
   / gemini bare `--yolo`, no sandbox), disclosed on stderr every run like
   `autopilot --allow-web`. So the denylist-floor CLAIM is now honest

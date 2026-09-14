@@ -359,8 +359,8 @@ type ChatOpts struct {
 	Effort               string // claude --effort low|medium|high; "" -> default
 	// InteractiveApproval opts this session into per-tool Allow/Deny
 	// prompts (the chat client proves it can render them). Claude uses its
-	// hook gate; Codex uses app-server in watched/default or guarded modes.
-	// Plan, explicit full auto, and unattended Codex keep their separate
+	// hook gate; Codex uses app-server and Gemini uses ACP in watched/default
+	// or guarded modes. Plan, explicit full auto, and unattended agents keep their separate
 	// noninteractive semantics. Off -> exact prior
 	// behavior, so a raw `commandem chat` / old client never regresses.
 	InteractiveApproval bool

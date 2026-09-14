@@ -810,6 +810,41 @@ func TestPerProjectLock(t *testing.T) {
 	relC()
 }
 
+func TestTwoInteractiveChatsMayShareProjectButNothingElseMay(t *testing.T) {
+	t.Setenv("COMMANDEM_MAX_AGENTS", "")
+	t.Setenv("COMMANDEM_MAX_AGENTS_PER_PROJECT", "")
+	lp := filepath.Join(t.TempDir(), "agents.lock")
+	const dir = "/work/two-pane"
+
+	r1, err := AcquireAt(lp, dir, "TwoPane", "chat:codex")
+	if err != nil {
+		t.Fatalf("first chat: %v", err)
+	}
+	r2, err := AcquireAt(lp, dir, "TwoPane", "chat")
+	if err != nil {
+		r1()
+		t.Fatalf("second watched chat should coexist: %v", err)
+	}
+
+	if _, err := AcquireAt(lp, dir, "TwoPane", "chat:local"); err == nil {
+		t.Fatal("third same-project chat must be refused")
+	}
+	if _, err := AcquireAt(lp, dir, "TwoPane", "autopilot"); err == nil {
+		t.Fatal("unattended work must not overlap watched chats")
+	}
+
+	r2()
+	r1()
+	r3, err := AcquireAt(lp, dir, "TwoPane", "autopilot")
+	if err != nil {
+		t.Fatalf("unattended first holder: %v", err)
+	}
+	defer r3()
+	if _, err := AcquireAt(lp, dir, "TwoPane", "chat:claude"); err == nil {
+		t.Fatal("watched chat must not overlap unattended work")
+	}
+}
+
 func TestAcquireReclaimsStaleLock(t *testing.T) {
 	lp := filepath.Join(t.TempDir(), "agents.lock")
 	// A lock held by a definitely-dead pid for the same key must be

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSessionRoundTripAndBoundedHistory(t *testing.T) {
@@ -39,6 +40,58 @@ func TestSessionRoundTripAndBoundedHistory(t *testing.T) {
 	}
 	if got := ListSessions(wd); len(got) != 1 || got[0] != id {
 		t.Fatalf("sessions = %v", got)
+	}
+}
+
+func TestListSessionInfoIsNewestFirstAndBounded(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	wd := t.TempDir()
+	for _, row := range []struct{ id, role, text string }{
+		{"older", "user", "first local question"},
+		{"older", "assistant", "first answer"},
+		{"newer", "user", "newest local question"},
+	} {
+		if err := Append(wd, row.id, row.role, row.text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := sessionPath(wd, "older")
+	oldTime := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(old, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := ListSessionInfo(wd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[0].ID != "newer" || rows[1].ID != "older" {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if rows[1].Provider != "local" || rows[1].Title != "first local question" || rows[1].Messages != 2 {
+		t.Fatalf("older metadata = %+v", rows[1])
+	}
+	if rows[1].Path != old || rows[1].LastActivity.IsZero() {
+		t.Fatalf("path/activity missing: %+v", rows[1])
+	}
+}
+
+func TestReadHistoryKeepsBoundedNewestTail(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	wd := t.TempDir()
+	for i := 0; i < historyReplayCap+5; i++ {
+		if err := Append(wd, "long", "user", fmt.Sprintf("row-%03d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h, err := ReadHistory(wd, "long")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !h.Truncated || len(h.Messages) != historyReplayCap {
+		t.Fatalf("history len=%d truncated=%v", len(h.Messages), h.Truncated)
+	}
+	if h.Messages[0].Text != "row-005" || h.Messages[len(h.Messages)-1].Text != "row-204" {
+		t.Fatalf("wrong retained tail: first=%q last=%q", h.Messages[0].Text, h.Messages[len(h.Messages)-1].Text)
 	}
 }
 
@@ -237,5 +290,66 @@ func TestRunTurnSurfacesThinkingSeparately(t *testing.T) {
 	}
 	if bytes.Contains(body, []byte(`"role":"thinking"`)) {
 		t.Fatal("thinking role leaked into the request")
+	}
+}
+
+func TestRunTurnToolLoopStreamsProposalAndFeedsResult(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	wd := t.TempDir()
+	var bodies [][]byte
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b := new(bytes.Buffer)
+		_, _ = b.ReadFrom(r.Body)
+		bodies = append(bodies, append([]byte(nil), b.Bytes()...))
+		w.Header().Set("Content-Type", "text/event-stream")
+		requests++
+		if requests == 1 {
+			// Name and arguments split across chunks, as OpenAI-compatible
+			// servers are allowed to stream them.
+			fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-7\",\"function\":{\"name\":\"read_\",\"arguments\":\"{\\\"path\\\":\"}}]}}]}\n\n")
+			fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"file\",\"arguments\":\"\\\"README.md\\\"}\"}}]}}],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":3}}\n\n")
+			fmt.Fprint(w, "data: [DONE]\n\n")
+			return
+		}
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"I read it.\"}}],\"usage\":{\"prompt_tokens\":19,\"completion_tokens\":4}}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	var events []Event
+	var calls []ToolCall
+	err := RunTurnEvents(t.Context(), TurnOpts{
+		WorkingDir: wd, Project: "fixture", Prompt: "read the readme", Model: "m", BaseURL: srv.URL,
+		HandleTool: func(_ context.Context, call ToolCall) ToolResult {
+			calls = append(calls, call)
+			return ToolResult{Text: "contents from commandem"}
+		},
+	}, func(e Event) { events = append(events, e) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 1 || calls[0].ID != "call-7" || calls[0].Name != "read_file" || calls[0].Arguments != `{"path":"README.md"}` {
+		t.Fatalf("calls = %+v", calls)
+	}
+	if len(bodies) != 2 || !bytes.Contains(bodies[0], []byte(`"tools"`)) ||
+		!bytes.Contains(bodies[1], []byte(`"role":"tool"`)) || !bytes.Contains(bodies[1], []byte("contents from commandem")) {
+		t.Fatalf("tool request/result did not round-trip: %q", bodies)
+	}
+	var sawTool, sawResult bool
+	var terminal Event
+	for _, e := range events {
+		if e.Event == "tool" && e.ToolID == "call-7" {
+			sawTool = true
+		}
+		if e.Event == "tool_result" && e.Text == "contents from commandem" {
+			sawResult = true
+		}
+		if e.Event == "result" {
+			terminal = e
+		}
+	}
+	if !sawTool || !sawResult || terminal.UsageReported == nil || terminal.PromptTokens != 30 || terminal.OutputTokens != 7 {
+		t.Fatalf("events = %+v", events)
 	}
 }

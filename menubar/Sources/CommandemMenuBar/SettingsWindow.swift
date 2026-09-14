@@ -713,6 +713,9 @@ struct SettingsWindowView: View {
         "commandem.kb.",            // keybindings (explicitly kept)
         "commandem.chatLastRead.",  // per-chat read bookmarks (state)
         "commandem.chatLiveSession.", // live-session pins (state)
+        "commandem.chatLiveSessionByProvider.", // provider-specific live-session pins
+        "commandem.chatLiveSessionByPane.", // secondary-pane live-session pins
+        "commandem.chatPickByProvider.", // provider-specific session selections
         "commandem.chatDraft.",     // unsent composer drafts (user content)
     ]
     static let resetKeepKeys: [String] = [

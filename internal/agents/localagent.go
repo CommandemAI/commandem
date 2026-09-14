@@ -8,9 +8,8 @@ package agents
 // ChatEvent-shaped JSONL -- so ChatViaAgent's locking, control reading and
 // event plumbing are reused wholesale, and MapEvent is a passthrough decode.
 //
-// CHAT-ONLY by design in this phase: the engine executes no tools, so `mode`
-// is accepted and ignored (plan vs default is a distinction about execution
-// authority, and this agent has none). The gated tool loop is phase 413.
+// Unwatched and plan turns remain chat-only. Watched turns use the in-process
+// phase-413 loop in localtools.go, where Commandem owns every tool execution.
 
 import (
 	"context"
@@ -62,6 +61,11 @@ func (localAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 	}
 	if e.Ts == "" {
 		e.Ts = now.UTC().Format(time.RFC3339)
+	}
+	// runAgentTurn owns the canonical session announcement after plucking the
+	// id. Returning the subprocess's session row too emitted it twice.
+	if e.Event == "session" {
+		return nil, e.Session
 	}
 	return []ChatEvent{e}, e.Session
 }

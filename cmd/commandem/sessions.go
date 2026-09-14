@@ -268,12 +268,12 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		agent = "claude"
 	}
 	ledger, _ := cmd.Flags().GetBool("ledger")
-	if agent != "claude" && agent != "codex" && agent != "gemini" {
-		fmt.Fprintln(os.Stderr, "commandem: sessions --agent must be claude, codex, or gemini")
+	if agent != "claude" && agent != "codex" && agent != "gemini" && agent != "local" {
+		fmt.Fprintln(os.Stderr, "commandem: sessions --agent must be claude, codex, gemini, or local")
 		return 2
 	}
 	if agent != "claude" && (graph || ledger || all || analyze || dot) {
-		fmt.Fprintln(os.Stderr, "commandem: --agent codex/gemini supports session listing and --view; graph/ledger options are separate")
+		fmt.Fprintln(os.Stderr, "commandem: --agent codex/gemini/local supports session listing and --view; graph/ledger options are separate")
 		return 2
 	}
 
@@ -319,6 +319,9 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	}
 	if agent == "codex" {
 		return cmdCodexSessions(*cfg, view, sessionID, n, jsonOut)
+	}
+	if agent == "local" {
+		return cmdLocalSessions(*cfg, view, sessionID, n, jsonOut)
 	}
 
 	sessions, err := claude.Sessions(cfg.WorkingDir)

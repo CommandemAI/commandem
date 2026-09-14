@@ -120,11 +120,18 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		if agentName == "codex" && agents.CodexApprovalEnabled(agents.ChatOpts{InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1", Mode: mode, Autonomy: agents.ParseAutonomyTier(autonomy)}) {
 			posture = "Codex workspace sandbox with native one-time approval prompts (network restricted until explicitly approved)"
 		}
+		if agentName == "gemini" && agents.GeminiApprovalEnabled(agents.ChatOpts{InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1", Mode: mode, Autonomy: agents.ParseAutonomyTier(autonomy)}) {
+			posture = "Gemini sandbox with ACP approval prompts and shared permission scopes"
+		}
 		if agentName == "local" {
-			// Honest posture: a raw model API executes NOTHING -- there is no
-			// sandbox because there is no execution. Tools arrive only with
-			// the gated loop (phase 413), where commandem is the executor.
-			posture = "a local model server, CHAT-ONLY (no tool execution; conversation and code context stay on this machine)"
+			if mode != "default" && mode != "plan" && mode != "acceptEdits" && mode != "bypassPermissions" {
+				fmt.Fprintln(os.Stderr, "commandem: Local agents support --mode plan|default|acceptEdits|bypassPermissions.")
+				return 2
+			}
+			posture = "a local model chat with no execution capability"
+			if agents.LocalToolEnabled(agents.ChatOpts{InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1", Mode: mode, Autonomy: agents.ParseAutonomyTier(autonomy)}) {
+				posture = "a local model with Commandem-owned, project-confined tools and shared approval scopes"
+			}
 		}
 		// Effort is PROVIDER vocabulary (395.1): codex takes its own
 		// model_reasoning_effort values; gemini/goose have no verified effort
@@ -139,6 +146,10 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 				return 2
 			}
 			posture = "native Antigravity permissions with terminal sandbox enabled; headless approval requests are denied; plan is an instruction, not read-only enforcement"
+		}
+		if agentName == "gemini" && mode != "default" && mode != "plan" && mode != "acceptEdits" && mode != "bypassPermissions" {
+			fmt.Fprintln(os.Stderr, "commandem: Gemini supports --mode plan|default|acceptEdits|bypassPermissions.")
+			return 2
 		}
 		if effort != "" && effort != "default" {
 			codexEfforts := map[string]bool{"minimal": true, "low": true, "medium": true, "high": true, "xhigh": true, "max": true, "ultra": true}
@@ -161,6 +172,8 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			Effort:              effort,
 			MemLimitMB:          resolveMemLimit(cfg),
 			InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1",
+			AllowElevated:       allowElevated || os.Getenv("COMMANDEM_CHAT_ALLOW_ELEVATED") == "1",
+			AllowOverride:       allowOverride || os.Getenv("COMMANDEM_CHAT_ALLOW_OVERRIDE") == "1",
 			Autonomy:            agents.ParseAutonomyTier(autonomy),
 		}, os.Stdin, os.Stdout)
 		if err != nil && ctx.Err() == nil {
