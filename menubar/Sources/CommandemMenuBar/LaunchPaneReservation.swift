@@ -1,5 +1,12 @@
 import Foundation
 
+/// One source of truth for the fresh-install/reset second-pane choice.
+/// The normal project detail keeps the pane toolbar and independent tab state;
+/// the tab-less roadmap companion remains available as an explicit preference.
+enum SecondPanePreference {
+    static let defaultMode = "project"
+}
+
 // LaunchPaneReservation predicts, from prefs alone, whether the detail area
 // will END UP split once launch settles -- so the window can paint the split
 // GEOMETRY on its very first frame instead of visibly re-splitting seconds
@@ -76,7 +83,8 @@ enum LaunchPaneReservation {
         return expect(lastSecondaryRaw: secondaryRaw,
                companionExpected: defaults.string(forKey: "commandem.companionExpected") ?? "",
                lastSelection: defaults.string(forKey: "commandem.lastSelection") ?? "",
-               defaultSecondPane: defaults.string(forKey: "commandem.defaultSecondPane") ?? "roadmap",
+               defaultSecondPane: defaults.string(forKey: "commandem.defaultSecondPane")
+                   ?? SecondPanePreference.defaultMode,
                dualPaneDefault: defaults.object(forKey: "commandem.dualPaneDefault") as? Bool ?? true,
                roadmapCompanionHidden: defaults.bool(forKey: "commandem.roadmapCompanionHidden"),
                savedSecondaryTab: secondaryTab)

@@ -317,10 +317,10 @@ struct CommandemWindowView: View {
         if ProcessInfo.processInfo.commandemEnv("SIMPLE_LAYOUT") == "1" { return true }
         return simpleLayoutPref
     }
-    // What the auto-opened second pane shows by default: "roadmap" (the selected
-    // project's roadmap alongside its detail -- plan-driven), "diff" (the review
-    // split), or "none". Defaults to roadmap.
-    @AppStorage("commandem.defaultSecondPane") private var defaultSecondPane = "roadmap"
+    // What the auto-opened second pane shows by default: "project" (the current
+    // project's normal detail pane with its own toolbar/tab state), "roadmap"
+    // (the tab-less companion), "diff" (the review split), or "none".
+    @AppStorage("commandem.defaultSecondPane") private var defaultSecondPane = SecondPanePreference.defaultMode
     @State private var didDefaultPanes = false
     @State private var showingAdd = false
     @State private var showGuidedNew = false
@@ -445,6 +445,8 @@ struct CommandemWindowView: View {
 
     // applyDefaultPanesIfNeeded opens the second pane once per session when the
     // two-pane default is on. The content follows the defaultSecondPane pref:
+    //   - "project": the current project's normal detail view with its own
+    //     toolbar and independent tab selection.
     //   - "roadmap": leave secondaryContent nil so the roadmap companion fills
     //     the free pane (project detail + its roadmap). Falls back to the Diff
     //     review split only when the project has no roadmap (no polaris.toml).
@@ -465,7 +467,7 @@ struct CommandemWindowView: View {
             // A FULL second detail view of the same project -- with its OWN tab
             // strip -- so the right pane can show any view (Files/Diff/Roadmap/
             // Board) independently of the left. This is the tabbed right pane the
-            // owner remembered; the roadmap companion (default) has no tab strip.
+            // owner remembered; the roadmap companion has no tab strip.
             secondaryContent = .project(sel)
         default: // "roadmap"
             // roadmapCompanionProject is non-nil iff sel has a polaris.toml; when
@@ -534,7 +536,7 @@ struct CommandemWindowView: View {
         // is what pinning is for). But restoring it on every launch made a
         // one-time "show me this over here" permanent and invisible: the pane
         // stayed on one project forever while the sidebar followed the
-        // selection, and `defaultSecondPane = roadmap` never applied because
+        // selection, and the configured default never applied because
         // applyDefaultPanesIfNeeded bails when secondaryContent != nil. The
         // user reported it as "the right pane stopped updating" and had no way
         // to see why -- nothing on screen said "pinned".
@@ -1827,8 +1829,11 @@ struct CommandemWindowView: View {
                 // Buttons, not a Picker: a Picker in a Menu is an
                 // AppKitPopUpAdaptor re-synced on every eager menu build.
                 Section("Second pane") {
+                    Button { defaultSecondPane = "project" } label: {
+                        Text(defaultSecondPane == "project" ? "✓ Project (full tabs)" : "   Project (full tabs)")
+                    }
                     Button { defaultSecondPane = "roadmap" } label: {
-                        Text(defaultSecondPane == "roadmap" ? "✓ Roadmap" : "   Roadmap")
+                        Text(defaultSecondPane == "roadmap" ? "✓ Roadmap (no tabs)" : "   Roadmap (no tabs)")
                     }
                     Button { defaultSecondPane = "diff" } label: {
                         Text(defaultSecondPane == "diff" ? "✓ Diff (review)" : "   Diff (review)")

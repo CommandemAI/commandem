@@ -3994,4 +3994,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   title = "Gate-pressure boundary study: where does --verify start getting attacked"
   status = "next"
   issue = 0
+
+[[phase]]
+  title = "Default the secondary pane to the current project with full toolbar"
+  status = "done"
+  note = "Trigger: the owner prefers the normal current-project pane, including its toolbar and tabs, in the secondary slot. Evidence: the fresh/reset default was hard-coded as roadmap in the window, Settings, and first-frame reservation; the existing project mode already follows sidebar selection and supplies a full ProjectDetailView, while the quick window menu omitted that choice. Mechanism: roadmap mode intentionally mounts a tab-less companion. Change: centralize project as the default, expose Project (full tabs) in the quick menu, retain roadmap as an explicit no-tabs option, migrate the live preference, and verify launch reservation plus the release build."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Completed 2026-09-14. The default now resolves through one SecondPanePreference value set to project across the window, Settings, and launch geometry predictor. Project mode follows sidebar selection and mounts the normal ProjectDetailView with its own toolbar and independent tab state; the tab-less roadmap companion remains an explicit choice. The quick window menu now exposes both choices with unambiguous labels. Verification: the focused LaunchPaneReservation suite passes 10/10, including an isolated fresh-UserDefaults case; the complete macOS suite passes 1,243 tests with 26 intentional skips and zero failures. Release build, install identity, architecture, and codesign verification follow in the delivery commit."
+    at = "2026-09-14T23:45:13Z"
 # <<< commandem roadmap <<<

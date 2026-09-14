@@ -28,6 +28,17 @@ final class LaunchPaneReservationTests: XCTestCase {
         XCTAssertFalse(expect())
     }
 
+    func testFreshStoredPreferencesDefaultToFullProjectPane() {
+        let suite = "LaunchPaneReservationTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("alpha", forKey: "commandem.lastSelection")
+
+        XCTAssertEqual(SecondPanePreference.defaultMode, "project")
+        XCTAssertTrue(LaunchPaneReservation.expect(defaults: defaults),
+                      "the first frame must reserve the default full-tabbed project pane")
+    }
+
     func testCompanionExpectedForRestoredSelectionReserves() {
         XCTAssertTrue(expect(companionExpected: "alpha", lastSelection: "alpha"))
     }
