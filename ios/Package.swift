@@ -18,6 +18,12 @@ let package = Package(
         .target(
             name: "Commandem",
             path: "Sources",
+            exclude: [
+                "ChatView.swift", "CommandemApp.swift", "FleetView.swift",
+                "Info.plist", "PrivacyInfo.xcprivacy", "ProjectDetailView.swift",
+                "QRScannerView.swift", "ReachabilityModel.swift", "SetupView.swift",
+                "StatusPalette.swift", "StatusView.swift",
+            ],
             sources: ["Models.swift", "ChatModels.swift", "DemoData.swift", "CommandemAPI.swift", "CommandemAPI+Chat.swift", "Keychain.swift"]
         ),
         .testTarget(

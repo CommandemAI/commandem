@@ -25,7 +25,7 @@ struct RootView: View {
         if api.configured {
             TabView {
                 StatusView()
-                    .tabItem { Label("Fleet", systemImage: "square.stack.3d.up") }
+                    .tabItem { Label("Status", systemImage: "list.bullet.rectangle") }
                 ChatView()
                     .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
             }

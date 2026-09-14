@@ -89,6 +89,8 @@ extension DemoData {
         [
             ChatEvent(event: "delta", text: "Looking at ", sessionId: nil, message: nil),
             ChatEvent(event: "delta", text: "the code now… ", sessionId: nil, message: nil),
+            ChatEvent(event: "confirm", text: nil, sessionId: nil, message: nil,
+                      tool: "Bash", toolInput: "git status", confirmId: "demo-confirm"),
             ChatEvent(event: "assistant", text: "Done — I've applied the change on a review branch. (demo)", sessionId: nil, message: nil),
             ChatEvent(event: "result", text: nil, sessionId: "demo-session-\(abs(message.hashValue) % 10000)", message: nil),
         ]

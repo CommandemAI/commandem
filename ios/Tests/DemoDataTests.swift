@@ -39,4 +39,14 @@ final class DemoDataTests: XCTestCase {
                       "the canned plan must visibly respond to the typed goal")
         XCTAssertEqual(Set(plan.map(\.project)).count, plan.count, "no duplicate projects")
     }
+
+    func testChatTurnDemonstratesApprovalAndCompletes() {
+        let events = DemoData.chatTurn(message: "inspect the repository")
+        let confirms = events.filter { $0.event == "confirm" }
+        XCTAssertEqual(confirms.count, 1, "the App Review demo must show the approval sheet")
+        XCTAssertFalse(confirms[0].tool?.isEmpty ?? true)
+        XCTAssertFalse(confirms[0].toolInput?.isEmpty ?? true)
+        XCTAssertFalse(confirms[0].confirmId?.isEmpty ?? true)
+        XCTAssertEqual(events.last?.event, "result", "the demo turn must still complete after approval")
+    }
 }
