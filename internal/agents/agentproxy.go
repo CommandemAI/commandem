@@ -520,7 +520,11 @@ func (codexAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 	var e struct {
 		Type     string `json:"type"`
 		ThreadID string `json:"thread_id"`
-		Item     struct {
+		Message  string `json:"message"`
+		Error    *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+		Item struct {
 			Type    string `json:"type"`
 			Text    string `json:"text"`
 			Command string `json:"command"`
@@ -535,6 +539,18 @@ func (codexAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 	}
 	ts := now.UTC().Format(time.RFC3339)
 	switch e.Type {
+	case "error", "turn.failed":
+		message := e.Message
+		if e.Error != nil && e.Error.Message != "" {
+			message = e.Error.Message
+		}
+		if strings.TrimSpace(message) == "" {
+			message = "Codex reported " + e.Type + " without an error description"
+		}
+		// runAgentTurn retains this until process exit. A later successful
+		// turn.completed supersedes a transient stream error; exit 1 keeps
+		// this diagnostic even when stderr is empty.
+		return []ChatEvent{{Event: "error", Message: message, Ts: ts}}, ""
 	case "thread.started":
 		return nil, e.ThreadID // session id for resume; no visible event
 	case "item.completed":
