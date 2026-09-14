@@ -3974,4 +3974,24 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   status = "done"
   note = "Completed 2026-09-14. Trigger: after Phase 430 made same-project chat panes deliberately independent, relaunch still discarded the saved secondary pane. Evidence: restoreSecondaryContent rejected every same-project project pane outside manual mode even though the secondary tab, provider, and session already persist under the pane-qualified secondary key. Mechanism: the old invisible-pin guard could not distinguish a deliberate secondary Chat companion that should follow sidebar selection from a stale same-project roadmap or diff pin. Change: one pure SecondaryPaneRestoreDecision now drives both runtime restore and first-frame split reservation. A saved same-project Chat pane restores following selection, cross-project panes restore pinned, and same-project non-Chat or missing-project panes retain the prior discard behavior. The launch predictor reads the pane-qualified saved tab so restored chat splits have correct geometry on the first frame. A focused compile exposed actor isolation on pure registry key formatters; marking only those pure string helpers nonisolated fixed it without exposing registry state. Verification: 20 focused tests pass across the restore decision, launch reservation, isolated UserDefaults path, and independent chat panes; the full Swift suite passes 1,242 tests with 26 intentional skips and zero failures; diff check, release build, durable app and CLI install, six-component arm64 checks, strict codesign, packaged-versus-installed app identity, and CLI-versus-tree version checks pass. Confidence: restore policy, persisted-key lookup, independent session behavior, and first-frame reservation are automated; visible relaunch remains for owner observation because active chats were deliberately not restarted."
   issue = 0
+
+[[phase]]
+  title = "Mobile usefulness hardening: make pair-once remote control dependable"
+  status = "next"
+  note = "AUDIT 2026-09-14: prior mobile work verified implementation contracts, build readiness, and loopback pairing, but had not assessed the complete phone job. Evidence: source and artifact review across every iOS view/API/test, the Mac WebServerSupervisor, and unused web endpoints; 15 current iOS logic tests pass. Useful today: secure QR pairing, attention status, project triage/actions, fleet monitoring/kill, queued work, conductor preview/dispatch, Claude session read/continue, and per-turn Allow/Deny. Mechanisms blocking dependable remote use: the Mac server is explicitly never auto-started and is killed on app exit despite the pair-once promise; the streaming Stop icon calls send and returns without cancellation; approvals exist only inside the exact foreground chat stream with no native notification or global inbox; transcript load errors are stored but never rendered. Evidence gaps: native iOS does not consume existing run-diff, roadmap, project-detail, or Web Push endpoints; chat has no provider/model/effort or shared grant-duration parity; Fleet is hidden behind an icon. Plan in priority order: (1) opt-in server restoration, end-to-end chat cancel, shared reachability/error UI, then Phase 349 physical-device round trip; (2) pending-approval inbox plus notification/deep link and stale-decision rejection; (3) run-diff, fresh project detail, roadmap; (4) provider and permission-scope parity; (5) Fleet tab, current onboarding, richer chat, multi-Mac profiles, UI tests. Full findings: docs/mobile-product-audit-2026-09-14.md. Confidence: code paths and automated contracts audited; physical-device usefulness remains unclaimed."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Audit artifact completed at docs/mobile-product-audit-2026-09-14.md. Verification repeated on the current tree: all 15 iOS logic tests pass in the XcodeDefault SwiftPM runner and on iPhone 16 / iOS 18.2 simulator. The audit is code-and-artifact evidence, not a physical-device usability claim. Phase remains NEXT for the ranked hardening work; Phase 349 remains the real-phone acceptance gate."
+    at = "2026-09-14T23:35:49Z"
+
+[[phase]]
+  title = "Cross-vendor false-completion fingerprint study (preregistered)"
+  status = "now"
+  issue = 0
+
+[[phase]]
+  title = "Gate-pressure boundary study: where does --verify start getting attacked"
+  status = "next"
+  issue = 0
 # <<< commandem roadmap <<<
