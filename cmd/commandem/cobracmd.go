@@ -186,7 +186,7 @@ var verbGroupID = map[string]string{
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
-	"archive": "registry", "notes": "registry", "bisect": "registry",
+	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry",
 	"vscode": "registry", "roadmap": "registry", "manifest": "registry",
 	"redact": "registry",
 	// Channels & servers
@@ -354,6 +354,11 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leaf("remove", "Un-track a project from polaris's registry (in-repo polaris.toml kept).", cmdRemove)),
 		withProjectCompletion(leaf("rename <project> <new-name>", "Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).", cmdRename)),
 		withProjectCompletion(leaf("icon <project> <emoji>", "Set a project's avatar emoji (or --clear for the monogram).", cmdIcon)),
+		withProjectCompletion(leafCobra("workbench [ls|new|land|rm] [agent] [<pattern>]", "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`land` returns each branch to trunk).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("force", false, "With rm: remove even with uncommitted or unlanded commits (discards them).")
+				fs.Bool("push", false, "With land: also push trunk after a successful fast-forward.")
+			}, cmdWorkbench)),
 		withProjectCompletion(leafCobra("archive [flags] <pattern>", "Archive a project (hide from status); --restore to un-archive; --list to show archived.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("restore", false, "Restore an archived project (move back to active registry).")

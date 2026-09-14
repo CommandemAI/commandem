@@ -1070,7 +1070,35 @@ section above or in `commandem <verb> -h`.
   `install` prints + confirms + saves it locally. `registry` runs/moderates
   that registry -- `serve` the self-hostable service, `queue`/`approve`/
   `reject` the bearer-admin moderation (see the recipe-registry scope
-  evolution; PUBLIC recipes only, never your private data). `migrate` import from beacon; `archive`
+  evolution; PUBLIC recipes only, never your private data). `migrate` import from beacon; `workbench` DURABLE
+  per-agent git worktrees -- the answer to "many agents concurrently" that
+  does NOT give up trunk-based development (`ls [<pattern>]`/`new <agent>
+  [<pattern>]`/`land <agent> [<pattern>]`/`rm <agent> [<pattern>]` -- project scoping
+  is a trailing POSITIONAL per the CLI convention, never `--project`; `--force`,
+  `--push`;
+  `internal/workbench`). Two agents on ONE checkout collide twice: the
+  per-project agent lock keys on the working DIR (and its interactive-chat
+  carve-out caps a repo at two concurrent chats, so a third is refused), and
+  pre-commit STASHES unstaged tracked changes, which splits one agent's
+  untracked new file from its unstaged dependency and fails the build check
+  for EVERY committer -- that wedged this repo on 2026-09-14 until the
+  half-finished work was committed. A worktree fixes both by construction:
+  its own lock key, its own index and working files. `new` creates the
+  worktree on an `agent/<name>` branch and registers it as its OWN project
+  (written directly, NOT via `commandem add`, which reads the in-repo
+  manifest name and would REPOINT the base entry at the worktree; checks and
+  commands are left blank so the base project keeps sole ownership of them).
+  `land` is the load-bearing verb and what keeps this trunk-based: it
+  rebases the agent branch onto trunk, fast-forwards trunk in the PRIMARY
+  worktree (git refuses to update a branch checked out elsewhere), and
+  leaves the branch EQUAL to trunk -- so divergence returns to zero every
+  time and a workbench can never accumulate into the 102-commit branch this
+  project learned to avoid. Run it per logical unit, like pushing to trunk.
+  Safety is pure + unit-tested (`DecideLand`/`DecideRemove`): a dirty
+  workbench is REFUSED rather than stashed (the uncommitted work is the
+  agent's, not ours to move), a conflicting rebase is aborted and leaves the
+  branch untouched, nothing is ever forced, and `rm` refuses to discard
+  unlanded commits without `--force`; `archive`
   hide/restore a project; `notes` per-project scratchpad; `bisect`
   automated git bisect; `vscode` scaffold .vscode/tasks.json with
   polaris/claude tasks; `roadmap` show/edit a project's phases (managed

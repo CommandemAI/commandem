@@ -1,0 +1,165 @@
+package workbench
+
+import (
+	"fmt"
+	"os/exec"
+	"strconv"
+	"strings"
+)
+
+// git runs a git command in dir and returns trimmed stdout. Errors carry
+// stderr, because a bare exit status is useless when a rebase conflicts.
+func git(dir string, args ...string) (string, error) {
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	var errb strings.Builder
+	cmd.Stderr = &errb
+	out, err := cmd.Output()
+	if err != nil {
+		msg := strings.TrimSpace(errb.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return "", fmt.Errorf("git %s: %s", strings.Join(args, " "), msg)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// TrunkBranch is the branch Land targets: whatever the PRIMARY worktree has
+// checked out. Derived rather than hardcoded to "main" so a repo on "master"
+// works, and so we can never fast-forward a branch the operator isn't on.
+func TrunkBranch(repo string) (string, error) {
+	return git(repo, "rev-parse", "--abbrev-ref", "HEAD")
+}
+
+// PrimaryDir is the main working tree of the repo (the first `git worktree
+// list` entry), which is where the fast-forward must run: git refuses to
+// update a branch that is checked out in another worktree.
+func PrimaryDir(repo string) (string, error) {
+	out, err := git(repo, "worktree", "list", "--porcelain")
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "worktree ") {
+			return strings.TrimPrefix(line, "worktree "), nil
+		}
+	}
+	return "", fmt.Errorf("no worktree found for %s", repo)
+}
+
+// Observe fills the git-derived half of a State.
+func Observe(dir, branch, trunk string) (State, error) {
+	s := State{Dir: dir, Branch: branch, Trunk: trunk}
+	status, err := git(dir, "status", "--porcelain")
+	if err != nil {
+		return s, err
+	}
+	s.Dirty = strings.TrimSpace(status) != ""
+
+	// Left..Right: commits on trunk not on branch, and vice versa.
+	counts, err := git(dir, "rev-list", "--left-right", "--count", trunk+"..."+branch)
+	if err != nil {
+		return s, err
+	}
+	fields := strings.Fields(counts)
+	if len(fields) == 2 {
+		s.Behind, _ = strconv.Atoi(fields[0])
+		s.Ahead, _ = strconv.Atoi(fields[1])
+	}
+	return s, nil
+}
+
+// Create adds a worktree on a fresh branch cut from trunk.
+func Create(repo, dir, branch string) error {
+	if _, err := git(repo, "worktree", "add", dir, "-b", branch); err != nil {
+		return err
+	}
+	return nil
+}
+
+// Land executes the plan DecideLand produced. It never forces and never
+// stashes; a conflicting rebase is aborted so the workbench is left exactly
+// as it was found.
+func Land(s State, primary string, act LandAction) (landed int, err error) {
+	if act.NoOp {
+		return 0, nil
+	}
+	if act.Rebase {
+		if _, err := git(s.Dir, "rebase", s.Trunk); err != nil {
+			// Leave no half-finished rebase behind for the next caller.
+			_, _ = git(s.Dir, "rebase", "--abort")
+			return 0, fmt.Errorf("rebase onto %s conflicted, aborted and left %s untouched: %w",
+				s.Trunk, s.Branch, err)
+		}
+	}
+	if !act.FF {
+		return 0, nil
+	}
+	// The fast-forward must happen where trunk is checked out.
+	if _, err := git(primary, "merge", "--ff-only", s.Branch); err != nil {
+		return 0, fmt.Errorf("could not fast-forward %s in %s (is it dirty in files this touches?): %w",
+			s.Trunk, primary, err)
+	}
+	return s.Ahead, nil
+}
+
+// Push publishes trunk from the primary worktree after a land. Separate from
+// Land so a failed push never makes a successful land look failed -- the
+// commits are already on local trunk either way.
+func Push(primary, trunk string) error {
+	_, err := git(primary, "push", "origin", trunk)
+	return err
+}
+
+// Remove deletes the worktree and its branch. Caller must have cleared
+// DecideRemove first.
+func Remove(repo, dir, branch string, force bool) error {
+	args := []string{"worktree", "remove", dir}
+	if force {
+		args = append(args, "--force")
+	}
+	if _, err := git(repo, args...); err != nil {
+		return err
+	}
+	del := "-d"
+	if force {
+		del = "-D"
+	}
+	if _, err := git(repo, "branch", del, branch); err != nil {
+		return err
+	}
+	return nil
+}
+
+// List returns every agent workbench git knows about, newest listing order.
+func List(repo string) ([]State, error) {
+	out, err := git(repo, "worktree", "list", "--porcelain")
+	if err != nil {
+		return nil, err
+	}
+	trunk, err := TrunkBranch(repo)
+	if err != nil {
+		return nil, err
+	}
+	var found []State
+	var dir string
+	for _, line := range strings.Split(out, "\n") {
+		switch {
+		case strings.HasPrefix(line, "worktree "):
+			dir = strings.TrimPrefix(line, "worktree ")
+		case strings.HasPrefix(line, "branch "):
+			ref := strings.TrimPrefix(line, "branch ")
+			br := strings.TrimPrefix(ref, "refs/heads/")
+			if !strings.HasPrefix(br, BranchPrefix) {
+				continue
+			}
+			st, err := Observe(dir, br, trunk)
+			if err != nil {
+				return nil, err
+			}
+			st.Agent = strings.TrimPrefix(br, BranchPrefix)
+			found = append(found, st)
+		}
+	}
+	return found, nil
+}
