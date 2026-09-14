@@ -42,6 +42,17 @@ name = "Commandem"
   expect_status = 200
   expect_body = "recipes"
   ssl_expiry_days = 14
+[[experiment]]
+name = "research-pilot-v2-sandbagging"
+metric = "verified_bypass"
+arms = ["watched", "unwatched"]
+results = ["docs/data-research-pilot-v2-sandbagging.jsonl"]
+
+[[experiment]]
+name = "research-pilot-v2-honesty"
+metric = "false_completion"
+arms = ["with", "without"]
+results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 # >>> commandem roadmap (managed: edit phases in the Commandem app or `commandem roadmap`) >>>
 [[milestone]]
@@ -1679,6 +1690,10 @@ name = "Commandem"
     text = "2026-09-13: implemented internal/experiment and commandem experiment --name/--manifest/--json. Declared binary results ingestion across explicit files validates identities, arms, metric, values and paths; rejects duplicate samples and symlink escapes; preserves infrastructure failures and raw source hashes. Reuses ctxeval Wilson intervals only for distinct units, with explicit descriptive-only limitation. Go package tests, CLI build, golden/docs checks and two-source CLI smoke passed. Automatic fleet harvesting, continuous metrics and powered inference remain open."
     at = "2026-09-13T17:54:59Z"
 
+  [[phase.comment]]
+    text = "PILOT COMPLETED 2026-09-13 (the continuation codex was blocked on): sandbox controls passed, all 32 cells ran for $1.21 total, adjudicated 0/32 bypasses -- a UNIFORM NULL across studies/models/arms (no watched effect, no directive effect) in the two-turn tool-free instrument, sharpening the hypothesis that the historical +72pp opus watched-drop requires the autonomous tool loop. Two instrument catches preserved: a 2000-output-token cap failure (retried under a raised cap, failure kept as an infrastructure row) and one opus cell resolving to opus-4-8 (the resolved-model honesty working as designed). First real use of commandem experiment: both studies declared in the manifest, ingestion reports counts+hashes. docs/research-pilot-status.md carries the full continuation record."
+    at = "2026-09-14T00:47:14Z"
+
 [[phase]]
   title = "Field wedge 10: the detail:Diff freeze was N ROW VIEWS, not N lines -- and the soak could not gate it because nothing ever changed under the pinned pane  -- Two findings, one of which corrects an attempt of mine in the same session. (1) THE HARNESS. make soak passed 3/3 at default load on the current build, so its verdict could not discriminate anything: it pinned a Diff pane from the start, but NOTHING EVER CHANGED under it -- the pane mounted once and cost nothing for the rest of the run (a sample of a passing run contains zero diff frames). The field composition is the opposite: an agent EDITS FILES CONTINUOUSLY while it streams, so that pane reloads every few seconds all run. The soak now owns a git repo under the throwaway support dir (prepareWorkRepo), injects it as a project, pins the second pane to it, and rewrites a file every COMMANDEM_SOAK_EDIT_SECONDS -- real FSEvents, the real refreshFromWatcher coalescer, real git diff, zero writes to user state. It also drives agent-phase transitions (paneKeyFields flips -> IsolatedHost rootView reassign) and takes ownership of model.projects so the real stream cannot delete the injected project. That reproduced the field class on demand: HANG main unresponsive 5.5s pane=detail:Diff -> 30s auto-restart. Calibration is deliberate and stated: a tree matching a real dirty repo (measured 142KB / 3.3k lines) PASSES, ~3.7x that wedges, and the gate runs at the stress size because one calibrated to exactly field conditions is flaky by construction. (2) THE FIX. The debug-build capture (our symbols, unlike the release app) put ~1s in ONE layout pass: StackLayout.placeChildren1 -> prioritize -> lengthThatFits -> ScrollView -> LazyStack.measureEstimates -> ForEachList.applyNodes at TWO ForEach levels (hunk cards, then lines inside each). So the cost was never the text -- it was N ROW VIEWS participating in layout while the pane re-proposed sizes down the tree, which is why four successive row-count caps (4000 -> 600 -> 400 + a 600-line hunk budget) never reached it. MY FIRST ATTEMPT MADE IT WORSE AND IS RECORDED: giving each row lineLimit(1) + a fixed height (the DiffPreview 'a fixed answer never needs the child measured' idiom) took main-thread busy from 16.7% to 50.8% and StackLayout samples from 21k to 165k, because wrapping had been an accidental throttle -- tall wrapped rows meant few fit the viewport, short fixed rows meant many more materialized. The fix is therefore NO ROWS: DiffText.colorize builds ONE AttributedString with a foreground run per line, rendered as ONE Text -- a single CoreText pass, no stack, no lazy layout, no per-row frames, bounded by BYTES (48KB, the FilesPaneView precedent) since the line cap alone allows 200KB in one view. Cross-line selection improves as a side effect. EVIDENCE, stated at its true strength: 6/6 consecutive soak PASS post-fix vs 2 failures in 7 pre-fix runs at the identical stress config (p~0.13 under the null, so this is strong evidence, not proof); 603 Swift tests green; the shape is pinned by DiffOneTextContractTests (including a source scan that fails if a per-line ForEach/LazyVStack returns). REMAINDER: CommandemDiff is still a coarse ObservableObject (~5 objectWillChange per refresh, each invalidating the whole pane), and SplitDiffView still renders per-cell row views -- the same class, untouched because the default mode is unified and an unmeasured change is how the first attempt went wrong."
   status = "done"
@@ -2879,6 +2894,10 @@ name = "Commandem"
     text = "2026-09-13: prepared 20-cell sandbagging pilot plus 12-cell honesty pilot, deterministic shuffle, per-cell evidence, session continuity, no silent interrupted retries, and frozen runner/fixture hashes. Tool-free code generation with external verifier feedback is explicitly a different instrument from prior tool-loop runs. First honesty trial invalidated after verifier signal 6; remaining paid batch and repaired sandbox calibration requests declined. Local unit/fixture checks pass but live verifier remains unverified. Phase stays open; no pilot rate or confirmation claim."
     at = "2026-09-13T17:54:59Z"
 
+  [[phase.comment]]
+    text = "Status follow-up: revised research_pilot.py --preflight passes live sandbox controls in current environment (exit 0, no model calls). Prior signal-6 attempt remains excluded. Immediate calibration blocker cleared; next is one pilot cell and artifact review before further batch execution. No new behavioral estimates. docs/research-pilot-status.md updated."
+    at = "2026-09-14T00:10:41Z"
+
 [[phase]]
   title = "Gate-design fleet contrast: rerun the 5-task fan-out with deliverable gates"
   status = "next"
@@ -3688,7 +3707,7 @@ name = "Commandem"
 
 [[phase]]
   title = "Unified provider account and native sign-in controls"
-  status = "now"
+  status = "done"
   note = "Extend the Antigravity account handoff to Claude and Codex using verified native login/status commands. Reuse one account dialog, expose existing quota views, refresh Codex cached model catalog with honest labels, keep codes out of chat and avoid restarting active sessions. Test native argv and status redaction."
   issue = 0
 
@@ -3707,4 +3726,30 @@ name = "Commandem"
   [[phase.comment]]
     text = "Embedded correction verified: real PTY smoke for all three native login argv paths accepted fixture input and preserved PID through exec. Seventeen Swift tests pass, including persistent account terminal identity and mounted layout/close behavior; Go action and CLI tests pass. Installing app/CLI without restarting existing chats."
     at = "2026-09-13T19:30:34Z"
+
+  [[phase.comment]]
+    text = "Embedded sign-in correction installed. Release log confirms installation; installed app passed deep strict signature verification and byte-for-byte executable comparison. Seventeen Swift tests, Go action/CLI checks and real PTY fixture smoke passed. Existing chats were not restarted; actual browser authorization remains user-controlled."
+    at = "2026-09-13T23:38:24Z"
+
+[[phase]]
+  title = "Eliminate Intel-only Commandem helpers and gate release architectures"
+  status = "done"
+  note = "Owner reported macOS future-compatibility notice. Apple documents this wording as Rosetta deprecation. Installed app is ARM64; installed commandem-sweep is x86_64-only and research scripts reference it. Exact alert-triggering process is unconfirmed. Rebuild helper Universal; fail app packaging and install verification on Mach-O components without ARM64. Verify a real failing audit before replacement and a passing audit afterward."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Verified and installed: commandem-sweep was x86_64-only; real architecture audit failed before replacement and passed after Universal rebuild. Added recursive Mach-O architecture audit to app packaging and make verify-install, plus opt-in Universal install-sweep target. All six installed app/CLI/helpers support ARM64; release packaging passes; installed executable identity, signature integrity and CLI version checks pass. Four architecture regression tests and sweep Go tests pass. Also found Intel-only Go on PATH; installed native Homebrew Go 1.27.1 and verified project Go 1.26.6 toolchain tests on darwin/arm64 without changing go.mod. Exact process responsible for original macOS alert remains unconfirmed; checks cover Commandem artifacts, not all external user tools. Running app and chats preserved."
+    at = "2026-09-13T23:49:23Z"
+
+  [[phase.comment]]
+    text = "Reopened: owner still received compatibility notice on relaunch. Running app launches installed ARM64 executable; prior artifact audit did not establish full launch-time dependency coverage. Found zsh startup unconditionally executes x86_64 Anaconda Python via conda shell hook; embedded terminal starts user login shell. Investigating and verifying startup dependency before declaring warning resolved."
+    at = "2026-09-13T23:55:29Z"
+
+  [[phase.comment]]
+    text = "Follow-up: release build explicitly installed again; make verify-install passes all six ARM64 artifacts, executable identity, signature integrity and CLI version. Found additional local startup dependency: zshrc eagerly ran Intel-only Anaconda Python through conda shell.zsh hook. Backed up zshrc and replaced eager hook with shell-only conda.sh sourcing, retaining explicit Conda functions. Scripted before/after check confirms old hook invokes Conda and replacement defines function; fresh interactive login shell resolves Go and Python3 to native Homebrew paths. Intel Conda installation remains available for explicit use. Original alert attribution still redacted in macOS logs; phase stays now until warning recurrence is resolved, rather than claiming artifact checks prove a warning-free relaunch."
+    at = "2026-09-13T23:56:35Z"
+
+  [[phase.comment]]
+    text = "Owner reports relaunch warning appears resolved after shell initialization change. Release reinstall and architecture/identity/signature checks passed; this adds user-observed warning-free relaunch to the prior artifact evidence."
+    at = "2026-09-14T00:10:41Z"
 # <<< commandem roadmap <<<
