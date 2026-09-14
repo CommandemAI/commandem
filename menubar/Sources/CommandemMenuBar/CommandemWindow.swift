@@ -3728,12 +3728,16 @@ struct ProjectDetailView: View {
         Binding(get: { state.chatAgent }, set: { selected in
             guard selected != state.chatAgent else { return }
             if let chatRegistry {
-                providerChat = chatRegistry.chat(for: project.name,
-                                                 secondary: secondaryChat,
-                                                 agent: selected)
+                let previous = providerChat ?? chat
+                let current = chatRegistry.chat(for: project.name,
+                                                secondary: secondaryChat,
+                                                agent: selected)
+                providerChat = current
                 chatRegistry.setDisplayedChat(project: project.name,
                                               secondary: secondaryChat,
                                               agent: selected)
+                chatRegistry.releaseUnusedProviderChat(previous,
+                                                       replacingWith: current)
             }
             state.chatAgent = selected
         })
@@ -3741,12 +3745,18 @@ struct ProjectDetailView: View {
 
     private func syncProviderChat() {
         guard let chatRegistry else { return }
-        providerChat = chatRegistry.chat(for: project.name,
-                                         secondary: secondaryChat,
-                                         agent: state.chatAgent)
+        let previous = providerChat
+        let current = chatRegistry.chat(for: project.name,
+                                        secondary: secondaryChat,
+                                        agent: state.chatAgent)
+        providerChat = current
         chatRegistry.setDisplayedChat(project: project.name,
                                       secondary: secondaryChat,
                                       agent: state.chatAgent)
+        if let previous {
+            chatRegistry.releaseUnusedProviderChat(previous,
+                                                   replacingWith: current)
+        }
     }
 
     var body: some View {

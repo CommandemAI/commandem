@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Observation
 import SwiftUI
@@ -905,7 +906,12 @@ final class CommandemChat {
         timingLogger?("commandem-chat spawned (pid \(p.processIdentifier))")
         process = p
         stdin = inPipe.fileHandleForWriting
-        stdoutRead = outPipe.fileHandleForReading
+        let readHandle = outPipe.fileHandleForReading
+        stdoutRead = readHandle
+        // Capture while the handle is unquestionably open. Calling the
+        // FileHandle.fileDescriptor accessor after stop() closes it raises an
+        // Objective-C exception, even when the eventual POSIX read is safe.
+        let readFD = readHandle.fileDescriptor
         loading = true  // until the proxy's `ready` boundary
 
         // Reader runs on a DETACHED task so the byte->line accumulator
@@ -924,12 +930,23 @@ final class CommandemChat {
         // session's state.
         let gen = generation
         readTask = Task.detached { [weak self] in
-            let handle = outPipe.fileHandleForReading
             var buffer = Data()
             var sawFirstByte = false
             while !Task.isCancelled {
-                let chunk = handle.availableData
-                if chunk.isEmpty { break }  // EOF: claude exited
+                // FileHandle.availableData raises an Objective-C exception
+                // when stop() closes the descriptor during this blocking read.
+                // FileHandle.read(upToCount:) avoids that exception but waits
+                // for the requested count or EOF on a pipe, which strands live
+                // NDJSON from a long-running proxy. POSIX read has the needed
+                // combination: return as soon as pipe bytes are available and
+                // report a concurrent close as EBADF instead of an exception.
+                var bytes = [UInt8](repeating: 0, count: 64 * 1024)
+                let count = bytes.withUnsafeMutableBytes { raw in
+                    Darwin.read(readFD, raw.baseAddress, raw.count)
+                }
+                if count < 0 && errno == EINTR { continue }
+                if count <= 0 { break }  // EOF, close, or terminal read error
+                let chunk = Data(bytes.prefix(Int(count)))
                 if !sawFirstByte {
                     sawFirstByte = true
                     await MainActor.run { [weak self] in
@@ -2619,6 +2636,31 @@ final class ChatRegistry: ObservableObject {
         guard displayedPanes.contains(pane) else { return }
         displayedChatsByPane[pane] = Self.chatStorageKey(
             for: project, secondary: secondary, agent: agent)
+    }
+
+    /// Release a provider process that a pane started but never used before
+    /// switching to another provider. A blank idle proxy owns no user work,
+    /// yet it still holds one of the project's two interactive lock slots.
+    /// Keeping it alive can therefore make the provider the user just selected
+    /// fail with "busy on another run".
+    ///
+    /// Chats with any transcript or an in-flight turn remain live. Those are
+    /// deliberate background agents, and stopping one on a picker change would
+    /// lose work. A stopped blank slot stays in the registry so switching back
+    /// can restart it through the normal ChatPane lifecycle.
+    func releaseUnusedProviderChat(_ previous: CommandemChat,
+                                   replacingWith current: CommandemChat) {
+        guard previous !== current,
+              previous.registryProject == current.registryProject,
+              previous.registryPreferenceKey == current.registryPreferenceKey,
+              previous.registryAgent != current.registryAgent,
+              previous.isRunning,
+              !previous.busy,
+              !previous.hasMessages else { return }
+        ChatTrace.note("PROVIDER-SLOT-RELEASED \(previous.registryProject) "
+            + "pane=\(previous.registryPreferenceKey) agent=\(previous.registryAgent) "
+            + "replacement=\(current.registryAgent) reason=idle-empty")
+        previous.stop()
     }
     private func isDisplayed(_ key: String) -> Bool {
         displayedChatsByPane.values.contains(key)
