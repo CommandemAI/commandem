@@ -29,13 +29,20 @@ import Foundation
 enum LaunchPaneReservation {
     static func expect(lastSecondaryRaw: String, companionExpected: String,
                        lastSelection: String, defaultSecondPane: String,
-                       dualPaneDefault: Bool, roadmapCompanionHidden: Bool) -> Bool {
+                       dualPaneDefault: Bool, roadmapCompanionHidden: Bool,
+                       savedSecondaryTab: String? = nil) -> Bool {
         // A persisted .project pin, mirroring restoreSecondaryContent's
-        // survival rules: a cross-project split always restores; a
-        // same-project pin restores only in "none" mode (elsewhere it is
-        // dropped as the invisible-permanent-pin case).
+        // survival rules. A cross-project split always restores. A same-project
+        // Chat split also restores now that pane-scoped conversations make it
+        // deliberate; non-Chat same-project pins retain the old discard rule.
         if case .project(let pinned)? = PaneContent(encoded: lastSecondaryRaw) {
-            if defaultSecondPane == "none" || pinned != lastSelection { return true }
+            let action = SecondaryPaneRestoreDecision.decide(
+                pinnedProject: pinned,
+                primaryProject: lastSelection.isEmpty ? nil : lastSelection,
+                projectExists: true, // project validity is unavailable at first paint
+                defaultSecondPane: defaultSecondPane,
+                savedSecondaryIsChat: savedSecondaryTab == ProjectDetailView.Tab.chat.rawValue)
+            if action != .discard { return true }
         }
         // The roadmap companion was live for the project about to be restored.
         // roadmapCompanionHidden is re-checked here so hiding the companion in
@@ -57,11 +64,21 @@ enum LaunchPaneReservation {
     /// @AppStorage properties use. Called from the @State initializer so the
     /// FIRST frame already has the answer (no onAppear ordering race).
     static func expect(defaults: UserDefaults) -> Bool {
-        expect(lastSecondaryRaw: defaults.string(forKey: "commandem.lastSecondary") ?? "",
+        let secondaryRaw = defaults.string(forKey: "commandem.lastSecondary") ?? ""
+        let secondaryTab: String?
+        if case .project(let project)? = PaneContent(encoded: secondaryRaw) {
+            secondaryTab = ChatTabPrefs.tab(
+                forKey: ChatRegistry.storageKey(for: project, secondary: true),
+                defaults: defaults)
+        } else {
+            secondaryTab = nil
+        }
+        return expect(lastSecondaryRaw: secondaryRaw,
                companionExpected: defaults.string(forKey: "commandem.companionExpected") ?? "",
                lastSelection: defaults.string(forKey: "commandem.lastSelection") ?? "",
                defaultSecondPane: defaults.string(forKey: "commandem.defaultSecondPane") ?? "roadmap",
                dualPaneDefault: defaults.object(forKey: "commandem.dualPaneDefault") as? Bool ?? true,
-               roadmapCompanionHidden: defaults.bool(forKey: "commandem.roadmapCompanionHidden"))
+               roadmapCompanionHidden: defaults.bool(forKey: "commandem.roadmapCompanionHidden"),
+               savedSecondaryTab: secondaryTab)
     }
 }

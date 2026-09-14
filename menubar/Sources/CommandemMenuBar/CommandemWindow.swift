@@ -539,28 +539,38 @@ struct CommandemWindowView: View {
         // user reported it as "the right pane stopped updating" and had no way
         // to see why -- nothing on screen said "pinned".
         //
-        // So a fresh launch honors the PREF -- with ONE exception the owner
-        // asked for: a SAVED two-project split (the second pane pinned to a
-        // DIFFERENT project than the primary) is deliberate cross-project work,
-        // so it survives relaunch. A SAME-project pin does NOT -- that was the
-        // exact "invisible permanent pin" the pref-wins rule fixed, and it's
-        // what the roadmap companion is meant to replace. The distinction is
-        // now safe because the right pane advertises its project (name + the
-        // switcher chevron), so a restored different-project split is visible,
-        // not silent. A pin also survives in "none" mode, where the user manages
-        // the pane by hand. Same rule .file/.image already follow below.
-        if defaultSecondPane != "none", !lastSecondaryRaw.isEmpty,
+        // A saved two-project split is deliberate cross-project work, so it
+        // survives as a visible pin. A same-project pane normally remains the
+        // old invisible-pin case and is discarded, except when its persisted
+        // secondary tab is Chat: Phase 430 made that a deliberate independent
+        // conversation, and restoring it as FOLLOWING preserves the sidebar
+        // behavior the old guard existed to protect. In "none" mode the user
+        // manages the pane by hand, so the pre-existing restore behavior stays.
+        if !lastSecondaryRaw.isEmpty,
            case .project(let pinned) = PaneContent(encoded: lastSecondaryRaw) {
-            let differsFromPrimary = pinned != selection
             let stillExists = model.projects.contains(where: { $0.name == pinned })
-            if differsFromPrimary && stillExists {
-                secondPaneFollowsSelection = false // restored cross-project split is pinned
+            let savedTab = ChatTabPrefs.tab(
+                forKey: ChatRegistry.storageKey(for: pinned, secondary: true))
+            let action = SecondaryPaneRestoreDecision.decide(
+                pinnedProject: pinned, primaryProject: selection,
+                projectExists: stillExists, defaultSecondPane: defaultSecondPane,
+                savedSecondaryIsChat: savedTab == ProjectDetailView.Tab.chat.rawValue)
+            switch action {
+            case .restoreFollowingSelection:
+                secondPaneFollowsSelection = true
                 secondaryContent = .project(pinned)
                 didDefaultPanes = true
                 return
+            case .restorePinned:
+                secondPaneFollowsSelection = false
+                secondaryContent = .project(pinned)
+                didDefaultPanes = true
+                return
+            case .discard:
+                break
             }
-            // Same project as the primary (or gone): drop the stale pin and let
-            // the roadmap-companion pref apply.
+            // A same-project non-Chat pane (or a removed project) yields to the
+            // configured companion/default.
             lastSecondaryRaw = ""
             if roadmapCompanionHidden { didDefaultPanes = true }
             return

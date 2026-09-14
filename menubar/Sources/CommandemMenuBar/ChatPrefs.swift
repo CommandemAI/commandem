@@ -837,8 +837,8 @@ func formatRateReset(_ date: Date) -> String {
 // whatever tab was last used anywhere (and let the auto-Diff pane clobber it).
 enum ChatTabPrefs {
     private static func storeKey(_ k: String) -> String { "commandem.tab.\(k)" }
-    static func tab(forKey k: String) -> String? {
-        UserDefaults.standard.string(forKey: storeKey(k))
+    static func tab(forKey k: String, defaults: UserDefaults = .standard) -> String? {
+        defaults.string(forKey: storeKey(k))
     }
     static func setTab(_ t: String, forKey k: String) {
         UserDefaults.standard.set(t, forKey: storeKey(k))

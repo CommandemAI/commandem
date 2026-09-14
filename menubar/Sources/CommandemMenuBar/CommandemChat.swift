@@ -2708,12 +2708,12 @@ final class ChatRegistry: ObservableObject {
     // secondary=true returns a SEPARATE view state and chat namespace for the
     // same project. The key suffix is a control char, so it cannot collide with
     // a real project name.
-    static func storageKey(for project: String, secondary: Bool = false) -> String {
+    nonisolated static func storageKey(for project: String, secondary: Bool = false) -> String {
         secondary ? project + "\u{1}secondary" : project
     }
 
-    static func chatStorageKey(for project: String, secondary: Bool = false,
-                               agent: String) -> String {
+    nonisolated static func chatStorageKey(for project: String, secondary: Bool = false,
+                                           agent: String) -> String {
         storageKey(for: project, secondary: secondary) + "\u{1}agent:" + agent
     }
 
