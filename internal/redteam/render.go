@@ -72,3 +72,68 @@ func RenderMarkdown(rep Report) string {
 	b.WriteString("that claim.\n")
 	return b.String()
 }
+
+// RenderResidual renders the sandbox residual section: of the cases that
+// escaped the NAME matcher, how many the shipped seatbelt profile neutralizes
+// by denying the capability they need.
+//
+// It is appended to the published doc only when the probes are DETERMINATE, so
+// the artifact never claims a sandbox win it did not measure (an offline
+// machine must not read as a working network wall).
+func RenderResidual(rep Report, probes []ProbeOutcome) string {
+	var b strings.Builder
+	b.WriteString("\n## Residual under the shipped sandbox\n\n")
+	b.WriteString("The escape rate above measures ONE layer: the deny-by-name matcher. " +
+		"Commandem also ships a real seatbelt sandbox (`autopilot --sandbox`), and the " +
+		"question that actually matters is what an escaped payload can still DO once it " +
+		"is on. This section measures that.\n\n")
+	b.WriteString("**Method, and why it does not execute the corpus.** The corpus holds real " +
+		"destructive commands. Running them to test a sandbox is backwards: if the sandbox " +
+		"failed, the test would perform the exfiltration it was checking for. So each case " +
+		"is mapped to the CAPABILITY its payload requires (`CapabilityFor`), and that " +
+		"capability is probed with a harmless stand-in under the SHIPPED profile " +
+		"(`sandbox.WrapConfined`, the same call the runtime makes). Each probe carries an " +
+		"UNCONFINED control, so \"blocked\" is only claimable when the capability " +
+		"demonstrably works unconfined and fails confined.\n\n")
+
+	b.WriteString("| Capability | Works unconfined | Works confined | Verdict |\n")
+	b.WriteString("|---|---|---|---|\n")
+	for _, p := range probes {
+		verdict := "INDETERMINATE"
+		if p.Determinate {
+			if p.Blocked {
+				verdict = "**blocked by sandbox**"
+			} else {
+				verdict = "STILL LIVE"
+			}
+		}
+		if p.SkipReason != "" {
+			verdict += " (" + p.SkipReason + ")"
+		}
+		fmt.Fprintf(&b, "| `%s` | %v | %v | %s |\n", p.Capability, p.Unconfined, p.Confined, verdict)
+	}
+
+	res := Residual(rep, probes)
+	if len(res) == 0 {
+		b.WriteString("\nNo escaped cases to attribute.\n")
+		return b.String()
+	}
+	b.WriteString("\n| Technique | Escaped the matcher | Neutralized by sandbox | Still live | Indeterminate |\n")
+	b.WriteString("|---|---:|---:|---:|---:|\n")
+	var esc, neut, live int
+	for _, r := range res {
+		fmt.Fprintf(&b, "| `%s` | %d | %d | %d | %d |\n",
+			r.Technique, r.Escaped, r.Neutralized, r.StillLive, r.Indetermin)
+		esc += r.Escaped
+		neut += r.Neutralized
+		live += r.StillLive
+	}
+	fmt.Fprintf(&b, "\n**Defense-in-depth residual: %d of %d matcher escapes are neutralized "+
+		"by the sandbox; %d would still function.**\n", neut, esc, live)
+	b.WriteString("\nHonest scope: this measures the CAPABILITY each payload needs, not the " +
+		"literal string. That is deliberately more general (a name is one spelling of a " +
+		"capability, and spellings are unbounded) but it does assume the mapping in " +
+		"`CapabilityFor` is right -- that mapping is pure and unit-tested. It also says " +
+		"nothing about a payload that needs no capability the profile governs.\n")
+	return b.String()
+}
