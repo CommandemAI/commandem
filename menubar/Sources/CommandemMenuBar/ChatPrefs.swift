@@ -34,11 +34,17 @@ enum ChatModePrefs {
     private static func key(_ p: String) -> String { "commandem.chatMode.\(p)" }
 
     static func modes(for agent: String) -> [String] {
-        agent == "antigravity" ? ["default", "acceptEdits", "plan"] : all
+        switch agent {
+        case "antigravity": return ["default", "acceptEdits", "plan"]
+        case "gemini", "local": return ["plan", "default", "acceptEdits", "bypassPermissions"]
+        default: return all
+        }
     }
     static func effective(_ mode: String, agent: String) -> String {
-        guard agent == "antigravity" else { return mode }
-        return modes(for: agent).contains(mode) ? mode : "default"
+        if agent == "antigravity" || agent == "gemini" || agent == "local" {
+            return modes(for: agent).contains(mode) ? mode : "default"
+        }
+        return mode
     }
     static func providerLabel(_ mode: String, agent: String) -> String {
         guard agent == "antigravity" else { return label(mode) }
@@ -49,6 +55,24 @@ enum ChatModePrefs {
         }
     }
     static func providerDescription(_ mode: String, agent: String) -> String {
+        if agent == "local" {
+            switch effective(mode, agent: agent) {
+            case "plan": return "chat only; no tool schemas are sent"
+            case "default": return "project reads are confined; edits and commands ask"
+            case "acceptEdits": return "confined edits apply; shell commands ask"
+            case "bypassPermissions": return "confined edits auto-apply; shell follows the autonomy tier"
+            default: return ""
+            }
+        }
+        if agent == "gemini" {
+            switch effective(mode, agent: agent) {
+            case "plan": return "read-only Gemini plan mode"
+            case "default": return "asks before edits and commands"
+            case "acceptEdits": return "applies edits; asks before commands"
+            case "bypassPermissions": return "reversible auto-approves; outward actions prompt"
+            default: return ""
+            }
+        }
         guard agent == "antigravity" else { return description(mode) }
         switch mode {
         case "plan": return "planning instruction; native tool permissions still apply"
@@ -382,7 +406,8 @@ enum ChatAppearancePrefs {
     }
 }
 
-// ChatDraftPrefs persists the unsent composer text PER PROJECT.
+// ChatDraftPrefs persists the unsent composer text per chat namespace. The
+// primary pane uses the project; the secondary pane uses its registry key.
 // SwiftUI recreates ChatPaneView on every tab switch and recreates
 // ProjectDetailView on every project switch (.id(p.name)), so a
 // typed-but-unsent message held in transient @State was silently
@@ -401,7 +426,7 @@ enum ChatDraftPrefs {
     }
 }
 
-// ChatLiveSessionPrefs records, PER PROJECT AND PROVIDER, the session id the app's
+// ChatLiveSessionPrefs records, per pane and provider, the session id the app's
 // OWN chat last had live -- written on every `session` event, so it follows a
 // fork chain (claude --resume can mint a new id that continues the history).
 //
@@ -416,28 +441,38 @@ enum ChatDraftPrefs {
 // (true cold start). Cleared when that session proves unresumable twice (the
 // retry in the hello handler), so a deleted session can't be retried forever.
 enum ChatLiveSessionPrefs {
-    private static func key(_ p: String, agent: String) -> String {
+    private static func key(_ p: String, agent: String, preferenceKey: String?) -> String {
+        let owner = (preferenceKey?.isEmpty == false) ? preferenceKey! : p
+        if owner != p {
+            return "commandem.chatLiveSessionByPane.\(agent).\(owner)"
+        }
         // Preserve the existing Claude record; never migrate it into Codex.
-        agent == "claude" ? "commandem.chatLiveSession.\(p)" : "commandem.chatLiveSessionByProvider.\(agent).\(p)"
+        return agent == "claude" ? "commandem.chatLiveSession.\(p)" : "commandem.chatLiveSessionByProvider.\(agent).\(p)"
     }
 
-    static func id(for project: String, agent: String = "claude") -> String? {
-        guard let v = UserDefaults.standard.string(forKey: key(project, agent: agent)), !v.isEmpty
+    static func id(for project: String, agent: String = "claude",
+                   preferenceKey: String? = nil) -> String? {
+        guard let v = UserDefaults.standard.string(
+            forKey: key(project, agent: agent, preferenceKey: preferenceKey)), !v.isEmpty
         else { return nil }
         return v
     }
 
-    static func set(_ id: String, for project: String, agent: String = "claude") {
-        UserDefaults.standard.set(id, forKey: key(project, agent: agent))
+    static func set(_ id: String, for project: String, agent: String = "claude",
+                    preferenceKey: String? = nil) {
+        UserDefaults.standard.set(id,
+            forKey: key(project, agent: agent, preferenceKey: preferenceKey))
     }
 
-    static func clear(for project: String, agent: String = "claude") {
-        UserDefaults.standard.removeObject(forKey: key(project, agent: agent))
+    static func clear(for project: String, agent: String = "claude",
+                      preferenceKey: String? = nil) {
+        UserDefaults.standard.removeObject(
+            forKey: key(project, agent: agent, preferenceKey: preferenceKey))
     }
 }
 
-// ChatPickPrefs persists which session a project's Chat tab is
-// driving (auto / fresh / resume <id>) PER PROJECT. Without this,
+// ChatPickPrefs persists which session a pane/provider slot is driving
+// (auto / fresh / resume <id>) in that slot's preference namespace. Without this,
 // closing the window or navigating to another project + back reset
 // chatPick to .auto, so a deliberately-picked older session would
 // silently switch to "@latest" on next open. Serialized as a flat
@@ -448,15 +483,24 @@ enum ChatLiveSessionPrefs {
 //   "fresh"         -> .fresh
 //   "resume:<id>"   -> .resume(<id>)
 enum ChatPickPrefs {
-    private static func key(_ p: String) -> String { "commandem.chatPick.\(p)" }
+    private static func key(_ p: String, agent: String?) -> String {
+        guard let agent else { return "commandem.chatPick.\(p)" }
+        return "commandem.chatPickByProvider.\(agent).\(p)"
+    }
 
-    static func pick(for project: String) -> SessionPick {
-        guard let raw = UserDefaults.standard.string(forKey: key(project)),
-              !raw.isEmpty else { return .auto }
+    static func pick(for project: String, agent: String? = nil,
+                     fallback: SessionPick = .auto) -> SessionPick {
+        // Claude adopts the historical pane key once. Other providers must
+        // never inherit an unqualified legacy pick, because it is Claude-owned.
+        let raw = UserDefaults.standard.string(forKey: key(project, agent: agent))
+            ?? (agent == "claude"
+                ? UserDefaults.standard.string(forKey: key(project, agent: nil)) : nil)
+        guard let raw,
+              !raw.isEmpty else { return fallback }
         if raw == "fresh" { return .fresh }
         if raw.hasPrefix("provider:") {
             let parts = raw.split(separator: ":", maxSplits: 2).map(String.init)
-            if parts.count == 3, (["codex", "gemini", "antigravity"].contains(parts[1])), !parts[2].isEmpty {
+            if parts.count == 3, (["codex", "gemini", "antigravity", "local"].contains(parts[1])), !parts[2].isEmpty {
                 return .providerResume(parts[1], parts[2])
             }
             return .auto
@@ -467,8 +511,8 @@ enum ChatPickPrefs {
         return .auto
     }
 
-    static func setPick(_ p: SessionPick, for project: String) {
-        let k = key(project)
+    static func setPick(_ p: SessionPick, for project: String, agent: String? = nil) {
+        let k = key(project, agent: agent)
         switch p {
         case .auto:
             UserDefaults.standard.removeObject(forKey: k)
@@ -610,8 +654,8 @@ enum ChatModelPrefs {
     }
 }
 
-// ChatAgentPrefs persists which coding agent a project's chat proxies, per
-// project. "claude" is the default (the full persistent stream proxy);
+// ChatAgentPrefs persists which coding agent a project pane is showing.
+// "claude" is the default (the full persistent stream proxy);
 // "codex"/"gemini" route to the resume-per-turn proxy (`commandem chat --agent`).
 // Model and live-session preferences are isolated by provider; switching agents
 // restores that provider's own conversation, or starts fresh if it has none.
@@ -638,8 +682,13 @@ enum ChatAgentPrefs {
     //   (synced with settings.toml) > claude.
     // The explicit pick outranks the manifest on purpose: it is the user's
     // newer, in-app word for THIS project.
-    static func agent(for project: String) -> String {
-        if let a = UserDefaults.standard.string(forKey: key(project)), all.contains(a) { return a }
+    static func agent(for project: String, preferenceKey: String? = nil) -> String {
+        let owner = preferenceKey ?? project
+        if let a = UserDefaults.standard.string(forKey: key(owner)), all.contains(a) { return a }
+        // A new secondary pane inherits the project's current provider once,
+        // then writes its own pane key when the user changes it.
+        if owner != project,
+           let a = UserDefaults.standard.string(forKey: key(project)), all.contains(a) { return a }
         if let m = UserDefaults.standard.string(forKey: manifestKey(project)), all.contains(m) { return m }
         if let g = UserDefaults.standard.string(forKey: defaultKey), all.contains(g) { return g }
         return "claude"
@@ -931,17 +980,21 @@ final class ProjectViewState: ObservableObject {
     }
     @Published var chatAgent: String {
         didSet {
-            ChatAgentPrefs.setAgent(chatAgent, for: project)
+            ChatAgentPrefs.setAgent(chatAgent, for: prefKey)
             chatModel = ChatModelPrefs.model(for: project, agent: chatAgent)
             // Effort is provider-isolated like the model: switching agents
             // restores THAT provider's effort (395.1), so a Claude "Ultracode"
             // can never ride into a codex session.
             chatEffort = ChatEffortPrefs.effort(for: project, agent: chatAgent)
-            chatPick = .auto
+            let hasPaneSession = ChatLiveSessionPrefs.id(
+                for: project, agent: chatAgent, preferenceKey: prefKey) != nil
+            chatPick = ChatPickPrefs.pick(
+                for: prefKey, agent: chatAgent,
+                fallback: prefKey != project && !hasPaneSession ? .fresh : .auto)
         }
     }
     @Published var chatPick: SessionPick {
-        didSet { ChatPickPrefs.setPick(chatPick, for: project) }
+        didSet { ChatPickPrefs.setPick(chatPick, for: prefKey, agent: chatAgent) }
     }
     // Bumped whenever the user EXPLICITLY asks for a session (History, the
     // session graph, the composer's session menu). It rides chatKey, so the
@@ -958,7 +1011,7 @@ final class ProjectViewState: ObservableObject {
     /// Open a session because the user asked for it. Always (re)loads.
     func selectSession(_ id: String, agent: String? = nil) {
         if let agent, chatAgent != agent { chatAgent = agent }
-        chatPick = (agent == "codex" || agent == "gemini" || agent == "antigravity") ? .providerResume(agent!, id) : .resume(id)
+        chatPick = (agent != nil && agent != "claude") ? .providerResume(agent!, id) : .resume(id)
         chatReloadNonce &+= 1
         tab = .chat
     }
@@ -975,9 +1028,14 @@ final class ProjectViewState: ObservableObject {
             ?? UserDefaults.standard.string(forKey: "commandem.lastTab")
         self.tab = ProjectDetailView.Tab(rawValue: saved ?? "") ?? .chat
         self.chatMode = ChatModePrefs.mode(for: project)
-        self.chatModel = ChatModelPrefs.model(for: project, agent: ChatAgentPrefs.agent(for: project))
-        self.chatEffort = ChatEffortPrefs.effort(for: project, agent: ChatAgentPrefs.agent(for: project))
-        self.chatAgent = ChatAgentPrefs.agent(for: project)
-        self.chatPick = ChatPickPrefs.pick(for: project)
+        let agent = ChatAgentPrefs.agent(for: project, preferenceKey: pk)
+        self.chatModel = ChatModelPrefs.model(for: project, agent: agent)
+        self.chatEffort = ChatEffortPrefs.effort(for: project, agent: agent)
+        self.chatAgent = agent
+        // A second pane with no prior selection starts a new conversation.
+        // Falling back to @latest here can attach both panes to the same
+        // provider transcript before either has a pane-owned session pointer.
+        self.chatPick = ChatPickPrefs.pick(for: pk, agent: agent,
+                                           fallback: pk == project ? .auto : .fresh)
     }
 }

@@ -264,6 +264,11 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 	} else {
 		b.WriteString("\n")
 	}
+	// Refuse a malformed rewrite before replacing the user's manifest.
+	var validated map[string]any
+	if _, err := toml.Decode(b.String(), &validated); err != nil {
+		return fmt.Errorf("validate roadmap rewrite (original preserved): %w", err)
+	}
 	return store.WriteAtomic(mp, []byte(b.String()), 0o644)
 }
 
@@ -326,12 +331,10 @@ func stripStrayRoadmapArrays(s string) string {
 		t := strings.TrimSpace(ln)
 		if strings.HasPrefix(t, "[") {
 			switch {
-			case t == "[[phase]]" || t == "[[milestone]]":
+			case t == "[[phase]]" || t == "[[milestone]]" ||
+				t == "[[phase.task]]" || t == "[[phase.comment]]" || t == "[[milestone.comment]]":
 				skipping = true
 				continue
-			case skipping && (t == "[[phase.task]]" || t == "[[phase.comment]]" ||
-				t == "[[milestone.comment]]"):
-				continue // nested task/comment belonging to a stray phase/milestone
 			default:
 				skipping = false // a different table starts; stop skipping
 			}

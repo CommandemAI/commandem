@@ -357,6 +357,9 @@ extension RoadmapView {
             if let due = ph.due, let chip = dueChip(due) {
                 out.append(run("  " + chip.text, small, chip.color))
             }
+            if let sync = phaseSyncLabel(ph) {
+                out.append(run("   " + sync, small, .tertiaryLabelColor))
+            }
             out.append(run("   \u{270E}", small, .tertiaryLabelColor, link: glanceLink("phase", idx)))
             out.append(run("  \u{2191}", small, .tertiaryLabelColor, link: glanceLink("up", idx)))
             out.append(run("  \u{2193}", small, .tertiaryLabelColor, link: glanceLink("down", idx)))
@@ -1133,6 +1136,7 @@ struct RoadmapView: View {
     @State private var busy = false
     @State private var taskDrafts: [Int: String] = [:]   // per-phase "add task" drafts
     @State private var commentDrafts: [Int: String] = [:] // per-phase "add comment" drafts
+    @State private var dueDrafts: [Int: String] = [:]
     @State private var expandedNotes: Set<Int> = []      // phases whose full note is shown
     // The done tail shows the 10 most-recent (newest first) by default; this
     // reveals the rest for the session (owner: "show like the 10 more recent
@@ -1145,6 +1149,8 @@ struct RoadmapView: View {
     // The one phase whose milestone-link popover is open (design (b): a single
     // shared presentation instead of a per-row eager Menu adaptor).
     @State private var supportsPickerFor: Int?
+    @State private var duePickerFor: Int?
+    @State private var syncStatus = ""
     /// The milestone whose DETAIL sheet is open (owner: "double click on a
     /// milestone ... view all of the phases associated with it"). Identifiable
     /// wrapper so `.sheet(item:)` drives it -- nil means closed.
@@ -1513,6 +1519,7 @@ struct RoadmapView: View {
                     milestone: milestones[min(ref.index, max(0, milestones.count - 1))],
                     index: ref.index,
                     phases: phases,
+                    onSaveWhy: { why in Task { await setMilestoneWhy(ref.index, why) } },
                     onOpenPhase: { i in
                         detailMilestone = nil
                         selectedOpen = i
@@ -1613,6 +1620,8 @@ struct RoadmapView: View {
         for p in phases {
             h.combine(p.title); h.combine(p.status)
             h.combine(p.note ?? ""); h.combine(p.milestone ?? "")
+            h.combine(p.due ?? ""); h.combine(p.issue ?? 0)
+            h.combine(p.sync_hash ?? ""); h.combine(p.synced_at ?? "")
             h.combine(p.comments?.count ?? 0) // so the comment-count badge refreshes
             for t in p.tasks ?? [] { h.combine(t.title); h.combine(t.effectiveState) }
         }
@@ -2085,8 +2094,7 @@ struct RoadmapView: View {
     /// NUMBER (so `commandem roadmap --set N` addressing stays visible), the
     /// status glyph and colour, the title (280-char slice, the cap phase 147
     /// added after 3.4KB titles wedged this pane), the note preview, and each
-    /// task's state glyph. There is no due-date here because RoadmapPhase
-    /// carries none in the Swift model -- `due` belongs to RoadmapMilestone.
+    /// task's state glyph, due date, and last successful GitHub issue sync.
     ///
     /// Each phase's number is a LINK RUN (commandem://phase/N) so a click
     /// selects it and mounts the live row -- the DiffDoc Stage/Discard
@@ -2128,6 +2136,16 @@ struct RoadmapView: View {
             titleRun.foregroundColor = .primary
             titleRun.link = target
             out += titleRun
+            if let due = ph.due, let chip = dueChip(due) {
+                var dueRun = AttributedString("   " + chip.text)
+                dueRun.foregroundColor = Color(chip.color)
+                out += dueRun
+            }
+            if let sync = phaseSyncLabel(ph) {
+                var syncRun = AttributedString("   " + sync)
+                syncRun.foregroundColor = .secondary
+                out += syncRun
+            }
             // Comment-count badge (see doneDocText): surfaces which phases have
             // discussion without expanding them.
             if let cs = ph.comments, !cs.isEmpty {
@@ -2255,6 +2273,18 @@ struct RoadmapView: View {
                 Self.maybeEquatable(
                     RoadmapPhaseHeader(phaseView: phaseView,
                                        onSelect: { phaseView = $0 }))
+                if phases.contains(where: { ($0.issue ?? 0) > 0 }) {
+                    HStack(spacing: Space.sm) {
+                        Button {
+                            Task { await syncIssues() }
+                        } label: {
+                            Label("Sync GitHub issues", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                        .buttonStyle(.borderless).font(.caption).disabled(busy)
+                        Text(syncStatus.isEmpty ? Self.syncSummary(phases) : syncStatus)
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
             }
             if phaseView == .board {
                 RoadmapLanes(phases: phases,
@@ -2704,6 +2734,11 @@ struct RoadmapView: View {
                 .help("\(cs.count) comment\(cs.count == 1 ? "" : "s") — open the phase to read/add")
             }
             supportsChip(idx)
+            dueChipControl(idx)
+            if let sync = Self.phaseSyncLabel(phases[idx]) {
+                Text(sync).font(.caption2).foregroundStyle(.tertiary)
+                    .help(Self.phaseSyncHelp(phases[idx]))
+            }
             rowActionButton("Work on this phase in \(project)'s chat",
                             "bubble.left.and.text.bubble.right") {
                 sendToChat(phasePrompt(idx))
@@ -2719,6 +2754,54 @@ struct RoadmapView: View {
                 Task { await remove(idx) }
             }
         }
+    }
+
+    @ViewBuilder private func dueChipControl(_ idx: Int) -> some View {
+        let current = phases[idx].due ?? ""
+        Button {
+            dueDrafts[idx] = current
+            duePickerFor = (duePickerFor == idx) ? nil : idx
+        } label: {
+            Label(current.isEmpty ? "Due" : current, systemImage: "calendar")
+                .font(.caption2)
+        }
+        .buttonStyle(.borderless)
+        .help(current.isEmpty ? "Set a phase due date" : "Due \(current) — click to edit")
+        .popover(isPresented: Binding(
+            get: { duePickerFor == idx },
+            set: { if !$0 { duePickerFor = nil } })) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Phase due date").font(.headline)
+                    TextField("YYYY-MM-DD", text: Binding(
+                        get: { dueDrafts[idx] ?? current },
+                        set: { dueDrafts[idx] = $0 }))
+                        .textFieldStyle(.roundedBorder)
+                    let draft = (dueDrafts[idx] ?? current)
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !Self.validDue(draft) {
+                        Text("Use a real date in YYYY-MM-DD format.")
+                            .font(.caption2).foregroundStyle(.red)
+                    }
+                    HStack {
+                        if !current.isEmpty {
+                            Button("Clear") {
+                                duePickerFor = nil
+                                Task { await setDue(idx, "") }
+                            }
+                        }
+                        Spacer()
+                        Button("Save") {
+                            let due = (dueDrafts[idx] ?? current)
+                                .trimmingCharacters(in: .whitespacesAndNewlines)
+                            duePickerFor = nil
+                            Task { await setDue(idx, due) }
+                        }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!Self.validDue(draft))
+                    }
+                }
+                .padding(12).frame(width: 230)
+            }
     }
 
     // supportsChip shows (and edits) which milestone a phase serves -- the link
@@ -2808,7 +2891,16 @@ struct RoadmapView: View {
                         Image(systemName: g.symbol).foregroundStyle(g.color)
                     }
                     .buttonStyle(.borderless).disabled(busy)
-                    .help("Click to cycle: to-do \u{2192} done \u{2192} ask-me \u{2192} skip")
+                    .help("Click to cycle; right-click to set to-do, done, ask-me or skip directly")
+                    .contextMenu {
+                        ForEach(["pending", "done", "ask", "skip"], id: \.self) { state in
+                            Button {
+                                Task { await setTaskState(idx, t, state) }
+                            } label: {
+                                menuCheck(Self.taskStateLabel(state), selected: st == state)
+                            }
+                        }
+                    }
                     Text(tasks[t].title).font(.caption)
                         .strikethrough(g.strike)
                         .foregroundStyle(st == "pending" || st == "ask" ? .primary : .secondary)
@@ -2912,6 +3004,39 @@ struct RoadmapView: View {
         _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--cycle-task", "\(t + 1)"])
         busy = false
         await reload()
+    }
+
+    private func setTaskState(_ idx: Int, _ t: Int, _ state: String) async {
+        busy = true
+        _ = await run(["roadmap", project, "--set", "\(idx + 1)",
+                       "--task-state", "\(t + 1)=\(state)"])
+        busy = false
+        await reload()
+    }
+
+    static func taskStateLabel(_ state: String) -> String {
+        switch state {
+        case "done": return "Done"
+        case "ask": return "Ask me"
+        case "skip": return "Skip"
+        default: return "To do"
+        }
+    }
+
+    static func validDue(_ raw: String) -> Bool {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty { return true }
+        let parts = value.split(separator: "-", omittingEmptySubsequences: false)
+        guard value.count == 10, parts.count == 3,
+              parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
+              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2])
+        else { return false }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let wanted = DateComponents(year: year, month: month, day: day)
+        guard let date = calendar.date(from: wanted) else { return false }
+        let actual = calendar.dateComponents([.year, .month, .day], from: date)
+        return actual.year == year && actual.month == month && actual.day == day
     }
 
     private func addTask(_ idx: Int) async {
@@ -3178,6 +3303,14 @@ struct RoadmapView: View {
         await reload()
     }
 
+    private func setMilestoneWhy(_ mi: Int, _ why: String) async {
+        guard mi < milestones.count else { return }
+        busy = true
+        _ = await run(["roadmap", project, "--set-milestone", "\(mi + 1)", "--why", why])
+        busy = false
+        await reload()
+    }
+
     private func removeMilestone(_ mi: Int) async {
         guard mi < milestones.count else { return }
         busy = true
@@ -3193,6 +3326,56 @@ struct RoadmapView: View {
         _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--supports", milestone])
         busy = false
         await reload()
+    }
+
+    private func setDue(_ idx: Int, _ due: String) async {
+        guard idx < phases.count else { return }
+        busy = true
+        _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--due", due])
+        busy = false
+        await reload()
+    }
+
+    private func syncIssues() async {
+        busy = true
+        let result = await run(["roadmap", project, "--sync"])
+        syncStatus = result.ok ? "Sync completed" : Self.syncFailure(result.combined)
+        busy = false
+        await reload()
+    }
+
+    static func syncFailure(_ diagnostic: String) -> String {
+        let text = diagnostic.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? "Sync failed" : String(text.prefix(240))
+    }
+
+    static func syncSummary(_ phases: [RoadmapPhase]) -> String {
+        let linked = phases.filter { ($0.issue ?? 0) > 0 }
+        let stamps = linked.compactMap(\.synced_at).filter { !$0.isEmpty }.sorted()
+        guard !stamps.isEmpty else { return "Linked phases have not synced yet" }
+        let missing = linked.count - stamps.count
+        let suffix = missing > 0 ? " · \(missing) never synced" : ""
+        return "Last successful sync \(shortSyncStamp(stamps.last!))\(suffix)"
+    }
+
+    static func phaseSyncLabel(_ phase: RoadmapPhase) -> String? {
+        guard let issue = phase.issue, issue > 0 else { return nil }
+        guard let stamp = phase.synced_at, !stamp.isEmpty else {
+            return "#\(issue) · never synced"
+        }
+        return "#\(issue) · synced \(shortSyncStamp(stamp))"
+    }
+
+    static func phaseSyncHelp(_ phase: RoadmapPhase) -> String {
+        guard let issue = phase.issue, issue > 0 else { return "" }
+        guard let stamp = phase.synced_at, !stamp.isEmpty else {
+            return "GitHub issue #\(issue) has not completed a sync yet"
+        }
+        return "GitHub issue #\(issue) last completed a sync at \(stamp)"
+    }
+
+    private static func shortSyncStamp(_ stamp: String) -> String {
+        stamp.count >= 10 ? String(stamp.prefix(10)) : stamp
     }
 }
 
@@ -3213,6 +3396,9 @@ struct RoadmapPhase: Codable, Hashable {
     /// so `roadmap --set N --due` was writable from the CLI and invisible in
     /// the app -- the gap the 2026-08-20 audit found and mis-reported as fixed.
     var due: String?
+    var issue: Int?
+    var sync_hash: String?
+    var synced_at: String?
     /// Per-phase comment THREAD (additive decode: the CLI emits registry.Phase's
     /// `comments` omitempty). Distinct from `note`; survives a phase reaching
     /// done, which is the point -- comment on finished work.

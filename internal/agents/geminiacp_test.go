@@ -1,0 +1,344 @@
+package agents
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/policy"
+)
+
+// The test executable is a Gemini ACP server. It exercises the actual
+// bidirectional JSON-RPC transport without network access or credentials.
+func TestGeminiACPFixture(t *testing.T) {
+	if os.Getenv("COMMANDEM_GEMINI_ACP_FIXTURE") != "1" {
+		return
+	}
+	args := os.Getenv("COMMANDEM_GEMINI_ACP_ARGS")
+	if !strings.Contains(args, "--acp") || !strings.Contains(args, "--approval-mode default") ||
+		strings.Contains(" "+args+" ", " -s ") || os.Getenv("COMMANDEM_GEMINI_ACP_SANDBOX") != "confined" {
+		os.Exit(3)
+	}
+	enc := json.NewEncoder(os.Stdout)
+	dec := json.NewDecoder(os.Stdin)
+	var promptID json.RawMessage
+	for {
+		var msg geminiACPRPC
+		if dec.Decode(&msg) != nil {
+			os.Exit(0)
+		}
+		send := func(v any) {
+			if enc.Encode(v) != nil {
+				os.Exit(2)
+			}
+		}
+		response := func(id json.RawMessage, result any) {
+			send(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
+		}
+		update := func(session string, u any) {
+			send(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"sessionId": session, "update": u}})
+		}
+		switch msg.Method {
+		case "initialize":
+			response(msg.ID, map[string]any{"protocolVersion": 1, "agentInfo": map[string]string{"name": "fixture", "version": "1"}, "agentCapabilities": map[string]any{"loadSession": true}})
+		case "session/new":
+			response(msg.ID, map[string]any{"sessionId": "gemini-owned"})
+		case "session/load":
+			var p struct{ SessionID string }
+			_ = json.Unmarshal(msg.Params, &p)
+			// Real Gemini streams history before answering load. The bridge must
+			// discard this because ChatViaAgent already replayed the archive.
+			update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "DUPLICATE_HISTORY"}})
+			response(msg.ID, map[string]any{})
+		case "session/prompt":
+			promptID = append(json.RawMessage(nil), msg.ID...)
+			var p struct{ SessionID string }
+			_ = json.Unmarshal(msg.Params, &p)
+			update(p.SessionID, map[string]any{"sessionUpdate": "agent_thought_chunk", "content": map[string]string{"type": "text", "text": "fixture thought"}})
+			update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "before tool "}})
+			send(map[string]any{
+				"jsonrpc": "2.0", "id": 17, "method": "session/request_permission",
+				"params": map[string]any{
+					"sessionId": p.SessionID,
+					"toolCall":  map[string]any{"toolCallId": "call-1", "title": "go test ./...", "kind": "execute", "status": "pending", "content": []any{map[string]any{"type": "content", "content": map[string]string{"type": "text", "text": "[current working directory]"}}}},
+					"options": []any{
+						map[string]string{"optionId": "proceed_once", "name": "Allow", "kind": "allow_once"},
+						map[string]string{"optionId": "proceed_always", "name": "Allow for this session", "kind": "allow_always"},
+						map[string]string{"optionId": "cancel", "name": "Reject", "kind": "reject_once"},
+					},
+				},
+			})
+		case "":
+			if string(msg.ID) != "17" || len(promptID) == 0 {
+				os.Exit(4)
+			}
+			var permission struct {
+				Outcome struct {
+					Outcome  string `json:"outcome"`
+					OptionID string `json:"optionId"`
+				} `json:"outcome"`
+			}
+			_ = json.Unmarshal(msg.Result, &permission)
+			decision := permission.Outcome.OptionID
+			if permission.Outcome.Outcome == "cancelled" {
+				decision = "cancelled"
+			}
+			if decision == "proceed_once" || decision == "proceed_always" {
+				update("gemini-owned", map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "call-1", "title": "go test ./...", "kind": "execute", "status": "completed", "content": []any{map[string]any{"type": "content", "content": map[string]string{"type": "text", "text": "decision=" + decision}}}})
+			}
+			update("gemini-owned", map[string]any{"sessionUpdate": "usage_update", "used": 123, "size": 1000})
+			update("gemini-owned", map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "after tool"}})
+			response(promptID, map[string]any{"stopReason": "end_turn", "usage": map[string]int{"inputTokens": 31, "outputTokens": 7, "totalTokens": 38}})
+			promptID = nil
+		case "session/cancel":
+		default:
+			os.Exit(5)
+		}
+	}
+}
+
+func geminiACPFixture(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "commandem"))
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("GOOGLE_AI_STUDIO_API_KEY", "")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrapper := filepath.Join(home, "gemini")
+	body := "#!/bin/sh\nCOMMANDEM_GEMINI_ACP_FIXTURE=1 COMMANDEM_GEMINI_ACP_ARGS=\"$*\" exec '" + strings.ReplaceAll(exe, "'", "'\\''") + "' -test.run=^TestGeminiACPFixture$\n"
+	if err := os.WriteFile(wrapper, []byte(body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_GEMINI_BIN", wrapper)
+	return home
+}
+
+func TestGeminiACPApprovalAndResume(t *testing.T) {
+	geminiACPFixture(t)
+	root := t.TempDir()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	decisions := make(chan decisionLine, 2)
+	opts := ChatOpts{Project: "fixture", WorkingDir: root, Mode: "default", InteractiveApproval: true, approvalConversation: "conversation-123456", approvalDecisions: decisions}
+	var events []ChatEvent
+	sid, err := runGeminiApprovalTurn(ctx, opts, "gemini-owned", "continue", func(e ChatEvent) {
+		events = append(events, e)
+		if e.Event == "confirm" {
+			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "allow", Scope: "session", Pattern: "go test"}
+		}
+	})
+	if err != nil || sid != "gemini-owned" {
+		t.Fatalf("sid=%q err=%v events=%+v", sid, err, events)
+	}
+	joined := ""
+	var result ChatEvent
+	for _, e := range events {
+		joined += e.Event + ":" + e.Text + "\n"
+		if e.Event == "result" {
+			result = e
+		}
+	}
+	if strings.Contains(joined, "DUPLICATE_HISTORY") {
+		t.Fatal("session/load history was replayed twice")
+	}
+	for _, want := range []string{"thinking:fixture thought", "delta:before tool ", "tool_result:decision=proceed_once", "delta:after tool", "confirm_resolved:"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing %q in\n%s", want, joined)
+		}
+	}
+	if result.Session != "gemini-owned" || result.PromptTokens != 31 || result.OutputTokens != 7 || result.UsageReported == nil || !*result.UsageReported {
+		t.Fatalf("bad result: %+v", result)
+	}
+	doc, err := policy.ReadGrants()
+	if err != nil || len(doc.Grants) != 1 || doc.Grants[0].Provider != "gemini" || doc.Grants[0].Actions[0].Resource != "go test" {
+		t.Fatalf("shared grant not saved: %+v %v", doc, err)
+	}
+}
+
+func TestGeminiACPSharedGrantAutoAllows(t *testing.T) {
+	geminiACPFixture(t)
+	root := t.TempDir()
+	conversation := "conversation-123456"
+	actions, err := policy.GrantCommand(root, root, "go test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := policy.AddGrant("fixture", conversation, "claude", "project", actions); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var events []ChatEvent
+	opts := ChatOpts{Project: "fixture", WorkingDir: root, Mode: "default", InteractiveApproval: true, approvalConversation: conversation, approvalDecisions: make(chan decisionLine)}
+	_, err = runGeminiApprovalTurn(ctx, opts, "", "new", func(e ChatEvent) { events = append(events, e) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := ""
+	for _, e := range events {
+		joined += e.Event + ":" + e.Text + "\n"
+	}
+	if strings.Contains(joined, "confirm:") || !strings.Contains(joined, "Allowed by shared permission") || !strings.Contains(joined, "decision=proceed_once") {
+		t.Fatal(joined)
+	}
+}
+
+func TestGeminiACPDenyFailsClosed(t *testing.T) {
+	geminiACPFixture(t)
+	root := t.TempDir()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	decisions := make(chan decisionLine, 1)
+	var events []ChatEvent
+	opts := ChatOpts{Project: "fixture", WorkingDir: root, Mode: "default", InteractiveApproval: true, approvalConversation: "conversation-123456", approvalDecisions: decisions}
+	_, err := runGeminiApprovalTurn(ctx, opts, "", "deny", func(e ChatEvent) {
+		events = append(events, e)
+		if e.Event == "confirm" {
+			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "deny"}
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	denied := false
+	for _, e := range events {
+		if e.Event == "tool_result" && e.ToolID == "call-1" && e.ToolError && strings.Contains(e.Text, "denied") {
+			denied = true
+		}
+	}
+	if !denied {
+		t.Fatalf("denial was not surfaced: %+v", events)
+	}
+}
+
+func TestGeminiACPApprovalModeBoundary(t *testing.T) {
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	if !GeminiApprovalEnabled(ChatOpts{InteractiveApproval: true, Mode: "default"}) ||
+		!GeminiApprovalEnabled(ChatOpts{InteractiveApproval: true, Mode: "acceptEdits"}) ||
+		!GeminiApprovalEnabled(ChatOpts{InteractiveApproval: true, Mode: "bypassPermissions", Autonomy: AutonomyGuarded}) {
+		t.Fatal("watched Gemini approval mode disabled")
+	}
+	if GeminiApprovalEnabled(ChatOpts{InteractiveApproval: true, Mode: "plan"}) ||
+		GeminiApprovalEnabled(ChatOpts{InteractiveApproval: true, Mode: "bypassPermissions", Autonomy: AutonomyFull}) {
+		t.Fatal("plan/full-auto Gemini gained an approval channel")
+	}
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	if GeminiApprovalEnabled(ChatOpts{InteractiveApproval: true, Mode: "default"}) {
+		t.Fatal("unattended Gemini gained an approval channel")
+	}
+}
+
+func TestGeminiACPAuthAndQuotaErrorsExplainRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		message string
+		want    string
+	}{
+		{"UNSUPPORTED_CLIENT", "Use Antigravity"},
+		{"Authentication required.", "GEMINI_API_KEY"},
+		{"Rate limit exceeded", "provider limit resets"},
+	} {
+		if got := geminiACPRequestError("session/new", tc.message).Error(); !strings.Contains(got, tc.want) {
+			t.Errorf("%q missing %q", got, tc.want)
+		}
+	}
+}
+
+func TestGeminiACPAPIKeyOverrideDoesNotChangeUserAuth(t *testing.T) {
+	home := geminiACPFixture(t)
+	t.Setenv("GEMINI_API_KEY", "fixture-key")
+	userSettings := filepath.Join(home, ".gemini", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(userSettings), 0700); err != nil {
+		t.Fatal(err)
+	}
+	original := []byte(`{"security":{"auth":{"selectedType":"oauth-personal"}}}`)
+	if err := os.WriteFile(userSettings, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd, cleanup, err := geminiACPCommand(t.Context(), ChatOpts{WorkingDir: t.TempDir(), Mode: "default"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var override string
+	for _, item := range cmd.Env {
+		if strings.HasPrefix(item, "GEMINI_CLI_SYSTEM_SETTINGS_PATH=") {
+			override = strings.TrimPrefix(item, "GEMINI_CLI_SYSTEM_SETTINGS_PATH=")
+		}
+	}
+	if override == "" || override == userSettings {
+		t.Fatalf("missing isolated auth override: %q", override)
+	}
+	if info, err := os.Stat(override); err != nil || info.Mode().Perm() != 0600 {
+		t.Fatalf("override permissions: %v %v", info, err)
+	}
+	cleanup()
+	if _, err := os.Stat(override); !os.IsNotExist(err) {
+		t.Fatalf("ephemeral override survived cleanup: %v", err)
+	}
+	got, err := os.ReadFile(userSettings)
+	if err != nil || string(got) != string(original) {
+		t.Fatalf("user auth changed: %q %v", got, err)
+	}
+}
+
+// On-demand live contract: isolated HOME prevents an API-key smoke from
+// changing the user's Gemini authentication selection or session archive.
+func TestLiveGeminiACP(t *testing.T) {
+	if os.Getenv("COMMANDEM_LIVE_GEMINI_ACP") != "1" {
+		t.Skip("set COMMANDEM_LIVE_GEMINI_ACP=1 for a live Gemini ACP smoke")
+	}
+	if os.Getenv("GEMINI_API_KEY") == "" && os.Getenv("GOOGLE_AI_STUDIO_API_KEY") == "" {
+		t.Skip("no Gemini API key available")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "commandem"))
+	t.Setenv("COMMANDEM_GEMINI_BIN", "/opt/homebrew/bin/gemini")
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	if err := os.MkdirAll(filepath.Join(home, ".gemini"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	settings := []byte(`{"security":{"auth":{"selectedType":"oauth-personal"}}}`)
+	if err := os.WriteFile(filepath.Join(home, ".gemini", "settings.json"), settings, 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	var answer strings.Builder
+	var result bool
+	confirmed := false
+	root := t.TempDir()
+	decisions := make(chan decisionLine, 1)
+	opts := ChatOpts{Project: "live-fixture", WorkingDir: root, Mode: "default", InteractiveApproval: true, approvalConversation: "live-conversation", approvalDecisions: decisions}
+	_, err := runGeminiApprovalTurn(ctx, opts, "", "Use the write_file tool to create acp-smoke.txt in the current directory with exactly COMMANDEM_GEMINI_ACP_OK followed by a newline. Do not use a shell command.", func(e ChatEvent) {
+		if e.Event == "delta" {
+			answer.WriteString(e.Text)
+		}
+		if e.Event == "confirm" {
+			confirmed = true
+			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "allow"}
+		}
+		if e.Event == "result" {
+			result = true
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	written, readErr := os.ReadFile(filepath.Join(root, "acp-smoke.txt"))
+	if !confirmed || !result || readErr != nil || string(written) != "COMMANDEM_GEMINI_ACP_OK\n" {
+		t.Fatalf("live ACP confirmed=%v result=%v read=%v content=%q response=%q", confirmed, result, readErr, string(written), answer.String())
+	}
+	unchanged, err := os.ReadFile(filepath.Join(home, ".gemini", "settings.json"))
+	if err != nil || string(unchanged) != string(settings) {
+		t.Fatalf("live API-key override changed user auth: %q %v", unchanged, err)
+	}
+}

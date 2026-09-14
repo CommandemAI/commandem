@@ -548,6 +548,94 @@ struct PersonaEnvelopeJSON: Decodable {
     var activeOrEmpty: String { active ?? "" }
 }
 
+/// A two-column masonry layout for Home's small, bounded section set.
+///
+/// SwiftUI's grid equalizes every row to its tallest cell. Home sections vary
+/// from one line to ten cards, so one tall Fleet cell beside a short Approvals
+/// cell leaves an empty rectangle before either column can continue. This
+/// layout measures the seven section views at their actual column width and
+/// places each next section in the shorter column. Source order remains the
+/// placement order, preserving the user's customized section priority and the
+/// accessibility traversal. Below two minimum-width columns it becomes one
+/// ordinary vertical stack.
+struct BalancedHomeColumns: Layout {
+    let minimumColumnWidth: CGFloat
+    let maximumColumnWidth: CGFloat
+    let spacing: CGFloat
+
+    struct Cache {
+        var width: CGFloat = -1
+        var sizes: [CGSize] = []
+        var placements: [(column: Int, y: CGFloat)] = []
+        var columns = 1
+        var columnWidth: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        cache.width = -1
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews,
+                      cache: inout Cache) -> CGSize {
+        let available = max(0, proposal.width ?? minimumColumnWidth)
+        // Always refresh sizes here: rows appear, disappear and expand while
+        // Home is open even when the child count and available width stay the
+        // same. A width-only cache key would strand later sections at their old
+        // y positions after that state change.
+        measure(available: available, subviews: subviews, cache: &cache, force: true)
+        let usedWidth = cache.columnWidth * CGFloat(cache.columns)
+            + spacing * CGFloat(max(0, cache.columns - 1))
+        return CGSize(width: proposal.width ?? usedWidth, height: cache.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize,
+                       subviews: Subviews, cache: inout Cache) {
+        measure(available: bounds.width, subviews: subviews, cache: &cache)
+        for (index, subview) in subviews.enumerated() {
+            let point = cache.placements[index]
+            let x = bounds.minX + CGFloat(point.column) * (cache.columnWidth + spacing)
+            subview.place(at: CGPoint(x: x, y: bounds.minY + point.y), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: cache.columnWidth, height: nil))
+        }
+    }
+
+    private func measure(available: CGFloat, subviews: Subviews, cache: inout Cache,
+                         force: Bool = false) {
+        guard force || cache.width != available || cache.sizes.count != subviews.count else { return }
+        cache.width = available
+        cache.columns = available >= minimumColumnWidth * 2 + spacing ? 2 : 1
+        cache.columnWidth = min(maximumColumnWidth,
+                                max(0, (available - spacing * CGFloat(cache.columns - 1))
+                                    / CGFloat(cache.columns)))
+        cache.sizes = subviews.map {
+            $0.sizeThatFits(ProposedViewSize(width: cache.columnWidth, height: nil))
+        }
+        let plan = Self.assignment(heights: cache.sizes.map(\.height),
+                                   columns: cache.columns, spacing: spacing)
+        cache.placements = plan.placements
+        cache.height = plan.heights.max() ?? 0
+    }
+
+    static func assignment(heights: [CGFloat], columns: Int, spacing: CGFloat)
+        -> (placements: [(column: Int, y: CGFloat)], heights: [CGFloat]) {
+        let count = max(1, columns)
+        var totals = Array(repeating: CGFloat.zero, count: count)
+        var placements: [(column: Int, y: CGFloat)] = []
+        placements.reserveCapacity(heights.count)
+        for height in heights {
+            let column = totals.indices.min { totals[$0] < totals[$1] } ?? 0
+            let gap = height > 0 && totals[column] > 0 ? spacing : 0
+            let y = totals[column] + gap
+            placements.append((column, y))
+            if height > 0 { totals[column] = y + height }
+        }
+        return (placements, totals)
+    }
+}
+
 struct HomeFleetFeed: View {
     let model: CommandemModel
     // Navigate to a project (threaded from OverviewDialog). nil in the snapshot
@@ -629,7 +717,7 @@ struct HomeFleetFeed: View {
     // "git" is no longer a section -- it folded into the at-a-glance bar
     // (home overhaul #283). An older homeOrder/homeHidden pref naming it is
     // ignored gracefully.
-    static let sectionIDs = ["fleet", "approvals", "chats", "messages", "memory", "flow", "branches"]
+    static let sectionIDs = ["fleet", "committee", "approvals", "chats", "messages", "memory", "flow", "branches"]
     @AppStorage("commandem.homeHidden") private var homeHiddenRaw = ""
     @AppStorage("commandem.homeOrder") private var homeOrderRaw = ""
 
@@ -675,6 +763,7 @@ struct HomeFleetFeed: View {
     private func homeSection(_ id: String) -> some View {
         switch id {
         case "fleet": fleetSection
+        case "committee": CommitteeAuditPanel(model: model)
         case "approvals": if !approvals.isEmpty { approvalsSection }
         case "chats": liveChatsSection
         case "messages": if !boardMessages.isEmpty { messagesSection }
@@ -716,19 +805,19 @@ struct HomeFleetFeed: View {
             // two-word status like "1 running" sat alone in 1200pt with its
             // action stranded at the far right -- the eye travels the whole
             // pane to pair a label with its button, and the fold arrives much
-            // sooner than it needs to. An adaptive grid flows them into as
-            // many columns as the width honestly affords and collapses to one
-            // when narrow.
+            // sooner than it needs to. A measured masonry layout flows them
+            // into two independent columns and collapses to one when narrow.
             //
-            // LazyVGrid rather than a GeometryReader on purpose: reading width
-            // through a GeometryReader is what put the detail pane's split
-            // into a layout recursion, and a grid resolves the same question
-            // inside one container with no nested measurement chain. The
-            // maximum bounds column width so a very wide window gives more
-            // columns instead of ever-wider ones.
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 420, maximum: 700),
-                                         spacing: dim(Space.md), alignment: .leading)],
-                      alignment: .leading, spacing: dim(Space.md)) {
+            // A custom Layout rather than GeometryReader keeps the width
+            // decision inside one layout pass (the detail pane's split has
+            // already demonstrated GeometryReader recursion). Unlike
+            // LazyVGrid, it does not give a short cell the height of the tall
+            // cell beside it: each next section goes below the currently
+            // shorter column, using measured heights rather than row-count
+            // guesses. There are at most eight section children, so laziness
+            // would add machinery without bounding meaningful work.
+            BalancedHomeColumns(minimumColumnWidth: 420, maximumColumnWidth: 700,
+                                spacing: dim(Space.md)) {
                 ForEach(orderedVisibleSections, id: \.self) { id in
                     homeSection(id)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -934,7 +1023,7 @@ struct HomeFleetFeed: View {
             VStack(alignment: .leading, spacing: 6) {
                 Label("Chats", systemImage: "bubble.left.and.bubble.right")
                     .font(.headline)
-                ForEach(entries, id: \.project) { e in
+                ForEach(entries, id: \.id) { e in
                     HomeChatRow(project: e.project, chat: e.chat, onOpen: {
                         model.navigate(to: e.project)
                         ChatRegistry.shared.viewState(for: e.project).tab = .chat
@@ -1233,6 +1322,117 @@ struct HomeFleetFeed: View {
     }
 }
 
+// MARK: - Committee audit
+
+struct CommitteeAuditPanel: View {
+    let model: CommandemModel
+
+    static let judgeNames = ["claude", "codex", "gemini", "local", "apple"]
+    @State private var project = ""
+    @State private var selected: Set<String> = ["local"]
+    @State private var question = ""
+    @State private var output = "Select judges, then check availability and cost."
+    @State private var running = false
+    @State private var confirming = false
+
+    private var projects: [String] { model.projects.map(\.name).sorted() }
+
+    static func arguments(project: String, judges: Set<String>, question: String,
+                          execute: Bool) -> [String] {
+        var args = ["audit", project, "--judges", judges.sorted().joined(separator: ",")]
+        let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !q.isEmpty { args += ["--question", q] }
+        if execute { args.append("--execute") }
+        return args
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack {
+                Label("Committee audit", systemImage: "person.3.sequence")
+                    .font(.headline)
+                Spacer()
+                if running { ProgressView().controlSize(.small) }
+            }
+            if projects.isEmpty {
+                Text("No projects available.").font(.callout).foregroundStyle(.secondary)
+            } else {
+                Picker("Project", selection: $project) {
+                    ForEach(projects, id: \.self) { Text($0).tag($0) }
+                }
+                .labelsHidden()
+                .frame(maxWidth: .infinity)
+
+                HStack(spacing: Space.md) {
+                    ForEach(Self.judgeNames, id: \.self) { judge in
+                        Toggle(judge.capitalized, isOn: Binding(
+                            get: { selected.contains(judge) },
+                            set: { on in
+                                if on { selected.insert(judge) } else { selected.remove(judge) }
+                            }))
+                            .toggleStyle(.checkbox)
+                            .controlSize(.small)
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Committee judges")
+
+                TextField("Question for the committee (optional)", text: $question)
+                    .textFieldStyle(.roundedBorder)
+
+                ScrollView {
+                    Text(output)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                }
+                .frame(minHeight: 74, maxHeight: 150) // bounded-scroller: committee output is a capped text report
+                .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 7))
+
+                HStack {
+                    Button("Check seats") { Task { await run(execute: false) } }
+                    Spacer()
+                    Button("Run audit") { confirming = true }
+                        .buttonStyle(.borderedProminent)
+                }
+                .controlSize(.small)
+                .disabled(running || project.isEmpty || selected.isEmpty)
+            }
+        }
+        .task { chooseProjectIfNeeded() }
+        .onChange(of: projects) { _ in chooseProjectIfNeeded() }
+        .confirmationDialog(
+            "Run the selected committee?",
+            isPresented: $confirming,
+            titleVisibility: .visible
+        ) {
+            Button("Run audit") { Task { await run(execute: true) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Cloud judges may spend provider tokens. Local and Apple judges are free. Check seats first to see availability and estimated cost.")
+        }
+    }
+
+    private func chooseProjectIfNeeded() {
+        if !projects.contains(project) { project = projects.first ?? "" }
+    }
+
+    private func run(execute: Bool) async {
+        guard !project.isEmpty, !selected.isEmpty else { return }
+        running = true
+        output = execute ? "Running committee…" : "Checking seats…"
+        let result = await CommandemExec.capture(
+            commandemPath: model.commandemPath,
+            Self.arguments(project: project, judges: selected, question: question, execute: execute))
+        let text = result.combined.isEmpty
+            ? (result.ok ? "Audit completed with no output." : "Audit failed with exit status \(result.exitCode).")
+            : result.combined
+        output = String(text.suffix(20_000))
+        running = false
+    }
+}
+
 
 // One chat's line in the command center: state chip + override controls.
 // Reads ONLY turn-grade flags (busy/connected/pendingConfirm) -- never the
@@ -1440,7 +1640,7 @@ struct LiveChatFlow: View {
 
     private func computeEntries() -> [FlowEntry] {
         var out: [FlowEntry] = []
-        for (project, chat) in ChatRegistry.shared.allChats()
+        for (_, project, chat) in ChatRegistry.shared.allChats()
         where chat.connected || chat.busy {
             for m in chat.messages.suffix(Self.perChat)
             where m.role == "user" || m.role == "assistant" {
@@ -1552,9 +1752,11 @@ struct LiveChatFlow: View {
                 // Change-guarded like rebuild() above (sweep #8): a bare
                 // @State assign publishes even when identical, so this
                 // re-rendered the flow every 2s forever.
+                var seen: Set<String> = []
                 let nextP = ChatRegistry.shared.allChats()
                     .filter { $0.chat.connected || $0.chat.busy }
                     .map(\.project)
+                    .filter { seen.insert($0).inserted }
                 if nextP != participants { participants = nextP }
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }

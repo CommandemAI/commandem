@@ -645,6 +645,8 @@ enum Snapshot {
                                         RoadmapComment(text: "verb surface stabilized at ~80", at: nil)]),
                 RoadmapPhase(title: "Agent runtime (conductor v2)", status: "done", note: "P1-P6", milestone: "Prove the moat"),
                 RoadmapPhase(title: "Editable per-project roadmaps", status: "now", note: "A deliberately long note to exercise the description clamp: phase notes often carry a paragraph of decision history, roots, and incident references (some run past 1000 characters), which used to render unclamped and bury the title + checklist under a wall of text. This must show one line by default, expanding on tap.", milestone: "Ship publicly",
+                             due: "2026-09-18", issue: 279,
+                             sync_hash: "snapshot-fixture", synced_at: "2026-09-14T12:00:00Z",
                              comments: [RoadmapComment(text: "kicked off; see #279", at: nil),
                                         RoadmapComment(text: "CLI + persistence landed", at: nil),
                                         RoadmapComment(text: "UI badge next", at: nil)]),
@@ -668,6 +670,16 @@ enum Snapshot {
             next: "Finish \"Editable per-project roadmaps\" (supports \"Ship publicly\").")
         shot("21-roadmap", into: dir, size: CGSize(width: 560, height: 700)) {
             RoadmapView(project: "Commandem", model: m, preview: rmPreview)
+        }
+
+        // Milestone detail now owns the editable definition-of-done field.
+        // Render the sheet directly so its editor and the phase document below
+        // it are both checked without opening an interactive presentation.
+        trace("21h-milestone-detail")
+        shot("21h-milestone-detail", into: dir, size: CGSize(width: 620, height: 560)) {
+            MilestoneDetailSheet(
+                milestone: rmPreview.milestones[0], index: 0, phases: rmPreview.phases,
+                onSaveWhy: { _ in }, onOpenPhase: { _ in }, onClose: {})
         }
 
         // The done-phases DOCUMENT (phase 146 settled-vs-live split): a

@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim vet fmt lint coverage vulncheck golangci ci-local hooks man recipes-index gallery snapshots live-snapshots soak cli-docs
+.PHONY: build install universal install-sweep verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim vet fmt lint coverage vulncheck golangci ci-local hooks man recipes-index gallery snapshots live-snapshots soak cli-docs
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -64,6 +64,20 @@ universal:
 	@rm -f /tmp/commandem-arm64 /tmp/commandem-amd64
 	@file "$(GOBINDIR)/commandem"
 
+# Research helper is opt-in, but an old local copy must not remain Intel-only.
+install-sweep:
+	@build_tmp=$$(mktemp -d /tmp/commandem-sweep-build.XXXXXX) || exit $$?; \
+	trap 'rm -rf "$$build_tmp"' EXIT; \
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o "$$build_tmp/arm64" ./cmd/sweep && \
+	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -o "$$build_tmp/amd64" ./cmd/sweep && \
+	lipo -create -output "$$build_tmp/commandem-sweep" "$$build_tmp/arm64" "$$build_tmp/amd64" && \
+	python3 scripts/verify-architectures.py "$$build_tmp/commandem-sweep" && \
+	mkdir -p "$(GOBINDIR)" && \
+	install -m 0755 "$$build_tmp/commandem-sweep" "$(GOBINDIR)/commandem-sweep"
+
+verify-architectures:
+	python3 scripts/verify-architectures.py --helpers "$(GOBINDIR)" /Applications/Commandem.app "$(GOBINDIR)/commandem"
+
 test:
 	go test ./...
 # The pre-commit hook runs `go test` WITHOUT -race (it would slow every
@@ -86,7 +100,7 @@ menubar-test:
 # packaged build, the bundle fails deep/strict codesign verification, or the
 # installed CLI's version disagrees with git describe. Run AFTER
 # `make install && ./menubar/build.sh release install`.
-verify-install:
+verify-install: verify-architectures
 	@app=/Applications/Commandem.app/Contents/MacOS/Commandem; \
 	pkg=menubar/.build/Commandem.app/Contents/MacOS/Commandem; \
 	[ -f "$$app" ] || { echo "verify-install: no installed app at $$app"; exit 1; }; \

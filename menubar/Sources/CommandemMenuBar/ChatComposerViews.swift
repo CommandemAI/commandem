@@ -886,7 +886,8 @@ extension ChatPaneView {
         // Clear the persisted draft synchronously: a crash/quit right
         // after sending must not resurrect the just-sent text.
         draftSaveTask?.cancel()
-        ChatDraftPrefs.setDraft("", for: project)
+        ChatDraftPrefs.setDraft("", for: chat.registryPreferenceKey.isEmpty
+                                ? project : chat.registryPreferenceKey)
         // Drop any pending/live nudge for the sent text (the onChange to an
         // empty draft also clears it; this makes it immediate).
         nudgeTask?.cancel()
@@ -903,6 +904,7 @@ extension ChatPaneView {
         chat.askSidecar(draft)
         draft = ""
         draftSaveTask?.cancel()
-        ChatDraftPrefs.setDraft("", for: project)
+        ChatDraftPrefs.setDraft("", for: chat.registryPreferenceKey.isEmpty
+                                ? project : chat.registryPreferenceKey)
     }
 }

@@ -15,9 +15,9 @@
 // a local model actually has -- the InputCharBudget lesson: a 4k-window model
 // gets the capped form, not an overflow error.
 //
-// NO TOOLS in this layer, deliberately: a raw model API has no sandbox, so
-// tool execution lands only with the gated tool loop (phase 413), where
-// commandem is the sole executor and every call faces the policy gate.
+// Tool-capable turns are opt-in through TurnOpts.HandleTool. The model server
+// never executes anything itself: it can only propose one of the bounded tool
+// schemas below, and the caller returns the result after applying its gate.
 package localchat
 
 import (
@@ -47,10 +47,42 @@ type Msg struct {
 	TS   string `json:"ts"`
 }
 
+// ToolCall is a model-proposed operation. Arguments is the raw JSON object
+// supplied by the OpenAI-compatible stream; the agents layer validates it and
+// remains the sole executor.
+type ToolCall struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
+}
+
+// ToolResult is fed back to the model after Commandem has allowed, denied, or
+// failed a proposed operation. A denial is data for the model, not authority
+// to choose another execution path.
+type ToolResult struct {
+	Text    string
+	IsError bool
+}
+
+type ToolHandler func(context.Context, ToolCall) ToolResult
+
 // History is a bounded read of a session.
 type History struct {
 	Messages  []Msg
 	Truncated bool
+}
+
+// ListedSession is the stable picker metadata shared with the other session
+// providers. Local transcripts are commandem-owned, so every field can be
+// derived without asking the model server or spending a token.
+type ListedSession struct {
+	ID                string    `json:"id"`
+	Provider          string    `json:"provider"`
+	Title             string    `json:"title,omitempty"`
+	LastActivity      time.Time `json:"last_activity"`
+	Messages          int       `json:"messages"`
+	MessagesTruncated bool      `json:"messages_truncated,omitempty"`
+	Path              string    `json:"path"`
 }
 
 const (
@@ -119,43 +151,98 @@ func Append(workingDir, id, role, text string) error {
 // error: a resume of an id that has no record must be REPORTED, never a
 // silent fresh start (the codex adapter's contract).
 func ReadHistory(workingDir, id string) (History, error) {
-	f, err := os.Open(sessionPath(workingDir, id))
+	_, h, err := readSessionFile(sessionPath(workingDir, id), id)
+	return h, err
+}
+
+// readSessionFile makes one streaming pass. The display history is a bounded
+// tail even when the on-disk conversation is large; metadata still counts all
+// valid rows and keeps the first user prompt as the picker title.
+func readSessionFile(path, id string) (ListedSession, History, error) {
+	f, err := os.Open(path)
 	if err != nil {
-		return History{}, err
+		return ListedSession{}, History{}, err
 	}
 	defer f.Close()
-	var all []Msg
+	info, err := f.Stat()
+	if err != nil {
+		return ListedSession{}, History{}, err
+	}
+	s := ListedSession{ID: id, Provider: "local", Path: path, LastActivity: info.ModTime().UTC()}
+	var tail []Msg
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	for sc.Scan() {
 		var m Msg
-		if json.Unmarshal(sc.Bytes(), &m) == nil && m.Role != "" {
-			all = append(all, m) // torn trailing lines skip, per the jsonl doctrine
+		if json.Unmarshal(sc.Bytes(), &m) != nil || m.Role == "" || strings.TrimSpace(m.Text) == "" {
+			continue // torn trailing lines skip, per the jsonl doctrine
+		}
+		s.Messages++
+		if s.Title == "" && m.Role == "user" {
+			title := strings.Join(strings.Fields(m.Text), " ")
+			r := []rune(title)
+			if len(r) > 100 {
+				title = string(r[:100])
+			}
+			s.Title = title
+		}
+		if ts, err := time.Parse(time.RFC3339Nano, m.TS); err == nil && ts.After(s.LastActivity) {
+			s.LastActivity = ts.UTC()
+		}
+		if len(tail) < historyReplayCap {
+			tail = append(tail, m)
+		} else {
+			copy(tail, tail[1:])
+			tail[len(tail)-1] = m
 		}
 	}
-	h := History{Messages: all}
-	if len(all) > historyReplayCap {
-		h.Messages = all[len(all)-historyReplayCap:]
-		h.Truncated = true
+	if err := sc.Err(); err != nil {
+		return ListedSession{}, History{}, err
 	}
-	return h, nil
+	h := History{Messages: tail, Truncated: s.Messages > historyReplayCap}
+	s.MessagesTruncated = h.Truncated
+	return s, h, nil
 }
 
-// ListSessions names a working dir's sessions, newest first (the id embeds
-// the timestamp, so lexical order is temporal order).
+// ListSessions names a working dir's non-empty sessions, newest first.
 func ListSessions(workingDir string) []string {
-	entries, err := os.ReadDir(sessionsDir(workingDir))
-	if err != nil {
-		return nil
+	listed, _ := ListSessionInfo(workingDir)
+	out := make([]string, 0, len(listed))
+	for _, s := range listed {
+		out = append(out, s.ID)
 	}
-	var out []string
+	return out
+}
+
+// ListSessionInfo returns newest-first local conversations for the History
+// pane. Corrupt or empty records are omitted rather than poisoning the whole
+// provider list; a read error on the directory itself is reported.
+func ListSessionInfo(workingDir string) ([]ListedSession, error) {
+	entries, err := os.ReadDir(sessionsDir(workingDir))
+	if os.IsNotExist(err) {
+		return []ListedSession{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := []ListedSession{}
 	for _, e := range entries {
-		if n, ok := strings.CutSuffix(e.Name(), ".jsonl"); ok {
-			out = append(out, n)
+		if e.Type().IsRegular() {
+			if id, ok := strings.CutSuffix(e.Name(), ".jsonl"); ok {
+				s, _, err := readSessionFile(filepath.Join(sessionsDir(workingDir), e.Name()), id)
+				if err == nil && s.Messages > 0 {
+					out = append(out, s)
+				}
+			}
 		}
 	}
-	sort.Sort(sort.Reverse(sort.StringSlice(out)))
-	return out
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].LastActivity.Equal(out[j].LastActivity) {
+			return out[i].ID < out[j].ID
+		}
+		return out[i].LastActivity.After(out[j].LastActivity)
+	})
+	return out, nil
 }
 
 // ResolveServer picks the local server: the explicit env/settings URL wins,
@@ -191,13 +278,24 @@ func BuildSystemPrompt(workingDir, project string) string {
 // imports localchat for history replay; a shared struct would cycle). The
 // field names/tags MUST match agents.ChatEvent -- pinned by
 // TestLocalTurnEventShapeMatchesChatEvent in internal/agents.
-type event struct {
-	Event   string `json:"event"`
-	Ts      string `json:"ts,omitempty"`
-	Text    string `json:"text,omitempty"`
-	Role    string `json:"role,omitempty"`
-	Session string `json:"session_id,omitempty"`
+type Event struct {
+	Event         string `json:"event"`
+	Ts            string `json:"ts,omitempty"`
+	Text          string `json:"text,omitempty"`
+	Role          string `json:"role,omitempty"`
+	Session       string `json:"session_id,omitempty"`
+	Tool          string `json:"tool,omitempty"`
+	ToolInput     string `json:"tool_input,omitempty"`
+	ToolID        string `json:"tool_id,omitempty"`
+	ToolError     bool   `json:"tool_error,omitempty"`
+	UsageReported *bool  `json:"usage_reported,omitempty"`
+	PromptTokens  int    `json:"prompt_tokens,omitempty"`
+	OutputTokens  int    `json:"output_tokens,omitempty"`
 }
+
+// event keeps the phase-412 package tests source-compatible while Event is
+// exported for the watched in-process tool transport.
+type event = Event
 
 func nowRFC() string { return time.Now().UTC().Format(time.RFC3339) }
 
@@ -209,17 +307,48 @@ type TurnOpts struct {
 	Model      string // "" = the server's first model
 	Prompt     string
 	BaseURL    string // "" = ResolveServer
+	HandleTool ToolHandler
 }
 
-// RunTurn executes ONE chat turn against the local server, streaming
-// ChatEvent-shaped JSONL to w: session, delta*, message, result. It persists
-// the user prompt and the assistant reply to the session file. This is the
-// body of the hidden `local-turn` verb, which is what makes the local agent
-// an ordinary TurnAgent subprocess.
+type oaFunctionCall struct {
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
+}
+
+type oaToolCall struct {
+	ID       string         `json:"id"`
+	Type     string         `json:"type"`
+	Function oaFunctionCall `json:"function"`
+}
+
+type oaMsg struct {
+	Role       string       `json:"role"`
+	Content    string       `json:"content,omitempty"`
+	ToolCalls  []oaToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string       `json:"tool_call_id,omitempty"`
+}
+
+// localToolSpecs is deliberately small. Every operation is structurally
+// decoded and executed by Commandem after policy review; the server receives
+// no shell, filesystem, or network capability of its own.
+var localToolSpecs = []map[string]any{
+	{"type": "function", "function": map[string]any{"name": "read_file", "description": "Read a UTF-8 project file.", "parameters": map[string]any{"type": "object", "properties": map[string]any{"path": map[string]string{"type": "string"}, "offset": map[string]string{"type": "integer"}, "limit": map[string]string{"type": "integer"}}, "required": []string{"path"}}}},
+	{"type": "function", "function": map[string]any{"name": "search", "description": "Search project text with a regular expression.", "parameters": map[string]any{"type": "object", "properties": map[string]any{"query": map[string]string{"type": "string"}, "path": map[string]string{"type": "string"}, "glob": map[string]string{"type": "string"}}, "required": []string{"query"}}}},
+	{"type": "function", "function": map[string]any{"name": "edit_file", "description": "Replace one exact occurrence in a project file.", "parameters": map[string]any{"type": "object", "properties": map[string]any{"path": map[string]string{"type": "string"}, "old_text": map[string]string{"type": "string"}, "new_text": map[string]string{"type": "string"}}, "required": []string{"path", "old_text", "new_text"}}}},
+	{"type": "function", "function": map[string]any{"name": "shell", "description": "Run a shell command in the project after Commandem permission review.", "parameters": map[string]any{"type": "object", "properties": map[string]any{"command": map[string]string{"type": "string"}, "cwd": map[string]string{"type": "string"}}, "required": []string{"command"}}}},
+}
+
+// RunTurn executes one chat turn and encodes its events as JSONL. Unwatched
+// phase-412 callers omit HandleTool and therefore advertise no tools.
 func RunTurn(ctx context.Context, w io.Writer, opts TurnOpts) error {
 	enc := json.NewEncoder(w)
-	emit := func(e event) { e.Ts = nowRFC(); _ = enc.Encode(e) }
+	return RunTurnEvents(ctx, opts, func(e Event) { _ = enc.Encode(e) })
+}
 
+// RunTurnEvents is the watched phase-413 seam. It streams typed events to the
+// agents package while HandleTool performs the bidirectional permission wait.
+func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
+	emit := func(e Event) { e.Ts = nowRFC(); sink(e) }
 	base := opts.BaseURL
 	if base == "" {
 		var err error
@@ -249,12 +378,8 @@ func RunTurn(ctx context.Context, w io.Writer, opts TurnOpts) error {
 		}
 		prior = h.Messages
 	}
-	emit(event{Event: "session", Session: id})
+	emit(Event{Event: "session", Session: id})
 
-	type oaMsg struct {
-		Role    string `json:"role"`
-		Content string `json:"content"`
-	}
 	msgs := []oaMsg{{Role: "system", Content: BuildSystemPrompt(opts.WorkingDir, opts.Project)}}
 	tail := prior
 	if len(tail) > contextTurnsCap {
@@ -271,90 +396,164 @@ func RunTurn(ctx context.Context, w io.Writer, opts TurnOpts) error {
 	}
 	msgs = append(msgs, oaMsg{Role: "user", Content: opts.Prompt})
 
-	body, err := json.Marshal(map[string]any{
-		"model": model, "messages": msgs, "stream": true, "max_tokens": maxTokens,
-	})
-	if err != nil {
-		return err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		base+"/chat/completions", strings.NewReader(string(body)))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if k := os.Getenv("COMMANDEM_LOCAL_LLM_KEY"); k != "" {
-		req.Header.Set("Authorization", "Bearer "+k)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("local server unreachable at %s: %w", base, err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return fmt.Errorf("local server %s: %s", resp.Status, strings.TrimSpace(string(msg)))
-	}
-
-	// SSE stream: `data: {chunk}` lines, terminated by `data: [DONE]`. A
-	// reasoning model's in-band <think> blocks stream as THINKING events and
-	// never reach the reply (thinkSplitter -- reasoning is record, shown as
-	// a thinking row, exactly like claude's).
+	// A tool turn may need several model rounds: assistant tool request ->
+	// gated result -> assistant continuation. Bound the loop independently of
+	// model output so a confused local model cannot spin forever.
 	var reply, thoughts strings.Builder
-	var split thinkSplitter
-	consume := func(segs []thinkSegment) {
-		for _, seg := range segs {
-			if seg.Thinking {
-				thoughts.WriteString(seg.Text)
-				emit(event{Event: "thinking", Text: seg.Text})
-			} else {
-				reply.WriteString(seg.Text)
-				emit(event{Event: "delta", Text: seg.Text})
+	inputTokens, outputTokens, usageReported := 0, 0, false
+	completed := false
+	for round := 0; round < 12; round++ {
+		requestBody := map[string]any{"model": model, "messages": msgs, "stream": true, "max_tokens": maxTokens}
+		if opts.HandleTool != nil {
+			requestBody["tools"] = localToolSpecs
+			requestBody["tool_choice"] = "auto"
+		}
+		body, err := json.Marshal(requestBody)
+		if err != nil {
+			return err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/chat/completions", strings.NewReader(string(body)))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if k := os.Getenv("COMMANDEM_LOCAL_LLM_KEY"); k != "" {
+			req.Header.Set("Authorization", "Bearer "+k)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return fmt.Errorf("local server unreachable at %s: %w", base, err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+			_ = resp.Body.Close()
+			return fmt.Errorf("local server %s: %s", resp.Status, strings.TrimSpace(string(msg)))
+		}
+
+		var split thinkSplitter
+		var roundText strings.Builder
+		calls := map[int]*ToolCall{}
+		order := []int{}
+		consume := func(segs []thinkSegment) {
+			for _, seg := range segs {
+				if seg.Thinking {
+					thoughts.WriteString(seg.Text)
+					emit(Event{Event: "thinking", Text: seg.Text})
+				} else {
+					reply.WriteString(seg.Text)
+					roundText.WriteString(seg.Text)
+					emit(Event{Event: "delta", Text: seg.Text})
+				}
 			}
 		}
-	}
-	sc := bufio.NewScanner(resp.Body)
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		data, ok := strings.CutPrefix(line, "data:")
-		if !ok {
-			continue
+		sc := bufio.NewScanner(resp.Body)
+		sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+		for sc.Scan() {
+			line := strings.TrimSpace(sc.Text())
+			data, ok := strings.CutPrefix(line, "data:")
+			if !ok {
+				continue
+			}
+			data = strings.TrimSpace(data)
+			if data == "[DONE]" {
+				break
+			}
+			var chunk struct {
+				Choices []struct {
+					Delta struct {
+						Content   string `json:"content"`
+						Reasoning string `json:"reasoning"`
+						ToolCalls []struct {
+							Index    int    `json:"index"`
+							ID       string `json:"id"`
+							Function struct {
+								Name      string `json:"name"`
+								Arguments string `json:"arguments"`
+							} `json:"function"`
+						} `json:"tool_calls"`
+					} `json:"delta"`
+				} `json:"choices"`
+				Usage struct {
+					PromptTokens     int `json:"prompt_tokens"`
+					CompletionTokens int `json:"completion_tokens"`
+				} `json:"usage"`
+			}
+			if json.Unmarshal([]byte(data), &chunk) != nil {
+				continue
+			}
+			if chunk.Usage.PromptTokens > 0 || chunk.Usage.CompletionTokens > 0 {
+				inputTokens += chunk.Usage.PromptTokens
+				outputTokens += chunk.Usage.CompletionTokens
+				usageReported = true
+			}
+			for _, c := range chunk.Choices {
+				if c.Delta.Reasoning != "" {
+					thoughts.WriteString(c.Delta.Reasoning)
+					emit(Event{Event: "thinking", Text: c.Delta.Reasoning})
+				}
+				if c.Delta.Content != "" {
+					consume(split.Feed(c.Delta.Content))
+				}
+				for _, part := range c.Delta.ToolCalls {
+					call := calls[part.Index]
+					if call == nil {
+						call = &ToolCall{}
+						calls[part.Index] = call
+						order = append(order, part.Index)
+					}
+					if part.ID != "" {
+						call.ID = part.ID
+					}
+					call.Name += part.Function.Name
+					call.Arguments += part.Function.Arguments
+				}
+			}
 		}
-		data = strings.TrimSpace(data)
-		if data == "[DONE]" {
+		readErr := sc.Err()
+		_ = resp.Body.Close()
+		if readErr != nil {
+			return fmt.Errorf("stream read: %w", readErr)
+		}
+		consume(split.Flush())
+
+		if len(order) == 0 {
+			completed = true
 			break
 		}
-		var chunk struct {
-			Choices []struct {
-				Delta struct {
-					Content string `json:"content"`
-					// Servers disagree on where reasoning lives: newer
-					// ollama puts it in a separate `reasoning` field (live
-					// qwen3 smoke, 2026-09-13: zero in-band <think>), while
-					// llama.cpp/LM Studio leave it in-band for the splitter.
-					// Both land as thinking events.
-					Reasoning string `json:"reasoning"`
-				} `json:"delta"`
-			} `json:"choices"`
+		if opts.HandleTool == nil {
+			return fmt.Errorf("the model requested tools on a chat-only turn")
 		}
-		if json.Unmarshal([]byte(data), &chunk) != nil {
-			continue // unknown chunk shapes degrade to no-ops, per doctrine
+		type orderedCall struct {
+			index int
+			call  ToolCall
 		}
-		for _, c := range chunk.Choices {
-			if c.Delta.Reasoning != "" {
-				thoughts.WriteString(c.Delta.Reasoning)
-				emit(event{Event: "thinking", Text: c.Delta.Reasoning})
+		ordered := make([]orderedCall, 0, len(order))
+		for _, index := range order {
+			call := *calls[index]
+			if call.ID == "" {
+				call.ID = fmt.Sprintf("local-%d-%d", round+1, index)
 			}
-			if c.Delta.Content != "" {
-				consume(split.Feed(c.Delta.Content))
+			ordered = append(ordered, orderedCall{index: index, call: call})
+		}
+		toolMsgs := make([]oaToolCall, 0, len(ordered))
+		for _, item := range ordered {
+			toolMsgs = append(toolMsgs, oaToolCall{ID: item.call.ID, Type: "function", Function: oaFunctionCall{Name: item.call.Name, Arguments: item.call.Arguments}})
+		}
+		msgs = append(msgs, oaMsg{Role: "assistant", Content: roundText.String(), ToolCalls: toolMsgs})
+		for _, item := range ordered {
+			call := item.call
+			emit(Event{Event: "tool", Tool: call.Name, ToolID: call.ID, ToolInput: call.Arguments})
+			result := opts.HandleTool(ctx, call)
+			if strings.TrimSpace(result.Text) == "" {
+				result.Text = "Tool returned no output."
 			}
+			emit(Event{Event: "tool_result", ToolID: call.ID, Text: result.Text, ToolError: result.IsError})
+			msgs = append(msgs, oaMsg{Role: "tool", ToolCallID: call.ID, Content: result.Text})
 		}
 	}
-	if err := sc.Err(); err != nil {
-		return fmt.Errorf("stream read: %w", err)
+	if !completed {
+		return fmt.Errorf("local tool loop reached the 12-round safety limit")
 	}
-	consume(split.Flush())
 	answer := strings.TrimSpace(reply.String())
 	thought := strings.TrimSpace(thoughts.String())
 	if answer == "" {
@@ -375,7 +574,12 @@ func RunTurn(ctx context.Context, w io.Writer, opts TurnOpts) error {
 	if err := Append(opts.WorkingDir, id, "assistant", answer); err != nil {
 		return err
 	}
-	emit(event{Event: "message", Role: "assistant", Text: answer})
-	emit(event{Event: "result", Session: id})
+	emit(Event{Event: "message", Role: "assistant", Text: answer})
+	result := Event{Event: "result", Session: id, PromptTokens: inputTokens, OutputTokens: outputTokens}
+	if usageReported {
+		reported := true
+		result.UsageReported = &reported
+	}
+	emit(result)
 	return nil
 }

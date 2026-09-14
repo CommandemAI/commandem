@@ -136,7 +136,7 @@ struct ChatPaneView: View {
     // has to be migrated by hand when `project` changes. This anchor
     // is the OLD project — captured here so we can flush its unsent
     // draft synchronously before swapping in the new project's state.
-    @State private var loadedProject: String = ""
+    @State private var loadedDraftKey: String = ""
     // pendingImages now lives on `chat` (the per-project model that
     // outlives this view) so an async drop/paste completion can't be
     // lost on a tab switch. Accessed as chat.pendingImages below.
@@ -194,7 +194,8 @@ struct ChatPaneView: View {
     // internal (not private): ChatActions' restartOnCurrentSettings resumes by it.
     var effectiveResume: String? {
         // Shared with the launch pass; saved live sessions are provider-owned.
-        return CommandemChat.resumeID(agent: chatAgent, pick: pick, project: project)
+        return CommandemChat.resumeID(agent: chatAgent, pick: pick, project: project,
+                                      preferenceKey: chat.registryPreferenceKey)
     }
 
     var sessionLabel: String {
@@ -824,6 +825,37 @@ struct ChatPaneView: View {
                 commandemPath: model.commandemPath, project: project, agent: chatAgent)
             guard !Task.isCancelled else { return }
             sessions = loaded ?? []   // picker convenience; nil (failure) -> empty
+            // Phase 417 repair: older provider switches could cross-save an ID,
+            // and Gemini init IDs were persisted before a turn succeeded.
+            if let loaded, chatAgent != "claude",
+               let saved = ChatLiveSessionPrefs.id(for: project, agent: chatAgent,
+                                                   preferenceKey: chat.registryPreferenceKey),
+               !loaded.contains(where: { $0.id == saved }) {
+                let foreignOwner = await CommandemSessions.conflictingProvider(
+                    commandemPath: model.commandemPath, project: project,
+                    currentProvider: chatAgent, id: saved, currentSessions: loaded)
+                // Re-check after the async scans so a newly established session
+                // cannot be erased by stale work.
+                guard !Task.isCancelled,
+                      ChatLiveSessionPrefs.id(for: project, agent: chatAgent,
+                                              preferenceKey: chat.registryPreferenceKey) == saved,
+                      chat.sessionID != saved else { return }
+                // Gemini exact resume is backed by its local transcript. A
+                // successful Gemini archive scan that cannot find this UUID is
+                // enough to reject a legacy provisional pointer; other agents
+                // still require positive ownership by a foreign archive.
+                let reason = foreignOwner ?? (chatAgent == "gemini" ? "missing-gemini-archive" : "")
+                guard !reason.isEmpty else { return }
+                if let newest = loaded.first?.id, !newest.isEmpty {
+                    ChatLiveSessionPrefs.set(newest, for: project, agent: chatAgent,
+                                             preferenceKey: chat.registryPreferenceKey)
+                    ChatTrace.note("PROVIDER-POINTER-REPAIRED \(project) selected=\(chatAgent) reason=\(reason) id=\(saved.prefix(8)) replacement=\(newest.prefix(8))")
+                } else {
+                    ChatLiveSessionPrefs.clear(for: project, agent: chatAgent,
+                                               preferenceKey: chat.registryPreferenceKey)
+                    ChatTrace.note("PROVIDER-POINTER-REPAIRED \(project) selected=\(chatAgent) reason=\(reason) id=\(saved.prefix(8)) replacement=<fresh>")
+                }
+            }
         }
         .task(id: "\(project)|\(chatAgent)") {
             guard chatAgent == "claude" else { usage = nil; return }
@@ -875,9 +907,10 @@ struct ChatPaneView: View {
         // UserDefaults on the chat actor; flush immediately on a
         // project swap (and on disappear) so a switch can't lose it.
         .onAppear {
-            if loadedProject != project {
-                draft = ChatDraftPrefs.draft(for: project)
-                loadedProject = project
+            let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+            if loadedDraftKey != key {
+                draft = ChatDraftPrefs.draft(for: key)
+                loadedDraftKey = key
             }
         }
         .onChange(of: project) { newProject in
@@ -889,20 +922,22 @@ struct ChatPaneView: View {
             // — but clear it anyway to match the pre-freeze behavior
             // (each project visit starts with collapsed tools).
             draftSaveTask?.cancel()
-            if !loadedProject.isEmpty {
-                ChatDraftPrefs.setDraft(draft, for: loadedProject)
+            if !loadedDraftKey.isEmpty {
+                ChatDraftPrefs.setDraft(draft, for: loadedDraftKey)
             }
-            draft = ChatDraftPrefs.draft(for: newProject)
+            let key = chat.registryPreferenceKey.isEmpty ? newProject : chat.registryPreferenceKey
+            draft = ChatDraftPrefs.draft(for: key)
             showAllHistory = false
             expandedTools.removeAll()
-            loadedProject = newProject
+            loadedDraftKey = key
         }
         .onChange(of: draft) { v in
             draftSaveTask?.cancel()
-            draftSaveTask = Task { [project] in
+            let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+            draftSaveTask = Task { [key] in
                 try? await Task.sleep(nanoseconds: 400_000_000)
                 if Task.isCancelled { return }
-                ChatDraftPrefs.setDraft(v, for: project)
+                ChatDraftPrefs.setDraft(v, for: key)
             }
             scheduleNudge()
         }
@@ -928,7 +963,8 @@ struct ChatPaneView: View {
         }
         .onDisappear {
             draftSaveTask?.cancel()
-            ChatDraftPrefs.setDraft(draft, for: project)
+            let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+            ChatDraftPrefs.setDraft(draft, for: key)
         }
     }
 

@@ -12,7 +12,7 @@ import (
 // struct would import-cycle, so the contract is a test instead).
 func TestLocalAgentMapEventPassthrough(t *testing.T) {
 	evs, sid := localAgent{}.MapEvent([]byte(`{"event":"session","session_id":"s-1"}`), time.Now())
-	if len(evs) != 1 || evs[0].Event != "session" || sid != "s-1" {
+	if len(evs) != 0 || sid != "s-1" {
 		t.Fatalf("session: %+v sid=%q", evs, sid)
 	}
 	evs, sid = localAgent{}.MapEvent([]byte(`{"event":"delta","text":"hi "}`), time.Now())

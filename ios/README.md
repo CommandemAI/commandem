@@ -29,15 +29,32 @@ no server, nothing leaves the phone (exit from the menu). This is also the App
 Review path: commandem iOS is a client for a server only you run (like the Home
 Assistant / Plex apps), so reviewers evaluate it via demo mode + review notes.
 
-## What it does (v0.1)
+## What it does (v0.2)
 
 - **Setup**: enter your `commandem web` URL + bearer token (token stored in the
-  Keychain). Connect validates against `/api/status` before saving.
+  Keychain), or scan the one-time code from `commandem pair`. Connect validates
+  the server and reports an unreachable Mac, revoked token, and dispatch-disabled
+  server as distinct states.
 - **Status**: the attention-bucketed cross-project view (Needs attention /
   Active / Idle), pull-to-refresh.
 - **Detail + dispatch**: tap a project for its git/checks/suggested-action, and
   Acknowledge / Snooze / Open-in-Claude-on-the-Mac (dispatch needs the server
   started with `--allow-dispatch`).
+- **Read conversations**: browse a project's Claude sessions and open their
+  transcripts from the Chat tab.
+- **Continue conversations**: send a text turn into a new or resumed session
+  and render the reply as NDJSON events arrive. A stable per-turn idempotency
+  key prevents a flaky-link retry from spawning the same turn twice.
+- **Steer tool approvals**: when a watched turn asks for permission, the phone
+  shows the request and sends Allow or Deny through `/api/chat/decision` to that
+  exact in-flight turn.
+
+The server-side read, streaming-turn, deduplication, and decision contracts are
+covered by hermetic Go integration tests using a fake Claude process. The iOS
+logic tests cover the shared wire models and authenticated request construction.
+A real-device conversation and approval round-trip is the remaining release
+acceptance check; it is tracked separately because a Mac-only test cannot prove
+phone networking, Keychain state, or the rendered device interaction.
 
 ## Build & run
 

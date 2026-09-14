@@ -22,12 +22,12 @@ import (
 // chats both --resume-ing the same latest session, and overlapping
 // git edits in a deliberate fan-out, which the orchestrator owns):
 //
-//   - Per project (same working dir): default 1. This protects the
-//     common footgun - clicking around the menubar and accidentally
-//     double-spawning a session on one project - and keeps two chats
-//     off the same resumed session. A deliberate parallel workflow
-//     (e.g. a project fanning out N concurrent sonnet workers) raises
-//     COMMANDEM_MAX_AGENTS_PER_PROJECT (0 = unlimited).
+//   - Per project (same working dir): default 1. This protects unattended
+//     work from overlapping another writer. The one bounded exception is two
+//     explicitly opened interactive chats: the desktop has two panes and a
+//     human can deliberately run one provider in each. A third chat, or any
+//     chat/unattended mixture, still fails closed. Larger deliberate fan-out
+//     raises COMMANDEM_MAX_AGENTS_PER_PROJECT (0 = unlimited).
 //   - Global (all projects): default unlimited. Serializing projects
 //     against each other would defeat commandem's whole purpose (a
 //     command center across MANY projects). The quota-conscious set
@@ -51,6 +51,10 @@ func perProjectCap() (limit int, unlimited bool) {
 		}
 	}
 	return 1, false // safe default: one run per project
+}
+
+func isInteractiveChatTask(task string) bool {
+	return task == "chat" || strings.HasPrefix(task, "chat:")
 }
 
 // globalCap returns an optional ceiling on TOTAL concurrent agents
@@ -152,6 +156,24 @@ func AcquireAt(path, key, label, task string) (func(), error) {
 			for _, h := range live {
 				if h.Key == key {
 					same = append(same, h)
+				}
+			}
+			// The app exposes exactly two visible project panes. When the
+			// operator deliberately opens a watched chat in both, allow those
+			// two sessions to coexist. Keep this narrower than simply changing
+			// the default cap: an unattended task in either direction preserves
+			// single-flight, and an explicit environment cap remains authoritative.
+			if os.Getenv("COMMANDEM_MAX_AGENTS_PER_PROJECT") == "" &&
+				isInteractiveChatTask(task) {
+				allChats := true
+				for _, h := range same {
+					if !isInteractiveChatTask(h.Task) {
+						allChats = false
+						break
+					}
+				}
+				if allChats {
+					ppc = 2
 				}
 			}
 			if len(same) >= ppc {

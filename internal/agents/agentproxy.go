@@ -82,13 +82,12 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	emit := func(e ChatEvent) { emitMu.Lock(); _ = enc.Encode(e); emitMu.Unlock() }
 
 	opts.approvalConversation = approvalConversation()
-	interactive := agent.Name() == "codex" && CodexApprovalEnabled(opts)
+	interactive := (agent.Name() == "codex" && CodexApprovalEnabled(opts)) ||
+		(agent.Name() == "gemini" && GeminiApprovalEnabled(opts)) ||
+		(agent.Name() == "local" && LocalToolEnabled(opts))
 	capabilities := []string{"interrupt"}
 	if interactive {
 		capabilities = append(capabilities, "approvals")
-	}
-	if agent.Name() == "gemini" {
-		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Shared permission grants cannot be enforced by this Gemini headless connection yet. Gemini continues to use its native permission mode; switch to Claude or Codex to use shared approval scopes."})
 	}
 	if agent.Name() == "antigravity" {
 		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Antigravity uses its native permissions with the terminal sandbox enabled. Headless tools needing approval are denied; live approval cards and shared project grants are unavailable. Plan mode is an instruction, not a read-only boundary."})
@@ -292,7 +291,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 						}
 					}
 				} else {
-					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex approval is no longer pending; the reply was ignored."})
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: agent.Name() + " approval is no longer pending; the reply was ignored."})
 				}
 			case controlOK && (ctl.ConfirmID != "" || ctl.Type != ""):
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: agent.Name() + ": unsupported chat control; this adapter has no interactive approval bridge"})
@@ -325,6 +324,12 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 	defer release()
 	if agent.Name() == "codex" && CodexApprovalEnabled(opts) {
 		return runCodexApprovalTurn(ctx, opts, resumeID, text, emit)
+	}
+	if agent.Name() == "gemini" && GeminiApprovalEnabled(opts) {
+		return runGeminiApprovalTurn(ctx, opts, resumeID, text, emit)
+	}
+	if agent.Name() == "local" && LocalToolEnabled(opts) {
+		return runLocalToolTurn(ctx, opts, resumeID, text, emit)
 	}
 
 	cmd := agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, opts.Mode, opts.Effort)
@@ -586,8 +591,10 @@ func (codexAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 
 // --- gemini adapter -------------------------------------------------------
 //
-// Gemini CLI 0.58 supports exact UUID resume and cached authentication in
-// headless mode. Permission modes retain the sandbox floor below.
+// Gemini CLI supports exact UUID resume and cached authentication in headless
+// mode. This one-way adapter remains the unwatched/plan/full-auto path; watched
+// approval turns use ACP in geminiacp.go. Permission modes retain the sandbox
+// floor below.
 type geminiAgent struct{}
 
 func (geminiAgent) Name() string { return "gemini" }

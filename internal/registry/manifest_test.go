@@ -7,6 +7,45 @@ import (
 	"testing"
 )
 
+func TestRoadmapTrailingCommentDoesNotPrecedePhaseArray(t *testing.T) {
+	dir := t.TempDir()
+	writePhasesFixture(t, dir)
+	r := Roadmap{Phases: []Phase{{Title: "research", Status: "now"}}}
+	if err := WriteRoadmap(dir, r); err != nil {
+		t.Fatal(err)
+	}
+	p := ManifestPath(dir)
+	f, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.WriteString("\n[[phase.comment]]\ntext = \"completed after marker\"\n")
+	f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteRoadmap(dir, Roadmap{Phases: cfg.Phases}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Index(string(b), "[[phase.comment]]") < strings.Index(string(b), "[[phase]]") {
+		t.Fatal("orphaned comment moved ahead of phase array")
+	}
+	if strings.Count(string(b), "completed after marker") != 1 {
+		t.Fatal("comment lost or duplicated")
+	}
+	if _, err := LoadManifest(dir); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestValidate(t *testing.T) {
 	tests := []struct {
 		name    string

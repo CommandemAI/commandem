@@ -7,6 +7,12 @@ final class ChatProviderModelsTests: XCTestCase {
     @MainActor func testAntigravityNativeControlsAndResume() {
         XCTAssertTrue(ChatAgentPrefs.all.contains("antigravity"))
         XCTAssertEqual(ChatModePrefs.modes(for: "antigravity"), ["default", "acceptEdits", "plan"])
+        XCTAssertEqual(ChatModePrefs.modes(for: "gemini"), ["plan", "default", "acceptEdits", "bypassPermissions"])
+        XCTAssertEqual(ChatModePrefs.effective("auto", agent: "gemini"), "default")
+        XCTAssertEqual(ChatModePrefs.providerDescription("default", agent: "gemini"), "asks before edits and commands")
+        XCTAssertEqual(ChatModePrefs.modes(for: "local"), ["plan", "default", "acceptEdits", "bypassPermissions"])
+        XCTAssertEqual(ChatModePrefs.effective("auto", agent: "local"), "default")
+        XCTAssertEqual(ChatModePrefs.providerDescription("default", agent: "local"), "project reads are confined; edits and commands ask")
         XCTAssertEqual(ChatModePrefs.providerLabel("bypassPermissions", agent: "antigravity"), "Default")
         XCTAssertEqual(ChatEffortPrefs.all(for: "antigravity"), ["default", "low", "medium", "high"])
         let args = CommandemChat.launchArguments(project: "test", mode: "bypassPermissions", resume: "agy-thread",
@@ -90,7 +96,9 @@ final class ChatProviderModelsTests: XCTestCase {
         XCTAssertEqual(CommandemChat.launchAutonomy(agent: "codex", configured: nil), "guarded")
         XCTAssertEqual(CommandemChat.launchAutonomy(agent: "codex", configured: "standard"), "standard")
         XCTAssertEqual(CommandemChat.launchAutonomy(agent: "codex", configured: "guarded-web"), "guarded-web")
-        XCTAssertNil(CommandemChat.launchAutonomy(agent: "gemini", configured: "full"))
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "gemini", configured: "full"), "full")
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "local", configured: "guarded-web"), "guarded-web")
+        XCTAssertNil(CommandemChat.launchAutonomy(agent: "antigravity", configured: "full"))
     }
 
     @MainActor func testProviderResumeRecordsAndExplicitRouting() {

@@ -682,6 +682,13 @@ final class CommandemChat {
     // untraceable chat_events.log lines in the 2026-08-09 blank-pane field
     // report. Trace attribution only; never drives behavior.
     @ObservationIgnored var registryProject = ""
+    // Provider is part of the registry identity. Keeping it explicit lets a
+    // pane switch between live provider runtimes without relaunching either.
+    @ObservationIgnored var registryAgent = "claude"
+    // The pane-owned preference namespace. Primary panes keep the historical
+    // project key; a secondary pane gets its own key so provider/session/draft
+    // state cannot overwrite or resume the primary pane's conversation.
+    @ObservationIgnored var registryPreferenceKey = ""
     /// The name diagnostics print: the started project once known, else the
     /// registry attribution marked unstarted, else "?".
     var traceProject: String {
@@ -832,15 +839,19 @@ final class CommandemChat {
         // an older commandem binary errors on an unknown flag but ignores an
         // unknown env var, so new-app/old-binary degrades to prior behavior.
         if noSeed { env["COMMANDEM_CHAT_NO_SEED"] = "1" }
-        // Claude uses its hook gate; watched Codex uses native app-server approvals.
-        if isClaude || agent == "codex" { env["COMMANDEM_CHAT_APPROVE"] = "1" }
+        // Claude uses its hook gate; watched Codex/Gemini use their native
+        // bidirectional protocols; local models use Commandem's own tool loop.
+        if isClaude || agent == "codex" || agent == "gemini" || agent == "local" {
+            env["COMMANDEM_CHAT_APPROVE"] = "1"
+        }
         // Elevated approval (opt-in, persisted): let normally-denied tools
         // (git push / gh / curl / wget / WebFetch) PROMPT instead of being
         // hard-walled. Passed via env for the same skew-safety as APPROVE (an
         // old binary ignores an unknown env var). The Go proxy still keeps the
         // hard floor and only honors this alongside a live approval gate.
-        if isClaude && UserDefaults.standard.bool(forKey: "commandem.chatAllowElevated") {
-            env["POLARIS_CHAT_ALLOW_ELEVATED"] = "1"
+        if (isClaude || agent == "codex" || agent == "gemini" || agent == "local"),
+           UserDefaults.standard.bool(forKey: "commandem.chatAllowElevated") {
+            env["COMMANDEM_CHAT_ALLOW_ELEVATED"] = "1"
         }
         // Hard-floor override arm (opt-in, persisted): with the live gate, the
         // ENTIRE floor -- hard floor included (ssh/scp/rsync/nc, cloud CLIs,
@@ -850,7 +861,8 @@ final class CommandemChat {
         // honors this alongside a live gate (fail-safe), and it lifts elevated
         // implicitly (the whole floor drops from the argv wall). Skew-safe: an
         // old binary ignores the unknown env var.
-        if isClaude && UserDefaults.standard.bool(forKey: "commandem.chatAllowOverride") {
+        if (isClaude || agent == "codex" || agent == "gemini" || agent == "local"),
+           UserDefaults.standard.bool(forKey: "commandem.chatAllowOverride") {
             env["COMMANDEM_CHAT_ALLOW_OVERRIDE"] = "1"
         }
         // Full-auto autonomy contract: only meaningful in bypassPermissions mode
@@ -1073,22 +1085,26 @@ final class CommandemChat {
     // Legacy unqualified picks remain Claude-owned; explicit Codex picks carry
     // their provider. Auto continues to use only this app's saved thread.
     static func launchAutonomy(agent: String, configured: String?) -> String? {
-        guard agent.isEmpty || agent == "claude" || agent == "codex" else { return nil }
+        guard agent.isEmpty || agent == "claude" || agent == "codex" || agent == "gemini" || agent == "local" else { return nil }
         return configured ?? "guarded"
     }
 
-    static func resumeID(agent: String, pick: SessionPick, project: String) -> String? {
-        guard agent == "claude" || agent == "codex" || agent == "gemini" || agent == "antigravity" else { return nil }
+    static func resumeID(agent: String, pick: SessionPick, project: String,
+                         preferenceKey: String? = nil) -> String? {
+        guard agent == "claude" || agent == "codex" || agent == "gemini" || agent == "antigravity" || agent == "local" else { return nil }
         switch pick {
         case .fresh: return nil
         // A history pin belongs to its provider. When switching providers,
         // continue the destination's own saved conversation, never the pin.
         case .resume(let id):
-            return agent == "claude" ? id : ChatLiveSessionPrefs.id(for: project, agent: agent)
+            return agent == "claude" ? id : ChatLiveSessionPrefs.id(
+                for: project, agent: agent, preferenceKey: preferenceKey)
         case .providerResume(let owner, let id):
-            return owner == agent ? id : ChatLiveSessionPrefs.id(for: project, agent: agent)
+            return owner == agent ? id : ChatLiveSessionPrefs.id(
+                for: project, agent: agent, preferenceKey: preferenceKey)
         case .auto:
-            return ChatLiveSessionPrefs.id(for: project, agent: agent)
+            return ChatLiveSessionPrefs.id(for: project, agent: agent,
+                                           preferenceKey: preferenceKey)
                 ?? (agent == "claude" ? "@latest" : nil)
         }
     }
@@ -1096,10 +1112,13 @@ final class CommandemChat {
     // A live ID belongs to the provider that launched it, not the newly
     // selected preference. Explicit New/History choices take precedence.
     func restartResume(agent: String, pick: SessionPick, project: String) -> String? {
-        let consumedFresh = pick == .fresh && ChatPickPrefs.pick(for: project) == .auto
+        let pref = registryPreferenceKey.isEmpty ? project : registryPreferenceKey
+        let consumedFresh = pick == .fresh
+            && ChatPickPrefs.pick(for: pref, agent: agent) == .auto
         if (pick == .auto || consumedFresh), lastStartArgs?.agent == agent,
            startedProject == project, let sid = sessionID, !sid.isEmpty { return sid }
-        return Self.resumeID(agent: agent, pick: pick, project: project)
+        return Self.resumeID(agent: agent, pick: pick, project: project,
+                             preferenceKey: pref)
     }
 
     // controlKey is the conversation-identity string. SINGLE source of truth for
@@ -1700,11 +1719,17 @@ final class CommandemChat {
                 // fresh pick -- and drop the app's own live-session record if
                 // it points at this id, or every future Auto open would retry
                 // the dead session once per open.
-                if ChatLiveSessionPrefs.id(for: startedProject, agent: lastStartArgs?.agent ?? "claude") == req {
-                    ChatLiveSessionPrefs.clear(for: startedProject, agent: lastStartArgs?.agent ?? "claude")
+                if ChatLiveSessionPrefs.id(for: startedProject,
+                    agent: lastStartArgs?.agent ?? "claude",
+                    preferenceKey: registryPreferenceKey) == req {
+                    ChatLiveSessionPrefs.clear(for: startedProject,
+                        agent: lastStartArgs?.agent ?? "claude",
+                        preferenceKey: registryPreferenceKey)
                 }
                 ChatTrace.note("RESUME-DEGRADED \(startedProject) id=\(req.prefix(8))")
-                ChatPickPrefs.setPick(.auto, for: startedProject)
+                ChatPickPrefs.setPick(.auto,
+                    for: registryPreferenceKey.isEmpty ? startedProject : registryPreferenceKey,
+                    agent: lastStartArgs?.agent ?? "claude")
                 // The pick didn't resume anything -- there's nothing to "continue
                 // where you left off," so cancel the restart continuation.
                 resumeContinuationPending = false
@@ -1742,7 +1767,9 @@ final class CommandemChat {
             timingLogger?("received hello")
         case "session":
             if let s = ev.sessionID, !s.isEmpty {
-                let wasAutoPick = ChatPickPrefs.pick(for: startedProject) == .auto
+                let prefKey = registryPreferenceKey.isEmpty ? startedProject : registryPreferenceKey
+                let provider = lastStartArgs?.agent ?? "claude"
+                let wasAutoPick = ChatPickPrefs.pick(for: prefKey, agent: provider) == .auto
                 sessionID = s
                 // "New conversation" is a ONE-SHOT, not a sticky mode. Once the
                 // fresh session has a real id, revert the persisted pick from
@@ -1751,17 +1778,22 @@ final class CommandemChat {
                 // the "reload = a new chat session every time" bug. An explicit
                 // .resume(id) pin is deliberately left untouched (that one the
                 // user chose to keep across launches).
-                if ChatPickPrefs.pick(for: startedProject) == .fresh {
-                    ChatPickPrefs.setPick(.auto, for: startedProject)
+                if ChatPickPrefs.pick(for: prefKey, agent: provider) == .fresh {
+                    ChatPickPrefs.setPick(.auto, for: prefKey, agent: provider)
                 }
-                let provider = lastStartArgs?.agent ?? "claude"
-                if provider == "claude" || provider == "codex" || provider == "gemini" || provider == "antigravity" {
-                    ChatLiveSessionPrefs.set(s, for: startedProject, agent: provider)
+                // Gemini prints init/session_id before authentication and model
+                // execution. Persisting that provisional UUID made a rejected
+                // UNSUPPORTED_CLIENT turn the app's "last Gemini session" even
+                // though Gemini never wrote a transcript. Commit Gemini
+                // ownership only at its successful result boundary below.
+                if provider == "claude" || provider == "codex" || provider == "antigravity" || provider == "local" {
+                    ChatLiveSessionPrefs.set(s, for: startedProject, agent: provider,
+                                             preferenceKey: registryPreferenceKey)
                 }
                 // Auto now resolves to this newly saved ID. Rebase the live
                 // pane's matching key at the same time, or its next render
                 // interprets that persistence update as a conversation switch.
-                if (provider == "codex" || provider == "gemini" || provider == "antigravity"), wasAutoPick {
+                if provider != "claude", wasAutoPick {
                     var parts = controlKey.components(separatedBy: "|")
                     if parts.count >= 4, parts[0] == startedProject,
                        parts[3] == provider, parts[1] == (requestedResume ?? "") {
@@ -1989,6 +2021,14 @@ final class CommandemChat {
             if let p = ev.promptTokens { promptTokens = p }
             if let o = ev.outputTokens { outputTokens = o }
             if let w = ev.contextWindow, w > 0 { contextWindow = w }
+            // The proxy attaches Gemini's session ID only to a successful
+            // result event. At this point the turn completed and its local
+            // transcript is durable, so it is safe to make the ID resumable.
+            if lastStartArgs?.agent == "gemini",
+               let sid = ev.sessionID ?? sessionID, !sid.isEmpty {
+                ChatLiveSessionPrefs.set(sid, for: startedProject, agent: "gemini",
+                                         preferenceKey: registryPreferenceKey)
+            }
             streamingBuf = ""; thinkingBuf = ""; flushRender()
             busy = false
             pendingConfirm = nil
@@ -2456,7 +2496,7 @@ struct ChatEvent: Decodable {
     }
 }
 
-// ChatRegistry owns one CommandemChat per project, ABOVE
+// ChatRegistry owns one CommandemChat per project pane and provider, ABOVE
 // ProjectDetailView (which SwiftUI destroys/recreates on every
 // project switch via .id). Keeping the chat here means a live session
 // — its process, transcript, and any in-flight turn — survives
@@ -2568,8 +2608,21 @@ final class ChatRegistry: ObservableObject {
     /// never be evicted; the ObjectIdentifier key input (CommandemWindow's
     /// pane keys) is the belt-and-braces backstop for any replacement path
     /// this set does not cover.
-    private var displayed: Set<String> = []
-    func setDisplayed(_ projects: Set<String>) { displayed = projects }
+    private var displayedPanes: Set<String> = []
+    private var displayedChatsByPane: [String: String] = [:]
+    func setDisplayed(_ panes: Set<String>) {
+        displayedPanes = panes
+        displayedChatsByPane = displayedChatsByPane.filter { panes.contains($0.key) }
+    }
+    func setDisplayedChat(project: String, secondary: Bool, agent: String) {
+        let pane = Self.storageKey(for: project, secondary: secondary)
+        guard displayedPanes.contains(pane) else { return }
+        displayedChatsByPane[pane] = Self.chatStorageKey(
+            for: project, secondary: secondary, agent: agent)
+    }
+    private func isDisplayed(_ key: String) -> Bool {
+        displayedChatsByPane.values.contains(key)
+    }
 
     /// One bounded line describing the DISPLAYED chats' content shape, for
     /// the wedge log (RenderWatch calls this on main, post-recovery). Every
@@ -2582,13 +2635,13 @@ final class ChatRegistry: ObservableObject {
     /// not a guess. O(window), never O(session).
     func wedgeShapeSummary() -> String {
         var parts: [String] = []
-        for name in displayed.sorted() {
-            guard let c = chats[name] else { continue }
+        for key in displayedChatsByPane.values.sorted() {
+            guard let c = chats[key] else { continue }
             let shown = ChatTranscriptView.displayedMessages(messages: c.messages,
                                                              showAll: false)
             let costs = shown.map { ChatTranscriptView.rowCost($0) }
             let top = costs.sorted(by: >).prefix(3).map { "\($0)" }.joined(separator: "/")
-            parts.append("\(name): msgs=\(c.messages.count) painted=\(shown.count)"
+            parts.append("\(c.registryProject): msgs=\(c.messages.count) painted=\(shown.count)"
                 + " windowCost=\(costs.reduce(0, +)) top3=\(top)"
                 + " stream=\(c.streaming.count)ch")
         }
@@ -2598,8 +2651,9 @@ final class ChatRegistry: ObservableObject {
     /// Every project with a chat instance this session, for the command
     /// center's chats overview (view + override in one place -- the owner's
     /// "one queue of everything agents are doing" decision, 2026-07-27).
-    func allChats() -> [(project: String, chat: CommandemChat)] {
-        chats.map { ($0.key, $0.value) }.sorted { $0.project < $1.project }
+    func allChats() -> [(id: String, project: String, chat: CommandemChat)] {
+        chats.map { (id: $0.key, project: $0.value.registryProject, chat: $0.value) }
+            .sorted { ($0.project, $0.id) < ($1.project, $1.id) }
     }
     private var viewStates: [String: ProjectViewState] = [:]
 
@@ -2609,14 +2663,27 @@ final class ChatRegistry: ObservableObject {
     // so the ProjectDetailView/ChatPaneView no longer need `.id(p.name)`
     // to scope it. See ProjectViewState's header for the freeze story
     // that motivated lifting it out of @State.
-    // secondary=true returns a SEPARATE view state for the same project, so the
-    // two panes can show the same project on DIFFERENT tabs (e.g. Chat | Diff --
-    // the design/code-review split). The chat PROXY stays shared (one session
-    // per project, mirrored across panes); only the per-pane UI state (selected
-    // tab + the chat settings pickers) forks. The key suffix is a control char,
-    // so it can't collide with a real project name.
+    // secondary=true returns a SEPARATE view state and chat namespace for the
+    // same project. The key suffix is a control char, so it cannot collide with
+    // a real project name.
+    static func storageKey(for project: String, secondary: Bool = false) -> String {
+        secondary ? project + "\u{1}secondary" : project
+    }
+
+    static func chatStorageKey(for project: String, secondary: Bool = false,
+                               agent: String) -> String {
+        storageKey(for: project, secondary: secondary) + "\u{1}agent:" + agent
+    }
+
+    private func resolvedAgent(for project: String, secondary: Bool,
+                               requested: String?) -> String {
+        if let requested, ChatAgentPrefs.all.contains(requested) { return requested }
+        let pane = Self.storageKey(for: project, secondary: secondary)
+        return ChatAgentPrefs.agent(for: project, preferenceKey: pane)
+    }
+
     func viewState(for project: String, secondary: Bool = false) -> ProjectViewState {
-        let key = secondary ? project + "\u{1}secondary" : project
+        let key = Self.storageKey(for: project, secondary: secondary)
         if let s = viewStates[key] { return s }
         let s = ProjectViewState(project: project, prefKey: key)
         viewStates[key] = s
@@ -2632,12 +2699,21 @@ final class ChatRegistry: ObservableObject {
     /// 2026-08-11), that ran 8 reap scans a second inside render -- a render
     /// path must be pure, and a destructive one can feed the very churn it is
     /// being asked to identify. Identity only needs the EXISTING instance.
-    func existingChat(for project: String) -> CommandemChat? {
-        chats[project]
+    func existingChat(for project: String, secondary: Bool = false,
+                      agent: String? = nil) -> CommandemChat? {
+        let provider = resolvedAgent(for: project, secondary: secondary, requested: agent)
+        return chats[Self.chatStorageKey(for: project, secondary: secondary, agent: provider)]
     }
 
-    func chat(for project: String) -> CommandemChat {
-        if let c = chats[project] { return c }
+    func chat(for project: String, secondary: Bool = false,
+              agent: String? = nil) -> CommandemChat {
+        let provider = resolvedAgent(for: project, secondary: secondary, requested: agent)
+        let paneKey = Self.storageKey(for: project, secondary: secondary)
+        let key = Self.chatStorageKey(for: project, secondary: secondary, agent: provider)
+        if let c = chats[key] {
+            if displayedPanes.contains(paneKey) { displayedChatsByPane[paneKey] = key }
+            return c
+        }
         // Reap every OTHER project's chat that is NOT currently
         // running. Never-started and stopped/exited chats hold nothing
         // unrecoverable: a revisit re-creates the chat and
@@ -2660,7 +2736,7 @@ final class ChatRegistry: ObservableObject {
         // unreferenced. Confirmed by logging ObjectIdentifier from the empty
         // overlay: a different object every frame, all with msgs=0.
         let dead = chats.keys.filter {
-            guard $0 != project, !displayed.contains($0), let c = chats[$0] else { return false }
+            guard $0 != key, !isDisplayed($0), let c = chats[$0] else { return false }
             // A chat must have HAD its chance before it can be called dead.
             // A freshly-created one has not started yet (start() is async and
             // claude takes ~3s), so without `everStarted` a sibling pane's
@@ -2688,14 +2764,14 @@ final class ChatRegistry: ObservableObject {
         // Keep the most recent idle chats, drop the oldest. A dropped
         // transcript is NOT lost: revisiting the project re-creates the chat
         // and resume-replays it, which is the design's own fallback.
-        idleOrder.removeAll { $0 == project }
-        idleOrder.append(project)
+        idleOrder.removeAll { $0 == key }
+        idleOrder.append(key)
         if chats.count > Self.maxRetainedChats {
             for k in idleOrder where chats.count > Self.maxRetainedChats {
                 // Spare running chats, the requested project, and the chats a
-                // visible pane is hosting (see `displayed` -- evicting an
+                // visible pane is hosting (see `displayedChatsByPane` -- evicting an
                 // on-screen chat blanks the pane; the 2026-08-09 field report).
-                guard k != project, !displayed.contains(k),
+                guard k != key, !isDisplayed(k),
                       let c = chats[k], !c.isRunning else { continue }
                 c.stop()
                 chats.removeValue(forKey: k)
@@ -2708,7 +2784,10 @@ final class ChatRegistry: ObservableObject {
         // startedProject (exactly the churn instances in eviction/launch
         // bursts), which made the 2026-08-09 blank-pane trail untraceable.
         c.registryProject = project
-        chats[project] = c
+        c.registryAgent = provider
+        c.registryPreferenceKey = paneKey
+        chats[key] = c
+        if displayedPanes.contains(paneKey) { displayedChatsByPane[paneKey] = key }
         return c
     }
 
@@ -2719,15 +2798,17 @@ final class ChatRegistry: ObservableObject {
     var liveChatCountForTesting: Int { chats.count }
 #endif
 
-    func activeChat(for project: String) -> CommandemChat? {
-        guard let c = chats[project], c.isRunning else { return nil }
+    func activeChat(for project: String, secondary: Bool = false,
+                    agent: String? = nil) -> CommandemChat? {
+        guard let c = existingChat(for: project, secondary: secondary, agent: agent),
+              c.isRunning else { return nil }
         return c
     }
 
     // All running chats, keyed by project name. The overview iterates
     // this to show live stream cards without creating new chats.
     var activeChats: [(project: String, chat: CommandemChat)] {
-        chats.compactMap { (k, v) in v.isRunning ? (project: k, chat: v) : nil }
+        chats.compactMap { (_, v) in v.isRunning ? (project: v.registryProject, chat: v) : nil }
             .sorted { $0.project < $1.project }
     }
 
@@ -2760,7 +2841,9 @@ final class ChatRegistry: ObservableObject {
                 let modelName = ChatModelPrefs.model(for: project, agent: ChatAgentPrefs.agent(for: project))
                 let effort = ChatEffortPrefs.effort(for: project)
                 let agent = ChatAgentPrefs.agent(for: project)
-                let resume = CommandemChat.resumeID(agent: agent, pick: ChatPickPrefs.pick(for: project), project: project)
+                let resume = CommandemChat.resumeID(
+                    agent: agent, pick: ChatPickPrefs.pick(for: project, agent: agent),
+                    project: project)
                 let autonomy = UserDefaults.standard.string(forKey: "commandem.chatAutonomy") ?? "guarded"
                 let allowElev = UserDefaults.standard.bool(forKey: "commandem.chatAllowElevated")
                 let allowOver = UserDefaults.standard.bool(forKey: "commandem.chatAllowOverride")

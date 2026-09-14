@@ -1,0 +1,420 @@
+package agents
+
+// Local-agent tool execution (roadmap phase 413). The OpenAI-compatible model
+// server receives schemas and returns proposals; it never receives ambient
+// execution authority. Commandem validates every argument, confines structural
+// file tools to the project, applies shared policy/grants, and executes only
+// after the resulting decision.
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/Scarcrux/commandem/internal/store"
+)
+
+func LocalToolEnabled(opts ChatOpts) bool {
+	return opts.InteractiveApproval && os.Getenv("COMMANDEM_AGENT_RUN") != "1" && opts.Mode != "plan"
+}
+
+type localOperation struct {
+	call     localchat.ToolCall
+	card     ChatEvent
+	actions  []policy.GrantAction
+	command  string
+	execute  func(context.Context) localchat.ToolResult
+	readOnly bool
+}
+
+func runLocalToolTurn(ctx context.Context, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (string, error) {
+	sid := resume
+	err := localchat.RunTurnEvents(ctx, localchat.TurnOpts{
+		WorkingDir: opts.WorkingDir,
+		Project:    opts.Project,
+		ResumeID:   resume,
+		Model:      opts.Model,
+		Prompt:     prompt,
+		HandleTool: func(toolCtx context.Context, call localchat.ToolCall) localchat.ToolResult {
+			return handleLocalTool(toolCtx, opts, call, emit)
+		},
+	}, func(e localchat.Event) {
+		mapped := ChatEvent{
+			Event: e.Event, Ts: e.Ts, Text: e.Text, Role: e.Role, Session: e.Session,
+			Tool: e.Tool, ToolInput: e.ToolInput, ToolID: e.ToolID, ToolError: e.ToolError,
+			UsageReported: e.UsageReported, PromptTokens: e.PromptTokens, OutputTokens: e.OutputTokens,
+		}
+		if e.Session != "" {
+			sid = e.Session
+		}
+		emit(mapped)
+	})
+	return sid, err
+}
+
+func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall, emit func(ChatEvent)) localchat.ToolResult {
+	op, err := prepareLocalOperation(opts.WorkingDir, call)
+	if err != nil {
+		return localToolError("Invalid "+call.Name+" request: ", err)
+	}
+	if op.readOnly {
+		return op.execute(ctx)
+	}
+	if sharedDenied(opts.WorkingDir, op.actions) {
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Local tool request denied by an explicit project/global policy rule."})
+		return localchat.ToolResult{Text: "Permission denied by project policy.", IsError: true}
+	}
+	allowed, err := policy.GrantsAllow(opts.Project, opts.approvalConversation, op.actions, grantsRestricted(op.actions))
+	if err != nil {
+		return localToolError("Shared permission store unreadable: ", err)
+	}
+	if allowed || legacySharedCommandAllowed(opts.WorkingDir, op.actions) {
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Allowed by shared permission: " + sharedPattern(op.actions)})
+		return op.execute(ctx)
+	}
+
+	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(opts.WorkingDir))
+	askNote, isAsk := policyAskMatch(eff, op.card.Tool, op.command)
+	_, isFloor := MatchFloorTool(op.card.Tool, op.command)
+	elevNote, isElevated := MatchElevatedTool(op.card.Tool, op.command)
+	fullAuto := opts.Mode == "bypassPermissions" && opts.Autonomy == AutonomyFull
+	if isFloor && !fullAuto && !opts.AllowOverride {
+		return localchat.ToolResult{Text: "Permission denied: this command is on Commandem's hard guardrail. Arm one-time overrides to ask for it.", IsError: true}
+	}
+	if isElevated && !fullAuto && !opts.AllowElevated && !opts.Autonomy.isBypassTier() {
+		return localchat.ToolResult{Text: "Permission denied: this outward-capable command is disabled for this chat. Enable elevated approvals to ask for it.", IsError: true}
+	}
+	if !isAsk {
+		if _, configured := policyAllowMatch(eff, op.card.Tool, op.command); configured && !isFloor {
+			return op.execute(ctx)
+		}
+		if op.card.Tool == "Edit" && (opts.Mode == "acceptEdits" || opts.Mode == "bypassPermissions") {
+			return op.execute(ctx)
+		}
+		if fullAuto {
+			return op.execute(ctx)
+		}
+	}
+
+	var nonce [16]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return localToolError("Could not create approval request: ", err)
+	}
+	card := op.card
+	card.Event = "confirm"
+	card.Ts = nowRFC()
+	card.ConfirmID = "local-" + hex.EncodeToString(nonce[:])
+	card.PolicyAsk, card.PolicyAskNote = isAsk, askNote
+	card.Floor, card.FloorNote = isFloor, "hard guardrail"
+	card.Elevated, card.ElevatedNote = isElevated, elevNote
+	emit(card)
+	timeout := permTimeout
+	if opts.approvalTimeout > 0 {
+		timeout = opts.approvalTimeout
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: card.ConfirmID})
+			return localchat.ToolResult{Text: "Permission cancelled because the turn stopped.", IsError: true}
+		case <-timer.C:
+			emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: card.ConfirmID})
+			return localchat.ToolResult{Text: "Permission timed out and was denied.", IsError: true}
+		case d := <-opts.approvalDecisions:
+			if d.ConfirmID != card.ConfirmID {
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Local approval reply did not match the pending request; ignored."})
+				continue
+			}
+			emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: card.ConfirmID})
+			if d.Decision != "allow" {
+				return localchat.ToolResult{Text: "Permission denied by the user.", IsError: true}
+			}
+			if d.Scope != "" {
+				if len(op.actions) == 0 {
+					return localchat.ToolResult{Text: "This request has no precise reusable permission shape; retry with Allow once.", IsError: true}
+				}
+				if grantsRestricted(op.actions) && d.Scope != "session" {
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "A standing allowance of a guardrail command is a disclosed policy lift, not a grant. Request denied; retry with Allow once."})
+					return localchat.ToolResult{Text: "Standing guardrail permission was not saved; retry with Allow once.", IsError: true}
+				}
+				actions := generalizeCommandActions(op.actions, d.Pattern)
+				if err := policy.AddGrant(opts.Project, opts.approvalConversation, "local", d.Scope, actions); err != nil {
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Permission was not saved: " + err.Error() + ". Request denied; retry with Allow once."})
+					return localchat.ToolResult{Text: "Permission could not be saved; retry with Allow once.", IsError: true}
+				}
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Permission saved (" + d.Scope + "): " + sharedPattern(actions)})
+			}
+			return op.execute(ctx)
+		}
+	}
+}
+
+func prepareLocalOperation(root string, call localchat.ToolCall) (localOperation, error) {
+	op := localOperation{call: call}
+	switch call.Name {
+	case "read_file":
+		var in struct {
+			Path   string `json:"path"`
+			Offset int    `json:"offset"`
+			Limit  int    `json:"limit"`
+		}
+		if err := decodeLocalToolArgs(call.Arguments, &in); err != nil {
+			return op, err
+		}
+		path, rel, err := localProjectPath(root, in.Path)
+		if err != nil {
+			return op, err
+		}
+		op.readOnly = true
+		op.card = ChatEvent{Tool: "Read", ToolID: call.ID, ToolInput: rel, FilePath: path, Pattern: rel}
+		op.execute = func(context.Context) localchat.ToolResult { return localReadFile(path, in.Offset, in.Limit) }
+	case "search":
+		var in struct {
+			Query string `json:"query"`
+			Path  string `json:"path"`
+			Glob  string `json:"glob"`
+		}
+		if err := decodeLocalToolArgs(call.Arguments, &in); err != nil {
+			return op, err
+		}
+		if strings.TrimSpace(in.Query) == "" {
+			return op, fmt.Errorf("query is required")
+		}
+		if in.Path == "" {
+			in.Path = "."
+		}
+		path, rel, err := localProjectPath(root, in.Path)
+		if err != nil {
+			return op, err
+		}
+		op.readOnly = true
+		op.card = ChatEvent{Tool: "Grep", ToolID: call.ID, ToolInput: in.Query + " in " + rel}
+		op.execute = func(ctx context.Context) localchat.ToolResult { return localSearch(ctx, path, in.Query, in.Glob) }
+	case "edit_file":
+		var in struct {
+			Path    string `json:"path"`
+			OldText string `json:"old_text"`
+			NewText string `json:"new_text"`
+		}
+		if err := decodeLocalToolArgs(call.Arguments, &in); err != nil {
+			return op, err
+		}
+		if in.OldText == "" {
+			return op, fmt.Errorf("old_text must be non-empty")
+		}
+		path, rel, err := localProjectPath(root, in.Path)
+		if err != nil {
+			return op, err
+		}
+		op.actions, err = policy.GrantFiles(root, []string{in.Path})
+		if err != nil {
+			return op, err
+		}
+		op.card = ChatEvent{Tool: "Edit", ToolID: call.ID, ToolInput: rel, FilePath: path, Pattern: rel, Diff: cappedToolText("- " + in.OldText + "\n+ " + in.NewText)}
+		op.execute = func(context.Context) localchat.ToolResult { return localEditFile(path, in.OldText, in.NewText) }
+	case "shell":
+		var in struct {
+			Command string `json:"command"`
+			Cwd     string `json:"cwd"`
+		}
+		if err := decodeLocalToolArgs(call.Arguments, &in); err != nil {
+			return op, err
+		}
+		in.Command = strings.TrimSpace(in.Command)
+		if in.Command == "" || len(in.Command) > 64*1024 {
+			return op, fmt.Errorf("command is missing or too large")
+		}
+		cwd := in.Cwd
+		if cwd == "" {
+			cwd = "."
+		}
+		path, rel, err := localProjectPath(root, cwd)
+		if err != nil {
+			return op, err
+		}
+		op.actions, err = policy.GrantCommand(root, path, in.Command)
+		if err != nil {
+			return op, err
+		}
+		op.command = in.Command
+		op.card = ChatEvent{Tool: "Bash", ToolID: call.ID, ToolInput: cappedToolText(in.Command + "\nWorking directory: " + rel), Pattern: suggestAllowPattern("Bash", in.Command)}
+		op.execute = func(ctx context.Context) localchat.ToolResult { return localShell(ctx, path, in.Command) }
+	default:
+		return op, fmt.Errorf("unsupported tool %q", call.Name)
+	}
+	return op, nil
+}
+
+func decodeLocalToolArgs(raw string, dst any) error {
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return fmt.Errorf("arguments must be one known JSON object: %w", err)
+	}
+	var trailing any
+	if err := dec.Decode(&trailing); err != io.EOF {
+		return fmt.Errorf("arguments contain trailing JSON")
+	}
+	return nil
+}
+
+func localProjectPath(root, requested string) (string, string, error) {
+	if strings.TrimSpace(requested) == "" {
+		return "", "", fmt.Errorf("path is required")
+	}
+	rel, err := policy.LocalResource(root, requested)
+	if err != nil {
+		return "", "", err
+	}
+	canonicalRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", "", err
+	}
+	return filepath.Join(canonicalRoot, filepath.FromSlash(rel)), rel, nil
+}
+
+func localReadFile(path string, offset, limit int) localchat.ToolResult {
+	if info, err := os.Stat(path); err != nil {
+		return localToolError("Read failed: ", err)
+	} else if info.Size() > 4*1024*1024 {
+		return localchat.ToolResult{Text: "Read failed: file is larger than 4 MiB.", IsError: true}
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return localToolError("Read failed: ", err)
+	}
+	if len(b) > 4*1024*1024 || !utf8.Valid(b) {
+		return localchat.ToolResult{Text: "Read failed: file is larger than 4 MiB or is not UTF-8 text.", IsError: true}
+	}
+	lines := strings.Split(string(b), "\n")
+	if offset < 1 {
+		offset = 1
+	}
+	if limit <= 0 || limit > 400 {
+		limit = 400
+	}
+	start := offset - 1
+	if start >= len(lines) {
+		return localchat.ToolResult{Text: "Read succeeded: offset is beyond the end of the file."}
+	}
+	end := start + limit
+	if end > len(lines) {
+		end = len(lines)
+	}
+	var out strings.Builder
+	for i := start; i < end; i++ {
+		fmt.Fprintf(&out, "%d\t%s\n", i+1, lines[i])
+		if out.Len() > 128*1024 {
+			out.WriteString("... output truncated by Commandem\n")
+			break
+		}
+	}
+	return localchat.ToolResult{Text: out.String()}
+}
+
+func localSearch(ctx context.Context, path, query, glob string) localchat.ToolResult {
+	args := []string{"--line-number", "--color", "never", "--max-count", "200"}
+	if glob != "" {
+		args = append(args, "--glob", glob)
+	}
+	args = append(args, "--", query, path)
+	cmd := exec.CommandContext(ctx, "rg", args...)
+	var out cappedOutput
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err := cmd.Run()
+	if err != nil {
+		if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 1 {
+			return localchat.ToolResult{Text: "No matches found."}
+		}
+		return localchat.ToolResult{Text: "Search failed: " + err.Error() + "\n" + out.String(), IsError: true}
+	}
+	return localchat.ToolResult{Text: out.String()}
+}
+
+func localEditFile(path, oldText, newText string) localchat.ToolResult {
+	if info, err := os.Stat(path); err != nil {
+		return localToolError("Edit failed: ", err)
+	} else if info.Size() > 4*1024*1024 {
+		return localchat.ToolResult{Text: "Edit failed: file is larger than 4 MiB.", IsError: true}
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return localToolError("Edit failed: ", err)
+	}
+	if len(b) > 4*1024*1024 || !utf8.Valid(b) {
+		return localchat.ToolResult{Text: "Edit failed: file is larger than 4 MiB or is not UTF-8 text.", IsError: true}
+	}
+	if count := strings.Count(string(b), oldText); count != 1 {
+		return localchat.ToolResult{Text: fmt.Sprintf("Edit failed: old_text matched %d times; exactly one match is required.", count), IsError: true}
+	}
+	perm := os.FileMode(0o644)
+	if info, statErr := os.Stat(path); statErr == nil {
+		perm = info.Mode().Perm()
+	}
+	updated := strings.Replace(string(b), oldText, newText, 1)
+	if err := store.WriteAtomic(path, []byte(updated), perm); err != nil {
+		return localToolError("Edit failed: ", err)
+	}
+	return localchat.ToolResult{Text: "Edited " + path}
+}
+
+func localShell(ctx context.Context, cwd, command string) localchat.ToolResult {
+	cmd := exec.CommandContext(ctx, "/bin/zsh", "-lc", command)
+	cmd.Dir = cwd
+	var out cappedOutput
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err := cmd.Run()
+	text := out.String()
+	if strings.TrimSpace(text) == "" {
+		text = "Command completed with no output."
+	}
+	if err != nil {
+		return localchat.ToolResult{Text: fmt.Sprintf("Command failed: %v\n%s", err, text), IsError: true}
+	}
+	return localchat.ToolResult{Text: text}
+}
+
+func localToolError(prefix string, err error) localchat.ToolResult {
+	return localchat.ToolResult{Text: prefix + err.Error(), IsError: true}
+}
+
+type cappedOutput struct {
+	buf       bytes.Buffer
+	truncated bool
+}
+
+func (w *cappedOutput) Write(p []byte) (int, error) {
+	n := len(p)
+	const capBytes = 256 * 1024
+	if remaining := capBytes - w.buf.Len(); remaining > 0 {
+		if len(p) > remaining {
+			p = p[:remaining]
+			w.truncated = true
+		}
+		_, _ = w.buf.Write(p)
+	} else {
+		w.truncated = true
+	}
+	return n, nil
+}
+
+func (w *cappedOutput) String() string {
+	if w.truncated {
+		return w.buf.String() + "\n... output truncated by Commandem\n"
+	}
+	return w.buf.String()
+}

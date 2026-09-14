@@ -102,9 +102,9 @@ final class CodexModelSwitchIntegrationTests: XCTestCase {
         // must override both the live ID and the saved provider record.
         ChatLiveSessionPrefs.set("claude-thread", for: project)
         XCTAssertEqual(chat.restartResume(agent: "claude", pick: .auto, project: project), "claude-thread")
-        ChatPickPrefs.setPick(.fresh, for: project)
+        ChatPickPrefs.setPick(.fresh, for: project, agent: "codex")
         XCTAssertNil(chat.restartResume(agent: "codex", pick: .fresh, project: project))
-        ChatPickPrefs.setPick(.auto, for: project)
+        ChatPickPrefs.setPick(.auto, for: project, agent: "codex")
 
         // The same state/transport sequence used by submit and
         // restartOnCurrentSettings: retain the message through stop/start,

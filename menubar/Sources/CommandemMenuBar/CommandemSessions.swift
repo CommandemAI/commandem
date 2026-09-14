@@ -7,6 +7,10 @@ import Foundation
 // `commandem chat --resume <id>` takes, which is the History -> Chat
 // bridge (click a past session, continue it live).
 enum CommandemSessions {
+    // Providers whose archives are readable through this transport. This is
+    // also the evidence set used to repair old cross-provider live-session
+    // pointers: an ID is foreign only when another archive positively owns it.
+    private static let archivedProviders = ["codex", "gemini", "local"]
     // SessionInfo decodes one element of `sessions --json` (a JSON
     // listing of provider-qualified sessions for the project, newest first).
     struct SessionInfo: Decodable, Identifiable, Hashable {
@@ -15,7 +19,10 @@ enum CommandemSessions {
         var messagesTruncated: Bool? = nil
 
         var resumePick: SessionPick {
-            (provider == "codex" || provider == "gemini") ? .providerResume(provider!, id) : .resume(id)
+            if let provider, provider != "claude" {
+                return .providerResume(provider, id)
+            }
+            return .resume(id)
         }
         var messageCountLabel: String { "\(messages)\(messagesTruncated == true ? "+" : "") msgs" }
         let title: String?  // ai-title from claude, OR first user-msg snippet
@@ -65,7 +72,7 @@ enum CommandemSessions {
     }
 
     static func list(commandemPath: String?, project: String, agent: String = "claude") async -> [SessionInfo]? {
-        guard agent == "claude" || agent == "codex" || agent == "gemini" else { return [] }
+        guard agent == "claude" || agent == "codex" || agent == "gemini" || agent == "local" else { return [] }
         let key = cacheKey(commandemPath: commandemPath, project: project, agent: agent)
         // Under the soak harness, serve a SYNTHETIC session list instead of
         // shelling the CLI. The composer's resume menu is an eager AppKit
@@ -109,6 +116,34 @@ enum CommandemSessions {
         let matching = sessions.filter { ($0.provider ?? "claude") == agent }
         cache.set(key, matching)
         return matching
+    }
+
+    // A missing transcript alone proves nothing (it may be remote-only or use
+    // a newer vendor format). Call it a collision only when another provider's
+    // successful archive scan contains the exact ID. This repairs preferences
+    // written by the pre-phase-417 provider-switch bug without guessing.
+    static func conflictingProvider(for id: String, currentProvider: String,
+                                    inventories: [String: [SessionInfo]]) -> String? {
+        guard inventories[currentProvider]?.contains(where: { $0.id == id }) != true else { return nil }
+        return archivedProviders.first {
+            $0 != currentProvider && inventories[$0]?.contains(where: { $0.id == id }) == true
+        }
+    }
+
+    static func conflictingProvider(commandemPath: String?, project: String,
+                                    currentProvider: String, id: String,
+                                    currentSessions: [SessionInfo]) async -> String? {
+        guard archivedProviders.contains(currentProvider),
+              !currentSessions.contains(where: { $0.id == id }) else { return nil }
+        var inventories = [currentProvider: currentSessions]
+        for provider in archivedProviders where provider != currentProvider {
+            if let rows = await list(commandemPath: commandemPath, project: project, agent: provider) {
+                inventories[provider] = rows
+                if rows.contains(where: { $0.id == id }) { break }
+            }
+        }
+        return conflictingProvider(for: id, currentProvider: currentProvider,
+                                   inventories: inventories)
     }
 
     static func turns(commandemPath: String?, project: String,

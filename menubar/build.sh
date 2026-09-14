@@ -89,6 +89,15 @@ echo "  version ${SHORT_VERSION} (${BUILD_NUMBER})  [${VERSION_DESC}]"
 # bar uses an SF Symbol directly in SwiftUI — no bundled image.
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "${APP}/Contents/Resources/AppIcon.icns"
 
+# Fail before installing a bundle or helper that needs Rosetta on Apple silicon.
+ARCH_ARTIFACTS=("${APP}")
+for helper in CommandemEmbed CommandemGenerate CommandemTouchID; do
+  if [ -f ".build/${CONFIG}/${helper}" ]; then
+    ARCH_ARTIFACTS+=(".build/${CONFIG}/${helper}")
+  fi
+done
+python3 ../scripts/verify-architectures.py "${ARCH_ARTIFACTS[@]}"
+
 # Ad-hoc codesign the ASSEMBLED bundle. `swift build` only linker-signs the
 # executable, which leaves the bundle with `Info.plist=not bound` and no sealed
 # resources -- an incoherent identity. UNUserNotificationCenter refuses to

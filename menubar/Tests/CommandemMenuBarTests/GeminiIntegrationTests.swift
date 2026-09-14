@@ -4,6 +4,60 @@ import XCTest
 
 @MainActor
 final class GeminiIntegrationTests: XCTestCase {
+    func testProvisionalSessionIsSavedOnlyAfterSuccessfulTurn() async throws {
+        guard let cli = ProcessInfo.processInfo.environment["COMMANDEM_TEST_CHAT_CLI"] else {
+            throw XCTSkip("Set COMMANDEM_TEST_CHAT_CLI to the built CLI")
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let project = "gemini-provisional-" + UUID().uuidString
+        let registry = root.appendingPathComponent("state/projects")
+        try FileManager.default.createDirectory(at: registry, withIntermediateDirectories: true)
+        defer {
+            ChatLiveSessionPrefs.clear(for: project, agent: "gemini")
+            try? FileManager.default.removeItem(at: root)
+        }
+        let pathJSON = String(data: try JSONSerialization.data(
+            withJSONObject: root.path, options: [.fragmentsAllowed, .withoutEscapingSlashes]), encoding: .utf8)!
+        try "name = \"\(project)\"\nworking_dir = \(pathJSON)\n".write(
+            to: registry.appendingPathComponent("fixture.toml"), atomically: true, encoding: .utf8)
+        let vendor = root.appendingPathComponent("gemini-fixture")
+        let shim = root.appendingPathComponent("commandem-fixture")
+        let q: (String) -> String = { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        func writeVendor(result: String) throws {
+            try """
+            #!/bin/sh
+            printf '%s\\n' '{"type":"init","session_id":"provisional-gemini"}'
+            printf '%s\\n' '\(result)'
+            """.write(to: vendor, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: vendor.path)
+        }
+        try writeVendor(result: #"{"type":"result","status":"error","error":{"message":"unsupported client"}}"#)
+        try """
+        #!/bin/sh
+        export HOME=\(q(root.path))
+        export GEMINI_CLI_HOME=\(q(root.path))
+        export COMMANDEM_HOME=\(q(root.appendingPathComponent("state").path))
+        export COMMANDEM_GEMINI_BIN=\(q(vendor.path))
+        exec \(q(cli)) "$@"
+        """.write(to: shim, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: shim.path)
+
+        let chat = CommandemChat()
+        defer { chat.stop() }
+        chat.start(commandemPath: shim.path, project: project, mode: "plan",
+                   resume: nil, model: "", agent: "gemini")
+        try await wait { chat.connected && !chat.loading }
+        chat.send("rejected turn")
+        try await wait { !chat.busy && chat.lastError != nil }
+        XCTAssertEqual(chat.sessionID, "provisional-gemini")
+        XCTAssertNil(ChatLiveSessionPrefs.id(for: project, agent: "gemini"))
+
+        try writeVendor(result: #"{"type":"result","status":"success","stats":{"input_tokens":2,"output_tokens":1}}"#)
+        chat.send("successful turn")
+        try await wait { !chat.busy && chat.outputTokens == 1 }
+        XCTAssertEqual(ChatLiveSessionPrefs.id(for: project, agent: "gemini"), "provisional-gemini")
+    }
+
     func testSwitchToGeminiUsesOwnSavedSessionDespiteAnotherProviderPin() {
         let project = "gemini-switch-" + UUID().uuidString
         defer { ChatLiveSessionPrefs.clear(for: project, agent: "gemini") }

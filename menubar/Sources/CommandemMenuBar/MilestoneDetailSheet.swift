@@ -14,8 +14,22 @@ struct MilestoneDetailSheet: View {
     let milestone: RoadmapMilestone
     let index: Int
     let phases: [RoadmapPhase]
+    var onSaveWhy: (String) -> Void
     var onOpenPhase: (Int) -> Void
     var onClose: () -> Void
+    @State private var whyDraft: String
+
+    init(milestone: RoadmapMilestone, index: Int, phases: [RoadmapPhase],
+         onSaveWhy: @escaping (String) -> Void,
+         onOpenPhase: @escaping (Int) -> Void, onClose: @escaping () -> Void) {
+        self.milestone = milestone
+        self.index = index
+        self.phases = phases
+        self.onSaveWhy = onSaveWhy
+        self.onOpenPhase = onOpenPhase
+        self.onClose = onClose
+        _whyDraft = State(initialValue: milestone.why ?? "")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -28,6 +42,26 @@ struct MilestoneDetailSheet: View {
             .padding(.horizontal, 16)
             .padding(.top, 14)
             .padding(.bottom, 8)
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Definition of done").font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                TextEditor(text: $whyDraft)
+                    .font(.callout)
+                    .frame(height: 72)
+                    .overlay(RoundedRectangle(cornerRadius: 6)
+                        .strokeBorder(Color.secondary.opacity(0.25)))
+                HStack {
+                    Spacer()
+                    Button("Save definition") {
+                        onSaveWhy(whyDraft.trimmingCharacters(in: .whitespacesAndNewlines))
+                    }
+                    .disabled(whyDraft == (milestone.why ?? ""))
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
 
             Divider()
 

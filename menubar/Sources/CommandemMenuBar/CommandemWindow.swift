@@ -1280,7 +1280,7 @@ struct CommandemWindowView: View {
         if case .project(let s)? = secondaryContent {
             // chatRegistry is independent of model.projects, so this lookup is
             // stable across a projects reassign (and it never CREATES a chat).
-            chatID = chatRegistry.existingChat(for: s).map(ObjectIdentifier.init)
+            chatID = chatRegistry.existingChat(for: s, secondary: true).map(ObjectIdentifier.init)
         }
         // Replacement generation, not the raw id -- the same creation-echo
         // de-remount as primaryPaneKey (see ChatIdentityMemo).
@@ -1337,8 +1337,10 @@ struct CommandemWindowView: View {
     // reading current state here is correct.
     private func updateDisplayedChats() {
         var d = Set<String>()
-        if let sel = selection { d.insert(sel) }
-        if case .project(let s)? = secondaryContent { d.insert(s) }
+        if let sel = selection { d.insert(ChatRegistry.storageKey(for: sel)) }
+        if case .project(let s)? = secondaryContent {
+            d.insert(ChatRegistry.storageKey(for: s, secondary: true))
+        }
         chatRegistry.setDisplayed(d)
     }
 
@@ -1511,7 +1513,8 @@ struct CommandemWindowView: View {
             PaneRoot(box: primaryPaneBox, initial: p) { live in
                 ProjectDetailView(project: live, model: model,
                                   chat: chatRegistry.chat(for: live.name),
-                                  state: chatRegistry.viewState(for: live.name))
+                                  state: chatRegistry.viewState(for: live.name),
+                                  chatRegistry: chatRegistry)
             }
         } else {
             // No project selected: a blank landing with a picker, NOT the full
@@ -1689,8 +1692,9 @@ struct CommandemWindowView: View {
                 // PaneRoot: live value, identity-only key (see primaryPane).
                 PaneRoot(box: secondPaneBox, initial: sp) { live in
                     ProjectDetailView(project: live, model: model,
-                                      chat: chatRegistry.chat(for: live.name),
+                                      chat: chatRegistry.chat(for: live.name, secondary: true),
                                       state: chatRegistry.viewState(for: live.name, secondary: true),
+                                      chatRegistry: chatRegistry, secondaryChat: true,
                                       trailing: secondaryPaneAccessory(sName))
                 }
             }
@@ -3690,6 +3694,13 @@ struct ProjectDetailView: View {
     // `.id(p.name)` on the call site — see ProjectViewState's header
     // for the freeze story under rapid project switching.
     @ObservedObject var state: ProjectViewState
+    // The fallback chat keeps snapshots and old call sites deterministic. In
+    // the live window the registry supplies one runtime per pane + provider,
+    // so switching the provider swaps the observed object instead of stopping
+    // and repurposing it.
+    var chatRegistry: ChatRegistry? = nil
+    var secondaryChat = false
+    @State private var providerChat: CommandemChat?
     // Optional right-aligned accessory rendered in the title row (the second
     // pane passes its project-picker icon + close button here, so they share
     // the title's row instead of a separate header strip above the detail).
@@ -3706,11 +3717,44 @@ struct ProjectDetailView: View {
             commandemManifestExists(inDir: project.workingDir)
     }
 
+    private var visibleChat: CommandemChat {
+        guard let providerChat,
+              providerChat.registryProject == project.name,
+              providerChat.registryAgent == state.chatAgent else { return chat }
+        return providerChat
+    }
+
+    private var providerBinding: Binding<String> {
+        Binding(get: { state.chatAgent }, set: { selected in
+            guard selected != state.chatAgent else { return }
+            if let chatRegistry {
+                providerChat = chatRegistry.chat(for: project.name,
+                                                 secondary: secondaryChat,
+                                                 agent: selected)
+                chatRegistry.setDisplayedChat(project: project.name,
+                                              secondary: secondaryChat,
+                                              agent: selected)
+            }
+            state.chatAgent = selected
+        })
+    }
+
+    private func syncProviderChat() {
+        guard let chatRegistry else { return }
+        providerChat = chatRegistry.chat(for: project.name,
+                                         secondary: secondaryChat,
+                                         agent: state.chatAgent)
+        chatRegistry.setDisplayedChat(project: project.name,
+                                      secondary: secondaryChat,
+                                      agent: state.chatAgent)
+    }
+
     var body: some View {
         // Breadcrumb for the hang capture: if a freeze fires while this pane is
         // laying out, the report names the active tab (detail:chat / detail:diff
         // / ...) instead of just SwiftUI internals.
         let _ = RenderWatch.mark("detail:\(state.tab.rawValue)")
+        let activeChat = visibleChat
         return VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading) {
@@ -3861,7 +3905,7 @@ struct ProjectDetailView: View {
                 }
             }
 
-            ProjectTabBar(chat: chat, tab: $state.tab)
+            ProjectTabBar(chat: activeChat, tab: $state.tab)
                 .padding(.horizontal)
 
             Divider().padding(.top, Space.sm)
@@ -3876,10 +3920,10 @@ struct ProjectDetailView: View {
             switch state.tab {
             case .chat:
                 ChatPaneView(project: project.name, model: model,
-                             chat: chat, mode: $state.chatMode,
+                             chat: activeChat, mode: $state.chatMode,
                              chatModel: $state.chatModel,
                              chatEffort: $state.chatEffort,
-                             chatAgent: $state.chatAgent,
+                             chatAgent: providerBinding,
                              pick: $state.chatPick,
                              reloadNonce: $state.chatReloadNonce)
             case .files:
@@ -3943,7 +3987,9 @@ struct ProjectDetailView: View {
         .task(id: project.name) {
             observeDismissed = ObserveBannerDismissals.isDismissed(project.name)
             recomputeHasManifest()
+            syncProviderChat()
         }
+        .onChange(of: state.chatAgent) { _ in syncProviderChat() }
         // manifestRefresh bumps after an in-app `commandem init` scaffolds the
         // manifest; re-stat then (and only then -- see hasManifestCached).
         .onChange(of: manifestRefresh) { _ in

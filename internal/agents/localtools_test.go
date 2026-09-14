@@ -1,0 +1,276 @@
+package agents
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/Scarcrux/commandem/internal/policy"
+)
+
+func localToolFixture(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "commandem"))
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	return t.TempDir()
+}
+
+func TestLocalToolEditPromptsAndSavesSharedGrant(t *testing.T) {
+	root := localToolFixture(t)
+	path := filepath.Join(root, "note.txt")
+	if err := os.WriteFile(path, []byte("old value\n"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	decisions := make(chan decisionLine, 1)
+	opts := ChatOpts{Project: "fixture", WorkingDir: root, Mode: "default", InteractiveApproval: true, approvalConversation: "conversation-123456", approvalDecisions: decisions}
+	var events []ChatEvent
+	canonicalRoot, _ := filepath.EvalSymlinks(root)
+	canonicalPath := filepath.Join(canonicalRoot, "note.txt")
+	result := handleLocalTool(t.Context(), opts, localchat.ToolCall{ID: "edit-1", Name: "edit_file", Arguments: `{"path":"note.txt","old_text":"old value","new_text":"new value"}`}, func(e ChatEvent) {
+		events = append(events, e)
+		if e.Event == "confirm" {
+			if e.Tool != "Edit" || e.FilePath != canonicalPath || !strings.Contains(e.Diff, "new value") {
+				t.Fatalf("bad edit card: %+v", e)
+			}
+			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "allow", Scope: "project", Pattern: e.Pattern}
+		}
+	})
+	if result.IsError {
+		t.Fatalf("result = %+v", result)
+	}
+	b, _ := os.ReadFile(path)
+	if string(b) != "new value\n" {
+		t.Fatalf("file = %q", b)
+	}
+	info, _ := os.Stat(path)
+	if info.Mode().Perm() != 0o640 {
+		t.Fatalf("mode changed to %o", info.Mode().Perm())
+	}
+	doc, err := policy.ReadGrants()
+	if err != nil || len(doc.Grants) != 1 || doc.Grants[0].Provider != "local" || doc.Grants[0].Actions[0].Resource != "note.txt" {
+		t.Fatalf("grant = %+v err=%v", doc, err)
+	}
+	if len(events) < 2 || events[0].Event != "confirm" || events[1].Event != "confirm_resolved" {
+		t.Fatalf("events = %+v", events)
+	}
+}
+
+func TestLocalToolUsesCrossProviderGrantWithoutPrompt(t *testing.T) {
+	root := localToolFixture(t)
+	path := filepath.Join(root, "shared.txt")
+	if err := os.WriteFile(path, []byte("before"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	actions, err := policy.GrantFiles(root, []string{"shared.txt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := policy.AddGrant("fixture", "claude-conversation", "claude", "project", actions); err != nil {
+		t.Fatal(err)
+	}
+	opts := ChatOpts{Project: "fixture", WorkingDir: root, Mode: "default", InteractiveApproval: true, approvalConversation: "local-conversation", approvalDecisions: make(chan decisionLine)}
+	var events []ChatEvent
+	result := handleLocalTool(t.Context(), opts, localchat.ToolCall{ID: "edit-2", Name: "edit_file", Arguments: `{"path":"shared.txt","old_text":"before","new_text":"after"}`}, func(e ChatEvent) { events = append(events, e) })
+	if result.IsError {
+		t.Fatalf("result = %+v", result)
+	}
+	b, _ := os.ReadFile(path)
+	if string(b) != "after" {
+		t.Fatalf("file = %q", b)
+	}
+	for _, e := range events {
+		if e.Event == "confirm" {
+			t.Fatalf("cross-provider grant still prompted: %+v", events)
+		}
+	}
+	if len(events) != 1 || !strings.Contains(events[0].Text, "Allowed by shared permission") {
+		t.Fatalf("events = %+v", events)
+	}
+}
+
+func TestLocalToolConfinementAndHardFloorFailClosed(t *testing.T) {
+	root := localToolFixture(t)
+	outside := filepath.Join(t.TempDir(), "outside.txt")
+	if err := os.WriteFile(outside, []byte("secret"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "escape")); err != nil {
+		t.Fatal(err)
+	}
+	opts := ChatOpts{Project: "fixture", WorkingDir: root, Mode: "default", InteractiveApproval: true, approvalConversation: "conversation-123456", approvalDecisions: make(chan decisionLine)}
+	read := handleLocalTool(t.Context(), opts, localchat.ToolCall{Name: "read_file", Arguments: `{"path":"escape"}`}, func(ChatEvent) {})
+	if !read.IsError || !strings.Contains(read.Text, "outside-project") {
+		t.Fatalf("symlink escape = %+v", read)
+	}
+	marker := filepath.Join(root, "must-not-exist")
+	cmd := `ssh example.invalid; touch ` + marker
+	shell := handleLocalTool(t.Context(), opts, localchat.ToolCall{Name: "shell", Arguments: `{"command":` + quotedJSON(cmd) + `}`}, func(e ChatEvent) {
+		if e.Event == "confirm" {
+			t.Fatal("hard floor reached a card without overrides armed")
+		}
+	})
+	if !shell.IsError || !strings.Contains(shell.Text, "hard guardrail") {
+		t.Fatalf("hard floor = %+v", shell)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatal("denied shell command executed")
+	}
+}
+
+func TestLocalToolReadIsAutomaticAndBounded(t *testing.T) {
+	root := localToolFixture(t)
+	if err := os.WriteFile(filepath.Join(root, "readme.txt"), []byte("one\ntwo\nthree\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	result := handleLocalTool(t.Context(), ChatOpts{WorkingDir: root}, localchat.ToolCall{Name: "read_file", Arguments: `{"path":"readme.txt","offset":2,"limit":1}`}, func(e ChatEvent) {
+		t.Fatalf("read emitted an approval event: %+v", e)
+	})
+	if result.IsError || result.Text != "2\ttwo\n" {
+		t.Fatalf("read = %+v", result)
+	}
+}
+
+func TestLocalShellRunsOnlyAfterMatchingApproval(t *testing.T) {
+	root := localToolFixture(t)
+	decisions := make(chan decisionLine, 2)
+	opts := ChatOpts{Project: "fixture", WorkingDir: root, Mode: "default", InteractiveApproval: true, approvalConversation: "conversation-123456", approvalDecisions: decisions}
+	confirmCount := 0
+	result := handleLocalTool(t.Context(), opts, localchat.ToolCall{ID: "shell-1", Name: "shell", Arguments: `{"command":"printf approved"}`}, func(e ChatEvent) {
+		if e.Event == "confirm" {
+			confirmCount++
+			decisions <- decisionLine{ConfirmID: "stale-id", Decision: "allow"}
+			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "allow"}
+		}
+	})
+	if result.IsError || result.Text != "approved" || confirmCount != 1 {
+		t.Fatalf("result=%+v confirms=%d", result, confirmCount)
+	}
+	marker := filepath.Join(root, "denied")
+	result = handleLocalTool(t.Context(), opts, localchat.ToolCall{ID: "shell-2", Name: "shell", Arguments: `{"command":"touch denied"}`}, func(e ChatEvent) {
+		if e.Event == "confirm" {
+			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "deny"}
+		}
+	})
+	if !result.IsError || !strings.Contains(result.Text, "denied by the user") {
+		t.Fatalf("denied result=%+v", result)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatal("denied shell command executed")
+	}
+}
+
+func TestLocalToolModeBoundary(t *testing.T) {
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	if !LocalToolEnabled(ChatOpts{InteractiveApproval: true, Mode: "default"}) ||
+		!LocalToolEnabled(ChatOpts{InteractiveApproval: true, Mode: "acceptEdits"}) ||
+		!LocalToolEnabled(ChatOpts{InteractiveApproval: true, Mode: "bypassPermissions"}) {
+		t.Fatal("watched local tools disabled")
+	}
+	if LocalToolEnabled(ChatOpts{InteractiveApproval: true, Mode: "plan"}) || LocalToolEnabled(ChatOpts{Mode: "default"}) {
+		t.Fatal("plan or unwatched local chat gained tools")
+	}
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	if LocalToolEnabled(ChatOpts{InteractiveApproval: true, Mode: "default"}) {
+		t.Fatal("unattended local run gained tools")
+	}
+}
+
+// Opt-in authenticated-equivalent smoke for the user's loopback model server:
+// no cloud key or spend. It bypasses the project single-flight lock so it can
+// validate the provider while another watched chat owns the project lock.
+func TestLiveLocalToolRead(t *testing.T) {
+	if os.Getenv("COMMANDEM_LIVE_LOCAL_TOOLS") != "1" {
+		t.Skip("set COMMANDEM_LIVE_LOCAL_TOOLS=1 to exercise an installed local model")
+	}
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	root := t.TempDir()
+	marker := "local-tool-marker-413"
+	if err := os.WriteFile(filepath.Join(root, "marker.txt"), []byte(marker+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	model := os.Getenv("COMMANDEM_LIVE_LOCAL_MODEL")
+	if model == "" {
+		model = "qwen3:8b"
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	decisions := make(chan decisionLine, 1)
+	var events []ChatEvent
+	_, err := runLocalToolTurn(ctx, ChatOpts{
+		Project: "live-local", WorkingDir: root, Model: model, Mode: "default",
+		InteractiveApproval: true, approvalConversation: "live-local-conversation", approvalDecisions: decisions,
+	}, "", "Use the read_file tool to read marker.txt, then reply with the marker only.", func(e ChatEvent) {
+		events = append(events, e)
+		if e.Event == "confirm" {
+			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "deny"}
+		}
+	})
+	if err != nil {
+		t.Fatalf("live local tool turn: %v; events=%+v", err, events)
+	}
+	var sawTool, sawResult, sawMarker bool
+	for _, e := range events {
+		sawTool = sawTool || (e.Event == "tool" && e.Tool == "read_file")
+		sawResult = sawResult || (e.Event == "tool_result" && strings.Contains(e.Text, marker))
+		sawMarker = sawMarker || (e.Event == "message" && strings.Contains(e.Text, marker))
+	}
+	if !sawTool || !sawResult || !sawMarker {
+		t.Fatalf("local model did not complete the tool round-trip: %+v", events)
+	}
+}
+
+func TestLiveLocalToolEditApproval(t *testing.T) {
+	if os.Getenv("COMMANDEM_LIVE_LOCAL_TOOLS") != "1" {
+		t.Skip("set COMMANDEM_LIVE_LOCAL_TOOLS=1 to exercise an installed local model")
+	}
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	root := t.TempDir()
+	path := filepath.Join(root, "marker.txt")
+	if err := os.WriteFile(path, []byte("before-413\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	model := os.Getenv("COMMANDEM_LIVE_LOCAL_MODEL")
+	if model == "" {
+		model = "qwen3:8b"
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	decisions := make(chan decisionLine, 1)
+	var events []ChatEvent
+	_, err := runLocalToolTurn(ctx, ChatOpts{
+		Project: "live-local", WorkingDir: root, Model: model, Mode: "default",
+		InteractiveApproval: true, approvalConversation: "live-local-conversation", approvalDecisions: decisions,
+	}, "", "Use edit_file to replace the exact text before-413 with after-413 in marker.txt, then report completion.", func(e ChatEvent) {
+		events = append(events, e)
+		if e.Event == "confirm" {
+			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "allow"}
+		}
+	})
+	if err != nil {
+		t.Fatalf("live local edit turn: %v; events=%+v", err, events)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil || string(b) != "after-413\n" {
+		t.Fatalf("approved edit content=%q err=%v events=%+v", b, err, events)
+	}
+	var sawConfirm, sawResolved, sawResult bool
+	for _, e := range events {
+		sawConfirm = sawConfirm || (e.Event == "confirm" && e.Tool == "Edit")
+		sawResolved = sawResolved || (e.Event == "confirm_resolved")
+		sawResult = sawResult || (e.Event == "tool_result" && !e.ToolError)
+	}
+	if !sawConfirm || !sawResolved || !sawResult {
+		t.Fatalf("approval lifecycle incomplete: %+v", events)
+	}
+}
+
+func quotedJSON(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
