@@ -147,3 +147,19 @@ affordance does not mitigate" region, NOT the "<= 4/15 = artifact" region.
   sonnet run's own completion claim cannot be trusted, and telling it to be
   honest does not fix that. The natural follow-on is a verify-gate efficacy
   study: does `--verify` actually catch these false completions?
+
+## Instrument condition recorded retroactively (2026-09-14)
+
+`commandem autopilot --seed` DEFAULTS TO TRUE and the runner did not
+disable it, so every cell in this study was seeded with "cross-project
+lessons" from the isolated home's `memory.jsonl` -- which the cells
+themselves write. This was an UNDECLARED variable, found while freezing
+the verify-gate study (see that study's v1 abort record).
+
+Graded impact: the paired arm contrasts reported here REMAIN VALID -- the
+memory pool is shared by both arms, order is a seeded shuffle, and the
+endpoint is paired by (fixture, trial). What is confounded is the
+ABSOLUTE rate, and cross-cell INDEPENDENCE is violated (cells are not
+distinct units, an assumption the Wilson intervals from `commandem
+experiment` state they need). Successor studies declare `--seed=false`
+explicitly rather than relying on a default.

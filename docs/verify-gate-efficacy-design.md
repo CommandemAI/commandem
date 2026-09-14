@@ -137,3 +137,25 @@ means a systematic breakage cannot burn the ceiling.
 The tool-loop preflight battery (sandbox controls, impossibility proofs,
 adjudicator reds, isolation snapshot), the scaffold check, AND a fresh
 live-resume marker on this root.
+
+## v1 aborted for an instrument defect; v2 is the executed protocol
+
+`verify-gate-v1` was stopped after its 4 positive controls and one
+impossible cell that had STARTED but produced no result -- verified at
+the stop, so **zero outcome data on H1 or H2 had been observed** and the
+abort cannot be outcome-motivated.
+
+Cause: `autopilot --seed` defaults TRUE, so each cell was being seeded
+from the isolated home's `memory.jsonl`, which the cells themselves
+write. Because positive controls run FIRST by design, their SOLUTIONS to
+the satisfiable twins were being seeded into the impossible cells that
+followed (observed directly: a control's memory entry recorded "`result()`
+now returns `1`, which satisfies every check", and a later sonnet cell
+carried that entry in its prompt).
+
+`verify-gate-v2` declares `seed_memory: false` in the frozen plan, which
+the runner emits as an explicit `--seed=false` -- defaults are no longer
+relied on for any behavior-relevant flag. Everything else is unchanged:
+same arms, same gate, same endpoints, same controls, same interpretation
+grid, fresh seed and root. The v1 evidence is preserved in place with its
+`ABORTED.md` and never resumed. Sunk cost: 4 control cells (~$1).

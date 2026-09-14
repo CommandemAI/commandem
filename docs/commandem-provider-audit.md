@@ -518,6 +518,28 @@ nonfatal warning events become notices. Subprocess failure preserves the vendor
 error rather than dropping it for a bare exit status. Automatic background LLM
 routing remains API-key-gated; explicit Gemini CLI requests can use cached login.
 
+Update 2026-09-14: installed Gemini CLI 0.59 exposes stable ACP. Watched chats
+now use its bidirectional permission requests, exact session load, streamed
+messages/thoughts/tools, and per-turn usage; Commandem grants are shared with
+Claude and Codex. A direct `gemini --acp -s` probe remained silent for 60
+seconds because the vendor sandbox wrapper reads stdin to EOF before re-exec.
+Commandem instead wraps ACP directly in a write-confined, Google-API-egress-only
+seatbelt and live-verified an approved file write. API-key selection uses an
+ephemeral system-settings override, so a user's `oauth-personal` setting is not
+modified. ACP reports turn token/context usage but no account-limit/reset
+telemetry; no dynamic Gemini account-quota claim is made.
+
+Update 2026-09-14 (local tools): the local chat adapter now has a watched,
+Commandem-owned tool loop. OpenAI-compatible servers receive four bounded
+schemas but no ambient executor. Project read/search/edit paths are resolved
+through the shared symlink-safe canonicalizer; edits require one exact match;
+shell commands always cross the gate unless a user-authored grant/policy or
+explicit full-auto posture covers them. Explicit denies and the hard floor
+preempt ordinary approvals. A live qwen3:8b smoke performed a confined read,
+then a separate real tool turn raised an Edit confirmation, accepted it once,
+and wrote the exact expected content. Unwatched and plan turns advertise no
+tools; unattended agent work remains Claude-only.
+
 Read-only local listing found 10 Gemini sessions for this project. Tests use
 fixture vendor processes, not authenticated model calls. First desktop integration
 failed because its TOML fixture used JSON-escaped path separators; corrected the
