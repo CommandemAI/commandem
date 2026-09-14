@@ -32,6 +32,73 @@ final class IndependentChatPaneTests: XCTestCase {
         XCTAssertEqual(codex.registryAgent, "codex")
     }
 
+    func testAgentSwitchStopsAStartedButUnusedProviderProxy() async throws {
+        let project = "provider-release-" + UUID().uuidString
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(project)
+        try FileManager.default.createDirectory(at: root,
+                                                withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fixture = root.appendingPathComponent("idle-chat-fixture")
+        try "#!/bin/sh\nwhile :; do sleep 1; done\n".write(
+            to: fixture, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700],
+                                              ofItemAtPath: fixture.path)
+
+        let claude = ChatRegistry.shared.chat(for: project, agent: "claude")
+        let codex = ChatRegistry.shared.chat(for: project, agent: "codex")
+        defer { claude.stop(); codex.stop() }
+        claude.start(commandemPath: fixture.path, project: project,
+                     mode: "default", resume: nil, agent: "claude")
+        // Let the detached stdout reader enter its blocking read. The old
+        // availableData path then crashed when the switch closed that handle.
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(claude.isRunning, "fixture must own a real process before the switch")
+        XCTAssertFalse(claude.busy)
+        XCTAssertFalse(claude.hasMessages)
+
+        ChatRegistry.shared.releaseUnusedProviderChat(claude,
+                                                      replacingWith: codex)
+        try await Task.sleep(nanoseconds: 50_000_000)
+
+        XCTAssertFalse(claude.isRunning,
+                       "the abandoned blank proxy must release its project lock slot")
+        XCTAssertTrue(ChatRegistry.shared.chat(for: project, agent: "claude") === claude,
+                      "the provider slot remains resumable when selected again")
+    }
+
+    func testAgentSwitchPreservesProviderSlotsThatOwnWork() throws {
+        let project = "provider-preserve-" + UUID().uuidString
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(project)
+        try FileManager.default.createDirectory(at: root,
+                                                withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fixture = root.appendingPathComponent("active-chat-fixture")
+        try "#!/bin/sh\nwhile :; do sleep 1; done\n".write(
+            to: fixture, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700],
+                                              ofItemAtPath: fixture.path)
+
+        let claude = ChatRegistry.shared.chat(for: project, agent: "claude")
+        let codex = ChatRegistry.shared.chat(for: project, agent: "codex")
+        defer { claude.stop(); codex.stop() }
+        claude.start(commandemPath: fixture.path, project: project,
+                     mode: "default", resume: nil, agent: "claude")
+        claude.testSetMessages([
+            .init(role: "assistant", text: "work from the Claude session")
+        ])
+        XCTAssertTrue(claude.isRunning)
+
+        ChatRegistry.shared.releaseUnusedProviderChat(claude,
+                                                      replacingWith: codex)
+
+        XCTAssertTrue(claude.isRunning,
+                      "a provider that owns work remains available in the background")
+        XCTAssertTrue(claude.hasMessages,
+                      "a provider transcript is retained across picker switches")
+    }
+
     func testOnePaneRestoresEachProvidersSessionPick() {
         let project = "provider-picks-" + UUID().uuidString
         defer {
