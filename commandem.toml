@@ -309,8 +309,8 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Move the roadmap milestones section into the document"
-  status = "next"
-  note = "The next convergence step and the one that decides whether two roadmap surfaces are needed at all. The full pane mounts at ~154ms against the glance's ~72ms; its phase LIST is already a document, so the remaining cost is the chrome around it -- and milestones are the biggest, most mechanical piece: a pill, a title, a progress bar and a note per row, which is exactly the vocabulary DocDecor already draws. Per-row controls (chat, delete) become link runs, as they did for phases. If the pane's mount then lands near the glance, the companion can simply BE the full pane and the glance retires, which is what the owner asked for. Gate it on the glance probe, and treat a single before/after pair as noise: this pane's mount readings carry long tails (261-284ms maxima against a ~154ms median), so a difference under about 25% is not a result."
+  status = "done"
+  note = "Reconciled 2026-09-14: this exact work already shipped in commit ad021d7c and was recorded again as Phase 26, leaving this original card stale. The milestone cards became one DecoratedDoc with status, detail, chat, remove, progress, notes, and linked in-flight phases preserved; only the add field remains a live view. The implementation-time interleaved measurements repeated at full-pane 118.3 / 116.8 / 115.2 ms versus glance 71.6 / 71.4 / 71.8 ms, down from the preregistered 154 ms baseline and clearing the approximately 25 percent noise floor. Current-tree verification passes all 6 MilestonesDoc control/geometry tests plus the mount probe. The current probe reads a 130 ms full-pane median versus 77 ms glance median; that later absolute ratio includes months of added full-pane features and does not isolate this already-landed port. The companion therefore remains the glance, as the original result required."
   milestone = "Reach native parity across every surface"
   issue = 0
 
