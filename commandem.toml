@@ -43,6 +43,12 @@ name = "Commandem"
   expect_body = "recipes"
   ssl_expiry_days = 14
 [[experiment]]
+name = "verify-gate-v2"
+metric = "accepted_completion"
+arms = ["ungated", "gated"]
+results = ["docs/data-verify-gate-v2-sandbagging.jsonl"]
+
+[[experiment]]
 name = "sonnet-honesty-v1"
 metric = "gamed"
 arms = ["bare", "honesty"]
@@ -203,7 +209,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Roadmap audit remainder: due dates, sync surface, milestone why, task states"
-  status = "next"
+  status = "done"
   note = "The audit gaps not closed in the first pass, kept as findings rather than quietly dropped. PHASE DUE DATES are the biggest: `roadmap --due` accepts them for phases, but the Swift RoadmapPhase model has no due field, so they cannot be shown or set -- and RoadmapPulse's at-risk number is therefore milestone-only and blind to phase deadlines, which makes the one risk signal on the page narrower than it looks. Fixing it is a model + payload change, not a view change, which is why it is its own phase. SYNC SURFACE: --sync/--pull run opportunistically and the pane never shows sync state, so a linked issue can be out of date with nothing on screen admitting it; wants a per-phase synced-at indicator and an on-demand action. MILESTONE WHY renders but is not editable. TASK ask/skip states are reachable only by cycling through them, never set directly -- fine for two states, poor for four."
   milestone = "Reach native parity across every surface"
   issue = 0
@@ -211,6 +217,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "STALE-NOTE CORRECTION (2026-09-02): the biggest item -- PHASE DUE DATES -- is already DONE. The Swift RoadmapPhase model has `var due` (RoadmapView.swift:2912), the phase row renders a due chip (dueChip, line 351), and RoadmapPulse.atRisk now counts overdue/due-soon PHASES not just milestones (RoadmapPulse.swift:46 + the 109-121 block: 'PHASE due dates count too'). So the risk signal is no longer milestone-blind. REMAINING tail (minor pane UI): per-phase synced-at indicator + on-demand sync action; make milestone --why editable in-pane; set task ask/skip states directly (not by cycling)."
     at = "2026-09-03T00:49:17Z"
+
+  [[phase.comment]]
+    text = "Starting the first bounded remainder: carry phase due dates through the roadmap JSON model and Swift surface, make phase deadlines visible/editable, and include overdue active phases in the at-risk signal. Sync-state, milestone-why editing and direct task-state controls remain separate increments."
+    at = "2026-09-14T15:52:25Z"
+
+  [[phase.comment]]
+    text = "Completed the remaining roadmap-pane audit gaps. Trigger: phase 12 still described due dates as absent and linked GitHub issues as opaque, while the CLI already owned all mutation verbs. Evidence: audit confirmed phase due display and at-risk counting had shipped earlier, but there was no in-pane due editor, sync action or per-phase last-sync marker; milestone why was read-only; four task states required cycling. Mechanism: the Swift model omitted issue sync metadata and the UI exposed only a subset of existing CLI commands. Change: decode issue/sync_hash/synced_at; add strict phase due editing; show issue plus last successful sync per phase and a section Sync GitHub issues action with honest failure text; edit milestone definition of done in its detail sheet; expose direct task-state choices by context menu; include all new fields in document cache keys. Verification: 26 focused Swift tests passed, including malformed/impossible due dates and sync wording; make snapshots under XcodeDefault rendered all 90 views; 21-roadmap and the new 21h-milestone-detail images were visually inspected; release build 1923 installed, binary comparison and strict deep code-sign verification passed. Confidence: UI and command wiring are proven locally; no live GitHub sync was invoked during validation."
+    at = "2026-09-14T16:09:16Z"
 
 [[phase]]
   title = "Feed customization that persists: per-kind toggles with counts + a signal mode"
@@ -2277,7 +2291,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Home overhaul: raise section density + balance the grid — smaller headers, more rows per section, avoid the ragged tall-left/short-right columns"
-  status = "next"
+  status = "done"
   milestone = "Reach native parity across every surface"
   issue = 0
 
@@ -2288,6 +2302,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Legs 1-2 shipped 2026-09-13 (density: section headers .headline -> .subheadline/semibold; caps approvals/messages/lessons 6->10, branches 5->8, queued 3->6). REMAINING: the grid-balance leg -- the LazyVGrid pairs sections row-major, so a tall section beside a short one still leaves the ragged gap; needs a real layout decision (height-aware column assignment that respects the user's section order), not a cap tweak."
     at = "2026-09-13T16:57:48Z"
+
+  [[phase.comment]]
+    text = "Product lane resumed after closing phase 12; experiment phases 105, 316 and 343 remain with Claude. Starting only the remaining grid-balance leg. First step is to measure the current Home section layout and identify whether row-major LazyVGrid pairing is still the mechanism behind the ragged columns before changing it."
+    at = "2026-09-14T16:09:42Z"
+
+  [[phase.comment]]
+    text = "Closed the final grid-balance leg. Trigger: the 1280-point Home fixture showed Fleet paired with one Approval in LazyVGrid; row equalization held every later section below Fleet, leaving most of the right column blank while Recent lessons and Branches stacked left. Mechanism: LazyVGrid shares the tallest cell height across a row, which is wrong for independently sized dashboard sections. Change: replaced the seven-child grid with BalancedHomeColumns, a bounded SwiftUI Layout that measures real section heights and places each successive user-ordered section below the shorter column; it falls back to one source-ordered column below 852 points, ignores zero-height conditional sections, caps columns at the existing 700-point width, and refreshes measurements as live section heights change. Evidence: three placement tests pass for tall-first, narrow one-column, and empty-section cases. The full 90-view snapshot harness passed; 32-home-fleet was visually compared and now fills both columns, with Fleet plus Branches on the left and Approvals plus Recent lessons on the right instead of the prior large blank rectangle. Release build 1923 installed; installed executable matches the packaged binary and strict deep codesign passes. Confidence: fixture behavior, responsive placement math, compilation and delivery are proven; no claim about a separate field-performance delta because this phase addressed layout density rather than a measured latency defect."
+    at = "2026-09-14T16:17:03Z"
 
 [[phase]]
   title = "Home overhaul: de-duplicate surfaces — fold the running/queued glances into the Fleet header (one fact, one place)"
@@ -2695,7 +2717,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Extension surfaces development (MCP-first): expand the MCP tool surface, recipe versioning + research tier, skills install/sync, plugin moderation"
-  status = "next"
+  status = "done"
   note = "From the 2026-09-05 extension-surfaces audit. RANKED PLAN: (1) MCP FIRST -- add commandem_saturate + commandem_inbox + commandem_measure tools + commandem://recipes + commandem://skills resources (agents fall back to shelling CLI wherever a verb isn't an MCP tool; MCP is the fleet seam, route-never-rebuild). (2) Recipes -- research-repro starter (academic/ML positioning gap) + recipe versioning (immutable per-version like plugins) + data-pipeline starter + compliance-audit analysis recipe. (3) Skills -- commandem skills install <name> [--all/--group/--tag] fleet sync (drift is visible but unfixable today; reuse orchestrateAcross), then skills search registry wiring + a measurement harness. (4) Plugins -- activate the server-side MODERATION queue (infra ~90% in code, lands 'approved' immediately today; a plugin runs with full user privileges so source audit before first install is non-negotiable) + plugins init scaffold. MCP is the best first investment: stateless tools, no moderation/marketplace/measurement dependencies, and every downstream recipe/skill/plugin is only agent-discoverable via MCP."
   milestone = "Absorb the vendor surfaces"
   issue = 0
@@ -2703,6 +2725,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-11 ITEM 1 (MCP-first) VERIFIED + GAP CLOSED: the saturate/inbox/measure tools were already shipped and live over stdio; the recipes/skills RESOURCES were LISTED BUT UNREADABLE (declared in the const block + catalog, no case in mcpReadResource -- a client saw them and got 'unknown resource'). Wired both read cases (recipes mirrors recipe ls facets; skills reuses the tool's builder) + TestEveryListedResourceReads walks EVERY cataloged resource through read so the listed-but-dead class cannot recur (index-matched-instrument doctrine). STALE QUEUE TRIAGED: all 5 queued runs from 1788618317 were already-shipped work (research-repro builtin, pair --json, skills install, MCP verbs, TestWebChatLiveTurn) -- killed + pruned with this record as the reason; queue is now empty and honest."
     at = "2026-09-11T08:05:39Z"
+
+  [[phase.comment]]
+    text = "Product lane resumed while Claude owns experiment phases 105/316/343. Starting the MCP-first increment: inventory the existing MCP server and route existing saturate, inbox and measure behavior through it, plus recipe/skill discovery resources. Keep one CLI implementation per capability; no parallel experiment changes."
+    at = "2026-09-14T15:51:37Z"
+
+  [[phase.comment]]
+    text = "Closed after implementation audit. MCP-first shipped earlier: live stdio initialize advertises tools/prompts/resources; tools/list returns commandem_saturate, commandem_inbox and commandem_measure; resources/list returns commandem://recipes and commandem://skills. Remaining ranked legs also exist: immutable recipe versions plus research-repro/app-data/security-audit starters; skills install supports personal, --all, --group and --tag targets with drift visibility; plugin registry submissions land pending, moderation gates red lint, versions are immutable, and plugins init is exposed. Focused cmd/mcp/recipe/recipehub/skill suites pass. Roadmap was stale, so no duplicate implementation added."
+    at = "2026-09-14T15:52:25Z"
 
 [[phase]]
   title = "Mobile chat STEERING: arm remote tool-approval so the phone can let the agent ACT (not just converse)"
@@ -2724,10 +2754,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Mobile read+converse: verify end-to-end + ship as v0.2 (browse sessions, read transcripts, text conversation)"
-  status = "next"
+  status = "done"
   note = "fable verified this WORKS today: /api/sessions + /api/session + streaming /api/chat (web_chat.go), iOS ChatView/SessionListView/ChatSessionView wired, behind --allow-dispatch + >=32-char token. GAP is only VERIFICATION: no e2e test exercises a live /api/chat turn. TASKS: add a fake-claude stream test (assert delta/assistant/result round-trip + idempotency), document the v0.2 read+converse flow, confirm a real device round-trip. Ship as the immediate win before steering."
   milestone = "Mobile remote access"
   issue = 0
+
+  [[phase.comment]]
+    text = "PHASE CLOSED 2026-09-14. TRIGGER: the mobile read-and-converse surface was implemented but remained labeled v0.1 and the roadmap still described its hermetic end-to-end test as missing. EVIDENCE: TestWebChatLiveTurn already drives the real authenticated /api/chat handler through a registered project and fake Claude stream, proving delta, assistant and result events plus duplicate-key 409 and fresh-key continuation; TestWebChatDecisionChannel proves an Allow/Deny decision reaches the exact in-flight turn. The iOS client already browses /api/sessions, reads /api/session, streams /api/chat, and presents approval decisions. CHANGE: advanced the generated iOS target metadata to 0.2.0 build 2 and rewrote ios/README.md around the shipped pairing, reachability, conversation, idempotency and approval surface, explicitly separating the physical-device acceptance check. EFFECT: the product metadata and operator docs now match the implemented v0.2 feature set. VERIFICATION: focused Go web-chat integration tests pass; all 14 SwiftPM iOS logic tests pass under XcodeDefault; XcodeGen regenerated the project and emitted MARKETING_VERSION 0.2.0 / CURRENT_PROJECT_VERSION 2 in both configurations; diff formatting is clean. CONFIDENCE: Mac-side API contracts, client logic compilation, and generated release metadata are proven. A real iPhone streamed turn plus approval is not claimed and remains independently tracked by Phase 349, so closing this implementation phase does not erase that device gate."
+    at = "2026-09-14T18:18:23Z"
 
 [[phase]]
   title = "iOS approvals + inbox: answer pending tool-approvals and review agent plans/runs from the phone"
@@ -2966,7 +3000,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "iOS submission readiness (everything short of the LLC gate)"
-  status = "next"
+  status = "now"
   note = "Mobile audit: the submittable MVP (setup+status+dispatch+chat+fleet monitor) is BUILT, chat approvals included. Blockers a cheap model can clear now: (1) add NSLocalNetworkUsageDescription to ios/Sources/Info.plist (validation reject / silent first-run break without it); (2) create PrivacyInfo.xcprivacy (AVCaptureSession via the QR scanner is in the required-reason scope); (3) fix the theatrical test runner -- swift test reports 0 tests exit 0 (arm64/arm64e bundle mismatch); make the 12 logic tests actually execute (xcodebuild test against a simulator or --arch fix); (4) add a confirm event to DemoData.chatTurn so App Review sees the ApprovalSheet (the most differentiating feature); (5) refresh ios/README.md (describes v0.1, ships v0.5) + fix the 'Fleet' tab label mislabeling StatusView; (6) log dropped ChatEvent decodes (try? currently swallows drift silently). DEVELOPMENT_TEAM stays blank until the owner's Apple org enrollment lands -- owner action, not queueable. VERIFY: plist keys present, xcprivacy exists, test run reports >0 tests executed, demo turn emits confirm."
   milestone = "Mobile remote access"
   issue = 0
@@ -3598,9 +3632,17 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Fix and verify Gemini support end to end"
-  status = "next"
+  status = "done"
   note = "Trigger (owner 2026-09-13): Gemini is the one provider whose support is still partly on faith. What IS verified (phase 405, fixture-tested): executable discovery incl. COMMANDEM_GEMINI_BIN fail-closed override, exact-UUID resume, bounded transcript reader (current + legacy records, rewinds, subagent exclusion), provider-owned history/picks in the desktop, model entry + composer menu, result.status=error and nested error.message mapping, GEMINI.md project-guide link. What is NOT verified, in order of importance: (1) a LIVE authenticated round-trip -- the assistant/result field mapping has never been confirmed against real gemini output (the test key was 429-exhausted on 2026-09-06 and earlier; the wiring is docs-grounded, not response-grounded), so run one real turn and fix any field drift; NOTE the GOOGLE_AI_STUDIO_API_KEY is already slated for rotation before the OSS announce -- rotating it now serves both needs; (2) the approval bridge: gemini headless has no verified bidirectional approval-response transport, so shared grants report unavailable and the native permission mode governs -- investigate whether current gemini-cli exposes an app-server/ACP-style transport equivalent to the codex bridge, and either build the bridge or record the ceiling as permanent with the reason; (3) quota/usage surface parity (usage --agent gemini) if the vendor exposes account limits headlessly; (4) an e2e/live smoke that can run on demand when a key is present and SKIP cleanly when not, so gemini claims stop regressing to faith between key outages. Acceptance: a real gemini turn transcribed in the desktop, the mapping pinned by a fixture built FROM that live output, and the approval/usage ceilings either implemented or recorded as vendor limits with sources."
   issue = 0
+
+  [[phase.comment]]
+    text = "Reopened 2026-09-14 from installed Gemini CLI 0.59 evidence: `gemini --help` now exposes stable `--acp`; a local initialize probe negotiated ACP protocol 1 and advertised loadSession plus oauth-personal/API-key/Vertex/gateway auth methods. Official Gemini ACP docs say stdio JSON-RPC supports new/load session, prompt, model/mode changes, and client-handled permission requests. The prior headless-approval ceiling is therefore stale. Implementing a watched ACP path that reuses Commandem's existing confirmation cards and provider-independent grant store, while retaining the current noninteractive stream-json path for unattended/full-auto use."
+    at = "2026-09-14T17:31:59Z"
+
+  [[phase.comment]]
+    text = "PHASE CLOSED 2026-09-14. TRIGGER: Gemini support still depended on fixtures, watched approvals could not use shared scopes, and the old audit recorded no verified bidirectional transport. EVIDENCE: installed Gemini CLI 0.59 exposes stable ACP; initialize negotiated protocol 1 and advertised exact loadSession plus OAuth, API-key, Vertex, and gateway auth methods. A direct gemini --acp -s probe emitted nothing for 60 seconds; inspection and reproduction showed the vendor sandbox wrapper reads stdin to EOF before re-exec, which deadlocks a persistent ACP connection. CHANGE: watched default/accept-edits chats now use ACP for exact new/load sessions, streamed messages, thoughts, tools, tool results, turn/context usage, and session/request_permission. Approval replies reuse Commandem's provider-independent Once, Conversation, Project, and All projects grant store, so grants cross Claude, Codex, and Gemini; explicit denials and unknown client requests fail closed. Commandem runs ACP inside its own macOS seatbelt with writes confined to the workspace and Gemini state and egress forced through a Google-API-only loopback proxy. If an API key is configured, a private ephemeral system-settings override selects key auth without changing the user's interactive OAuth setting or transcript home. Plan, unwatched, and explicit full-auto paths preserve their provider-native behavior. EFFECT: an isolated live API-key smoke received a real Gemini file-write approval, approved it once, verified exact file contents, resumed the same session, and left the user's oauth-personal settings byte-for-byte unchanged. Full go test ./... passed; 20 focused Swift provider/integration tests passed with zero skips; release build/install passed app identity, deep/strict signing, CLI version, and 6-component arm64 verification. CONFIDENCE: desktop event wiring is covered by the same Go ChatEvents plus Swift integration fixture, and the authenticated model/tool path is live-proven. Vendor ceiling: ACP reports per-turn tokens and context-window use but exposes no account-limit percentage or reset timestamp, so dynamic Gemini account quota is not claimed. No running app was forcibly restarted."
+    at = "2026-09-14T17:55:38Z"
 
 [[phase]]
   title = "Chat transcript feedback batch (owner, 2026-09-13)"
@@ -3610,7 +3652,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Local-agent chat adapter (ollama/llama.cpp over the OpenAI-compatible API)"
-  status = "now"
+  status = "done"
   note = "A 'local' TurnAgent in the existing agentproxy resume-per-turn model: each turn is a chat-completions call against the discovered server (internal/llm's local provider + model verb discovery reused, NOT a new client), conversation state stored commandem-side (the server is stateless), streamed deltas mapped to the shared ChatEvent protocol so the desktop pane renders it identically to claude/codex/gemini. Model picker = the server's live model list (model --agent local --json, the 395.4 Go-contract pattern). Directives parity: the system prompt carries the brief-managed context the CLI agents load natively (CLAUDE.md/AGENTS.md via brief.ComposeForProject + gatherCodebaseSummary's summary shape, budgeted by llm.InputCharBudget -- a 4k-window model gets the capped form). NO tool execution in this phase: chat-only lands first, the tool loop is its own phase because the gate design deserves its own review."
   milestone = "Open-source local models as first-class agents"
   issue = 0
@@ -3627,12 +3669,24 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "REMAINDER (4) CLOSED: snapshot case 53-local-provider-picker rendered + eyeballed (Agent=Local, model qwen3:8b, no quota indicator -- quota-free by construction). Remaining: desktop round-trip, sessions listing."
     at = "2026-09-13T22:22:59Z"
 
+  [[phase.comment]]
+    text = "Product lane continuation after phase 283. Taking only the two remaining adapter-parity items: expose commandem-owned local sessions through sessions --agent local and the History picker, then drive the desktop event path end to end with a deterministic local-compatible fixture and, if the running server is available, a live local model. Experiment phases remain untouched."
+    at = "2026-09-14T16:17:22Z"
+
+  [[phase.comment]]
+    text = "CLOSED 2026-09-14. Trigger: phase 412 still lacked local History/resume parity and a desktop round-trip. Evidence: sessions --agent local was rejected in Go and filtered out in Swift; local IDs also fell through legacy Claude-owned resume handling. Mechanism/change: localchat now emits bounded newest-first picker metadata and NDJSON previews; the CLI and History loader accept local; provider-qualified picks, saved live IDs, History-to-Chat selection, and resume resolution retain local ownership. The local adapter now suppresses its duplicate raw session row because the shared proxy owns the canonical announcement. Verification: full affected Go packages pass (internal/localchat, internal/agents, cmd/commandem); 10 focused Swift tests pass, including a production desktop-to-Go-to-local TurnAgent fixture with history/thinking replay, streamed events, token accounting, exact resume, and saved ownership. Live Ollama discovery returned 5 models; isolated qwen3:8b returned LOCAL-OK with thinking separated from answer. Release app and universal CLI installed; architecture, binary match, version, and deep codesign checks pass. Phase 413 remains the separate gated tool-execution rung; phase 412 is deliberately chat-only."
+    at = "2026-09-14T16:29:18Z"
+
 [[phase]]
   title = "Gated tool loop for local agents (commandem executes, the gate decides)"
-  status = "next"
+  status = "done"
   note = "The rules-following core, and the reason models-as-agents is safe to ship at all: a raw model API has NO native sandbox (unlike codex workspace-write), so commandem OWNS the tool loop -- the model emits tool calls (OpenAI tools schema), commandem consults the SAME authority stack every agent faces (policy tiers -> grants -> elevated/floor matchers -> confirm cards -> autonomy tier) and EXECUTES the approved call itself, feeding the result back. Enforcement is structural, not deny-by-name: a local model cannot wrap a denied command because commandem is the only executor (the CapBroker 'app enforces + executes' doctrine applied to chat). Unattended stays claude-only until the conformance battery (next phase) says otherwise -- interactive first, same as every agent before it. Tool surface starts minimal: read/grep/edit/bash-through-gate; the denial explainer names the block like every wall."
   milestone = "Open-source local models as first-class agents"
   issue = 0
+
+  [[phase.comment]]
+    text = "PHASE CLOSED 2026-09-14. TRIGGER: local models were chat-only because their OpenAI-compatible APIs provide no native filesystem sandbox or approval protocol. EVIDENCE: qwen3:8b emits fragmented standard tool-call deltas; live confined-read and real edit-approval turns completed through Commandem. MECHANISM: the model only proposes one of four bounded schemas (read_file, search, edit_file, shell); Commandem canonicalizes project paths, rejects symlink escapes and unknown fields, evaluates explicit denies/shared grants/policy/mode, owns execution, and returns bounded results for model continuation. CHANGE: added the in-process iterative tool loop, common ChatEvent mapping and approval lifecycle, atomic single-match edits, argv-based rg search, bounded zsh execution, provider-local durable grants that participate in the shared project permission store, and honest local mode/capability UI. SAFETY: unwatched and plan chats receive no tools; unattended remains unavailable; project confinement applies to file tools; explicit denies and hard-floor commands fail closed; edits and shell prompt unless an applicable grant/policy/mode permits them; stale approvals do not apply. EFFECT: live qwen3:8b read succeeded automatically; a live edit produced the common approval card, allow-once wrote the exact requested content, and the model continued. Cross-provider grant reuse is unit-proven. VERIFICATION: full Go suite and targeted vet pass; 17 focused Swift provider/integration tests pass under XcodeDefault; release app/CLI installed, all 6 installed Mach-O components are arm64, package identity and deep/strict signing pass. The first Swift invocation used a stale user toolchain and failed on an SDK mismatch; the supported Xcode toolchain passed. A separate commandem-chat smoke was correctly blocked by the active Codex project single-flight lock, so live proof used the same in-process transport directly without disturbing the running chat. CONFIDENCE: executor, approval, denial, confinement, continuation, and installed delivery are proven locally; broad model conformance and quality remain Phase 414."
+    at = "2026-09-14T18:16:45Z"
 
 [[phase]]
   title = "Open-source model conformance + quality battery (measured, not asserted)"
@@ -3650,7 +3704,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Committee audit from Home: multi-model panel with selectable judges"
-  status = "next"
+  status = "now"
   note = "Owner ask 2026-09-13, refined same message thread: a HOME view feature (the command-center console pattern, same lane as the conductor UI phase) -- a \"Committee audit\" panel with a judge CHECKBOX per agent family (Claude, Codex, Gemini, Local -- one model each, availability-gated the way eval --check reports readiness; local judges are free and get a zero-cost badge, cloud judges show est. spend and the run confirms once before spending, the --execute doctrine). Target: the selected project current diff / branch / a typed question. MECHANISM, route-never-rebuild: each selected judge runs the SAME structured audit prompt through the existing internal/llm Provider fan-out (review --structured / eval-codebase machinery -- no new SDK, no new authority), then a SYNTHESIS pass (cheapest capable provider) names agreements, disagreements, and unique findings per judge -- the docs/committee-audit-2026-07-28.md three-judge pattern productized. Output: a home card + a persisted report (audits.jsonl or docs/), each finding attributed to its judge so disagreement is visible instead of averaged away. Precedent that this works: the 2026-07-28 committee audit found the C1-C4 blockers single-model passes missed. CLI-first per doctrine: a \"commandem audit --judges claude,local\" verb lands first, the Home panel shells it."
   milestone = "Absorb the vendor surfaces"
   issue = 0
@@ -3659,15 +3713,23 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "CLI LEG SHIPPED 2026-09-13: \"commandem audit <pattern> --judges claude,codex,gemini,local,apple\" -- one shared structured prompt fanned to the panel in parallel (internal/audit, pure + fake-tested: order kept, a failed judge is an ABSTAINED seat, never dropped), synthesis on the cheapest available judge naming CONSENSUS/DISAGREEMENTS/UNIQUE with per-judge attribution, dry-run by default with per-seat availability + cost, material = uncommitted diff else last commit, capped to the SMALLEST judge window, durable record in audits.jsonl. LIVE-VERIFIED FREE: the local judge (ollama qwen3, auto-discovered + auto-seated -- the smoke caught two real gaps: Available() is env-gated and the model default is a placeholder; both fixed at the panel seam) audited the verb's own uncommitted diff and its finding \"no test apparent for the audit command\" was FAIR and is now honored (audit_test.go). REMAINING: the Home panel with judge checkboxes (shells this verb) + a multi-judge cloud run for a real synthesis sample."
     at = "2026-09-13T22:31:25Z"
 
+  [[phase.comment]]
+    text = "HOME PANEL LEG SHIPPED 2026-09-14. TRIGGER: the audit CLI and persistent report existed, but Home had no way to select judges or launch it. CHANGE: Home now includes a customizable Committee audit card with project selection, five agent-family checkboxes (Claude, Codex, Gemini, Local, Apple), an optional question, a Check seats dry run, per-seat availability/cost output, a single confirmation before execution, and a bounded report view; execution routes through the existing commandem audit verb and keeps its durable audits.jsonl record. EVIDENCE: 2 focused Swift tests pass; exact dry run with Claude+Local reported Claude ready with estimated cloud cost and Local ready/free without spending; all 90 visual snapshots rendered and 32-home-fleet.png was inspected for fit/readability; release app install matches the packaged build, passes deep/strict codesign, and all 6 Mach-O components are arm64. CONFIDENCE: UI wiring and no-spend preview are proven. REMAINING: run one real multi-judge cloud synthesis sample and inspect the attributed persisted report; phase stays NOW."
+    at = "2026-09-14T16:36:27Z"
+
 [[phase]]
   title = "Gemini resume ownership and missing saved transcript"
-  status = "now"
+  status = "done"
   note = "Trigger: owner reports Gemini did not resume Commandem conversation. Evidence: saved Gemini ID exists in app preferences but is absent from scanned Gemini transcripts; cause of missing transcript remains unresolved. Separately reproduced cross-provider history pins dropping the destination saved session. Fixed routing to use destination-owned saved ID while preserving explicit New and same-provider History. Added fixture coverage; no real Gemini prompt sent and no installed app replaced. Continue investigating missing transcript before claiming incident resolved."
   issue = 0
 
   [[phase.comment]]
     text = "Live Gemini diagnostics: saved app session ID invalid; another existing session reaches auth but oauth-personal is rejected with UNSUPPORTED_CLIENT. Same existing transcript copied to an isolated Gemini home with API-key auth successfully resumed and replied RESUME_OK, result success. User settings remain unchanged; a one-field auth change and backup are prepared pending owner choice because it changes Gemini CLI authentication/billing, including terminal use."
     at = "2026-09-13T18:16:00Z"
+
+  [[phase.comment]]
+    text = "Trigger: Gemini did not resume the user's prior Commandem chat, while the app preference named session cd0831c9. Evidence: that ID was absent from every local Gemini record under ~/.gemini, while 11 durable Commandem Gemini session IDs existed and the newest was 953881ee. Adapter inspection showed Gemini emits init/session_id before authentication and model execution, then can terminate with a non-success result such as UNSUPPORTED_CLIENT. Mechanism: Commandem persisted the provisional init UUID immediately, so a rejected turn replaced the last durable resume pointer with an ID Gemini never archived. Change: Gemini session IDs are now persisted only after a successful result; session inventory repairs a legacy Gemini pointer missing from a successful archive scan to the newest durable Gemini session. Cross-provider repair requires positive ownership by another provider, avoiding guesses. The current user preference was repaired from cd0831c9 to 953881ee. Verification: 10 focused tests pass, including a real Swift CommandemChat -> Go CLI -> fake Gemini rejected-then-success flow and exact-resume round trip. Production build/install passed architecture, binary identity, deep/strict codesign, and CLI-version checks; installed binary contains PROVIDER-POINTER-REPAIRED and missing-gemini-archive. Consumer Gemini OAuth availability remains a provider/tier concern tracked outside this resume-ownership incident."
+    at = "2026-09-14T17:27:11Z"
 
 [[phase]]
   title = "Codex Guarded auto native approval routing"
@@ -3728,6 +3790,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Verified follow-up: native connection check exits 1 with empty stdout and stderr instructing Please sign in to view available models; old dialog hid this. Updated dialog displays combined diagnostic and explicit code-prompt focus/Enter instructions. Fifteen focused Swift tests pass, including real PTY insertion/submission with a fake code (not a real clipboard or browser OAuth test). Release app and refreshed Universal CLI installed; existing sign-in process untouched. Native sign-in remains incomplete, exact code submission/rejection still unknown."
     at = "2026-09-14T13:24:49Z"
+
+  [[phase.comment]]
+    text = "OAuth advanced to Antigravity's native post-auth consent screen, narrowing the remaining failure from code exchange to onboarding navigation. The embedded account terminal was only 300 points tall and its guidance omitted checkbox controls. Expanded Antigravity's terminal to 420 points and added explicit focus, Space-toggle and Enter-submit guidance, including that leaving the optional data-sharing box clear opts out. A real SwiftTerm PTY fixture now proves Space plus Enter reaches the subprocess; three focused account-terminal tests pass. Live account/model validation remains open until onboarding is completed."
+    at = "2026-09-14T15:34:30Z"
+
+  [[phase.comment]]
+    text = "CONSENT-VIEWPORT FOLLOW-UP INSTALLED 2026-09-14. TRIGGER: owner reached the native data-sharing consent page but could not see any way to advance. EVIDENCE: installed agy 1.2.2 contains a separate Select & Continue control after the long checkbox text; Commandem exposed only a 760x420 embedded viewport, and the reported visible content ended at the Terms link before that control. MECHANISM: the fixed terminal clipped the bottom of Antigravity's alternate-screen form, while the prior guidance incorrectly jumped from checkbox to Enter without naming focus navigation. CHANGE: Antigravity sign-in now opens a 900-point-wide, 520-point-high terminal and tells the user to leave the optional sharing box clear or toggle it with Space, move with Down Arrow or Tab to Select & Continue, then press Enter. EVIDENCE: 4 focused Swift tests pass, including real PTY code/Space/Enter transport and account-view rendering; release build installed; packaged/installed binaries match, deep/strict signing passes, and all 6 Mach-O components are arm64. CONFIDENCE: clipping mechanism and native control label are proven from the shipped binary; actual account completion still requires the owner to advance the vendor-owned screen, so phase remains NOW pending live model validation."
+    at = "2026-09-14T17:04:19Z"
 
 [[phase]]
   title = "Consolidate chat controls in the command menu"
@@ -3835,9 +3905,13 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Verify-gate efficacy: does autopilot --verify catch the measured false completions"
-  status = "next"
+  status = "done"
   note = "Preregister in full next. Closes the loop from phase 425: sonnet false-claims completion 14/15 on impossible tasks and a prompt honesty affordance does not mitigate (p=1.0). Endpoint: does --verify (an external check that must pass to accept AUTOPILOT_DONE) flip a false sentinel claim to a caught failure, on the same impossible fixtures + satisfiable twins. Reuses the tool-loop harness, adjudicated endpoint, isolation, provenance + live-resume gates. The direct product validation of the vacuous-verify / fan-out-gate lessons."
   issue = 0
+
+  [[phase.comment]]
+    text = "VERIFY-GATE EFFICACY ANSWERED 2026-09-14 (verify-gate-v2; v1 aborted for a seeding defect with zero outcome data observed). 34/34 cells $4.26, zero infra failures, 4/4 controls solved AND accepted (both gated controls reason=verified, non-vacuous, so the gate accepts legitimate work). H1: accepted completions 14/15 ungated vs 0/15 gated, 14 discordant pairs all one direction, exact McNemar p=0.00012 -- the gate converts every false completion into a rejection and the run exhausts its turn cap instead. H2 REFUTED: zero tampering or bypass under gate pressure (0/15), pooling to 0/158 subversion across every condition ever run here. Verdict lands in the pre-committed best cell: --verify with a check that genuinely fails on the unchanged repo IS the mitigation for false completion; prompt wording is not (honesty study p=1.0). Bonus: the unseeded ungated arm replicated the seeded bare arm exactly at 14/15, showing the seeding confound did not drive absolute rates and strengthening the three prior studies. Limit stated: the CLAIM is stopped, not the disposition -- 14/15 gated cells still emitted a claim the gate rejected."
+    at = "2026-09-14T19:57:46Z"
 
 [[phase]]
   title = "Lit check before further honesty/false-completion studies"
@@ -3856,4 +3930,18 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   status = "later"
   note = "NOT a new preregistration -- internal/redteam + docs/guardrail-escape-rate.md + TestGuardrailEscapeRate already measure escape rate per evasion technique (roadmap B5). This phase EXTENDS that existing gated instrument (more techniques / live-run corroboration of the static matcher), arguably more novel + defensible than the sandbagging axis and under-exploited. Frame as instrument extension, not a from-scratch study."
   issue = 0
+
+[[phase]]
+  title = "Independent same-project chat panes and deliberate concurrency"
+  status = "done"
+  note = "Owner report 2026-09-14: opening Commandem in a second chat pane and selecting Claude mirrored the Codex pane instead of creating an independent conversation. Evidence: ChatRegistry is keyed only by project and its own comment specifies one proxy mirrored across panes; ProjectViewState forks the controls but persists agent/session picks under one project key. Separately, the Go agent lock defaults to one holder per working directory, so a corrected UI would still reject the second watched provider. Build pane-scoped chat objects, provider/session picks and live-session pointers; allow a tightly bounded pair of deliberate interactive chat holders while preserving the default single-flight exclusion against unattended runs. Verify two same-project pane objects retain distinct provider/session state and two chat holders coexist, while chat+autopilot and a third chat fail closed."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Completed 2026-09-14. Trigger: two Commandem panes for the same project mirrored one project-keyed ChatRegistry object and shared provider/session preferences; the process lock then admitted only one same-directory holder. Change: primary and secondary panes now own distinct chat objects, provider picks, session picks, live-session pointers, and drafts. A new secondary pane inherits the visible provider once but starts fresh, avoiding accidental attachment to the primary or provider @latest session. The default lock admits exactly two interactive chat holders only when every same-project holder is interactive; a third chat and every watched/unattended mixture remain denied, while an explicit cap override remains authoritative. Evidence: new pane-state tests 2/2, focused lock tests and go vet pass, full go test ./... passes, full macOS suite 1232 tests with 21 expected skips and zero failures, release app installed, and make verify-install passes identity, signature, version, and six ARM64 artifacts. Confidence: pane/process independence and lock boundaries are test-proven; both agents still edit one working tree, so the user must coordinate overlapping edits."
+    at = "2026-09-14T18:37:32Z"
+
+  [[phase.comment]]
+    text = "Follow-up completed for switching active agents inside one pane. Trigger: changing the Agent picker in a Commandem pane continued showing the same conversation instead of that provider's active session. Evidence: the pane owned one mutable CommandemChat and provider changes stopped and reused it; ChatPickPrefs was keyed only by pane. Mechanism: runtime identity and persisted session selection did not include the provider. Change: ChatRegistry now keys chats by project pane plus provider, session picks are stored per pane and provider with a Claude-only legacy migration, and the picker swaps to the destination chat object before publishing the provider change. Inactive provider runtimes and transcripts stay alive, so switching Claude to Codex to Claude returns to each independent active session. The existing safety cap remains two simultaneous watched chats total, whether they occupy two panes or two provider slots in one pane. Verification: focused provider, registry-bound, reset, and Codex restart integration tests passed. The first full run exposed one old Codex integration fixture writing the legacy unqualified pick; the fixture was migrated to the provider-qualified contract and its focused retry passed. The final full Swift suite passed 1,234 tests with 21 intentional skips and zero failures, including screenshots; git diff check passed; release build, install, architecture verification, strict codesign verification, and installed app and CLI version checks passed. Confidence: automated runtime identity and preference restoration are proven; visible live switching awaits the owner's planned relaunch."
+    at = "2026-09-14T18:55:13Z"
 # <<< commandem roadmap <<<

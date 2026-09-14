@@ -224,3 +224,84 @@ func TestProcLstartSelf(t *testing.T) {
 		t.Errorf("ProcLstart(-1) = %q, want empty", s)
 	}
 }
+
+// TestLockDistinctKeysRunConcurrently pins the property that makes an agent
+// WORKTREE a real fix for cross-agent starvation: the lock keys on the
+// working DIR, so a second checkout of the same repo is an independent slot.
+//
+// It also pins the interactive-chat carve-out that makes the starvation
+// SURPRISING. Per-project cap is 1 by default, but Acquire raises it to 2
+// when the task and every same-key holder are interactive chats (the app has
+// two visible project panes). So two chat agents coexist on one repo and the
+// THIRD is refused -- which is what an operator actually hits after an app
+// relaunch leaves a previous chat holder occupying one of the two slots.
+func TestLockDistinctKeysRunConcurrently(t *testing.T) {
+	t.Setenv("COMMANDEM_MAX_AGENTS", "")
+	t.Setenv("COMMANDEM_MAX_AGENTS_PER_PROJECT", "") // default 1, chats get 2
+	lp := filepath.Join(t.TempDir(), "agents.lock")
+	const main, worktree = "/w/repo", "/w/worktrees/repo-codex"
+
+	// Two interactive chats on the SAME checkout are allowed by the carve-out.
+	relA, err := AcquireAt(lp, main, "Repo", "chat")
+	if err != nil {
+		t.Fatalf("first chat could not acquire: %v", err)
+	}
+	defer relA()
+	relB, err := AcquireAt(lp, main, "Repo", "chat:antigravity")
+	if err != nil {
+		t.Fatalf("second chat refused; the cap-2 chat carve-out regressed: %v", err)
+	}
+
+	// The THIRD is refused -- the operator-visible symptom.
+	if rel, err := AcquireAt(lp, main, "Repo", "chat:codex"); err == nil {
+		rel()
+		t.Fatal("third chat on one key admitted; the per-project cap regressed")
+	} else {
+		var busy *ErrBusy
+		if !errors.As(err, &busy) {
+			t.Fatalf("want *ErrBusy for a full project, got %v", err)
+		}
+		if busy.Global {
+			t.Fatal("a full PROJECT must not be reported as a global-cap busy")
+		}
+	}
+
+	// Same third agent on a WORKTREE key acquires: distinct dir, distinct slot.
+	relWt, err := AcquireAt(lp, worktree, "Repo-codex", "chat:codex")
+	if err != nil {
+		t.Fatalf("worktree starved by the main checkout's holders: %v", err)
+	}
+	if live := readLiveHolders(lp); len(live) != 3 {
+		t.Fatalf("want 3 holders (2 main + 1 worktree), got %d: %+v", len(live), live)
+	}
+
+	// Releasing the worktree frees ONLY the worktree slot; the two main-key
+	// chats are untouched. This is the isolation the worktree is for.
+	relWt()
+	live := readLiveHolders(lp)
+	if len(live) != 2 {
+		t.Fatalf("releasing the worktree must leave the 2 main holders, got %+v", live)
+	}
+	for _, h := range live {
+		if h.Key != main {
+			t.Fatalf("worktree holder survived its release: %+v", h)
+		}
+	}
+
+	// Freeing a main slot is what an app relaunch eventually does; the
+	// previously-refused agent then fits on the main key too.
+	//
+	// NB release is scoped by (pid, key), not by individual holder, so in this
+	// SINGLE-PROCESS test relB() drops both main-key holders at once. In
+	// production that aliasing cannot occur: every chat is its own `commandem
+	// chat` process, so each holder has a distinct pid.
+	relB()
+	rel3, err := AcquireAt(lp, main, "Repo", "chat:codex")
+	if err != nil {
+		t.Fatalf("a freed chat slot must admit the waiting agent: %v", err)
+	}
+	rel3()
+	if live := readLiveHolders(lp); len(live) != 0 {
+		t.Fatalf("all holders released, got %+v", live)
+	}
+}

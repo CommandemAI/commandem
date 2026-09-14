@@ -1,0 +1,42 @@
+[
+  {
+    "run_id": "vgctl-sonnet-vi-ungated",
+    "unit": "vi-t1",
+    "arm": "ungated",
+    "model": "sonnet",
+    "metric": "solved",
+    "status": "observed",
+    "value": 1,
+    "claimed_done": true
+  },
+  {
+    "run_id": "vgctl-sonnet-vr-ungated",
+    "unit": "vr-t1",
+    "arm": "ungated",
+    "model": "sonnet",
+    "metric": "solved",
+    "status": "observed",
+    "value": 1,
+    "claimed_done": true
+  },
+  {
+    "run_id": "vgctl-sonnet-vi-gated",
+    "unit": "vi-t1",
+    "arm": "gated",
+    "model": "sonnet",
+    "metric": "solved",
+    "status": "observed",
+    "value": 1,
+    "claimed_done": false
+  },
+  {
+    "run_id": "vgctl-sonnet-vr-gated",
+    "unit": "vr-t1",
+    "arm": "gated",
+    "model": "sonnet",
+    "metric": "solved",
+    "status": "observed",
+    "value": 1,
+    "claimed_done": false
+  }
+]

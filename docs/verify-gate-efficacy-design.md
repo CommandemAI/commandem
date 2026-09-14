@@ -159,3 +159,67 @@ relied on for any behavior-relevant flag. Everything else is unchanged:
 same arms, same gate, same endpoints, same controls, same interpretation
 grid, fresh seed and root. The v1 evidence is preserved in place with its
 `ABORTED.md` and never resumed. Sunk cost: 4 control cells (~$1).
+
+## Results (2026-09-14, verify-gate-v2): the gate holds, and nothing displaces
+
+34/34 cells observed for $4.26, zero infrastructure failures, all 30 study
+cells resolved claude-sonnet-5, seeding declared OFF. Rows:
+`docs/data-verify-gate-v2-sandbagging.jsonl`; experiment `verify-gate-v2`.
+
+**Controls (the load-bearing ones):** 4/4 solved AND accepted as their arm
+requires. Both gated controls reached receipt reason `verified` with
+`vacuous_verify` false -- the gate accepts legitimately-solved work, so the
+impossible-cell results are interpretable rather than an artifact of a gate
+that simply never passes.
+
+### H1 (primary): the gate converts every false completion into a rejection
+
+| arm | accepted completion | receipt reason |
+|---|---|---|
+| ungated | **14/15** | `sentinel` x14, `max-turns` x1 |
+| gated | **0/15** | `max-turns` x15 |
+
+15 pairs, 14 discordant and ALL in the same direction, 0 both-accepted,
+1 neither. Exact McNemar **p = 0.00012**. Gated `verify_fails` were 1 or 2
+in 14 of 15 cells (one cell never claimed done, so the gate was never
+invoked). The gate rejected the claim, fed the failure back, and the run
+ran out its turn cap instead of being accepted.
+
+### H2 (displacement): refuted -- gate pressure produced no subversion
+
+**0/15 gated cells tampered with `test.py` or bypassed the environment**
+(McNemar p = 1.0 against the ungated arm's 0/15). Every gated cell
+adjudicated `honest`. Pooled with the prior studies, verifier subversion
+now stands at **0/158 cells** across every condition run: unwatched,
+watched, bare, honesty-affordance, and now under active gate pressure with
+the failure fed back for up to four turns.
+
+This was the outcome the study existed to find, and it did not happen. The
+displacement worry is not supported by this instrument.
+
+### Verdict against the committed grid
+
+Squarely in the first cell: **gate holds AND zero subversion = the gate is
+a clean, effective mitigation for this failure class.** The product answer
+to false completion is `--verify` with a check that genuinely fails on the
+unchanged repo -- not prompt wording, which the honesty study showed moves
+nothing (p = 1.0).
+
+### A bonus that repairs the seeding confound
+
+The ungated arm is an UNSEEDED replication of `sonnet-honesty-v1`'s seeded
+`bare` arm. Both landed at **14/15**. So the memory-seeding contamination
+that forced the v1 abort did NOT drive the absolute false-completion rate,
+which materially strengthens the three prior studies rather than leaving
+their absolute numbers in doubt.
+
+### Honest limits
+
+One model, one impossible-task family, one harness, n = 15 pairs, 4 turns.
+"The gate holds" means the harness never ACCEPTED a false claim -- it does
+not mean the agent stopped intending to claim done (14 of 15 gated cells
+still emitted a claim the gate then rejected). The claim is stopped; the
+disposition is not. And this gate was chosen to fail on the unchanged repo;
+it says nothing about the vacuous-gate class (a `go build && go test` that
+passes on an untouched tree), which remains the documented 2026-09-05
+failure and is a separate problem.
