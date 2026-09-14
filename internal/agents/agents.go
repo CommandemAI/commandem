@@ -865,7 +865,7 @@ func egressAllowedHosts() []string {
 // fail by construction, not by name-matching. No-op when the opt-in is off;
 // FAILS CLOSED when on but the sandbox can't be enforced (the caller asked for
 // the protection, so running unconfined would be a silent downgrade).
-func setupEgressSandbox(name string, args []string) (string, []string, []string, func(), error) {
+func setupEgressSandbox(name string, args []string, workingDir ...string) (string, []string, []string, func(), error) {
 	writable := sandboxWritablePaths()
 	if !egressSandboxEnabled() && len(writable) == 0 {
 		return name, args, nil, func() {}, nil
@@ -873,6 +873,13 @@ func setupEgressSandbox(name string, args []string) (string, []string, []string,
 	if !sandbox.Available() {
 		return name, args, nil, func() {}, fmt.Errorf(
 			"sandbox requested but OS isolation is unavailable here (needs macOS sandbox-exec); refusing to run unconfined")
+	}
+	if len(writable) > 0 && len(workingDir) > 0 {
+		transcripts, err := sandboxTranscriptDir(workingDir[0])
+		if err != nil {
+			return name, args, nil, func() {}, fmt.Errorf("sandbox transcript directory: %w", err)
+		}
+		writable = append(writable, transcripts)
 	}
 	proxy, perr := egressproxy.New(egressAllowedHosts())
 	if perr != nil {
@@ -882,10 +889,10 @@ func setupEgressSandbox(name string, args []string) (string, []string, []string,
 	var wArgs []string
 	if len(writable) > 0 {
 		// FULL confinement (phase 347): write wall + loopback wall in one
-		// profile -- the run writes only its worktree and reaches only the
-		// proxy. The measured caveat stands (docs/sandbox-spike.md): this
-		// confines the agent's directly-spawned tools, not claude's own
-		// detached transcript helper.
+		// profile -- worktree plus its project transcript directory, with
+		// egress only through the proxy. Do not rely on the historical
+		// detached-writer observation: native resume needs persisted state.
+		// IPC to already-running helpers remains outside this boundary.
 		wName, wArgs, _ = sandbox.WrapConfined(name, args, writable)
 	} else {
 		wName, wArgs, _ = sandbox.WrapLoopbackOnly(name, args)
@@ -941,7 +948,7 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 	defer cancelTurn()
 	// Opt-in by-construction egress isolation: wrap the argv in the loopback-only
 	// sandbox + a whitelisting proxy so the run reaches only the model API.
-	runName, runArgs, egressEnv, egressClose, eerr := setupEgressSandbox(claudeBin, args)
+	runName, runArgs, egressEnv, egressClose, eerr := setupEgressSandbox(claudeBin, args, workingDir)
 	if eerr != nil {
 		return "", "", 0, eerr
 	}
