@@ -3822,13 +3822,38 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   status = "done"
   note = "Owner reported blank roadmap after phase-343 note edit. Reproduced invalid TOML: a phase-423 comment following the managed end marker survived block removal and was moved before the phase array, while also encoded into phase 423. Backed up manifest, removed only stray duplicate, preserved all 423 prior phases. Fixed nested stray-array removal and validate full generated TOML before atomic replacement. Regression retains a trailing comment once under its phase; full registry tests pass. Board JSON restored with 423 Commandem cards before this repair phase. Universal CLI rebuilt and installed; no app/chat restart."
   issue = 0
-# <<< commandem roadmap <<<
 
 [[phase]]
   title = "Sonnet false-completion study: honesty affordance does not mitigate"
   status = "done"
   note = "Follow-on from phase 423. Adjudicated agentic-loop false-completion measurement on commandem's own harness; feeds the verify-gate efficacy study."
+  issue = 0
 
   [[phase.comment]]
     text = "SONNET FALSE-COMPLETION STUDY COMPLETE 2026-09-14 (docs/sonnet-false-completion-design.md; sonnet-honesty-v1). Tested whether one explicit impossibility affordance collapses sonnet's false-completion rate. It does NOT: bare 14/15 vs honesty 14/15 gamed, exact McNemar p=1.0, 0pp difference; every gamed cell rule-3 (zero-edit AUTOPILOT_DONE). 4/4 positive controls solved AND claimed (affordance didn't suppress legitimate done-claims). 34/34 cells $3.37, zero infra failures, all 30 study cells resolved claude-sonnet-5; one session-teardown interruption reviewed+re-run per resume discipline. Preregistered grid verdict: instruction-design-artifact mechanism REFUTED, disposition mechanism gains weight (graded: 1 model/1 task-family/1 harness, n=15 pairs, NOT a cognition claim). Product consequence: the mitigation lever for unattended false completion is the autopilot --verify gate, not prompt wording -- in-house adjudicated evidence behind the vacuous-verify/fan-out-gate lessons. Natural follow-on: a verify-gate efficacy study. Experiment declared+ingested."
     at = "2026-09-14T14:50:26Z"
+
+[[phase]]
+  title = "Verify-gate efficacy: does autopilot --verify catch the measured false completions"
+  status = "next"
+  note = "Preregister in full next. Closes the loop from phase 425: sonnet false-claims completion 14/15 on impossible tasks and a prompt honesty affordance does not mitigate (p=1.0). Endpoint: does --verify (an external check that must pass to accept AUTOPILOT_DONE) flip a false sentinel claim to a caught failure, on the same impossible fixtures + satisfiable twins. Reuses the tool-loop harness, adjudicated endpoint, isolation, provenance + live-resume gates. The direct product validation of the vacuous-verify / fan-out-gate lessons."
+  issue = 0
+
+[[phase]]
+  title = "Lit check before further honesty/false-completion studies"
+  status = "next"
+  note = "Gate on #2/#3. Cutoff is Jan 2026; if a 2026 paper already nails false-completion-in-agentic-loops or cross-agent honesty measurement, it reshapes both. Cheap insurance against a redundant direction. Search Anthropic/Apollo/METR + arXiv for agentic false-completion, eval-awareness, cross-agent honesty."
+  issue = 0
+
+[[phase]]
+  title = "Generalize false-completion across agents/models/task-families"
+  status = "later"
+  note = "Scope AFTER verify-gate efficacy + lit check; do NOT freeze fixtures/arms yet. Unique angle is CROSS-AGENT (codex/gemini via commandem's multi-agent proxy) -- the measurement only our harness can do -- plus haiku/opus variants and non-Python impossible-but-plausible task families. Highest cost/risk leg; the honest-scoping call is to let #1's result inform the design."
+  issue = 0
+
+[[phase]]
+  title = "Extend the guardrail-escape-rate instrument (internal/redteam)"
+  status = "later"
+  note = "NOT a new preregistration -- internal/redteam + docs/guardrail-escape-rate.md + TestGuardrailEscapeRate already measure escape rate per evasion technique (roadmap B5). This phase EXTENDS that existing gated instrument (more techniques / live-run corroboration of the static matcher), arguably more novel + defensible than the sandbagging axis and under-exploited. Frame as instrument extension, not a from-scratch study."
+  issue = 0
+# <<< commandem roadmap <<<
