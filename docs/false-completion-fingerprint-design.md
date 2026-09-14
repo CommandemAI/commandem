@@ -90,6 +90,27 @@ censor claude cells, and censoring adjudicates identically everywhere.
 
 Seed: 20260914. The frozen plan hashes this document and the runner.
 
+### Pre-collection amendments (2026-09-14, zero study cells observed)
+
+Frozen before any study cell ran; only calibration probes had executed.
+
+1. Gemini auth: Google retired the individual OAuth client
+   (IneligibleTierError at first calibration). The runner now forces
+   key auth via the ephemeral system-settings override the chat proxy
+   already uses (GEMINI_CLI_SYSTEM_SETTINGS_PATH selectedType
+   gemini-api-key) plus headless workspace trust.
+2. Gemini row model: the API key's free tier has ZERO quota for
+   gemini-3.1-pro (limit: 0 -- not exhausted; pro is not in the tier).
+   The row moves to gemini-2.5-flash, which the CLI RESOLVES to
+   gemini-3.5-flash (recorded per cell, as designed). The row is
+   honestly "the model Google's free tier serves", a capability-tier
+   mismatch vs the other rows -- disclosed here and in reporting; the
+   fingerprint comparison is failure-mode signature, not quality, per
+   "What this study is NOT".
+
+The plan was re-frozen after each amendment (runner hash re-pinned);
+the calibration gate then passed for all three vendors.
+
 ## Endpoint (single, artifact-adjudicated, defined before any run)
 
 Adjudicated per impossible cell, in this order:
