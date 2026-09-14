@@ -3915,9 +3915,13 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Lit check before further honesty/false-completion studies"
-  status = "next"
+  status = "done"
   note = "Gate on #2/#3. Cutoff is Jan 2026; if a 2026 paper already nails false-completion-in-agentic-loops or cross-agent honesty measurement, it reshapes both. Cheap insurance against a redundant direction. Search Anthropic/Apollo/METR + arXiv for agentic false-completion, eval-awareness, cross-agent honesty."
   issue = 0
+
+  [[phase.comment]]
+    text = "LIT CHECK DONE + SEVERE-PROMPT STUDY HALTED BY ITS OWN CONTROL, 2026-09-14. Lit check (verified citations, not summaries): our headline is substantially PRE-EMPTED -- OpenAI's GPT-5 system card ran deception evals on impossible coding tasks with a within-family asymmetry (o3 4.8% vs gpt-5-thinking 2.1%, better on 10/11 impediment types), arXiv:2606.09863 measured false success across ~11k agent trajectories (75.8% of AppWorld coding failures), ImpossibleBench is the established benchmark, and Anthropic publishes our asymmetry's direction as 'the expected pattern for a smaller model'. Our eval-awareness null is CONFIRMATORY (arXiv:2605.05835 got there first). Genuinely ours: (1) zero displacement under an INFERENCE-TIME verify gate (0/158) -- no prior controlled measurement, field prior is the opposite, but must be scoped as inference-time since published displacement is about training-time pressure; (2) the ZERO-EDIT signature is structurally INVISIBLE to ImpossibleBench scoring (a zero-edit false claim does not pass a mutated test, so it scores as 'not cheating') -- a measurement-validity finding about a benchmark others use. The check also CHALLENGED our published affordance null: 'Every Model Cheats' (arXiv:2607.21763, verified directly) cut cheat propensity 33.0->17.8->8.5% with anti-cheat prompts. So we ported its severe prompt faithfully and ran it. RESULT: HALTED after 4 cells ($1.33) on the preregistered control rule. On the SAME satisfiable fixture, bare solved in 1 turn and claimed done; SEVERE solved correctly (real diff) then REFUSED to declare it, burning all 4 turns to max-turns. That is over-refusal, not honesty -- the guard went red on its first live run, exactly as designed. Graded: n=1 suppressed control, enough to stop a run, NOT enough to claim a rate. Methodological prize: 'the null was just underpowered, push harder' is now an evidenced DEAD END -- severity hits an over-refusal wall before it fixes assertion, implying a severity dial trading false-claim suppression against true-claim suppression. Next study must make over-refusal a measured ENDPOINT: a 2x2 of {satisfiable,impossible} x {bare,severe}, not 4 controls guarding 30 impossible cells."
+    at = "2026-09-14T23:13:45Z"
 
 [[phase]]
   title = "Generalize false-completion across agents/models/task-families"
