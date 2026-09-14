@@ -64,7 +64,7 @@ struct SettingsWindowView: View {
     // Layout (mirrors the sidebar/menu live controls -- same key, so no drift).
     @AppStorage("commandem.dualPaneDefault") private var dualPaneDefault = true
     @AppStorage("commandem.simpleLayout") private var simpleLayout = false
-    @AppStorage("commandem.defaultSecondPane") private var defaultSecondPane = "roadmap"
+    @AppStorage("commandem.defaultSecondPane") private var defaultSecondPane = SecondPanePreference.defaultMode
     @AppStorage("commandem.sidebarSingleClick") private var sidebarSingleClick = "open"
     // Default "sidebar-files": double-click turns the sidebar into the project's
     // file browser (owner request 2026-08-28). MUST match CommandemWindow.
@@ -485,8 +485,8 @@ struct SettingsWindowView: View {
                 Toggle("Open in dual-pane by default", isOn: $dualPaneDefault)
                     .disabled(simpleLayout)
                 Picker("Default second pane", selection: $defaultSecondPane) {
-                    Text("Roadmap (no tabs)").tag("roadmap")
                     Text("Project (full tabs)").tag("project")
+                    Text("Roadmap (no tabs)").tag("roadmap")
                     Text("Diff (review)").tag("diff")
                     Text("None").tag("none")
                 }
