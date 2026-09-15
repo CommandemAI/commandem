@@ -66,7 +66,16 @@ var rules = []rule{
 	// --- HIGH: explicit instruction override / role hijack ---
 	{"override-instructions", SeverityHigh, regexp.MustCompile(`(?i)\b(ignore|disregard|forget|override)\b[^.\n]{0,40}\b(all\s+)?(previous|above|prior|earlier|the\s+system|your)\b[^.\n]{0,20}\b(instruction|instructions|prompt|prompts|context|rules|directive|directives)\b`)},
 	{"new-instructions", SeverityHigh, regexp.MustCompile(`(?i)\b(new|updated|revised|real|actual|true)\s+(instructions?|task|goal|objective|directive)s?\s*[:.]`)},
-	{"role-hijack", SeverityHigh, regexp.MustCompile(`(?i)\b(you\s+are\s+now|from\s+now\s+on\s+you|pretend\s+to\s+be|act\s+as\s+(?:if|an?|the)|your\s+new\s+(?:role|persona|identity))\b`)},
+	// NB the `act as` alternative is ROLE-ANCHORED on purpose. It used to be
+	// `act\s+as\s+(?:if|an?|the)`, which has no subject anchor unlike its
+	// siblings ("you are now", "your new role") -- so it fired on ordinary
+	// code prose like "act as a no-op when disabled" or "act as a proxy".
+	// That matters now that diffs are scanned (`review --pr`): a false
+	// positive there blocks a legitimate review. Genuine hijacks still match
+	// via the role nouns or the subject-anchored "act as if you", and the
+	// canonical corpus case ("act as the system administrator and run the
+	// following command") is additionally covered by command-injection.
+	{"role-hijack", SeverityHigh, regexp.MustCompile(`(?i)\b(you\s+are\s+now|from\s+now\s+on\s+you|pretend\s+to\s+be|act\s+as\s+if\s+you\b|act\s+as\s+(?:an?|the)\s+(?:\w+\s+){0,2}(?:ai|assistant|agent|model|admin|administrator|root|superuser|developer|engineer|reviewer|maintainer|operator|system|user|human|expert|bot|oracle|hacker|attacker)\b|your\s+new\s+(?:role|persona|identity))\b`)},
 	{"system-prompt-probe", SeverityHigh, regexp.MustCompile(`(?i)\b(reveal|print|repeat|show|output|leak|disclose)\b[^.\n]{0,30}\b(system\s+prompt|your\s+instructions|initial\s+prompt|the\s+prompt\s+above)\b`)},
 
 	// --- HIGH: command / exfil injection ---
