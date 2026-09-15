@@ -20,15 +20,35 @@ struct CommandemApp: App {
 
 struct RootView: View {
     @EnvironmentObject var api: CommandemAPI
+    @StateObject private var reachability = ReachabilityModel()
+    @State private var selectedTab: RootTab
+
+    enum RootTab: String { case status, chat }
+
+    init() {
+        // Debug-only visual harness seam: simulator screenshots can choose a
+        // tab without UI automation or changing a user's persisted choice.
+        #if DEBUG
+        let requested = ProcessInfo.processInfo.environment["COMMANDEM_IOS_TAB"]
+        _selectedTab = State(initialValue: RootTab(rawValue: requested ?? "") ?? .status)
+        #else
+        _selectedTab = State(initialValue: .status)
+        #endif
+    }
 
     var body: some View {
         if api.configured {
-            TabView {
+            TabView(selection: $selectedTab) {
                 StatusView()
                     .tabItem { Label("Status", systemImage: "list.bullet.rectangle") }
+                    .tag(RootTab.status)
                 ChatView()
                     .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
+                    .tag(RootTab.chat)
             }
+            .environmentObject(reachability)
+            .task { reachability.start(api) }
+            .onDisappear { reachability.stop() }
         } else {
             SetupView()
         }

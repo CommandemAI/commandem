@@ -85,6 +85,32 @@ struct ReachabilityBanner: View {
     }
 }
 
+// A request can fail while /api/health still succeeds (for example a missing
+// transcript). Keep that operation error visible beside the shared connection
+// state, with recovery in place so a draft is never discarded by navigation.
+struct InlineErrorBanner: View {
+    let title: String
+    let message: String
+    let onRetry: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.red).font(.headline)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(message).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Retry", action: onRetry)
+                .font(.caption.weight(.semibold)).buttonStyle(.bordered)
+        }
+        .padding(12)
+        .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal)
+    }
+}
+
 // StalenessLabel: a tiny "updated Nm ago" caption a live view shows so the user
 // always knows how fresh the data is (vs Cursor's always-live cloud state).
 struct StalenessLabel: View {

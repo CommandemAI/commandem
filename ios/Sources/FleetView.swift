@@ -7,6 +7,7 @@ import SwiftUI
 // computed Go-side; the app renders and dispatches, same as the status screen.
 struct FleetView: View {
     @EnvironmentObject var api: CommandemAPI
+    @EnvironmentObject var reach: ReachabilityModel
     @State private var data: QueueResponse?
     @State private var error: String?
     @State private var loading = true
@@ -35,6 +36,10 @@ struct FleetView: View {
         }
         .navigationTitle("Fleet")
         .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .top) {
+            ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
+                               onRetry: { Task { await retry() } })
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Conduct a fleet", systemImage: "wand.and.stars") { showConduct = true }
@@ -119,6 +124,11 @@ struct FleetView: View {
             if Task.isCancelled { return }
             await load()
         }
+    }
+
+    private func retry() async {
+        await reach.refresh(api)
+        await load()
     }
 
     private func load() async {
