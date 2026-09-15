@@ -49,32 +49,62 @@ struct RealUsageBars: View {
     }
 }
 
-// UsageView shows `commandem usage` - Claude usage summed across all
-// projects + a per-project breakdown. Reached from the toolbar; the
-// honest "total usage" (consumption, not subscription headroom).
+// UsageView is the provider-neutral header surface. Claude retains its richer
+// local-history + web detail; Codex uses its live quota feed; providers whose
+// CLIs expose no subscription feed get an explicit explanation instead of a
+// misleading Claude fallback.
 struct UsageView: View {
     let model: CommandemModel
+    private let codexPreview: CodexQuotaReport?
     @Environment(\.dismiss) private var dismiss
+    @State private var provider: String
     @State private var report: CommandemUsage.Report?
     @State private var loading = true
     @State private var reload = 0
     @State private var seg = 0  // 0 = local (commandem), 1 = claude.ai live
 
+    init(model: CommandemModel, initialProvider: String = "claude",
+         codexPreview: CodexQuotaReport? = nil) {
+        self.model = model
+        self.codexPreview = codexPreview
+        _provider = State(initialValue: Self.normalizedProvider(initialProvider))
+    }
+
+    static func normalizedProvider(_ provider: String) -> String {
+        ChatAgentPrefs.all.contains(provider) ? provider : "claude"
+    }
+
+    static func preferredProvider(selected: String?, configuredDefault: String?) -> String {
+        normalizedProvider(selected ?? configuredDefault ?? "claude")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Claude usage").font(.title2).bold()
-                Picker("", selection: $seg) {
-                    Text("Local (commandem)").tag(0)
-                    Text("claude.ai (live)").tag(1)
+                Text("Usage").font(.title2).bold()
+                Picker("Provider", selection: $provider) {
+                    ForEach(ChatAgentPrefs.all, id: \.self) { agent in
+                        Text(ChatAgentPrefs.label(agent)).tag(agent)
+                    }
                 }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 280)
+                .pickerStyle(.segmented).labelsHidden().frame(width: 440)
+                if provider == "claude" {
+                    Picker("Source", selection: $seg) {
+                        Text("Local").tag(0)
+                        Text("claude.ai").tag(1)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().frame(width: 180)
+                }
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
             .padding()
             Divider()
-            if seg == 1 {
+            if provider == "codex" {
+                CodexUsagePane(commandemPath: model.commandemPath, previewReport: codexPreview)
+            } else if provider != "claude" {
+                ProviderUsageUnavailable(provider: provider)
+            } else if seg == 1 {
                 ClaudeUsagePane()
             } else if loading {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(40)
@@ -187,8 +217,10 @@ struct UsageView: View {
                 }
             }
         }
-        .frame(minWidth: 780, idealWidth: 780, minHeight: 700, idealHeight: 700)
-        .task(id: reload) {
+        .frame(minWidth: 920, idealWidth: 920, minHeight: 700, idealHeight: 700)
+        .task(id: "\(provider)|\(reload)") {
+            guard provider == "claude" else { return }
+            loading = true
             // A Retry (reload > 0) forces past the fetch cache in case the first
             // attempt cached a miss.
             report = await CommandemUsage.fetch(commandemPath: model.commandemPath, force: reload > 0)
@@ -229,5 +261,107 @@ struct UsageView: View {
         if n >= 1_000_000 { return String(format: "%.1fM", Double(n) / 1e6) }
         if n >= 1_000 { return String(format: "%.1fK", Double(n) / 1e3) }
         return "\(n)"
+    }
+}
+
+struct CodexUsagePane: View {
+    let commandemPath: String?
+    private let isPreview: Bool
+    @State private var report: CodexQuotaReport?
+    @State private var loading = true
+    @State private var reload = 0
+
+    init(commandemPath: String?, previewReport: CodexQuotaReport? = nil) {
+        self.commandemPath = commandemPath
+        isPreview = previewReport != nil
+        _report = State(initialValue: previewReport)
+        _loading = State(initialValue: previewReport == nil)
+    }
+
+    var body: some View {
+        let now = Date()
+        let windows = report?.presentationWindows(now: now) ?? []
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Codex subscription quota").font(.headline)
+                Text("Live account windows reported by Codex. These percentages are subscription allowance, separate from a conversation's context-token meter.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if loading {
+                    ProgressView().controlSize(.small).padding(.vertical, 20)
+                } else if windows.isEmpty {
+                    ContentUnavailableCompat(
+                        title: "Codex quota unavailable",
+                        systemImage: "chart.bar",
+                        description: "Commandem could not read a Codex allowance. Check Codex sign-in, then retry.") {
+                            Button("Retry") { reload += 1 }.buttonStyle(.borderedProminent)
+                        }
+                } else {
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(windows) { ProviderQuotaWindowRow(window: $0, now: now) }
+                    }
+                    .padding(14)
+                    .background(Surface.elevated.color ?? Color.secondary.opacity(0.06),
+                                in: RoundedRectangle(cornerRadius: Radius.lg))
+                    if let checked = Self.checkedDescription(report?.checkedAt) {
+                        Text(checked).font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Button("Refresh") { reload += 1 }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .task(id: reload) {
+            guard !isPreview else { return }
+            loading = true
+            report = await CodexQuotaReader.shared.fetch(path: commandemPath, force: reload > 0)
+            loading = false
+        }
+    }
+
+    static func checkedDescription(_ checkedAt: String?) -> String? {
+        guard let checkedAt else { return nil }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let date = fractional.date(from: checkedAt) ?? ISO8601DateFormatter().date(from: checkedAt) else {
+            return "Last checked: \(checkedAt)"
+        }
+        return "Last checked \(date.formatted(date: .abbreviated, time: .standard))"
+    }
+}
+
+struct ProviderUsageUnavailable: View {
+    let provider: String
+
+    static func description(for provider: String) -> String {
+        switch provider {
+        case "local":
+            return "Local models have no subscription quota. Capacity and limits are controlled by the local model server."
+        case "gemini":
+            return "Gemini does not expose a subscription-quota feed through Commandem's current CLI integration. Latest-turn tokens remain visible inside each chat."
+        case "antigravity":
+            return "Antigravity does not currently expose a subscription-quota feed to Commandem. Latest-turn tokens remain visible inside each chat."
+        default:
+            return "This provider does not expose subscription usage to Commandem."
+        }
+    }
+
+    var body: some View {
+        VStack {
+            Spacer()
+            VStack(spacing: 10) {
+                Image(systemName: provider == "local" ? "desktopcomputer" : "chart.bar")
+                    .font(.largeTitle).foregroundStyle(.secondary)
+                Text("\(ChatAgentPrefs.label(provider)) usage unavailable").font(.title3)
+                Text(Self.description(for: provider))
+                    .font(.callout).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding()
+            .accessibilityElement(children: .combine)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

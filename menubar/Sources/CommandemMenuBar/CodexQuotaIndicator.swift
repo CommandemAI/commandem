@@ -56,9 +56,9 @@ actor CodexQuotaReader {
     static let shared = CodexQuotaReader()
     private var cached: (path: String, date: Date, report: CodexQuotaReport?)?
     private var pending: (path: String, task: Task<CodexQuotaReport?, Never>)?
-    func fetch(path: String?) async -> CodexQuotaReport? {
+    func fetch(path: String?, force: Bool = false) async -> CodexQuotaReport? {
         guard let path else { return nil }
-        if let cached, cached.path == path, Date().timeIntervalSince(cached.date) < 25 { return cached.report }
+        if !force, let cached, cached.path == path, Date().timeIntervalSince(cached.date) < 25 { return cached.report }
         if let pending, pending.path == path { return await pending.task.value }
         let task = Task<CodexQuotaReport?, Never> {
             let result = await CommandemExec.capture(commandemPath: path, ["usage", "--agent", "codex", "--json"])

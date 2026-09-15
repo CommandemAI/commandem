@@ -446,8 +446,15 @@ enum Snapshot {
         shot("05-add-project", into: dir, size: CGSize(width: 560, height: 280)) {
             AddProjectView(model: m)
         }
-        shot("06-usage", into: dir, size: CGSize(width: 800, height: 720)) {
+        shot("06-usage", into: dir, size: CGSize(width: 960, height: 720)) {
             UsageView(model: m)
+        }
+        let codexUsageFixture = try! JSONDecoder().decode(CodexQuotaReport.self, from: Data(#"{"checkedAt":"2026-09-15T06:00:00Z","rateLimits":{"primary":{"usedPercent":42,"windowDurationMins":300,"resetsAt":1789466400},"secondary":{"usedPercent":68,"windowDurationMins":10080,"resetsAt":1789905600}}}"#.utf8))
+        shot("06b-usage-codex", into: dir, size: CGSize(width: 960, height: 720)) {
+            UsageView(model: m, initialProvider: "codex", codexPreview: codexUsageFixture)
+        }
+        shot("06c-usage-antigravity", into: dir, size: CGSize(width: 960, height: 720)) {
+            UsageView(model: m, initialProvider: "antigravity")
         }
         trace("08-search")
         shot("08-search", into: dir, size: CGSize(width: 860, height: 500)) {

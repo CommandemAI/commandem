@@ -846,6 +846,16 @@ struct CommandemWindowView: View {
         vs.tab = all[(idx + delta + all.count) % all.count]
     }
 
+    // The global header follows the selected project's primary pane on open;
+    // the usage center itself keeps every provider one click away. With no
+    // selection, honor the configured default agent rather than silently
+    // treating Claude as the only provider.
+    private var preferredUsageProvider: String {
+        let selectedProvider = selection.map { chatRegistry.viewState(for: $0).chatAgent }
+        let configured = UserDefaults.standard.string(forKey: ChatAgentPrefs.defaultKey) ?? "claude"
+        return UsageView.preferredProvider(selected: selectedProvider, configuredDefault: configured)
+    }
+
     // paletteCommands are the app-level "do anything" entries for the command
     // palette -- every dialog/view + a couple of layout toggles. Kept here (not
     // in the palette) because they toggle this view's @State. Each dismisses
@@ -874,7 +884,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Standing directives (brief)") { showBrief = true },
             PaletteCommand(title: "Engineering health") { showHealth = true },
             PaletteCommand(title: "HTTP monitor") { showMonitor = true },
-            PaletteCommand(title: "Claude usage") { showUsage = true },
+            PaletteCommand(title: "Provider usage") { showUsage = true },
             PaletteCommand(title: "Settings (default model, appearance)") { homeActive = false; notifCenterActive = false; settingsActive = true },
             PaletteCommand(title: "Activity chart") { showInsights = true },
             PaletteCommand(title: "Activity log") { showActivity = true },
@@ -2001,7 +2011,7 @@ struct CommandemWindowView: View {
             Button { showUsage = true } label: {
                 Image(systemName: "chart.bar")
             }
-            .help("Claude usage (incl. the weekly breakdown)")
+            .help("Provider usage and subscription quota")
             Button {
                 UserDefaults.standard.set("appearance", forKey: "commandem.settingsTab")
                 homeActive = false
@@ -2296,7 +2306,7 @@ struct CommandemWindowView: View {
                                    appCommands: paletteCommands)
             }
             .sheet(isPresented: $showUsage) {
-                UsageView(model: model)
+                UsageView(model: model, initialProvider: preferredUsageProvider)
             }
             .sheet(isPresented: $showAllGraph) {
                 AllSessionsGraphView(commandemPath: model.commandemPath) { proj in
