@@ -35,7 +35,9 @@ struct ApprovalsView: View {
                         ApprovalInboxRow(
                             approval: approval,
                             resolving: resolving.contains(approval.id),
-                            onDecision: { decision in decide(approval, decision) })
+                            onDecision: { decision, scope in
+                                decide(approval, decision, scope: scope)
+                            })
                     }
                     .listStyle(.insetGrouped)
                 }
@@ -81,14 +83,14 @@ struct ApprovalsView: View {
         loading = false
     }
 
-    private func decide(_ approval: RemoteApproval, _ decision: String) {
+    private func decide(_ approval: RemoteApproval, _ decision: String, scope: String = "") {
         guard !resolving.contains(approval.id) else { return }
         decisionError = nil
         resolving.insert(approval.id)
         Task {
             defer { resolving.remove(approval.id) }
             do {
-                try await api.approvalDecision(id: approval.id, decision: decision)
+                try await api.approvalDecision(id: approval.id, decision: decision, scope: scope)
                 if api.demo { resolvedDemo.insert(approval.id) }
                 else { approvals.removeAll { $0.id == approval.id } }
                 decisionError = nil
@@ -105,7 +107,8 @@ struct ApprovalsView: View {
 private struct ApprovalInboxRow: View {
     let approval: RemoteApproval
     let resolving: Bool
-    let onDecision: (String) -> Void
+    let onDecision: (String, String) -> Void
+    @State private var duration = ApprovalDuration.once
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -126,11 +129,23 @@ private struct ApprovalInboxRow: View {
                     .lineLimit(8)
                     .textSelection(.enabled)
             }
+            if approval.pattern?.isEmpty == false {
+                HStack {
+                    Text("Allow for").foregroundStyle(.secondary)
+                    Spacer()
+                    Picker("Permission duration", selection: $duration) {
+                        ForEach(ApprovalDuration.allCases) { duration in
+                            Text(duration.label).tag(duration)
+                        }
+                    }
+                    .labelsHidden().pickerStyle(.menu).fixedSize()
+                }
+            }
             HStack(spacing: 12) {
-                Button("Deny", role: .destructive) { onDecision("deny") }
+                Button("Deny", role: .destructive) { onDecision("deny", "") }
                     .buttonStyle(.bordered)
                     .frame(maxWidth: .infinity)
-                Button("Allow") { onDecision("allow") }
+                Button("Allow") { onDecision("allow", duration.rawValue) }
                     .buttonStyle(.borderedProminent)
                     .frame(maxWidth: .infinity)
             }

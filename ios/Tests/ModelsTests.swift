@@ -7,6 +7,17 @@ import XCTest
 // silently blanking a screen -- the same drift class the Mac app's
 // contract/vocab.json guards against (the awaiting-approval hyphen incident).
 final class ModelsTests: XCTestCase {
+    func testApprovalDurationsMatchSharedPermissionScopes() {
+        XCTAssertEqual(ApprovalDuration.allCases.map(\.rawValue), ["", "session", "project", "global"])
+        XCTAssertEqual(ApprovalDuration.allProjects.label, "All projects")
+    }
+
+    func testChatConfirmDecodesRememberablePattern() throws {
+        let data = Data(#"{"event":"confirm","confirm_id":"c1","tool":"Bash","pattern":"go test"}"#.utf8)
+        let event = try JSONDecoder().decode(ChatEvent.self, from: data)
+        XCTAssertEqual(event.pattern, "go test")
+    }
+
     func testRoadmapOptionalFieldsDecodeFromOlderServerShape() throws {
         let data = Data(#"{"projects":[{"project":"p","phases_done":1,"phases_total":2}],"active":0,"phases_done":1,"phases_total":2,"cards":[{"project":"p","working_dir":"/tmp/p","index":2,"title":"Next","status":"next"}]}"#.utf8)
         let roadmap = try JSONDecoder().decode(RoadmapResponse.self, from: data)
