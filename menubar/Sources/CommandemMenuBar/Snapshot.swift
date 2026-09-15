@@ -551,6 +551,33 @@ enum Snapshot {
             .themedListBackground(.sidebar)
         }
 
+        shot("07c-sidebar-activity", into: dir, size: CGSize(width: 58, height: 700)) {
+            // Phase 109 P2: this is the exact rail used in CommandemWindow.
+            // The live harness drives all five assembled destinations, while
+            // this isolated shot makes the layer-hosted sidebar pixels visible
+            // without Screen Recording permission.
+            SidebarActivityRail(
+                selected: .search, collapsed: false, projectSelected: true,
+                onSelect: { _ in }) {
+                List {
+                    ForEach(Array(m.projects.prefix(8).enumerated()), id: \.element.id) { index, p in
+                        CompactProjectRow(
+                            name: p.name,
+                            detail: index == 0 ? "2 checks need attention" : "Idle",
+                            dotColor: index == 0 ? .orange : .secondary,
+                            statusText: index == 0 ? "needs attention" : "idle",
+                            terminalLive: index == 1,
+                            boardUnread: index == 0 ? 3 : 0,
+                            avatar: ProjectAvatar(p, size: 28))
+                            .listRowInsets(EdgeInsets(top: 6, leading: 9, bottom: 6, trailing: 9))
+                    }
+                }
+                .listStyle(.sidebar)
+                .themedListBackground(.sidebar)
+            }
+            .themedSurface(.sidebar, fallback: .bar)
+        }
+
         trace("15-activity-chart")
         shot("15-activity-chart", into: dir, size: CGSize(width: 560, height: 420)) {
             ActivityChart(rows: [

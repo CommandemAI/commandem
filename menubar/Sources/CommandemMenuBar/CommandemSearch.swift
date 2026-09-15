@@ -204,6 +204,7 @@ struct SearchPaneView: View {
     let project: String
     let workingDir: String
     let model: CommandemModel
+    var compact = false
     @StateObject private var searcher = CommandemSearch()
     @State private var query = ""
     @State private var ext = ""
@@ -239,31 +240,7 @@ struct SearchPaneView: View {
                     }
                 }
 
-                HStack(spacing: 10) {
-                    Picker("Extension", selection: $ext) {
-                        Text("All files").tag("")
-                        ForEach(extOptions.dropFirst(), id: \.self) { e in
-                            Text(e).tag(e)
-                        }
-                    }
-                    .frame(maxWidth: 130)
-
-                    Toggle("Case insensitive", isOn: $caseInsensitive)
-                        .toggleStyle(.checkbox)
-
-                    if !project.isEmpty {
-                        Toggle("This project only", isOn: $projectOnly)
-                            .toggleStyle(.checkbox)
-                    }
-
-                    Spacer()
-
-                    if searcher.totalMatches > 0 {
-                        Text("\(searcher.totalMatches) match\(searcher.totalMatches == 1 ? "" : "es")")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                searchFilters
             }
             .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
 
@@ -305,6 +282,71 @@ struct SearchPaneView: View {
                     systemImage: "magnifyingglass",
                     description: "No matches for \"\(query)\".")
             }
+        }
+    }
+
+    @ViewBuilder
+    private var searchFilters: some View {
+        if compact {
+            HStack(spacing: 8) {
+                Menu {
+                    Section("Extension") {
+                        Button { ext = "" } label: {
+                            menuCheck("All files", selected: ext.isEmpty)
+                        }
+                        ForEach(extOptions.dropFirst(), id: \.self) { extensionName in
+                            Button { ext = extensionName } label: {
+                                menuCheck(extensionName, selected: ext == extensionName)
+                            }
+                        }
+                    }
+                    Divider()
+                    Button { caseInsensitive.toggle() } label: {
+                        menuCheck("Case insensitive", selected: caseInsensitive)
+                    }
+                    if !project.isEmpty {
+                        Button { projectOnly.toggle() } label: {
+                            menuCheck("This project only", selected: projectOnly)
+                        }
+                    }
+                } label: {
+                    Label("Search filters", systemImage: "line.3.horizontal.decrease.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                Spacer()
+                matchCount
+            }
+        } else {
+            HStack(spacing: 10) {
+                Picker("Extension", selection: $ext) {
+                    Text("All files").tag("")
+                    ForEach(extOptions.dropFirst(), id: \.self) { e in
+                        Text(e).tag(e)
+                    }
+                }
+                .frame(maxWidth: 130)
+
+                Toggle("Case insensitive", isOn: $caseInsensitive)
+                    .toggleStyle(.checkbox)
+
+                if !project.isEmpty {
+                    Toggle("This project only", isOn: $projectOnly)
+                        .toggleStyle(.checkbox)
+                }
+
+                Spacer()
+                matchCount
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var matchCount: some View {
+        if searcher.totalMatches > 0 {
+            Text("\(searcher.totalMatches) match\(searcher.totalMatches == 1 ? "" : "es")")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 

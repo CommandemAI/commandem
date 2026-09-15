@@ -400,10 +400,11 @@ struct CommandemWindowView: View {
     // "branch". User-chosen via Sidebar options -> Row status.
     @AppStorage("commandem.sidebarStatus") private var sidebarStatusRaw = "action"
     @AppStorage("commandem.sidebarGroup") private var sidebarGroup = "status"
-    // File-browser mode: when on, the sidebar shows the selected project's file
-    // tree (SidebarFileBrowser) instead of the project list. Toggled by the
-    // toolbar's folder button; clicking a file opens it in a preview pane.
-    @AppStorage("commandem.sidebarFiles") private var sidebarFiles = false
+    // The VS Code-style activity destination. Persisted manually (rather than
+    // another @AppStorage subscription on this expensive window body) whenever
+    // the user selects an icon. `sidebarCollapsed` owns panel visibility; the
+    // destination remains selected while the compact rail is showing.
+    @State private var sidebarActivity = SidebarActivityPrefs.current
     // Persisted divider fraction for the two detail panes (first pane's share):
     // defaults to an even 50/50 split and remembers a resize.
     @AppStorage("commandem.paneSplit") private var paneSplit = 0.5
@@ -1170,7 +1171,7 @@ struct CommandemWindowView: View {
         [AnyHashable(selection ?? ""), AnyHashable(secondaryContent != nil),
          AnyHashable(paneSplitVertical), AnyHashable(sidebarCollapsed),
          AnyHashable(homeActive), AnyHashable(selectMode),
-         AnyHashable(sidebarFiles), AnyHashable(roadmapCompanionProject != nil),
+         AnyHashable(sidebarActivity.rawValue), AnyHashable(roadmapCompanionProject != nil),
          AnyHashable(model.pendingApprovals.count),
          AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
     }
@@ -1815,12 +1816,11 @@ struct CommandemWindowView: View {
             }
             .pickerStyle(.segmented).labelsHidden()
             WorkspacePopoverButton(model: model)
-            Button { sidebarFiles.toggle() } label: {
-                Image(systemName: sidebarFiles ? "folder.fill" : "folder")
+            Button { selectSidebarActivity(.files) } label: {
+                Image(systemName: sidebarActivity == .files ? "folder.fill" : "folder")
             }
-            .help(sidebarFiles ? "Back to the project list"
-                               : "Browse the project's files in the sidebar")
-            .disabled(selection == nil && !sidebarFiles)
+            .help("Browse the selected project's files")
+            .disabled(selection == nil)
             Menu {
                 Button { showingAdd = true } label: { Label("Add project…", systemImage: "plus") }
                 Button { showGuidedNew = true } label: { Label("New project (guided)…", systemImage: "wand.and.stars") }
@@ -1993,7 +1993,7 @@ struct CommandemWindowView: View {
             } label: {
                 Image(systemName: "sidebar.left")
             }
-            .help(sidebarCollapsed ? "Expand the project sidebar" : "Collapse to project icons")
+            .help(sidebarCollapsed ? "Expand the activity panel" : "Collapse the activity panel")
         }
         .buttonStyle(.borderless).font(.body).foregroundStyle(.secondary)
     }
@@ -2076,6 +2076,201 @@ struct CommandemWindowView: View {
         .buttonStyle(.borderless).font(.body).foregroundStyle(.secondary)
     }
 
+    // Phase 109 P2: the activity rail remains visible at every density.
+    // Its contextual panel opens beside it; re-clicking the selected icon closes
+    // only that panel, while the project-avatar rail remains navigable.
+    private var activitySidebar: some View {
+        HStack(spacing: 0) {
+            activityRail
+            if !sidebarCollapsed {
+                Divider()
+                sidebarActivityPanel
+                    .frame(minWidth: 200, maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .themedSurface(.sidebar, fallback: .bar)
+    }
+
+    private var activityRail: some View {
+        SidebarActivityRail(
+            selected: sidebarActivity,
+            collapsed: sidebarCollapsed,
+            projectSelected: selection != nil,
+            onSelect: selectSidebarActivity) {
+            // P1's compact project navigation is retained inside the activity
+            // rail, so adding VS Code destinations never makes Cmd-B erase the
+            // project/status/unread affordances it just shipped.
+            compactProjectList
+        }
+    }
+
+    private func selectSidebarActivity(_ destination: SidebarActivityDestination) {
+        let decision = SidebarActivityDecision.select(
+            current: sidebarActivity, collapsed: sidebarCollapsed, tapped: destination)
+        sidebarActivity = decision.destination
+        SidebarActivityPrefs.set(decision.destination)
+        withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
+            sidebarCollapsed = decision.collapsed
+        }
+    }
+
+    private func openSidebarActivity(_ destination: SidebarActivityDestination) {
+        sidebarActivity = destination
+        SidebarActivityPrefs.set(destination)
+        withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
+            sidebarCollapsed = false
+        }
+    }
+
+    @ViewBuilder
+    private var sidebarActivityPanel: some View {
+        switch sidebarActivity {
+        case .projects:
+            projectSidebarPanel
+        case .files:
+            if let project = selectedSidebarProject {
+                SidebarFileBrowser(
+                    project: project.name, workingDir: project.workingDir,
+                    onOpenFile: { rel in secondaryContent = .file(project.name, rel) },
+                    onBack: { openSidebarActivity(.projects) })
+            } else {
+                sidebarNeedsProject("Files")
+            }
+        case .search:
+            if let project = selectedSidebarProject {
+                SearchPaneView(project: project.name, workingDir: project.workingDir,
+                               model: model, compact: true)
+            } else {
+                sidebarNeedsProject("Search")
+            }
+        case .changes:
+            if let project = selectedSidebarProject {
+                SidebarChangesPanel(project: project.name, workingDir: project.workingDir) {
+                    chatRegistry.viewState(for: project.name).tab = .diff
+                }
+            } else {
+                sidebarNeedsProject("Changes")
+            }
+        case .agents:
+            SidebarAgentRunsPanel(model: model) { showAgents = true }
+        }
+    }
+
+    private var selectedSidebarProject: CommandemProject? {
+        selection.flatMap { selected in model.projects.first { $0.name == selected } }
+    }
+
+    private func sidebarNeedsProject(_ destination: String) -> some View {
+        ContentUnavailableCompat(
+            title: "Select a project",
+            systemImage: "square.grid.2x2",
+            description: "Choose a project before opening \(destination.lowercased()).")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var projectSidebarPanel: some View {
+        List(selection: $selection) {
+            if sidebarGroup == "tags" {
+                ForEach(tagGroupedProjects, id: \.tag) { group in
+                    Section(group.tag) {
+                        ForEach(group.projects) { p in
+                            projectRow(p)
+                        }
+                    }
+                }
+            } else if sidebarGroup == "groups" {
+                ForEach(groupGroupedProjects, id: \.group) { grp in
+                    Section(grp.group) {
+                        ForEach(grp.projects) { p in
+                            projectRow(p)
+                        }
+                    }
+                }
+            } else {
+                let pins = arrange(
+                    visible(model.projects).filter { pinned.contains($0.name) },
+                    dropPinned: false)
+                if !pins.isEmpty {
+                    section("Pinned", pins)
+                }
+                // SMART groups: filter-defined sections (Go-computed
+                // membership, smart_groups on each project). They ride
+                // above the status buckets like Pinned -- the sidebar
+                // as a query surface. Empty groups don't render.
+                ForEach(smartGroupNames, id: \.self) { g in
+                    section("◈ " + g, arrange(
+                        visible(model.projects).filter {
+                            $0.smartGroups?.contains(g) ?? false
+                        }, dropPinned: false))
+                }
+                if filter == .all || filter == .attention {
+                    section("Needs attention",
+                            arrange(visible(model.attentionProjects), dropPinned: true))
+                }
+                if filter == .all || filter == .active {
+                    section("Active",
+                            arrange(visible(model.activeProjects), dropPinned: true))
+                }
+                if filter == .all {
+                    section("Idle",
+                            arrange(visible(model.quietProjects), dropPinned: true))
+                }
+            }
+        }
+        // SIDEBAR layout-pass beacon (field wedge 39): the sidebar is a
+        // different SUBTREE from detailPanes, so the split-background
+        // window probe never sees a sidebar-only storm. Its own site
+        // makes the wedge line say `side:` instead of guessing.
+        .background(LayoutBeaconProbe(counter: .sidebar))
+        // WINDOW-GRAPH ATTRIBUTION (2026-08-19): the launch wedge lived in
+        // the window's own graph and the telemetry could not say whether
+        // the sidebar List or the home super-pane was the region being
+        // re-measured. This probe leaf is proposed whenever the List's
+        // content is, so the next wedge line's sub= field names it.
+        .background(LayoutBeaconProbe(counter: .sidebar, sub: .sidebar))
+        // Drag a folder onto the sidebar to add it as a project (init if
+        // needed + add). An accent ring confirms the drop target.
+        .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+            handleProjectDrop(providers)
+            return true
+        }
+        .overlay {
+            if dropTargeted {
+                RoundedRectangle(cornerRadius: Radius.md)
+                    .strokeBorder(Color.accentColor, lineWidth: 3)
+                    .padding(Space.xs)
+                    .allowsHitTesting(false)
+            }
+        }
+        // The sidebar's own menu (controls + filter field) at the top of its
+        // column.
+        .safeAreaInset(edge: .top, spacing: 0) { sidebarMenu }
+        .themedListBackground(.sidebar)
+        .safeAreaInset(edge: .bottom) {
+            if selectMode { bulkBar }
+        }
+        .safeAreaInset(edge: .bottom) {
+            // A LEAF, not inline chrome. `model.lastUpdated` is restamped on
+            // every snapshot tick that changes anything, and under
+            // @Observable a body read IS a subscription -- read here, it
+            // subscribed the ENTIRE window body (sidebar List, both pane
+            // hosts' key computations, every menu and sheet modifier) to a
+            // timestamp whose only job is one caption. Same extraction as
+            // StreamingTail: the hot read lives in the smallest view that
+            // displays it. Guarded by RenderStormGuardTests.
+            ConnectionStatusBar(model: model)
+        }
+        // Your identity, in the canonical account slot (owner: "is there a
+        // user profile with pfp?"). Its own leaf so its @AppStorage reads
+        // don't invalidate the window body.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                Divider()
+                SidebarProfileFooter()
+            }
+        }
+    }
+
     var body: some View {
         let _ = RenderWatch.tick("CommandemWindow")
         // COMMANDEM_TRACE_CHANGES=1 makes SwiftUI NAME the property that
@@ -2092,124 +2287,11 @@ struct CommandemWindowView: View {
         // Off by default: _printChanges is itself expensive.
         if RenderWatch.traceChanges { Self._printChanges() }
         return NavigationSplitView {
-            Group {
-            if sidebarCollapsed {
-                compactProjectList
-            } else if sidebarFiles, let fsel = selection,
-               let fp = model.projects.first(where: { $0.name == fsel }) {
-                // File-browser mode: the sidebar shows the selected project's
-                // file tree; a click opens the file in the second pane.
-                SidebarFileBrowser(
-                    project: fp.name, workingDir: fp.workingDir,
-                    onOpenFile: { rel in secondaryContent = .file(fp.name, rel) },
-                    onBack: { sidebarFiles = false })
-            } else {
-            List(selection: $selection) {
-                if sidebarGroup == "tags" {
-                    ForEach(tagGroupedProjects, id: \.tag) { group in
-                        Section(group.tag) {
-                            ForEach(group.projects) { p in
-                                projectRow(p)
-                            }
-                        }
-                    }
-                } else if sidebarGroup == "groups" {
-                    ForEach(groupGroupedProjects, id: \.group) { grp in
-                        Section(grp.group) {
-                            ForEach(grp.projects) { p in
-                                projectRow(p)
-                            }
-                        }
-                    }
-                } else {
-                    let pins = arrange(
-                        visible(model.projects).filter { pinned.contains($0.name) },
-                        dropPinned: false)
-                    if !pins.isEmpty {
-                        section("Pinned", pins)
-                    }
-                    // SMART groups: filter-defined sections (Go-computed
-                    // membership, smart_groups on each project). They ride
-                    // above the status buckets like Pinned -- the sidebar
-                    // as a query surface. Empty groups don't render.
-                    ForEach(smartGroupNames, id: \.self) { g in
-                        section("◈ " + g, arrange(
-                            visible(model.projects).filter {
-                                $0.smartGroups?.contains(g) ?? false
-                            }, dropPinned: false))
-                    }
-                    if filter == .all || filter == .attention {
-                        section("Needs attention",
-                                arrange(visible(model.attentionProjects), dropPinned: true))
-                    }
-                    if filter == .all || filter == .active {
-                        section("Active",
-                                arrange(visible(model.activeProjects), dropPinned: true))
-                    }
-                    if filter == .all {
-                        section("Idle",
-                                arrange(visible(model.quietProjects), dropPinned: true))
-                    }
-                }
-            }
-            // SIDEBAR layout-pass beacon (field wedge 39): the sidebar is a
-            // different SUBTREE from detailPanes, so the split-background
-            // window probe never sees a sidebar-only storm. Its own site
-            // makes the wedge line say `side:` instead of guessing.
-            .background(LayoutBeaconProbe(counter: .sidebar))
-            // WINDOW-GRAPH ATTRIBUTION (2026-08-19): the launch wedge lived in
-            // the window's own graph and the telemetry could not say whether
-            // the sidebar List or the home super-pane was the region being
-            // re-measured. This probe leaf is proposed whenever the List's
-            // content is, so the next wedge line's sub= field names it.
-            .background(LayoutBeaconProbe(counter: .sidebar, sub: .sidebar))
-            // Drag a folder onto the sidebar to add it as a project (init if
-            // needed + add). An accent ring confirms the drop target.
-            .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
-                handleProjectDrop(providers)
-                return true
-            }
-            .overlay {
-                if dropTargeted {
-                    RoundedRectangle(cornerRadius: Radius.md)
-                        .strokeBorder(Color.accentColor, lineWidth: 3)
-                        .padding(Space.xs)
-                        .allowsHitTesting(false)
-                }
-            }
-            // The sidebar's own menu (controls + filter field) at the top of its
-            // column.
-            .safeAreaInset(edge: .top, spacing: 0) { sidebarMenu }
-            .themedListBackground(.sidebar)
-            .safeAreaInset(edge: .bottom) {
-                if selectMode { bulkBar }
-            }
-            .safeAreaInset(edge: .bottom) {
-                // A LEAF, not inline chrome. `model.lastUpdated` is restamped on
-                // every snapshot tick that changes anything, and under
-                // @Observable a body read IS a subscription -- read here, it
-                // subscribed the ENTIRE window body (sidebar List, both pane
-                // hosts' key computations, every menu and sheet modifier) to a
-                // timestamp whose only job is one caption. Same extraction as
-                // StreamingTail: the hot read lives in the smallest view that
-                // displays it. Guarded by RenderStormGuardTests.
-                ConnectionStatusBar(model: model)
-            }
-            // Your identity, in the canonical account slot (owner: "is there a
-            // user profile with pfp?"). Its own leaf so its @AppStorage reads
-            // don't invalidate the window body.
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 0) {
-                    Divider()
-                    SidebarProfileFooter()
-                }
-            }
-            } // end else (project list)
-            } // end Group (project list vs file browser)
+            activitySidebar
             .navigationSplitViewColumnWidth(
-                min: sidebarCollapsed ? 58 : 220,
-                ideal: sidebarCollapsed ? 58 : 260,
-                max: sidebarCollapsed ? 58 : 420)
+                min: sidebarCollapsed ? 58 : 258,
+                ideal: sidebarCollapsed ? 58 : 318,
+                max: sidebarCollapsed ? 58 : 478)
             .navigationTitle("Commandem")
             // Visible update affordance (user request): the persistent tray
             // MENU item exists, but a pending build deserves an in-window
@@ -2526,6 +2608,18 @@ struct CommandemWindowView: View {
         }
         .onAppear {
             model.refreshThemes() // populate the menu-bar Theme switcher
+            // One-time migration from the pre-activity-bar boolean. A user who
+            // left the file browser open lands on the Files destination; the
+            // obsolete key is then removed so two persistence sources cannot
+            // disagree.
+            let defaults = UserDefaults.standard
+            if defaults.object(forKey: "commandem.sidebarFiles") != nil {
+                if defaults.bool(forKey: "commandem.sidebarFiles") {
+                    sidebarActivity = .files
+                    SidebarActivityPrefs.set(.files)
+                }
+                defaults.removeObject(forKey: "commandem.sidebarFiles")
+            }
             // Install the recent-project switcher key monitor (phase 165).
             // Idempotent + skipped under the snapshot harness.
             ProjectSwitcherController.shared.start(model: model)
@@ -2789,6 +2883,11 @@ struct CommandemWindowView: View {
             case "prevProject": moveSelection(-1)
             case "sidebar:compact": sidebarCollapsed = true
             case "sidebar:expanded": sidebarCollapsed = false
+            case "sidebar:projects": openSidebarActivity(.projects)
+            case "sidebar:files": openSidebarActivity(.files)
+            case "sidebar:search": openSidebarActivity(.search)
+            case "sidebar:changes": openSidebarActivity(.changes)
+            case "sidebar:agents": openSidebarActivity(.agents)
             // Dispatch on the selected project.
             case "openClaude": if let s = selection { CommandemDispatch.open(commandemPath: model.commandemPath, project: s) }
             case "openCode": if let s = selection { CommandemDispatch.openCode(commandemPath: model.commandemPath, project: s) }
@@ -3066,28 +3165,16 @@ struct CommandemWindowView: View {
     }
 
     // applySidebarClick routes a configured click action. The special
-    // "sidebar-files" value turns the SIDEBAR into the selected project's file
-    // browser (sidebarFiles mode -- files then open in the second pane), which
-    // is a sidebar-STATE change, not a detail-tab jump; everything else defers
-    // to SidebarClickAction (a detail-tab jump / select-only).
+    // "sidebar-files" value opens the Files activity panel; everything else
+    // defers to SidebarClickAction (a detail-tab jump / select-only).
     private func applySidebarClick(_ action: String, to project: String) {
         if action == "sidebar-files" {
-            sidebarFiles = true
-            // A file tree needs the full panel. This also makes the configured
-            // double-click action useful from the compact project rail instead
-            // of changing an invisible mode behind it.
-            sidebarCollapsed = false
+            openSidebarActivity(.files)
         } else {
-            // Leave file-browser mode only for an action that actually
-            // NAVIGATES. "open" (the single-click default) is a no-op tab-wise,
-            // and clearing here broke double-click entirely: both gestures are
-            // simultaneousGesture, so a double-click ALSO fires the single-tap
-            // handler -- which ran this else-branch and set sidebarFiles=false
-            // right after the double-click set it true. The file browser opened
-            // and instantly closed (owner: "what happened to ... double-click
-            // opening up the file browser"). A no-op action must stay a no-op.
+            // "open" is deliberately a no-op tab-wise: both single and double
+            // gestures fire on a double-click, so the first click must not undo
+            // the Files destination selected by the second.
             if action != "open" {
-                sidebarFiles = false
                 SidebarClickAction.apply(action, to: project)
             }
         }

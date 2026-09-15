@@ -1080,7 +1080,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "VS Code-style activity bar + collapsible side panel"
-  status = "now"
+  status = "done"
   note = "replace the single project-list sidebar with (1) a CONDENSED mode -- a narrow rail of project avatars + status dots only (no names), the 'status icon + project icon only' ask; and (2) an ACTIVITY BAR -- a slim icon rail (Projects / Files explorer / Search / Git-diff / Agents) where clicking an icon expands its panel and clicking again collapses to just the rail (VS Code behavior). The file explorer becomes an activity-bar panel (today it's the sidebarFiles toggle that swaps the whole sidebar). Core main-window layout change -> deserves a focused effort, staged: P1 condensed icons-only project list (tractable), P2 the activity-bar+panel restructure (bigger). -- User idea 2026-07-20. Current: NavigationSplitView with a project-list sidebar + a sidebarFiles toggle that swaps it to a file tree. High regression surface (window layout, focus/launch guards); build fresh, snapshot-verified, not at the tail of a long session."
   milestone = "Reach native parity across every surface"
   issue = 0
@@ -1091,6 +1091,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "P2: Projects, Files, Search, Diff, and Agents activity destinations with re-click collapse"
+    done = true
 
   [[phase.comment]]
     text = "STARTED 2026-09-15. Trigger: collapsing the current NavigationSplitView removes every project affordance, while the phase asks for avatar and status navigation to remain. Evidence: commandem.sidebarCollapsed maps directly to detailOnly and the file toggle replaces the whole sidebar. Mechanism: collapse controls column existence rather than sidebar density. First increment: repurpose the existing persisted collapse state as a compact avatar rail, preserve selection, click actions, context menus, status and unread signals, and verify both densities in snapshots. The larger Projects, Files, Search, Diff and Agents activity switcher remains a separate layout increment after this low-risk foundation."
@@ -1099,6 +1100,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "P1 COMPLETE 2026-09-15. Trigger and mechanism confirmed: detailOnly erased project navigation because collapse controlled the NavigationSplitView column rather than its density. Change: Cmd-B, the title-bar control, and the palette now switch the existing persisted state between the 260-point full sidebar and a 58-point icons-only rail. Every compact target keeps avatar, semantic status, live-terminal, unread, selection, context-menu, and configured click behavior; a file-browser double-click expands the panel so the result is visible. Compact title-bar chrome reduces to the expand control so it does not overlap the traffic lights. Evidence: isolated snapshot 07b shows ten readable targets and all badge kinds; the real-window live-01b capture proves the assembled split shrinks to 58 points without disturbing either detail pane; 98 off-screen views and 11 live states rendered; the full Swift suite passed 1,256 tests with 26 intentional skips and zero failures; the isolated workbench reran 16 focused window and AppStorage-budget tests clean. Confidence: compact rendering, persistence source, and assembled geometry are proven. Phase stays NOW for P2 activity destinations and panel switching."
     at = "2026-09-15T05:57:46Z"
+
+  [[phase.comment]]
+    text = "P2 COMPLETE 2026-09-15. Trigger: the sidebar still made project navigation and file browsing mutually exclusive, while Search, Changes, and Agents had no persistent navigation entry. Mechanism: one boolean swapped the entire NavigationSplitView column. Change: a persisted five-destination activity rail now keeps the 58-point project-avatar/status rail present while Projects, Files, Search, Changes, or Agents opens beside it; re-clicking the active destination collapses the panel, Cmd-B uses the same density state, the old file-browser preference migrates once, and compact Search uses checked button rows to avoid eager AppKit Picker work. Changes lists changed files and opens the full Diff; Agents shows prioritized cross-project runs with inline approve/kill and a link to the full workspace. Evidence: pure click-contract tests pass; the full XcodeDefault suite passed 1,274 tests with 26 intentional skips and zero failures; the off-screen harness rendered 103 views and the exact production rail was inspected with all five icons, selection, avatars, unread, terminal, and status signals; the live harness drove 16 assembled states including all five destinations. Confidence: interaction, persistence wiring, render-budget guards, isolated pixels, and assembled state transitions are proven. The permission-free live capture still omits NavigationSplitView sidebar pixels by documented AppKit behavior, so the production rail is also rendered directly in the off-screen harness."
+    at = "2026-09-15T09:36:34Z"
 
 [[phase]]
   title = "Live assembled-window visual verification"

@@ -199,6 +199,18 @@ enum LiveSnapshot {
             model.pendingWindowCommand = "sidebar:expanded"
             await settle(0.8)
 
+            // Phase 109 P2: drive every activity destination through the same
+            // pendingWindowCommand route used by app commands. These are the
+            // assembled narrow panels beside the persistent project-avatar
+            // rail; an isolated pane fixture cannot prove their split width.
+            for destination in ["projects", "files", "search", "changes", "agents"] {
+                model.pendingWindowCommand = "sidebar:\(destination)"
+                await settle(1.0)
+                capture("live-01c-activity-\(destination)")
+            }
+            model.pendingWindowCommand = "sidebar:projects"
+            await settle(0.4)
+
             // THE CHAT PANE, on a project with a REAL transcript. Added
             // 2026-08-19 after the owner reported the document renderer "looks
             // weird" and asked for a live shot: every capture above is chrome
