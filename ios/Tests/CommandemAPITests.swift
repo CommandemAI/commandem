@@ -150,9 +150,9 @@ final class CommandemAPITests: XCTestCase {
                        "Bearer test-token-test-token-test-token-xx")
     }
 
-    func testApprovalDecisionUsesAuthenticatedOneTimeEndpoint() async throws {
+    func testApprovalDecisionCarriesAuthenticatedDurationScope() async throws {
         let api = freshAPI()
-        try await api.approvalDecision(id: "approval-1", decision: "allow")
+        try await api.approvalDecision(id: "approval-1", decision: "allow", scope: "project")
         XCTAssertEqual(StubURLProtocol.captured.count, 1)
         let captured = StubURLProtocol.captured[0]
         XCTAssertEqual(captured.request.url?.path, "/api/approvals/decision")
@@ -160,7 +160,16 @@ final class CommandemAPITests: XCTestCase {
         XCTAssertEqual(captured.request.value(forHTTPHeaderField: "Authorization"),
                        "Bearer test-token-test-token-test-token-xx")
         let body = try JSONSerialization.jsonObject(with: captured.body) as! [String: String]
-        XCTAssertEqual(body, ["id": "approval-1", "decision": "allow"])
+        XCTAssertEqual(body, ["id": "approval-1", "decision": "allow", "scope": "project"])
+    }
+
+    func testChatDecisionCarriesPatternOnlyForRememberedAllow() async throws {
+        let api = freshAPI()
+        try await api.chatDecision(key: "turn", confirmID: "confirm", decision: "allow",
+                                   scope: "global", pattern: "go test")
+        let body = try JSONSerialization.jsonObject(with: StubURLProtocol.captured[0].body) as! [String: String]
+        XCTAssertEqual(body, ["key": "turn", "confirm_id": "confirm", "decision": "allow",
+                              "scope": "global", "pattern": "go test"])
     }
 
     func testRunDiffUsesEncodedAuthenticatedQuery() async throws {

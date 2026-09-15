@@ -70,6 +70,23 @@ struct ApprovalsResponse: Codable {
     let count: Int
 }
 
+enum ApprovalDuration: String, CaseIterable, Identifiable {
+    case once = ""
+    case conversation = "session"
+    case project
+    case allProjects = "global"
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .once: return "Once"
+        case .conversation: return "Conversation"
+        case .project: return "Project"
+        case .allProjects: return "All projects"
+        }
+    }
+}
+
 // A ChatEvent is one NDJSON line streamed from POST /api/chat. The proxy's
 // vocabulary is broad; the client only needs a few kinds to render a live turn
 // (text deltas, the assistant's final text, the session id, errors).
@@ -84,9 +101,10 @@ struct ChatEvent: Codable {
     var tool: String? = nil
     var toolInput: String? = nil
     var confirmId: String? = nil
+    var pattern: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case event, text, message, tool
+        case event, text, message, tool, pattern
         case sessionId = "session_id"
         case toolInput = "tool_input"
         case confirmId = "confirm_id"

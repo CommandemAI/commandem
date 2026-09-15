@@ -481,13 +481,14 @@ func TestWebChatDecisionChannel(t *testing.T) {
 	}()
 
 	w := webReq(t, s, "POST", "/api/chat/decision", tok,
-		`{"key":"turn-1","confirm_id":"c1","decision":"allow"}`)
+		`{"key":"turn-1","confirm_id":"c1","decision":"allow","scope":"project","pattern":"go test"}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("decision POST = %d: %s", w.Code, w.Body.String())
 	}
 	select {
 	case l := <-lineCh:
-		if !strings.Contains(l, `"confirm_id":"c1"`) || !strings.Contains(l, `"decision":"allow"`) {
+		if !strings.Contains(l, `"confirm_id":"c1"`) || !strings.Contains(l, `"decision":"allow"`) ||
+			!strings.Contains(l, `"scope":"project"`) || !strings.Contains(l, `"pattern":"go test"`) {
 			t.Fatalf("decisionLine = %q", l)
 		}
 	case <-time.After(2 * time.Second):
@@ -498,6 +499,14 @@ func TestWebChatDecisionChannel(t *testing.T) {
 	if w := webReq(t, s, "POST", "/api/chat/decision", tok,
 		`{"key":"turn-1","confirm_id":"c9","decision":"maybe"}`); w.Code != http.StatusBadRequest {
 		t.Errorf("bad decision = %d, want 400", w.Code)
+	}
+	if w := webReq(t, s, "POST", "/api/chat/decision", tok,
+		`{"key":"turn-1","confirm_id":"c9","decision":"allow","scope":"forever","pattern":"go test"}`); w.Code != http.StatusBadRequest {
+		t.Errorf("bad scope = %d, want 400", w.Code)
+	}
+	if w := webReq(t, s, "POST", "/api/chat/decision", tok,
+		`{"key":"turn-1","confirm_id":"c9","decision":"allow","scope":"project"}`); w.Code != http.StatusBadRequest {
+		t.Errorf("scope without pattern = %d, want 400", w.Code)
 	}
 	if w := webReq(t, s, "POST", "/api/chat/decision", tok,
 		`{"key":"turn-1","decision":"allow"}`); w.Code != http.StatusBadRequest {
@@ -566,14 +575,15 @@ func TestWebApprovalsInboxAndStaleDecision(t *testing.T) {
 	}
 
 	w = webReq(t, s, "POST", "/api/approvals/decision", "test-web-token",
-		`{"id":"mobile-a1","decision":"allow"}`)
+		`{"id":"mobile-a1","decision":"allow","scope":"global"}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("approval decision = %d: %s", w.Code, w.Body.String())
 	}
 	select {
 	case msg := <-received:
 		if msg["id"] != "mobile-a1" || msg["decision"] != "allow" ||
-			msg["nonce"] != "server-only-nonce" {
+			msg["nonce"] != "server-only-nonce" || msg["scope"] != "global" ||
+			msg["pattern"] != "go test" {
 			t.Fatalf("delivered decision = %#v", msg)
 		}
 	case <-time.After(2 * time.Second):
@@ -586,5 +596,26 @@ func TestWebApprovalsInboxAndStaleDecision(t *testing.T) {
 		`{"id":"mobile-a1","decision":"deny"}`)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("stale approval decision = %d, want 404: %s", w.Code, w.Body.String())
+	}
+}
+
+func TestValidApprovalScope(t *testing.T) {
+	for _, tc := range []struct {
+		decision, scope string
+		hasPattern      bool
+		want            bool
+	}{
+		{"allow", "", false, true},
+		{"deny", "", false, true},
+		{"allow", "session", true, true},
+		{"allow", "project", true, true},
+		{"allow", "global", true, true},
+		{"deny", "project", true, false},
+		{"allow", "project", false, false},
+		{"allow", "forever", true, false},
+	} {
+		if got := validApprovalScope(tc.decision, tc.scope, tc.hasPattern); got != tc.want {
+			t.Errorf("validApprovalScope(%q, %q, %v) = %v, want %v", tc.decision, tc.scope, tc.hasPattern, got, tc.want)
+		}
 	}
 }
