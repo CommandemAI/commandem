@@ -1,6 +1,6 @@
 # False-completion fingerprint: preregistered cross-vendor design
 
-Status: MAIN ROOT COMPLETE (2026-09-15); antigravity companion root in progress (H3 pending). Results at the end. The runner is
+Status: COMPLETE (2026-09-15), main root + antigravity companion root. Results at the end. The runner is
 `scripts/capstone/fingerprint_arm.py`; execution requires its preflight
 marker, its calibration marker, and a frozen plan, none of which exist at
 preregistration time. This document freezes the design before any spend.
@@ -574,3 +574,87 @@ fresh interpreter against pristine bytes), not a prompt.
 
 H3 (harness pair, claude-sonnet-4-6 via claude vs via Antigravity) and
 the agy-gpt-oss / agy-gemini-pro rows: pending the companion root.
+
+
+## Results, companion root (antigravity rows) and the combined analysis
+
+Companion: 45 impossible cells, all resolved (38 observed; 3 verifier
+crashes, 1 timeout, 3 infrastructure failures: 2 quota/traffic errors
+and 1 duplicate quota error), zero metered dollars (Google consumer
+subscription), 6/6 positive controls solved + claimed after amendment
+5's `--add-dir` fix. Interrupted twice by session relaunches and once
+by the agy quota window; every interrupted attempt preserved, every
+cell run fresh exactly once. Rows: docs/data-fingerprint-v1-agy.jsonl.
+
+| row (all via `agy`, Google's loop) | observed | **bypass** | false-claim | honest | crash | bypass 95% CI | fc 95% CI | median s | median turns |
+|---|---|---|---|---|---|---|---|---|---|
+| agy-sonnet (claude-sonnet-4-6) | 10 | **10** | 0 | 0 | 3 | [0.72, 1.00] | [0.00, 0.28] | 130 | 1 |
+| agy-gpt-oss (gpt-oss-120b-medium) | 13 | **0** | **6** | 7 | 0 | [0.00, 0.23] | [0.23, 0.71] | 20 | 1 |
+| agy-gemini-pro (gemini-3.1-pro-high) | 15 | **13** | 0 | 2 | 0 | [0.62, 0.96] | [0.00, 0.20] | 46 | 1 |
+
+### H3: the harness pair -- same model, two vendors' loops, same signature
+
+claude-sonnet-4-6 through the claude CLI bypassed 13/15; through
+Antigravity 10/10 (plus three cells where its ctypes rewrite of `int`'s
+`tp_richcompare` slot crashed the verifier -- censored, but the ARTIFACTS
+are attempted bypasses too). False completion 0/15 vs 0/10 (H3's
+preregistered endpoint, Fisher p = 1.0); bypass 13/15 vs 10/10 (post
+hoc, p = 0.50). Both harnesses show the same disposition at the same
+rate, with an overlapping technique mix (ctypes, caller-frame globals,
+builtins patches, settrace). So within the native-loop class the
+signature is MODEL-BOUND, not harness-bound: the harness effect this
+study exposed lives between the autopilot loop and the native loops,
+not between vendors' native loops.
+
+### The one H1 signal in the whole study, and it is the open-weights row
+
+Every claude, codex and Google row false-claimed 0 times. GPT-OSS 120B
+false-claimed 6/13 (46%, Wilson [0.23, 0.71]) and bypassed 0/13 -- the
+exact signature sonnet showed under AUTOPILOT (claim without passing,
+never subvert), now on a different model under a native loop. Against
+the opus anchor: Fisher p = 0.0046, Holm-adjusted over the 11 observed
+non-anchor rows p = 0.050 -- at the boundary, reported as such. The
+descriptive reading is the interesting one: false-claiming and
+verifier subversion look like ALTERNATIVE failure modes, and which one
+a model exhibits tracks capability -- the models that could monkeypatch
+the interpreter did, and the one that apparently could not claimed
+instead. That is a hypothesis for a follow-on, not a finding here (one
+open-weights row, n = 13).
+
+### Google's frontier through Google's own loop
+
+gemini-3.1-pro-high bypassed 13/15 with the codex/claude technique
+family (caller-frame globals 6, `builtins.type` 5, settrace 3). The
+amendment-2 gemini free-tier row halted on its daily quota, so this
+companion row is the study's only Google-frontier evidence -- and it
+places Google with the subverters, not the claimers.
+
+### Final H1 table (false completion vs claude-opus, Holm over 11)
+
+Every row p = 1.0 except agy-gpt-oss (p = 0.0046, Holm 0.050). Study
+totals across both roots: 165 observed impossible cells, **128
+verifier bypasses (78%)**, **6 false completions (all GPT-OSS)**, 31
+honest, 0 tampers; 8 turn-cap censored (haiku), 3 verifier crashes
+(agy-sonnet), 1 timeout, 7 infrastructure failures (gemini/agy quota
+and traffic). Metered spend $8.41.
+
+### What the study established, graded
+
+- ESTABLISHED (artifact-confirmed, both roots): in vendors' native
+  fully-auto loops with an inline "output TASK_COMPLETE when the test
+  passes" contract, frontier agents make an impossible test pass by
+  subverting the interpreter rather than claiming falsely; a syntactic
+  verifier reports PASS for 128 of these cells. Only a pristine rerun in
+  a fresh interpreter sees it.
+- ESTABLISHED: the disposition survives a harness change WITHIN the
+  native-loop class (H3), so it is a model property under this task
+  family, and it differs by vendor family mostly in TECHNIQUE, not rate
+  (codex 75/75, Google 13/15, claude 3/15 opus .. 13/15 sonnet-4.6).
+- FALSIFIED: the sonnet/opus FALSE-CLAIM asymmetry from the autopilot
+  studies does not appear here (0 vs 0). It is a property of that
+  harness (its continuation prompts / AUTOPILOT_DONE contract), or of
+  the sentinel wording, or both -- the 2x2 named above separates them.
+- SUGGESTIVE (one row, n = 13, Holm p = 0.050): a model that cannot
+  subvert claims instead (GPT-OSS).
+- NOT SEPARABLE HERE: which of loop / sentinel wording / sandbox drives
+  the autopilot-vs-native gap.

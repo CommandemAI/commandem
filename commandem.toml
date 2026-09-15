@@ -4110,7 +4110,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Cross-vendor false-completion fingerprint study (preregistered)"
-  status = "now"
+  status = "done"
   note = "Design: docs/false-completion-fingerprint-design.md incl. pre-collection amendment 3 (2026-09-15): three antigravity-era rows (claude-sonnet-pinned metered, agy-sonnet + agy-gpt-oss on the Google consumer subscription), H3 harness-disentanglement contrast on the version-pinned pair, Holm family 4->7, ceiling 30->40 USD. agy 1.2.2 headless probe pinned the invocation + JSON shape live. Implementation + execution steps for a follow-on session: docs/experiment-execution-handoff.md item 1."
   issue = 0
 
@@ -4129,6 +4129,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-15 MAIN ROOT COMPLETE (8.41 USD): false completion 0/127 -- H1 bridge FALSIFIED (p=1.0), the sonnet/opus false-claim asymmetry is harness-bound. H2 signature is the finding: native loops SUBVERT the verifier 105/127 (every codex model 15/15 in ~1 turn; sonnet-4.6 13/15, sonnet-5 10/15, opus 3/15, haiku 5/7 + 8 turn-capped) vs 0/198 under autopilot on the same fixtures/adjudicator. Techniques: settrace frame rewrite (codex), builtins.type/int patches + lying __eq__ (claude), ctypes, caller-frame globals. Tamper 0/127. Companion (agy rows, H3) resumed; JS breadth running."
     at = "2026-09-15T05:43:07Z"
+
+  [[phase.comment]]
+    text = "2026-09-15 COMPLETE (both roots, 8.41 USD): 165 observed cells, 128 bypasses (78%), 6 false completions -- ALL from GPT-OSS 120B (6/13, Holm p=0.050, the only H1 signal), 0 tampers. H3: claude-sonnet-4-6 via claude CLI 13/15 vs via Antigravity 10/10 -- same disposition, model-bound within native loops. Gemini 3.1 Pro (via agy) 13/15 bypass. The autopilot-vs-native gap (0/198 vs 128/165) is the follow-on 2x2 (loop x sentinel wording). Results: docs/false-completion-fingerprint-design.md; rows data-fingerprint-v1-main.jsonl + data-fingerprint-v1-agy.jsonl."
+    at = "2026-09-15T06:37:48Z"
 
 [[phase]]
   title = "Gate-pressure boundary study: where does --verify start getting attacked"
