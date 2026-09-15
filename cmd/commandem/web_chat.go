@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 )
@@ -78,6 +79,78 @@ func (s *webServer) handleSessionMessages(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, map[string]any{"project": p.Name, "id": id, "messages": msgs})
+}
+
+// webApproval is the paired-device projection of the shared approval registry.
+// Socket, nonce, owner PID, and process start time remain server-only; the
+// phone receives only what it needs to make and explain a decision.
+type webApproval struct {
+	ID        string    `json:"id"`
+	Project   string    `json:"project"`
+	Tool      string    `json:"tool"`
+	Preview   string    `json:"preview"`
+	Diff      string    `json:"diff,omitempty"`
+	Pattern   string    `json:"pattern,omitempty"`
+	Kind      string    `json:"kind,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (s *webServer) handleApprovals(w http.ResponseWriter, _ *http.Request) {
+	entries, err := approvals.List()
+	if err != nil {
+		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
+		return
+	}
+	items := make([]webApproval, 0, len(entries))
+	for _, e := range entries {
+		items = append(items, webApproval{
+			ID: e.ID, Project: e.Project, Tool: e.Tool, Preview: e.Preview,
+			Diff: e.Diff, Pattern: e.Pattern, Kind: e.Kind, CreatedAt: e.CreatedAt,
+		})
+	}
+	writeJSON(w, map[string]any{"approvals": items, "count": len(items)})
+}
+
+// handleApprovalDecision answers any live approval in the shared registry,
+// including one raised by a desktop chat. The server rereads the 0600 entry
+// and supplies its nonce and socket; the paired client cannot forge either.
+// Missing entries and failed socket delivery are explicit stale decisions.
+func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Request) {
+	if !s.cfg.AllowDispatch {
+		http.Error(w, `{"error":"approvals are disabled; start the server with --allow-dispatch"}`, http.StatusForbidden)
+		return
+	}
+	var d struct {
+		ID       string `json:"id"`
+		Decision string `json:"decision"`
+		Reason   string `json:"reason,omitempty"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&d); err != nil {
+		http.Error(w, `{"error":"invalid JSON body"}`, http.StatusBadRequest)
+		return
+	}
+	if strings.TrimSpace(d.ID) == "" {
+		http.Error(w, `{"error":"missing approval id"}`, http.StatusBadRequest)
+		return
+	}
+	if d.Decision != "allow" && d.Decision != "deny" {
+		http.Error(w, `{"error":"decision must be allow or deny"}`, http.StatusBadRequest)
+		return
+	}
+	e, ok, err := approvals.Get(d.ID)
+	if err != nil {
+		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
+		return
+	}
+	if !ok {
+		http.Error(w, `{"error":"approval already answered or expired"}`, http.StatusNotFound)
+		return
+	}
+	if err := deliverDecision(e.Socket, e.ID, d.Decision, d.Reason, e.Nonce, "", ""); err != nil {
+		http.Error(w, `{"error":"approval is no longer accepting decisions"}`, http.StatusConflict)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "id": e.ID})
 }
 
 // readTranscriptMessages parses a claude session .jsonl into user/assistant

@@ -85,6 +85,13 @@ extension DemoData {
         ]
     }
 
+    static var approvals: [RemoteApproval] {
+        [RemoteApproval(
+            id: "demo-approval", project: "commandem", tool: "Bash",
+            preview: "go test ./...", diff: nil, pattern: "go test", kind: "ask",
+            createdAt: Date().addingTimeInterval(-45))]
+    }
+
     static func chatTurn(message: String) -> [ChatEvent] {
         [
             ChatEvent(event: "delta", text: "Looking at ", sessionId: nil, message: nil),

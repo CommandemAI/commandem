@@ -19,7 +19,7 @@ let package = Package(
             name: "Commandem",
             path: "Sources",
             exclude: [
-                "ChatView.swift", "CommandemApp.swift", "FleetView.swift",
+                "ApprovalsView.swift", "ChatView.swift", "CommandemApp.swift", "FleetView.swift",
                 "Info.plist", "PrivacyInfo.xcprivacy", "ProjectDetailView.swift",
                 "QRScannerView.swift", "ReachabilityModel.swift", "SetupView.swift",
                 "StatusPalette.swift", "StatusView.swift",

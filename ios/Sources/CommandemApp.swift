@@ -23,7 +23,7 @@ struct RootView: View {
     @StateObject private var reachability = ReachabilityModel()
     @State private var selectedTab: RootTab
 
-    enum RootTab: String { case status, chat }
+    enum RootTab: String { case status, chat, approvals }
 
     init() {
         // Debug-only visual harness seam: simulator screenshots can choose a
@@ -45,6 +45,9 @@ struct RootView: View {
                 ChatView()
                     .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
                     .tag(RootTab.chat)
+                ApprovalsView()
+                    .tabItem { Label("Approvals", systemImage: "hand.raised") }
+                    .tag(RootTab.approvals)
             }
             .environmentObject(reachability)
             .task { reachability.start(api) }

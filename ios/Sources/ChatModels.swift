@@ -47,6 +47,29 @@ struct SessionMessagesResponse: Codable {
     let messages: [ChatMessage]?
 }
 
+// Redacted projection of the Mac's shared approval registry. Transport
+// details and the decision nonce remain server-only.
+struct RemoteApproval: Codable, Identifiable, Hashable {
+    let id: String
+    let project: String
+    let tool: String
+    let preview: String
+    let diff: String?
+    let pattern: String?
+    let kind: String?
+    let createdAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id, project, tool, preview, diff, pattern, kind
+        case createdAt = "created_at"
+    }
+}
+
+struct ApprovalsResponse: Codable {
+    let approvals: [RemoteApproval]
+    let count: Int
+}
+
 // A ChatEvent is one NDJSON line streamed from POST /api/chat. The proxy's
 // vocabulary is broad; the client only needs a few kinds to render a live turn
 // (text deltas, the assistant's final text, the session id, errors).

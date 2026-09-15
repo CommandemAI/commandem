@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
@@ -516,5 +519,72 @@ func TestWebChatApproveRequiresIdemKey(t *testing.T) {
 		`{"project":"P","message":"hi","approve":true}`)
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("approve w/o key = %d, want 400: %s", w.Code, w.Body.String())
+	}
+}
+
+func TestWebApprovalsInboxAndStaleDecision(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	s := newTestWebServer(t)
+	sock := filepath.Join(os.TempDir(), fmt.Sprintf("commandem-web-approval-%d-%d.sock", os.Getpid(), time.Now().UnixNano()))
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close(); _ = os.Remove(sock) }()
+	received := make(chan map[string]string, 1)
+	go func() {
+		conn, acceptErr := ln.Accept()
+		if acceptErr != nil {
+			return
+		}
+		defer conn.Close()
+		line, _ := bufio.NewReader(conn).ReadBytes('\n')
+		var msg map[string]string
+		_ = json.Unmarshal(line, &msg)
+		approvals.Remove("mobile-a1") // the real gate removes after resolution
+		received <- msg
+		_, _ = conn.Write([]byte("{\"ok\":true}\n"))
+	}()
+
+	if err := approvals.Write(approvals.Entry{
+		ID: "mobile-a1", Project: "commandem", Tool: "Bash",
+		Preview: "go test ./...", Diff: "-old\n+new", Pattern: "go test",
+		Kind: "ask", Socket: sock, Nonce: "server-only-nonce",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	defer approvals.Remove("mobile-a1")
+
+	w := webReq(t, s, "GET", "/api/approvals", "test-web-token", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("approvals GET = %d: %s", w.Code, w.Body.String())
+	}
+	if body := w.Body.String(); !strings.Contains(body, `"id":"mobile-a1"`) ||
+		strings.Contains(body, sock) || strings.Contains(body, "server-only-nonce") ||
+		strings.Contains(body, "owner_pid") {
+		t.Fatalf("approval projection leaked or omitted fields: %s", body)
+	}
+
+	w = webReq(t, s, "POST", "/api/approvals/decision", "test-web-token",
+		`{"id":"mobile-a1","decision":"allow"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("approval decision = %d: %s", w.Code, w.Body.String())
+	}
+	select {
+	case msg := <-received:
+		if msg["id"] != "mobile-a1" || msg["decision"] != "allow" ||
+			msg["nonce"] != "server-only-nonce" {
+			t.Fatalf("delivered decision = %#v", msg)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("approval decision did not reach the owning gate")
+	}
+
+	// The owning gate removed the entry. A replay is stale and must fail,
+	// never report a second successful decision.
+	w = webReq(t, s, "POST", "/api/approvals/decision", "test-web-token",
+		`{"id":"mobile-a1","decision":"deny"}`)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("stale approval decision = %d, want 404: %s", w.Code, w.Body.String())
 	}
 }

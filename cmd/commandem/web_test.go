@@ -85,7 +85,9 @@ func TestWebAuthRequired(t *testing.T) {
 		{"GET", "/api/project"},
 		{"GET", "/api/queue"},
 		{"GET", "/api/roadmap"},
+		{"GET", "/api/approvals"},
 		{"POST", "/api/dispatch"},
+		{"POST", "/api/approvals/decision"},
 	}
 	for _, p := range paths {
 		t.Run(p.method+" "+p.path, func(t *testing.T) {

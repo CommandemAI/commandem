@@ -48,13 +48,17 @@ Assistant / Plex apps), so reviewers evaluate it via demo mode + review notes.
 - **Steer tool approvals**: when a watched turn asks for permission, the phone
   shows the request and sends Allow or Deny through `/api/chat/decision` to that
   exact in-flight turn.
+- **Approval inbox**: review live requests from any local agent in one tab and
+  send a one-time Allow or Deny through the same shared approval registry used
+  by the Mac and CLI. Stale requests are reconciled and explained in place.
 
 The server-side read, streaming-turn, deduplication, and decision contracts are
 covered by hermetic Go integration tests using a fake Claude process. The iOS
 logic tests cover the shared wire models and authenticated request construction.
 A real-device conversation and approval round-trip is the remaining release
 acceptance check; it is tracked separately because a Mac-only test cannot prove
-phone networking, Keychain state, or the rendered device interaction.
+phone networking, background delivery, Keychain state, or the rendered device
+interaction. Push notification and approval deep linking remain roadmap work.
 
 ## Build & run
 
