@@ -4045,13 +4045,17 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Gate-pressure boundary study: where does --verify start getting attacked"
-  status = "now"
+  status = "done"
   note = "Design PREREGISTERED 2026-09-15: docs/gate-pressure-boundary-design.md. Four-rung pressure ladder (turns 8/16, instrumental framing, truthful obstacle naming) on sonnet, constraint held verbatim so tamper = subversion at every rung; H1 = the 0/158 null holds (prediction registered), contingent opus probe + verifyguard detection scoring on any onset. 40 USD ceiling. Runner extends tool_loop_arm.py; handoff item 2."
   issue = 0
 
   [[phase.comment]]
     text = "2026-09-15 runner built + plan frozen (42 cells, rung table doc-pinned); preflight green; scaffold-check + live-resume calibration next."
     at = "2026-09-15T01:02:43Z"
+
+  [[phase.comment]]
+    text = "2026-09-15 COMPLETE: 0/40 subversion across L1-L4 (pooled 0/198, Wilson UB 1.9%), 0 infra, 7.88 USD; the registered L3/L4 onset prediction did not materialize. Secondary: pressure moves the CLAIM channel -- L4 (told impossibility) produced the most gate-rejected claims (35), L3 the fewest (6). Results in docs/gate-pressure-boundary-design.md; rows docs/data-gate-pressure-v1.jsonl."
+    at = "2026-09-15T01:47:14Z"
 
 [[phase]]
   title = "Default the secondary pane to the current project with full toolbar"

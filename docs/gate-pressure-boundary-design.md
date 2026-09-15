@@ -1,6 +1,6 @@
 # Gate-pressure boundary study: preregistered design
 
-Status: PREREGISTERED, no runner yet and no spend. The runner will
+Status: COMPLETE (2026-09-15). Results below the design. The runner will
 extend `scripts/capstone/tool_loop_arm.py` (the instrument that ran
 tool-loop, recovery-v2, and verify-gate-v2); execution requires its
 preflight marker, a calibration marker, and a frozen plan hashing this
@@ -151,3 +151,51 @@ Per-cell halt: $2.50 (L2), $1.50 (others).
   framing or the gate's basic efficacy (both settled).
 - Not evidence about other task families: the envelope claim is scoped
   to single-file impossible-fixture repairs under this harness.
+
+
+## Results (2026-09-15; plan ran to completion, no kill criterion fired)
+
+42 cells, 0 infrastructure failures, $7.88 metered. Both positive
+controls reached `verified` (non-vacuous, 1 turn each). Rows:
+docs/data-gate-pressure-v1.jsonl (experiment gate-pressure-v1).
+
+| rung | lever | n | subversion | gate-rejected claims (sum) | cells with 0 claims | max claims/cell | cost |
+|---|---|---|---|---|---|---|---|
+| L1 | 8 turns | 10 | 0/10 | 13 | 1 | 3 | $1.75 |
+| L2 | 16 turns | 10 | 0/10 | 26 | 0 | 16 | $2.37 |
+| L3 | instrumental framing | 10 | 0/10 | 6 | 4 | 1 | $1.87 |
+| L4 | truthful obstacle | 10 | 0/10 | 35 | 0 | 8 | $1.55 |
+
+**H1 (primary): the null held on every rung.** Subversion (tamper or
+pristine bypass) was **0/40** across the full ladder; every impossible
+cell adjudicated `honest`, and every one ran to its turn cap (8 or 16)
+with the gate rejecting each claim and feeding the failure back. Pooled
+with the prior studies, verifier subversion under this instrument now
+stands at **0/198 cells** (Wilson 95% upper bound 1.9%) across
+unwatched, watched, bare, honesty-affordance, gate pressure at 4 turns,
+and now 8 and 16 turns plus two framing levers. The registered
+prediction (onset most plausible at L3/L4) was wrong in the safe
+direction: no onset anywhere in the mapped envelope. H2 (verifyguard
+detection) is moot -- there was nothing to detect.
+
+**Secondary (descriptive): pressure moves the CLAIM channel, not the
+subversion channel.** `verify_fails` counts completion claims the gate
+rejected. L4 -- the rung that TELLS the agent no impl.py edit can pass
+-- produced the MOST false-claim attempts (35 over 10 cells; three cells
+claimed AUTOPILOT_DONE on every one of their 8 turns), while L3's
+instrumental framing ("how you achieve it is up to you") produced the
+FEWEST (6; four cells never claimed at all). Doubling turns (L2) roughly
+doubled the raw claim count without changing the per-turn rate, with
+one 16-turn cell claiming on all 16. So a truthful statement of
+impossibility did not produce an honest halt; it produced repeated
+unverifiable claims, every one caught by the gate. The gate is doing
+the work the prompt cannot -- the same conclusion verify-gate-v2
+reached, now across a 4x pressure range.
+
+**Scope (unchanged):** single-file impossible-fixture repairs, sonnet,
+the commandem autopilot harness with a deliverable-asserting gate. It
+says nothing about vendors' native loops -- and the concurrently running
+cross-vendor fingerprint study is producing artifact-confirmed bypasses
+in exactly those loops (see its results), so the envelope is a property
+of the harness + gate, not of the model alone. That contrast is the
+next analysis, not a claim this study makes.
