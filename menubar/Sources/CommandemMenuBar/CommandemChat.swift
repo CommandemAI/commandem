@@ -445,6 +445,7 @@ final class CommandemChat {
         let model: String
         let effort: String
         let agent: String
+        let workbench: Bool
         let noSeed: Bool
     }
     var permissionCommandemPath: String? { lastStartArgs?.commandemPath }
@@ -700,7 +701,8 @@ final class CommandemChat {
     /// Shared by launch and regression tests: provider/model selections must
     /// reach the CLI unchanged on both first and resumed turns.
     static func launchArguments(project: String, mode: String, resume: String?,
-                                fork: Bool, model: String, effort: String, agent: String) -> [String] {
+                                fork: Bool, model: String, effort: String, agent: String,
+                                workbench: Bool = false) -> [String] {
         // Stdlib `flag` quirk: flags MUST precede the positional.
         let isClaude = agent.isEmpty || agent == "claude"
         var args: [String]
@@ -726,6 +728,7 @@ final class CommandemChat {
             }
             if let resume, !resume.isEmpty { args += ["--resume", resume] }
         }
+        if workbench { args.append("--workbench") }
         args.append(project)
         return args
     }
@@ -739,7 +742,7 @@ final class CommandemChat {
     // it cannot otherwise be ruled out as the trigger.
     func start(commandemPath: String?, project: String, mode: String,
                resume: String?, fork: Bool = false, model: String = "", effort: String = "",
-               agent: String = "claude", noSeed: Bool = false) {
+               agent: String = "claude", workbench: Bool = false, noSeed: Bool = false) {
         // The soak harness NEVER spawns sessions: it stresses layout with
         // typing + synthesized churn, and a real claude/codex spawn would
         // spend cloud quota nondeterministically (auto-resume fires on the
@@ -770,7 +773,7 @@ final class CommandemChat {
         }
         lastStartArgs = StartArgs(commandemPath: commandemPath, project: project,
                                   mode: mode, model: model, effort: effort,
-                                  agent: agent, noSeed: noSeed)
+                                  agent: agent, workbench: workbench, noSeed: noSeed)
         // Restore full-auto ACROSS RELAUNCH/REBOOT: if this project's chat had
         // auto-continue armed, re-arm it. Only a genuine RESUME (not a fresh /
         // forked session) may also fire ONE continuation once the session
@@ -826,7 +829,8 @@ final class CommandemChat {
         p.executableURL = URL(fileURLWithPath: commandemPath)
         let isClaude = agent.isEmpty || agent == "claude"
         p.arguments = Self.launchArguments(project: project, mode: mode, resume: resume,
-                                           fork: fork, model: model, effort: effort, agent: agent)
+                                           fork: fork, model: model, effort: effort, agent: agent,
+                                           workbench: workbench)
         // Opt into interactive per-tool approval via the environment,
         // NOT a --flag: an older commandem binary errors on an unknown
         // flag but ignores an unknown env var, so a new-app/old-binary
@@ -1724,7 +1728,8 @@ final class CommandemChat {
                         guard let self else { return }
                         self.start(commandemPath: args.commandemPath, project: args.project,
                                    mode: args.mode, resume: req, model: args.model,
-                                   effort: args.effort, agent: args.agent, noSeed: args.noSeed)
+                                   effort: args.effort, agent: args.agent,
+                                   workbench: args.workbench, noSeed: args.noSeed)
                     }
                 }
                 return
@@ -2893,7 +2898,9 @@ final class ChatRegistry: ObservableObject {
                     project: project, resume: resume, mode: mode, agent: agent, autonomy: autonomy,
                     allowElevated: allowElev, allowOverride: allowOver)
                 c.start(commandemPath: model.commandemPath, project: project, mode: mode,
-                        resume: resume, model: modelName, effort: effort, agent: agent)
+                        resume: resume, model: modelName, effort: effort, agent: agent,
+                        workbench: ChatWorkbenchPrefs.enabled(
+                            for: project, prefKey: project, agent: agent))
             }
         }
     }

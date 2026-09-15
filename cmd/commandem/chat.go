@@ -31,6 +31,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	allowElevated, _ := cmd.Flags().GetBool("allow-elevated")
 	allowOverride, _ := cmd.Flags().GetBool("allow-override")
 	noSeed, _ := cmd.Flags().GetBool("no-seed")
+	useWorkbench, _ := cmd.Flags().GetBool("workbench")
 	// Bypass-mode autonomy contract (guarded / guarded-web / full). Skew-safe
 	// dual source like approve/allow-elevated: the desktop client sets the ENV
 	// var (an old binary ignores an unknown env var but errors on an unknown
@@ -95,6 +96,20 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	if agentName != "" && agentName != "claude" && flagAgent == "" {
 		if _, ok := agents.LookupTurnAgent(agentName); !ok {
 			agentName = "claude"
+		}
+	}
+	if useWorkbench {
+		// Resolve only supported agents here so an explicit typo retains the
+		// existing, more useful "agent is not supported" error below.
+		_, supportedTurnAgent := agents.LookupTurnAgent(agentName)
+		if agentName == "claude" || agentName == "" || supportedTurnAgent {
+			routed, err := agentWorkbenchConfig(*cfg, agentName)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: chat workbench: %v\n", err)
+				return 1
+			}
+			cfg = routed
+			fmt.Fprintf(os.Stderr, "commandem: chat using %s at %s.\n", cfg.Name, cfg.WorkingDir)
 		}
 	}
 	if agentName != "" && agentName != "claude" {

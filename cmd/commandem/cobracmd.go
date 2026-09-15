@@ -358,6 +358,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("force", false, "With rm: remove even with uncommitted or unlanded commits (discards them).")
 				fs.Bool("push", false, "With land: also push trunk after a successful fast-forward.")
+				fs.Bool("json", false, "With ls: emit machine-readable workbench state.")
 			}, cmdWorkbench)),
 		withProjectCompletion(leafCobra("archive [flags] <pattern>", "Archive a project (hide from status); --restore to un-archive; --list to show archived.",
 			func(fs *pflag.FlagSet) {
@@ -707,6 +708,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("dot", false, "With --graph: emit graphviz DOT (pipe to 'dot -Tpng' to render).")
 				fs.Bool("analyze", false, "With --graph --all: LLM analysis of cross-project work (themes, related work, opportunities).")
 				fs.String("model", "auto", "With --analyze: LLM provider (claude|gemini|openai|local|auto).")
+				fs.Bool("workbench", false, "Read sessions from the selected agent's isolated workbench.")
 			}, cmdSessions)),
 		withProjectCompletion(leafCobra("trace [flags] <pattern>", "Replay what an agent did in a session: prompts + tool calls (key arg, errors, latency).",
 			func(fs *pflag.FlagSet) {
@@ -729,6 +731,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("allow-override", false, "With --approve: ONE-TIME overrides -- even hard-floor tools (ssh, cloud CLIs, publishers, git history rewrite) PROMPT for a per-call Allow/Deny instead of being blocked. Every approval is logged. Implies --allow-elevated.")
 				fs.String("autonomy", "", "Full-auto (bypassPermissions) contract: guarded (reversible auto, outward prompts) | guarded-web (+ web reads auto) | full (true full auto, nothing walled). Empty = standard floor.")
 				fs.Bool("no-seed", false, "Send only what you type: suppress the invisible carried-context seeds (compaction re-seed + oversize continuation). Use with --resume '' to bisect a Usage-Policy refusal.")
+				fs.Bool("workbench", false, "Run this chat in the selected agent's isolated workbench.")
 			}, cmdChat)),
 		withProjectCompletion(leafCobra("rewind [flags] <pattern>", "Branch a chat session rewound to before message N (edit/rewind engine).",
 			func(fs *pflag.FlagSet) {

@@ -46,6 +46,7 @@ struct ChatPaneView: View {
     @Binding var chatModel: String
     @Binding var chatEffort: String
     @Binding var chatAgent: String
+    @Binding var chatWorkbench: Bool
     @Binding var pick: SessionPick
     // Bumped when the user explicitly asks for a session (History, the session
     // graph). Part of chatKey so re-selecting the session a project is ALREADY
@@ -147,6 +148,8 @@ struct ChatPaneView: View {
     // outlives this view) so an async drop/paste completion can't be
     // lost on a tab switch. Accessed as chat.pendingImages below.
     @State var sessions: [CommandemSessions.SessionInfo] = []
+    @State private var workbenchInfo: CommandemWorkbench.Info?
+    @State private var workbenchBusy = false
     // GLOBAL Claude usage (commandem usage --json sums across all registered
     // projects -- it takes no project arg) backing the color-coded quota
     // ring in the composer bar. The ring shows global quota because that is
@@ -239,7 +242,8 @@ struct ChatPaneView: View {
                                             mode: mode, agent: chatAgent, autonomy: chatAutonomy,
                                             allowElevated: chatAllowElevated,
                                             allowOverride: chatAllowOverride)
-        return reloadNonce == 0 ? base : base + "|r\(reloadNonce)"
+        let checkout = base + (chatWorkbench ? "|workbench" : "|main")
+        return reloadNonce == 0 ? checkout : checkout + "|r\(reloadNonce)"
     }
 
     // Quick appearance controls, offered inline (right-click the transcript)
@@ -304,6 +308,7 @@ struct ChatPaneView: View {
                         .background(Color.accentColor.opacity(0.18), in: Capsule())
                         .help("This chat is proxying \(ChatAgentPrefs.label(chatAgent)). Change it in the composer's ⋯ menu → Agent.")
                 }
+                workbenchControls
                 Text(sessionLabel)
                     .font(.caption).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.tail)
@@ -810,7 +815,8 @@ struct ChatPaneView: View {
             chat.controlKey = chatKey
             chat.start(commandemPath: model.commandemPath, project: project,
                        mode: mode, resume: resumeTarget,
-                       model: chatModel, effort: chatEffort, agent: chatAgent)
+                       model: chatModel, effort: chatEffort, agent: chatAgent,
+                       workbench: chatWorkbench)
         }
         // COLD-START RESUME RETRY: at app launch the chat pane can appear
         // before the stream's first snapshot resolves the commandem binary, so
@@ -825,14 +831,16 @@ struct ChatPaneView: View {
                   chat.everStarted, !chat.isRunning else { return }
             chat.start(commandemPath: path, project: project,
                        mode: mode, resume: effectiveResume,
-                       model: chatModel, effort: chatEffort, agent: chatAgent)
+                       model: chatModel, effort: chatEffort, agent: chatAgent,
+                       workbench: chatWorkbench)
         }
-        .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: chatAgent)) {
+        .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: chatAgent, workbench: chatWorkbench)) {
             sessions = []
             // Picker menu only - no longer on the chat-start path, so
             // a slow full session scan never delays opening a chat.
             let loaded = await CommandemSessions.list(
-                commandemPath: model.commandemPath, project: project, agent: chatAgent)
+                commandemPath: model.commandemPath, project: project, agent: chatAgent,
+                workbench: chatWorkbench)
             guard !Task.isCancelled else { return }
             sessions = loaded ?? []   // picker convenience; nil (failure) -> empty
             // Phase 417 repair: older provider switches could cross-save an ID,
@@ -843,7 +851,8 @@ struct ChatPaneView: View {
                !loaded.contains(where: { $0.id == saved }) {
                 let foreignOwner = await CommandemSessions.conflictingProvider(
                     commandemPath: model.commandemPath, project: project,
-                    currentProvider: chatAgent, id: saved, currentSessions: loaded)
+                    currentProvider: chatAgent, id: saved, currentSessions: loaded,
+                    workbench: chatWorkbench)
                 // Re-check after the async scans so a newly established session
                 // cannot be erased by stale work.
                 guard !Task.isCancelled,
@@ -866,6 +875,9 @@ struct ChatPaneView: View {
                     ChatTrace.note("PROVIDER-POINTER-REPAIRED \(project) selected=\(chatAgent) reason=\(reason) id=\(saved.prefix(8)) replacement=<fresh>")
                 }
             }
+        }
+        .task(id: "workbench|\(project)|\(chatAgent)") {
+            await refreshWorkbench()
         }
         .task(id: "\(project)|\(chatAgent)") {
             guard chatAgent == "claude" else { usage = nil; return }
@@ -976,6 +988,78 @@ struct ChatPaneView: View {
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
             ChatDraftPrefs.setDraft(draft, for: key)
         }
+    }
+
+    // One compact checkout control in the pane toolbar. Claude's archive is
+    // cwd-keyed, so only turn-based providers expose it; their resumed turns
+    // accept an explicit cwd and preserve the conversation while moving work.
+    private var workbenchControls: some View {
+        ChatWorkbenchControls(
+            agent: chatAgent, info: workbenchInfo, active: chatWorkbench,
+            workbenchBusy: workbenchBusy, chatBusy: chat.busy,
+            commandemAvailable: model.commandemPath != nil,
+            onEnable: { Task { await enableWorkbench() } },
+            onLand: { Task { await landWorkbench() } },
+            onMain: { chatWorkbench = false })
+    }
+
+    @MainActor private func refreshWorkbench() async {
+        workbenchInfo = nil
+        guard let all = await CommandemWorkbench.list(
+            commandemPath: model.commandemPath, project: project) else { return }
+        workbenchInfo = all.first { $0.agent == chatAgent }
+        if chatWorkbench && workbenchInfo == nil {
+            chatWorkbench = false
+            chat.notice = "The \(ChatAgentPrefs.label(chatAgent)) workbench no longer exists; using the main checkout."
+        }
+    }
+
+    @MainActor private func enableWorkbench() async {
+        guard !chat.busy else { return }
+        workbenchBusy = true
+        defer { workbenchBusy = false }
+        if workbenchInfo == nil {
+            let result = await CommandemWorkbench.create(
+                commandemPath: model.commandemPath, project: project, agent: chatAgent)
+            guard result.ok else {
+                chat.notice = "Could not create workbench: \(result.combined)"
+                return
+            }
+            await refreshWorkbench()
+        }
+        guard var info = workbenchInfo else {
+            chat.notice = "The workbench was created but could not be resolved."
+            return
+        }
+        // A clean workbench with no commits of its own can be caught up without
+        // integrating or stashing user work. Do this before the first routed
+        // turn so an old dormant workbench never starts against stale source.
+        if info.behind > 0 && info.ahead == 0 && !info.dirty {
+            let sync = await CommandemWorkbench.land(
+                commandemPath: model.commandemPath, project: project, agent: chatAgent)
+            guard sync.ok else {
+                chat.notice = "Could not sync workbench: \(sync.combined)"
+                return
+            }
+            await refreshWorkbench()
+            guard let refreshed = workbenchInfo else {
+                chat.notice = "The synced workbench could not be resolved."
+                return
+            }
+            info = refreshed
+        }
+        chatWorkbench = true
+        chat.notice = "Using \(info.branch). This agent now has its own files, index, and chat slot."
+    }
+
+    @MainActor private func landWorkbench() async {
+        guard !chat.busy, let info = workbenchInfo else { return }
+        workbenchBusy = true
+        defer { workbenchBusy = false }
+        let result = await CommandemWorkbench.land(
+            commandemPath: model.commandemPath, project: project, agent: info.agent)
+        chat.notice = result.ok ? result.output : "Workbench land failed: \(result.combined)"
+        await refreshWorkbench()
     }
 
     // fmtTokens renders a token count compactly: 18342 -> "18k".

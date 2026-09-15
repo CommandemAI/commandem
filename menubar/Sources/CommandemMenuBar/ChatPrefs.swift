@@ -967,6 +967,24 @@ enum ProjectDefaultViewPrefs {
     }
 }
 
+// Checkout choice is pane- and provider-scoped. A Codex workbench in the
+// primary pane must not move Claude, or the secondary pane, away from main.
+// The base project remains the conversation/preference identity; this bit only
+// asks the CLI to resolve the selected provider's durable worktree.
+enum ChatWorkbenchPrefs {
+    private static func key(project: String, prefKey: String, agent: String) -> String {
+        "commandem.chatWorkbench.\(project).\(prefKey).\(agent)"
+    }
+
+    static func enabled(for project: String, prefKey: String, agent: String) -> Bool {
+        UserDefaults.standard.bool(forKey: key(project: project, prefKey: prefKey, agent: agent))
+    }
+
+    static func setEnabled(_ enabled: Bool, for project: String, prefKey: String, agent: String) {
+        UserDefaults.standard.set(enabled, forKey: key(project: project, prefKey: prefKey, agent: agent))
+    }
+}
+
 @MainActor
 final class ProjectViewState: ObservableObject {
     let project: String
@@ -999,11 +1017,19 @@ final class ProjectViewState: ObservableObject {
             // restores THAT provider's effort (395.1), so a Claude "Ultracode"
             // can never ride into a codex session.
             chatEffort = ChatEffortPrefs.effort(for: project, agent: chatAgent)
+            chatWorkbench = ChatWorkbenchPrefs.enabled(
+                for: project, prefKey: prefKey, agent: chatAgent)
             let hasPaneSession = ChatLiveSessionPrefs.id(
                 for: project, agent: chatAgent, preferenceKey: prefKey) != nil
             chatPick = ChatPickPrefs.pick(
                 for: prefKey, agent: chatAgent,
                 fallback: prefKey != project && !hasPaneSession ? .fresh : .auto)
+        }
+    }
+    @Published var chatWorkbench: Bool {
+        didSet {
+            ChatWorkbenchPrefs.setEnabled(
+                chatWorkbench, for: project, prefKey: prefKey, agent: chatAgent)
         }
     }
     @Published var chatPick: SessionPick {
@@ -1062,6 +1088,8 @@ final class ProjectViewState: ObservableObject {
         self.chatModel = ChatModelPrefs.model(for: project, agent: agent)
         self.chatEffort = ChatEffortPrefs.effort(for: project, agent: agent)
         self.chatAgent = agent
+        self.chatWorkbench = ChatWorkbenchPrefs.enabled(
+            for: project, prefKey: pk, agent: agent)
         // A second pane with no prior selection starts a new conversation.
         // Falling back to @latest here can attach both panes to the same
         // provider transcript before either has a pane-owned session pointer.

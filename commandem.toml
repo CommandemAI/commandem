@@ -4181,4 +4181,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   status = "done"
   note = "Trigger: Codex chats showed no thinking updates although Commandem Show thinking was enabled. Evidence: the app-server bridge listened for item/reasoning/summaryTextDelta, but turn/start sent effort without summary; installed Codex 0.154.0 exposes summary auto, concise, detailed, or none; the user config has no summary default; recent local reasoning items had zero summary parts. Mechanism: Commandem waited for an event it never requested. Change: request detailed user-visible reasoning summaries in both the approval app-server and exec transports; stream summary deltas and use completed summary parts as a fallback, deduplicated by reasoning item ID. Privacy boundary: raw private reasoning content is not forwarded. Proven: adapter and protocol fixtures pass, including streamed/fallback deduplication; live installed-Codex probes produced summary content through both app-server and exec JSON; go test ./... and go test -race ./internal/agents pass. The Show thinking preference is unset, which means its default is on."
   issue = 0
+
+[[phase]]
+  title = "Route concurrent chats through agent workbenches"
+  status = "done"
+  note = "Completed 2026-09-15. Trigger: independent panes still shared one checkout and hit the two-chat safety cap. Evidence: chat launches always resolved the base project while phase 431 workbenches were invisible to chat; the dormant Codex workbench was unused and stale. Mechanism: conversation identity and checkout isolation had no routing contract. Change: chat and session commands now accept a workbench route; each non-Claude provider and pane persists its own checkout choice; the chat header can create, safely catch up, expose drift, land, and return to main; every restart and recovery path preserves the selected checkout. The base project remains the pane and conversation identity, and the shared-checkout cap remains intact. Verification: a hermetic end-to-end test filled both base chat slots and proved a third Codex turn executed in the workbench cwd; full Go suite passed; full macOS suite passed 1,256 tests with 26 intentional skips; 95 visual snapshots rendered and the new checkout fixture was inspected; optimized release build and architecture audit passed."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Shipped integration between phases 430 and 431. Added machine-readable workbench state, routed session history, provider-and-pane-scoped persistence, stale-workbench safe sync, branch/drift visibility, and Land/main controls. Recovery paths including reconnect, model switch, refusal retry, stop fallback, and fork retain the workbench. CLI reference regenerated. Delivery install follows this commit."
+    at = "2026-09-15T04:18:25Z"
 # <<< commandem roadmap <<<

@@ -679,6 +679,7 @@ struct ConfigPaneView: View {
 struct HistoryPaneView: View {
     let project: String
     var agent: String = "claude"
+    var workbench = false
     let model: CommandemModel
     let onResume: (String) -> Void
 
@@ -721,8 +722,8 @@ struct HistoryPaneView: View {
                         .accessibilityLabel("Clear search")
                     }
                     Button("Refresh") {
-                        Self.cache.invalidate(CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent))
-                        CommandemSessions.invalidate(commandemPath: model.commandemPath, project: project, agent: agent)
+                        Self.cache.invalidate(CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, workbench: workbench))
+                        CommandemSessions.invalidate(commandemPath: model.commandemPath, project: project, agent: agent, workbench: workbench)
                         reload += 1
                     }
                 }
@@ -839,8 +840,8 @@ struct HistoryPaneView: View {
                 }
             }
         }
-        .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent) + "|\(reload)") {
-            let cacheKey = CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent)
+        .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, workbench: workbench) + "|\(reload)") {
+            let cacheKey = CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, workbench: workbench)
             if let hit = Self.cache.cached(cacheKey) {
                 sessions = hit.value
                 sessionsFailed = false
@@ -850,7 +851,8 @@ struct HistoryPaneView: View {
                 loading = true
             }
             let fetched = await CommandemSessions.list(
-                commandemPath: model.commandemPath, project: project, agent: agent)
+                commandemPath: model.commandemPath, project: project, agent: agent,
+                workbench: workbench)
             guard !Task.isCancelled else { return }
             if let fetched {
                 sessions = fetched
@@ -867,7 +869,7 @@ struct HistoryPaneView: View {
             Task {
                 let t = await CommandemSessions.turns(
                     commandemPath: model.commandemPath, project: project,
-                    session: sel.id, n: 200, agent: agent)
+                    session: sel.id, n: 200, agent: agent, workbench: workbench)
                 guard selected?.id == sel.id else { return }
                 turns = t
                 turnsLoading = false

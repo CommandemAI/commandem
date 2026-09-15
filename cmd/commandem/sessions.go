@@ -262,6 +262,7 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	all, _ := cmd.Flags().GetBool("all")
 	analyze, _ := cmd.Flags().GetBool("analyze")
 	model, _ := cmd.Flags().GetString("model")
+	useWorkbench, _ := cmd.Flags().GetBool("workbench")
 
 	agent, _ := cmd.Flags().GetString("agent")
 	if agent == "" {
@@ -312,6 +313,14 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
+	}
+	if useWorkbench {
+		routed, rerr := agentWorkbenchConfig(*cfg, agent)
+		if rerr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: sessions workbench: %v\n", rerr)
+			return 1
+		}
+		cfg = routed
 	}
 
 	if agent == "gemini" {

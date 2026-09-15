@@ -1,11 +1,15 @@
 package e2e
 
 import (
+	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/agents"
 )
 
 // TestWorkbenchLifecycle drives the real binary through create -> land -> rm,
@@ -24,6 +28,77 @@ func TestWorkbenchLifecycle(t *testing.T) {
 	wt := filepath.Join(filepath.Dir(repo), "worktrees", "alpha-codex")
 	if _, err := os.Stat(wt); err != nil {
 		t.Fatalf("worktree not created at %s: %v", wt, err)
+	}
+
+	// The desktop chat bridge consumes this stable state contract to decide
+	// whether to create, route, sync, or land the provider workbench.
+	listJSON, listErr, listCode := c.run("workbench", "ls", "--json", "alpha")
+	if listCode != 0 {
+		t.Fatalf("workbench json exited %d: %s%s", listCode, listJSON, listErr)
+	}
+	var report struct {
+		Project     string `json:"project"`
+		Workbenches []struct {
+			Agent, Branch, Dir, Summary string
+			Dirty                       bool
+			Ahead, Behind               int
+		} `json:"workbenches"`
+	}
+	if err := json.Unmarshal([]byte(listJSON), &report); err != nil {
+		t.Fatalf("workbench json: %v\n%s", err, listJSON)
+	}
+	// macOS canonicalizes /var to /private/var in `git worktree list`, while
+	// testing.T.TempDir reports the shorter spelling. Compare the filesystem
+	// objects instead of their two equivalent path spellings.
+	sameDir := false
+	if len(report.Workbenches) == 1 {
+		wantDir, wantDirErr := os.Stat(wt)
+		gotDir, gotDirErr := os.Stat(report.Workbenches[0].Dir)
+		sameDir = wantDirErr == nil && gotDirErr == nil && os.SameFile(wantDir, gotDir)
+	}
+	if report.Project != "alpha" || len(report.Workbenches) != 1 ||
+		report.Workbenches[0].Agent != "codex" ||
+		report.Workbenches[0].Branch != "agent/codex" ||
+		!sameDir || report.Workbenches[0].Dirty ||
+		report.Workbenches[0].Ahead != 0 || report.Workbenches[0].Behind != 0 {
+		t.Fatalf("unexpected workbench json: %+v", report)
+	}
+	// Session discovery resolves the same worktree without starting or spending
+	// provider quota. An empty archive is still a successful routed read.
+	if out, stderr, code := c.run("sessions", "--json", "--agent", "codex", "--workbench", "alpha"); code != 0 || !strings.Contains(out, `"provider": "codex"`) {
+		t.Fatalf("workbench sessions exited %d: %s%s", code, out, stderr)
+	}
+
+	// Fill both safe interactive slots on the BASE checkout, then prove a real
+	// chat invocation still starts in the workbench's distinct lock namespace.
+	// The provider itself is a local JSON fixture, so this spends no quota.
+	lockPath := filepath.Join(c.home, "Library", "Application Support", "commandem", "agents.lock")
+	releaseClaude, err := agents.AcquireAt(lockPath, repo, "alpha", "chat")
+	if err != nil {
+		t.Fatalf("occupy base Claude slot: %v", err)
+	}
+	t.Cleanup(releaseClaude)
+	releaseGemini, err := agents.AcquireAt(lockPath, repo, "alpha", "chat:gemini")
+	if err != nil {
+		t.Fatalf("occupy base Gemini slot: %v", err)
+	}
+	t.Cleanup(releaseGemini)
+	fixture := filepath.Join(c.home, "codex-workbench-fixture")
+	writeF(t, fixture, "#!/bin/sh\nprintf '{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"cwd=%s\"}}\\n' \"$PWD\"\nprintf '%s\\n' '{\"type\":\"thread.started\",\"thread_id\":\"fixture-thread\"}' '{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":7,\"output_tokens\":3}}'\n")
+	if err := os.Chmod(fixture, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(binPath, "chat", "--agent", "codex", "--workbench", "alpha")
+	cmd.Env = []string{"HOME=" + c.home, "PATH=" + os.Getenv("PATH"), "COMMANDEM_CODEX_BIN=" + fixture}
+	cmd.Stdin = strings.NewReader("{\"text\":\"probe\"}\n")
+	var chatOut, chatErr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &chatOut, &chatErr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("workbench chat while base is full: %v\n%s%s", err, chatOut.String(), chatErr.String())
+	}
+	if !strings.Contains(chatOut.String(), "cwd=") ||
+		!strings.Contains(chatOut.String(), filepath.Join("worktrees", "alpha-codex")) {
+		t.Fatalf("chat did not execute in the workbench:\n%s%s", chatOut.String(), chatErr.String())
 	}
 
 	// It must be registered as its OWN project -- that distinct entry is what
