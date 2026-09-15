@@ -93,7 +93,7 @@ test-race:
 e2e:
 	go test -v -count=1 ./test/e2e/
 menubar-test:
-	cd menubar && /usr/bin/xcrun --toolchain XcodeDefault swift test
+	cd menubar && ./swiftpm.sh test
 # verify-install (395.5): prove the DELIVERED artifacts match what was built
 # and tested -- the check every provider-campaign session ran by hand, made
 # repeatable. Fails if: the installed app's executable differs from the
@@ -118,7 +118,7 @@ verify-install: verify-architectures
 # Exercise the actual desktop transport and Go chat proxy with a fixture vendor
 # executable. Building the CLI here prevents accidentally testing stale logic.
 menubar-chat-test: build
-	cd menubar && COMMANDEM_TEST_CHAT_CLI="$(CURDIR)/commandem" /usr/bin/xcrun --toolchain XcodeDefault swift test --filter CodexModelSwitchIntegrationTests
+	cd menubar && COMMANDEM_TEST_CHAT_CLI="$(CURDIR)/commandem" ./swiftpm.sh test --filter CodexModelSwitchIntegrationTests
 # iOS unit tests: regenerate the Xcode project from project.yml, then run the
 # PolarisTests bundle on the installed simulator runtime. Same tier as
 # `make snapshots` -- dev-run, deliberately NOT in pre-commit (xcodebuild
