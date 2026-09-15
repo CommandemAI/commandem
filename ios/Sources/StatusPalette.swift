@@ -26,6 +26,22 @@ enum StatusPalette {
     static var warn: Color { colorBlind ? Color(hex: "E69F00") : .orange } // mixed / attention
     static var info: Color { colorBlind ? Color(hex: "56B4E9") : .blue }   // active / live / running
 
+    // A full palette supplies semantic status hues. The explicit accessibility
+    // preference still wins, matching the Mac rule that user-selected CVD
+    // colors override theme-provided status colors.
+    static func good(theme: MobileTheme?) -> Color {
+        colorBlind ? Color(hex: "0072B2") : theme.map { Color(hex: $0.status.good) } ?? .green
+    }
+    static func bad(theme: MobileTheme?) -> Color {
+        colorBlind ? Color(hex: "D55E00") : theme.map { Color(hex: $0.status.bad) } ?? .red
+    }
+    static func warn(theme: MobileTheme?) -> Color {
+        colorBlind ? Color(hex: "E69F00") : theme.map { Color(hex: $0.status.warn) } ?? .orange
+    }
+    static func info(theme: MobileTheme?) -> Color {
+        colorBlind ? Color(hex: "56B4E9") : theme.map { Color(hex: $0.status.info) } ?? .blue
+    }
+
     // color maps a semantic status bucket to its palette color, so a caller
     // never re-derives semantics from a raw hue (the `if color == .orange`
     // anti-pattern that silently breaks when the palette swaps for CVD mode).
@@ -38,23 +54,5 @@ enum StatusPalette {
         case .info: return info
         case .neutral: return .secondary
         }
-    }
-}
-
-extension Color {
-    // 6-hex-digit ("RRGGBB") init. Invalid input falls back to gray rather than
-    // crashing, so a bad value can never take the app down. Mirrors the Mac
-    // app's Color(hex:) so the CVD-safe values render identically.
-    init(hex: String) {
-        let s = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
-        var v: UInt64 = 0
-        guard s.count == 6, Scanner(string: s).scanHexInt64(&v) else {
-            self = .gray
-            return
-        }
-        self = Color(.sRGB,
-                     red: Double((v >> 16) & 0xFF) / 255,
-                     green: Double((v >> 8) & 0xFF) / 255,
-                     blue: Double(v & 0xFF) / 255)
     }
 }

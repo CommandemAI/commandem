@@ -91,6 +91,7 @@ final class CommandemAPITests: XCTestCase {
         api.baseURL = "http://stub.test:7375"
         api.token = "test-token-test-token-test-token-xx"
         api.demo = false
+        api.configured = true
         return api
     }
 
@@ -214,6 +215,27 @@ final class CommandemAPITests: XCTestCase {
                        "Bearer test-token-test-token-test-token-xx")
     }
 
+    func testThemesUseAuthenticatedReadOnlyCatalogAndRefreshCache() async throws {
+        StubURLProtocol.reset(body: """
+        {"active":"paper","themes":[{"id":"paper","name":"Paper","appearance":"light",
+        "background":"#f7f5ef","foreground":"#272822","accent":"#356ae6",
+        "status":{"good":"#137333","warn":"#7a5d00","bad":"#b3261e","info":"#00796b"},
+        "surfaces":{"base":"#f7f5ef","surface":"#eae8e2","elevated":"#deddd8","sidebar":"#efede7","inset":"#e8e7e1"},
+        "source":"commandem:builtin"}]}
+        """)
+        let api = freshAPI()
+        await api.refreshThemes()
+        XCTAssertEqual(api.themeCatalog.active, "paper")
+        XCTAssertEqual(api.themeCatalog.themes.first?.name, "Paper")
+        XCTAssertEqual(api.mobileTheme(selection: MobileThemeSelection.followMac)?.id, "paper")
+        XCTAssertNil(api.themeLoadError)
+        let request = StubURLProtocol.captured[0].request
+        XCTAssertEqual(request.url?.path, "/api/themes")
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"),
+                       "Bearer test-token-test-token-test-token-xx")
+    }
+
     func testStaleApprovalDecisionSurfacesServerExplanation() async {
         StubURLProtocol.reset(status: 404, body: #"{"error":"approval already answered or expired"}"#)
         let api = freshAPI()
@@ -235,6 +257,7 @@ final class CommandemAPITests: XCTestCase {
         _ = try await api.runDiff(project: "commandem", branch: "demo")
         _ = try await api.project(name: "commandem")
         _ = try await api.roadmap()
+        _ = try await api.themes()
         try await api.dispatch(action: "kill", flags: ["all": "true"])
         let plan = try await api.conductPlan(goal: "g")
         try await api.conductExecute(goal: "g", assigns: plan)

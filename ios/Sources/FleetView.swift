@@ -8,6 +8,7 @@ import SwiftUI
 struct FleetView: View {
     @EnvironmentObject var api: CommandemAPI
     @EnvironmentObject var reach: ReachabilityModel
+    @Environment(\.mobileTheme) private var mobileTheme
     @State private var data: QueueResponse?
     @State private var error: String?
     @State private var loading = true
@@ -90,7 +91,7 @@ struct FleetView: View {
     private var runList: some View {
         List {
             if !inFlight.isEmpty {
-                Section(header: Text("In flight (\(inFlight.count))").foregroundStyle(StatusPalette.info)) {
+                Section(header: Text("In flight (\(inFlight.count))").foregroundStyle(StatusPalette.info(theme: mobileTheme))) {
                     ForEach(inFlight) { run in
                         RunRow(run: run) { killTarget = run }
                     }
@@ -110,6 +111,7 @@ struct FleetView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .mobileThemedScrollableBackground()
         .overlay { if inFlight.isEmpty && receipts.isEmpty { emptyState } }
     }
 
@@ -167,8 +169,11 @@ struct FleetView: View {
 struct RunRow: View {
     let run: WebRun
     let onKill: () -> Void
+    @Environment(\.mobileTheme) private var mobileTheme
 
-    private var dotColor: Color { run.phase == "executing" ? StatusPalette.info : StatusPalette.warn }
+    private var dotColor: Color {
+        run.phase == "executing" ? StatusPalette.info(theme: mobileTheme) : StatusPalette.warn(theme: mobileTheme)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -240,6 +245,7 @@ struct RunReviewTarget: Identifiable, Hashable {
 }
 
 struct RunDiffView: View {
+    @Environment(\.mobileTheme) private var mobileTheme
     let target: RunReviewTarget
     @EnvironmentObject var api: CommandemAPI
     @Environment(\.dismiss) private var dismiss
@@ -263,12 +269,12 @@ struct RunDiffView: View {
                             .font(.caption2).foregroundStyle(.secondary)
                         if response.truncated {
                             Text("Diff capped at 512 KB. Review the remainder on the Mac.")
-                                .font(.caption2).foregroundStyle(StatusPalette.warn)
+                                .font(.caption2).foregroundStyle(StatusPalette.warn(theme: mobileTheme))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
-                    .background(.bar)
+                    .background(mobileTheme.map { Color(hex: $0.surfaces.elevated) } ?? Color(.secondarySystemBackground))
                 }
             } else if let error {
                 ContentUnavailableView(
@@ -351,6 +357,7 @@ struct ComposeTaskView: View {
                     Text("Staged only: nothing runs until the runner is started (or you approve it at the Mac).")
                 }
             }
+            .mobileThemedScrollableBackground()
             .navigationTitle("Queue a task")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -470,6 +477,7 @@ struct ConductView: View {
                     Section { Text(error).font(.callout).foregroundStyle(.red) }
                 }
             }
+            .mobileThemedScrollableBackground()
             .navigationTitle("Conduct a fleet")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
