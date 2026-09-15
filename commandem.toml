@@ -4279,4 +4279,15 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Completed 2026-09-15. Trigger/evidence: Phase 138 consolidated PR review requests into Notifications but explicitly deferred deleting ReviewsDialog; the notification row only opened GitHub while a separate header checkmark opened the actionable in-app review workspace. Mechanism: intake and execution had different entrypoints, so the UI still presented two inboxes. Change/effect: a review notification now offers Review as its primary action, opens ReviewsDialog focused on that project/PR, and retains Open GitHub separately; the redundant title-bar and overflow peer-review entries are gone. The workspace remains directly searchable through the command palette and app menu for deliberate use. Removing the menu item also lowered the guarded symbol-in-menu debt from 36 to 35. Confidence: NotificationCenterTests 8/8, focused render-debt guard 1/1, full Swift suite 1271 tests with 26 intentional skips and 0 failures; 102 snapshots rendered, and notification-review plus focused-workspace screens were inspected at original resolution."
     at = "2026-09-15T06:52:59Z"
+
+[[phase]]
+  title = "Remove redundant Themes header button"
+  status = "done"
+  note = "Trigger: the owner considers Themes a Settings preference and does not want a dedicated title-bar action. Evidence: the header currently exposes adjacent paint-palette and gear buttons; both open Settings, with the palette additionally forcing the Appearance tab. Mechanism: two global buttons lead to the same settings surface and inflate persistent header chrome. Remove the palette shortcut while retaining Themes under Settings > Appearance."
+  milestone = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+  [[phase.comment]]
+    text = "Completed 2026-09-15. Trigger: the owner said Themes does not need dedicated header chrome and belongs under Settings. Evidence: both a standalone paint-palette button and a full Theme submenu in the header ellipsis duplicated Settings > Appearance; the submenu also kept installed-theme arrays and appearance preferences in the titlebar invalidation key and launched a theme-list fetch on window load. Mechanism: a preference surface was treated as a persistent global action, adding visual and refresh cost. Change/effect: removed the palette button, header Theme submenu, three cached preference values, and the window-load theme fetch; Settings > Appearance remains the sole theme, mode, accent, and import surface. Lowered the guarded symbol-in-menu debt from 35 to 34. Confidence: focused render guard 1/1; full Swift suite 1271 tests, 26 intentional skips, 0 failures; live harness captured 11 assembled-window states and the default window was inspected at original resolution."
+    at = "2026-09-15T07:05:36Z"
 # <<< commandem roadmap <<<

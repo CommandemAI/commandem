@@ -1162,8 +1162,8 @@ struct CommandemWindowView: View {
         .background(LayoutBeaconProbe(counter: .window))
     }
 
-    // Every BY-VALUE input the titlebar sections DISPLAY (button states, the
-    // approvals badge, the theme submenu, the appearance checkmarks). Drives
+    // Every BY-VALUE input the titlebar sections DISPLAY (button states and the
+    // approvals badge). Drives
     // TitlebarBarAccessory's keyed update -- see its doc for why a missed
     // input goes stale rather than storming.
     private var titlebarKey: [AnyHashable] {
@@ -1172,8 +1172,7 @@ struct CommandemWindowView: View {
          AnyHashable(homeActive), AnyHashable(selectMode),
          AnyHashable(sidebarFiles), AnyHashable(roadmapCompanionProject != nil),
          AnyHashable(model.pendingApprovals.count),
-         AnyHashable(quickAppearanceMode), AnyHashable(themeActive),
-         AnyHashable(themeNames), AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
+         AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
     }
 
     // The primary pane's identity/value key: reassign the isolated rootView
@@ -2020,15 +2019,6 @@ struct CommandemWindowView: View {
             }
             .help("Provider usage and subscription quota")
             Button {
-                UserDefaults.standard.set("appearance", forKey: "commandem.settingsTab")
-                homeActive = false
-                notifCenterActive = false
-                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { settingsActive = true }
-            } label: {
-                Image(systemName: "paintpalette")
-            }
-            .help("Themes and appearance")
-            Button {
                 homeActive = false
                 notifCenterActive = false
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { settingsActive = true }
@@ -2071,54 +2061,6 @@ struct CommandemWindowView: View {
                 Button { showGuidedNew = true } label: { Label("New project (guided)…", systemImage: "wand.and.stars") }
                 Button { showChangelog = true } label: { Label("What's new", systemImage: "sparkles") }
                 Divider()
-                Menu {
-                    // Buttons, not a Picker: a Picker in a Menu is an
-                    // AppKitPopUpAdaptor re-synced on every eager menu build.
-                    Section("Appearance") {
-                        Button { quickAppearanceMode = "system" } label: {
-                            Text(quickAppearanceMode == "system" ? "✓ System" : "   System")
-                        }
-                        Button { quickAppearanceMode = "light" } label: {
-                            Text(quickAppearanceMode == "light" ? "✓ Light" : "   Light")
-                        }
-                        Button { quickAppearanceMode = "dark" } label: {
-                            Text(quickAppearanceMode == "dark" ? "✓ Dark" : "   Dark")
-                        }
-                    }
-                    Divider()
-                    Button {
-                        Task { await ThemeStore.deactivate(commandemPath: model.commandemPath)
-                               await refreshThemeList() }
-                    } label: {
-                        if themeActive.isEmpty { menuCheck("Presets (built-in)", selected: true) }
-                        else { Text("Presets (built-in)") }
-                    }
-                    ForEach(themeNames, id: \.self) { name in
-                        Button {
-                            Task { await ThemeStore.activate(name, commandemPath: model.commandemPath)
-                                   await refreshThemeList() }
-                        } label: {
-                            if themeActive == name { menuCheck(name, selected: true) }
-                            else { Text(name) }
-                        }
-                    }
-                    Divider()
-                    Button("Import VS Code / Cursor themes") {
-                        Task {
-                            let n = await ThemeStore.importAllVSCode(commandemPath: model.commandemPath)
-                            await refreshThemeList()
-                            model.flash(n > 0 ? "Imported \(n) theme(s)" : "No VS Code themes found to import")
-                        }
-                    }
-                    Button("More theme options…") {
-                        UserDefaults.standard.set("appearance", forKey: "commandem.settingsTab")
-                        homeActive = false
-                        notifCenterActive = false
-                        settingsActive = true
-                    }
-                } label: {
-                    Label("Theme", systemImage: "paintpalette")
-                }
                 Toggle(isOn: $paneSplitVertical) {
                     Label("Stack split panes vertically", systemImage: "rectangle.split.1x2")
                 }
@@ -2745,7 +2687,6 @@ struct CommandemWindowView: View {
         .onChange(of: model.projects) { _ in recomputeGroups() }
         .onChange(of: model.groupOverrides) { _ in recomputeGroups() }
         .onAppear { recomputeGroups() }
-        .task { await refreshThemeList() }
         // The launch-settle latch for the companion gate (see
         // roadmapCompanionProject). Waits for the FIRST snapshot (projects
         // non-empty) plus a 4s quiet margin, so the companion's full-pane
@@ -3305,19 +3246,6 @@ struct CommandemWindowView: View {
             p, statusMode: sidebarStatusRaw,
             attention: model.attentionNames.contains(p.name),
             active: model.activeNames.contains(p.name))
-    }
-
-    // Theme quick-switch backing (the ellipsis Theme submenu). Menus build
-    // eagerly, so the list is CACHED state loaded at window appear + after
-    // any change -- never an await inside menu content.
-    @State private var themeNames: [String] = []
-    @State private var themeActive = ""
-    @AppStorage(ThemePrefs.modeKey) private var quickAppearanceMode = "system"
-
-    private func refreshThemeList() async {
-        let inst = await ThemeStore.installed(commandemPath: model.commandemPath)
-        themeNames = inst.names
-        themeActive = inst.active
     }
 
     // Distinct smart-group names present this tick, alphabetical. Cheap:
