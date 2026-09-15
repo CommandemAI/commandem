@@ -688,6 +688,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.String("interval", "15s", "Tick interval between queue scans.")
 				fs.String("budget-runs", "0", "Stop after this many successful runs (0 = unlimited).")
+				fs.Int("workers", 3, fmt.Sprintf("Max queued projects processed concurrently (ceiling %d).", maxFanoutCeiling()))
 				fs.Bool("auto-execute", false, "Also EXECUTE awaiting-approval runs (opt-in).")
 				fs.Bool("worktree", false, "Isolate each run in a throwaway git worktree on a fresh branch (meaningful with --auto-execute; same isolation as autopilot --worktree).")
 				fs.String("verify", "", "Global verify gate: run this check after every auto-executed task; non-zero marks the run failed (e.g. \"go test ./...\"). Per-task --verify set at enqueue time takes precedence.")
