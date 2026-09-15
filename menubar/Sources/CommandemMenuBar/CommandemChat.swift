@@ -2879,10 +2879,10 @@ final class ChatRegistry: ObservableObject {
                 guard let self else { return }
                 let c = self.chat(for: project)
                 guard !c.isRunning else { return } // already open/running
-                let mode = ChatModePrefs.mode(for: project)
-                let modelName = ChatModelPrefs.model(for: project, agent: ChatAgentPrefs.agent(for: project))
-                let effort = ChatEffortPrefs.effort(for: project)
                 let agent = ChatAgentPrefs.agent(for: project)
+                let mode = ChatModePrefs.mode(for: project, agent: agent)
+                let modelName = ChatModelPrefs.model(for: project, agent: agent)
+                let effort = ChatEffortPrefs.effort(for: project)
                 let resume = CommandemChat.resumeID(
                     agent: agent, pick: ChatPickPrefs.pick(for: project, agent: agent),
                     project: project)

@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -9,6 +10,20 @@ import (
 	"testing"
 	"time"
 )
+
+func TestAntigravityFullAccessNotice(t *testing.T) {
+	var out bytes.Buffer
+	err := ChatViaAgent(context.Background(), &antigravityAgent{}, ChatOpts{
+		Project: "test", WorkingDir: t.TempDir(), Mode: "bypassPermissions",
+	}, bytes.NewReader(nil), &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); !strings.Contains(got, "Full access is active") ||
+		!strings.Contains(got, "--dangerously-skip-permissions") || strings.Contains(got, "terminal sandbox enabled") {
+		t.Fatalf("wrong full-access notice: %s", got)
+	}
+}
 
 func TestAntigravityCommand(t *testing.T) {
 	a, ok := LookupTurnAgent("antigravity")
@@ -25,8 +40,13 @@ func TestAntigravityCommand(t *testing.T) {
 	if strings.Contains(got, "skip-permissions") || strings.Contains(got, "--continue") {
 		t.Fatal(got)
 	}
-	if a.Command(context.Background(), "", "", "", "", "bypassPermissions", "").Err == nil {
-		t.Fatal("unsafe mode accepted")
+	if strings.Contains(got, "--new-project") {
+		t.Fatalf("a resumed conversation must retain its native project: %s", got)
+	}
+	full := a.Command(context.Background(), "", "", "", "", "bypassPermissions", "")
+	fullArgs := strings.Join(full.Args[1:], " ")
+	if !strings.Contains(fullArgs, "--dangerously-skip-permissions") || !strings.Contains(fullArgs, "--new-project") || strings.Contains(fullArgs, "--sandbox") {
+		t.Fatalf("new full-access chats must bind cwd as a native project and use bypass without sandbox: %s", fullArgs)
 	}
 }
 

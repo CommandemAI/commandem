@@ -15,15 +15,15 @@ final class WindowPrefsTests: XCTestCase {
 
     func testChatModePrefsDefaultsToDefaultWhenUnset() {
         let p = projName()
-        XCTAssertEqual(ChatModePrefs.mode(for: p), "bypassPermissions",
+        XCTAssertEqual(ChatModePrefs.mode(for: p, agent: "claude"), "bypassPermissions",
                        "unset project must return the global default (Guarded auto)")
     }
 
     func testChatModePrefsRoundTripsValidMode() {
         let p = projName()
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatMode.\(p)") }
-        ChatModePrefs.setMode("plan", for: p)
-        XCTAssertEqual(ChatModePrefs.mode(for: p), "plan")
+        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatMode.\(p).claude") }
+        ChatModePrefs.setMode("plan", for: p, agent: "claude")
+        XCTAssertEqual(ChatModePrefs.mode(for: p, agent: "claude"), "plan")
     }
 
     func testChatModePrefsIgnoresInvalidStoredMode() {
@@ -32,7 +32,7 @@ final class WindowPrefsTests: XCTestCase {
         let p = projName()
         defer { UserDefaults.standard.removeObject(forKey: "commandem.chatMode.\(p)") }
         UserDefaults.standard.set("garbage", forKey: "commandem.chatMode.\(p)")
-        XCTAssertEqual(ChatModePrefs.mode(for: p), "bypassPermissions")
+        XCTAssertEqual(ChatModePrefs.mode(for: p, agent: "claude"), "bypassPermissions")
     }
 
     // MARK: - ChatPickPrefs (new today — load-bearing for the

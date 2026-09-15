@@ -6,18 +6,19 @@ import XCTest
 final class ChatProviderModelsTests: XCTestCase {
     @MainActor func testAntigravityNativeControlsAndResume() {
         XCTAssertTrue(ChatAgentPrefs.all.contains("antigravity"))
-        XCTAssertEqual(ChatModePrefs.modes(for: "antigravity"), ["default", "acceptEdits", "plan"])
+        XCTAssertEqual(ChatModePrefs.modes(for: "antigravity"), ["default", "acceptEdits", "plan", "bypassPermissions"])
         XCTAssertEqual(ChatModePrefs.modes(for: "gemini"), ["plan", "default", "acceptEdits", "bypassPermissions"])
         XCTAssertEqual(ChatModePrefs.effective("auto", agent: "gemini"), "default")
         XCTAssertEqual(ChatModePrefs.providerDescription("default", agent: "gemini"), "asks before edits and commands")
         XCTAssertEqual(ChatModePrefs.modes(for: "local"), ["plan", "default", "acceptEdits", "bypassPermissions"])
         XCTAssertEqual(ChatModePrefs.effective("auto", agent: "local"), "default")
         XCTAssertEqual(ChatModePrefs.providerDescription("default", agent: "local"), "project reads are confined; edits and commands ask")
-        XCTAssertEqual(ChatModePrefs.providerLabel("bypassPermissions", agent: "antigravity"), "Default")
+        XCTAssertEqual(ChatModePrefs.providerLabel("bypassPermissions", agent: "antigravity"), "Full access")
+        XCTAssertTrue(ChatModePrefs.providerDescription("bypassPermissions", agent: "antigravity").contains("every tool"))
         XCTAssertEqual(ChatEffortPrefs.all(for: "antigravity"), ["default", "low", "medium", "high"])
         let args = CommandemChat.launchArguments(project: "test", mode: "bypassPermissions", resume: "agy-thread",
                                                  fork: false, model: "custom-agy", effort: "high", agent: "antigravity")
-        XCTAssertEqual(args, ["chat", "--agent", "antigravity", "--mode", "default", "--model", "custom-agy",
+        XCTAssertEqual(args, ["chat", "--agent", "antigravity", "--mode", "bypassPermissions", "--model", "custom-agy",
                               "--effort", "high", "--resume", "agy-thread", "test"])
         XCTAssertNil(CommandemChat.launchAutonomy(agent: "antigravity", configured: "full"))
         let project = "agy-resume-" + UUID().uuidString
@@ -27,6 +28,37 @@ final class ChatProviderModelsTests: XCTestCase {
         XCTAssertNil(CommandemChat.resumeID(agent: "antigravity", pick: .fresh, project: project))
         XCTAssertEqual(CommandemChat.resumeID(agent: "antigravity", pick: .providerResume("gemini", "foreign"), project: project), "agy-thread")
         XCTAssertEqual(ChatProviderModels.models(for: "antigravity", selected: "custom-agy"), ["default", "custom-agy"])
+    }
+
+    @MainActor func testAntigravityFullAccessMustBeSelectedForThatProvider() {
+        let key = "agy-mode-" + UUID().uuidString
+        defer {
+            for stored in UserDefaults.standard.dictionaryRepresentation().keys where stored.contains(key) {
+                UserDefaults.standard.removeObject(forKey: stored)
+            }
+        }
+        ChatModePrefs.setMode("bypassPermissions", for: key, agent: "claude")
+        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "antigravity"), "default")
+        ChatModePrefs.setMode("bypassPermissions", for: key, agent: "antigravity")
+        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "antigravity"), "bypassPermissions")
+    }
+
+    @MainActor func testSwitchingProviderRestoresItsOwnMode() {
+        let project = "provider-mode-" + UUID().uuidString
+        defer {
+            for stored in UserDefaults.standard.dictionaryRepresentation().keys where stored.contains(project) {
+                UserDefaults.standard.removeObject(forKey: stored)
+            }
+        }
+        let state = ProjectViewState(project: project)
+        state.chatMode = "plan"
+        state.chatAgent = "antigravity"
+        XCTAssertEqual(state.chatMode, "default")
+        state.chatMode = "bypassPermissions"
+        state.chatAgent = "claude"
+        XCTAssertEqual(state.chatMode, "plan")
+        state.chatAgent = "antigravity"
+        XCTAssertEqual(state.chatMode, "bypassPermissions")
     }
 
     func testVendorEffortCatalog() {

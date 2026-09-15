@@ -16,20 +16,31 @@ type antigravityAgent struct{}
 
 func (*antigravityAgent) Name() string { return "antigravity" }
 func (*antigravityAgent) Command(ctx context.Context, dir, resume, prompt, model, mode, effort string) *exec.Cmd {
-	args := []string{"--output-format", "stream-json", "--sandbox", "--disable-slash-commands"}
+	args := []string{"--output-format", "stream-json", "--disable-slash-commands"}
 	switch mode {
 	case "", "default":
+		args = append(args, "--sandbox")
 	case "plan":
-		args = append(args, "--mode", "plan")
+		args = append(args, "--sandbox", "--mode", "plan")
 	case "acceptEdits":
-		args = append(args, "--mode", "accept-edits")
+		args = append(args, "--sandbox", "--mode", "accept-edits")
+	case "bypassPermissions":
+		// Explicit Full access is Antigravity's only headless posture that can
+		// answer every native tool confirmation. It is never inferred from
+		// Commandem's autonomy tier: the user must select this mode directly.
+		args = append(args, "--dangerously-skip-permissions")
 	default:
 		cmd := antigravitybin.Command(ctx)
-		cmd.Err = fmt.Errorf("Antigravity supports default, plan, or acceptEdits; %q cannot be enforced by its headless interface", mode)
+		cmd.Err = fmt.Errorf("Antigravity supports default, plan, acceptEdits, or bypassPermissions; %q cannot be enforced by its headless interface", mode)
 		return cmd
 	}
 	if resume != "" {
 		args = append(args, "--conversation", resume)
+	} else {
+		// Print mode otherwise opens Antigravity's global scratch project even
+		// though the process cwd is the registered repository. Create the native
+		// project from cwd so its file tools operate on the Commandem project.
+		args = append(args, "--new-project")
 	}
 	if model != "" && model != "default" {
 		args = append(args, "--model", model)

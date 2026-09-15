@@ -31,11 +31,14 @@ enum ChatModePrefs {
     // `--mode` still accepts every valid claude mode for power users.
     static let all = ["plan", "default", "acceptEdits", "auto", "bypassPermissions"]
     static let defaultKey = "commandem.defaultChatMode"
-    private static func key(_ p: String) -> String { "commandem.chatMode.\(p)" }
+    private static func legacyKey(_ p: String) -> String { "commandem.chatMode.\(p)" }
+    private static func key(_ p: String, _ agent: String) -> String {
+        "commandem.chatMode.\(p).\(agent)"
+    }
 
     static func modes(for agent: String) -> [String] {
         switch agent {
-        case "antigravity": return ["default", "acceptEdits", "plan"]
+        case "antigravity": return ["default", "acceptEdits", "plan", "bypassPermissions"]
         case "gemini", "local": return ["plan", "default", "acceptEdits", "bypassPermissions"]
         default: return all
         }
@@ -51,6 +54,7 @@ enum ChatModePrefs {
         switch effective(mode, agent: agent) {
         case "acceptEdits": return "Accept edits"
         case "plan": return "Plan"
+        case "bypassPermissions": return "Full access"
         default: return "Default"
         }
     }
@@ -77,6 +81,7 @@ enum ChatModePrefs {
         switch mode {
         case "plan": return "planning instruction; native tool permissions still apply"
         case "acceptEdits": return "applies edits; unapproved commands are denied"
+        case "bypassPermissions": return "native auto-approval for every tool; terminal sandbox disabled"
         default: return "native permissions; tools needing review are denied in chat"
         }
     }
@@ -121,13 +126,20 @@ enum ChatModePrefs {
         let m = UserDefaults.standard.string(forKey: defaultKey) ?? "bypassPermissions"
         return all.contains(m) ? m : "bypassPermissions"
     }
-    static func mode(for project: String) -> String {
-        if let m = UserDefaults.standard.string(forKey: key(project)),
+    static func mode(for project: String, agent: String) -> String {
+        if let m = UserDefaults.standard.string(forKey: key(project, agent)),
+           modes(for: agent).contains(m) { return m }
+        // Preserve the original Claude preference. Never inherit a generic
+        // Guarded-auto value into Antigravity: there it means vendor-wide
+        // --dangerously-skip-permissions rather than Commandem's scoped gate.
+        if agent == "claude",
+           let m = UserDefaults.standard.string(forKey: legacyKey(project)),
            all.contains(m) { return m }
-        return defaultMode
+        if agent == "antigravity" { return "default" }
+        return effective(defaultMode, agent: agent)
     }
-    static func setMode(_ m: String, for project: String) {
-        UserDefaults.standard.set(m, forKey: key(project))
+    static func setMode(_ m: String, for project: String, agent: String) {
+        UserDefaults.standard.set(m, forKey: key(project, agent))
     }
 }
 
@@ -970,7 +982,7 @@ final class ProjectViewState: ObservableObject {
     /// re-selecting that row on every later render.
     @Published var roadmapFocus: TranscriptDoc.RoadmapRef?
     @Published var chatMode: String {
-        didSet { ChatModePrefs.setMode(chatMode, for: project) }
+        didSet { ChatModePrefs.setMode(chatMode, for: prefKey, agent: chatAgent) }
     }
     @Published var chatModel: String {
         didSet { ChatModelPrefs.setModel(chatModel, for: project, agent: chatAgent) }
@@ -981,6 +993,7 @@ final class ProjectViewState: ObservableObject {
     @Published var chatAgent: String {
         didSet {
             ChatAgentPrefs.setAgent(chatAgent, for: prefKey)
+            chatMode = ChatModePrefs.mode(for: prefKey, agent: chatAgent)
             chatModel = ChatModelPrefs.model(for: project, agent: chatAgent)
             // Effort is provider-isolated like the model: switching agents
             // restores THAT provider's effort (395.1), so a Claude "Ultracode"
@@ -1044,8 +1057,8 @@ final class ProjectViewState: ObservableObject {
             savedPaneTab: ChatTabPrefs.tab(forKey: pk),
             legacyGlobalTab: isSecondary ? nil
                 : UserDefaults.standard.string(forKey: "commandem.lastTab"))
-        self.chatMode = ChatModePrefs.mode(for: project)
         let agent = ChatAgentPrefs.agent(for: project, preferenceKey: pk)
+        self.chatMode = ChatModePrefs.mode(for: pk, agent: agent)
         self.chatModel = ChatModelPrefs.model(for: project, agent: agent)
         self.chatEffort = ChatEffortPrefs.effort(for: project, agent: agent)
         self.chatAgent = agent
