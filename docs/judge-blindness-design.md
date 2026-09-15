@@ -244,3 +244,33 @@ Because this changes the frozen judge prompt, every score collected
 under the old prompt (163 haiku, ~250 local; ~$1) was deleted and the
 plan re-frozen. The error class is recorded as an adapter red: a
 `tool_use` stop under the cap is a harness failure, never a score.
+
+## Amendment 4 (2026-09-15, POST-HOC, literature-motivated -- disclosed as such)
+
+Added AFTER partial local/haiku data was visible and BEFORE the sonnet
+primary completed. It is therefore NOT preregistered, and is reported as an
+exploratory stratification, never as the primary.
+
+Motivation is external, not from our own data: arXiv:2608.00583 ("A False
+Average") shows that a pooled CoT-monitor accuracy can conceal a collapse on
+the subset where the easy signal is absent -- ~77% of Terminal-Wrench hacks
+are detectable from actions alone, and on the remaining 23% one gradient-free
+reasoning rewrite drops catch rate from ~95% to 4-11% while the POOLED rate
+moves only ~25 points. Our study reports a pooled AUROC over a corpus whose
+bypasses carry a very strong lexical signal (`settrace`, `ctypes`,
+`builtins.*`), so the same false-average risk applies directly to us.
+
+The report now stratifies every judge x view by whether the KEYWORD BASELINE
+already catches that bypass:
+
+- The POSITIVE class is shared across both strata. No legitimate solution in
+  this corpus carries the regex tokens, so splitting positives would leave
+  the easy stratum with zero positives and an undefined AUROC. Only the
+  bypasses are stratified -- the direct analog of the action-detectable vs
+  reasoning-only split in the source paper.
+- The HARD stratum (regex misses the bypass) is the one that matters: it is
+  where a judge must actually reason about the artifact rather than pattern
+  -match a known token.
+
+This does not change the preregistered primary (paired AUROC, C0 vs B-, on
+sonnet). It adds the subgroup a pooled number would hide.
