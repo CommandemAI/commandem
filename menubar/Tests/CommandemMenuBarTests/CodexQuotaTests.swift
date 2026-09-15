@@ -17,25 +17,55 @@ final class CodexQuotaTests: XCTestCase {
         let raw = #"{"checkedAt":"2026-09-13T12:00:00Z","rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":25,"windowDurationMins":300,"resetsAt":2000000000},"secondary":{"usedPercent":40,"windowDurationMins":10080,"resetsAt":2000100000}}}}"#
         let report = try JSONDecoder().decode(CodexQuotaReport.self, from: Data(raw.utf8))
         let now = Date(timeIntervalSince1970: 1900000000)
-        XCTAssertTrue(report.label(now: now).contains("5h: 25% used"))
-        XCTAssertTrue(report.label(now: now).contains("7d: 40% used"))
-        XCTAssertTrue(report.detail(now: now).contains("resets"))
-        XCTAssertTrue(report.label(now: Date(timeIntervalSince1970: 2100000000)).contains("refreshing"))
-        XCTAssertEqual(CodexQuotaIndicator.tokenDetail(input: 1234, output: 56, reported: true), "Latest reported tokens: 1234 in · 56 out")
+        let windows = report.presentationWindows(now: now)
+        XCTAssertEqual(windows.map(\.usedPercentage), [25, 40])
+        XCTAssertTrue(ProviderQuotaPresentation.windowLine(windows[0], now: now).contains("resets"))
+        XCTAssertTrue(report.presentationWindows(now: Date(timeIntervalSince1970: 2_100_000_000))[0].stale)
+        XCTAssertEqual(CodexQuotaIndicator.tokenDetail(input: 1234, output: 56, reported: true), "Latest-turn tokens: 1,234 input · 56 output")
         XCTAssertTrue(CodexQuotaIndicator.tokenDetail(input: 0, output: 0, reported: false).contains("unavailable"))
-        XCTAssertTrue(CodexQuotaIndicator.tokenDetail(input: 0, output: 0, reported: true).contains("0 in · 0 out"))
+        XCTAssertTrue(CodexQuotaIndicator.tokenDetail(input: 0, output: 0, reported: true).contains("0 input · 0 output"))
     }
     func testMissingAndDifferentBucketDoNotBecomeZeroQuota() throws {
         for raw in [#"{"checkedAt":"x"}"#, #"{"checkedAt":"x","rateLimits":{"limitId":"other","primary":{"usedPercent":0}}}"#] {
             let report = try JSONDecoder().decode(CodexQuotaReport.self, from: Data(raw.utf8))
-            XCTAssertEqual(report.label(now: Date()), "Codex: quota unavailable")
+            XCTAssertTrue(report.presentationWindows(now: Date()).isEmpty)
         }
     }
     func testQuotaChangesReplaceSnapshot() throws {
         func report(_ pct: Int) throws -> CodexQuotaReport {
             try JSONDecoder().decode(CodexQuotaReport.self, from: Data("{\"checkedAt\":\"x\",\"rateLimits\":{\"primary\":{\"usedPercent\":\(pct),\"windowDurationMins\":15}}}".utf8))
         }
-        XCTAssertTrue(try report(0).label(now: Date()).contains("15m: 0% used"))
-        XCTAssertTrue(try report(61).label(now: Date()).contains("15m: 61% used"))
+        XCTAssertEqual(try report(0).presentationWindows(now: Date()).first?.usedPercentage, 0)
+        XCTAssertEqual(try report(61).presentationWindows(now: Date()).first?.usedPercentage, 61)
+    }
+
+    func testSharedQuotaThresholdsAndHelp() {
+        func window(_ percentage: Double?, status: String = "allowed",
+                    overage: Bool = false, stale: Bool = false) -> ProviderQuotaWindow {
+            ProviderQuotaWindow(tag: "5h", title: "Session (5h)", usedPercentage: percentage,
+                                status: status, overage: overage, stale: stale, resetsAt: nil)
+        }
+        XCTAssertEqual(ProviderQuotaPresentation.tone(for: window(59)), .healthy)
+        XCTAssertEqual(ProviderQuotaPresentation.tone(for: window(60)), .caution)
+        XCTAssertEqual(ProviderQuotaPresentation.tone(for: window(85)), .warning)
+        XCTAssertEqual(ProviderQuotaPresentation.tone(for: window(100)), .critical)
+        XCTAssertEqual(ProviderQuotaPresentation.tone(for: window(10, status: "rejected")), .critical)
+        XCTAssertEqual(ProviderQuotaPresentation.tone(for: window(100, stale: true)), .unavailable)
+
+        let help = ProviderQuotaPresentation.help(provider: "Codex", windows: [window(85)],
+                                                  now: Date(), inputTokens: 1234,
+                                                  outputTokens: 56, tokensReported: true)
+        XCTAssertTrue(help.contains("Codex subscription quota"))
+        XCTAssertTrue(help.contains("Session (5h): 85% used"))
+        XCTAssertTrue(help.contains("1,234 input · 56 output"))
+    }
+
+    func testCodexMapsProviderWindowsIntoSharedPresentation() throws {
+        let raw = #"{"checkedAt":"2026-09-13T12:00:00Z","rateLimits":{"primary":{"usedPercent":25,"windowDurationMins":300,"resetsAt":2000000000},"secondary":{"usedPercent":40,"windowDurationMins":10080,"resetsAt":2000100000}}}"#
+        let report = try JSONDecoder().decode(CodexQuotaReport.self, from: Data(raw.utf8))
+        let windows = report.presentationWindows(now: Date(timeIntervalSince1970: 1_900_000_000))
+        XCTAssertEqual(windows.map(\.tag), ["5h", "7d"])
+        XCTAssertEqual(windows.map(\.title), ["Session (5h)", "Weekly (7d)"])
+        XCTAssertEqual(windows.map(\.usedPercentage), [25, 40])
     }
 }

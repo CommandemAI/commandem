@@ -1856,6 +1856,42 @@ enum Snapshot {
                                model: .constant("qwen3:8b"))
                 .padding(12)
         }
+        // Phase 441: Claude and Codex now render through the same compact-chip,
+        // threshold-color, and detail-row components. Keep them together in one
+        // fixture so a future provider-specific restyle is visible immediately.
+        trace("55-provider-usage-parity")
+        shot("55-provider-usage-parity", into: dir, size: CGSize(width: 640, height: 390)) {
+            let now = Date(timeIntervalSince1970: 2_000_000_000)
+            let reset = Date(timeIntervalSince1970: 2_000_009_000)
+            let windows = [
+                ProviderQuotaWindow(tag: "5h", title: "Session (5h)", usedPercentage: 42,
+                                    status: "allowed", overage: false, stale: false, resetsAt: reset),
+                ProviderQuotaWindow(tag: "7d", title: "Weekly (7d)", usedPercentage: 68,
+                                    status: "allowed", overage: false, stale: false, resetsAt: reset),
+            ]
+            return VStack(alignment: .leading, spacing: 16) {
+                ForEach(["Claude", "Codex"], id: \.self) { provider in
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack {
+                            Text(provider).font(.headline)
+                            Spacer()
+                            HStack(spacing: 6) {
+                                ForEach(windows) { ProviderQuotaChip(window: $0) }
+                            }
+                        }
+                        ForEach(windows) { ProviderQuotaWindowRow(window: $0, now: now) }
+                        Text(ProviderQuotaPresentation.tokenDetail(input: 12_345,
+                                                                   output: 678,
+                                                                   reported: true))
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .padding(12)
+                    .background(Color.secondary.opacity(0.06),
+                                in: RoundedRectangle(cornerRadius: Radius.md))
+                }
+            }
+            .padding(16)
+        }
         // 49: the shared-grants manager with fixture rows (the preview seam;
         // never shells the CLI under the harness).
         trace("52-shared-permissions")

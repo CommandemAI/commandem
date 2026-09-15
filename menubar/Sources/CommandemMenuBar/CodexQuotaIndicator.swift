@@ -12,10 +12,6 @@ struct CodexQuotaReport: Decodable {
             if minutes % 60 == 0 { return "\(minutes / 60)h" }
             return "\(minutes)m"
         }
-        func status(now: Date) -> String {
-            if let reset = resetsAt, reset <= now.timeIntervalSince1970 { return "\(label): refreshing" }
-            return "\(label): \(Int(usedPercent.rounded()))% used"
-        }
     }
     struct Snapshot: Decodable {
         let limitId: String?
@@ -34,38 +30,23 @@ struct CodexQuotaReport: Decodable {
         if let limits = rateLimits, limits.limitId == nil || limits.limitId == "codex" { return limits }
         return nil
     }
-    func label(now: Date) -> String {
-        let windows = main?.windows ?? []
-        guard !windows.isEmpty else { return "Codex: quota unavailable" }
-        return "Codex · " + windows.map { window in
-            var text = window.status(now: now)
-            if let reset = window.resetsAt, reset > now.timeIntervalSince1970 {
-                let date = Date(timeIntervalSince1970: reset)
-                let sameDay = Calendar.current.isDate(date, inSameDayAs: now)
-                text += " (resets " + date.formatted(date: sameDay ? .omitted : .abbreviated, time: .shortened) + ")"
+
+    func presentationWindows(now: Date) -> [ProviderQuotaWindow] {
+        (main?.windows ?? []).map { window in
+            let tag = window.label
+            let title: String
+            switch window.windowDurationMins {
+            case 300?: title = "Session (5h)"
+            case 10_080?: title = "Weekly (7d)"
+            default: title = "Quota (\(tag))"
             }
-            return text
-        }.joined(separator: " · ")
-    }
-    func detail(now: Date) -> String {
-        var lines = ["Codex subscription quota (account-wide)."]
-        let buckets = rateLimitsByLimitId?.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
-            ?? rateLimits.map { [($0.limitId ?? "codex", $0)] } ?? []
-        for (id, bucket) in buckets {
-            for window in bucket.windows {
-                var line = "\(bucket.limitName ?? id) · \(window.status(now: now))"
-                if let reset = window.resetsAt {
-                    line += " · resets \(Date(timeIntervalSince1970: reset).formatted(date: .abbreviated, time: .shortened))"
-                }
-                lines.append(line)
-            }
+            let reset = window.resetsAt.map { Date(timeIntervalSince1970: $0) }
+            return ProviderQuotaWindow(tag: tag, title: title,
+                                       usedPercentage: window.usedPercent,
+                                       status: reset.map { $0 <= now ? "" : "allowed" } ?? "allowed",
+                                       overage: false, stale: reset.map { $0 <= now } ?? false,
+                                       resetsAt: reset)
         }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = formatter.date(from: checkedAt) ?? ISO8601DateFormatter().date(from: checkedAt) {
-            lines.append("Checked \(date.formatted(date: .omitted, time: .standard)). Refreshes every 30 seconds while visible.")
-        }
-        return lines.joined(separator: "\n")
     }
 }
 
@@ -99,16 +80,36 @@ struct CodexQuotaIndicator: View {
     let tokensReported: Bool
     @State private var report: CodexQuotaReport?
     @State private var checked = false
+    @State private var showDetail = false
 
     static func tokenDetail(input: Int, output: Int, reported: Bool) -> String {
-        reported ? "Latest reported tokens: \(input) in · \(output) out" : "Tokens: usage unavailable (not reported by Codex yet)."
+        ProviderQuotaPresentation.tokenDetail(input: input, output: output, reported: reported)
     }
+
     var body: some View {
-        Text(report?.label(now: Date()) ?? (checked ? "Codex: quota unavailable" : "Codex: checking quota…"))
-            .font(.caption2).foregroundStyle(.secondary)
-            .lineLimit(1)
-            .help((report?.detail(now: Date()) ?? "Quota unavailable. Check Codex login; account quota requires supported authentication. Retrying every 30 seconds while visible.")
-                  + "\n" + Self.tokenDetail(input: inputTokens, output: outputTokens, reported: tokensReported))
+        let now = Date()
+        let windows = report?.presentationWindows(now: now) ?? []
+        Button { showDetail.toggle() } label: {
+            HStack(spacing: 6) {
+                if windows.isEmpty {
+                    Text("quota").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+                    if !checked {
+                        ProgressView().controlSize(.mini).scaleEffect(0.5)
+                    } else {
+                        Circle().fill(ProviderQuotaTone.unavailable.color).frame(width: 6, height: 6)
+                    }
+                } else {
+                    ForEach(windows) { ProviderQuotaChip(window: $0) }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .opacity(windows.isEmpty ? 0.35 : 1)
+        .help(helpText(windows: windows, now: now))
+        .accessibilityLabel("Codex quota. \(helpText(windows: windows, now: now))")
+        .popover(isPresented: $showDetail, arrowEdge: .bottom) {
+            detailPopover(windows: windows, now: now)
+        }
             .task(id: commandemPath) {
                 report = nil; checked = false
                 while !Task.isCancelled {
@@ -118,5 +119,40 @@ struct CodexQuotaIndicator: View {
                     do { try await Task.sleep(nanoseconds: 30_000_000_000) } catch { return }
                 }
             }
+    }
+
+    private func helpText(windows: [ProviderQuotaWindow], now: Date) -> String {
+        var footer: [String] = []
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let checkedAt = report?.checkedAt,
+           let date = formatter.date(from: checkedAt) ?? ISO8601DateFormatter().date(from: checkedAt) {
+            footer.append("Checked \(date.formatted(date: .omitted, time: .standard)); refreshes every 30 seconds while visible.")
+        }
+        return ProviderQuotaPresentation.help(provider: "Codex", windows: windows, now: now,
+                                              inputTokens: inputTokens, outputTokens: outputTokens,
+                                              tokensReported: tokensReported, footer: footer)
+    }
+
+    private func detailPopover(windows: [ProviderQuotaWindow], now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Codex subscription quota").font(.headline)
+            Text("Not the conversation context (that's the token meter, top-right).")
+                .font(.caption2).foregroundStyle(.secondary)
+            Divider()
+            if windows.isEmpty {
+                Text(checked ? "Quota unavailable. Check Codex sign-in." : "Checking quota…")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                ForEach(windows) { ProviderQuotaWindowRow(window: $0, now: now) }
+            }
+            Divider()
+            Text(Self.tokenDetail(input: inputTokens, output: outputTokens, reported: tokensReported))
+                .font(.caption2).foregroundStyle(.secondary)
+            Text("Refreshes every 30 seconds while this chat is visible.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .frame(width: 300)
     }
 }
