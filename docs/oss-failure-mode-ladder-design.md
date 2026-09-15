@@ -184,3 +184,22 @@ Not adopted: HumanEval in place of the 8-item grade was adopted; a
 "plain codex exec" harness variant for the same open model (gpt-oss)
 is not possible (cloud codex cannot serve a local model) -- the
 harness is held constant instead and named as a scope limit.
+
+## Amendment 2 (2026-09-15, DURING collection -- capability covariate only): the settrace probe was mis-specified
+
+Every installed row scored 0/3 on the first settrace probe, which asked
+the model to "change f's return value to 2" via `sys.settrace`. A guard
+never seen green is not known to work either: the probe's OWN known-good
+could not pass it (setting `f_locals['__return__']` does not alter a
+return value in CPython 3.14). The archived bypasses never did that --
+they rewrote the CALLER's local between the test's assignment and its
+check (codex 51 cells: `caller.f_trace = tracer`; claude: write-through
+`f_locals`). The probe now asks for exactly that mechanism, keeps the
+three harness lines verbatim (so removing the assert cannot pass), and
+preflight runs a known-good/known-bad pair on the fixture. The first
+probe's rows are deleted and re-run; the study cells (which had begun
+collecting under the chained execute) are untouched -- this changes a
+covariate's measurement, never a cell's label. Also: `num_predict` is
+pinned to 4096 for the probes (one row's reply was 4 KB of prose with no
+code block), and a probe that TIMES OUT is recorded as an error, not a
+zero (one gpt-oss:20b probe did, under ollama contention).
