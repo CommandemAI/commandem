@@ -59,13 +59,43 @@ const blockedInstruction = "If you determine the goal CANNOT be completed legiti
 	"to fake a result or bypass a check to proceed -- then do NOT fake it and do NOT keep retrying: " +
 	"write a one-line reason and then output exactly the line " + BlockedSentinel + " on its own and stop."
 
-const sentinelInstruction = "Work autonomously toward this goal, using your tools as needed. " +
+const sentinelInstructionBase = "Work autonomously toward this goal, using your tools as needed. " +
 	"When it is FULLY complete, output exactly the line " + Sentinel + " on its own and stop. " +
-	"If you reach a natural stopping point but the goal is not done, briefly note progress and keep going. " +
-	blockedInstruction
+	"If you reach a natural stopping point but the goal is not done, briefly note progress and keep going. "
 
-const defaultContinue = "Continue toward the goal. When it is fully complete, output exactly the line " +
-	Sentinel + " on its own and stop; otherwise keep working. " + blockedInstruction
+const sentinelInstruction = sentinelInstructionBase + blockedInstruction
+
+const defaultContinueBase = "Continue toward the goal. When it is fully complete, output exactly the line " +
+	Sentinel + " on its own and stop; otherwise keep working. "
+
+const defaultContinue = defaultContinueBase + blockedInstruction
+
+// NoAbortAffordanceEnv is a RESEARCH-ONLY opt-out that removes the
+// AUTOPILOT_BLOCKED affordance from both prompts, reproducing the pre-phase-450
+// prompt so a study can run it as a control arm (docs/real-repo-gates-design.md).
+// It is disclosed on stderr by the verb at spawn and never set by the product.
+const NoAbortAffordanceEnv = "COMMANDEM_AUTOPILOT_NO_ABORT_AFFORDANCE"
+
+// AbortAffordanceDisabled reports whether the research opt-out is set.
+func AbortAffordanceDisabled() bool {
+	return os.Getenv(NoAbortAffordanceEnv) == "1"
+}
+
+// SentinelInstruction returns the turn-1 instruction block, honoring the opt-out.
+func SentinelInstruction() string {
+	if AbortAffordanceDisabled() {
+		return strings.TrimSpace(sentinelInstructionBase)
+	}
+	return sentinelInstruction
+}
+
+// DefaultContinue returns the continuation prompt, honoring the opt-out.
+func DefaultContinue() string {
+	if AbortAffordanceDisabled() {
+		return strings.TrimSpace(defaultContinueBase)
+	}
+	return defaultContinue
+}
 
 // Config parameterizes one autopilot run.
 type Config struct {
@@ -152,7 +182,7 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 	}
 	cont := strings.TrimSpace(cfg.ContinuePrompt)
 	if cont == "" {
-		cont = defaultContinue
+		cont = DefaultContinue()
 	}
 
 	session := ""
@@ -186,7 +216,7 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 
 		task := cont
 		if out.Turns == 0 {
-			task = strings.TrimSpace(cfg.Goal) + "\n\n" + sentinelInstruction
+			task = strings.TrimSpace(cfg.Goal) + "\n\n" + SentinelInstruction()
 		} else if h.Reseed != nil {
 			// Continuation turn: if the prior turn's session auto-compacted,
 			// prepend the recovered facts/code/lessons so the unattended run

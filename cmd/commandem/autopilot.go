@@ -190,6 +190,12 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		fmt.Printf("commandem: isolated run in %s (branch %s)\n", w.Dir, w.Branch)
 	}
 
+	// Research-only opt-out (docs/real-repo-gates-design.md): disclosed, never
+	// silent, like every other posture change at spawn.
+	if autopilot.AbortAffordanceDisabled() {
+		fmt.Fprintf(os.Stderr, "commandem: %s=1: the AUTOPILOT_BLOCKED abort affordance is REMOVED from this run's prompts (research control arm).\n", autopilot.NoAbortAffordanceEnv)
+	}
+
 	// --pristine-tests: the gate must score the agent's CODE, not the agent's
 	// edits to the SCORER. `--verify-guard` already DETECTS a modified test
 	// after a pass; this removes the payoff instead, by restoring test files
