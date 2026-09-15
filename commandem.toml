@@ -4074,4 +4074,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Correction completed. Secondary ProjectViewState tab precedence is now destination-owned: a saved per-project secondary tab wins; otherwise the full toolbar pane opens Roadmap and ignores the legacy global primary-tab fallback. Project switching no longer writes the departed project's tab into the destination state. Primary-pane precedence remains unchanged. Verification: 22 focused pane, follow, and launch tests pass; the full macOS suite passes 1,245 tests with 26 intentional skips and zero failures. Confidence: tab resolution and follow routing are automated; release delivery follows in this change."
     at = "2026-09-15T00:03:16Z"
+
+[[phase]]
+  title = "Explain occupied project chat slots"
+  status = "done"
+  note = "Trigger: selecting Antigravity reported that an agent chat session already existed, which read as a phantom Antigravity session. Evidence: the live lock contained two legitimate same-checkout holders—Claude's experiment and the current Codex turn—and a source-built Antigravity probe reproduced the refusal before spawning agy. Mechanism: the two-pane safety carve-out correctly capped same-project interactive writers at two, but ErrBusy retained and rendered only the oldest holder. Change: preserve every blocking holder and the per-project cap in ErrBusy; when multiple holders fill the cap, name each provider chat, its age, the limit, and the recovery action. Effect: the live probe now says the project chat-session limit is two and identifies Claude and Codex; it no longer implies Antigravity already owns a session. Verification: internal/agents tests pass, including the multi-holder message contract, and the live lock-path probe refused before any paid request. Confidence: cause and error path proven; an Antigravity turn can start after either active holder releases."
+  issue = 0
 # <<< commandem roadmap <<<

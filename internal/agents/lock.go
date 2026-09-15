@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -78,7 +79,18 @@ type ErrBusy struct {
 	PID     int
 	Since   time.Time
 	Global  bool // true: refused by the global cap, not same-project
-	Limit   int  // the global cap, when Global
+	Limit   int  // the cap that refused the run
+	Active  []BusyRun
+}
+
+// BusyRun is the non-secret identity of one live holder reported with an
+// ErrBusy. Keeping every same-project holder lets the UI explain a full
+// two-pane chat allocation instead of blaming only the oldest process and
+// making it look like the selected provider already owns a phantom session.
+type BusyRun struct {
+	Task  string
+	PID   int
+	Since time.Time
 }
 
 func (e *ErrBusy) Error() string {
@@ -88,9 +100,42 @@ func (e *ErrBusy) Error() string {
 			"global agent limit (%d) reached; oldest is %q (pid %d, %s ago) - stop one or raise COMMANDEM_MAX_AGENTS",
 			e.Limit, e.Project, e.PID, ago)
 	}
+	if len(e.Active) > 1 {
+		kind := "agent"
+		collection := "runs"
+		allChats := true
+		active := make([]string, 0, len(e.Active))
+		for _, run := range e.Active {
+			if !isInteractiveChatTask(run.Task) {
+				allChats = false
+			}
+			active = append(active, fmt.Sprintf("%s (%s)", busyTaskLabel(run.Task),
+				time.Since(run.Since).Round(time.Second)))
+		}
+		if allChats {
+			kind = "chat session"
+			collection = "sessions"
+		}
+		return fmt.Sprintf(
+			"project %s limit (%d) reached for %q; active %s: %s - finish or stop one, then retry",
+			kind, e.Limit, e.Project, collection, strings.Join(active, ", "))
+	}
 	return fmt.Sprintf(
 		"an agent (%s) is already running for %q (pid %d, %s ago) - wait for it or stop it",
 		e.Task, e.Project, e.PID, ago)
+}
+
+func busyTaskLabel(task string) string {
+	if task == "chat" {
+		return "Claude chat"
+	}
+	if provider, ok := strings.CutPrefix(task, "chat:"); ok {
+		if provider == "" {
+			return "chat"
+		}
+		return strings.ToUpper(provider[:1]) + provider[1:] + " chat"
+	}
+	return task
 }
 
 type holder struct {
@@ -177,7 +222,7 @@ func AcquireAt(path, key, label, task string) (func(), error) {
 				}
 			}
 			if len(same) >= ppc {
-				busy = busiest(same, false, 0)
+				busy = busiest(same, false, ppc)
 				return
 			}
 		}
@@ -232,10 +277,15 @@ func busiest(hs []holder, global bool, limit int) *ErrBusy {
 			oldest = h
 		}
 	}
+	active := make([]BusyRun, 0, len(hs))
+	for _, h := range hs {
+		active = append(active, BusyRun{Task: h.Task, PID: h.PID, Since: h.StartedAt})
+	}
+	slices.SortFunc(active, func(a, b BusyRun) int { return a.Since.Compare(b.Since) })
 	return &ErrBusy{
 		Project: oldest.Project, Task: oldest.Task,
 		PID: oldest.PID, Since: oldest.StartedAt,
-		Global: global, Limit: limit,
+		Global: global, Limit: limit, Active: active,
 	}
 }
 
