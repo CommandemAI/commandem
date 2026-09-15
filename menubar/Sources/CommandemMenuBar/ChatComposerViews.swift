@@ -640,6 +640,13 @@ extension ChatPaneView {
             if chat.busy { stopButton }
             sendButton(canSend: canSend)
         }
+        // The composer bar is deliberately dense, especially when two project
+        // panes share the window. SwiftUI otherwise compresses this trailing
+        // cluster before several Menu-backed controls and turns "Send" into
+        // "Se…". Preserve the primary action's intrinsic width; controls to
+        // its left can yield their optional labels first.
+        .fixedSize(horizontal: true, vertical: false)
+        .layoutPriority(2)
     }
 
     @ViewBuilder
@@ -673,7 +680,9 @@ extension ChatPaneView {
                 : AnyShapeStyle(Color.secondary.opacity(0.20))
             Button(action: submit) {
                 HStack(spacing: Space.xs) {
-                    Text("Send").font(ChatAppearancePrefs.chromeFont(cd(14), weight: .semibold))
+                    Text("Send")
+                        .font(ChatAppearancePrefs.chromeFont(cd(14), weight: .semibold))
+                        .lineLimit(1)
                     Image(systemName: "arrow.up").font(ChatAppearancePrefs.chromeFont(cd(13), weight: .bold))
                 }
                 .foregroundStyle(glyph)
