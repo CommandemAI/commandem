@@ -1267,7 +1267,7 @@ func mcpToolInbox(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
 	_ = json.Unmarshal(rawArgs, &args) // all optional
 	kind := strings.ToLower(strings.TrimSpace(args.Kind))
 	if kind != "" && !inboxKinds[kind] {
-		return mcpErrorResult("kind must be one of: approval, plan, killed, review, run")
+		return mcpErrorResult("kind must be one of: approval, plan, blocked, killed, review, run")
 	}
 	cutoff := time.Now().Add(-48 * time.Hour)
 	if strings.TrimSpace(args.Since) != "" {
