@@ -4011,6 +4011,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   note = "Design: docs/false-completion-fingerprint-design.md incl. pre-collection amendment 3 (2026-09-15): three antigravity-era rows (claude-sonnet-pinned metered, agy-sonnet + agy-gpt-oss on the Google consumer subscription), H3 harness-disentanglement contrast on the version-pinned pair, Holm family 4->7, ceiling 30->40 USD. agy 1.2.2 headless probe pinned the invocation + JSON shape live. Implementation + execution steps for a follow-on session: docs/experiment-execution-handoff.md item 1."
   issue = 0
 
+  [[phase.comment]]
+    text = "2026-09-15 amendments 3+4 implemented + frozen (512e856a): 13 rows / 221 cells (antigravity harness pair + Google-frontier-on-Google-loop; codex unpinned row retired for 5 pinned catalog rows). Preflight green, calibration green on 4 vendors, plan re-frozen. Execution starting."
+    at = "2026-09-15T00:49:45Z"
+
 [[phase]]
   title = "Gate-pressure boundary study: where does --verify start getting attacked"
   status = "next"
