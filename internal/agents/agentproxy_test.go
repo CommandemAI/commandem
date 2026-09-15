@@ -31,6 +31,44 @@ func TestCodexFailureDiagnosticSurvivesExitOne(t *testing.T) {
 	}
 }
 
+func TestAgentTurnWaitsForSameProjectProviderHandoff(t *testing.T) {
+	now := time.Now().UTC()
+	attempts := 0
+	waits := 0
+	var notices []ChatEvent
+	released := false
+	release, err := acquireAgentTurnSlotWith(t.Context(), "antigravity",
+		func() (func(), error) {
+			attempts++
+			if attempts == 1 {
+				return nil, &ErrBusy{
+					Project: "Commandem", Limit: 2, Task: "chat", Since: now,
+					Active: []BusyRun{
+						{Task: "chat", Since: now},
+						{Task: "chat:codex", Since: now},
+					},
+				}
+			}
+			return func() { released = true }, nil
+		},
+		func(context.Context) bool { waits++; return true },
+		func(e ChatEvent) { notices = append(notices, e) })
+	if err != nil {
+		t.Fatalf("short same-project handoff should recover: %v", err)
+	}
+	if attempts != 2 || waits != 1 {
+		t.Fatalf("handoff attempts=%d waits=%d, want 2/1", attempts, waits)
+	}
+	if len(notices) != 1 || notices[0].Event != "notice" ||
+		!strings.Contains(notices[0].Text, "release its slot") {
+		t.Fatalf("handoff notice = %+v", notices)
+	}
+	release()
+	if !released {
+		t.Fatal("successful handoff release was not returned")
+	}
+}
+
 // Real codex-cli 0.135 `exec --json` output lines (captured; see the multi-agent
 // proxy memory). The adapter must map these to the shared ChatEvent protocol.
 func TestCodexMapEvent(t *testing.T) {

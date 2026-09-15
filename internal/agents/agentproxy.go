@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -321,9 +322,9 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 // to the client, and return the session id to resume next turn. The session id
 // is stamped onto the turn's result event so the client tracks it.
 func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID, text string, emit func(ChatEvent)) (string, error) {
-	release, err := Acquire(opts.WorkingDir, opts.Project, "chat:"+agent.Name())
+	release, err := acquireAgentTurnSlot(ctx, agent.Name(), opts, emit)
 	if err != nil {
-		return "", fmt.Errorf("%s is busy on another run: %w", agent.Name(), err)
+		return "", err
 	}
 	defer release()
 	if agent.Name() == "codex" && CodexApprovalEnabled(opts) {
@@ -402,6 +403,53 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 	}
 	emit(*terminal)
 	return sessionID, nil
+}
+
+// acquireAgentTurnSlot absorbs the short provider-handoff race between the UI
+// receiving one provider's terminal result and that turn's deferred lock
+// release. Claude's persistent proxy already gives same-project session
+// switches this grace period; resume-per-turn providers need the same behavior.
+// A genuinely occupied slot still fails after the bounded wait and retains the
+// complete ErrBusy explanation.
+func acquireAgentTurnSlot(ctx context.Context, agentName string, opts ChatOpts, emit func(ChatEvent)) (func(), error) {
+	return acquireAgentTurnSlotWith(ctx, agentName,
+		func() (func(), error) {
+			return Acquire(opts.WorkingDir, opts.Project, "chat:"+agentName)
+		},
+		func(ctx context.Context) bool {
+			select {
+			case <-ctx.Done():
+				return false
+			case <-time.After(150 * time.Millisecond):
+				return true
+			}
+		}, emit)
+}
+
+func acquireAgentTurnSlotWith(
+	ctx context.Context,
+	agentName string,
+	acquire func() (func(), error),
+	wait func(context.Context) bool,
+	emit func(ChatEvent),
+) (func(), error) {
+	for attempt := 0; ; attempt++ {
+		release, err := acquire()
+		if err == nil {
+			return release, nil
+		}
+		var busy *ErrBusy
+		if attempt >= 12 || !errors.As(err, &busy) || busy.Global {
+			return nil, fmt.Errorf("%s is busy on another run: %w", agentName, err)
+		}
+		if attempt == 0 {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(),
+				Text: "Waiting for the previous project chat turn to release its slot…"})
+		}
+		if !wait(ctx) {
+			return nil, ctx.Err()
+		}
+	}
 }
 
 func nowRFC() string { return time.Now().UTC().Format(time.RFC3339) }
