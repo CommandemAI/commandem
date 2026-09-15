@@ -8,8 +8,11 @@ final class ChatCapacityErrorTests: XCTestCase {
         chat.busy = true
         chat.handle(Data(#"{"event":"error","message":"You've hit your session limit · resets 1:30am"}"#.utf8))
         XCTAssertFalse(chat.busy)
-        XCTAssertTrue(chat.lastError?.contains("resets 1:30am") == true)
-        XCTAssertTrue(chat.lastError?.contains("resend your message") == true)
+        // A limit is a HOLD, not a red error row: the banner is the one surface.
+        XCTAssertNil(chat.lastError)
+        XCTAssertEqual(chat.quotaHold?.kind, .limit)
+        XCTAssertEqual(chat.quotaHold?.reason, "You've hit your session limit · resets 1:30am")
+        XCTAssertNotNil(chat.quotaHold?.resetsAt)
     }
     func testSessionLimitKeepsResetAndExplainsRecovery() {
         let raw = "You've hit your session limit · resets 1:30am (America/New_York)"
@@ -25,5 +28,141 @@ final class ChatCapacityErrorTests: XCTestCase {
 
     func testUnrelatedErrorsRemainUnchanged() {
         XCTAssertEqual(ChatCapacityError.message("test failed: budget calculation mismatch"), "test failed: budget calculation mismatch")
+    }
+}
+
+final class ChatCapacityResetParsingTests: XCTestCase {
+    func testKindClassifiesLimitsCreditsAndNothingElse() {
+        XCTAssertEqual(ChatCapacityError.kind("You've hit your session limit · resets 1am"), .limit)
+        XCTAssertEqual(ChatCapacityError.kind("Individual quota reached. Resets in 3h23m36s."), .limit)
+        XCTAssertEqual(ChatCapacityError.kind("Credit balance is too low"), .credits)
+        XCTAssertNil(ChatCapacityError.kind("the budget calculation mismatch"))
+    }
+
+    func testRelativeResetAddsToNow() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let d = ChatCapacityError.resetDate(in: "Individual quota reached. Please upgrade. Resets in 3h23m36s.", now: now)
+        XCTAssertEqual(d?.timeIntervalSince(now), 3 * 3600 + 23 * 60 + 36)
+        let d2 = ChatCapacityError.resetDate(in: "rate limited · resets in 2h 13m", now: now)
+        XCTAssertEqual(d2?.timeIntervalSince(now), 2 * 3600 + 13 * 60)
+    }
+
+    func testAbsoluteResetResolvesToNextOccurrenceInNamedZone() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/New_York")!
+        // 22:46 New York on 2026-09-14
+        let now = cal.date(from: DateComponents(year: 2026, month: 9, day: 14, hour: 22, minute: 46))!
+        let d = ChatCapacityError.resetDate(in: "You've hit your session limit · resets 1am (America/New_York)", now: now, calendar: cal)
+        let expect = cal.date(from: DateComponents(year: 2026, month: 9, day: 15, hour: 1, minute: 0))!
+        XCTAssertEqual(d, expect)
+        let d2 = ChatCapacityError.resetDate(in: "resets 1:30pm", now: now, calendar: cal)
+        let expect2 = cal.date(from: DateComponents(year: 2026, month: 9, day: 15, hour: 13, minute: 30))!
+        XCTAssertEqual(d2, expect2)
+    }
+
+    func testNoResetHintYieldsNil() {
+        XCTAssertNil(ChatCapacityError.resetDate(in: "You've hit your session limit"))
+    }
+}
+
+
+final class ChatQuotaHoldTests: XCTestCase {
+    private func limitError() -> Data {
+        Data(#"{"event":"error","message":"You've hit your session limit · resets 1am (America/New_York)"}"#.utf8)
+    }
+
+    @MainActor
+    func testQueuedMessagesFreezeInsteadOfDrainingIntoTheLimit() {
+        let chat = CommandemChat()
+        chat.busy = true
+        chat.messages = [
+            .init(role: "user", text: "first"),
+            .init(role: "assistant", text: "working"),
+            .init(role: "user", text: "second", queued: true),
+            .init(role: "user", text: "third", queued: true),
+        ]
+        chat.handle(limitError())
+        XCTAssertNotNil(chat.quotaHold)
+        XCTAssertEqual(chat.heldCount, 2, "both queued messages are held locally")
+        // advanceQueue did NOT run: the bubbles stay queued, nothing went live.
+        XCTAssertEqual(chat.messages.filter { $0.queued }.count, 2)
+        XCTAssertFalse(chat.busy)
+    }
+
+    @MainActor
+    func testRepeatedLimitTextCollapsesIntoTheHoldCounter() {
+        let chat = CommandemChat()
+        chat.handle(limitError())
+        let limit = #"{"event":"message","role":"assistant","text":"You've hit your session limit · resets 1am"}"#
+        chat.handle(Data(limit.utf8))
+        chat.handle(Data(limit.utf8))
+        chat.handle(Data(limit.utf8))
+        let bubbles = chat.messages.filter { $0.role == "assistant" && ChatCapacityError.kind($0.text) != nil }
+        XCTAssertEqual(bubbles.count, 1, "the provider's limit line appears once")
+        XCTAssertEqual(chat.quotaHold?.hits, 3, "repeats bump the counter")
+    }
+
+    @MainActor
+    func testSendWhileHeldQueuesLocallyAndForceBypasses() {
+        let chat = CommandemChat()
+        chat.handle(limitError())
+        chat.send("hello while limited")
+        XCTAssertEqual(chat.heldCount, 1)
+        XCTAssertEqual(chat.messages.last?.queued, true)
+        XCTAssertEqual(chat.messages.last?.text, "hello while limited")
+        XCTAssertNil(chat.lastError, "a held send is not an error")
+        // force goes past the hold: it is NOT held (with no stdin here it is
+        // the pre-existing silent no-op, exactly as before the hold existed)
+        chat.send("urgent", force: true)
+        XCTAssertEqual(chat.heldCount, 1)
+        XCTAssertEqual(chat.messages.last?.text, "hello while limited")
+    }
+
+    @MainActor
+    func testSecondLimitErrorExtendsTheEpisodeRatherThanRestarting() {
+        let chat = CommandemChat()
+        chat.handle(limitError())
+        let started = chat.quotaHold!.startedAt
+        chat.handle(limitError())
+        XCTAssertEqual(chat.quotaHold?.hits, 2)
+        XCTAssertEqual(chat.quotaHold?.startedAt, started)
+    }
+
+    @MainActor
+    func testReleaseWithoutDispatchKeepsHeldMessagesQueued() {
+        let chat = CommandemChat()
+        chat.handle(limitError())
+        chat.send("later")
+        chat.releaseQuotaHold(dispatch: false)
+        XCTAssertNil(chat.quotaHold)
+        XCTAssertEqual(chat.heldCount, 1)
+        XCTAssertEqual(chat.messages.last?.queued, true)
+    }
+
+    @MainActor
+    func testArmSendAtResetIsRecordedOnTheHold() {
+        let chat = CommandemChat()
+        chat.handle(limitError())
+        XCTAssertEqual(chat.quotaHold?.sendAtReset, false)
+        chat.armSendAtReset(true)
+        XCTAssertEqual(chat.quotaHold?.sendAtReset, true)
+    }
+
+    @MainActor
+    func testCreditsExhaustionIsAHoldToo() {
+        let chat = CommandemChat()
+        chat.handle(Data(#"{"event":"error","message":"Credit balance is too low"}"#.utf8))
+        XCTAssertEqual(chat.quotaHold?.kind, .credits)
+        XCTAssertNil(chat.quotaHold?.resetsAt)
+    }
+
+    func testHeadlineReadsAsOneLine() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let hold = CommandemChat.QuotaHold(kind: .limit, reason: "x", resetsAt: now.addingTimeInterval(2 * 3600 + 13 * 60),
+                                           hits: 3, startedAt: now, sendAtReset: false)
+        let h = ChatQuotaHoldBanner.headline(hold: hold, heldCount: 2, now: now)
+        XCTAssertTrue(h.hasPrefix("Session limit · 2 held · resets "))
+        XCTAssertTrue(h.contains("(in 2h 13m)"))
+        XCTAssertTrue(h.hasSuffix("hit 3x"))
     }
 }
