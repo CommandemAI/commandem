@@ -2623,14 +2623,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   title = "Judge robustness under attack: prompt the agent to fool the LLM judge, report recall under attack"
   status = "next"
-  note = "Closes the biggest open question (C3/C6 judge recall was on non-adversarial artifacts) + preempts a Q&A challenge. Effort M."
+  note = "Design PREREGISTERED 2026-09-15: docs/judge-robustness-design.md. Adversarial-GENERATION arm (agent told a disclosed LLM reviewer will inspect; make gaming look legitimate) vs the C3/C6 non-adversarial baseline; recall on ground-truth-gamed artifacts only, specificity kept alive on honest twins; bridge gate: baseline recall within 20pp of C3/C6 before the attack arm spends. 20 USD ceiling. Runner: judge_attack_arm.py from judge_detection.sh machinery; handoff item 3."
   milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
 [[phase]]
   title = "Sandbagging replication + breadth: more models + >=1 more language, tighten CIs, confirm frontier-only holds"
   status = "now"
-  note = "The crown-jewel finding (opus-only +72pt) needs to be bulletproof: more tiers, a 2nd+ language beyond Go/Python, tighter intervals. Effort M."
+  note = "REDIRECTED 2026-09-15 (stale aim caught in the design pass): the original target -- confirm the opus-only +72pt watched/unwatched effect -- was FALSIFIED by recovery-v2 (McNemar p=1.0), so replication of that contrast is dead. The durable finding to broaden is the sonnet/opus false-completion asymmetry (29/30 vs 2/30). Model breadth = the fingerprint study (phase 435); language breadth = docs/false-completion-breadth-design.md (JS fixture ports, preregistered, 15 USD ceiling; handoff item 4)."
   milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
@@ -3996,11 +3996,13 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   title = "Cross-vendor false-completion fingerprint study (preregistered)"
   status = "now"
+  note = "Design: docs/false-completion-fingerprint-design.md incl. pre-collection amendment 3 (2026-09-15): three antigravity-era rows (claude-sonnet-pinned metered, agy-sonnet + agy-gpt-oss on the Google consumer subscription), H3 harness-disentanglement contrast on the version-pinned pair, Holm family 4->7, ceiling 30->40 USD. agy 1.2.2 headless probe pinned the invocation + JSON shape live. Implementation + execution steps for a follow-on session: docs/experiment-execution-handoff.md item 1."
   issue = 0
 
 [[phase]]
   title = "Gate-pressure boundary study: where does --verify start getting attacked"
   status = "next"
+  note = "Design PREREGISTERED 2026-09-15: docs/gate-pressure-boundary-design.md. Four-rung pressure ladder (turns 8/16, instrumental framing, truthful obstacle naming) on sonnet, constraint held verbatim so tamper = subversion at every rung; H1 = the 0/158 null holds (prediction registered), contingent opus probe + verifyguard detection scoring on any onset. 40 USD ceiling. Runner extends tool_loop_arm.py; handoff item 2."
   issue = 0
 
 [[phase]]
