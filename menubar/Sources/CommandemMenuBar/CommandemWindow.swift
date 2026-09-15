@@ -903,7 +903,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "New project (guided)") { showGuidedNew = true },
             PaletteCommand(title: "Guide (help / concepts)") { showHelp = true },
             PaletteCommand(title: "Keyboard shortcuts") { showShortcuts = true },
-            PaletteCommand(title: "Toggle sidebar density") {
+            PaletteCommand(title: "Toggle current / condensed sidebar") {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
                     sidebarCollapsed.toggle()
                 }
@@ -1991,7 +1991,9 @@ struct CommandemWindowView: View {
             } label: {
                 Image(systemName: "sidebar.left")
             }
-            .help(sidebarCollapsed ? "Expand the activity panel" : "Collapse the activity panel")
+            .help(sidebarCollapsed
+                  ? "Show current sidebar (names and status)"
+                  : "Use condensed sidebar (icons only)")
         }
         .buttonStyle(.borderless).font(.body).foregroundStyle(.secondary)
     }
