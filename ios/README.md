@@ -37,9 +37,11 @@ Assistant / Plex apps), so reviewers evaluate it via demo mode + review notes.
   server as distinct states.
 - **Status**: the attention-bucketed cross-project view (Needs attention /
   Active / Idle), pull-to-refresh.
-- **Detail + dispatch**: tap a project for its git/checks/suggested-action, and
+- **Fresh detail + dispatch**: tap a project to refresh its current git state,
+  checks, and suggested action independently of the status-list snapshot, then
   Acknowledge / Snooze / Open-in-Claude-on-the-Mac (dispatch needs the server
-  started with `--allow-dispatch`).
+  started with `--allow-dispatch`). A failed refresh keeps the labeled stale
+  snapshot visible.
 - **Read conversations**: browse a project's Claude sessions and open their
   transcripts from the Chat tab.
 - **Continue conversations**: send a text turn into a new or resumed session
@@ -53,6 +55,8 @@ Assistant / Plex apps), so reviewers evaluate it via demo mode + review notes.
   by the Mac and CLI. Stale requests are reconciled and explained in place.
 - **Fleet review**: the Fleet tab shows running work and completed receipts;
   receipts with a branch open the server-redacted, size-capped change diff.
+- **Roadmaps**: the Roadmap tab shows fleet progress, Now/Next work, task and
+  due metadata, recent phase notes, and per-project phase drill-downs.
 
 The server-side read, streaming-turn, deduplication, and decision contracts are
 covered by hermetic Go integration tests using a fake Claude process. The iOS
@@ -92,5 +96,5 @@ LAN/tailnet convenience (`NSAllowsArbitraryLoads`).
 
 - `Commandem.xcodeproj/` and `build/` are gitignored; `project.yml` is the source
   of truth (regenerate with `xcodegen generate`).
-- Roadmap: web-push notifications, the roadmap board, and richer dispatch are
-  the natural next steps (they ride the same HTTP API).
+- Roadmap: native notifications/deep links, provider controls, shared approval
+  durations, and richer chat rendering are the next remote-parity steps.

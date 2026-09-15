@@ -177,6 +177,34 @@ final class CommandemAPITests: XCTestCase {
                        "Bearer test-token-test-token-test-token-xx")
     }
 
+    func testProjectDetailUsesEncodedAuthenticatedQueryAndDecodesChecks() async throws {
+        StubURLProtocol.reset(body: #"{"name":"command em","working_dir":"/tmp/project","bucket":"attention","summary":"checks need review","suggest":"run tests","git_branch":"main","git_dirty":true,"git_ahead":2,"git_behind":1,"checks":[{"name":"unit tests","ok":false}]}"#)
+        let api = freshAPI()
+        let detail = try await api.project(name: "command em")
+        XCTAssertEqual(detail.name, "command em")
+        XCTAssertEqual(detail.checks, [ProjectCheck(name: "unit tests", ok: false)])
+        let request = StubURLProtocol.captured[0].request
+        XCTAssertEqual(request.url?.path, "/api/project")
+        let items = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(items?.first(where: { $0.name == "name" })?.value, "command em")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"),
+                       "Bearer test-token-test-token-test-token-xx")
+    }
+
+    func testRoadmapDecodesRollupAndCards() async throws {
+        StubURLProtocol.reset(body: #"{"projects":[{"project":"commandem","now":"Mobile hardening","phases_done":3,"phases_total":5}],"active":1,"phases_done":3,"phases_total":5,"cards":[{"project":"commandem","working_dir":"/tmp/project","index":434,"title":"Mobile hardening","status":"now","tasks_done":3,"tasks_total":5,"last_comment":"shipped one rung"}]}"#)
+        let api = freshAPI()
+        let roadmap = try await api.roadmap()
+        XCTAssertEqual(roadmap.active, 1)
+        XCTAssertEqual(roadmap.projects[0].now, "Mobile hardening")
+        XCTAssertEqual(roadmap.cards[0].index, 434)
+        XCTAssertEqual(roadmap.cards[0].lastComment, "shipped one rung")
+        let request = StubURLProtocol.captured[0].request
+        XCTAssertEqual(request.url?.path, "/api/roadmap")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"),
+                       "Bearer test-token-test-token-test-token-xx")
+    }
+
     func testStaleApprovalDecisionSurfacesServerExplanation() async {
         StubURLProtocol.reset(status: 404, body: #"{"error":"approval already answered or expired"}"#)
         let api = freshAPI()
@@ -196,6 +224,8 @@ final class CommandemAPITests: XCTestCase {
         _ = try await api.status()
         _ = try await api.queue()
         _ = try await api.runDiff(project: "commandem", branch: "demo")
+        _ = try await api.project(name: "commandem")
+        _ = try await api.roadmap()
         try await api.dispatch(action: "kill", flags: ["all": "true"])
         let plan = try await api.conductPlan(goal: "g")
         try await api.conductExecute(goal: "g", assigns: plan)

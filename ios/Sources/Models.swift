@@ -42,6 +42,90 @@ struct StatusResponse: Codable {
     }
 }
 
+// Fresh per-project state from GET /api/project. Status list rows are a
+// cross-project snapshot; this endpoint recomputes the selected project and
+// includes its current check results.
+struct ProjectCheck: Codable, Identifiable, Hashable {
+    let name: String
+    let ok: Bool
+    var id: String { name }
+}
+
+struct ProjectDetail: Codable, Hashable {
+    let name: String
+    let workingDir: String?
+    let bucket: String
+    let summary: String
+    let suggest: String?
+    let gitBranch: String?
+    let gitDirty: Bool
+    let gitAhead: Int
+    let gitBehind: Int
+    let checks: [ProjectCheck]
+
+    enum CodingKeys: String, CodingKey {
+        case name, bucket, summary, suggest, checks
+        case workingDir = "working_dir"
+        case gitBranch = "git_branch"
+        case gitDirty = "git_dirty"
+        case gitAhead = "git_ahead"
+        case gitBehind = "git_behind"
+    }
+}
+
+// Read-only cross-project roadmap projection from GET /api/roadmap.
+struct RoadmapProject: Codable, Identifiable, Hashable {
+    let project: String
+    let now: String?
+    let phasesDone: Int
+    let phasesTotal: Int
+    var id: String { project }
+
+    enum CodingKeys: String, CodingKey {
+        case project, now
+        case phasesDone = "phases_done"
+        case phasesTotal = "phases_total"
+    }
+}
+
+struct RoadmapCard: Codable, Identifiable, Hashable {
+    let project: String
+    let index: Int
+    let title: String
+    let status: String
+    let note: String?
+    let issue: Int?
+    let tasksDone: Int?
+    let tasksTotal: Int?
+    let due: String?
+    let lastComment: String?
+    let lastCommentAt: String?
+
+    var id: String { "\(project)\u{1f}\(index)" }
+
+    enum CodingKeys: String, CodingKey {
+        case project, index, title, status, note, issue, due
+        case tasksDone = "tasks_done"
+        case tasksTotal = "tasks_total"
+        case lastComment = "last_comment"
+        case lastCommentAt = "last_comment_at"
+    }
+}
+
+struct RoadmapResponse: Codable, Equatable {
+    let projects: [RoadmapProject]
+    let active: Int
+    let phasesDone: Int
+    let phasesTotal: Int
+    let cards: [RoadmapCard]
+
+    enum CodingKeys: String, CodingKey {
+        case projects, active, cards
+        case phasesDone = "phases_done"
+        case phasesTotal = "phases_total"
+    }
+}
+
 // WebRun mirrors webRunJSON from GET /api/queue: one agent run (queued,
 // in-flight, or finished). Phase, kind, and the live activity line are all
 // computed Go-side; the fleet view renders them.
