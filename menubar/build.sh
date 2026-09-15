@@ -74,6 +74,7 @@ cp Resources/Info.plist "${APP}/Contents/Info.plist"
 # builds from the same tag are still distinguishable, which is what actually
 # matters during a working session.
 VERSION_DESC="$(git describe --tags --long --dirty 2>/dev/null || echo "v0.0.0-0-gunknown")"
+GIT_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
 SHORT_VERSION="$(printf '%s' "$VERSION_DESC" | sed -E 's/^v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
 BUILD_NUMBER="$(printf '%s' "$VERSION_DESC" | sed -E 's/^v?[0-9]+\.[0-9]+\.[0-9]+-([0-9]+)-.*/\1/')"
 case "$SHORT_VERSION" in ''|*[!0-9.]*) SHORT_VERSION="0.0.0" ;; esac
@@ -82,9 +83,17 @@ case "$BUILD_NUMBER" in ''|*[!0-9]*) BUILD_NUMBER="0" ;; esac
   "${APP}/Contents/Info.plist" >/dev/null 2>&1 || true
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUMBER}" \
   "${APP}/Contents/Info.plist" >/dev/null 2>&1 || true
+/usr/libexec/PlistBuddy -c "Add :CommandemGitCommit string ${GIT_COMMIT}" \
+  "${APP}/Contents/Info.plist" >/dev/null 2>&1 \
+  || /usr/libexec/PlistBuddy -c "Set :CommandemGitCommit ${GIT_COMMIT}" \
+       "${APP}/Contents/Info.plist" >/dev/null
 echo "  version ${SHORT_VERSION} (${BUILD_NUMBER})  [${VERSION_DESC}]"
 # Bundle the changelog for the in-app "What's new" sheet (opt-in reading).
 [ -f ../CHANGELOG.md ] && cp ../CHANGELOG.md "${APP}/Contents/Resources/CHANGELOG.md"
+# Build-specific notes power the stale-build sheet. Unlike CHANGELOG.md, this
+# ledger carries each visible commit's build ordinal, so an old running process
+# can show exactly what the already-installed update adds.
+../scripts/gen-build-changes.py "${APP}/Contents/Resources/BuildChanges.json"
 # App/Dock icon (generate with: swift Tools/iconGen.swift). The menu
 # bar uses an SF Symbol directly in SwiftUI — no bundled image.
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "${APP}/Contents/Resources/AppIcon.icns"
