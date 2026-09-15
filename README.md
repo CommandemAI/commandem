@@ -285,7 +285,7 @@ commandem status --json                   # machine-readable
 # until you start the runner, and it's plan-only unless you opt in.
 commandem enqueue my-project "add tests for the auth module"
 commandem queue                           # review what's staged
-commandem runner                          # drain the queue (plan-only default)
+commandem runner                          # drain up to 3 projects concurrently (plan-only default)
 
 # ...or run one goal unattended with guardrails: isolated git worktree,
 # won't accept "done" until the verify check passes.
@@ -402,7 +402,7 @@ commandem stats <project>            messages, tokens, git commits/files
 
 ```
 commandem enqueue <project> "<task>" queue a cross-project agent task (no run)
-commandem runner [--auto-execute]    opt-in unattended loop draining the queue
+commandem runner [--workers N] [--auto-execute]  bounded unattended queue pool
 commandem queue [--json|--watch]     list queued/in-flight/finished runs
 commandem autopilot <project> "<goal>"  unattended run-to-goal (--worktree, --verify)
 commandem conduct "<goal>" --all     LLM-decompose a goal across projects (dry-run default)
@@ -472,6 +472,7 @@ lifts is greppable in policy.toml and printed at spawn; nothing escalates
 silently.
 
 - **Plan-only by default.** `commandem runner` generates plans; `--auto-execute` is an explicit opt-in.
+- **Bounded across projects.** The runner processes up to three distinct projects concurrently by default; `--workers N` is capped by `COMMANDEM_MAX_FANOUT` (default 6, hard maximum 16), and a project with an in-flight run stays queued rather than overlapping itself.
 Agent safety model (accurate as of 2026-07-28): unattended agent runs
 carry a DEFAULT DENY floor over the egress + history-rewrite categories
 (git push/reset/rebase/remote/tag, ssh/scp/sftp/rsync/nc, package

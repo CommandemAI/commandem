@@ -12,4 +12,5 @@ Flags:
       --interval string      Tick interval between queue scans. (default "15s")
       --uninstall            Unload + remove the launchd agent, then exit.
       --verify string        Global verify gate: run this check after every auto-executed task; non-zero marks the run failed (e.g. "go test ./..."). Per-task --verify set at enqueue time takes precedence.
+      --workers int          Max queued projects processed concurrently (ceiling 6). (default 3)
       --worktree             Isolate each run in a throwaway git worktree on a fresh branch (meaningful with --auto-execute; same isolation as autopilot --worktree).

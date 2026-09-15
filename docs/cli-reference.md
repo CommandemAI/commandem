@@ -990,6 +990,7 @@ Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).
 | `--interval` | Tick interval between queue scans. |
 | `--uninstall` | Unload + remove the launchd agent, then exit. |
 | `--verify` | Global verify gate: run this check after every auto-executed task; non-zero marks the run failed (e.g. "go test ./..."). Per-task --verify set at enqueue time takes precedence. |
+| `--workers` | Max queued projects processed concurrently (ceiling 6). |
 | `--worktree` | Isolate each run in a throwaway git worktree on a fresh branch (meaningful with --auto-execute; same isolation as autopilot --worktree). |
 
 ### `commandem saturate [flags]`
