@@ -93,7 +93,7 @@ test-race:
 e2e:
 	go test -v -count=1 ./test/e2e/
 menubar-test:
-	cd menubar && swift test
+	cd menubar && /usr/bin/xcrun --toolchain XcodeDefault swift test
 # verify-install (395.5): prove the DELIVERED artifacts match what was built
 # and tested -- the check every provider-campaign session ran by hand, made
 # repeatable. Fails if: the installed app's executable differs from the
