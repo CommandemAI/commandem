@@ -1848,6 +1848,13 @@ enum Snapshot {
                       created_at: "2026-09-13T05:30:00Z", last_used_at: nil),
             ])
         }
+
+        // Pair-once server controls: the explicit persistent-availability
+        // choice and its network disclosure need a stable visual contract.
+        trace("54-connect-phone")
+        shot("54-connect-phone", into: dir, size: CGSize(width: 560, height: 640)) {
+            ConnectPhonePanel(model: m, preview: true)
+        }
     }
 
     // fixturePDFPageImage generates the fixture PDF and renders its first page

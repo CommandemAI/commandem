@@ -178,4 +178,42 @@ final class WebServerSupervisorTests: XCTestCase {
             XCTFail("a nil binary path must fail, got \(sup.state)")
         }
     }
+
+    @MainActor
+    func testRestoreRequiresOptInAndRunsOnlyOnce() {
+        let suite = "WebServerSupervisorTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let disabled = WebServerSupervisor()
+        let disabledLauncher = FakeLauncher()
+        XCTAssertFalse(disabled.restoreIfEnabled(
+            commandemPath: "/usr/bin/true", boundURL: "http://mac.local:7375",
+            defaults: defaults, launcher: disabledLauncher))
+        XCTAssertEqual(disabledLauncher.launched, 0)
+
+        WebServerPrefs.setKeepAvailable(true, defaults: defaults)
+        let enabled = WebServerSupervisor()
+        let enabledLauncher = FakeLauncher()
+        XCTAssertTrue(enabled.restoreIfEnabled(
+            commandemPath: "/usr/bin/true", boundURL: "http://mac.local:7375",
+            defaults: defaults, launcher: enabledLauncher))
+        XCTAssertEqual(enabledLauncher.launched, 1)
+        XCTAssertEqual(enabled.state, .starting)
+        XCTAssertFalse(enabled.restoreIfEnabled(
+            commandemPath: "/usr/bin/true", boundURL: "http://other.local:7375",
+            defaults: defaults, launcher: enabledLauncher))
+        XCTAssertEqual(enabledLauncher.launched, 1, "reconnects must not double-spawn the server")
+    }
+
+    @MainActor
+    func testAdvertisedURLRefreshesAfterResolution() {
+        let sup = WebServerSupervisor()
+        let launcher = FakeLauncher()
+        sup.start(commandemPath: "/usr/bin/true", boundURL: "http://mac.local:7375",
+                  launcher: launcher)
+        sup.noteReachable(true)
+        sup.updateBoundURL("http://mac.tailnet.ts.net:7375")
+        XCTAssertEqual(sup.state, .running(url: "http://mac.tailnet.ts.net:7375"))
+    }
 }

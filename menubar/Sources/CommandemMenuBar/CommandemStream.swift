@@ -147,6 +147,13 @@ final class CommandemStream {
             return false
         }
         model.commandemPath = commandem.path
+        // Pair-once mobile access: the process is still app-supervised and is
+        // torn down on quit, but an explicit keep-available choice restores it
+        // once the CLI path is known on the next launch.
+        if !LiveSoak.enabled {
+            WebServerSupervisor.shared.restoreIfEnabled(
+                commandemPath: commandem.path, boundURL: WebBoundURL.fallback())
+        }
         // Now that the binary is resolved, run the one-shot "resume ALL armed
         // full-auto sessions" pass (aggressive restart mode). No-op unless the
         // user chose that mode; guarded to fire once per process launch.
