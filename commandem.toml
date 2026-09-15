@@ -2560,11 +2560,15 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     at = "2026-09-13T21:54:46Z"
 
 [[phase]]
-  title = "Swarm support (SCOPE DECISION PENDING)"
-  status = "next"
-  note = "Owner ask 2026-09-01: 'we should have swarm support as well'. NB this touches the repeatedly-documented no-swarm doctrine (CLAUDE.md: 'NOT an always-on agent swarm, that door stays closed'; 'a self-starting auto-merging swarm NO'). What EXISTS today is bounded, user-invoked, one-shot parallel fan-out (orchestrate --all/--group/--tag + conduct), each sub-task an isolated worktree autopilot run under the full guardrail floor. Awaiting owner scope: (A) scale the bounded fan-out (higher --fanout, a persistent worker pool, richer live monitor) -- keeps every guardrail; or (B) a true autonomous self-directing/auto-merging swarm -- reverses the doctrine + needs a fresh safety design (no human in the loop is exactly the C7/C9 sandbagging risk). Recorded, not built, until scoped."
+  title = "Bounded swarm support"
+  status = "done"
+  note = "Governed swarm option A is complete. Commandem provides deliberate one-shot fan-out through orchestrate and conduct, plus a persistent queue runner that now drains FIFO batches across distinct projects with --workers (default 3). COMMANDEM_MAX_FANOUT sets the configurable ceiling and a hard cap of 16 remains. Batch claims are one locked transaction, active projects and duplicate same-project tasks stay queued, each claimed run retains the existing plan-only default, project lock, quota gate, kill sentinel, worktree option, verify gate, and receipts. queue --watch and the app fleet surfaces remain the live monitor. Autonomous self-direction, peer authorization, and auto-merging remain outside this phase; governed advisory A2A is phase 388."
   milestone = "Make unattended execution provably safe"
   issue = 0
+
+  [[phase.task]]
+    title = "Run claimed batches through a bounded injectable worker pool"
+    done = true
 
   [[phase.comment]]
     text = "Owner waved off the A/B scope prompt 2026-09-01 -> defaulting to A (doctrine-honoring): scale the bounded fan-out. Building/queuing the guardrailed version; door B (autonomous auto-merging swarm) stays gated behind a safety design, reversible only by an explicit owner decision."
@@ -2577,6 +2581,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-11 owner direction partially resolves the pending scope: NOT option B (ungoverned swarm). A governed middle path ships instead -- phase #388 (tiered A2A messaging, T3 tasking still refused). Option A (scale bounded fan-out) remains open."
     at = "2026-09-11T03:14:54Z"
+
+  [[phase.comment]]
+    text = "2026-09-15 resumed after owner roadmap request. Evidence: runnerStep selects oldestQueued and completes it synchronously; starting N copies would race for that same item. Mechanism for this slice: one locked FIFO batch claim across distinct projects, followed by capped concurrent execution through a test-injected executor. Existing per-project agent locks and the hard fan-out ceiling remain authoritative."
+    at = "2026-09-15T06:05:15Z"
+
+  [[phase.comment]]
+    text = "COMPLETED 2026-09-15. Trigger: Phase 306 had shipped the configurable fan-out cap but runnerStep still selected and completed one oldestQueued run synchronously; cloning the step would make every worker race for the same ID. Change: Store.ClaimQueuedBatch now selects a deterministic FIFO batch in one file-locked mutation, at most one per project and excluding projects already planning or executing. commandem runner adds --workers (default 3), capped by maxFanoutCeiling, and sends each claimed batch through an injected worker pool. Budget remaining limits claims before launch; launchd persists the selected worker count; startup logs the effective pool. Effect: independent repositories progress concurrently without overlapping one checkout or turning the queue into an unbounded swarm. Evidence: batch FIFO/distinct/second-claimer tests, runner-step injection test, measured two-worker overlap with ceiling and exactly-once IDs, panic-isolation test, focused tests repeated 10 times, affected packages under the race detector, generated help golden and CLI reference, and go test ./... all pass. Confidence: claim uniqueness, concurrency bound, budget boundary, panic containment, and docs are automated; no paid provider process was needed because execution is injected."
+    at = "2026-09-15T06:15:10Z"
 
 [[phase]]
   title = "Purpose-scoped workspaces"

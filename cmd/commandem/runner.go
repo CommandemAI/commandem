@@ -2,13 +2,12 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/policy"
 	"os"
 	"os/exec"
 	"os/signal"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
@@ -17,6 +16,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/launchd"
 	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/worktree"
 )
@@ -36,9 +36,10 @@ const runnerRunRetention = 7 * 24 * time.Hour
 //     `commandem approve` (inc8). Auto-execute is a separate later
 //     increment behind its own off-by-default flag.
 //   - OPT-IN. Only this verb starts it; daemon/status/stream never do.
-//   - SINGLE-FLIGHT. One queued run per tick, serial; the shared
-//     cross-process quota lock (agents.Acquire, inside agents.Plan)
-//     is the real serializer against interactive use.
+//   - BOUNDED PARALLELISM. One FIFO batch per tick, at most one run per
+//     project and --workers concurrent projects. The shared per-project lock
+//     (agents.Acquire, inside agents.Plan) still serializes against interactive
+//     work, while maxFanoutCeiling is the hard global fan-out bound.
 //   - QUOTA-AWARE. Before each task it consults RunnerShouldPause
 //     (built on existing telemetry) and holds off while the Claude
 //     quota is in overage.
@@ -57,6 +58,7 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 
 	intervalStr, _ := cmd.Flags().GetString("interval")
 	budgetRunsStr, _ := cmd.Flags().GetString("budget-runs")
+	workers, _ := cmd.Flags().GetInt("workers")
 	autoExec, _ := cmd.Flags().GetBool("auto-execute")
 	useWorktree, _ := cmd.Flags().GetBool("worktree")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
@@ -78,6 +80,11 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 	if interval < 5*time.Second {
 		interval = 5 * time.Second
 	}
+	requestedWorkers := workers
+	workers = runnerWorkerCount(workers)
+	if requestedWorkers != workers {
+		fmt.Fprintf(os.Stderr, "commandem: capping runner workers at %d (the bounded-orchestration ceiling).\n", workers)
+	}
 
 	if uninstall {
 		if err := launchd.RunnerUninstall(); err != nil {
@@ -95,7 +102,7 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 		}
 		// Embed the chosen flags so the installed job is
 		// self-describing. --from-launchd is added by runnerSpec.
-		extra := []string{"--interval", interval.String()}
+		extra := []string{"--interval", interval.String(), "--workers", strconv.Itoa(workers)}
 		if budgetRuns > 0 {
 			extra = append(extra, "--budget-runs", fmt.Sprintf("%d", budgetRuns))
 		}
@@ -151,14 +158,14 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 	if autoExec {
 		mode = "AUTO-EXECUTE (denylist-confined to local reversible diffs)"
 	}
-	logf("started (%s); interval=%s budget-runs=%d. `commandem kill` stops.",
-		mode, interval, budgetRuns)
+	logf("started (%s); interval=%s budget-runs=%d workers=%d. `commandem kill` stops.",
+		mode, interval, budgetRuns, workers)
 
 	done := 0
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
-		if stop := runnerStep(ctx, logf, &done, budgetRuns, autoExec, useWorktree, verifyCmd); stop {
+		if stop := runnerStep(ctx, logf, &done, budgetRuns, workers, autoExec, useWorktree, verifyCmd, runnerExecuteClaimed); stop {
 			return 0
 		}
 		select {
@@ -187,9 +194,25 @@ func runnerStartDecision(fromLaunchd, stopRequested bool) (proceed, clearSentine
 	return true, true
 }
 
-// runnerStep performs at most one unit of work. Returns stop=true when
-// the loop should exit (sentinel, budget reached, or ctx done).
-func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budget int, autoExec bool, useWorktree bool, globalVerify string) (stop bool) {
+type runnerRunFunc func(context.Context, *agents.Store, *agents.AgentRun, func(string, ...any), bool, bool, string) bool
+
+// runnerWorkerCount applies the same configurable hard ceiling as the other
+// bounded fan-out surfaces. Invalid/non-positive values fall back to one so a
+// malformed flag can never create an unbounded or inert pool.
+func runnerWorkerCount(requested int) int {
+	if requested <= 0 {
+		return 1
+	}
+	if requested > maxFanoutCeiling() {
+		return maxFanoutCeiling()
+	}
+	return requested
+}
+
+// runnerStep claims one FIFO batch and executes it through a bounded pool.
+// Returns stop=true when the loop should exit (sentinel, budget, or ctx).
+// execute is injected so concurrency is testable without spawning an agent.
+func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budget, workers int, autoExec bool, useWorktree bool, globalVerify string, execute runnerRunFunc) (stop bool) {
 	// Backstop: a panic in one drain step must not crash the long-running
 	// runner loop. Recover, log, and keep looping (stop stays false).
 	defer func() {
@@ -242,10 +265,98 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 	runs := store.ListRuns()
 	log.Debugf("runner tick: %d queued runs", countQueued(runs))
 
-	run := oldestQueued(runs)
-	if run == nil {
+	slots := runnerWorkerCount(workers)
+	if budget > 0 {
+		remaining := budget - *done
+		if remaining <= 0 {
+			logf("budget-runs=%d reached - exiting (queue preserved)", budget)
+			return true
+		}
+		if slots > remaining {
+			slots = remaining
+		}
+	}
+	claimed, err := store.ClaimQueuedBatch(slots, os.Getpid(), agents.ProcLstart(os.Getpid()))
+	if err != nil {
+		logf("claim batch failed: %v (retry next tick)", err)
+		return false
+	}
+	if len(claimed) == 0 {
 		return false // nothing queued; wait for the next tick
 	}
+	log.Debugf("runner tick: claimed %d run(s), workers=%d", len(claimed), slots)
+	accounted := runClaimedPool(ctx, claimed, slots, logf, func(ctx context.Context, run *agents.AgentRun) bool {
+		return execute(ctx, store, run, logf, autoExec, useWorktree, globalVerify)
+	})
+	*done += accounted
+	if budget > 0 && *done >= budget {
+		logf("budget-runs=%d reached - exiting (queue preserved)", budget)
+		return true
+	}
+	return false
+}
+
+// runClaimedPool executes already-claimed runs with at most workers calls in
+// flight. The executor is intentionally tiny and injected: tests can prove
+// overlap, the ceiling, distinct IDs, and panic isolation without a paid CLI
+// request. A panic in one injected worker is logged and does not crash peers.
+func runClaimedPool(ctx context.Context, claimed []*agents.AgentRun, workers int, logf func(string, ...any), execute func(context.Context, *agents.AgentRun) bool) int {
+	if len(claimed) == 0 {
+		return 0
+	}
+	workers = runnerWorkerCount(workers)
+	if workers > len(claimed) {
+		workers = len(claimed)
+	}
+	jobs := make(chan *agents.AgentRun)
+	accounted := make(chan bool, len(claimed))
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for run := range jobs {
+				func() {
+					defer func() {
+						if r := recover(); r != nil {
+							logf("run %s: worker panicked, recovered: %v", run.RunID, r)
+							accounted <- false
+						}
+					}()
+					accounted <- execute(ctx, run)
+				}()
+			}
+		}()
+	}
+	for _, run := range claimed {
+		jobs <- run
+	}
+	close(jobs)
+	wg.Wait()
+	close(accounted)
+	n := 0
+	for ok := range accounted {
+		if ok {
+			n++
+		}
+	}
+	return n
+}
+
+// runnerExecuteClaimed performs one already-committed Planning run. Claiming
+// is deliberately outside this function so a pool never races N workers for
+// the same oldest queue item.
+func runnerExecuteClaimed(ctx context.Context, store *agents.Store, run *agents.AgentRun, logf func(string, ...any), autoExec bool, useWorktree bool, globalVerify string) (accounted bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			run.Phase = agents.Failed
+			run.Err = fmt.Sprintf("runner worker panic: %v", r)
+			run.EndedAt = time.Now().UTC()
+			_ = store.PutRun(run)
+			logf("run %s: worker panicked, recovered: %v", run.RunID, r)
+			accounted = false
+		}
+	}()
 
 	// Resolve the project (exact name recorded at enqueue time).
 	cfg := projectByName(run.Project)
@@ -257,22 +368,6 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 		logf("run %s: project %q gone - marked failed", run.RunID, run.Project)
 		return false
 	}
-
-	// ATOMICALLY claim queued -> planning BEFORE spawning claude. Crash-safe
-	// (a crash here leaves it for the reconciler) AND concurrency-safe: a
-	// second runner reading the same stale snapshot gets ErrAlreadyClaimed and
-	// skips, instead of double-running the task (audit M2 -- the old non-atomic
-	// set+PutRun let both win since Planning isn't a terminal phase).
-	claimed, err := store.ClaimQueued(run.RunID, os.Getpid(), agents.ProcLstart(os.Getpid()))
-	if err != nil {
-		if errors.Is(err, agents.ErrAlreadyClaimed) {
-			logf("run %s: claimed by another runner; skipping this tick", run.RunID)
-			return false
-		}
-		logf("run %s: commit planning failed: %v", run.RunID, err)
-		return false
-	}
-	run = claimed
 
 	// --worktree: isolate the run in a throwaway git worktree so the agent
 	// never touches the live working tree. Same isolation as autopilot --worktree.
@@ -321,7 +416,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 		}
 		logf("run %s: plan ready -> awaiting-approval (`commandem approve --run %s`)",
 			run.RunID, run.RunID)
-		return runnerAccount(logf, done, budget)
+		return true
 	}
 
 	if err := store.PutRun(run); err != nil {
@@ -362,7 +457,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 			Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 			Reason: "error", DurationS: durS, CostUSD: execCost, RunID: run.RunID,
 		})
-		return runnerAccount(logf, done, budget)
+		return true
 	}
 	// Verify gate: per-task VerifyCmd takes precedence over the global flag.
 	effectiveVerify := run.VerifyCmd
@@ -386,7 +481,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 				Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 				Reason: "verify-failed", DurationS: durS, CostUSD: execCost, RunID: run.RunID,
 			})
-			return runnerAccount(logf, done, budget)
+			return true
 		}
 		logf("run %s: verify gate passed", run.RunID)
 	}
@@ -413,18 +508,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 		Branch: run.WorktreeBranch, DiffStat: runDiffStat, RunID: run.RunID,
 	})
 	logf("run %s: auto-executed -> done (review the diff; push is yours)", run.RunID)
-	return runnerAccount(logf, done, budget)
-}
-
-// runnerAccount books one processed run against the session budget
-// and reports whether the loop should now stop.
-func runnerAccount(logf func(string, ...any), done *int, budget int) (stop bool) {
-	*done++
-	if budget > 0 && *done >= budget {
-		logf("budget-runs=%d reached - exiting (queue preserved)", budget)
-		return true
-	}
-	return false
+	return true
 }
 
 // countQueued returns how many runs are still in Queued phase.

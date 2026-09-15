@@ -163,6 +163,8 @@ func (s *Store) PutRun(r *AgentRun) error {
 // -- another runner process claimed it first.
 var ErrAlreadyClaimed = errors.New("run already claimed by another runner")
 
+var errNoQueuedRuns = errors.New("no queued runs")
+
 // ClaimQueued atomically transitions a run Queued -> Planning (stamping the
 // claimer's pid / proc-start / started-at) under the file flock. Two runner
 // processes reading the same stale snapshot would otherwise BOTH pass the
@@ -187,6 +189,65 @@ func (s *Store) ClaimQueued(runID string, pid int, procStarted string) (*AgentRu
 		claimed = cur
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return claimed, nil
+}
+
+// ClaimQueuedBatch atomically claims up to limit queued runs in FIFO order,
+// choosing at most one run per project. The distinct-project rule preserves
+// the runtime's default single-writer contract while allowing the global queue
+// to make progress across independent repositories. Selection and every
+// Queued -> Planning transition happen in one mutate call, so concurrent
+// runner processes can never receive the same run.
+func (s *Store) ClaimQueuedBatch(limit, pid int, procStarted string) ([]*AgentRun, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	var claimed []*AgentRun
+	err := s.mutate(func() error {
+		queued := make([]*AgentRun, 0, len(s.runs))
+		blockedProjects := make(map[string]struct{})
+		for _, run := range s.runs {
+			if run.Phase == Queued {
+				queued = append(queued, run)
+			}
+			if run.Phase == Planning || run.Phase == Executing {
+				blockedProjects[run.Project] = struct{}{}
+			}
+		}
+		sort.Slice(queued, func(i, j int) bool {
+			if queued[i].EnqueuedAt.Equal(queued[j].EnqueuedAt) {
+				return queued[i].RunID < queued[j].RunID
+			}
+			return queued[i].EnqueuedAt.Before(queued[j].EnqueuedAt)
+		})
+
+		seenProjects := blockedProjects
+		startedAt := time.Now().UTC()
+		for _, run := range queued {
+			if _, seen := seenProjects[run.Project]; seen {
+				continue
+			}
+			run.Phase = Planning
+			run.PID = pid
+			run.ProcStarted = procStarted
+			run.StartedAt = startedAt
+			claimed = append(claimed, run)
+			seenProjects[run.Project] = struct{}{}
+			if len(claimed) == limit {
+				break
+			}
+		}
+		if len(claimed) == 0 {
+			return errNoQueuedRuns // refuse the write; an idle tick is read-only
+		}
+		return nil
+	})
+	if errors.Is(err, errNoQueuedRuns) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}

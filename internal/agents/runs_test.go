@@ -100,6 +100,65 @@ func TestClaimQueuedIsAtomic(t *testing.T) {
 	}
 }
 
+func TestClaimQueuedBatchFIFOAndDistinctProjects(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.json")
+	s, _ := LoadStoreAt(path)
+	base := time.Now().UTC().Add(-time.Minute)
+	for i, run := range []*AgentRun{
+		{RunID: "a1", Project: "A", Phase: Queued, EnqueuedAt: base},
+		{RunID: "a2", Project: "A", Phase: Queued, EnqueuedAt: base.Add(time.Second)},
+		{RunID: "b1", Project: "B", Phase: Queued, EnqueuedAt: base.Add(2 * time.Second)},
+		{RunID: "c1", Project: "C", Phase: Queued, EnqueuedAt: base.Add(3 * time.Second)},
+		{RunID: "d0", Project: "D", Phase: Executing, EnqueuedAt: base.Add(-time.Second)},
+		{RunID: "d1", Project: "D", Phase: Queued, EnqueuedAt: base.Add(-2 * time.Second)},
+	} {
+		if err := s.PutRun(run); err != nil {
+			t.Fatalf("seed run %d: %v", i, err)
+		}
+	}
+
+	claimed, err := s.ClaimQueuedBatch(3, 123, "lstart")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"a1", "b1", "c1"}
+	if len(claimed) != len(want) {
+		t.Fatalf("claimed %d runs, want %d", len(claimed), len(want))
+	}
+	for i, run := range claimed {
+		if run.RunID != want[i] {
+			t.Errorf("claimed[%d] = %q, want %q", i, run.RunID, want[i])
+		}
+		if run.Phase != Planning || run.PID != 123 || run.ProcStarted != "lstart" || run.StartedAt.IsZero() {
+			t.Errorf("claimed[%d] not stamped: %+v", i, run)
+		}
+	}
+	if got := s.GetRun("a2"); got == nil || got.Phase != Queued {
+		t.Errorf("second A run phase = %v, want queued", got)
+	}
+	if got := s.GetRun("d1"); got == nil || got.Phase != Queued {
+		t.Errorf("queued run for in-flight D phase = %v, want queued", got)
+	}
+	claimed[0].Phase = AwaitingApproval
+	if err := s.PutRun(claimed[0]); err != nil {
+		t.Fatalf("finish first A run: %v", err)
+	}
+
+	// A second store reloads under the same file lock and can only claim the
+	// one run left behind; no run returned to the first caller is duplicated.
+	other, _ := LoadStoreAt(path)
+	next, err := other.ClaimQueuedBatch(3, 456, "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(next) != 1 || next[0].RunID != "a2" {
+		t.Fatalf("second batch = %+v, want [a2]; D remains blocked", next)
+	}
+	if got, err := other.ClaimQueuedBatch(0, 789, "none"); err != nil || len(got) != 0 {
+		t.Fatalf("zero-limit batch = (%v, %v), want empty nil", got, err)
+	}
+}
+
 func TestPutRunAllowsIdempotentTerminalAndForward(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agents.json")
 	s, _ := LoadStoreAt(path)
