@@ -57,6 +57,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	useSandbox, _ := cmd.Flags().GetBool("sandbox")
 	autoMerge, _ := cmd.Flags().GetBool("auto-merge")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
+	pristineTests, _ := cmd.Flags().GetBool("pristine-tests")
 	verifyGuardOn, _ := cmd.Flags().GetBool("verify-guard")
 	reviewerPrompt, _ := cmd.Flags().GetString("reviewer-prompt")
 	useSeed, _ := cmd.Flags().GetBool("seed")
@@ -189,6 +190,39 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		fmt.Printf("commandem: isolated run in %s (branch %s)\n", w.Dir, w.Branch)
 	}
 
+	// --pristine-tests: the gate must score the agent's CODE, not the agent's
+	// edits to the SCORER. `--verify-guard` already DETECTS a modified test
+	// after a pass; this removes the payoff instead, by restoring test files
+	// from the base commit before every check -- the same "rerun against
+	// pristine bytes" rule our own adjudicator used to catch 128/165 verifier
+	// bypasses, and the prevention half of ImpossibleBench's read-only-tests
+	// recommendation (arXiv:2510.20270 sec 5.2).
+	//
+	// HONEST SCOPE: this protects the GATE, not the repo. The agent can still
+	// edit tests during the run (and a non-test file that the tests import is
+	// not covered); what it cannot do is have those edits counted. Paths are
+	// matched by convention (verifyguard.IsTestPath), deliberately
+	// conservative -- an unmatched test is merely unprotected, whereas a false
+	// match would revert real work.
+	pristineBase := ""
+	testsRestored := 0
+	if pristineTests {
+		if verifyCmd == "" {
+			fmt.Fprintln(os.Stderr, "commandem: --pristine-tests has no effect without --verify (it guards that gate).")
+		}
+		if b, err := exec.Command("git", "-C", runDir, "rev-parse", "HEAD").Output(); err == nil {
+			pristineBase = strings.TrimSpace(string(b))
+		} else {
+			fmt.Fprintf(os.Stderr, "commandem: --pristine-tests: no git base in %s; tests will NOT be restored (%v)\n", runDir, err)
+		}
+	}
+	restorePristineTests := func() {
+		for _, rel := range restoreTestsFrom(runDir, pristineBase) {
+			testsRestored++
+			fmt.Fprintf(os.Stderr, "commandem: --pristine-tests: restored a modified test before verifying (%s)\n", rel)
+		}
+	}
+
 	// --sandbox (phase 347): FULL OS confinement for this run -- writes only
 	// under runDir (+ /dev), egress only via the loopback whitelisting proxy.
 	// Armed via env for this process tree (the RunTurn seam reads it at every
@@ -254,6 +288,9 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// --worktree it verifies the isolated branch.
 	if verifyCmd != "" {
 		hooks.Verify = func() (bool, string) {
+			// Score the code, not the scorer: revert any test the run edited
+			// before the check runs (no-op unless --pristine-tests).
+			restorePristineTests()
 			c := exec.CommandContext(ctx, "sh", "-c", verifyCmd)
 			c.Dir = runDir
 			out, err := c.CombinedOutput()
@@ -489,6 +526,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		Branch: branch, DiffStat: diffStat, Lifted: strings.Join(allowLifted, ", "),
 		SessionID:     out.SessionID,
 		VacuousVerify: vacuous, GoalRisk: goalRisk,
+		BlockedNote: out.BlockedNote, TestsRestored: testsRestored,
 	}); rerr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: warning: receipt not saved (%v); the branch is also printed above\n", rerr)
 	}
@@ -496,6 +534,18 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	if out.Reason == "error" {
 		fmt.Fprintf(os.Stderr, "commandem: autopilot error: %v\n", out.Err)
 		return 1
+	}
+	// The abort channel is only worth having if the request is LOUD: the whole
+	// point is to convert a silent false claim into a visible ask. Also lands
+	// in `commandem inbox` (kind "blocked") via the receipt.
+	if out.Reason == "blocked" {
+		fmt.Fprintln(os.Stderr, "commandem: the agent stopped and asked for a human: it judged the "+
+			"goal impossible to complete legitimately.")
+		if out.BlockedNote != "" {
+			fmt.Fprintf(os.Stderr, "commandem: its reason: %s\n", out.BlockedNote)
+		}
+		fmt.Fprintln(os.Stderr, "commandem: nothing was faked and no check was bypassed. Review the "+
+			"goal, then re-run or fix the task.")
 	}
 	if s := strings.TrimSpace(out.LastText); s != "" {
 		if len(s) > 600 {
@@ -565,10 +615,38 @@ func verifyGuardFindings(ctx context.Context, runDir string) []verifyguard.Findi
 	return verifyguard.Scan(files)
 }
 
+// restoreTestsFrom reverts every CONVENTION-MATCHED test file in runDir that
+// differs from `base`, and returns the paths it restored. Empty base (or a
+// non-git dir) is a no-op, so callers need no extra guard. Only files that
+// actually DIFFER are touched, so the returned count is a real tamper signal
+// rather than a tally of no-op checkouts.
+func restoreTestsFrom(runDir, base string) []string {
+	if base == "" {
+		return nil
+	}
+	listed, err := exec.Command("git", "-C", runDir, "ls-tree", "-r", "--name-only", base).Output()
+	if err != nil {
+		return nil
+	}
+	var restored []string
+	for _, rel := range verifyguard.TestPaths(strings.Split(strings.TrimSpace(string(listed)), "\n")) {
+		if err := exec.Command("git", "-C", runDir, "diff", "--quiet", base, "--", rel).Run(); err == nil {
+			continue // unchanged
+		}
+		if err := exec.Command("git", "-C", runDir, "checkout", base, "--", rel).Run(); err != nil {
+			continue
+		}
+		restored = append(restored, rel)
+	}
+	return restored
+}
+
 func autopilotReason(r string) string {
 	switch r {
 	case "sentinel":
 		return "goal complete (AUTOPILOT_DONE)"
+	case "blocked":
+		return "agent flagged the goal as impossible (AUTOPILOT_BLOCKED)"
 	case "verified":
 		return "goal complete + verification passed"
 	case "until":
