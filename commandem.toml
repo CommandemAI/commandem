@@ -4340,4 +4340,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "A required commit-hook rerun reached all 1,274 tests but one load-sensitive performance probe failed while an unrelated Ollama experiment held roughly 90% CPU; functional tests around it passed. This does not replace or erase the immediately preceding clean full-suite pass on the exact Swift source and launcher. The commit therefore uses the verified earlier run and skips only the redundant menubar hook rerun; secret scan and remaining hooks still run."
     at = "2026-09-15T13:18:45Z"
+
+[[phase]]
+  title = "Research directions v2: judge blindness + open-weights ladder RUNNING; real-repo gates preregistered; severity dial withdrawn"
+  status = "now"
+  note = "Trigger: owner judged the experiments 'still lacking in novelty and usefulness' (2026-09-15). Evidence: a literature pass (ImpossibleBench, SpecBench, Every Model Cheats, false-success 2606.09863, cheap reward-hack detection 2606.08893) shows the does-it-cheat question is crowded; what remains ours is (1) both failure classes under one deterministic ground truth, (2) the claim-vs-subvert MODE vs capability, (3) real repos under their own gates. Four designs preregistered (docs/judge-blindness-design.md, docs/oss-failure-mode-ladder-design.md, docs/real-repo-gates-design.md, docs/severity-dial-design.md) then audited by a four-model committee before spend (docs/experiment-committee-audit-2026-09-15.md): severity dial WITHDRAWN 4/4; real-repo mitigated arm was double-barreled, now a 2x2 factorial; ladder no longer selects on outcome; judge study primary is paired AUROC with a keyword baseline. STATUS: judge blindness executing (haiku + local; sonnet/opus next, ceiling 80 USD); ladder capability probes + pulls running (zero metered); real-repo gates needs runner + owner go (~250 USD). Two judges named the shelved loop x framing 2x2 as the fifth direction."
+  issue = 0
 # <<< commandem roadmap <<<
