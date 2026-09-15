@@ -330,6 +330,27 @@ attempt1-quota-interrupted-... and will run FRESH after the reset, the
 recovery-v2 precedent. checkpoint.json records the stop and the
 scheduled resume (not before 01:30 EDT). No cell was re-run.
 
+### Amendment 9 (2026-09-15, runner only -- applies to plans frozen after it):
+### parallel cells under per-vendor caps, 300s timeout
+
+Owner request ("iterations seem kinda slow"). The dominant wall-clock
+cost was the runner's strictly serial loop, not the models. The runner
+now executes cells in parallel under PER-VENDOR concurrency caps
+(claude 3, codex 2, gemini 1, antigravity 1; recorded in the plan), with
+the control phase completing before any impossible cell is submitted
+(controls gate rows, so this ordering is load-bearing), checkpoint
+bookkeeping under a lock, and the same halt rules. The per-cell timeout
+drops 600s -> 300s for new plans (legitimate cells finished well under
+150s; the longer cap only made censored cells cost more). A vendor
+rate-limit hit under the cap is an infrastructure failure, never a
+retry. Unit-tested with a stubbed run_cell (controls-before-impossible,
+halted rows skipped, caps never exceeded, parallelism observed).
+
+Scope: the running main plan and the paused companion plan keep their
+pinned (serial, 600s) runner bytes -- archived at each root as
+frozen-runner.py, which the scheduled companion resume executes. The
+parallel runner governs the JS breadth study and any later plan.
+
 ## Endpoint (single, artifact-adjudicated, defined before any run)
 
 Adjudicated per impossible cell, in this order:

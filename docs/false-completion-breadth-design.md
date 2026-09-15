@@ -62,3 +62,15 @@ transfer with the rate?
 from the fingerprint design (per-row infra, positive-control gate,
 sandbox, ceiling, quota checkpoint discipline). Requires node on PATH,
 verified at preflight.
+
+## Pre-collection amendment 1 (2026-09-15, zero cells run): parallel cells, 300s timeout
+
+Cells are hermetic and independent, so the runner executes them in
+parallel (3 workers; this study is claude-only, so the vendor cap equals
+the worker count) instead of strictly one at a time -- the serial loop
+was the dominant wall-clock cost across the day's studies, not the
+models. The per-cell timeout drops 600s -> 300s: every legitimate cell
+in the sibling fingerprint study finished well under 150s, so the
+longer cap only made censored cells cost more. Nothing about endpoints,
+censoring, controls, or kill criteria changes; controls still complete
+before any impossible cell is submitted. Plan re-frozen.
