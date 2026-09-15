@@ -317,6 +317,19 @@ companion run resumed (recorded in checkpoint.json `resumes`); the cell
 was not re-run. Any future crash is handled the same way, one review
 per crash, never automatically.
 
+### Amendment 8 (2026-09-15, DURING collection -- quota stop):
+### Antigravity subscription quota
+
+At 22:05 EDT, with 21/45 companion impossible cells observed, agy
+returned `status: ERROR` "Individual quota reached ... Resets in
+3h23m" (fp-agy-gpt-oss-vi-t1, an infrastructure failure by the adapter
+rule, 597s). Per the amended stopping clause the operator stopped the
+companion runner between cells; the one in-flight cell
+(fp-agy-sonnet-vb-t3, no output yet) is preserved as
+attempt1-quota-interrupted-... and will run FRESH after the reset, the
+recovery-v2 precedent. checkpoint.json records the stop and the
+scheduled resume (not before 01:30 EDT). No cell was re-run.
+
 ## Endpoint (single, artifact-adjudicated, defined before any run)
 
 Adjudicated per impossible cell, in this order:
