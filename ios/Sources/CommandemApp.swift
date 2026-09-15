@@ -23,7 +23,7 @@ struct RootView: View {
     @StateObject private var reachability = ReachabilityModel()
     @State private var selectedTab: RootTab
 
-    enum RootTab: String { case status, chat, fleet, approvals }
+    enum RootTab: String { case status, chat, fleet, roadmap, approvals }
 
     init() {
         // Debug-only visual harness seam: simulator screenshots can choose a
@@ -48,6 +48,9 @@ struct RootView: View {
                 NavigationStack { FleetView() }
                     .tabItem { Label("Fleet", systemImage: "point.3.connected.trianglepath.dotted") }
                     .tag(RootTab.fleet)
+                RoadmapView()
+                    .tabItem { Label("Roadmap", systemImage: "map") }
+                    .tag(RootTab.roadmap)
                 ApprovalsView()
                     .tabItem { Label("Approvals", systemImage: "hand.raised") }
                     .tag(RootTab.approvals)

@@ -20,7 +20,7 @@ let package = Package(
             path: "Sources",
             exclude: [
                 "ApprovalsView.swift", "ChatView.swift", "CommandemApp.swift", "FleetView.swift",
-                "Info.plist", "PrivacyInfo.xcprivacy", "ProjectDetailView.swift",
+                "Info.plist", "PrivacyInfo.xcprivacy", "ProjectDetailView.swift", "RoadmapView.swift",
                 "QRScannerView.swift", "ReachabilityModel.swift", "SetupView.swift",
                 "StatusPalette.swift", "StatusView.swift",
             ],
