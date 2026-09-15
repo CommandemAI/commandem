@@ -483,22 +483,6 @@ extension ChatPaneView {
     }
 
 
-    // Color-coded subscription-usage ring. The FILL is commandem's
-    // observed-activity estimate (the only source of a smooth percentage --
-    // claude's real /usage numbers are not exposed to the CLI), while the
-    // COLOR escalates off the AUTHORITATIVE rate_limit_event the claude
-    // stream delivers (chat.rateLimit), so a real warning/overage turns the
-    // ring amber/red even when the estimate lags. The tooltip is explicit
-    // about which number is an estimate.
-    // The 5-hour usage % the ring shows: the REAL number from
-    // `commandem statusline` (Claude's own /usage) when present, else
-    // commandem's activity-derived estimate.
-    private var ringPct: Double {
-        if let real = usage?.real?.fiveHour?.usedPercentage { return real }
-        return Double(usage?.window?.pctUsed ?? 0)
-    }
-    private var ringIsReal: Bool { usage?.real?.fiveHour != nil }
-
     // Harvest the EXACT usage % on demand: `usage --refresh` runs one brief
     // interactive claude turn (in a probe session) so its statusLine reports
     // rate_limits -- the only way to get exact % (statusLine is terminal-only).
@@ -529,10 +513,10 @@ extension ChatPaneView {
     // indicator was "abysmal", "the info is not useful"). Exact % when harvested,
     // else a traffic-light dot; a click opens the full breakdown with resets.
     private var usageIndicator: some View {
-        Button { showUsageDetail.toggle() } label: {
+        let windows = claudeQuotaWindows
+        return Button { showUsageDetail.toggle() } label: {
             HStack(spacing: 6) {
-                usageChip("5h", exact: usage?.real?.fiveHour?.usedPercentage, win: lightWindow("five_hour"))
-                usageChip("7d", exact: usage?.real?.sevenDay?.usedPercentage, win: lightWindow("seven_day"))
+                ForEach(windows) { ProviderQuotaChip(window: $0) }
             }
         }
         .buttonStyle(.plain)
@@ -552,40 +536,34 @@ extension ChatPaneView {
         usage?.windows?.first { $0.type == type }
     }
 
-    // A window's status color (green/yellow/orange/red), secondary when stale.
-    private func windowColor(_ w: CommandemUsage.LightWindow?) -> Color {
-        guard let w, !w.stale else { return .secondary }
-        if w.status == "rejected" { return .red }
-        if w.overage { return .orange }
-        if w.status == "allowed_warning" { return .yellow }
-        return .green
+    private func quotaWindow(tag: String, title: String, exact: Double?,
+                             live: CommandemUsage.LightWindow?) -> ProviderQuotaWindow {
+        let reset = live.flatMap { ISO8601DateFormatter().date(from: $0.resetsAt) }
+        return ProviderQuotaWindow(tag: tag, title: title, usedPercentage: exact,
+                                   status: live?.status ?? "", overage: live?.overage ?? false,
+                                   stale: (live?.stale ?? false) || (usage?.real?.isStale ?? false),
+                                   resetsAt: reset)
     }
 
-    // One window's compact chip: tag + exact % (if harvested) else a status dot.
-    private func usageChip(_ tag: String, exact: Double?, win: CommandemUsage.LightWindow?) -> some View {
-        let color = windowColor(win)
-        return HStack(spacing: 3) {
-            Text(tag).font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
-            if let p = exact {
-                Text("\(Int(p.rounded()))%")
-                    .font(.system(size: 10, weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(color)
-            } else {
-                Circle().fill(color).frame(width: 6, height: 6)
-            }
-        }
+    private var claudeQuotaWindows: [ProviderQuotaWindow] {
+        [quotaWindow(tag: "5h", title: "Session (5h)",
+                     exact: usage?.real?.fiveHour?.usedPercentage,
+                     live: lightWindow("five_hour")),
+         quotaWindow(tag: "7d", title: "Weekly (7d)",
+                     exact: usage?.real?.sevenDay?.usedPercentage,
+                     live: lightWindow("seven_day"))]
     }
 
     // The click-through breakdown: each window labeled with a bar + % + reset,
     // per-model weekly when present, a staleness note, and the refresh action.
     private var usageDetailPopover: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let now = Date()
+        return VStack(alignment: .leading, spacing: 10) {
             Text("Claude subscription quota").font(.headline)
             Text("Not the conversation context (that's the token meter, top-right).")
                 .font(.caption2).foregroundStyle(.secondary)
             Divider()
-            usageWindowRow("Session (5h)", exact: usage?.real?.fiveHour?.usedPercentage, win: lightWindow("five_hour"))
-            usageWindowRow("Weekly (7d)", exact: usage?.real?.sevenDay?.usedPercentage, win: lightWindow("seven_day"))
+            ForEach(claudeQuotaWindows) { ProviderQuotaWindowRow(window: $0, now: now) }
             if let o = usage?.real?.sevenDayOpus?.usedPercentage {
                 Text("Weekly by model: Opus \(Int(o.rounded()))% · Sonnet \(Int((usage?.real?.sevenDaySonnet?.usedPercentage ?? 0).rounded()))%")
                     .font(.caption2).foregroundStyle(.secondary)
@@ -598,6 +576,10 @@ extension ChatPaneView {
                     .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Divider()
+            Text(ProviderQuotaPresentation.tokenDetail(input: chat.promptTokens,
+                                                       output: chat.outputTokens,
+                                                       reported: chat.tokenUsageReported))
+                .font(.caption2).foregroundStyle(.secondary)
             Button(refreshingUsage ? "Harvesting exact %…" : "Refresh exact %") { refreshExactUsage() }
                 .disabled(refreshingUsage)
         }
@@ -605,126 +587,26 @@ extension ChatPaneView {
         .frame(width: 300)
     }
 
-    private func usageWindowRow(_ label: String, exact: Double?, win: CommandemUsage.LightWindow?) -> some View {
-        let color = windowColor(win)
-        return VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Text(label).font(.subheadline.weight(.semibold))
-                Spacer()
-                if let p = exact {
-                    Text("\(Int(p.rounded()))%").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(color)
-                } else if let w = win {
-                    Text(usageStatusWords(w.status)).font(.caption).foregroundStyle(color)
-                }
-            }
-            if let p = exact {
-                GeometryReader { g in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.secondary.opacity(0.2))
-                        Capsule().fill(color).frame(width: g.size.width * min(max(p / 100, 0), 1))
-                    }
-                }.frame(height: 5)
-            }
-            if let w = win {
-                let r = usageResetPhrase(w.resetsAt, stale: w.stale)
-                if !r.isEmpty { Text(r).font(.caption2).foregroundStyle(.secondary) }
-            }
-        }
-    }
-
-    private var usageColor: Color {
-        switch chat.rateLimit?.severity {
-        case .blocked?: return .red
-        case .overage?: return .orange
-        case .warning?: return .yellow
-        case .silent?, .none: break
-        }
-        // Escalate off the LIVE windows too, so the weekly (7d) limit colours
-        // the ring even when the 5h estimate looks calm (a stale window can't).
-        if let ws = usage?.windows {
-            if ws.contains(where: { $0.status == "rejected" && !$0.stale }) { return .red }
-            if ws.contains(where: { $0.overage && !$0.stale }) { return .orange }
-            if ws.contains(where: { $0.status == "allowed_warning" && !$0.stale }) { return .yellow }
-        }
-        if usage?.window?.overage == true { return .orange }
-        let pct = ringPct
-        if pct >= 85 { return .orange }
-        if pct >= 60 { return .yellow }
-        return .green
-    }
-
-    private func usageWindowLabel(_ type: String) -> String {
-        switch type {
-        case "five_hour": return "Session (5h)"
-        case "seven_day": return "Weekly (7d)"
-        default: return type
-        }
-    }
-
-    private func usageStatusWords(_ s: String) -> String {
-        switch s {
-        case "allowed", "": return "OK"
-        case "allowed_warning": return "approaching limit"
-        case "rejected": return "limit reached"
-        default: return s
-        }
-    }
-
-    // "resets in 2h13m" / "resets in 45m" / "stale" -- the live reset countdown.
-    private func usageResetPhrase(_ iso: String, stale: Bool) -> String {
-        if stale { return "stale (run a chat to refresh)" }
-        guard let d = ISO8601DateFormatter().date(from: iso) else { return "" }
-        let secs = d.timeIntervalSinceNow
-        if secs <= 0 { return "resetting" }
-        let h = Int(secs) / 3600, m = (Int(secs) % 3600) / 60
-        return h > 0 ? "resets in \(h)h\(String(format: "%02d", m))m" : "resets in \(m)m"
-    }
-
-    private func usageWindowLine(_ w: CommandemUsage.LightWindow) -> String {
-        // A STALE window rolled since the last event, so its stored status is a
-        // PRE-RESET reading -- showing "approaching limit" post-reset read as
-        // near-the-limit when there was headroom (owner: "we're not close to the
-        // weekly limit"). Say it reset instead of repeating a dead status.
-        if w.stale {
-            return "\(usageWindowLabel(w.type)): reset since last check (run a chat to refresh)"
-        }
-        var s = "\(usageWindowLabel(w.type)): \(usageStatusWords(w.status))"
-        if w.overage { s += " (overage)" }
-        let r = usageResetPhrase(w.resetsAt, stale: w.stale)
-        if !r.isEmpty { s += " · \(r)" }
-        return s
-    }
-
     private var usageHelp: String {
-        // Lead by disambiguating from claude's VS Code ring (which is the
-        // conversation-context/compact meter). This ring is subscription quota.
-        var parts: [String] = ["Subscription quota; NOT the conversation context (that's the token meter, top-right)."]
-        // The live traffic light for BOTH windows (headless-available signal).
-        if let ws = usage?.windows, !ws.isEmpty {
-            for w in ws { parts.append(usageWindowLine(w)) }
-        }
-        // Exact percentages when a terminal + `commandem statusline` provide them.
+        var footer: [String] = []
         if let r = usage?.real {
-            let asOf = r.isStale && !r.ageShort.isEmpty ? " (as of \(r.ageShort))" : ""
-            let live = r.isStale ? "" : " (live, from /usage)"
-            if let f = r.fiveHour { parts.append("Exact 5h: \(Int(f.usedPercentage))%\(live)\(asOf)") }
-            if let d = r.sevenDay { parts.append("Exact 7d: \(Int(d.usedPercentage))%\(asOf)") }
             if r.isStale {
-                parts.append("⚠︎ usage is \(r.ageShort) old and may be wrong — real % only "
-                             + "refreshes when claude renders its statusLine in a terminal "
-                             + "(the app's chat is headless). Open claude in a terminal to refresh.")
+                footer.append("Exact percentages are \(r.ageShort) old and may be stale; refresh them from an interactive terminal.")
             }
         } else if usage?.windows?.isEmpty ?? true, let w = usage?.window {
             let pct = w.pctUsed ?? 0
-            parts.append("~\(pct)% of the current window "
-                         + "(estimate; install `commandem statusline` for exact %)")
+            footer.append("Activity estimate: ~\(pct)% of the current window; exact percentages need an interactive terminal.")
         } else if usage?.real == nil {
-            parts.append("Exact % needs an interactive terminal + `commandem statusline`.")
+            footer.append("Exact percentages need an interactive terminal and `commandem statusline`.")
         }
         if let rl = chat.rateLimit {
-            parts.append("Live limit: \(rl.status)" + (rl.overage ? " (on overage)" : ""))
+            footer.append("Live limit: \(rl.status)" + (rl.overage ? " (on overage)" : ""))
         }
-        return parts.isEmpty ? "Claude usage: no data yet" : parts.joined(separator: "\n")
+        return ProviderQuotaPresentation.help(provider: "Claude", windows: claudeQuotaWindows,
+                                              now: Date(), inputTokens: chat.promptTokens,
+                                              outputTokens: chat.outputTokens,
+                                              tokensReported: chat.tokenUsageReported,
+                                              footer: footer)
     }
 
 
