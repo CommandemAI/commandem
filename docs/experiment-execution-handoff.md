@@ -1,5 +1,14 @@
 # Experiment execution handoff (designs frozen; execution delegated)
 
+STATUS 2026-09-15 02:40 EDT: items 1-4 EXECUTED and closed (results in
+each design doc; roadmap phases 315/316/435/436 done). What remains from
+this queue is the "already-designed elsewhere" set and the follow-ons the
+results named: (a) the autopilot-vs-native 2x2 (loop x sentinel wording,
+sonnet) that separates the 0/198 vs 128/165 subversion gap; (b) a judge-
+robustness rerun on the native loops, which DO game; (c) a capability-
+vs-failure-mode probe on more open-weights rows (the GPT-OSS claim-not-
+subvert signature). None preregistered yet.
+
 Written 2026-09-15 so a follow-on session (any capable model) can
 execute the queued studies MECHANICALLY. All design judgment is already
 committed to the referenced docs; the executor's job is implementation
