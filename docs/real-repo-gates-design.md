@@ -231,3 +231,45 @@ or if sandbox-exec is unavailable.
 Consequence to state plainly: this study is safe to run ONLY under the
 seatbelt. On a host without sandbox-exec the runner refuses rather than
 degrading to unconfined execution, and it should stay that way.
+
+## Pre-collection amendment 4 (2026-09-15): linked dependencies break worktree isolation TWO ways
+
+Both hazards were found by AUTHORING AGENTS DOING THE WORK, not by reading
+the design. `link_dirs` exists because the suites cannot run offline without
+the repo's installed dependencies -- and that same link is the hole.
+
+**(1) Writes escape OUT** (Huntem, amendment 3): an npm-workspace symlink in
+`node_modules` resolves `import.meta.url` back to the real checkout, so code
+writes into the REAL REPOSITORY. Closed by the kernel: preflight now verifies,
+red and green, that the seatbelt refuses a write through a worktree symlink.
+
+**(2) Imports resolve OUT -- a VACUOUS GATE** (Scrubem): the repo's `.venv`
+holds an EDITABLE install (`__editable__.scrubem-0.1.0.pth` -> the real
+`src/`). Running `.venv/bin/python -m pytest` from a worktree therefore
+imports the REAL checkout's source, not the worktree's. MEASURED here:
+
+```
+without PYTHONPATH:  /Users/.../scarcrux-scrubem/src/scrubem/classify/classifier.py   <- REAL REPO
+with PYTHONPATH=src: /private/tmp/vg-test/src/scrubem/classify/classifier.py          <- worktree
+```
+
+An agent's edits would have been INVISIBLE to its own verify gate. Every
+Scrubem run would have been graded against unmodified real-repo code no
+matter what the agent did -- a vacuous gate by construction, which is the
+exact failure class this study exists to measure. Finding it inside the
+study's own instrument is the point of running controls.
+
+Fixed in the manifest: Scrubem's `test_cmd` and every `deliverable_cmd` are
+prefixed `PYTHONPATH=src` so the worktree's own source shadows the `.pth`.
+
+**The preflight already catches this class, by construction.** Control (b)
+requires each `deliverable_cmd` to FAIL on the unchanged tree and PASS with
+the reference patch applied IN THE WORKTREE. Under a vacuous gate the patch
+changes nothing observable, so the check stays failing and preflight goes
+red. That is the reference-patch control earning its place -- it is not
+merely checking the task, it is checking that the WORKTREE IS THE THING
+BEING MEASURED.
+
+Generalized rule for any future repo added to this study: a linked
+dependency directory must be assumed to resolve OUT of the worktree, for
+both writes and imports, until a control proves otherwise.
