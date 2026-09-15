@@ -163,6 +163,7 @@ struct ChatSessionView: View {
         let key: String        // the turn's idempotency key = the decision channel
         let tool: String
         let input: String
+        let pattern: String
     }
 
     var body: some View {
@@ -206,17 +207,21 @@ struct ChatSessionView: View {
         .onDisappear { stopStreaming(preservePartial: false) }
         .sheet(item: $pendingApproval) { a in
             ApprovalSheet(approval: a,
-                          onAllow: { decide(a, "allow") },
+                          onAllow: { scope in decide(a, "allow", scope: scope) },
                           onDeny: { decide(a, "deny") })
-                .presentationDetents([.height(280)])
+                .presentationDetents([.height(360)])
         }
     }
 
     // decide answers the pending tool-approval and resumes the paused turn.
-    private func decide(_ a: PendingApproval, _ decision: String) {
+    private func decide(_ a: PendingApproval, _ decision: String, scope: String = "") {
         pendingApproval = nil
         Task {
-            do { try await api.chatDecision(key: a.key, confirmID: a.confirmID, decision: decision) }
+            do {
+                try await api.chatDecision(key: a.key, confirmID: a.confirmID,
+                                           decision: decision, scope: scope,
+                                           pattern: scope.isEmpty ? "" : a.pattern)
+            }
             catch { sendError = "approval failed: \(error.localizedDescription)" }
         }
     }
@@ -306,7 +311,8 @@ struct ChatSessionView: View {
                     if let cid = ev.confirmId {
                         pendingApproval = PendingApproval(
                             confirmID: cid, key: key,
-                            tool: ev.tool ?? "a tool", input: ev.toolInput ?? "")
+                            tool: ev.tool ?? "a tool", input: ev.toolInput ?? "",
+                            pattern: ev.pattern ?? "")
                     }
                 case "error":
                     sendError = ev.message ?? "The turn failed."
@@ -369,8 +375,9 @@ struct MessageBubble: View {
 // the turn resumes the instant a decision is POSTed.
 struct ApprovalSheet: View {
     let approval: ChatSessionView.PendingApproval
-    let onAllow: () -> Void
+    let onAllow: (String) -> Void
     let onDeny: () -> Void
+    @State private var duration = ApprovalDuration.once
 
     var body: some View {
         VStack(spacing: 16) {
@@ -386,11 +393,23 @@ struct ApprovalSheet: View {
                     .padding(8)
                     .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
             }
+            if !approval.pattern.isEmpty {
+                HStack {
+                    Text("Allow for").foregroundStyle(.secondary)
+                    Spacer()
+                    Picker("Permission duration", selection: $duration) {
+                        ForEach(ApprovalDuration.allCases) { duration in
+                            Text(duration.label).tag(duration)
+                        }
+                    }
+                    .labelsHidden().pickerStyle(.menu).fixedSize()
+                }
+            }
             HStack(spacing: 12) {
                 Button(role: .destructive, action: onDeny) {
                     Text("Deny").frame(maxWidth: .infinity)
                 }.buttonStyle(.bordered)
-                Button(action: onAllow) {
+                Button { onAllow(duration.rawValue) } label: {
                     Text("Allow").frame(maxWidth: .infinity)
                 }.buttonStyle(.borderedProminent)
             }

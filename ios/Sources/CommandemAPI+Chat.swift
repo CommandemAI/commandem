@@ -62,7 +62,7 @@ extension CommandemAPI {
         return response.approvals
     }
 
-    func approvalDecision(id: String, decision: String) async throws {
+    func approvalDecision(id: String, decision: String, scope: String = "") async throws {
         if demo { return }
         guard let url = URL(string: base + "/api/approvals/decision") else {
             throw APIError.badURL
@@ -71,8 +71,9 @@ extension CommandemAPI {
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(
-            withJSONObject: ["id": id, "decision": decision])
+        var body = ["id": id, "decision": decision]
+        if !scope.isEmpty { body["scope"] = scope }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw APIError.message("No response from the server.")
@@ -161,15 +162,20 @@ extension CommandemAPI {
     // chatDecision answers a `confirm` event from a running approve=true turn:
     // Allow/Deny a tool call from the phone (mobile STEERING). `key` is the
     // turn's idempotency key (the decision channel), confirmID from the event.
-    func chatDecision(key: String, confirmID: String, decision: String) async throws {
+    func chatDecision(key: String, confirmID: String, decision: String,
+                      scope: String = "", pattern: String = "") async throws {
         if demo { return }
         guard let url = URL(string: base + "/api/chat/decision") else { throw APIError.badURL }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try? JSONSerialization.data(
-            withJSONObject: ["key": key, "confirm_id": confirmID, "decision": decision])
+        var body = ["key": key, "confirm_id": confirmID, "decision": decision]
+        if !scope.isEmpty {
+            body["scope"] = scope
+            body["pattern"] = pattern
+        }
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         let (_, resp) = try await URLSession.shared.data(for: req)
         if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
             throw APIError.status(http.statusCode)

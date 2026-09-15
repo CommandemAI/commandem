@@ -124,6 +124,7 @@ func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Reques
 		ID       string `json:"id"`
 		Decision string `json:"decision"`
 		Reason   string `json:"reason,omitempty"`
+		Scope    string `json:"scope,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&d); err != nil {
 		http.Error(w, `{"error":"invalid JSON body"}`, http.StatusBadRequest)
@@ -137,6 +138,10 @@ func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Reques
 		http.Error(w, `{"error":"decision must be allow or deny"}`, http.StatusBadRequest)
 		return
 	}
+	if !validApprovalScope(d.Decision, d.Scope, true) {
+		http.Error(w, `{"error":"scope requires an allow decision and must be session, project, or global"}`, http.StatusBadRequest)
+		return
+	}
 	e, ok, err := approvals.Get(d.ID)
 	if err != nil {
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
@@ -146,7 +151,11 @@ func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Reques
 		http.Error(w, `{"error":"approval already answered or expired"}`, http.StatusNotFound)
 		return
 	}
-	if err := deliverDecision(e.Socket, e.ID, d.Decision, d.Reason, e.Nonce, "", ""); err != nil {
+	if d.Scope != "" && strings.TrimSpace(e.Pattern) == "" {
+		http.Error(w, `{"error":"this request supports one-time approval only"}`, http.StatusBadRequest)
+		return
+	}
+	if err := deliverDecision(e.Socket, e.ID, d.Decision, d.Reason, e.Nonce, d.Scope, e.Pattern); err != nil {
 		http.Error(w, `{"error":"approval is no longer accepting decisions"}`, http.StatusConflict)
 		return
 	}
@@ -592,6 +601,10 @@ func (s *webServer) handleChatDecision(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"decision must be allow or deny"}`, http.StatusBadRequest)
 		return
 	}
+	if !validApprovalScope(d.Decision, d.Scope, strings.TrimSpace(d.Pattern) != "") {
+		http.Error(w, `{"error":"scope requires an allow decision, a pattern, and session, project, or global"}`, http.StatusBadRequest)
+		return
+	}
 	// A decisionLine is disambiguated from a user turn PURELY by a non-empty
 	// confirm_id; without it the proxy would misread the line as a new turn.
 	if strings.TrimSpace(d.ConfirmID) == "" {
@@ -613,4 +626,17 @@ func (s *webServer) handleChatDecision(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write([]byte(`{"ok":true}`))
+}
+
+// validApprovalScope keeps every HTTP approval surface on the proxy protocol's
+// exact scope vocabulary. Empty means one-time. Remembered decisions are only
+// meaningful for Allow and require a server-derived operation pattern.
+func validApprovalScope(decision, scope string, hasPattern bool) bool {
+	if scope == "" {
+		return true
+	}
+	if decision != "allow" || !hasPattern {
+		return false
+	}
+	return scope == "session" || scope == "project" || scope == "global"
 }

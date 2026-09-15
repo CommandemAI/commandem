@@ -48,11 +48,12 @@ Assistant / Plex apps), so reviewers evaluate it via demo mode + review notes.
   and render the reply as NDJSON events arrive. A stable per-turn idempotency
   key prevents a flaky-link retry from spawning the same turn twice.
 - **Steer tool approvals**: when a watched turn asks for permission, the phone
-  shows the request and sends Allow or Deny through `/api/chat/decision` to that
-  exact in-flight turn.
+  shows the request and sends Allow once or remembers the exact operation for
+  the conversation, project, or all projects through `/api/chat/decision`.
 - **Approval inbox**: review live requests from any local agent in one tab and
-  send a one-time Allow or Deny through the same shared approval registry used
-  by the Mac and CLI. Stale requests are reconciled and explained in place.
+  send Allow or Deny through the same shared approval registry used by the Mac
+  and CLI, with the same duration choices when a reusable pattern is available.
+  Stale requests are reconciled and explained in place.
 - **Fleet review**: the Fleet tab shows running work and completed receipts;
   receipts with a branch open the server-redacted, size-capped change diff.
 - **Roadmaps**: the Roadmap tab shows fleet progress, Now/Next work, task and
