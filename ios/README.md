@@ -51,6 +51,8 @@ Assistant / Plex apps), so reviewers evaluate it via demo mode + review notes.
 - **Approval inbox**: review live requests from any local agent in one tab and
   send a one-time Allow or Deny through the same shared approval registry used
   by the Mac and CLI. Stale requests are reconciled and explained in place.
+- **Fleet review**: the Fleet tab shows running work and completed receipts;
+  receipts with a branch open the server-redacted, size-capped change diff.
 
 The server-side read, streaming-turn, deduplication, and decision contracts are
 covered by hermetic Go integration tests using a fake Claude process. The iOS

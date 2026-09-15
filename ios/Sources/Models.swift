@@ -100,6 +100,15 @@ struct QueueResponse: Codable, Equatable {
     let receipts: [Receipt]?
 }
 
+// Read-only, server-redacted branch diff returned by /api/run/diff.
+struct RunDiffResponse: Codable, Equatable {
+    let project: String
+    let branch: String
+    let stat: String
+    let diff: String
+    let truncated: Bool
+}
+
 // parseRFC3339 decodes the Go core's RFC3339 timestamps tolerantly: fractional
 // seconds optional, and a missing/zero time ("0001-01-01...") -> nil.
 private func parseRFC3339(_ s: String?) -> Date? {
