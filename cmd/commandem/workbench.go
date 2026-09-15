@@ -22,6 +22,7 @@ import (
 // long-lived divergent branch.
 func cmdWorkbench(cmd *cobra.Command, args []string) int {
 	force, _ := cmd.Flags().GetBool("force")
+	jsonOut, _ := cmd.Flags().GetBool("json")
 
 	action, rest := "ls", []string(nil)
 	if len(args) > 0 {
@@ -50,7 +51,7 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 
 	switch action {
 	case "ls", "list":
-		return workbenchList(repo)
+		return workbenchList(base.Name, repo, jsonOut)
 	case "new", "add":
 		if len(rest) != 1 {
 			fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench new <agent> [<project>]")
@@ -107,11 +108,32 @@ func workbenchBase(pattern string) (*registry.ProjectConfig, int) {
 	return &configs[best], 0
 }
 
-func workbenchList(repo string) int {
+type workbenchListItem struct {
+	Agent   string `json:"agent"`
+	Branch  string `json:"branch"`
+	Dir     string `json:"dir"`
+	Trunk   string `json:"trunk"`
+	Dirty   bool   `json:"dirty"`
+	Ahead   int    `json:"ahead"`
+	Behind  int    `json:"behind"`
+	Summary string `json:"summary"`
+}
+
+func workbenchList(project, repo string, jsonOut bool) int {
 	benches, err := workbench.List(repo)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
+	}
+	if jsonOut {
+		items := make([]workbenchListItem, 0, len(benches))
+		for _, b := range benches {
+			items = append(items, workbenchListItem{
+				Agent: b.Agent, Branch: b.Branch, Dir: b.Dir, Trunk: b.Trunk,
+				Dirty: b.Dirty, Ahead: b.Ahead, Behind: b.Behind, Summary: b.Summary(),
+			})
+		}
+		return emitJSON(map[string]any{"project": project, "workbenches": items})
 	}
 	if len(benches) == 0 {
 		fmt.Println("No agent workbenches. Create one with `commandem workbench new <agent>`.")
@@ -122,6 +144,29 @@ func workbenchList(repo string) int {
 		fmt.Printf("%-14s %s\n", "", b.Dir)
 	}
 	return 0
+}
+
+// agentWorkbenchConfig resolves an agent's durable worktree while retaining
+// the base project as the UI/session-preference identity. The returned config
+// is deliberately ephemeral: the workbench is registered separately for fleet
+// visibility, but chat and sessions need only its name and working directory.
+func agentWorkbenchConfig(base registry.ProjectConfig, agent string) (*registry.ProjectConfig, error) {
+	want := workbench.Slugify(agent)
+	benches, err := workbench.List(base.WorkingDir)
+	if err != nil {
+		return nil, err
+	}
+	for _, b := range benches {
+		if b.Agent != want {
+			continue
+		}
+		cfg := base
+		cfg.Name = workbench.ProjectFor(base.Name, agent)
+		cfg.WorkingDir = b.Dir
+		cfg.Agent = agent
+		return &cfg, nil
+	}
+	return nil, fmt.Errorf("no workbench for %q; create it with `commandem workbench new %s %s`", agent, agent, base.Name)
 }
 
 func workbenchNew(base *registry.ProjectConfig, agent string) int {
