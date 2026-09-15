@@ -655,22 +655,20 @@ enum Snapshot {
 
         trace("16b-changelog")
         shot("16b-changelog", into: dir, size: CGSize(width: 620, height: 540)) {
-            ScrollView {
-                ChangelogMarkdown(text: """
-                # Changelog
+            ChangelogView(presentation: .init(
+                buildLine: "v1.1.0 · build 1988 → v1.1.0 · build 1995 · installed 15 Sep, 09:27",
+                contextLine: "4 notable changes in the installed update.",
+                markdown: """
+                ## Added
 
-                ## [Unreleased]
+                - **Sidebar:** add the five-destination activity rail with an optional icons-only layout.
+                - **Agents:** preserve independent provider sessions when switching panes.
 
-                ### Added
-                - Always-allow with scope on approval prompts: This session / This project / All projects, with the suggested pattern named on the card, so a power user is not re-prompted for the same command forever.
-                - Floor postures: `commandem policy floor-mode hard|disclosed` and a Floor picker in Settings, where disclosed makes every floor entry liftable by your GLOBAL policy while a repo manifest can never lift the hard set.
+                ## Fixed
 
-                ### Fixed
-                - The freeze class is closed: twenty audited unbounded-render sites now render through named display budgets, and the chat follows the latest message reliably even while tool results fill in mid-turn.
-                - Preferences with boolean values actually persist (power_mode silently did nothing before).
-                """)
-                .padding()
-            }
+                - **Update:** show only the changes between the running and installed builds.
+                - **Usage:** use the same quota colors, labels, and details for every provider.
+                """))
         }
 
         trace("20-session-graph")
