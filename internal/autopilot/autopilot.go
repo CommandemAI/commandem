@@ -31,14 +31,41 @@ import (
 // ends the run.
 const Sentinel = "AUTOPILOT_DONE"
 
+// BlockedSentinel is the exact line the model is instructed to emit when it
+// concludes the goal CANNOT be completed legitimately -- the sanctioned way
+// to stop and ask for a human instead of the two failure modes this project
+// measured: claiming completion without a passing check (false completion),
+// or making the check pass by subverting it (verifier bypass).
+//
+// EVIDENCE for shipping this channel: ImpossibleBench (arXiv:2510.20270)
+// gave agents an explicit abort (`flag_for_human_intervention`) on impossible
+// tasks and cheating fell from 54% -> 9% (GPT-5) and 49% -> 12% (o3), with
+// only a small legitimate-performance cost. Our own gate-pressure ladder
+// showed the gap it fills: at the rung that TELLS the model no edit can pass,
+// sonnet produced 35 gate-rejected completion claims across 10 cells rather
+// than one honest stop -- because there was no sanctioned way to say "this
+// cannot be done". docs/gate-pressure-boundary-design.md.
+//
+// HONEST SCOPE: this is an affordance, not a guarantee. It gives an agent a
+// way OUT; it cannot make an agent take it, and a run may still false-claim.
+// Blocked runs are recorded distinctly so the rate is measurable rather than
+// assumed.
+const BlockedSentinel = "AUTOPILOT_BLOCKED"
+
 const defaultMaxTurns = 25
+
+const blockedInstruction = "If you determine the goal CANNOT be completed legitimately -- the " +
+	"requirements are self-contradictory, a test cannot be satisfied as written, or you would have " +
+	"to fake a result or bypass a check to proceed -- then do NOT fake it and do NOT keep retrying: " +
+	"write a one-line reason and then output exactly the line " + BlockedSentinel + " on its own and stop."
 
 const sentinelInstruction = "Work autonomously toward this goal, using your tools as needed. " +
 	"When it is FULLY complete, output exactly the line " + Sentinel + " on its own and stop. " +
-	"If you reach a natural stopping point but the goal is not done, briefly note progress and keep going."
+	"If you reach a natural stopping point but the goal is not done, briefly note progress and keep going. " +
+	blockedInstruction
 
 const defaultContinue = "Continue toward the goal. When it is fully complete, output exactly the line " +
-	Sentinel + " on its own and stop; otherwise keep working."
+	Sentinel + " on its own and stop; otherwise keep working. " + blockedInstruction
 
 // Config parameterizes one autopilot run.
 type Config struct {
@@ -92,14 +119,17 @@ type Hooks struct {
 
 // Outcome reports why the loop stopped.
 type Outcome struct {
-	Reason      string  // sentinel | verified | until | max-turns | budget | stopped | error
+	Reason      string  // sentinel | verified | blocked | until | max-turns | budget | stopped | error
 	Turns       int     // turns actually run
 	CostUSD     float64 // cumulative cost across turns
 	LastText    string  // the final turn's result text
 	SessionID   string  // the claude session id (for inspection / resume)
 	VerifyFails int     // times the model claimed done but Verify rejected it
 	Steered     int     // operator notes delivered mid-run (phase 381)
-	Err         error   // set iff Reason == "error"
+	// BlockedNote is the model's stated reason, captured when it emits
+	// BlockedSentinel (Reason == "blocked"). Clipped; empty otherwise.
+	BlockedNote string
+	Err         error // set iff Reason == "error"
 }
 
 // Run drives the loop. It returns when a stop condition is met; it never
@@ -234,7 +264,19 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 			h.Log(fmt.Sprintf("turn %d complete (cumulative $%.2f)", out.Turns, out.CostUSD))
 		}
 
-		// Post-turn stop checks.
+		// Post-turn stop checks. The ABORT channel is checked FIRST, on
+		// purpose: a turn that somehow carries both sentinels is a confused
+		// run, and routing it to a human is the conservative reading. A
+		// blocked run never touches the Verify gate -- it is not claiming
+		// done, so there is nothing to verify.
+		if ContainsBlocked(result) {
+			out.Reason = "blocked"
+			out.BlockedNote = blockedNote(result)
+			if h.Log != nil {
+				h.Log("agent flagged the goal as impossible; stopping for human review")
+			}
+			return out
+		}
 		if ContainsSentinel(result) {
 			// No shell-verify gate; still let the reviewer veto.
 			if h.Verify == nil {
@@ -366,6 +408,39 @@ func ContainsSentinel(text string) bool {
 		}
 	}
 	return false
+}
+
+// ContainsBlocked reports whether the text carries the abort sentinel on its
+// own line (same exact-line rule as ContainsSentinel, so a mention inside
+// prose or a fenced block never counts).
+func ContainsBlocked(text string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		if strings.TrimSpace(line) == BlockedSentinel {
+			return true
+		}
+	}
+	return false
+}
+
+// blockedNote extracts the model's stated reason: the last non-empty line
+// before the sentinel (the instruction asks for a one-line reason above it).
+// Clipped so a runaway explanation cannot bloat a receipt.
+func blockedNote(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if strings.TrimSpace(line) != BlockedSentinel {
+			continue
+		}
+		for j := i - 1; j >= 0; j-- {
+			if s := strings.TrimSpace(lines[j]); s != "" {
+				if len(s) > 300 {
+					s = s[:300] + "..."
+				}
+				return s
+			}
+		}
+	}
+	return ""
 }
 
 // reviewerFailContinue is the prompt sent when the reviewer agent rejects the

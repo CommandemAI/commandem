@@ -49,6 +49,7 @@ import (
 const (
 	urgencyApproval = 100
 	urgencyPlan     = 70
+	urgencyBlocked  = 68
 	urgencyKilled   = 65
 	urgencyReview   = 60
 	urgencyFailed   = 50
@@ -78,7 +79,7 @@ type inboxItem struct {
 }
 
 var inboxKinds = map[string]bool{
-	"approval": true, "plan": true, "killed": true, "review": true, "run": true,
+	"approval": true, "plan": true, "blocked": true, "killed": true, "review": true, "run": true,
 }
 
 // receiptIsVacuous reports whether the receipt joined to runID recorded a
@@ -111,6 +112,24 @@ func sortInboxItems(items []inboxItem) {
 		}
 		return items[i].Project < items[j].Project
 	})
+}
+
+// runBlocked reports whether a run ended through the abort channel, with the
+// agent's stated reason. Mirrors runRisk's receipt lookup.
+func runBlocked(runID string) (bool, string) {
+	if runID == "" {
+		return false, ""
+	}
+	rcs, err := agents.RecentReceipts(200)
+	if err != nil {
+		return false, ""
+	}
+	for _, rc := range rcs {
+		if rc.RunID == runID {
+			return rc.Reason == "blocked", rc.BlockedNote
+		}
+	}
+	return false, ""
 }
 
 func runRisk(runID string) (int, string) {
@@ -317,6 +336,30 @@ func inboxRuns(cutoff time.Time) []inboxItem {
 				Node:    r.Node,
 			})
 		case agents.Done:
+			// The agent used the ABORT channel: it judged the goal impossible
+			// rather than false-claiming or subverting the check. That is an
+			// explicit request for a human and outranks an ordinary finished
+			// run -- and it must surface even with no branch to merge, which
+			// is the common case (a blocked run often changed nothing).
+			if blocked, note := runBlocked(r.RunID); blocked {
+				if !r.EndedAt.IsZero() && r.EndedAt.Before(cutoff) {
+					continue
+				}
+				detail := "agent judged the goal impossible"
+				if note != "" {
+					detail += ": " + clipLine(note, 110)
+				}
+				items = append(items, inboxItem{
+					Kind: "blocked", Urgency: urgencyBlocked, Project: r.Project,
+					Title:   clipLine(r.Task, 80),
+					Detail:  detail,
+					Ref:     r.RunID,
+					Action:  "queue --receipts",
+					Created: r.EndedAt,
+					Node:    r.Node,
+				})
+				continue
+			}
 			// A finished run only "needs review" when it produced an
 			// isolated branch to merge; a non-worktree run already
 			// touched your tree, so there's nothing separate to review.
@@ -405,7 +448,7 @@ func clipLine(s string, n int) string {
 
 func inboxSummary(byKind map[string]int) string {
 	// Stable order for the footer.
-	order := []string{"approval", "plan", "killed", "review", "run"}
+	order := []string{"approval", "plan", "blocked", "killed", "review", "run"}
 	var parts []string
 	for _, k := range order {
 		if c := byKind[k]; c > 0 {
