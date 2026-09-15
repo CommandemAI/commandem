@@ -62,6 +62,7 @@ struct SettingsWindowView: View {
     @AppStorage("commandem.flagFallbackModel") private var flagFallbackModel = "opus"
     @AppStorage(ChatAutoContinuePrefs.restartModeKey) private var fullAutoRestartMode = "all"
     // Layout (mirrors the sidebar/menu live controls -- same key, so no drift).
+    @AppStorage("commandem.sidebarCollapsed") private var sidebarCollapsed = false
     @AppStorage("commandem.dualPaneDefault") private var dualPaneDefault = true
     @AppStorage("commandem.simpleLayout") private var simpleLayout = false
     @AppStorage("commandem.defaultSecondPane") private var defaultSecondPane = SecondPanePreference.defaultMode
@@ -75,7 +76,6 @@ struct SettingsWindowView: View {
     @AppStorage("commandem.tabIconSize") private var tabIconSizeRaw = "medium"
     @AppStorage("commandem.quitOnWindowClose") private var quitOnWindowClose = false
     @AppStorage("commandem.roadmapCompanionHidden") private var roadmapCompanionHidden = false
-    @AppStorage("commandem.sidebarFiles") private var sidebarFiles = false
     // File browsers show hidden + gitignored files by DEFAULT (power-dev
     // default: .env / dotfiles / ignored config visible). CommandemFiles +
     // SidebarFileBrowser read this same key.
@@ -436,6 +436,13 @@ struct SettingsWindowView: View {
             }
             }
             if showsTab("layout") { Section("Layout") {
+                Picker("Project sidebar", selection: $sidebarCollapsed) {
+                    Text("Current sidebar (names and status)").tag(false)
+                    Text("Condensed sidebar (icons only)").tag(true)
+                }
+                Text("The current named project sidebar is the default. Condensed keeps the activity icons, project avatars, status dots, terminal state, and unread badges in a 58-point rail. You can also switch between them with ⌘B or the sidebar button.")
+                    .font(.caption).foregroundStyle(.secondary)
+
                 // Custom sidebar-row template (Row status -> Custom template
                 // in the sidebar options menu). Tokens substitute per row;
                 // unknown tokens pass through literally so typos are visible.
@@ -505,7 +512,6 @@ struct SettingsWindowView: View {
                 Toggle("Show roadmap companion pane", isOn: Binding(
                     get: { !roadmapCompanionHidden },
                     set: { roadmapCompanionHidden = !$0 }))
-                Toggle("Show file browser in sidebar", isOn: $sidebarFiles)
                 Toggle("Show hidden + ignored files", isOn: $showHiddenFiles)
                 Text("Surfaces .env, dotfiles, and gitignored config in the file browsers. Heavy dirs (node_modules, .build) stay collapsed.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -684,8 +690,7 @@ struct SettingsWindowView: View {
         "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",
         "commandem.tabBarIconsOnly", "commandem.tabIconSize", "commandem.quitOnWindowClose",
         "commandem.roadmapCompanionHidden", "commandem.companionExpected",
-        "commandem.sidebarFiles",
-        "commandem.files.showIgnored", "commandem.sidebarCollapsed",
+        "commandem.files.showIgnored", "commandem.sidebarCollapsed", SidebarActivityPrefs.key,
         "commandem.sidebarGroup", "commandem.sortMode",
         // Audit quick-win #4: the omitted-from-reset stragglers.
         "commandem.chatSuggestions", "commandem.chatSmartReplies",
