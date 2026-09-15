@@ -1044,7 +1044,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("no-prs", false, "Skip the GitHub PR fan-out (no network; approvals + runs only).")
-				fs.String("kind", "", "Show only one kind: approval, plan, killed, review, run.")
+				fs.String("kind", "", "Show only one kind: approval, plan, blocked, killed, review, run.")
 				fs.String("since", "", "Recency window for finished runs (Go duration; default 48h).")
 			}, cmdInbox),
 		withProjectCompletion(leafCobra("deps [flags] [<pattern>]",
