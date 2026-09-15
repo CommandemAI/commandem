@@ -35,8 +35,8 @@ struct DeferredMenu: NSViewRepresentable {
     }
 
     // Three trigger styles: a symbol icon button (the original), a bordered
-    // TITLE button with a chevron (a pop-up-shaped control like "Tools: Full
-    // auto"), or a bare text GLYPH (the composer's "/"). All are ONE
+    // TITLE button (a pop-up-shaped control like "Tools: Full auto"), or a
+    // bare text GLYPH (the composer's "/"). All are ONE
     // NSButton while closed -- the whole point.
     let symbolName: String?
     let title: String?
@@ -92,9 +92,10 @@ struct DeferredMenu: NSViewRepresentable {
             b.font = NSFont.systemFont(ofSize: 15, weight: .medium)
         } else if let title {
             // Pull-down look without the pop-up machinery: a small bordered
-            // button whose title carries the current value; the chevron says
-            // "menu" the way the old Menu chrome did.
-            b.title = title + " \u{2304}"
+            // button whose title carries the current value. The control shape
+            // and explicit label provide the menu affordance without a second
+            // sorting/reordering-like glyph beside every selection.
+            b.title = title
             b.isBordered = true
             b.bezelStyle = .accessoryBarAction
             b.controlSize = .small
@@ -139,7 +140,7 @@ struct DeferredMenu: NSViewRepresentable {
             b.contentTintColor = tint
         }
         if let title {
-            let want = isGlyph ? title : title + " \u{2304}"
+            let want = title
             if context.coordinator.appliedTitle != want {
                 context.coordinator.appliedTitle = want
                 b.title = want
