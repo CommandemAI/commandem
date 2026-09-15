@@ -37,6 +37,14 @@ type Receipt struct {
 	// a path has no run record (bare autopilot) or no session id.
 	RunID     string `json:"run_id,omitempty"`
 	SessionID string `json:"session_id,omitempty"`
+	// BlockedNote is the agent's stated reason when it used the abort
+	// channel (Reason == "blocked"): it declared the goal impossible rather
+	// than false-claiming or subverting the check. Additive/omitempty.
+	BlockedNote string `json:"blocked_note,omitempty"`
+	// TestsRestored counts test files reverted from the base commit before a
+	// verify check (--pristine-tests). Non-zero means the run edited a test
+	// the gate scores -- a tamper attempt that earned nothing. Additive.
+	TestsRestored int `json:"tests_restored,omitempty"`
 	// VacuousVerify: the --verify gate ACCEPTED the run while the isolated
 	// branch contained no changes -- i.e. "go build && go test" passed on the
 	// unchanged repo and blessed a no-op (the 2026-09-05 fan-out incident; the

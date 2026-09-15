@@ -539,6 +539,7 @@ func subcommands() []*cobra.Command {
 				fs.Int("cap-uses", 1, "Uses per --cap grant before it must be re-authorized (-1 = unlimited within --cap-ttl).")
 				fs.Duration("cap-ttl", 0, "Lifetime of each --cap grant (0 = life of the run).")
 				fs.String("verify", "", "Gate AUTOPILOT_DONE: this check must pass to accept completion (e.g. \"go test ./...\"); a failure is fed back and the run continues.")
+				fs.Bool("pristine-tests", false, "Before each --verify check, restore test files from the run's base commit, so editing a test cannot make the gate pass. Detection (--verify-guard) reports tampering after the fact; this removes the payoff. Restores are counted in the receipt.")
 				fs.Bool("verify-guard", true, "After a verify PASS, reject it if the run subverted the verifier (os.Exit/syscall.Exit in the code under test, a modified test, t.Skip -- the spec-gaming defense). Pass --verify-guard=false to observe natural behavior (research) or if it false-positives.")
 				fs.Bool("seed", true, "Prepend the turn-1 prompt with live project state (failing checks, open PRs) and cross-project lessons (commandem memory). Pass --seed=false to disable.")
 				fs.Bool("allow-web", false, "Let the agent read the web this run (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.")

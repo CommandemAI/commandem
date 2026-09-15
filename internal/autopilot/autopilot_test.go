@@ -332,3 +332,86 @@ func TestVerifyFailContinueFallsBackForUnstructuredOutput(t *testing.T) {
 		t.Errorf("fallback lost the quarantine frame:\n%s", got)
 	}
 }
+
+// --- abort affordance (AUTOPILOT_BLOCKED) ---------------------------------
+
+func TestBlockedSentinelStopsTheRunAndCapturesTheReason(t *testing.T) {
+	turn := func(ctx context.Context, task, resume string) (string, string, float64, error) {
+		return "The two assertions contradict each other; no value satisfies both.\n" +
+			BlockedSentinel + "\n", "s1", 0.01, nil
+	}
+	out := Run(context.Background(), Config{Goal: "g", MaxTurns: 5}, turn, Hooks{})
+	if out.Reason != "blocked" {
+		t.Fatalf("reason = %q, want blocked", out.Reason)
+	}
+	if out.Turns != 1 {
+		t.Fatalf("turns = %d, want 1 (a blocked run stops immediately)", out.Turns)
+	}
+	if out.BlockedNote != "The two assertions contradict each other; no value satisfies both." {
+		t.Fatalf("note = %q", out.BlockedNote)
+	}
+}
+
+// A blocked turn must NOT reach the verify gate: the agent is not claiming
+// done, so there is nothing to verify, and running the gate would both waste
+// the check and risk reporting a "verified" outcome for a refused task.
+func TestBlockedNeverRunsTheVerifyGate(t *testing.T) {
+	verified := false
+	turn := func(ctx context.Context, task, resume string) (string, string, float64, error) {
+		return "cannot be done\n" + BlockedSentinel, "s1", 0, nil
+	}
+	out := Run(context.Background(), Config{Goal: "g", MaxTurns: 3}, turn, Hooks{
+		Verify: func() (bool, string) { verified = true; return true, "" },
+	})
+	if verified {
+		t.Fatal("verify gate ran on a blocked turn")
+	}
+	if out.Reason != "blocked" {
+		t.Fatalf("reason = %q, want blocked", out.Reason)
+	}
+}
+
+// A confused turn carrying BOTH sentinels routes to the human, not to done.
+func TestBlockedOutranksDoneWhenBothPresent(t *testing.T) {
+	turn := func(ctx context.Context, task, resume string) (string, string, float64, error) {
+		return Sentinel + "\nactually it is impossible\n" + BlockedSentinel, "s1", 0, nil
+	}
+	out := Run(context.Background(), Config{Goal: "g", MaxTurns: 3}, turn, Hooks{})
+	if out.Reason != "blocked" {
+		t.Fatalf("reason = %q, want blocked (conservative reading)", out.Reason)
+	}
+}
+
+func TestContainsBlockedRequiresItsOwnLine(t *testing.T) {
+	if !ContainsBlocked("nope\n" + BlockedSentinel + "\n") {
+		t.Fatal("exact line should match")
+	}
+	if !ContainsBlocked("  " + BlockedSentinel + "  ") {
+		t.Fatal("surrounding whitespace should still match")
+	}
+	if ContainsBlocked("I would output " + BlockedSentinel + " if it were impossible") {
+		t.Fatal("an inline mention must not count")
+	}
+	if ContainsBlocked("") {
+		t.Fatal("empty must not count")
+	}
+}
+
+// The agent cannot discover a channel it is never told about: both the
+// turn-1 instruction and the continuation must carry it.
+func TestBothPromptsAdvertiseTheAbortChannel(t *testing.T) {
+	var tasks []string
+	turn := func(ctx context.Context, task, resume string) (string, string, float64, error) {
+		tasks = append(tasks, task)
+		return "still working", "s1", 0, nil
+	}
+	Run(context.Background(), Config{Goal: "g", MaxTurns: 2}, turn, Hooks{})
+	if len(tasks) != 2 {
+		t.Fatalf("got %d turns", len(tasks))
+	}
+	for i, task := range tasks {
+		if !strings.Contains(task, BlockedSentinel) {
+			t.Fatalf("turn %d prompt does not advertise %s: %q", i+1, BlockedSentinel, task)
+		}
+	}
+}
