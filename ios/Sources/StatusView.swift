@@ -9,7 +9,7 @@ struct StatusView: View {
     @State private var error: String?
     @State private var loading = true
     @State private var showSettings = false
-    @StateObject private var reach = ReachabilityModel()
+    @EnvironmentObject var reach: ReachabilityModel
 
     var body: some View {
         NavigationStack {
@@ -31,14 +31,12 @@ struct StatusView: View {
             }
             .safeAreaInset(edge: .top) {
                 ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
-                                   onRetry: { Task { await reach.refresh(api) } })
+                                   onRetry: { Task { await retry() } })
             }
             .navigationTitle("Commandem")
             .navigationDestination(for: Project.self) { p in
                 ProjectDetailView(project: p)
             }
-            .task { reach.start(api) }
-            .onDisappear { reach.stop() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
@@ -77,6 +75,11 @@ struct StatusView: View {
             if Task.isCancelled { return }
             await load()
         }
+    }
+
+    private func retry() async {
+        await reach.refresh(api)
+        await load()
     }
 
     @ViewBuilder

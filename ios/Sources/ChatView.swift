@@ -7,6 +7,7 @@ import SwiftUI
 
 struct ChatView: View {
     @EnvironmentObject var api: CommandemAPI
+    @EnvironmentObject var reach: ReachabilityModel
     @State private var projects: [Project] = []
     @State private var loading = true
     @State private var error: String?
@@ -34,9 +35,18 @@ struct ChatView: View {
                 }
             }
             .navigationTitle("Chat")
+            .safeAreaInset(edge: .top) {
+                ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
+                                   onRetry: { Task { await retry() } })
+            }
             .task { await load() }
             .refreshable { await load() }
         }
+    }
+
+    private func retry() async {
+        await reach.refresh(api)
+        await load()
     }
 
     private func load() async {
@@ -54,6 +64,7 @@ struct ChatView: View {
 // The sessions for one project, newest first, plus a "New chat" entry.
 struct SessionListView: View {
     @EnvironmentObject var api: CommandemAPI
+    @EnvironmentObject var reach: ReachabilityModel
     let project: String
     @State private var sessions: [ChatSession] = []
     @State private var loading = true
@@ -91,11 +102,20 @@ struct SessionListView: View {
         }
         .navigationTitle(project)
         .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .top) {
+            ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
+                               onRetry: { Task { await retry() } })
+        }
         .navigationDestination(for: ChatRoute.self) { route in
             ChatSessionView(project: route.project, sessionID: route.sessionID, title: route.title)
         }
         .task { await load() }
         .refreshable { await load() }
+    }
+
+    private func retry() async {
+        await reach.refresh(api)
+        await load()
     }
 
     private func load() async {
@@ -120,6 +140,7 @@ struct ChatRoute: Hashable {
 // so the next turn continues the same thread.
 struct ChatSessionView: View {
     @EnvironmentObject var api: CommandemAPI
+    @EnvironmentObject var reach: ReachabilityModel
     let project: String
     @State var sessionID: String
     let title: String
@@ -169,6 +190,18 @@ struct ChatSessionView: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .top) {
+            VStack(spacing: 8) {
+                ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
+                                   onRetry: { Task { await retryTranscript() } })
+                if let loadError {
+                    InlineErrorBanner(
+                        title: "Couldn't load this transcript",
+                        message: loadError,
+                        onRetry: { Task { await retryTranscript() } })
+                }
+            }
+        }
         .task { await loadTranscript() }
         .onDisappear { stopStreaming(preservePartial: false) }
         .sheet(item: $pendingApproval) { a in
@@ -216,6 +249,11 @@ struct ChatSessionView: View {
         } catch {
             loadError = error.localizedDescription
         }
+    }
+
+    private func retryTranscript() async {
+        await reach.refresh(api)
+        await loadTranscript()
     }
 
     private func startSend() {
