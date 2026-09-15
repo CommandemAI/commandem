@@ -1,6 +1,9 @@
 package theme
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 const draculaJSONC = `{
   // a comment (JSONC)
@@ -116,6 +119,78 @@ func TestAppearanceAndTolerance(t *testing.T) {
 	if _, err := ImportVSCode([]byte(arr), "A"); err != nil {
 		t.Errorf("a non-string colors value should be tolerated, got %v", err)
 	}
+}
+
+func TestAppearanceFallsBackToOtherFullSurfaceColors(t *testing.T) {
+	// VS Code's built-in Light High Contrast theme omits editor.background and
+	// declares its light chrome through title/status surface keys instead.
+	src := `{"name":"Light HC","colors":{"titleBar.activeBackground":"#ffffff","titleBar.activeForeground":"#000000","focusBorder":"#0000ff"}}`
+	th, err := ImportVSCode([]byte(src), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if th.Appearance != "light" || th.Background != "#ffffff" || th.Foreground != "#000000" {
+		t.Errorf("surface-only light theme = appearance %q bg %q fg %q", th.Appearance, th.Background, th.Foreground)
+	}
+}
+
+func TestAppearanceFallsBackToNameWhenVSCodeManifestOwnsTheType(t *testing.T) {
+	// The real built-in hc_light.json has neither `type` nor a full-surface
+	// background; its package.json owns uiTheme=hc-light. Standalone import can
+	// still preserve the intended mode from the theme's own display name.
+	src := `{"name":"Light High Contrast","colors":{"statusBarItem.remoteBackground":"#ffffff","focusBorder":"#0000ff"}}`
+	th, err := ImportVSCode([]byte(src), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if th.Appearance != "light" || th.Background != "#ffffff" || th.Foreground != "#1e1e1e" {
+		t.Errorf("manifest-typed light theme = appearance %q bg %q fg %q", th.Appearance, th.Background, th.Foreground)
+	}
+}
+
+func TestBuiltinsAreCompleteAndReadable(t *testing.T) {
+	got := Builtins()
+	if len(got) < 8 {
+		t.Fatalf("built-in selection = %d, want at least 8 full palettes", len(got))
+	}
+	seen := map[string]bool{}
+	for _, th := range got {
+		if seen[Slug(th.Name)] {
+			t.Errorf("duplicate built-in slug %q", Slug(th.Name))
+		}
+		seen[Slug(th.Name)] = true
+		if len(th.ANSI) != 16 || th.Source != "commandem:builtin" {
+			t.Errorf("%s is incomplete: ansi=%d source=%q", th.Name, len(th.ANSI), th.Source)
+		}
+		if th.Surfaces.Base == "" || th.Surfaces.Surface == "" || th.Syntax.Keyword == "" {
+			t.Errorf("%s is missing surface or syntax colors", th.Name)
+		}
+		if ratio := contrastRatio(th.Background, th.Foreground); ratio < 4.5 {
+			t.Errorf("%s text contrast %.2f is below WCAG AA", th.Name, ratio)
+		}
+	}
+}
+
+func contrastRatio(a, b string) float64 {
+	toLum := func(h string) float64 {
+		r, g, bl, ok := rgb(h)
+		if !ok {
+			return 0
+		}
+		linear := func(v int) float64 {
+			c := float64(v) / 255
+			if c <= 0.04045 {
+				return c / 12.92
+			}
+			return math.Pow((c+0.055)/1.055, 2.4)
+		}
+		return 0.2126*linear(r) + 0.7152*linear(g) + 0.0722*linear(bl)
+	}
+	x, y := toLum(a), toLum(b)
+	if x < y {
+		x, y = y, x
+	}
+	return (x + 0.05) / (y + 0.05)
 }
 
 func TestImportRejectsNonTheme(t *testing.T) {
