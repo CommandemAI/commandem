@@ -2,13 +2,17 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -365,6 +369,90 @@ func TestWebChatLiveTurn(t *testing.T) {
 	if w3 := webReq(t, s, "POST", "/api/chat", "test-web-token", body2); w3.Code != http.StatusOK {
 		t.Fatalf("second fresh-key turn = %d, want 200; body:\n%s", w3.Code, w3.Body.String())
 	}
+}
+
+const blockingClaudeScript = `#!/bin/sh
+printf '%s\n' "$$" > "$COMMANDEM_CANCEL_PID_FILE"
+IFS= read -r _ || true
+printf '%s\n' '{"type":"system","subtype":"init","session_id":"cancel-e2e-session","model":"claude-fake","slash_commands":[]}'
+while :; do sleep 1; done
+`
+
+// The iOS Stop path cancels its HTTP task. Prove the other half of that chain:
+// a disconnected request cancels r.Context(), which agents.Chat passes to
+// exec.CommandContext, and the provider process is reaped. No separate mutable
+// cancellation endpoint or unauthenticated run identifier is needed.
+func TestWebChatDisconnectCancelsAgent(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	repo := filepath.Join(home, "acme-cancel")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.Register(registry.ProjectConfig{
+		Name: "acme-cancel", WorkingDir: repo,
+	}); err != nil {
+		t.Fatalf("register: %v", err)
+	}
+
+	bin := filepath.Join(home, "claude-blocking")
+	if err := os.WriteFile(bin, []byte(blockingClaudeScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pidFile := filepath.Join(home, "provider.pid")
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+	t.Setenv("COMMANDEM_CANCEL_PID_FILE", pidFile)
+
+	srv := httptest.NewServer(newTestWebServer(t))
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, srv.URL+"/api/chat",
+		strings.NewReader(`{"project":"acme-cancel","message":"wait","idempotency_key":"cancel-live-1"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer test-web-token")
+	req.Header.Set("Content-Type", "application/json")
+	done := make(chan error, 1)
+	go func() {
+		resp, reqErr := http.DefaultClient.Do(req)
+		if resp != nil {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+		}
+		done <- reqErr
+	}()
+
+	var pid int
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if raw, readErr := os.ReadFile(pidFile); readErr == nil {
+			pid, _ = strconv.Atoi(strings.TrimSpace(string(raw)))
+			if pid > 0 {
+				break
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if pid == 0 {
+		cancel()
+		t.Fatal("fake provider never started")
+	}
+
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("HTTP request did not end after cancellation")
+	}
+	deadline = time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if err := syscall.Kill(pid, 0); err == syscall.ESRCH {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("provider pid %d survived request cancellation", pid)
 }
 
 // The mobile-STEERING decision channel: a phone's Allow/Deny for a running

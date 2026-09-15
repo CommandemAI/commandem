@@ -64,6 +64,7 @@ struct HomeConnectPhoneButton: View {
 
 struct ConnectPhonePanel: View {
     let model: CommandemModel
+    private let preview: Bool
     @ObservedObject private var supervisor = WebServerSupervisor.shared
     @Environment(\.dismiss) private var dismiss
 
@@ -71,6 +72,13 @@ struct ConnectPhonePanel: View {
     // resolved once via `commandem pair --show-url` (the Go derivation), with a
     // Swift fallback. Used both to start the server and to DISCLOSE the address.
     @State private var boundURL = ""
+    @AppStorage(WebServerPrefs.keepAvailableKey) private var keepAvailable = false
+
+    init(model: CommandemModel, preview: Bool = false) {
+        self.model = model
+        self.preview = preview
+        _boundURL = State(initialValue: preview ? "http://studio.local:7375" : "")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
@@ -84,6 +92,22 @@ struct ConnectPhonePanel: View {
 
             disclosure
             serverControls
+            Toggle("Keep phone access available", isOn: Binding(
+                get: { preview ? false : keepAvailable },
+                set: { enabled in
+                    guard !preview else { return }
+                    keepAvailable = enabled
+                    if enabled {
+                        supervisor.start(
+                            commandemPath: model.commandemPath,
+                            boundURL: boundURL.isEmpty ? WebBoundURL.fallback() : boundURL)
+                    } else {
+                        supervisor.stop()
+                    }
+                }))
+                .disabled(model.commandemPath == nil && !preview)
+            Text("When enabled, Commandem restores this supervised server after the Mac app launches. Turning it off stops phone access now; paired-device tokens remain revocable below.")
+                .font(.caption).foregroundStyle(.secondary)
 
             if supervisor.state.boundURL != nil {
                 Divider()
@@ -97,18 +121,7 @@ struct ConnectPhonePanel: View {
         }
         .padding(Space.lg)
         .frame(width: 560, height: 640)
-        .task { await resolveURL() }
-        // Poll loopback reachability while the server is meant to be up, so the
-        // status flips starting -> running when the port actually answers.
-        // Slow (~1.5s), assigns state only on change (the supervisor guards it).
-        .task(id: supervisor.state.isActive) {
-            guard supervisor.state.isActive else { return }
-            while !Task.isCancelled && supervisor.state.isActive {
-                let up = await Self.reachable()
-                supervisor.noteReachable(up)
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
-            }
-        }
+        .task { if !preview { await resolveURL() } }
     }
 
     // The load-bearing security disclosure: the explicit Start press is the
@@ -148,12 +161,12 @@ struct ConnectPhonePanel: View {
                     Label("Start pairing server", systemImage: "play.fill")
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(model.commandemPath == nil)
+                .disabled(model.commandemPath == nil && !preview)
             case .starting:
                 ProgressView().controlSize(.small)
-                Button("Stop", role: .destructive) { supervisor.stop() }
+                Button("Stop", role: .destructive) { stopServer() }
             case .running:
-                Button("Stop server", role: .destructive) { supervisor.stop() }
+                Button("Stop server", role: .destructive) { stopServer() }
             }
         }
     }
@@ -184,24 +197,13 @@ struct ConnectPhonePanel: View {
         let u = r.output.trimmingCharacters(in: .whitespacesAndNewlines)
         let next = (r.ok && !u.isEmpty) ? u : WebBoundURL.fallback()
         if next != boundURL { boundURL = next }
+        supervisor.updateBoundURL(next)
     }
 
-    // reachable probes the loopback root (the static shell is PUBLIC, no auth),
-    // off the main actor with a short timeout. A 2xx/3xx/4xx answer means the
-    // server is up (even a 401 proves it bound); only a connection failure is
-    // "not up".
-    static func reachable() async -> Bool {
-        var req = URLRequest(url: URL(string: "http://127.0.0.1:7375/")!)
-        req.timeoutInterval = 2
-        req.httpMethod = "HEAD"
-        let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = 2
-        let session = URLSession(configuration: cfg)
-        do {
-            let (_, resp) = try await session.data(for: req)
-            return (resp as? HTTPURLResponse) != nil
-        } catch {
-            return false
-        }
+    private func stopServer() {
+        // A visible Stop is durable. Without this, the toggle could remain on
+        // beside a stopped server and silently restart it on the next launch.
+        keepAvailable = false
+        supervisor.stop()
     }
 }

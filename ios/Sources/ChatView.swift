@@ -130,6 +130,8 @@ struct ChatSessionView: View {
     @State private var streamText = ""       // the assistant turn accumulating live
     @State private var loadError: String?
     @State private var sendError: String?
+    @State private var streamTask: Task<Void, Never>?
+    @State private var streamID: UUID?
     // Mobile STEERING: a tool wants approval mid-turn. The turn is paused
     // server-side until we POST a decision; this drives the Allow/Deny sheet.
     @State private var pendingApproval: PendingApproval?
@@ -168,6 +170,7 @@ struct ChatSessionView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadTranscript() }
+        .onDisappear { stopStreaming(preservePartial: false) }
         .sheet(item: $pendingApproval) { a in
             ApprovalSheet(approval: a,
                           onAllow: { decide(a, "allow") },
@@ -192,12 +195,14 @@ struct ChatSessionView: View {
                 .lineLimit(1...5)
                 .disabled(streaming)
             Button {
-                Task { await send() }
+                if streaming { stopStreaming(preservePartial: true) }
+                else { startSend() }
             } label: {
                 Image(systemName: streaming ? "stop.circle.fill" : "arrow.up.circle.fill")
                     .font(.title)
             }
             .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !streaming)
+            .accessibilityLabel(streaming ? "Stop response" : "Send message")
         }
         .padding(10)
         .background(.bar)
@@ -213,9 +218,32 @@ struct ChatSessionView: View {
         }
     }
 
-    private func send() async {
+    private func startSend() {
+        guard streamTask == nil else { return }
+        let id = UUID()
+        streamID = id
+        streamTask = Task { await send(id: id) }
+    }
+
+    private func stopStreaming(preservePartial: Bool) {
+        guard streamTask != nil || streaming else { return }
+        // Invalidate the id before cancelling. Any already-buffered event from
+        // the old request then fails its identity guard and cannot mutate a
+        // later turn that starts after cancellation settles.
+        streamID = nil
+        streamTask?.cancel()
+        streamTask = nil
+        pendingApproval = nil
+        if preservePartial && !streamText.isEmpty {
+            messages.append(ChatMessage(role: "assistant", text: streamText, ts: Date()))
+        }
+        streaming = false
+        streamText = ""
+    }
+
+    private func send(id: UUID) async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !streaming else { return }
+        guard !text.isEmpty, !streaming, streamID == id else { return }
         // Optimistically append the user's turn, clear the composer, stream the reply.
         messages.append(ChatMessage(role: "user", text: text, ts: Date()))
         draft = ""
@@ -226,6 +254,7 @@ struct ChatSessionView: View {
         do {
             for try await ev in api.chatStream(project: project, resume: sessionID, message: text,
                                                idempotencyKey: key, approve: true) {
+                guard streamID == id, !Task.isCancelled else { return }
                 switch ev.event {
                 case "delta":
                     if let t = ev.text { streamText += t }
@@ -247,14 +276,21 @@ struct ChatSessionView: View {
                     break
                 }
             }
+            guard streamID == id, !Task.isCancelled else { return }
             if !streamText.isEmpty {
                 messages.append(ChatMessage(role: "assistant", text: streamText, ts: Date()))
             }
         } catch {
-            sendError = error.localizedDescription
+            guard streamID == id else { return }
+            if !Task.isCancelled && (error as? URLError)?.code != .cancelled {
+                sendError = error.localizedDescription
+            }
         }
+        guard streamID == id else { return }
         streaming = false
         streamText = ""
+        streamID = nil
+        streamTask = nil
     }
 
     private func scrollToEnd(_ proxy: ScrollViewProxy) {

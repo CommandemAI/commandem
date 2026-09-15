@@ -727,6 +727,7 @@ struct SettingsWindowView: View {
         "commandem.lastProject", "commandem.lastSecondary", "commandem.lastTab",
         "commandem.lastSelection",
         "commandem.focusGroup",                   // active group selection (state)
+        WebServerPrefs.keepAvailableKey,           // explicit network-access authorization
         "commandem.themeGeneration",              // cache-buster, not a pref
         "commandem.roadmapPhaseView",             // per-view mode, cheap to keep
     ]

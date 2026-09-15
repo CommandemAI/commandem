@@ -7,8 +7,9 @@ import Security
 // This is NOT CommandemExec (capture-and-exit): the web server is a long-lived
 // process the app tracks, exposes live status for, and TEARS DOWN on quit --
 // modeled on TerminalRegistry / ChatRegistry (app-lifetime singleton owning a
-// process, stopAll() on quit). It is never auto-started; only an explicit user
-// action starts it (the flow's Start button).
+// process, stopAll() on quit). It starts only after an explicit user action;
+// that action may also opt into restoring the supervised child on later app
+// launches. The token and opt-in survive, the child never outlives the app.
 //
 // The pure pieces (token generation, bound-URL derivation, and the state
 // machine with the process injected) are split out so they are unit-testable
@@ -104,6 +105,20 @@ enum WebBoundURL {
     }
 }
 
+// MARK: - Persisted availability choice
+
+enum WebServerPrefs {
+    static let keepAvailableKey = "commandem.keepPhoneAccessAvailable"
+
+    static func keepAvailable(defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: keepAvailableKey)
+    }
+
+    static func setKeepAvailable(_ value: Bool, defaults: UserDefaults = .standard) {
+        defaults.set(value, forKey: keepAvailableKey)
+    }
+}
+
 // MARK: - State machine + launcher seam
 
 enum WebServerState: Equatable {
@@ -185,6 +200,8 @@ final class WebServerSupervisor: ObservableObject {
     private var launcher: WebProcessLauncher = RealWebProcessLauncher()
     private var userStopped = false
     private var boundURL: String = ""
+    private var didAttemptRestore = false
+    private var reachabilityTask: Task<Void, Never>?
 
     // The token file lives in the support dir (outside the repo), 0600.
     var tokenFileURL: URL { ThemeStore.supportDir.appendingPathComponent("web-dispatch-token") }
@@ -192,6 +209,20 @@ final class WebServerSupervisor: ObservableObject {
     // internal (not private) so a unit test can build an isolated instance and
     // drive the state machine with a fake launcher; the app always uses .shared.
     init() {}
+
+    /// Restore the supervised server once per app process, and only after the
+    /// user explicitly opted in. CommandemStream calls this after it resolves
+    /// the installed CLI path, avoiding a launch-order race with nil.
+    @discardableResult
+    func restoreIfEnabled(commandemPath: String?, boundURL: String,
+                          defaults: UserDefaults = .standard,
+                          launcher override: WebProcessLauncher? = nil) -> Bool {
+        guard !didAttemptRestore else { return false }
+        didAttemptRestore = true
+        guard WebServerPrefs.keepAvailable(defaults: defaults) else { return false }
+        start(commandemPath: commandemPath, boundURL: boundURL, launcher: override)
+        return true
+    }
 
     /// Start the server. Ensures a >=32-char dispatch token exists (0600),
     /// records the advertised bound URL, and spawns the tracked child. State
@@ -220,6 +251,7 @@ final class WebServerSupervisor: ObservableObject {
                                          tokenFile: tokenFile.path) { [weak self] code in
                 self?.processDidExit(code)
             }
+            beginReachabilityMonitoring()
         } catch {
             handle = nil
             state = .failed("could not start the server")
@@ -230,6 +262,8 @@ final class WebServerSupervisor: ObservableObject {
     /// intentional (state -> stopped, not failed).
     func stop() {
         userStopped = true
+        reachabilityTask?.cancel()
+        reachabilityTask = nil
         handle?.terminate()
         handle = nil
         state = .stopped
@@ -245,7 +279,18 @@ final class WebServerSupervisor: ObservableObject {
         }
     }
 
+    /// Refresh the address shown after the async Tailscale/MagicDNS lookup.
+    /// The listener itself stays on 0.0.0.0:7375; this is its advertised URL.
+    func updateBoundURL(_ url: String) {
+        let next = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !next.isEmpty else { return }
+        boundURL = next
+        if case .running = state { state = .running(url: next) }
+    }
+
     private func processDidExit(_ code: Int32) {
+        reachabilityTask?.cancel()
+        reachabilityTask = nil
         handle = nil
         if userStopped {
             state = .stopped
@@ -259,8 +304,41 @@ final class WebServerSupervisor: ObservableObject {
     /// Idempotent.
     func stopAll() {
         userStopped = true
+        reachabilityTask?.cancel()
+        reachabilityTask = nil
         handle?.terminate()
         handle = nil
         if state.isActive { state = .stopped }
+    }
+
+    /// Keep status truthful even when the pairing sheet is closed. This
+    /// matters for launch restoration: no view has to appear before Home can
+    /// report that the listener is reachable.
+    private func beginReachabilityMonitoring() {
+        reachabilityTask?.cancel()
+        reachabilityTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.state.isActive else { return }
+                let reachable = await Self.loopbackReachable()
+                self.noteReachable(reachable)
+                if reachable { return }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+            }
+        }
+    }
+
+    nonisolated private static func loopbackReachable() async -> Bool {
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:7375/")!)
+        request.timeoutInterval = 2
+        request.httpMethod = "HEAD"
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 2
+        let session = URLSession(configuration: config)
+        do {
+            let (_, response) = try await session.data(for: request)
+            return response is HTTPURLResponse
+        } catch {
+            return false
+        }
     }
 }
