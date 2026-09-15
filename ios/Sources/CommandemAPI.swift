@@ -12,6 +12,10 @@ final class CommandemAPI: ObservableObject {
         didSet { Keychain.save(token) }
     }
     @Published var configured: Bool
+    // Cached so a chosen palette survives a temporarily unreachable Mac. A
+    // successful authenticated refresh replaces the cache atomically.
+    @Published private(set) var themeCatalog: MobileThemesResponse
+    @Published private(set) var themeLoadError: String?
     // demo serves DemoData fixtures instead of the network: the whole app is
     // explorable with no server (the App Review path for a self-hosted-server
     // client, and a zero-friction first-run tour). Dispatch/conduct simulate
@@ -28,6 +32,8 @@ final class CommandemAPI: ObservableObject {
         token = tok
         demo = dm
         configured = dm || (!url.isEmpty && !tok.isEmpty)
+        themeCatalog = MobileThemeSelection.cached()
+        themeLoadError = nil
     }
 
     func enterDemo() {
@@ -58,6 +64,29 @@ final class CommandemAPI: ObservableObject {
     func roadmap() async throws -> RoadmapResponse {
         if demo { return DemoData.roadmap }
         return try await get("/api/roadmap")
+    }
+
+    func themes() async throws -> MobileThemesResponse {
+        if demo { return DemoData.themes }
+        return try await get("/api/themes")
+    }
+
+    func refreshThemes() async {
+        guard configured else { return }
+        do {
+            let fresh = try await themes()
+            themeCatalog = fresh
+            MobileThemeSelection.cache(fresh)
+            themeLoadError = nil
+        } catch {
+            // Keep the last good palette active offline; the Settings footer
+            // names the refresh failure without making the app unskinned.
+            themeLoadError = error.localizedDescription
+        }
+    }
+
+    func mobileTheme(selection: String) -> MobileTheme? {
+        MobileThemeSelection.resolve(selection, in: themeCatalog)
     }
 
     // queue lists agent runs + recent receipts (GET /api/queue) -- the fleet view.

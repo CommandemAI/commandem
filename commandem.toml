@@ -4158,4 +4158,15 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "SHIPPED 2026-09-15. Trigger/evidence: owner reported buried themes; audit proved iOS hard-forced dark and hid its only palette preference in Status overflow, while Mac Appearance lacked a direct titlebar entry. Mechanism/change: the iOS app now persists native System/Light/Dark and six accent choices, applies them at the app root, and exposes the real Settings sheet through a visible palette button; Mac gets a direct palette button that opens Settings > Appearance. Full imported VS Code palettes remain desktop-specific because terminal/editor tokens are not part of the mobile API. Verification: XcodeDefault Mac suite 1,249 tests/26 skips/0 failures; iOS SwiftPM suite 28/0; iPhone 16 iOS 18.2 simulator test target passed; simulator app build succeeded; inspected Light+Purple and Dark+Orange Settings renders; Mac release app built successfully. Also corrected make menubar-test to select XcodeDefault after the bare swift command reproduced an SDK/toolchain mismatch. Phase 108 remains NEXT for the still-unfinished Mac T2-T4 surface-token/live-window sweep."
     at = "2026-09-15T01:58:05Z"
+
+[[phase]]
+  title = "Share full palettes with the mobile client"
+  status = "done"
+  note = "Trigger: the owner wants the expanded included/imported theme selection to reach mobile as a limited but coherent skin. Scope: authenticated read-only theme catalog from the paired Mac; phone-local selection; apply palette appearance, background/surfaces, foreground, accent, and semantic status colors. Editor, terminal, and syntax tokens remain desktop-only. Prove the wire contract, offline cache/selection behavior, iOS tests/build, and representative light/dark simulator renders."
+  milestone = "Reach native parity across every surface"
+  issue = 0
+
+  [[phase.comment]]
+    text = "SHIPPED 2026-09-15. Trigger: owner asked for limited mobile support for the expanded full-palette catalog. Evidence/mechanism: iOS previously owned only three appearance and six accent presets because the paired web API exposed no theme data. Change: authenticated GET /api/themes now emits the display-safe subset of all normalized included/imported palettes; iOS offers Phone presets, Follow Mac selection, Included, and Imported choices, caches the last successful catalog for offline use, and applies palette appearance, background/card surfaces, foreground, accent, chat surfaces, and semantic status colors. The explicit color-blind-safe toggle still overrides theme status hues. Desktop terminal/editor/syntax tokens stay off the mobile contract. Verification: go test ./... passed; iOS SwiftPM 30/30; iPhone 16 iOS 18.2 hosted suite 30/30; real simulator Midnight and Paper Status renders plus Paper Settings render were inspected, and the first visual pass convicted stock list-row material, which was replaced by palette surface colors before the final rerender."
+    at = "2026-09-15T03:09:46Z"
 # <<< commandem roadmap <<<

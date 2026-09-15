@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/theme"
 )
 
 func newTestWebServer(t *testing.T, opts ...func(*webConfig)) *webServer {
@@ -85,6 +86,7 @@ func TestWebAuthRequired(t *testing.T) {
 		{"GET", "/api/project"},
 		{"GET", "/api/queue"},
 		{"GET", "/api/roadmap"},
+		{"GET", "/api/themes"},
 		{"GET", "/api/approvals"},
 		{"POST", "/api/dispatch"},
 		{"POST", "/api/approvals/decision"},
@@ -799,6 +801,38 @@ func TestWebGroupsEndpoint(t *testing.T) {
 	}
 	if len(resp.Groups) != 1 || resp.Groups[0].Name != "Personal" || resp.Groups[0].Projects != 2 {
 		t.Errorf("groups = %+v", resp.Groups)
+	}
+}
+
+func TestWebThemesEndpointReturnsMobilePaletteSubset(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	s := newTestWebServer(t)
+	w := webReq(t, s, "GET", "/api/themes", "test-web-token", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", w.Code, w.Body.String())
+	}
+	var resp struct {
+		Active string `json:"active"`
+		Themes []struct {
+			ID, Name, Appearance, Background, Foreground, Accent, Source string
+			Status                                                       map[string]string
+			Surfaces                                                     map[string]string
+		} `json:"themes"`
+	}
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Themes) != len(theme.Builtins()) {
+		t.Fatalf("themes = %d, want %d built-ins", len(resp.Themes), len(theme.Builtins()))
+	}
+	first := resp.Themes[0]
+	if first.ID == "" || first.Name == "" || first.Appearance == "" ||
+		first.Background == "" || first.Foreground == "" || first.Accent == "" ||
+		first.Status["good"] == "" || first.Surfaces["surface"] == "" {
+		t.Fatalf("incomplete mobile theme: %+v", first)
+	}
+	if strings.Contains(w.Body.String(), "terminal_background") || strings.Contains(w.Body.String(), "syntax") {
+		t.Fatal("desktop-only editor/terminal tokens leaked into the mobile contract")
 	}
 }
 

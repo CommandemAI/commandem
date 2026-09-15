@@ -8,6 +8,7 @@ struct ProjectDetailView: View {
     let project: Project
     @EnvironmentObject var api: CommandemAPI
     @EnvironmentObject var reach: ReachabilityModel
+    @Environment(\.mobileTheme) private var mobileTheme
     @State private var detail: ProjectDetail?
     @State private var loading = false
     @State private var loadError: String?
@@ -23,7 +24,7 @@ struct ProjectDetailView: View {
                 }
                 if let suggested = suggest, !suggested.isEmpty {
                     LabeledContent("Suggested") {
-                        Text(suggested).foregroundStyle(StatusPalette.warn)
+                        Text(suggested).foregroundStyle(StatusPalette.warn(theme: mobileTheme))
                             .multilineTextAlignment(.trailing)
                     }
                 }
@@ -47,7 +48,7 @@ struct ProjectDetailView: View {
                     ForEach(checks) { check in
                         HStack {
                             Image(systemName: check.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
-                                .foregroundStyle(check.ok ? .green : .red)
+                                .foregroundStyle(check.ok ? StatusPalette.good(theme: mobileTheme) : StatusPalette.bad(theme: mobileTheme))
                             Text(check.name)
                             Spacer()
                             Text(check.ok ? "Pass" : "Fail").foregroundStyle(.secondary)
@@ -64,6 +65,7 @@ struct ProjectDetailView: View {
             if loading { ProgressView("Refreshing project…") }
             if let message { Text(message).font(.callout).foregroundStyle(.secondary) }
         }
+        .mobileThemedScrollableBackground()
         .navigationTitle(project.name)
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top) {

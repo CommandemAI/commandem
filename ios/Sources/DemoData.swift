@@ -8,6 +8,23 @@ import Foundation
 // the Home Assistant or Plex apps), and App Review needs to see the app work
 // without standing up a Mac.
 enum DemoData {
+    static let themes = MobileThemesResponse(
+        active: "commandem-midnight",
+        themes: [
+            MobileTheme(
+                id: "commandem-midnight", name: "Commandem Midnight", appearance: "dark",
+                background: "#0b1020", foreground: "#dbe7ff", accent: "#7c9cff",
+                status: MobileThemeStatus(good: "#63d48a", warn: "#e7c75f", bad: "#ff6b6b", info: "#5ed3d3"),
+                surfaces: MobileThemeSurfaces(base: "#0b1020", surface: "#171c2d", elevated: "#272c3b", sidebar: "#121727", inset: "#0a0f1e"),
+                source: "commandem:builtin"),
+            MobileTheme(
+                id: "commandem-paper", name: "Commandem Paper", appearance: "light",
+                background: "#f7f5ef", foreground: "#272822", accent: "#356ae6",
+                status: MobileThemeStatus(good: "#137333", warn: "#7a5d00", bad: "#b3261e", info: "#00796b"),
+                surfaces: MobileThemeSurfaces(base: "#f7f5ef", surface: "#eae8e2", elevated: "#deddd8", sidebar: "#efede7", inset: "#e8e7e1"),
+                source: "commandem:builtin"),
+        ])
+
     static let status = StatusResponse(
         attention: [
             Project(name: "commandem", workingDir: "~/Code/commandem", bucket: "attention",

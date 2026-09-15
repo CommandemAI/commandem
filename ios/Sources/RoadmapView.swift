@@ -44,6 +44,7 @@ struct RoadmapView: View {
                         }
                     }
                     .listStyle(.insetGrouped)
+                    .mobileThemedScrollableBackground()
                     .overlay {
                         if roadmap.projects.isEmpty {
                             ContentUnavailableView("No roadmaps yet", systemImage: "map",
@@ -99,6 +100,7 @@ struct RoadmapView: View {
 
 private struct RoadmapProjectRow: View {
     let project: RoadmapProject
+    @Environment(\.mobileTheme) private var mobileTheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -110,7 +112,7 @@ private struct RoadmapProjectRow: View {
             }
             if let now = project.now, !now.isEmpty {
                 Label(now, systemImage: "bolt.fill")
-                    .font(.caption).foregroundStyle(StatusPalette.info).lineLimit(2)
+                    .font(.caption).foregroundStyle(StatusPalette.info(theme: mobileTheme)).lineLimit(2)
             }
             ProgressView(value: Double(project.phasesDone), total: Double(max(project.phasesTotal, 1)))
         }
@@ -134,6 +136,7 @@ private struct ProjectRoadmapView: View {
                 }
             }
         }
+        .mobileThemedScrollableBackground()
         .navigationTitle(project.project)
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -67,6 +67,7 @@ struct SetupView: View {
                     Text("Explore the app with sample data. No server, nothing leaves the phone.")
                 }
             }
+            .mobileThemedScrollableBackground()
             .navigationTitle("Commandem")
             .sheet(isPresented: $scanning) {
                 NavigationStack {

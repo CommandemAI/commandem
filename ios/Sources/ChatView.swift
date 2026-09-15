@@ -29,6 +29,7 @@ struct ChatView: View {
                             }
                         }
                     }
+                    .mobileThemedScrollableBackground()
                     .navigationDestination(for: String.self) { project in
                         SessionListView(project: project)
                     }
@@ -96,6 +97,7 @@ struct SessionListView: View {
                 }
             }
         }
+        .mobileThemedScrollableBackground()
         .overlay {
             if loading && sessions.isEmpty { ProgressView() }
             else if let error { ContentUnavailableView("Couldn't load sessions", systemImage: "exclamationmark.bubble", description: Text(error)) }
@@ -141,6 +143,7 @@ struct ChatRoute: Hashable {
 struct ChatSessionView: View {
     @EnvironmentObject var api: CommandemAPI
     @EnvironmentObject var reach: ReachabilityModel
+    @Environment(\.mobileTheme) private var mobileTheme
     let project: String
     @State var sessionID: String
     let title: String
@@ -243,7 +246,7 @@ struct ChatSessionView: View {
             .accessibilityLabel(streaming ? "Stop response" : "Send message")
         }
         .padding(10)
-        .background(.bar)
+        .background(mobileTheme.map { Color(hex: $0.surfaces.elevated) } ?? Color(.secondarySystemBackground))
     }
 
     private func loadTranscript() async {
@@ -352,6 +355,7 @@ struct ChatSessionView: View {
 struct MessageBubble: View {
     let role: String
     let text: String
+    @Environment(\.mobileTheme) private var mobileTheme
     private var isUser: Bool { role == "user" }
 
     var body: some View {
@@ -360,7 +364,8 @@ struct MessageBubble: View {
             Text(text)
                 .textSelection(.enabled)
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(isUser ? Color.accentColor : Color(.secondarySystemBackground),
+                .background(isUser ? Color.accentColor
+                            : mobileTheme.map { Color(hex: $0.surfaces.surface) } ?? Color(.secondarySystemBackground),
                             in: RoundedRectangle(cornerRadius: 14))
                 .foregroundStyle(isUser ? .white : .primary)
                 .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)

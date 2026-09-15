@@ -5,6 +5,7 @@ import SwiftUI
 // + dispatch. Mirrors the CLI/menubar grouping (Go computes the buckets).
 struct StatusView: View {
     @EnvironmentObject var api: CommandemAPI
+    @Environment(\.mobileTheme) private var mobileTheme
     @State private var data: StatusResponse?
     @State private var error: String?
     @State private var loading = true
@@ -26,11 +27,12 @@ struct StatusView: View {
                     ProgressView("Loading…")
                 } else if let data {
                     List {
-                        bucket("Needs attention", data.attention, tint: StatusPalette.warn, showSuggest: true)
-                        bucket("Active", data.active, tint: StatusPalette.info, showSuggest: false)
+                        bucket("Needs attention", data.attention, tint: StatusPalette.warn(theme: mobileTheme), showSuggest: true)
+                        bucket("Active", data.active, tint: StatusPalette.info(theme: mobileTheme), showSuggest: false)
                         bucket("Idle", data.idle, tint: .secondary, showSuggest: false)
                     }
                     .listStyle(.insetGrouped)
+                    .mobileThemedScrollableBackground()
                     .overlay { if allEmpty(data) { emptyState } }
                 } else if let error {
                     ContentUnavailableView("Couldn't reach Commandem", systemImage: "wifi.exclamationmark",
@@ -96,6 +98,7 @@ struct StatusView: View {
                     NavigationLink(value: p) {
                         ProjectRow(project: p, tint: tint, showSuggest: showSuggest)
                     }
+                    .mobileThemedRowBackground()
                 }
             }
         }
@@ -133,6 +136,7 @@ struct ProjectRow: View {
     let project: Project
     let tint: Color
     let showSuggest: Bool
+    @Environment(\.mobileTheme) private var mobileTheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -142,41 +146,76 @@ struct ProjectRow: View {
             }
             Text(project.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             if showSuggest, let s = project.suggest, !s.isEmpty {
-                Text(s).font(.caption2).foregroundStyle(StatusPalette.warn).italic().lineLimit(2)
+                Text(s).font(.caption2).foregroundStyle(StatusPalette.warn(theme: mobileTheme)).italic().lineLimit(2)
             }
         }
         .padding(.vertical, 2)
     }
 }
 
-// SettingsView owns the phone shell's appearance, accent, and accessible
-// semantic status palette. Desktop-only editor and terminal palette tokens
-// remain in the Mac theme engine.
+// SettingsView owns the phone shell's palette, native fallback appearance,
+// accent, and accessible semantic status colors. Editor, terminal, and syntax
+// tokens remain desktop-only.
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var api: CommandemAPI
     // @AppStorage writes UserDefaults.standard under the same key StatusPalette
     // reads, so flipping this drives the palette on the next view refresh.
     @AppStorage(StatusPalette.colorBlindKey) private var colorBlindSafe = false
     @AppStorage(MobileAppearance.key) private var appearance = MobileAppearance.system.rawValue
     @AppStorage(MobileAccent.key) private var accent = MobileAccent.blue.rawValue
+    @AppStorage(MobileThemeSelection.key) private var fullPalette = ""
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Theme & appearance") {
+                    Picker("Palette", selection: $fullPalette) {
+                        Text("Phone presets").tag("")
+                        if !api.themeCatalog.active.isEmpty {
+                            Text("Follow Mac selection").tag(MobileThemeSelection.followMac)
+                        }
+                        if api.themeCatalog.themes.contains(where: \.isIncluded) {
+                            Section("Included") {
+                                ForEach(api.themeCatalog.themes.filter(\.isIncluded)) { theme in
+                                    themeLabel(theme).tag(theme.id)
+                                }
+                            }
+                        }
+                        if api.themeCatalog.themes.contains(where: { !$0.isIncluded }) {
+                            Section("Imported from editors") {
+                                ForEach(api.themeCatalog.themes.filter { !$0.isIncluded }) { theme in
+                                    themeLabel(theme).tag(theme.id)
+                                }
+                            }
+                        }
+                    }
+                    .pickerStyle(.navigationLink)
+
                     Picker("Appearance", selection: $appearance) {
                         ForEach(MobileAppearance.allCases) { choice in
                             Text(choice.label).tag(choice.rawValue)
                         }
                     }
                     .pickerStyle(.segmented)
+                    .disabled(!fullPalette.isEmpty)
 
                     Picker("Accent", selection: $accent) {
                         ForEach(MobileAccent.allCases) { choice in
                             Text(choice.label).tag(choice.rawValue)
                         }
                     }
+                    .disabled(!fullPalette.isEmpty)
+
+                    if let error = api.themeLoadError {
+                        Label("Using the last downloaded themes. \(error)", systemImage: "wifi.slash")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if api.themeCatalog.themes.isEmpty {
+                        ProgressView("Loading palettes…")
+                    }
                 }
+                .mobileThemedRowBackground()
                 Section {
                     Toggle("Color-blind-safe colors", isOn: $colorBlindSafe)
                 } header: {
@@ -184,7 +223,9 @@ struct SettingsView: View {
                 } footer: {
                     Text("Swap the green/red status colors for the Okabe-Ito blue/vermilion set, which stays distinguishable across color-vision types.")
                 }
+                .mobileThemedRowBackground()
             }
+            .mobileThemedScrollableBackground()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -192,6 +233,16 @@ struct SettingsView: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .task { await api.refreshThemes() }
+        }
+    }
+
+    private func themeLabel(_ theme: MobileTheme) -> some View {
+        HStack {
+            Circle().fill(Color(hex: theme.accent)).frame(width: 9, height: 9)
+            Text(theme.name)
+            Spacer()
+            Text(theme.appearance.capitalized).foregroundStyle(.secondary)
         }
     }
 }

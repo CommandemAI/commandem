@@ -48,6 +48,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/snapshot"
+	"github.com/Scarcrux/commandem/internal/theme"
 )
 
 const (
@@ -305,6 +306,8 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleRoadmap(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/groups":
 		s.handleGroups(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/themes":
+		s.handleThemes(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/dispatch":
 		s.handleDispatch(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/conduct/plan":
@@ -595,6 +598,47 @@ func (s *webServer) handleGroups(w http.ResponseWriter, _ *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"groups": out})
+}
+
+// --- /api/themes: the paired phone's read-only, display-safe palette catalog.
+//
+// Mobile consumes the subset it can render coherently: app surfaces,
+// foreground/accent, appearance, and semantic status colors. Desktop-only
+// terminal ANSI and syntax/editor tokens stay off this wire contract.
+func (s *webServer) handleThemes(w http.ResponseWriter, _ *http.Request) {
+	type mobileTheme struct {
+		ID         string         `json:"id"`
+		Name       string         `json:"name"`
+		Appearance string         `json:"appearance"`
+		Background string         `json:"background"`
+		Foreground string         `json:"foreground"`
+		Accent     string         `json:"accent"`
+		Status     theme.Status   `json:"status"`
+		Surfaces   theme.Surfaces `json:"surfaces"`
+		Source     string         `json:"source"`
+	}
+	if err := theme.EnsureBuiltins(); err != nil {
+		http.Error(w, "theme catalog unavailable", http.StatusInternalServerError)
+		return
+	}
+	out := []mobileTheme{}
+	for _, id := range theme.List() {
+		th, err := theme.Load(id)
+		if err != nil {
+			continue // one corrupt user theme must not hide the usable catalog
+		}
+		out = append(out, mobileTheme{
+			ID: id, Name: th.Name, Appearance: th.Appearance,
+			Background: th.Background, Foreground: th.Foreground,
+			Accent: th.Accent, Status: th.Status, Surfaces: th.Surfaces,
+			Source: th.Source,
+		})
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"active": theme.Active(),
+		"themes": out,
+	})
 }
 
 type webDispatchRequest struct {

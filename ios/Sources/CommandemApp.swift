@@ -10,8 +10,14 @@ struct CommandemApp: App {
     @StateObject private var api = CommandemAPI()
     @AppStorage(MobileAppearance.key) private var appearance = MobileAppearance.system.rawValue
     @AppStorage(MobileAccent.key) private var accent = MobileAccent.blue.rawValue
+    @AppStorage(MobileThemeSelection.key) private var fullPalette = ""
+
+    private var selectedTheme: MobileTheme? {
+        api.mobileTheme(selection: fullPalette)
+    }
 
     private var preferredScheme: ColorScheme? {
+        if let theme = selectedTheme { return theme.isDark ? .dark : .light }
         switch MobileAppearance.resolve(appearance) {
         case .system: return nil
         case .light: return .light
@@ -20,6 +26,7 @@ struct CommandemApp: App {
     }
 
     private var accentColor: Color {
+        if let theme = selectedTheme { return Color(hex: theme.accent) }
         switch MobileAccent.resolve(accent) {
         case .blue: return .blue
         case .indigo: return .indigo
@@ -34,8 +41,12 @@ struct CommandemApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(api)
+                .mobileThemeRoot(selectedTheme)
                 .preferredColorScheme(preferredScheme)
                 .tint(accentColor)
+                .task(id: api.configured) {
+                    if api.configured { await api.refreshThemes() }
+                }
         }
     }
 }

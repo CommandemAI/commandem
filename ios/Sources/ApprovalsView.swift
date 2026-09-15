@@ -40,6 +40,7 @@ struct ApprovalsView: View {
                             })
                     }
                     .listStyle(.insetGrouped)
+                    .mobileThemedScrollableBackground()
                 }
             }
             .navigationTitle("Approvals")
