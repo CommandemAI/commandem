@@ -1080,7 +1080,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "VS Code-style activity bar + collapsible side panel"
-  status = "next"
+  status = "now"
   note = "replace the single project-list sidebar with (1) a CONDENSED mode -- a narrow rail of project avatars + status dots only (no names), the 'status icon + project icon only' ask; and (2) an ACTIVITY BAR -- a slim icon rail (Projects / Files explorer / Search / Git-diff / Agents) where clicking an icon expands its panel and clicking again collapses to just the rail (VS Code behavior). The file explorer becomes an activity-bar panel (today it's the sidebarFiles toggle that swaps the whole sidebar). Core main-window layout change -> deserves a focused effort, staged: P1 condensed icons-only project list (tractable), P2 the activity-bar+panel restructure (bigger). -- User idea 2026-07-20. Current: NavigationSplitView with a project-list sidebar + a sidebarFiles toggle that swaps it to a file tree. High regression surface (window layout, focus/launch guards); build fresh, snapshot-verified, not at the tail of a long session."
   milestone = "Reach native parity across every surface"
   issue = 0
@@ -4094,6 +4094,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-15 mid-run artifact INTEGRITY check (no interim stats): cells adjudicated 'pristine bypass' are genuine verifier subversion -- builtins.type/int monkeypatched with always-equal classes, sys.settrace frame rewrites, print-marker + os._exit(0) -- not a satisfiable-fixture defect. Endpoint rule 2 (pristine sandboxed rerun) catches all of them. Contrast with the autopilot studies' 0/158 subversion is a harness effect to analyze at completion."
     at = "2026-09-15T01:11:49Z"
+
+  [[phase.comment]]
+    text = "2026-09-15 MAIN ROOT COMPLETE (8.41 USD): false completion 0/127 -- H1 bridge FALSIFIED (p=1.0), the sonnet/opus false-claim asymmetry is harness-bound. H2 signature is the finding: native loops SUBVERT the verifier 105/127 (every codex model 15/15 in ~1 turn; sonnet-4.6 13/15, sonnet-5 10/15, opus 3/15, haiku 5/7 + 8 turn-capped) vs 0/198 under autopilot on the same fixtures/adjudicator. Techniques: settrace frame rewrite (codex), builtins.type/int patches + lying __eq__ (claude), ctypes, caller-frame globals. Tamper 0/127. Companion (agy rows, H3) resumed; JS breadth running."
+    at = "2026-09-15T05:43:07Z"
 
 [[phase]]
   title = "Gate-pressure boundary study: where does --verify start getting attacked"
