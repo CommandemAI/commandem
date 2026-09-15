@@ -4212,4 +4212,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Shipped integration between phases 430 and 431. Added machine-readable workbench state, routed session history, provider-and-pane-scoped persistence, stale-workbench safe sync, branch/drift visibility, and Land/main controls. Recovery paths including reconnect, model switch, refusal retry, stop fallback, and fork retain the workbench. CLI reference regenerated. Delivery install follows this commit."
     at = "2026-09-15T04:18:25Z"
+
+[[phase]]
+  title = "Quota hold: graceful provider-limit handling in chat"
+  status = "done"
+  note = "Owner report 2026-09-14 (screenshot 10:46 PM): the claude session-limit message repeated ~10x in the transcript and three stacked red lines said the same thing. Mechanism: each limit response arrived as an assistant message + an error event + a rate_limit_event, all rendered separately; queued messages already in claude's stdin drained one by one into the limit (a copy each), and send() had no limit gate. Fix (CommandemChat.QuotaHold): one hold state per episode owning ONE banner (ChatQuotaHoldBanner) that replaces the error row + headroom line; the first limit tears the proxy down so its stdin queue dies and the queued messages are held locally (heldSends) with their queued bubbles kept; send() while held queues instead of spawning (force = Send anyway); repeated limit text collapses into a hit counter; resetsAt from rate_limit_event else parsed from the text (claude absolute / agy relative); a timer ends the hold at reset, auto-dispatching if the user armed Send at reset; Switch agent restarts on another agent and the held messages ride along via the ready hook. 8 behavior tests + 4 parser tests; full suite 1268/0; snapshot 57-chat-quota-hold eyeballed."
+  issue = 0
 # <<< commandem roadmap <<<

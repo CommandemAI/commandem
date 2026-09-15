@@ -354,7 +354,19 @@ struct ChatPaneView: View {
                 flaggedBanner(flagged)
             }
 
-            if let err = chat.lastError {
+            if let hold = chat.quotaHold {
+                ChatQuotaHoldBanner(
+                    hold: hold, heldCount: chat.heldCount, currentAgent: chatAgent, now: Date(),
+                    onSendAtReset: { chat.armSendAtReset($0) },
+                    onSendNow: { chat.releaseQuotaHold(dispatch: true) },
+                    onSwitchAgent: { agent in
+                        // The agent binding change restarts the session (the
+                        // chatKey .task); the held messages ride the new one.
+                        chat.prepareHeldDispatchAfterSwitch()
+                        chatAgent = agent
+                    },
+                    onDismiss: { chat.releaseQuotaHold(dispatch: false) })
+            } else if let err = chat.lastError {
                 HStack(spacing: Space.sm) {
                     Text(err).font(.caption).foregroundStyle(.red)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -375,7 +387,7 @@ struct ChatPaneView: View {
             // shown when actionable; the normal "allowed, no overage"
             // state is silent (see RateLimit.Severity for why
             // allowed_warning is NOT "rate limited").
-            if let rl = chat.rateLimit, rl.severity != .silent {
+            if chat.quotaHold == nil, let rl = chat.rateLimit, rl.severity != .silent {
                 let window = humanRateWindow(rl.type)
                 let resetStr: String = rl.resetsAt.map {
                     " · resets \(formatRateReset($0))"

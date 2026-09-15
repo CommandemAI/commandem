@@ -417,6 +417,33 @@ final class CommandemChat {
     // @Published): only the ready handler reads it.
     var pendingResend: String? = nil
 
+    // QUOTA HOLD (owner report 2026-09-14: "you've hit your session limit"
+    // repeated ~10x, plus three red lines saying the same thing). One
+    // provider-limit episode is ONE state, not a stream of errors: the hold
+    // owns the single banner, freezes sends (held locally, never written to
+    // the proxy), dedupes the provider's repeated limit text, and knows when
+    // it ends. Entered from an `error` event that ChatCapacityError
+    // classifies; ended by the reset timer, an agent switch, or the user.
+    struct QuotaHold: Equatable {
+        var kind: ChatCapacityError.Kind
+        var reason: String        // the provider's own first line, verbatim
+        var resetsAt: Date?       // rate_limit_event's resetsAt, else parsed from the text
+        var hits: Int             // limit responses absorbed in this episode
+        var startedAt: Date
+        var sendAtReset: Bool     // user armed auto-dispatch of held messages
+    }
+    var quotaHold: QuotaHold? = nil
+    // Messages sent while held: kept HERE (never in the proxy's stdin, which
+    // would drain them straight into the limit) until release dispatches them
+    // in order. Each still has its queued bubble in `messages`.
+    struct HeldSend: Equatable { let text: String; let images: [String]; let wire: String? }
+    private(set) var heldSends: [HeldSend] = []
+    var heldCount: Int { heldSends.count }
+    @ObservationIgnored private var holdReleaseItem: DispatchWorkItem?
+    // Set by an agent switch or a release that had to respawn the proxy:
+    // dispatch the held messages once the new session reports `ready`.
+    private var pendingHeldDispatch = false
+
     // A queued composer DRAFT (not a send): another surface -- the roadmap's
     // "work on this in chat" buttons, say -- tees an action up in the composer
     // for the user to review and send. @Published so the chat pane's onChange
@@ -1242,7 +1269,8 @@ final class CommandemChat {
     // marker already uses. The Commander summon uses it: the bubble shows what
     // the human typed ("@Commander do X"), the wire carries the subagent
     // delegation prompt (CommanderSummon.delegationPrompt).
-    func send(_ text: String, images: [String] = [], auto: Bool = false, wire: String? = nil) {
+    func send(_ text: String, images: [String] = [], auto: Bool = false, wire: String? = nil,
+              force: Bool = false) {
         commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
         // Any send starts a turn, so cancel a pending idle nudge (the session is
         // no longer stale). A MANUAL send also means the human is participating:
@@ -1254,7 +1282,17 @@ final class CommandemChat {
         // displayed text. Empty-guard uses the DISPLAY (a summon's display is
         // always non-empty), so a normal send is unchanged.
         let wireText = (wire ?? text).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let stdin, !trimmed.isEmpty || !images.isEmpty else { return }
+        guard !trimmed.isEmpty || !images.isEmpty else { return }
+        // HELD: a provider limit is in effect. Keep the message locally with a
+        // queued bubble; it dispatches at release (reset / switch / Send now).
+        // `force` is the explicit "send anyway" escape hatch.
+        if quotaHold != nil && !force {
+            heldSends.append(HeldSend(text: text, images: images, wire: wire))
+            messages.append(ChatMessage(role: "user", text: images.isEmpty ? trimmed
+                                            : "\(trimmed)  🖼 \(images.count)", queued: true))
+            return
+        }
+        guard let stdin else { return }
         // Don't write into a dead pipe. If the proxy already exited (the
         // session ended / quota / error), writing would raise EPIPE; we
         // ignore SIGPIPE app-wide (see CommandemApp.init) so this no longer
@@ -1597,6 +1635,112 @@ final class CommandemChat {
     // One turn just completed; the proxy releases the next held turn
     // (it serializes 1/completion). Mirror that locally: the oldest
     // still-queued message is now the active turn.
+    // MARK: - Quota hold
+
+    // Enter (or extend) the hold for this provider-limit episode. The FIRST
+    // limit response in an episode tears the proxy down: any turns the user
+    // had already queued sit in claude's stdin and would otherwise drain one
+    // by one into the limit, each returning the same message -- the "~10
+    // copies" report. Their bubbles stay queued in the transcript; their text
+    // moves to heldSends so release can deliver them in order.
+    func enterQuotaHold(kind: ChatCapacityError.Kind, raw: String, now: Date = Date()) {
+        let reason = raw.split(separator: "\n").first.map(String.init) ?? raw
+        let reset = rateLimit?.resetsAt ?? ChatCapacityError.resetDate(in: raw, now: now)
+        if var h = quotaHold {
+            h.hits += 1
+            if h.resetsAt == nil { h.resetsAt = reset }
+            quotaHold = h
+        } else {
+            quotaHold = QuotaHold(kind: kind, reason: reason, resetsAt: reset, hits: 1,
+                                  startedAt: now, sendAtReset: false)
+            freezeQueuedIntoHold()
+        }
+        lastError = nil   // the hold banner is the one surface for this
+        notice = nil
+        scheduleHoldRelease()
+    }
+
+    private func freezeQueuedIntoHold() {
+        commitLive()
+        let queued = messages.filter { $0.role == "user" && $0.queued && !$0.steering }
+        heldSends = queued.map { HeldSend(text: $0.text, images: [], wire: nil) } + heldSends
+        // Tear the proxy down so its stdin queue dies with it; the session
+        // itself persists on disk and resumes by id at release.
+        if process != nil {
+            let keep = quotaHold
+            stop()
+            quotaHold = keep
+        }
+    }
+
+    private func scheduleHoldRelease() {
+        holdReleaseItem?.cancel(); holdReleaseItem = nil
+        guard let h = quotaHold, let at = h.resetsAt else { return }
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, let cur = self.quotaHold else { return }
+            self.holdReleaseItem = nil
+            if cur.sendAtReset {
+                self.releaseQuotaHold(dispatch: true)
+            } else {
+                self.quotaHold = nil
+                let n = self.heldSends.count
+                self.notice = n > 0
+                    ? "The limit has reset. \(n) held message\(n == 1 ? "" : "s") -- Send delivers \(n == 1 ? "it" : "them")."
+                    : "The limit has reset."
+            }
+        }
+        holdReleaseItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(1, at.timeIntervalSinceNow + 5), execute: item)
+    }
+
+    func armSendAtReset(_ on: Bool) {
+        quotaHold?.sendAtReset = on
+    }
+
+    // End the hold. With dispatch, deliver every held message in order --
+    // respawning the proxy (resuming this session) first if the hold tore it
+    // down; the `ready` hook then drains. Without dispatch the held messages
+    // stay held (and queued in the transcript) for the next explicit Send.
+    func releaseQuotaHold(dispatch: Bool) {
+        holdReleaseItem?.cancel(); holdReleaseItem = nil
+        quotaHold = nil
+        notice = nil
+        guard dispatch, !heldSends.isEmpty else { return }
+        if process?.isRunning == true {
+            dispatchHeldSends()
+        } else if let args = lastStartArgs {
+            pendingHeldDispatch = true
+            start(commandemPath: args.commandemPath, project: args.project, mode: args.mode,
+                  resume: sessionID, model: args.model, effort: args.effort,
+                  agent: args.agent, workbench: args.workbench, noSeed: args.noSeed)
+        } else {
+            notice = "Held messages are ready; reopen the chat to send them."
+        }
+    }
+
+    // An agent switch is the pane's job (it owns the agent binding and the
+    // restart); it calls this so the held messages ride the new session.
+    func prepareHeldDispatchAfterSwitch() {
+        holdReleaseItem?.cancel(); holdReleaseItem = nil
+        quotaHold = nil
+        notice = nil
+        pendingHeldDispatch = !heldSends.isEmpty
+    }
+
+    private func dispatchHeldSends() {
+        commitLive()
+        let batch = heldSends
+        heldSends = []
+        // Drop the held bubbles; send() re-appends each as it goes out, so
+        // the transcript shows them once, in order, as live sends.
+        for h in batch {
+            if let i = messages.lastIndex(where: { $0.role == "user" && $0.queued && $0.text.hasPrefix(h.text) }) {
+                messages.remove(at: i)
+            }
+        }
+        for h in batch { send(h.text, images: h.images, wire: h.wire, force: true) }
+    }
+
     private func advanceQueue() {
         commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
         if let i = messages.firstIndex(where: { $0.queued }) {
@@ -1853,6 +1997,10 @@ final class CommandemChat {
                 pendingImages = []
                 send(resend, images: imgs)
             }
+            if pendingHeldDispatch {
+                pendingHeldDispatch = false
+                dispatchHeldSends()
+            }
         case "thinking":
             // Guard the @Published set: it fires objectWillChange on EVERY
             // assignment even when the value is unchanged, and this runs per
@@ -1901,6 +2049,16 @@ final class CommandemChat {
                 if role == "system",
                    (liveBuf.last(where: { $0.role == "system" })
                        ?? messages.last(where: { $0.role == "system" }))?.text == text {
+                    break
+                }
+                // A provider limit line is the hold's business, not a bubble
+                // per attempt: the FIRST one stays in the transcript (it is
+                // what the model said), repeats only bump the hold's counter.
+                if role == "assistant", ChatCapacityError.kind(text) != nil,
+                   let last = liveBuf.last(where: { $0.role == "assistant" })
+                       ?? messages.last(where: { $0.role == "assistant" }),
+                   ChatCapacityError.kind(last.text) != nil {
+                    quotaHold?.hits += 1
                     break
                 }
                 if role == "assistant" { commitThinking() }
@@ -2102,7 +2260,17 @@ final class CommandemChat {
                 advanceQueue()
                 break
             }
-            lastError = ChatCapacityError.message(ev.message ?? "chat error")
+            let raw = ev.message ?? "chat error"
+            if let kind = ChatCapacityError.kind(raw) {
+                loading = false
+                streamingBuf = ""; thinkingBuf = ""; flushRender()
+                busy = false
+                pendingConfirm = nil
+                clearSteering()
+                enterQuotaHold(kind: kind, raw: raw)
+                break  // NOT advanceQueue: nothing may drain into the limit
+            }
+            lastError = ChatCapacityError.message(raw)
             loading = false
             streamingBuf = ""; thinkingBuf = ""; flushRender()
             busy = false

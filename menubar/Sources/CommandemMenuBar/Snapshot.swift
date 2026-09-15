@@ -1914,6 +1914,28 @@ enum Snapshot {
         }
         // Phase 443: chat checkout routing. Both states share a row so the
         // branch label and compact Land/main controls stay visually reviewable.
+        trace("57-chat-quota-hold")
+        shot("57-chat-quota-hold", into: dir, size: CGSize(width: 720, height: 120)) {
+            let now = Date()
+            let hold = CommandemChat.QuotaHold(
+                kind: .limit,
+                reason: "You've hit your session limit · resets 1am (America/New_York)",
+                resetsAt: now.addingTimeInterval(2 * 3600 + 13 * 60),
+                hits: 3, startedAt: now, sendAtReset: true)
+            let credits = CommandemChat.QuotaHold(
+                kind: .credits, reason: "Credit balance is too low",
+                resetsAt: nil, hits: 1, startedAt: now, sendAtReset: false)
+            return VStack(alignment: .leading, spacing: 14) {
+                ChatQuotaHoldBanner(hold: hold, heldCount: 2, currentAgent: "claude", now: now,
+                                    onSendAtReset: { _ in }, onSendNow: {},
+                                    onSwitchAgent: { _ in }, onDismiss: {})
+                ChatQuotaHoldBanner(hold: credits, heldCount: 0, currentAgent: "codex", now: now,
+                                    onSendAtReset: { _ in }, onSendNow: {},
+                                    onSwitchAgent: { _ in }, onDismiss: {})
+            }
+            .padding()
+        }
+
         trace("56-chat-workbench")
         shot("56-chat-workbench", into: dir, size: CGSize(width: 560, height: 150)) {
             let info = CommandemWorkbench.Info(
