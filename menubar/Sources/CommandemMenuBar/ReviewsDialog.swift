@@ -7,6 +7,7 @@ import SwiftUI
 // commandem --json feed) and shells the `reviews`/`review --pr`/`pr` verbs.
 struct ReviewsDialog: View {
     let model: CommandemModel
+    var initialReviewID: String? = nil
     @Environment(\.dismiss) private var dismiss
     // Injected fixture PRs for the snapshot harness (skips the async load).
     var previewPRs: [CommandemReviews.PR]? = nil
@@ -46,6 +47,7 @@ struct ReviewsDialog: View {
                         ForEach(prs) { pr in
                             PRRow(pr: pr, model: model,
                                   isExpanded: expanded == pr.id,
+                                  preview: previewPRs != nil,
                                   working: $working,
                                   onToggle: { expanded = (expanded == pr.id) ? nil : pr.id },
                                   onActed: { Task { await refresh() } })
@@ -57,7 +59,12 @@ struct ReviewsDialog: View {
         .padding(18)
         .frame(minWidth: 780, idealWidth: 780, minHeight: 600, idealHeight: 600)
         .task {
-            if let previewPRs { prs = previewPRs; loading = false; return }
+            if let previewPRs {
+                prs = previewPRs
+                expanded = Self.initialExpansion(initialReviewID, in: previewPRs)
+                loading = false
+                return
+            }
             await refresh()
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 20_000_000_000) // 20s
@@ -74,7 +81,15 @@ struct ReviewsDialog: View {
         // collapsing any in-progress diff scroll position churn -- even
         // when nothing changed upstream.
         if list != prs { prs = list }
+        if expanded == nil {
+            expanded = Self.initialExpansion(initialReviewID, in: list)
+        }
         if loading { loading = false }
+    }
+
+    static func initialExpansion(_ preferred: String?, in prs: [CommandemReviews.PR]) -> String? {
+        guard let preferred, prs.contains(where: { $0.id == preferred }) else { return nil }
+        return preferred
     }
 }
 
@@ -84,6 +99,7 @@ private struct PRRow: View {
     let pr: CommandemReviews.PR
     let model: CommandemModel
     let isExpanded: Bool
+    let preview: Bool
     @Binding var working: Bool
     let onToggle: () -> Void
     let onActed: () -> Void
@@ -125,7 +141,7 @@ private struct PRRow: View {
         .padding(10)
         .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
                        in: RoundedRectangle(cornerRadius: Radius.md))
-        .task(id: isExpanded) { if isExpanded { await loadDiff() } }
+        .task(id: isExpanded) { if isExpanded && !preview { await loadDiff() } }
     }
 
     private var actionBar: some View {

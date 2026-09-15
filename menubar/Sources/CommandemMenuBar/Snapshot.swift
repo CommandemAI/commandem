@@ -908,7 +908,7 @@ enum Snapshot {
                   baseRefName: "main", headRefName: "feat/i18n"),
         ]
         shot("24-peer-review", into: dir, size: CGSize(width: 780, height: 600)) {
-            ReviewsDialog(model: m, previewPRs: prs)
+            ReviewsDialog(model: m, initialReviewID: "api#128", previewPRs: prs)
         }
 
         // Approvals inbox with a diff-bearing card -- pins DiffPreview's
@@ -1710,7 +1710,8 @@ enum Snapshot {
         // harness never shells commandem (preview skips the .task fetch).
         trace("43-notification-center")
         shot("43-notification-center", into: dir, size: CGSize(width: 620, height: 520)) {
-            NotificationCenterView(model: m, onOpenProject: { _ in }, preview: [
+            NotificationCenterView(model: m, onOpenProject: { _ in },
+                                   onOpenReview: { _, _ in }, preview: [
                 .init(id: "update", kind: .update, urgency: 130, project: "",
                       title: "Update ready",
                       detail: "A newer build is installed. Relaunch to run it.",
@@ -1737,6 +1738,15 @@ enum Snapshot {
                       title: "git push origin main",
                       detail: "Blocked. Allow it here or everywhere (writes policy).",
                       age: "2026-09-10T04:11", ref: "git push", url: nil, node: nil, pattern: "git push"),
+            ])
+        }
+        shot("43b-notification-review", into: dir, size: CGSize(width: 620, height: 260)) {
+            NotificationCenterView(model: m, onOpenProject: { _ in },
+                                   onOpenReview: { _, _ in }, preview: [
+                .init(id: "review:leakcheck:42", kind: .review, urgency: 60,
+                      project: "leakcheck", title: "#42 Fix the connection-pool leak on retry",
+                      detail: "fix/pool-leak", age: "2d ago", ref: "42",
+                      url: "https://github.com/x/leakcheck/pull/42", node: nil, pattern: nil),
             ])
         }
 

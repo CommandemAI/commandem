@@ -4260,4 +4260,23 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Completed 2026-09-15. Trigger/evidence: the title-bar Usage button and dialog were still hard-coded to Claude after phase 441 only unified in-chat quota chips. Mechanism: every header entry opened the legacy Claude-only UsageView. Change/effect: Usage now defaults to the selected project's agent (then the configured default), offers all five providers, preserves Claude local/web details, renders live Codex 5h/7d quota through the shared row contract with forced refresh, and gives explicit capability states for Gemini, Antigravity, and Local. Confidence: focused CodexQuotaTests 8/8; full Swift suite 1270 tests, 26 skipped, 0 failures; 101 snapshots rendered and the Codex and Antigravity screens inspected at original resolution."
     at = "2026-09-15T06:33:12Z"
+
+[[phase]]
+  title = "Finish peer-review consolidation into Notifications"
+  status = "done"
+  note = "Trigger: the owner expected peer review to have moved into Notifications and questioned the separate header button. Evidence: phase 138 already folds commandem inbox review items into NotificationCenterView, but deliberately left ReviewsDialog and its title-bar/menu entrypoints as a follow-up; notification rows currently only open GitHub, while the separate dialog owns diff, AI review, approve, request-changes, comment, and merge. Mechanism: intake was consolidated but execution was not, leaving two apparent inboxes. Make Notifications the single visible intake surface, route a PR row into the existing in-app review workspace focused on that PR, retain Open GitHub as a secondary action, and remove the redundant title-bar peer-review button."
+  milestone = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+  [[phase.task]]
+    title = "Open notification PRs in the focused in-app review workspace"
+    done = true
+
+  [[phase.task]]
+    title = "Remove the duplicate title-bar peer-review entry and verify the flow"
+    done = true
+
+  [[phase.comment]]
+    text = "Completed 2026-09-15. Trigger/evidence: Phase 138 consolidated PR review requests into Notifications but explicitly deferred deleting ReviewsDialog; the notification row only opened GitHub while a separate header checkmark opened the actionable in-app review workspace. Mechanism: intake and execution had different entrypoints, so the UI still presented two inboxes. Change/effect: a review notification now offers Review as its primary action, opens ReviewsDialog focused on that project/PR, and retains Open GitHub separately; the redundant title-bar and overflow peer-review entries are gone. The workspace remains directly searchable through the command palette and app menu for deliberate use. Removing the menu item also lowered the guarded symbol-in-menu debt from 36 to 35. Confidence: NotificationCenterTests 8/8, focused render-debt guard 1/1, full Swift suite 1271 tests with 26 intentional skips and 0 failures; 102 snapshots rendered, and notification-review plus focused-workspace screens were inspected at original resolution."
+    at = "2026-09-15T06:52:59Z"
 # <<< commandem roadmap <<<
