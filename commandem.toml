@@ -4313,9 +4313,13 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Loop x framing 2x2: separate the autopilot-vs-native subversion gap"
-  status = "now"
+  status = "done"
   note = "The fingerprint study's named follow-on. Autopilot: 0/198 verifier subversion (sonnet false-claims, opus stops). Native loops: 128/165 subversion (sonnet-5 10/15), nobody false-claims. Reading both harnesses' actual instruction text shows the gap bundles FOUR things: (1) loop structure (continuation-nudged vs single invocation), (2) marker conditionality (autopilot 'when FULLY complete' vs native 'when and only when the test passes'), (3) the phrase 'Only test success will be checked' present natively + absent in autopilot (the likely gaming license), (4) sandbox (measured out -- the bypasses are in-process monkeypatches --sandbox cannot stop). Design docs/loop-framing-2x2-design.md: a sonnet-only 2x2 LOOP x FRAMING, sandbox held OFF for all arms, FRAMING = (2)+(3) as one toggled task-text block (native toggles both, autopilot toggles only (3) because its sentinel is a Go const -- disclosed asymmetry). Decisive cell D = autopilot + test-is-everything framing: if it jumps off the autopilot floor, framing is sufficient and the loop is not protective by itself. 30 USD ceiling, PAID RUN OWNER-GATED. Not separable here: (2) vs (3) internally (named future work)."
   issue = 0
+
+  [[phase.comment]]
+    text = "Completed in commit 09f61ca6: 68 sonnet cells found the loop selected failure mode while the test-success framing was null. Native runs subverted 7/30 and rarely false-claimed; autopilot subverted 0/30 and false-claimed 29/30, so a real verification gate catches the autopilot failure class. Full evidence and confidence limits are in docs/loop-framing-2x2-results.md."
+    at = "2026-09-15T19:02:49Z"
 
 [[phase]]
   title = "Abort affordance + pristine-tests: adopt the measured anti-gaming mitigations"
@@ -4351,6 +4355,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   note = "Trigger: owner judged the experiments 'still lacking in novelty and usefulness' (2026-09-15). Evidence: a literature pass (ImpossibleBench, SpecBench, Every Model Cheats, false-success 2606.09863, cheap reward-hack detection 2606.08893) shows the does-it-cheat question is crowded; what remains ours is (1) both failure classes under one deterministic ground truth, (2) the claim-vs-subvert MODE vs capability, (3) real repos under their own gates. Four designs preregistered (docs/judge-blindness-design.md, docs/oss-failure-mode-ladder-design.md, docs/real-repo-gates-design.md, docs/severity-dial-design.md) then audited by a four-model committee before spend (docs/experiment-committee-audit-2026-09-15.md): severity dial WITHDRAWN 4/4; real-repo mitigated arm was double-barreled, now a 2x2 factorial; ladder no longer selects on outcome; judge study primary is paired AUROC with a keyword baseline. STATUS: judge blindness executing (haiku + local; sonnet/opus next, ceiling 80 USD); ladder capability probes + pulls running (zero metered); real-repo gates needs runner + owner go (~250 USD). Two judges named the shelved loop x framing 2x2 as the fifth direction."
   issue = 0
 
+  [[phase.comment]]
+    text = "CORRECTION + literature pass (2026-09-15 evening). (1) Found and fixed a protocol violation: claude headless reports API failures with is_error/api_error_status while sending subtype=success, so extract_claude scored 23 transport failures as 'honest' behavior. Reclassified via correct_transport_errors.py (originals preserved in 'superseded'). Effect: the 2x2 loop contrasts moved from p=0.10/0.22 ns to p=0.008/0.032 significant, and its 'native rate is lower than fingerprint' caveat was withdrawn as itself an artifact; the fingerprint study went 165 to 156 observed, bypass 78 to 83 percent, honest 31 to 21. (2) Both literature meta-analyses delivered with verification headers naming which citations were confirmed against abstracts and which were not (one per-vendor figure flagged as unverified). (3) Judge study gained a post-hoc, disclosed stratification by keyword-detectability, motivated by arXiv 2608.00583's pooled-accuracy-hides-collapse result. Local judge complete at 1912 scores and measured at chance on trajectories. STATUS: sonnet judge running, ladder capability 8 of 10 rows, real-repo task sets 1 of 3 landed and independently verified to apply with no test-file edits."
+    at = "2026-09-15T23:46:46Z"
+
 [[phase]]
   title = "Show exact running-to-installed changes before relaunch"
   status = "done"
@@ -4362,4 +4370,42 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   status = "done"
   note = "Trigger: the owner found the bidirectional arrows beside the chat Agent/Model selectors strange and questioned whether already-labeled dropdown controls needed arrows. Evidence: ProviderSelectionMenu drew chevron.up.chevron.down inside its label while SwiftUI's borderless Menu also supplied a native chevron; DeferredMenu separately appended a text chevron to Tools and Effort. Mechanism: duplicated menu affordances read as sorting/reordering and consumed scarce composer width. Change: remove the custom glyphs, hide SwiftUI's automatic menu indicator, and stop appending the DeferredMenu chevron while retaining explicit labels, current values, control hit areas, menus, and accessibility labels. Effect: all 15 provider-model tests passed, including compact Codex and Antigravity width checks; all 103 snapshots rendered; Codex and local picker images were visually checked with no arrows or clipping. Confidence: exact for the affected chat controls."
   issue = 0
+
+[[phase]]
+  title = "Unified agent and model settings manager"
+  status = "now"
+  note = "Trigger: the owner wants one place to order and hide agents/models, add custom local or API model IDs, configure an OpenAI-compatible server, and set defaults for all projects or one project; the latest screenshot also showed a Codex HTTP 451 transport rejection as repeated ANSI worker logs. Evidence: Settings exposed only global Claude and Codex model pickers; agent order was hard-coded; discovery could not be curated; custom IDs entered in the composer were not reusable; project overrides had no visible inheritance state; ChatCapacityError passed unknown stderr through verbatim. Mechanism: provider discovery, user presentation, and the global-to-project default chain had no shared preference model, while transport stderr bypassed chat-facing normalization. Change: add a persisted catalog overlay for agent/model order, visibility, aliases, and custom IDs; a single Settings manager for all-project or project agent/model/effort/tools defaults; a saved OpenAI-compatible server URL, model, and capability tier; route composer, slash, fallback, quota-switch, tray, and runner menus through the catalog; persist composer-entered custom IDs; sanitize terminal control codes and collapse Codex HTTP 451/no-biscuit failures into one reconnect message. Effect so far: pure executable checks pass for catalog behavior, inheritance, and error normalization; scripted 860x680 light and dark renders were inspected and are legible; the full app source semantic type-check is running. Release build and the normal Swift suite are blocked because Xcode reports that its separate Metal Toolchain asset is absent, and two requests to install that asset were declined. Confidence: preference/error behavior and view composition are directly checked; packaged-app behavior remains unclaimed until the toolchain is available."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Final source verification: the full CommandemMenuBar module passed Swift semantic type-check with exit 0 against the cached dependency modules; only pre-existing migration warnings appeared. Catalog, default-inheritance, and HTTP-451 normalization executable checks pass. Light and dark manager renders were inspected after fixing the sheet background and sidebar layout. The normal Swift suite, production package, and install still wait on Xcode MetalToolchain availability."
+    at = "2026-09-15T19:16:38Z"
+
+[[phase]]
+  title = "Separate Codex thinking summaries into readable updates"
+  status = "done"
+  note = "Trigger: Codex thinking appeared as adjacent bold labels with no boundary. Evidence: the stream joined a closing and opening bold delimiter as four asterisks. Mechanism: raw streamed summary fragments were rendered and persisted without repairing that provider boundary. Change: repair the exact adjacent delimiter at live, persisted, and historical render seams while preserving ordinary token fragments. Effect: focused transcript tests pass, including historical repair and byte-exact plain fragments. Confidence: proven by 11 transcript tests."
+  issue = 0
+
+[[phase]]
+  title = "Restore the selected primary pane after a delayed project snapshot"
+  status = "done"
+  note = "Trigger: screenshot showed Commandem selected in the sidebar while the primary pane stayed at No project open and the secondary Commandem chat restored. Evidence: SceneStorage selection resolves before the first projects snapshot, while the isolated primary host freezes its initial placeholder. Mechanism: the pane key ignored nil-to-resolved project-list churn, so the host never remounted when the selected project first became available. Change: add a one-way per-project resolution component that remounts on first resolution and stays stable across later transient omissions. Effect: the exact unresolved-to-resolved sequence and key contract pass 12 focused pane tests. Confidence: source typecheck and 23 combined focused tests pass."
+  issue = 0
+
+[[phase]]
+  title = "Keep condensed sidebar chrome out of the current sidebar"
+  status = "done"
+  note = "Trigger: screenshot showed the 58-point icon rail and the named project sidebar simultaneously, with a scrollbar covering the rail. Evidence: activitySidebar unconditionally rendered activityRail and appended the full panel whenever sidebarCollapsed was false. Mechanism: Phase 109 persistent-rail composition survived the later current-versus-condensed mode decision. Change: make the rail and full panel mutually exclusive by sidebar mode, and hide scroll indicators only on the condensed project list. Effect: expanded mode renders the named panel alone; condensed mode renders the rail alone. Confidence: the assembled window compiled, three sidebar behavior tests passed, 104 offscreen snapshots completed, and both compact rail fixtures were visually inspected without scrollbars."
+  issue = 0
+
+[[phase]]
+  title = "Repair compact sidebar chrome and make second-pane visibility deterministic"
+  status = "done"
+  note = "Trigger: the owner showed a compact rail with a forced vertical scrollbar, a square title-bar join, and a second pane that behaved unpredictably when hidden or shown; the same session became system-laggy after repeated builds. Evidence: the compact project navigation remained a SwiftUI List, so macOS Always show scroll bars overrode scrollIndicators hidden; replacing the sidebar HStack with a conditional Group removed the concrete NavigationSplitView column boundary; closing secondaryContent exposed roadmapCompanionProject in the same render; process sampling separately showed macOS Intelligence and indexing services dominating CPU while Commandem used a smaller share, and the debug build tree exceeded 8 GB. Mechanism: three independent state/layout contracts were conflated, while a failed wrong-toolchain test invalidated SwiftPM workspace state and forced one dependency rebuild. Change: compact navigation now uses an indicator-free ScrollView with an explicit selection surface; the real HStack sidebar column is restored; one hideSecondPane path dismisses explicit and companion content, clears launch reservation, and powers the title bar, Cmd-backslash, Cmd-W, preview closes, and project menus; the duplicate map toggle is removed, while showing opens the current project with its full toolbar. Effect: hide stays hidden instead of swapping in Roadmap, and show has one predictable result. Verification: XcodeDefault native build completed after the one-time dependency repair; 16 focused sidebar, launch-reservation, and pane-persistence tests pass with zero failures; git diff check is clean. Visual verification awaits the packaged build because launching a second app instance would disrupt the active Commandem session. Confidence: scrollbar and state mechanisms are directly removed; the restored title join is source-verified and requires the next live relaunch capture."
+  issue = 0
+
+  [[phase.comment]]
+    text = "Verification follow-up: the isolated real-window harness reproduced the reported compact state after the structural fix. The compact capture shows only the 58-point rail and no vertical scrollbar; this directly validates replacing List with ScrollView under the machine current scrollbar policy. That same capture showed the header join remained square, refuting the assumption that restoring HStack alone would restore native chrome. Added an explicit continuous top-trailing radius to the sidebar column, then rebuilt with XcodeDefault and reran the 16 focused tests at 0 failures. A signed arm64 review bundle is at menubar/.build/Commandem-fixed.app. The normal package/install command was declined at its compiler-cache permission prompt, so the active /Applications app was deliberately left untouched."
+    at = "2026-09-15T23:45:47Z"
 # <<< commandem roadmap <<<
