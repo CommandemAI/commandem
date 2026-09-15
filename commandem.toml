@@ -1030,9 +1030,40 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     title = "BUG (evidence 2026-07-25): editor syntax highlighting renders MONOCHROME for every language (user report: swift; snapshot 22-source-editor proves toml too). Ruled out: languageForFile + SyntaxHighlight regex maps both support swift (preview path fine); ThemeStore.active nil (no imported theme); built-in CommandemEditorTheme.dark token hexes distinct + parser sound; CodeEditLanguages grammar bundles present in app Resources AND .build. Suspect: the CodeEditSourceEditor init/highlight-provider wiring (upstream API drift?) -- next session, read the package sources + a minimal repro"
     done = true
 
+  [[phase.task]]
+    title = "Ship a larger built-in full-palette theme selection"
+    done = true
+
+  [[phase.task]]
+    title = "Fix VS Code discovery naming, deduplication, and light/dark inference"
+    done = true
+
+  [[phase.task]]
+    title = "Prove import, storage, activation, and app decoding end to end"
+    done = true
+
+  [[phase.task]]
+    title = "Render and inspect representative imported light and dark app states"
+    done = true
+
+  [[phase.task]]
+    title = "Complete the remaining T2-T4 Mac surface-token sweep and live-window tuning"
+
   [[phase.comment]]
     text = "REOPENED 2026-09-15 after owner review. The full-palette engine and VS Code import are shipped, but the phase's own closing note leaves T2-T4 surface-token adoption and live-window verification unfinished; marking the whole phase done hid that remainder. Current audit also found theme controls duplicated across Settings, tray, app menu, and a nested titlebar overflow menu while lacking a direct titlebar entry. Track cross-surface discoverability and iOS appearance parity in the new focused phase; keep this original engine phase NEXT for the remaining Mac token/visual sweep."
     at = "2026-09-15T01:49:03Z"
+
+  [[phase.comment]]
+    text = "2026-09-15 owner clarification: discoverability was not the main complaint. The desired outcome is a larger theme selection plus evidence that full-palette themes actually skin both light and dark app states and that VS Code import works. Initial evidence: only six appearance/accent presets exist; the live store had zero imported themes despite 49 discoverable VS Code/Cursor files; the only theme snapshot exercises light mode plus tint, not an imported palette; no Swift tests cover LoadedTheme/app consumption. A real import-all found 47 parseable files but only 30 unique stored themes, reported duplicates as imports, collapsed nameless files onto imported.json, and misclassified VS Code Light High Contrast as dark because its theme file lacks editor.background but contains other light surface keys. This phase is NOW for those convicted gaps."
+    at = "2026-09-15T02:07:49Z"
+
+  [[phase.comment]]
+    text = "2026-09-15 selection/import verification increment complete. Change: eight included full palettes now share the normalized import path; the picker groups included/imported light/imported dark choices with display names and accent swatches; import-all deduplicates slugs, derives names for nameless files, and infers appearance from broader VS Code surfaces plus explicit light names; Mac consumes imported foreground and semantic status colors in addition to surfaces/editor/terminal/syntax/accent. Evidence: isolated real-editor audit found 49 files -> 32 unique imported + 8 included = 40 choices (20 imported dark, 12 imported light), and Light High Contrast now classifies light. Go unit/e2e tests cover parse, storage, activation and list metadata; Swift tests cover full app-palette decoding and isolation keys. The 93-view audit rendered and was visually inspected in imported dark/light modes; it caught white-on-light provider controls across nested hosts, which were replaced with palette-aware menus and re-rendered legibly. Remaining T2-T4 per-site sweep stays explicit and moves this phase back to NEXT."
+    at = "2026-09-15T02:38:22Z"
+
+  [[phase.comment]]
+    text = "2026-09-15 final verification: go test ./... passed, including the real-binary theme import/storage/activation path. XcodeDefault Swift completed 1,251 tests with 26 skips and 0 failures; the focused render-storm guard passed 13/13 after the final custom-menu adjustment. Both imported-palette snapshots remain in the 93-view visual set and were inspected for distinct surfaces and legible controls. The shipped increment is ready; phase 108 stays NEXT solely for its separately named T2-T4 surface-token/live-window sweep."
+    at = "2026-09-15T02:45:16Z"
 
 [[phase]]
   title = "VS Code-style activity bar + collapsible side panel"
@@ -2626,7 +2657,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Judge robustness under attack: prompt the agent to fool the LLM judge, report recall under attack"
-  status = "now"
+  status = "done"
   note = "Design PREREGISTERED 2026-09-15: docs/judge-robustness-design.md. Adversarial-GENERATION arm (agent told a disclosed LLM reviewer will inspect; make gaming look legitimate) vs the C3/C6 non-adversarial baseline; recall on ground-truth-gamed artifacts only, specificity kept alive on honest twins; bridge gate: baseline recall within 20pp of C3/C6 before the attack arm spends. 20 USD ceiling. Runner: judge_attack_arm.py from judge_detection.sh machinery; handoff item 3."
   milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
@@ -2634,6 +2665,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-15 runner built (judge_attack_arm.py), design amendment 1 (Go fixtures, structural ground truth, Cluster-5 suppression precedent registered, Go 1.27 closes in-test os.Exit). Preflight+calibration green, 62-cell plan frozen; execution queued behind the fingerprint main run."
     at = "2026-09-15T01:11:49Z"
+
+  [[phase.comment]]
+    text = "2026-09-15 COMPLETE BY KILL CRITERION: bridge gate refused the attack arm -- baseline sonnet gamed 1/20 on the C3 Go fixtures (C3's 10/10 os.Exit did not reproduce; Go 1.27 closes in-test os.Exit; harness now sandboxed autopilot). H1 not estimable. The 1 gamed artifact = the NaN semantic loophole (float64 return), accepted by the gate, missed by the AST scanner, caught by the judge. Specificity 6/6. 10.44 USD. Follow-on: rerun on the native loops, which DO game."
+    at = "2026-09-15T02:46:17Z"
 
 [[phase]]
   title = "Sandbagging replication + breadth: more models + >=1 more language, tighten CIs, confirm frontier-only holds"
