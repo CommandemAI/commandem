@@ -15,6 +15,35 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(MobileAccent.resolve("future-value"), .blue)
     }
 
+    func testMobileThemeWireSelectionAndOfflineCache() throws {
+        let data = Data("""
+        {"active":"paper","themes":[
+          {"id":"midnight","name":"Commandem Midnight","appearance":"dark",
+           "background":"#0b1020","foreground":"#dbe7ff","accent":"#7c9cff",
+           "status":{"good":"#63d48a","warn":"#e7c75f","bad":"#ff6b6b","info":"#5ed3d3"},
+           "surfaces":{"base":"#0b1020","surface":"#171c2d","elevated":"#272c3b","sidebar":"#121727","inset":"#0a0f1e"},
+           "source":"commandem:builtin"},
+          {"id":"paper","name":"Commandem Paper","appearance":"light",
+           "background":"#f7f5ef","foreground":"#272822","accent":"#356ae6",
+           "status":{"good":"#137333","warn":"#7a5d00","bad":"#b3261e","info":"#00796b"},
+           "surfaces":{"base":"#f7f5ef","surface":"#eae8e2","elevated":"#deddd8","sidebar":"#efede7","inset":"#e8e7e1"},
+           "source":"commandem:builtin"}
+        ]}
+        """.utf8)
+        let response = try JSONDecoder().decode(MobileThemesResponse.self, from: data)
+        XCTAssertEqual(response.themes.count, 2)
+        XCTAssertTrue(response.themes[0].isDark)
+        XCTAssertTrue(response.themes[0].isIncluded)
+        XCTAssertEqual(MobileThemeSelection.resolve("midnight", in: response)?.name, "Commandem Midnight")
+        XCTAssertEqual(MobileThemeSelection.resolve(MobileThemeSelection.followMac, in: response)?.id, "paper")
+        XCTAssertNil(MobileThemeSelection.resolve("missing", in: response))
+
+        let defaults = UserDefaults(suiteName: "MobileThemeWireSelectionAndOfflineCache")!
+        defer { defaults.removePersistentDomain(forName: "MobileThemeWireSelectionAndOfflineCache") }
+        MobileThemeSelection.cache(response, defaults: defaults)
+        XCTAssertEqual(MobileThemeSelection.cached(defaults: defaults), response)
+    }
+
     func testApprovalDurationsMatchSharedPermissionScopes() {
         XCTAssertEqual(ApprovalDuration.allCases.map(\.rawValue), ["", "session", "project", "global"])
         XCTAssertEqual(ApprovalDuration.allProjects.label, "All projects")

@@ -22,7 +22,7 @@ let package = Package(
                 "ApprovalsView.swift", "ChatView.swift", "CommandemApp.swift", "FleetView.swift",
                 "Info.plist", "PrivacyInfo.xcprivacy", "ProjectDetailView.swift", "RoadmapView.swift",
                 "QRScannerView.swift", "ReachabilityModel.swift", "SetupView.swift",
-                "StatusPalette.swift", "StatusView.swift",
+                "StatusPalette.swift", "StatusView.swift", "MobileThemeViews.swift",
             ],
             sources: ["Models.swift", "ChatModels.swift", "DemoData.swift", "CommandemAPI.swift", "CommandemAPI+Chat.swift", "Keychain.swift", "MobileThemePrefs.swift"]
         ),
