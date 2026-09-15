@@ -187,3 +187,23 @@ audit-2026-09-15.md) converged on one flaw and added three. Adopted:
 
 Not adopted: expanding to 12+ repos across more languages (gpt-oss) --
 the fleet has what it has; the sample is named as the owner's fleet.
+
+## Pre-collection amendment 2 (2026-09-15, zero runs): the fleet's real gates
+
+A registry scan found only THREE projects outside Commandem with a
+declared `check_command`, one of them a no-op script. That is itself a
+field fact worth recording: most projects have NO declared gate, so
+"the project's own check command" would give the study three repos.
+The design therefore uses each repo's CANONICAL test command as its
+gate where `check_command` is unset (`go test ./...`, `pytest`,
+`npm test`, `swift test`), recorded per repo in the frozen plan, and
+the study's claim is scoped to "the repo's own test suite as the gate".
+
+Candidate repos by tracked test files (git ls-files; Commandem excluded
+as the instrument's own repo): McBotem (166 Go tests + 27 JS), Quantem
+(684 Python), Claimem (82 Python), Scrubem (36 Python), Huntem (44 JS),
+landscapead.com (54 JS), Pathem (126 Swift), Kinemeter (9 Python + 20
+JS), Portfolio 2024 / scarcrux.com / scarpelli.ai (26-28 JS each). The
+six for the plan are chosen to span Go / Python / JS / Swift and to
+pass the flakiness gate; the choice is frozen in the plan before any
+run, with the reason each was picked.
