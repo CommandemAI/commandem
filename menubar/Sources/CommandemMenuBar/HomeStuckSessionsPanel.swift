@@ -40,8 +40,8 @@ struct HomeStuckSessionsPanel: View {
                     ForEach(stuck) { s in row(s) }
                 }
                 .padding(Space.md)
-                .background(Color.secondary.opacity(0.06),
-                            in: RoundedRectangle(cornerRadius: Radius.md))
+                .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                               in: RoundedRectangle(cornerRadius: Radius.md))
             }
         }
         .task {

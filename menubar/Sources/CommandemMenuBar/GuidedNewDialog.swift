@@ -267,8 +267,8 @@ struct GuidedNewView: View {
             }
             .padding(Space.md)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.secondary.opacity(0.05),
-                        in: RoundedRectangle(cornerRadius: Radius.md))
+            .themedSurface(.elevated, fallback: Color.secondary.opacity(0.05),
+                           in: RoundedRectangle(cornerRadius: Radius.md))
 
             if progress.isEmpty {
                 Text("This creates the project folder, sets up quality tooling (git, commit hooks, a starter roadmap), and stages the build task -- nothing runs until you approve it.")
@@ -280,8 +280,8 @@ struct GuidedNewView: View {
                 }
                 .padding(Space.md)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.secondary.opacity(0.05),
-                            in: RoundedRectangle(cornerRadius: Radius.md))
+                .themedSurface(.elevated, fallback: Color.secondary.opacity(0.05),
+                               in: RoundedRectangle(cornerRadius: Radius.md))
             }
 
             if finished {

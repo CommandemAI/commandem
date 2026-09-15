@@ -80,7 +80,8 @@ struct HomeRoadmapSummary: View {
         }
         .padding(Space.sm)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.md))
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                       in: RoundedRectangle(cornerRadius: Radius.md))
     }
 
     /// Recent phase comments across the fleet (phase 289: they lived only in
@@ -142,7 +143,8 @@ struct HomeRoadmapSummary: View {
                 Spacer()
             }
             .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
-            .background(Color.secondary.opacity(0.04), in: RoundedRectangle(cornerRadius: Radius.sm))
+            .themedSurface(.elevated, fallback: Color.secondary.opacity(0.04),
+                           in: RoundedRectangle(cornerRadius: Radius.sm))
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(done.count) phases done")
         }

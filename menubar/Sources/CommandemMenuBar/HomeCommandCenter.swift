@@ -287,8 +287,8 @@ struct HomeCommandBar: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(Space.sm)
-                .background(Color.secondary.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: Radius.sm))
+                .themedSurface(.inset, fallback: Color.secondary.opacity(0.08),
+                               in: RoundedRectangle(cornerRadius: Radius.sm))
             }
         }
     }
@@ -310,8 +310,8 @@ struct HomeCommandBar: View {
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(6)
-                            .background(Color.secondary.opacity(0.08),
-                                        in: RoundedRectangle(cornerRadius: Radius.sm))
+                            .themedSurface(.inset, fallback: Color.secondary.opacity(0.08),
+                                           in: RoundedRectangle(cornerRadius: Radius.sm))
                     }
                 }
             }
@@ -1194,8 +1194,8 @@ struct HomeFleetFeed: View {
                     }
                     .contentShape(Rectangle())
                     .padding(Space.sm)
-                    .background(Color.secondary.opacity(0.08),
-                                in: RoundedRectangle(cornerRadius: Radius.sm))
+                    .themedSurface(.elevated, fallback: Color.secondary.opacity(0.08),
+                                   in: RoundedRectangle(cornerRadius: Radius.sm))
                 }
                 .buttonStyle(.plain)
                 .help("Open Review & Merge on \(r.branch ?? "this branch")")
@@ -1388,7 +1388,8 @@ struct CommitteeAuditPanel: View {
                         .padding(8)
                 }
                 .frame(minHeight: 74, maxHeight: 150) // bounded-scroller: committee output is a capped text report
-                .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 7))
+                .themedSurface(.inset, fallback: Color.primary.opacity(0.035),
+                               in: RoundedRectangle(cornerRadius: 7))
 
                 HStack {
                     Button("Check seats") { Task { await run(execute: false) } }
@@ -1503,8 +1504,8 @@ struct MemoryLessonRow: View, Equatable {
             }
             .contentShape(Rectangle())
             .padding(pad)
-            .background(Color.secondary.opacity(0.08),
-                        in: RoundedRectangle(cornerRadius: Radius.sm))
+            .themedSurface(.elevated, fallback: Color.secondary.opacity(0.08),
+                           in: RoundedRectangle(cornerRadius: Radius.sm))
         }
         .buttonStyle(.plain)
         .help("Recorded in \(lesson.project). Open the project, or see all with commandem recall.")

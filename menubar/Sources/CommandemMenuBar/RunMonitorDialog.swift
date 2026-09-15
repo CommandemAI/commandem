@@ -111,8 +111,8 @@ struct RunMonitorView: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
-                .background(Color.secondary.opacity(0.05),
-                            in: RoundedRectangle(cornerRadius: Radius.md))
+                .themedSurface(.inset, fallback: Color.secondary.opacity(0.05),
+                               in: RoundedRectangle(cornerRadius: Radius.md))
         }
     }
 
@@ -202,7 +202,8 @@ struct AgentRunRow: View, Equatable {
             }
         }
         .padding(10)
-        .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.md))
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.05),
+                       in: RoundedRectangle(cornerRadius: Radius.md))
     }
 }
 

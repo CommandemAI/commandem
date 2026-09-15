@@ -210,7 +210,7 @@ struct DiffPreview: View {
         .frame(maxWidth: .infinity)
         .frame(height: Self.boxHeight(rows: lines.count + (truncated ? 1 : 0),
                                       ceiling: maxBoxHeight))
-        .background(Color.secondary.opacity(0.06))
+        .themedSurface(.inset, fallback: Color.secondary.opacity(0.06))
         .clipShape(RoundedRectangle(cornerRadius: Radius.sm))
         .task(id: diff) {
             let d = DiffText.displayLines(diff, cap: Self.maxLines)

@@ -331,7 +331,9 @@ private struct BoardColumn: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: Radius.md)
-                .fill(Color.secondary.opacity(targeted ? 0.16 : 0.06))
+                .fill(targeted
+                      ? Color.secondary.opacity(0.16)
+                      : (Surface.elevated.color ?? Color.secondary.opacity(0.06)))
         )
         .overlay(
             RoundedRectangle(cornerRadius: Radius.md)
@@ -446,7 +448,8 @@ private struct BoardCard: View {
         .background(
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: Radius.sm)
-                    .fill(Color(nsColor: .textBackgroundColor).opacity(0.5))
+                    .fill(Surface.elevated.color
+                          ?? Color(nsColor: .textBackgroundColor).opacity(0.5))
                 // A status stripe on the leading edge: the column already says
                 // the status, but a board is read in diagonal sweeps and colour
                 // survives that where a column header does not.

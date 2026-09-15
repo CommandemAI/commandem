@@ -867,8 +867,8 @@ private struct DiffStagingBar: View {
             }
         }
         .padding(Space.sm)
-        .background(Color.secondary.opacity(0.06),
-                    in: RoundedRectangle(cornerRadius: Radius.sm))
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                       in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 
     private func statusDescription(_ s: String) -> String {
@@ -1415,7 +1415,7 @@ struct SplitDiffView: View {
             .padding(.horizontal, Space.sm)
             .padding(.vertical, Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.secondary.opacity(0.08))
+            .themedSurface(.inset, fallback: Color.secondary.opacity(0.08))
     }
 
     enum Side { case left, right }
@@ -1471,7 +1471,8 @@ struct DiffLensBanner: View {
         .padding(.horizontal, Space.sm)
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6).fill(.quaternary.opacity(0.4)))
+        .themedSurface(.inset, fallback: .quaternary.opacity(0.4),
+                       in: RoundedRectangle(cornerRadius: 6))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Showing \(slice.matchedFiles.count) of \(slice.totalFiles) files for \(intent)")
     }

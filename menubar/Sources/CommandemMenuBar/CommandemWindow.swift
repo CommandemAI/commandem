@@ -3911,8 +3911,8 @@ struct ProjectDetailView: View {
                     .accessibilityLabel("Dismiss observe-only notice")
                 }
                 .padding(10)
-                .background(Color.secondary.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: Radius.md))
+                .themedSurface(.elevated, fallback: Color.secondary.opacity(0.08),
+                               in: RoundedRectangle(cornerRadius: Radius.md))
                 .padding(.horizontal).padding(.bottom, Space.sm)
             }
 

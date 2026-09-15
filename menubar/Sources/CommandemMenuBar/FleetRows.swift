@@ -67,7 +67,8 @@ struct MissionStageRow: View, Equatable {
             }
         }
         .padding(pad)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.08),
+                       in: RoundedRectangle(cornerRadius: Radius.sm))
         .contextMenu {
             if let onOpen { Button("Open \(r.project) in chat") { onOpen() } }
             Button("Copy task") { MissionStageRow.copy(r.task) }
@@ -213,7 +214,8 @@ struct MissionApprovalRow: View, Equatable {
             .fixedSize()
         }
         .padding(pad)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.08),
+                       in: RoundedRectangle(cornerRadius: Radius.sm))
         .overlay(RoundedRectangle(cornerRadius: Radius.sm)
             .strokeBorder(Color.accentColor.opacity(focused ? 0.6 : 0), lineWidth: 1.5))
     }

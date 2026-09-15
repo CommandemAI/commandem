@@ -206,8 +206,8 @@ struct OverviewView: View {
                             }
                         }
                         .padding(10)
-                        .background(Color.secondary.opacity(0.05),
-                                    in: RoundedRectangle(cornerRadius: Radius.md))
+                        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.05),
+                                       in: RoundedRectangle(cornerRadius: Radius.md))
                     }
                 }
 
@@ -280,8 +280,8 @@ struct OverviewView: View {
                 Spacer()
             }
             .padding(Space.md)
-            .background(Color.secondary.opacity(0.06),
-                        in: RoundedRectangle(cornerRadius: Radius.md))
+            .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                           in: RoundedRectangle(cornerRadius: Radius.md))
         } else {
             VStack(alignment: .leading, spacing: Space.sm) {
                 SectionHeader("Needs attention")
@@ -338,8 +338,8 @@ struct OverviewView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Space.md)
-            .background(Color.secondary.opacity(0.08),
-                        in: RoundedRectangle(cornerRadius: Radius.md))
+            .themedSurface(.elevated, fallback: Color.secondary.opacity(0.08),
+                           in: RoundedRectangle(cornerRadius: Radius.md))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
@@ -396,4 +396,3 @@ struct AttentionHeroRow: View, Equatable {
         .accessibilityHint(reason)
     }
 }
-

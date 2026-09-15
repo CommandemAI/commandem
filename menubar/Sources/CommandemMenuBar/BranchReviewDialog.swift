@@ -214,13 +214,14 @@ struct BranchReviewView: View {
                     } else {
                         DiffText(raw: d, lineCap: DiffText.embeddedLineCap)
                             .padding(6)
-                            .background(Color.secondary.opacity(0.08),
-                                        in: RoundedRectangle(cornerRadius: Radius.sm))
+                            .themedSurface(.inset, fallback: Color.secondary.opacity(0.08),
+                                           in: RoundedRectangle(cornerRadius: Radius.sm))
                     }
                 }
             }
             .padding(10)
-            .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.md))
+            .themedSurface(.elevated, fallback: Color.secondary.opacity(0.05),
+                           in: RoundedRectangle(cornerRadius: Radius.md))
             .task(id: row.id) { await onSummarize() }
         }
 

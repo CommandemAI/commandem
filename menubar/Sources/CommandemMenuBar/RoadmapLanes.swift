@@ -135,7 +135,9 @@ struct RoadmapLanes: View {
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Radius.sm)
-            .fill(Color.secondary.opacity(targeted == id ? 0.16 : 0.06)))
+            .fill(targeted == id
+                  ? Color.secondary.opacity(0.16)
+                  : (Surface.elevated.color ?? Color.secondary.opacity(0.06))))
         .overlay(RoundedRectangle(cornerRadius: Radius.sm)
             .strokeBorder(laneColor(id).opacity(targeted == id ? 0.65 : 0), lineWidth: 1.5))
     }
@@ -189,8 +191,9 @@ private struct LaneCard: View, Equatable {
         }
         .padding(7)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Radius.sm)
-            .fill(Color(nsColor: .textBackgroundColor).opacity(0.5)))
+        .themedSurface(.elevated,
+                       fallback: Color(nsColor: .textBackgroundColor).opacity(0.5),
+                       in: RoundedRectangle(cornerRadius: Radius.sm))
         .overlay(RoundedRectangle(cornerRadius: Radius.sm)
             .strokeBorder(Color.secondary.opacity(0.15), lineWidth: 1))
         .contentShape(Rectangle())

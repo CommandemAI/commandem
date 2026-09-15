@@ -907,7 +907,7 @@ struct FilesPaneView: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, Space.md).padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.08))
+        .themedSurface(.surface, fallback: Color.secondary.opacity(0.08))
     }
 
     private func loadPreview(_ node: FileNode) {

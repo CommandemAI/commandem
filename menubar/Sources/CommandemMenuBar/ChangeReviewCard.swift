@@ -239,7 +239,8 @@ struct ChangeReviewCard: View {
                 // Same chrome as CardSection: without it the block sat on bare
                 // background between two carded sections and read as belonging
                 // to neither (snapshot 41-change-card).
-                .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.4)))
+                .themedSurface(.elevated, fallback: .quaternary.opacity(0.4),
+                               in: RoundedRectangle(cornerRadius: 8))
             }
             CardSection(title: "Contracts affected", body: ai.contractsText, collapsesWhenEmpty: true)
             CardSection(title: "Migrations / integrations", body: ai.migrationsText, collapsesWhenEmpty: true)
@@ -433,7 +434,8 @@ struct CardSection: View, Equatable {
                 }
             }
             .padding(Space.sm)
-            .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.4)))
+            .themedSurface(.elevated, fallback: .quaternary.opacity(0.4),
+                           in: RoundedRectangle(cornerRadius: 8))
         }
     }
 }

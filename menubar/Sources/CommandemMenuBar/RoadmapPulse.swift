@@ -219,10 +219,9 @@ struct RoadmapPulseStrip: View, Equatable {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: Radius.md)
-                .fill(Color(nsColor: .textBackgroundColor).opacity(0.5))
-        )
+        .themedSurface(.elevated,
+                       fallback: Color(nsColor: .textBackgroundColor).opacity(0.5),
+                       in: RoundedRectangle(cornerRadius: Radius.md))
         .overlay(
             RoundedRectangle(cornerRadius: Radius.md)
                 .strokeBorder(Color.secondary.opacity(0.18), lineWidth: 1)

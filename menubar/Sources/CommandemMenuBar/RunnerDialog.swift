@@ -91,8 +91,8 @@ struct RunnerPanelView: View {
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(Space.sm)
-                            .background(Color.secondary.opacity(0.08),
-                                        in: RoundedRectangle(cornerRadius: Radius.sm))
+                            .themedSurface(.inset, fallback: Color.secondary.opacity(0.08),
+                                           in: RoundedRectangle(cornerRadius: Radius.sm))
                     }
                 }
                 .padding()

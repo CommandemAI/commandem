@@ -1807,7 +1807,8 @@ struct RoadmapView: View {
             milestoneWork(m.title)
         }
         .padding(Space.sm)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                       in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 
     /// The work actually moving under this milestone.
@@ -1878,7 +1879,8 @@ struct RoadmapView: View {
                 }
             }
             .padding(10)
-            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.md))
+            .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                           in: RoundedRectangle(cornerRadius: Radius.md))
         }
     }
 
@@ -1915,7 +1917,8 @@ struct RoadmapView: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.md))
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                       in: RoundedRectangle(cornerRadius: Radius.md))
     }
 
     // MARK: AI suggestion

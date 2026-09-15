@@ -1022,7 +1022,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Theme engine + VS Code theme import"
-  status = "next"
+  status = "done"
   note = "promote theming from preset (appearance mode + accent + bubble + status palette) to a FULL-PALETTE Theme model (background/surfaces/foreground/accent/status + the 16-color terminal ANSI palette + editor bg/fg + syntax token colors), and import VS Code themes (.json). Clean maps: VS Code terminal.ansi* <-> SwiftTerm's 16-color palette; editor.background/foreground <-> source editor + chrome; focusBorder/button.background -> accent. Harder (phase 2): tokenColors (TextMate scopes) -> tree-sitter captures for syntax. Power-dev 'make it yours' customization; user brings their own theme .json (attribution/licensing stays theirs). -- Theme engine DONE. Chrome pass: Phase A foundation (f311237) + Tier 1 structural surfaces (bb53507: sidebar/detail/overlays/7 bars, safe conditional seam) SHIPPED. REMAINING T2-T4 = ~40 translucent-tint sites (cards/rows/popovers/insets) needing per-site judgment (translucent overlays stay translucent; opaque cards->surface; fields->inset) + LIVE-window verification the snapshot harness can't give for window-level surfaces. Recommend: verify Tier 1 live + tune the surface ladder elevation steps if needed BEFORE grinding T2-4."
   issue = 0
 
@@ -1048,6 +1048,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Complete the remaining T2-T4 Mac surface-token sweep and live-window tuning"
+    done = true
 
   [[phase.comment]]
     text = "REOPENED 2026-09-15 after owner review. The full-palette engine and VS Code import are shipped, but the phase's own closing note leaves T2-T4 surface-token adoption and live-window verification unfinished; marking the whole phase done hid that remainder. Current audit also found theme controls duplicated across Settings, tray, app menu, and a nested titlebar overflow menu while lacking a direct titlebar entry. Track cross-surface discoverability and iOS appearance parity in the new focused phase; keep this original engine phase NEXT for the remaining Mac token/visual sweep."
@@ -1068,6 +1069,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Delivery note: this theme increment is committed separately from the concurrently running research work; its phase state remains NEXT because only the named T2-T4 sweep is outstanding."
     at = "2026-09-15T02:48:09Z"
+
+  [[phase.comment]]
+    text = "2026-09-15 resumed after client relaunch. Starting the final Mac T2-T4 surface pass from the shipped five-role palette seam. Initial audit: the main checkout is clean, no queued run is active, and Claude's capstone process is isolated in its own worktree. I will classify opaque structural fills separately from semantic/transient tints, migrate only the convicted structural sites, then verify imported dark/light snapshots plus live-window output before closing the phase."
+    at = "2026-09-15T04:28:36Z"
+
+  [[phase.comment]]
+    text = "2026-09-15 T2-T4 Mac surface-token sweep complete. Trigger: full palettes visibly stopped at Tier-1 chrome because card, row, document, and output backgrounds still used system tints. Classification audit migrated 58 structural sites: pane bars -> surface, cards/rows -> elevated, and code/diff/output wells -> inset, bringing total themedSurface call sites to 81. Semantic warning/status/selection tints and seven transient material HUD/popover sites intentionally remain translucent so themes do not erase state or interaction cues. Evidence: 97 off-screen views rendered, including new imported-dark/light Home states, and all four imported palette fixtures were inspected; 10 assembled window states each under Commandem Carbon and Commandem Paper were captured and inspected across Home, dual project panes, chat/diff, Settings, switcher, and notifications. The base/elevated/inset ladder was distinct and legible in both appearances, so no unsupported ladder retuning was made. Full XcodeDefault Swift suite passed 1,256 tests with 26 intentional skips and zero failures. Optimized app build/install and arm64 audit passed; the pre-commit verify-install run passed app identity/codesign and only refused the expected dirty CLI/tree version mismatch, which the clean-commit reinstall resolves."
+    at = "2026-09-15T04:46:23Z"
 
 [[phase]]
   title = "VS Code-style activity bar + collapsible side panel"

@@ -145,7 +145,8 @@ struct ChangelogMarkdown: View {
                     Text(s).font(.system(.caption, design: .monospaced))
                         .padding(8)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+                        .themedSurface(.inset, fallback: Color.secondary.opacity(0.08),
+                                       in: RoundedRectangle(cornerRadius: 6))
                         .textSelection(.enabled)
                 case .para(let s):
                     Text(MarkdownText.inlineMarkdown(s))
