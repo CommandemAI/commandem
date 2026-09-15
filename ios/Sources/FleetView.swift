@@ -16,6 +16,7 @@ struct FleetView: View {
     @State private var confirmStopAll = false
     @State private var showCompose = false
     @State private var showConduct = false
+    @State private var reviewTarget: RunReviewTarget?
 
     // In-flight = the not-yet-terminal phases the server reports.
     private var inFlight: [WebRun] {
@@ -66,6 +67,9 @@ struct FleetView: View {
                 Task { await load() }
             }
         }
+        .sheet(item: $reviewTarget) { target in
+            NavigationStack { RunDiffView(target: target) }
+        }
         .confirmationDialog("Stop every run?", isPresented: $confirmStopAll, titleVisibility: .visible) {
             Button("Stop all", role: .destructive) { Task { await kill(flags: ["all": "true"]) } }
         } message: {
@@ -95,7 +99,9 @@ struct FleetView: View {
             if !receipts.isEmpty {
                 Section("Recent") {
                     ForEach(receipts.indices, id: \.self) { i in
-                        ReceiptRow(receipt: receipts[i])
+                        ReceiptRow(receipt: receipts[i]) { target in
+                            reviewTarget = target
+                        }
                     }
                 }
             }
@@ -194,6 +200,7 @@ struct RunRow: View {
 
 struct ReceiptRow: View {
     let receipt: Receipt
+    let onReview: (RunReviewTarget) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -210,12 +217,84 @@ struct ReceiptRow: View {
             if let branch = receipt.branch, !branch.isEmpty {
                 Text(branch + (receipt.diffStat.map { "  " + $0 } ?? ""))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let project = receipt.project, !project.isEmpty {
+                    Button("Review changes", systemImage: "doc.text.magnifyingglass") {
+                        onReview(RunReviewTarget(project: project, branch: branch))
+                    }
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.borderless)
+                }
             }
             if let cost = receipt.costUSD, cost > 0 {
                 Text(String(format: "$%.2f", cost)).font(.caption2).foregroundStyle(.tertiary)
             }
         }
         .padding(.vertical, 2)
+    }
+}
+
+struct RunReviewTarget: Identifiable, Hashable {
+    let project: String
+    let branch: String
+    var id: String { project + "\u{1f}" + branch }
+}
+
+struct RunDiffView: View {
+    let target: RunReviewTarget
+    @EnvironmentObject var api: CommandemAPI
+    @Environment(\.dismiss) private var dismiss
+    @State private var response: RunDiffResponse?
+    @State private var error: String?
+
+    var body: some View {
+        Group {
+            if let response {
+                ScrollView([.vertical, .horizontal]) {
+                    Text(response.diff.isEmpty ? "No branch changes." : response.diff)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                }
+                .safeAreaInset(edge: .top) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(response.branch).font(.caption.monospaced()).lineLimit(1)
+                        Text(response.stat.isEmpty ? "No changes" : response.stat)
+                            .font(.caption2).foregroundStyle(.secondary)
+                        if response.truncated {
+                            Text("Diff capped at 512 KB. Review the remainder on the Mac.")
+                                .font(.caption2).foregroundStyle(StatusPalette.warn)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(.bar)
+                }
+            } else if let error {
+                ContentUnavailableView(
+                    "Couldn't load changes", systemImage: "doc.text.magnifyingglass",
+                    description: Text(error))
+            } else {
+                ProgressView("Loading changes…")
+            }
+        }
+        .navigationTitle(target.project)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            if error != nil {
+                ToolbarItem(placement: .bottomBar) {
+                    Button("Retry", systemImage: "arrow.clockwise") { Task { await load() } }
+                }
+            }
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        error = nil
+        do { response = try await api.runDiff(project: target.project, branch: target.branch) }
+        catch { self.error = error.localizedDescription }
     }
 }
 

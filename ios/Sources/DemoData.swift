@@ -54,6 +54,23 @@ enum DemoData {
                     finishedAt: nil),
         ])
 
+    static func runDiff(project: String, branch: String) -> RunDiffResponse {
+        RunDiffResponse(
+            project: project, branch: branch, stat: "2 files changed, 18 insertions(+), 4 deletions(-)",
+            diff: """
+            diff --git a/internal/example.go b/internal/example.go
+            index 1ab2c3d..4ef5a6b 100644
+            --- a/internal/example.go
+            +++ b/internal/example.go
+            @@ -12,3 +12,7 @@ func review() error {
+            +    if err := verify(); err != nil {
+            +        return err
+            +    }
+                 return nil
+             }
+            """, truncated: false)
+    }
+
     static let groups: [GroupInfo] = [
         GroupInfo(name: "Personal", emoji: "⭐", projects: 3),
         GroupInfo(name: "Research", emoji: "🔬", projects: 2),
