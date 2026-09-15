@@ -141,11 +141,15 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			if !cmd.Flags().Changed("mode") {
 				mode = "default"
 			}
-			if mode != "default" && mode != "plan" && mode != "acceptEdits" {
-				fmt.Fprintln(os.Stderr, "commandem: Antigravity supports --mode default|plan|acceptEdits; shared approvals are unavailable.")
+			if mode != "default" && mode != "plan" && mode != "acceptEdits" && mode != "bypassPermissions" {
+				fmt.Fprintln(os.Stderr, "commandem: Antigravity supports --mode default|plan|acceptEdits|bypassPermissions; shared approvals are unavailable.")
 				return 2
 			}
-			posture = "native Antigravity permissions with terminal sandbox enabled; headless approval requests are denied; plan is an instruction, not read-only enforcement"
+			if mode == "bypassPermissions" {
+				posture = "native Antigravity Full access (--dangerously-skip-permissions; every tool auto-approved and terminal sandbox disabled)"
+			} else {
+				posture = "native Antigravity permissions with terminal sandbox enabled; headless approval requests are denied; plan is an instruction, not read-only enforcement"
+			}
 		}
 		if agentName == "gemini" && mode != "default" && mode != "plan" && mode != "acceptEdits" && mode != "bypassPermissions" {
 			fmt.Fprintln(os.Stderr, "commandem: Gemini supports --mode plan|default|acceptEdits|bypassPermissions.")

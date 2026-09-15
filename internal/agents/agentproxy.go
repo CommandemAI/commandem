@@ -90,7 +90,11 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		capabilities = append(capabilities, "approvals")
 	}
 	if agent.Name() == "antigravity" {
-		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Antigravity uses its native permissions with the terminal sandbox enabled. Headless tools needing approval are denied; live approval cards and shared project grants are unavailable. Plan mode is an instruction, not a read-only boundary."})
+		text := "Antigravity uses its native permissions with the terminal sandbox enabled. Headless tools needing approval are denied; choose Full access explicitly for coding turns that require them. Live approval cards and shared project grants are unavailable. Plan mode is an instruction, not a read-only boundary."
+		if opts.Mode == "bypassPermissions" {
+			text = "Antigravity Full access is active: its native --dangerously-skip-permissions mode auto-approves every tool and disables the terminal sandbox. Live approval cards and shared project grants are unavailable."
+		}
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text})
 	}
 	var decisions chan decisionLine
 	resumeID := opts.ResumeID
