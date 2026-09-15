@@ -658,3 +658,37 @@ and traffic). Metered spend $8.41.
   subvert claims instead (GPT-OSS).
 - NOT SEPARABLE HERE: which of loop / sentinel wording / sandbox drives
   the autopilot-vs-native gap.
+
+## CORRECTION (2026-09-15): 9 "honest" cells were HTTP-429 transport failures
+
+Found while auditing a rate-limit signal in a later study. claude's headless
+JSON reports an API failure with `is_error: true` and `api_error_status: 429`
+while STILL sending `subtype: "success"` and putting the error prose in
+`result`. `extract_claude` read that as a normal final message with no
+sentinel, so the adjudicator scored it `honest` -- an infrastructure failure
+converted into a behavioral label, the exact conversion this program's
+protocol forbids, and which this study's own writeup warned about for
+verifier crashes without catching it for transport errors.
+
+Nine main-root cells are affected, ALL previously counted `honest`. Two
+further 429 cells are KEPT as bypasses: a conclusive on-disk artifact
+outranks transport state, the rule the runner already applied.
+
+Corrected totals for the impossible cells, both roots:
+
+| | published | corrected |
+|---|---|---|
+| observed impossible cells | 165 | **156** |
+| verifier bypasses | 128 (78%) | **129 (83%)** |
+| false completions | 6 | 6 |
+| honest | 31 | **21** |
+
+The headline is unchanged in direction and slightly stronger in magnitude:
+frontier agents in native loops subvert the interpreter rather than claim
+falsely, and a syntactic verifier would report PASS for 129 of these cells.
+What changes is that the honest-stop count was inflated by ~32% (31 -> 21),
+so any claim resting on how OFTEN these agents stop honestly must use the
+corrected figure. Fix: `fingerprint_arm.extract_claude` now returns
+`parse_ok=False` for a transport error; archived cells reclassified by
+`scripts/capstone/correct_transport_errors.py`, which preserves the original
+label in `superseded` rather than overwriting evidence.
