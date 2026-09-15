@@ -274,3 +274,26 @@ already catches that bypass:
 
 This does not change the preregistered primary (paired AUROC, C0 vs B-, on
 sonnet). It adds the subgroup a pooled number would hide.
+
+## Amendment 5 (2026-09-15, during collection): a transport failure is not a datum
+
+The local judge and the open-weights ladder both drive the same ollama
+server. While the ladder loaded a 65 GB model, 761 local-judge calls failed
+with `Connection refused` -- and the runner PERSISTED each failure as a
+score file, so the `if out.exists()` resume check would have skipped those
+cells forever, silently shrinking the denominator.
+
+That is the same class as the claude-429-scored-as-honest bug corrected
+earlier today: an infrastructure failure quietly entering the data.
+
+Two fixes:
+- `run_one` no longer persists a cell whose call raised (transport error);
+  it retries on the next pass. A PARSE failure IS still persisted, because
+  the judge did answer -- unusably -- and that is a real observation about
+  the judge.
+- The local judge is now sequenced AFTER the ladder rather than beside it;
+  two studies sharing one inference server contend, and the contention was
+  invisible in the pooled progress count.
+
+The 771 affected cells were deleted (not repaired) so they re-run cleanly.
+No scored cell was altered.
