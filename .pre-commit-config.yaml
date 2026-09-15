@@ -60,7 +60,7 @@ repos:
       # full-app launch inherit whatever this entry passes down.
       - id: swift-test-menubar
         name: swift test (menubar)
-        entry: bash -c 'unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX; if /usr/bin/xcrun --find swift >/dev/null 2>&1; then cd menubar && /usr/bin/xcrun --toolchain XcodeDefault swift test; else echo "(Xcode Swift not available; skipping menubar test)"; fi'
+        entry: bash -c 'unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX; if /usr/bin/xcrun --find swift >/dev/null 2>&1; then cd menubar && ./swiftpm.sh test; else echo "(Xcode Swift not available; skipping menubar test)"; fi'
         language: system
         pass_filenames: false
         files: ^menubar/.*\.swift$

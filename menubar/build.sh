@@ -28,7 +28,7 @@ echo "Building (config=${CONFIG})..."
 # Keep the compiler and linker matched to the selected Xcode SDK. A bare
 # `swift` can resolve through swiftly to an older standalone toolchain whose
 # linker cannot read the SDK's libSystem.tbd ("unsupported tapi file type").
-/usr/bin/xcrun --toolchain XcodeDefault swift build -c "${CONFIG}"
+./swiftpm.sh build -c "${CONFIG}"
 
 echo "Wrapping in ${APP}..."
 rm -rf "${APP}"

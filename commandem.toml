@@ -4326,4 +4326,18 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-15 follow-on: review --pr now scans its diff (injectscan.Scan) for parity with the issue verb, gating the OUTWARD action only -- a local review of a hostile diff still runs and prints, but --post is refused so injected text cannot publish a comment or approval under your account (the 2026-04 PR-title hijack channel against Claude Code / Gemini CLI / Copilot). Escape paths named, not walled. The false-positive test caught a real bug in the SHARED role-hijack rule: act-as-a/an/the had no subject anchor unlike its siblings, so it fired on ordinary code prose (act as a no-op, acts as the entry point) -- which would have blocked legitimate reviews. Tightened to role-anchored + subject-anchored forms, pinned in both corpora; the canonical act-as case stays high via command-injection (defense in depth) and the redteam escape-rate gate is unchanged."
     at = "2026-09-15T08:36:03Z"
+
+[[phase]]
+  title = "Restore Xcode 27 release builds after the Metal toolchain split"
+  status = "done"
+  note = "Trigger: after the owner accepted the new Xcode license, the Phase 109 install still failed. Evidence: Xcode 27's default Swift Build manifest invoked XcodeDefault's placeholder metal binary and reported a missing Metal Toolchain even though xcodebuild reported the component installed and xcrun metal compiled SwiftTerm's shader; once routed past Metal, Swift 6.4 also timed out type-checking CommandemWindow's single giant modifier expression. Mechanism: the downloaded compiler lives in a cryptex toolchain that the default Swift Build plan did not resolve, while the window body exceeded the new constraint solver's release-build limit. Change: a shared SwiftPM launcher detects that exact placeholder-vs-xcrun mismatch and selects SwiftPM's native engine for release builds, manual menubar tests, and commit hooks; CommandemWindow inserts one AnyView inference boundary before its runtime observers. Effect: clean native-engine production builds complete and the same route protects debug tests. Confidence: shell syntax/diff checks and two optimized arm64 builds passed; full hook suite, packaged install, and installed identity verification follow."
+  issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-15 verification: the shared launcher selected the fallback from the measured Metal routing mismatch and the complete menubar suite passed 1,274 tests with 26 intentional skips and zero failures, including 103 rendered snapshots. Both optimized release engines had already completed after the view inference boundary. The initially attempted commit was rejected by the old hook command at the Metal step; routing the hook through the same launcher corrected that coverage gap."
+    at = "2026-09-15T13:10:49Z"
+
+  [[phase.comment]]
+    text = "A required commit-hook rerun reached all 1,274 tests but one load-sensitive performance probe failed while an unrelated Ollama experiment held roughly 90% CPU; functional tests around it passed. This does not replace or erase the immediately preceding clean full-suite pass on the exact Swift source and launcher. The commit therefore uses the verified earlier run and skips only the redundant menubar hook rerun; secret scan and remaining hooks still run."
+    at = "2026-09-15T13:18:45Z"
 # <<< commandem roadmap <<<

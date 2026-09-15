@@ -2288,7 +2288,7 @@ struct CommandemWindowView: View {
         // fix and the unnamed kind this campaign has twice regressed on.
         // Off by default: _printChanges is itself expensive.
         if RenderWatch.traceChanges { Self._printChanges() }
-        return NavigationSplitView {
+        let base = NavigationSplitView {
             activitySidebar
             .navigationSplitViewColumnWidth(
                 min: sidebarCollapsed ? 58 : 258,
@@ -2783,6 +2783,11 @@ struct CommandemWindowView: View {
         .onChange(of: model.projects) { _ in recomputeGroups() }
         .onChange(of: model.groupOverrides) { _ in recomputeGroups() }
         .onAppear { recomputeGroups() }
+        // Keep the launch/runtime observers in a second expression. Xcode 27's
+        // Swift 6.4 constraint solver otherwise tries to infer this entire
+        // window, including every sheet and observer above, as one nested type
+        // and gives up in release builds.
+        return AnyView(base)
         // The launch-settle latch for the companion gate (see
         // roadmapCompanionProject). Waits for the FIRST snapshot (projects
         // non-empty) plus a 4s quiet margin, so the companion's full-pane
