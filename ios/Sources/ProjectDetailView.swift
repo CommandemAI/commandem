@@ -1,34 +1,57 @@
 import SwiftUI
 
-// ProjectDetailView shows one project's state (summary, git, suggested action,
-// tags) and the dispatch actions that make sense from a phone: ack, snooze, and
-// open-on-the-Mac. Dispatch goes through /api/dispatch (needs the server started
-// with --allow-dispatch); the result is surfaced inline.
+// ProjectDetailView starts with the tapped status-row snapshot, then refreshes
+// from /api/project so decisions use current git/check state. A failed refresh
+// keeps the snapshot visible and labels it stale instead of turning the screen
+// into an empty error page.
 struct ProjectDetailView: View {
     let project: Project
     @EnvironmentObject var api: CommandemAPI
+    @EnvironmentObject var reach: ReachabilityModel
+    @State private var detail: ProjectDetail?
+    @State private var loading = false
+    @State private var loadError: String?
     @State private var working = false
     @State private var message: String?
 
     var body: some View {
         Form {
             Section("Status") {
-                LabeledContent("Bucket", value: project.bucket.capitalized)
-                LabeledContent("Summary") { Text(project.summary).multilineTextAlignment(.trailing) }
-                if let s = project.suggest, !s.isEmpty {
-                    LabeledContent("Suggested") { Text(s).foregroundStyle(StatusPalette.warn).multilineTextAlignment(.trailing) }
+                LabeledContent("Bucket", value: bucket.capitalized)
+                LabeledContent("Summary") {
+                    Text(summary).multilineTextAlignment(.trailing)
                 }
-                if let t = project.tags, !t.isEmpty {
-                    LabeledContent("Tags", value: t.trimmingCharacters(in: .whitespaces))
+                if let suggested = suggest, !suggested.isEmpty {
+                    LabeledContent("Suggested") {
+                        Text(suggested).foregroundStyle(StatusPalette.warn)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+                if let tags = project.tags, !tags.isEmpty {
+                    LabeledContent("Tags", value: tags.trimmingCharacters(in: .whitespaces))
                 }
             }
 
-            if let branch = project.gitBranch, !branch.isEmpty {
+            if let branch = gitBranch, !branch.isEmpty {
                 Section("Git") {
                     LabeledContent("Branch", value: branch)
-                    LabeledContent("State", value: (project.gitDirty ?? false) ? "dirty" : "clean")
-                    if (project.gitAhead ?? 0) > 0 || (project.gitBehind ?? 0) > 0 {
-                        LabeledContent("Ahead / behind", value: "\(project.gitAhead ?? 0) / \(project.gitBehind ?? 0)")
+                    LabeledContent("State", value: gitDirty ? "dirty" : "clean")
+                    if gitAhead > 0 || gitBehind > 0 {
+                        LabeledContent("Ahead / behind", value: "\(gitAhead) / \(gitBehind)")
+                    }
+                }
+            }
+
+            if let checks = detail?.checks, !checks.isEmpty {
+                Section("Checks") {
+                    ForEach(checks) { check in
+                        HStack {
+                            Image(systemName: check.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
+                                .foregroundStyle(check.ok ? .green : .red)
+                            Text(check.name)
+                            Spacer()
+                            Text(check.ok ? "Pass" : "Fail").foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
@@ -38,12 +61,47 @@ struct ProjectDetailView: View {
                 actionButton("Snooze 24h", systemImage: "clock", action: "snooze")
                 actionButton("Open in Claude (on the Mac)", systemImage: "arrow.up.forward.app", action: "open")
             }
-            if let message {
-                Text(message).font(.callout).foregroundStyle(.secondary)
-            }
+            if loading { ProgressView("Refreshing project…") }
+            if let message { Text(message).font(.callout).foregroundStyle(.secondary) }
         }
         .navigationTitle(project.name)
         .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .top) {
+            VStack(spacing: 8) {
+                ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
+                                   onRetry: { Task { await retry() } })
+                if let loadError {
+                    InlineErrorBanner(title: "Project details may be stale", message: loadError,
+                                      onRetry: { Task { await load() } })
+                }
+            }
+        }
+        .refreshable { await load() }
+        .task { await load() }
+    }
+
+    private var bucket: String { detail?.bucket ?? project.bucket }
+    private var summary: String { detail?.summary ?? project.summary }
+    private var suggest: String? { detail?.suggest ?? project.suggest }
+    private var gitBranch: String? { detail?.gitBranch ?? project.gitBranch }
+    private var gitDirty: Bool { detail?.gitDirty ?? project.gitDirty ?? false }
+    private var gitAhead: Int { detail?.gitAhead ?? project.gitAhead ?? 0 }
+    private var gitBehind: Int { detail?.gitBehind ?? project.gitBehind ?? 0 }
+
+    private func retry() async {
+        await reach.refresh(api)
+        await load()
+    }
+
+    private func load() async {
+        loading = true
+        do {
+            detail = try await api.project(name: project.name)
+            loadError = nil
+        } catch {
+            loadError = error.localizedDescription
+        }
+        loading = false
     }
 
     private func actionButton(_ title: String, systemImage: String, action: String) -> some View {
@@ -53,6 +111,7 @@ struct ProjectDetailView: View {
                 do {
                     try await api.dispatch(action: action, project: project.name)
                     message = "\(title) sent."
+                    await load()
                 } catch {
                     message = error.localizedDescription
                 }

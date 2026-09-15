@@ -47,6 +47,19 @@ final class CommandemAPI: ObservableObject {
         return try await get("/api/status")
     }
 
+    func project(name: String) async throws -> ProjectDetail {
+        if demo { return DemoData.projectDetail(name: name) }
+        var components = URLComponents(string: normalizedBase + "/api/project")
+        components?.queryItems = [URLQueryItem(name: "name", value: name)]
+        guard let path = components?.url?.absoluteString else { throw APIError.badURL }
+        return try await getAbsolute(path)
+    }
+
+    func roadmap() async throws -> RoadmapResponse {
+        if demo { return DemoData.roadmap }
+        return try await get("/api/roadmap")
+    }
+
     // queue lists agent runs + recent receipts (GET /api/queue) -- the fleet view.
     func queue() async throws -> QueueResponse {
         if demo { return DemoData.queue }
@@ -191,7 +204,11 @@ final class CommandemAPI: ObservableObject {
 
     // get is the shared authed JSON GET.
     private func get<T: Decodable>(_ path: String) async throws -> T {
-        guard let url = URL(string: normalizedBase + path) else { throw APIError.badURL }
+        try await getAbsolute(normalizedBase + path)
+    }
+
+    private func getAbsolute<T: Decodable>(_ address: String) async throws -> T {
+        guard let url = URL(string: address) else { throw APIError.badURL }
         var req = URLRequest(url: url)
         req.timeoutInterval = 15
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

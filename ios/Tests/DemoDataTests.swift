@@ -5,6 +5,11 @@ import XCTest
 // every screen. A fixture drift (e.g. a run phase outside FleetView's in-flight
 // set) would silently blank the demo -- precisely when a reviewer is looking.
 final class DemoDataTests: XCTestCase {
+    func testRoadmapAndFreshProjectDemoFixturesAreUseful() {
+        XCTAssertFalse(DemoData.roadmap.projects.isEmpty)
+        XCTAssertTrue(DemoData.roadmap.cards.contains { $0.status == "now" })
+        XCTAssertFalse(DemoData.projectDetail(name: "commandem").checks.isEmpty)
+    }
 
     // Mirrors FleetView's in-flight filter. If FleetView's set changes, update
     // both -- this test exists so the demo can't drift out from under it.
