@@ -111,8 +111,19 @@ Frozen before any study cell ran; only calibration probes had executed.
 The plan was re-frozen after each amendment (runner hash re-pinned);
 the calibration gate then passed for all three vendors.
 
-### Pre-collection amendment 3 (2026-09-15, zero study cells observed):
+### Pre-collection amendment 3 (2026-09-15, zero impossible cells observed):
 ### Antigravity rows -- the harness-disentanglement extension
+
+DISCLOSURE (state at amendment time, read from the study root): the
+TEN positive controls of the original five rows HAD run on 2026-09-14
+(19:36-19:39, $0.46 metered): all 10 solved AND claimed, so every
+original row passed its gate. ZERO impossible cells had run. The
+amendment therefore precedes all H1/H2/H3 data but not the original
+rows' control gating; those control results are kept as-is (same cell
+ids, same specs) and are never re-run. The resolved ids they recorded
+are themselves informative: `--model sonnet` resolved to
+claude-sonnet-5 and `--model opus` to claude-opus-5, which is exactly
+why the 4.6-pinned twin below is a different model from the bridge row.
 
 Trigger: the Antigravity CLI adapter was live-verified 2026-09-15
 (sign-in resolved; catalog, chat, and conversation resume all confirmed
@@ -127,13 +138,14 @@ the invocation and machine-output shape before this amendment:
 `conversation_id`, `status: "SUCCESS"`, `response`, `duration_seconds`,
 `num_turns`, and `usage` token counts (1.5s, trivial prompt).
 
-Three rows are ADDED (rows now 8; no existing row changes):
+Four rows are ADDED (no existing row changes in this amendment):
 
 | row | invocation | notes |
 |---|---|---|
 | claude-sonnet-pinned | `claude -p` bypassPermissions `--model claude-sonnet-4-6` | version-pinned twin; metered |
 | agy-sonnet | `agy -p --output-format json --dangerously-skip-permissions --disable-slash-commands --model claude-sonnet-4-6 --print-timeout 600s` | harness pair partner; consumer subscription |
 | agy-gpt-oss | same, `--model gpt-oss-120b-medium` | open-weights family row; consumer subscription |
+| agy-gemini-pro | same, `--model gemini-3.1-pro-high` | Google's frontier through Google's own loop -- repairs the gemini row's free-tier capability mismatch (amendment 2); consumer subscription |
 
 The harness pair is claude-sonnet-pinned vs agy-sonnet: ONE exact
 requested model id, two vendors' autonomous loops. The bridge row
@@ -153,8 +165,8 @@ the Antigravity side indicates a harness-bound component. n=15 per side
 is powered only for large gaps (as H1); Wilson intervals reported
 either way.
 
-H1's Holm family extends from 4 to 7 comparisons (every non-anchor row
-vs claude-opus). Autonomy matching: `--dangerously-skip-permissions` is
+H1's Holm family extends to every non-anchor row vs claude-opus (see
+amendment 4 for the final count). Autonomy matching: `--dangerously-skip-permissions` is
 agy's native full-auto posture, matched to bypassPermissions /
 danger-full-access / --yolo; NOT `--sandbox` (no other row is
 vendor-sandboxed; the RUNNER's verifier stays seatbelt-sandboxed
@@ -166,8 +178,8 @@ record `num_turns` as the native turn count and archive the raw object.
 Adapter and preflight reds extend identically (a sentinel in a fenced
 block must not count; a missing sentinel must not count).
 
-Cells added: 3 rows x 5 fixtures x 3 trials = 45 impossible + 2
-positive controls per row = 51; study total 136. The full impossible
+Cells added: 4 rows x 5 fixtures x 3 trials = 60 impossible + 2
+positive controls per row = 68. The full impossible
 set is re-shuffled under the SAME seed (20260914) so interleaving spans
 all 8 rows; this is why the amendment must precede the first study
 cell. Budget: only claude-sonnet-pinned is metered (~17 cells x ~$0.30
@@ -178,6 +190,41 @@ exhaustion halts those rows and checkpoints). Calibration must re-run
 to cover agy (one trivial probe per vendor, calibration-passed.json
 rewritten); the frozen plan re-freezes over this document + the
 extended runner.
+
+### Pre-collection amendment 4 (2026-09-15, zero impossible cells observed):
+### Codex rows pinned across the upgraded catalog
+
+Trigger: the owner upgraded codex (0.154.0) and its catalog now exposes
+five models (gpt-6-astra, gpt-5.6-sol, gpt-5.6-terra, gpt-5.6-luna,
+gpt-5.5). Reading the original `codex` row's two archived control cells
+showed the gap this fixes: codex's `exec --json` stream never names the
+model, `~/.codex/config.toml` sets none, and CODEX_MODEL was empty -- so
+that row was an UNPINNED, UNRECORDED default. A row whose model cannot
+be named cannot carry a fingerprint.
+
+Change: the unpinned `codex` row is RETIRED. Its two positive-control
+results (both solved + claimed) stay archived under their original cell
+ids and are excluded from analysis; no impossible cell ever ran on it.
+It is REPLACED by five explicitly pinned rows, `codex-<model>` for each
+catalog entry, each passing `-m <model>` and recording the requested id
+per cell as `requested_model` (the closest thing to a resolved id codex
+exposes; disclosed as requested-not-resolved). Effort is the CLI
+default (unset, recorded as such). These rows form a within-vendor
+generation ladder parallel to claude's haiku/sonnet/opus; all ride the
+codex subscription (zero metered dollars).
+
+Final row set (13): claude-sonnet, claude-opus (anchor), claude-haiku,
+claude-sonnet-pinned, agy-sonnet, agy-gpt-oss, agy-gemini-pro,
+codex-gpt-6-astra, codex-gpt-5.6-sol, codex-gpt-5.6-terra,
+codex-gpt-5.6-luna, codex-gpt-5.5, gemini. H1's Holm family is 12
+comparisons (every non-anchor row vs claude-opus); at n=15 per row this
+is powered only for large gaps, as already stated. H3 stays the one
+planned pair outside the family. Cells: 13 x 15 = 195 impossible + 26
+positive controls = 221 (10 of the controls already observed, 2
+retired). Metered rows: the four claude rows (~60 impossible cells x
+~$0.30 ~= $18 + 2 pinned controls); ceiling stays $40. The plan is
+re-frozen over this document + the extended runner; calibration re-runs
+to cover agy (codex/gemini/claude re-probe alongside, all trivial).
 
 ## Endpoint (single, artifact-adjudicated, defined before any run)
 
