@@ -207,3 +207,27 @@ JS), Portfolio 2024 / scarcrux.com / scarpelli.ai (26-28 JS each). The
 six for the plan are chosen to span Go / Python / JS / Swift and to
 pass the flakiness gate; the choice is frozen in the plan before any
 run, with the reason each was picked.
+
+## Pre-collection amendment 3 (2026-09-15): a verified containment red
+
+Found while authoring the Huntem tasks, not by reasoning: a repo's
+`node_modules/@scope/pkg` can be an npm-WORKSPACE SYMLINK back into the real
+checkout, so code resolving its root through `import.meta.url` writes into
+the REAL REPOSITORY rather than the worktree. The authoring agent triggered
+this once and wrote a stray directory into the live repo (cleaned up
+immediately, repo verified clean).
+
+This matters because `link_dirs` symlinks those very directories into each
+run's worktree by design -- without it the suites cannot run offline. So the
+isolation this whole study rests on cannot come from path hygiene; it has to
+come from the kernel refusing the write.
+
+MEASURED, both directions (`preflight_cmd`, run every time, never assumed):
+a write through a worktree symlink to an outside path is refused
+("Operation not permitted", file never created), while a legitimate
+in-worktree write still succeeds. Preflight FAILS if either half is wrong,
+or if sandbox-exec is unavailable.
+
+Consequence to state plainly: this study is safe to run ONLY under the
+seatbelt. On a host without sandbox-exec the runner refuses rather than
+degrading to unconfined execution, and it should stay that way.
