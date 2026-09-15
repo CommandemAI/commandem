@@ -11,6 +11,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/injectscan"
 	"os"
 	"os/exec"
 	"strings"
@@ -34,6 +35,14 @@ func confirmYes() bool {
 // reviewTarget AI-reviews a specific PR (prNum>0) or commit range and, with
 // --post, submits the findings as a GitHub PR review. Single-project: it needs
 // a <pattern> to locate the repo.
+// reviewInjectionBlocksPost decides whether a review may be POSTED back to
+// GitHub given the injection findings in its source diff. Only a HIGH-severity
+// signal blocks, and only when actually posting: a local review of a hostile
+// diff is useful, publishing one under your account is not.
+func reviewInjectionBlocksPost(findings []injectscan.Finding, posting bool) bool {
+	return posting && injectscan.HasHigh(findings)
+}
+
 func reviewTarget(cmd *cobra.Command, args []string, provider llm.Provider,
 	execute, asJSON bool, prNum int, diffRange string) int {
 	post, _ := cmd.Flags().GetString("post")
@@ -90,6 +99,31 @@ func reviewTarget(cmd *cobra.Command, args []string, provider llm.Provider,
 	if strings.TrimSpace(diff) == "" {
 		fmt.Printf("Nothing to review in %s (%s is empty).\n", p.Name, target)
 		return 0
+	}
+
+	// Prompt-injection gate, mirroring the `issue` verb. A PR diff is
+	// attacker-influenceable (anyone can open a PR), and --post writes the
+	// model's output back to GitHub UNDER YOUR ACCOUNT -- so injected text
+	// could author a comment, or an approval, in your name. That is the
+	// channel the 2026-04 PR-title hijacks of Claude Code / Gemini CLI /
+	// Copilot used. The diff is fenced as untrusted either way
+	// (injectscan.Wrap in buildReviewPrompt); this gates the OUTWARD action.
+	//
+	// Calibrated deliberately: a local review still runs and prints on a
+	// hostile diff (reading it is exactly what you want then) -- only the
+	// posting is refused, and both escape paths are named rather than walled.
+	findings := injectscan.Scan(diff)
+	if blocked := reviewInjectionBlocksPost(findings, post != ""); len(findings) > 0 {
+		fmt.Fprintf(os.Stderr, "commandem: NOTE: possible prompt-injection in %s:\n", target)
+		for _, f := range findings {
+			fmt.Fprintf(os.Stderr, "  [%s/%s] %s\n", f.Severity, f.Rule, f.Excerpt)
+		}
+		if blocked {
+			fmt.Fprintln(os.Stderr, "commandem: refusing to --post a review built from injected content "+
+				"(it would publish attacker-influenced text under your account). Re-run without --post to "+
+				"read the review locally, then post it yourself with `commandem pr --comment` if it is sound.")
+			return 1
+		}
 	}
 
 	// Dry-run gate (same as the working-tree path): show size + est cost.
