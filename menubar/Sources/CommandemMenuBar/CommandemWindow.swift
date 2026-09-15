@@ -1038,9 +1038,10 @@ struct CommandemWindowView: View {
     /// Whether the second pane should re-point to the new selection on a
     /// project switch. TRUE only for a FOLLOWING companion whose pinned project
     /// is the one being left (lastProject) -- so a roadmap/diff of the project
-    /// you were viewing carries over. A PINNED cross-project pane (follows ==
-    /// false) never follows, and neither does a companion pinned to some third
-    /// project. Pure + unit-pinned (SecondPaneFollowTests) -- the fix for the
+    /// you were viewing follows the selection. The destination project keeps
+    /// its own secondary tab memory (or starts on Roadmap). A PINNED cross-project
+    /// pane (follows == false) never follows, and neither does a companion pinned
+    /// to some third project. Pure + unit-pinned (SecondPaneFollowTests) -- the fix for the
     /// "same chat shown twice" report where an explicit cross-project pin got
     /// dragged along by every switch.
     static func secondPaneShouldFollow(follows: Bool, sel: String,
@@ -2623,8 +2624,9 @@ struct CommandemWindowView: View {
             updateDisplayedChats()
             // Companion-follow: a second pane showing the project you were JUST
             // on (the common "detail + its roadmap/diff" split) follows the new
-            // selection -- carrying its tab over, so a roadmap on the right
-            // stays a roadmap for the NEW project. A pane deliberately pinned
+            // selection. The destination's pane-specific tab memory decides
+            // what it shows; a project with no saved secondary tab starts on
+            // Roadmap. A pane deliberately pinned
             // to a DIFFERENT project is left alone (cross-project comparison is
             // the reason pinning exists). Must run BEFORE lastProject is
             // overwritten below: lastProject is the previous selection here.
@@ -2636,9 +2638,7 @@ struct CommandemWindowView: View {
                Self.secondPaneShouldFollow(follows: secondPaneFollowsSelection,
                                            sel: sel, lastProject: lastProject,
                                            pinned: pinnedProj),
-               let pinned = pinnedProj {
-                chatRegistry.viewState(for: sel, secondary: true).tab =
-                    chatRegistry.viewState(for: pinned, secondary: true).tab
+               pinnedProj != nil {
                 secondaryContent = .project(sel)
             }
             if let sel { lastProject = sel }

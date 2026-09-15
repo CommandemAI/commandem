@@ -3,6 +3,27 @@ import XCTest
 
 @MainActor
 final class IndependentChatPaneTests: XCTestCase {
+    func testSecondaryProjectTabUsesItsOwnMemoryOrRoadmap() {
+        XCTAssertEqual(ProjectViewState.initialTab(
+            isSecondary: true, projectDefault: nil, savedPaneTab: nil,
+            legacyGlobalTab: ProjectDetailView.Tab.chat.rawValue), .roadmap,
+            "a new secondary project must ignore global tab history and open the roadmap with toolbar")
+        XCTAssertEqual(ProjectViewState.initialTab(
+            isSecondary: true, projectDefault: nil,
+            savedPaneTab: ProjectDetailView.Tab.files.rawValue,
+            legacyGlobalTab: ProjectDetailView.Tab.chat.rawValue), .files,
+            "a destination project that was already used in the secondary pane restores its own tab")
+    }
+
+    func testPrimaryProjectTabFallbackRemainsUnchanged() {
+        XCTAssertEqual(ProjectViewState.initialTab(
+            isSecondary: false, projectDefault: nil, savedPaneTab: nil,
+            legacyGlobalTab: ProjectDetailView.Tab.stats.rawValue), .stats)
+        XCTAssertEqual(ProjectViewState.initialTab(
+            isSecondary: false, projectDefault: nil, savedPaneTab: nil,
+            legacyGlobalTab: nil), .chat)
+    }
+
     func testSameProjectPanesOwnDifferentChatObjects() {
         let project = "two-pane-" + UUID().uuidString
         let primary = ChatRegistry.shared.chat(for: project)

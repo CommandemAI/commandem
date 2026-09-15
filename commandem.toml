@@ -4008,4 +4008,12 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Delivery verification completed: release app built and installed without launching or restarting it; architecture audit passes all six Mach-O components with arm64 support; deep/strict codesign passes; installed app executable matches the packaged build; installed universal CLI reports the current tree version. The live com.scarcrux.commandem.menubar preference was migrated from roadmap to project, so the requested view applies on the owner's next relaunch."
     at = "2026-09-14T23:51:46Z"
+
+  [[phase.comment]]
+    text = "Correction in progress after owner clarified the tab contract: Phase 437 changed the secondary container to the full ProjectDetailView, but its unsaved tab still fell through to Chat and project switching explicitly copied the departed project's tab onto the destination. Desired behavior is destination-owned: restore that project's saved secondary tab when present; otherwise open Roadmap inside the full toolbar view. This follow-up corrects both mechanisms and will re-close the phase only after focused and full verification."
+    at = "2026-09-14T23:57:36Z"
+
+  [[phase.comment]]
+    text = "Correction completed. Secondary ProjectViewState tab precedence is now destination-owned: a saved per-project secondary tab wins; otherwise the full toolbar pane opens Roadmap and ignores the legacy global primary-tab fallback. Project switching no longer writes the departed project's tab into the destination state. Primary-pane precedence remains unchanged. Verification: 22 focused pane, follow, and launch tests pass; the full macOS suite passes 1,245 tests with 26 intentional skips and zero failures. Confidence: tab resolution and follow routing are automated; release delivery follows in this change."
+    at = "2026-09-15T00:03:16Z"
 # <<< commandem roadmap <<<

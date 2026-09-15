@@ -41,7 +41,8 @@ final class SecondPanePinTests: XCTestCase {
 
 // The companion-follow rule (owner report 2026-08-29: "it would show the same
 // chat view twice for whichever project i switched to"). A FOLLOWING companion
-// re-points to the new selection; an explicit cross-project PIN never does --
+// re-points to the new selection and lets that destination restore its own tab;
+// an explicit cross-project PIN never does --
 // otherwise the moment both panes coincide on a project, the right pane mirrors
 // the left on every subsequent switch.
 final class SecondPaneFollowTests: XCTestCase {

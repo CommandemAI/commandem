@@ -1016,6 +1016,20 @@ final class ProjectViewState: ObservableObject {
         tab = .chat
     }
 
+    /// Resolve the first tab without letting the primary pane's legacy global
+    /// memory leak into a newly visited secondary project. A full secondary
+    /// project pane is the roadmap-with-toolbar surface by default; once the
+    /// user chooses another tab for that project/pane, its own saved value wins.
+    static func initialTab(isSecondary: Bool, projectDefault: String?,
+                           savedPaneTab: String?, legacyGlobalTab: String?)
+        -> ProjectDetailView.Tab {
+        if isSecondary {
+            return savedPaneTab.flatMap(ProjectDetailView.Tab.init(rawValue:)) ?? .roadmap
+        }
+        let saved = projectDefault ?? savedPaneTab ?? legacyGlobalTab
+        return ProjectDetailView.Tab(rawValue: saved ?? "") ?? .chat
+    }
+
     init(project: String, prefKey: String? = nil) {
         self.project = project
         let pk = prefKey ?? project
@@ -1023,10 +1037,13 @@ final class ProjectViewState: ObservableObject {
         // Tab precedence: an explicit per-project DEFAULT view (primary pane
         // only) > per-(project, pane) last-used memory > the legacy global
         // "last tab" (one-time migration) > .chat.
-        let saved = (pk == project ? ProjectDefaultViewPrefs.tab(for: project)?.rawValue : nil)
-            ?? ChatTabPrefs.tab(forKey: pk)
-            ?? UserDefaults.standard.string(forKey: "commandem.lastTab")
-        self.tab = ProjectDetailView.Tab(rawValue: saved ?? "") ?? .chat
+        let isSecondary = pk != project
+        self.tab = Self.initialTab(
+            isSecondary: isSecondary,
+            projectDefault: isSecondary ? nil : ProjectDefaultViewPrefs.tab(for: project)?.rawValue,
+            savedPaneTab: ChatTabPrefs.tab(forKey: pk),
+            legacyGlobalTab: isSecondary ? nil
+                : UserDefaults.standard.string(forKey: "commandem.lastTab"))
         self.chatMode = ChatModePrefs.mode(for: project)
         let agent = ChatAgentPrefs.agent(for: project, preferenceKey: pk)
         self.chatModel = ChatModelPrefs.model(for: project, agent: agent)
