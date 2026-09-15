@@ -1892,6 +1892,37 @@ enum Snapshot {
             }
             .padding(16)
         }
+        // Phase 443: chat checkout routing. Both states share a row so the
+        // branch label and compact Land/main controls stay visually reviewable.
+        trace("56-chat-workbench")
+        shot("56-chat-workbench", into: dir, size: CGSize(width: 560, height: 150)) {
+            let info = CommandemWorkbench.Info(
+                agent: "codex", branch: "agent/codex",
+                dir: "/Users/dev/Code/worktrees/commandem-codex", trunk: "main",
+                dirty: false, ahead: 2, behind: 1,
+                summary: "2 to land, 1 behind")
+            return VStack(alignment: .leading, spacing: 18) {
+                HStack {
+                    Text("Main checkout").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    ChatWorkbenchControls(
+                        agent: "codex", info: info, active: false,
+                        workbenchBusy: false, chatBusy: false,
+                        commandemAvailable: true,
+                        onEnable: {}, onLand: {}, onMain: {})
+                }
+                HStack {
+                    Text("Isolated checkout").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    ChatWorkbenchControls(
+                        agent: "codex", info: info, active: true,
+                        workbenchBusy: false, chatBusy: false,
+                        commandemAvailable: true,
+                        onEnable: {}, onLand: {}, onMain: {})
+                }
+            }
+            .padding(18)
+        }
         // 49: the shared-grants manager with fixture rows (the preview seam;
         // never shells the CLI under the harness).
         trace("52-shared-permissions")

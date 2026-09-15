@@ -35,7 +35,7 @@ extension ChatPaneView {
             chat.start(commandemPath: model.commandemPath, project: project,
                        mode: mode, resume: nil,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
-                       noSeed: true)
+                       workbench: chatWorkbench, noSeed: true)
         }
     }
 
@@ -51,7 +51,7 @@ extension ChatPaneView {
             chat.start(commandemPath: model.commandemPath, project: project,
                        mode: mode, resume: nil,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
-                       noSeed: true)
+                       workbench: chatWorkbench, noSeed: true)
         }
     }
 
@@ -82,7 +82,8 @@ extension ChatPaneView {
             try? await Task.sleep(nanoseconds: 300_000_000)
             chat.start(commandemPath: model.commandemPath, project: project,
                        mode: mode, resume: sid ?? effectiveResume,
-                       model: chatModel, effort: chatEffort, agent: chatAgent)
+                       model: chatModel, effort: chatEffort, agent: chatAgent,
+                       workbench: chatWorkbench)
         }
     }
 
@@ -102,7 +103,8 @@ extension ChatPaneView {
         // respawned it as Claude. effectiveResume returns nil for non-claude.
         chat.start(commandemPath: model.commandemPath, project: project,
                    mode: mode, resume: effectiveResume,
-                   model: chatModel, effort: chatEffort, agent: chatAgent)
+                   model: chatModel, effort: chatEffort, agent: chatAgent,
+                   workbench: chatWorkbench)
     }
 
     func stopGenerating() {
@@ -122,7 +124,8 @@ extension ChatPaneView {
             // fallback fires for any agent, so it must not default to claude.
             chat.start(commandemPath: model.commandemPath, project: project,
                        mode: mode, resume: effectiveResume,
-                       model: chatModel, effort: chatEffort, agent: chatAgent)
+                       model: chatModel, effort: chatEffort, agent: chatAgent,
+                       workbench: chatWorkbench)
         }
     }
 
@@ -140,7 +143,8 @@ extension ChatPaneView {
             try? await Task.sleep(nanoseconds: 300_000_000)
             chat.start(commandemPath: model.commandemPath, project: project,
                        mode: mode, resume: sid, fork: true,
-                       model: chatModel, effort: chatEffort, agent: chatAgent)
+                       model: chatModel, effort: chatEffort, agent: chatAgent,
+                       workbench: chatWorkbench)
             model.flash("Forked conversation; original kept")
         }
     }
@@ -172,7 +176,8 @@ extension ChatPaneView {
             try? await Task.sleep(nanoseconds: 300_000_000)
             chat.start(commandemPath: commandemPath, project: project,
                        mode: mode, resume: newID,
-                       model: chatModel, effort: chatEffort)
+                       model: chatModel, effort: chatEffort, agent: chatAgent,
+                       workbench: chatWorkbench)
             model.flash("Rewound to message \(beforeUserIndex); original kept")
         }
     }
