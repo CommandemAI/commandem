@@ -176,7 +176,7 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	if kind != "" && !inboxKinds[kind] {
 		fmt.Fprintln(os.Stderr,
-			"commandem: --kind must be one of: approval, plan, killed, review, run")
+			"commandem: --kind must be one of: approval, plan, blocked, killed, review, run")
 		return 2
 	}
 
