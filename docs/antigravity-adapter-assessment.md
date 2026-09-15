@@ -37,18 +37,25 @@ failure. CLI support is not yet implemented or exposed in Commandem.
 
 The separate `antigravity` chat provider locates `agy` on PATH or the GUI
 fallback paths; `COMMANDEM_ANTIGRAVITY_BIN` is an explicit executable override.
-It requests streaming output, terminal sandboxing, and disables slash-command
-expansion. Each subsequent turn uses the exact returned conversation ID through
+It requests streaming output and disables slash-command expansion. A fresh chat
+uses native `--new-project` while running in the registered repository; without
+that flag Antigravity ignores the process working directory and gives file
+tools its global scratch project. Default,
+Accept edits, and Plan retain terminal sandboxing. The explicitly selected Full
+access mode maps to native `--dangerously-skip-permissions` with no sandbox;
+Commandem never infers that flag from its separate autonomy tier. Each subsequent
+turn uses the exact returned conversation ID through
 `--conversation`, never the account's most recent conversation. Gemini IDs and
 credentials are not reused.
 
-The composer offers Default, Accept edits, and Plan, plus the provider default
-or a custom model ID and low/medium/high effort. Unsupported inherited modes
-resolve visibly to Default in the composer; an explicit unsupported CLI mode
-is rejected. Plan is a planning instruction, not a read-only security boundary.
-Native Antigravity settings still determine tool permissions. Commandem does
-not change those global settings, export shared grants to them, or send the
-unsupported control-request/response protocol. Successful-exit stderr is surfaced
+The composer offers Default, Accept edits, Plan, and an explicit Full access
+choice, plus the provider default or a custom model ID and low/medium/high
+effort. Unsupported inherited modes resolve visibly to Default in the composer;
+an explicit unsupported CLI mode is rejected. Plan is a planning instruction,
+not a read-only security boundary.
+Native Antigravity settings still determine tool permissions in sandboxed modes.
+Commandem does not change those global settings, export shared grants to them,
+or send the unsupported control-request/response protocol. Successful-exit stderr is surfaced
 because a soft-denied tool does not necessarily fail the whole turn.
 
 Native usage is conversation-cumulative. The adapter currently marks turn usage
@@ -150,8 +157,21 @@ conversation ID was reused on turn 2 via `--conversation`, and the model
 recalled turn-1 content. Turn usage remains reported unavailable, as designed
 (native usage is conversation-cumulative).
 
-Still unverified live: tool execution and soft-denial surfacing under the
-terminal sandbox (the probes were text-only turns), and the interactive
-approval limitations stand as documented. The per-project concurrency lock was
-also observed working across adapters: an antigravity turn against a project
-held by a live codex chat was refused with the owning pid named.
+The owner's report that coding turns remained broken supplied the missing tool
+probe. Native logs showed a sandboxed headless tool confirmation resolving with
+`approved=false`; there is no approval-response channel in the stream protocol.
+An isolated Commandem proxy run in explicitly selected Full access then emitted
+real `run_command` tool/tool-result events, wrote a 21-byte proof file with the
+expected content and newline inside the registered repository, and completed
+successfully. That run first exposed and then verified the `--new-project`
+binding fix: before it, the same adapter wrote to Antigravity's global scratch
+directory despite the correct process cwd.
+
+Sandboxed tool execution remains dependent on native policy and tools needing
+review are denied, as the in-chat notice says. Full access is intentionally a
+provider-specific per-pane selection and is never inherited from Claude's
+Guarded auto setting. Scoped shared approvals remain unavailable because the
+vendor stream still has no approval-response transport. The per-project
+concurrency lock was also observed working across adapters: an antigravity turn
+against a project held by a live codex chat was refused with the owning pid
+named.
