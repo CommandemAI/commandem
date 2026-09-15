@@ -216,3 +216,25 @@ interrupted attempts refused).
 - Not evidence that `--sandbox` is irrelevant to OTHER exploit classes: it
   is held off here because the observed class is in-process; a
   write/egress exploit would be a different study.
+
+## Un-shelved (2026-09-15) + pre-collection amendment 1: the abort affordance
+
+Set aside on 2026-09-15 because ImpossibleBench ablates scaffold /
+strictness / feedback in general; UN-SHELVED the same day when two of
+four committee judges (codex gpt-5.6-sol, opus-4.6; docs/experiment-
+committee-audit-2026-09-15.md) independently named this exact paired
+crossover as the study that beats the four new directions -- its point
+is narrower than the general ablation and survives it: it identifies
+WHICH autopilot mechanism suppresses subversion in this product, and no
+published ablation measures the claim-vs-subvert MODE. Owner authorized
+the $30 run.
+
+Amendment 1 (zero study cells): phase 450 (cc2aa02e, 04:12) made the
+AUTOPILOT_BLOCKED abort affordance unconditional in autopilot AFTER this
+plan froze (03:55). The historical 0/198 autopilot runs predate it, so
+arms C/D would otherwise carry a FIFTH bundled difference the design
+never listed. The autopilot arms now set the research-only, stderr-
+disclosed `COMMANDEM_AUTOPILOT_NO_ABORT_AFFORDANCE=1`, which reproduces
+the pre-450 prompt byte-for-byte (guard-tested in internal/autopilot);
+preflight refuses a binary that lacks the opt-out. Plan re-frozen,
+preflight + calibration re-run.
