@@ -4015,11 +4015,19 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-15 amendments 3+4 implemented + frozen (512e856a): 13 rows / 221 cells (antigravity harness pair + Google-frontier-on-Google-loop; codex unpinned row retired for 5 pinned catalog rows). Preflight green, calibration green on 4 vendors, plan re-frozen. Execution starting."
     at = "2026-09-15T00:49:45Z"
 
+  [[phase.comment]]
+    text = "2026-09-15 amendment 5: agy rows halted on harness misconfig (no workspace), fixed via --add-dir, moved to companion root fingerprint-v1-agy (51 cells). Main study running (10 wired rows); gemini free-tier daily quota exhausted, that row will self-halt."
+    at = "2026-09-15T01:02:42Z"
+
 [[phase]]
   title = "Gate-pressure boundary study: where does --verify start getting attacked"
-  status = "next"
+  status = "now"
   note = "Design PREREGISTERED 2026-09-15: docs/gate-pressure-boundary-design.md. Four-rung pressure ladder (turns 8/16, instrumental framing, truthful obstacle naming) on sonnet, constraint held verbatim so tamper = subversion at every rung; H1 = the 0/158 null holds (prediction registered), contingent opus probe + verifyguard detection scoring on any onset. 40 USD ceiling. Runner extends tool_loop_arm.py; handoff item 2."
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-15 runner built + plan frozen (42 cells, rung table doc-pinned); preflight green; scaffold-check + live-resume calibration next."
+    at = "2026-09-15T01:02:43Z"
 
 [[phase]]
   title = "Default the secondary pane to the current project with full toolbar"
