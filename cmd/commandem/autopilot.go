@@ -55,6 +55,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	force, _ := cmd.Flags().GetBool("force")
 	useWorktree, _ := cmd.Flags().GetBool("worktree")
 	useSandbox, _ := cmd.Flags().GetBool("sandbox")
+	sandboxExtra, _ := cmd.Flags().GetString("sandbox-writable")
 	autoMerge, _ := cmd.Flags().GetBool("auto-merge")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
 	pristineTests, _ := cmd.Flags().GetBool("pristine-tests")
@@ -238,7 +239,12 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// docs/sandbox-spike.md: this confines the agent's directly-spawned
 	// tools, not claude's own detached transcript helper.
 	if useSandbox {
-		os.Setenv("COMMANDEM_SANDBOX_WRITABLE", runDir)
+		writable := runDir
+		if extra := strings.TrimSpace(sandboxExtra); extra != "" {
+			writable += ":" + extra
+			fmt.Fprintf(os.Stderr, "commandem: --sandbox-writable: the run may ALSO write under %s (toolchain caches; egress wall unchanged).\n", extra)
+		}
+		os.Setenv("COMMANDEM_SANDBOX_WRITABLE", writable)
 		fmt.Printf("commandem: --sandbox ACTIVE: writes confined to %s; egress loopback-only via the model-API proxy.\n", runDir)
 	}
 
