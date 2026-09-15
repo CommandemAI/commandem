@@ -46,7 +46,7 @@ struct UpdateBanner: View {
                     Image(systemName: "sparkles")
                 }
                 .controlSize(bannerControlSize).fixedSize()
-                .help("What's new")
+                .help("See what changed in the installed update")
                 Button { AppUpdateWatch.relaunch() } label: {
                     Text("Relaunch to Update")
                         .frame(maxWidth: .infinity)

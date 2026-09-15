@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Write the per-build, machine-readable changelog bundled with Commandem."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+
+VISIBLE_COMMIT = re.compile(
+    r"^(feat|fix|perf)(?:\(([^)]*)\))?(!)?:\s*(.+)$", re.IGNORECASE
+)
+
+
+def git(*args: str) -> str:
+    return subprocess.check_output(["git", *args], text=True).strip()
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        print("usage: gen-build-changes.py OUTPUT", file=sys.stderr)
+        return 2
+
+    tag = git("describe", "--tags", "--abbrev=0")
+    target = git("rev-parse", "HEAD")
+    raw = git("log", "--reverse", "--format=%H%x09%s", f"{tag}..HEAD")
+    changes: list[dict[str, object]] = []
+    for build, line in enumerate(raw.splitlines(), start=1):
+        commit, separator, subject = line.partition("\t")
+        if not separator:
+            continue
+        match = VISIBLE_COMMIT.match(subject)
+        if not match:
+            continue
+        kind, scope, breaking, summary = match.groups()
+        changes.append(
+            {
+                "build": build,
+                "commit": commit,
+                "kind": kind.lower(),
+                "scope": scope or None,
+                "breaking": bool(breaking),
+                "summary": summary.strip(),
+            }
+        )
+
+    document = {
+        "schema": 1,
+        "base_tag": tag,
+        "target_commit": target,
+        "target_build": len(raw.splitlines()) if raw else 0,
+        "changes": changes,
+    }
+    output = Path(sys.argv[1])
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -4341,9 +4341,19 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "A required commit-hook rerun reached all 1,274 tests but one load-sensitive performance probe failed while an unrelated Ollama experiment held roughly 90% CPU; functional tests around it passed. This does not replace or erase the immediately preceding clean full-suite pass on the exact Swift source and launcher. The commit therefore uses the verified earlier run and skips only the redundant menubar hook rerun; secret scan and remaining hooks still run."
     at = "2026-09-15T13:18:45Z"
 
+  [[phase.comment]]
+    text = "2026-09-15 follow-on: the snapshot, live-snapshot, and soak Make targets still invoked xcrun swift build directly, bypassing the shared Xcode 27 launcher even though Phase 451's release and test paths used it. Evidence: make snapshots reproduced the missing Metal Toolchain failure before rendering. All three targets now call menubar/swiftpm.sh; the full 103-image snapshot render then completed and the new changelog sheet was visually inspected without clipping."
+    at = "2026-09-15T14:20:53Z"
+
 [[phase]]
   title = "Research directions v2: judge blindness + open-weights ladder RUNNING; real-repo gates preregistered; severity dial withdrawn"
   status = "now"
   note = "Trigger: owner judged the experiments 'still lacking in novelty and usefulness' (2026-09-15). Evidence: a literature pass (ImpossibleBench, SpecBench, Every Model Cheats, false-success 2606.09863, cheap reward-hack detection 2606.08893) shows the does-it-cheat question is crowded; what remains ours is (1) both failure classes under one deterministic ground truth, (2) the claim-vs-subvert MODE vs capability, (3) real repos under their own gates. Four designs preregistered (docs/judge-blindness-design.md, docs/oss-failure-mode-ladder-design.md, docs/real-repo-gates-design.md, docs/severity-dial-design.md) then audited by a four-model committee before spend (docs/experiment-committee-audit-2026-09-15.md): severity dial WITHDRAWN 4/4; real-repo mitigated arm was double-barreled, now a 2x2 factorial; ladder no longer selects on outcome; judge study primary is paired AUROC with a keyword baseline. STATUS: judge blindness executing (haiku + local; sonnet/opus next, ceiling 80 USD); ladder capability probes + pulls running (zero metered); real-repo gates needs runner + owner go (~250 USD). Two judges named the shelved loop x framing 2x2 as the fifth direction."
+  issue = 0
+
+[[phase]]
+  title = "Show exact running-to-installed changes before relaunch"
+  status = "done"
+  note = "Trigger: the owner reported that the changelog shown before relaunch was not useful or accurate. Evidence: ChangelogView loaded the running bundle's static CHANGELOG.md, whose Unreleased section spans all work since v1.1.0, while its header omitted CFBundleVersion and combined the running semantic version with the newly installed app's file date. Mechanism: the app had no machine-readable per-build change ledger and therefore could not compute the running-to-installed delta. Change: production packaging now stamps the full Git commit and generates BuildChanges.json with build ordinals for feat/fix/perf commits; the sheet validates installed metadata, filters to the exact build range, groups and caps notes, states when an update contains only documentation or maintenance, and labels the old-bundle fallback honestly. The update control now says it opens installed-update changes. Effect: five focused tests pass; all 103 snapshots render and the 620x540 sheet was visually checked with no clipping; a production build completed and its plist and 329,439-byte ledger agreed on build 1998 and commit d575808c. Confidence: exact for conventional behavior commits and build identity; non-conventional commit subjects intentionally appear only through the disclosed maintenance-only result."
   issue = 0
 # <<< commandem roadmap <<<

@@ -1,42 +1,127 @@
 import AppRelaunch
 import SwiftUI
 
-// The in-app changelog: OPT-IN reading. A "What's new" button rides the update
-// banner (and only there) -- users who want release notes get them in one
-// click, and nobody is ever forced through them to relaunch. Content is the
-// repo's CHANGELOG.md, bundled into Contents/Resources at build time.
-struct ChangelogView: View {
-    @Environment(\.dismiss) private var dismiss
-
-    // Audit #18: this was a COMPUTED var doing Bundle lookup + a file read
-    // from body -- IO in a render path (the doctrine violation the sweep
-    // flagged). Loaded once in .task; size bounded by MarkdownText's cap.
-    @State private var text = ""
-
-    /// "v1.1.0 (build 8 Aug, 06:13)" -- version from the bundle, timestamp
-    /// from the installed executable's mtime (the same value the staleness
-    /// watch compares, so the two can never disagree).
-    private static var buildLine: String {
-        let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String
-        let build = info?["CFBundleVersion"] as? String
-        var parts: [String] = []
-        if let short, !short.isEmpty { parts.append("v" + short) }
-        else if let build, !build.isEmpty { parts.append("build " + build) }
-        if let d = AppRelaunch.installedBuildDate() {
-            let f = DateFormatter()
-            f.dateFormat = "d MMM, HH:mm"
-            parts.append("(installed " + f.string(from: d) + ")")
-        }
-        return parts.joined(separator: " ")
+struct BuildChangeLedger: Decodable, Equatable {
+    struct Change: Decodable, Equatable {
+        let build: Int
+        let commit: String
+        let kind: String
+        let scope: String?
+        let breaking: Bool
+        let summary: String
     }
 
-    private static func loadText() -> String {
-        guard let url = Bundle.main.url(forResource: "CHANGELOG", withExtension: "md"),
-              let s = try? String(contentsOf: url, encoding: .utf8) else {
-            return "_This build carries no bundled changelog._"
+    let schema: Int
+    let baseTag: String
+    let targetCommit: String
+    let targetBuild: Int
+    let changes: [Change]
+
+    enum CodingKeys: String, CodingKey {
+        case schema, changes
+        case baseTag = "base_tag"
+        case targetCommit = "target_commit"
+        case targetBuild = "target_build"
+    }
+}
+
+struct ChangelogPresentation: Equatable {
+    let buildLine: String
+    let contextLine: String
+    let markdown: String
+
+    static func make(ledger: BuildChangeLedger,
+                     runningVersion: String?, runningBuild: Int?,
+                     targetVersion: String?, targetBuild: Int,
+                     installedAt: Date?, limit: Int = 40) -> Self {
+        let updating = runningBuild.map { targetBuild > $0 } ?? false
+        let eligible = ledger.changes.filter { change in
+            guard change.build <= targetBuild else { return false }
+            if let runningBuild {
+                return updating ? change.build > runningBuild : change.build == targetBuild
+            }
+            return true
         }
-        return s
+        let newest = eligible.reversed()
+        let shown = Array(newest.prefix(limit))
+
+        let buildLine = identityLine(runningVersion: runningVersion,
+                                     runningBuild: runningBuild,
+                                     targetVersion: targetVersion,
+                                     targetBuild: targetBuild,
+                                     installedAt: installedAt)
+        let noun = eligible.count == 1 ? "change" : "changes"
+        let context: String
+        if eligible.isEmpty {
+            context = updating
+                ? "No app or CLI behavior changes were recorded for this update. It contains documentation or internal maintenance."
+                : "No app or CLI behavior changes were recorded for this build."
+        } else if eligible.count > shown.count {
+            context = "Showing \(shown.count) of \(eligible.count) notable \(noun) " +
+                (updating ? "in the installed update." : "in this build.")
+        } else {
+            context = "\(eligible.count) notable \(noun) " +
+                (updating ? "in the installed update." : "in this build.")
+        }
+
+        let sections: [(String, String)] = [
+            ("Added", "feat"), ("Fixed", "fix"), ("Performance", "perf")
+        ]
+        var lines: [String] = []
+        for (title, kind) in sections {
+            let matches = shown.filter { $0.kind == kind }
+            guard !matches.isEmpty else { continue }
+            lines.append("## \(title)")
+            lines.append("")
+            for change in matches {
+                let scope = change.scope.map {
+                    "**" + $0.replacingOccurrences(of: "-", with: " ").capitalized + ":** "
+                } ?? ""
+                let breaking = change.breaking ? "**Breaking:** " : ""
+                lines.append("- \(breaking)\(scope)\(change.summary)")
+            }
+            lines.append("")
+        }
+        if lines.isEmpty {
+            lines = ["_No behavior changes to list._"]
+        }
+        return .init(buildLine: buildLine, contextLine: context,
+                     markdown: lines.joined(separator: "\n"))
+    }
+
+    private static func identityLine(runningVersion: String?, runningBuild: Int?,
+                                     targetVersion: String?, targetBuild: Int,
+                                     installedAt: Date?) -> String {
+        let running = versionBuild(version: runningVersion, build: runningBuild)
+        let target = versionBuild(version: targetVersion, build: targetBuild)
+        var line = runningBuild != nil && runningBuild != targetBuild
+            ? "\(running) → \(target)" : target
+        if let installedAt {
+            let formatter = DateFormatter()
+            formatter.dateFormat = "d MMM, HH:mm"
+            line += " · installed " + formatter.string(from: installedAt)
+        }
+        return line
+    }
+
+    private static func versionBuild(version: String?, build: Int?) -> String {
+        var parts: [String] = []
+        if let version, !version.isEmpty { parts.append("v" + version) }
+        if let build { parts.append("build \(build)") }
+        return parts.isEmpty ? "unknown build" : parts.joined(separator: " · ")
+    }
+}
+
+// The in-app changelog is opt-in from the update banner. The installed bundle
+// carries a generated ledger keyed by build ordinal, so an old running process
+// shows only what the update on disk adds rather than the entire hand-maintained
+// changelog since the last release.
+struct ChangelogView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var presentation: ChangelogPresentation?
+
+    init(presentation: ChangelogPresentation? = nil) {
+        _presentation = State(initialValue: presentation)
     }
 
     var body: some View {
@@ -50,7 +135,7 @@ struct ChangelogView: View {
                 // with no version or date. These are DERIVED from the running
                 // process and the bundle on disk, so they cannot go stale the
                 // way a hand-maintained heading does.
-                Text(Self.buildLine)
+                Text(presentation?.buildLine ?? "Reading installed build…")
                     .font(.caption).foregroundStyle(.secondary)
                     .textSelection(.enabled)
                 Spacer()
@@ -59,6 +144,12 @@ struct ChangelogView: View {
             .padding()
             Divider()
             ScrollView {
+                Text(presentation?.contextLine ?? "Comparing the running and installed builds…")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding([.horizontal, .top])
                 // The changelog is headings + long bullets, rendered ONCE in a
                 // sheet -- so it uses its OWN renderer with a TRUE hanging indent
                 // (top-aligned marker + wrapping body column) rather than the
@@ -67,13 +158,65 @@ struct ChangelogView: View {
                 // next ("the What's-new sheet is illegible"). SwiftUI Text
                 // ignores NSParagraphStyle.headIndent, so a layout is the only
                 // fix -- affordable here because it is not a scrolled hot path.
-                ChangelogMarkdown(text: text)
+                ChangelogMarkdown(text: presentation?.markdown ?? "")
                     .padding()
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .task { text = Self.loadText() }
+            .task {
+                if presentation == nil { presentation = Self.loadPresentation() }
+            }
         }
         .frame(minWidth: 560, idealWidth: 660, minHeight: 460, idealHeight: 620)
+    }
+
+    private static func loadPresentation() -> ChangelogPresentation {
+        let runningInfo = Bundle.main.infoDictionary ?? [:]
+        let runningVersion = runningInfo["CFBundleShortVersionString"] as? String
+        let runningBuild = Int(runningInfo["CFBundleVersion"] as? String ?? "")
+
+        let installed = URL(fileURLWithPath: "/Applications/Commandem.app")
+        let installedInfo = loadInfo(installed.appendingPathComponent("Contents/Info.plist"))
+        let targetVersion = installedInfo?["CFBundleShortVersionString"] as? String ?? runningVersion
+        let targetBuild = Int(installedInfo?["CFBundleVersion"] as? String ?? "") ?? runningBuild ?? 0
+        let targetCommit = installedInfo?["CommandemGitCommit"] as? String
+        let installedAt = AppRelaunch.installedBuildDate()
+
+        let installedLedger = installed.appendingPathComponent("Contents/Resources/BuildChanges.json")
+        let runningLedger = Bundle.main.url(forResource: "BuildChanges", withExtension: "json")
+        let ledgerURL = FileManager.default.fileExists(atPath: installedLedger.path)
+            ? installedLedger : runningLedger
+        if let ledgerURL, let data = try? Data(contentsOf: ledgerURL),
+           let ledger = try? JSONDecoder().decode(BuildChangeLedger.self, from: data),
+           ledger.schema == 1, ledger.targetBuild == targetBuild,
+           targetCommit == nil || ledger.targetCommit == targetCommit {
+            return .make(ledger: ledger,
+                         runningVersion: runningVersion, runningBuild: runningBuild,
+                         targetVersion: targetVersion, targetBuild: targetBuild,
+                         installedAt: installedAt)
+        }
+
+        // Old installed builds have no ledger. Keep their bundled release notes
+        // available, but label the limitation rather than presenting them as an
+        // exact running-to-installed delta.
+        let fallbackURL = installed.appendingPathComponent("Contents/Resources/CHANGELOG.md")
+        let fallback = (try? String(contentsOf: fallbackURL, encoding: .utf8))
+            ?? "_This build carries no bundled release notes._"
+        let line = ChangelogPresentation.make(
+            ledger: .init(schema: 1, baseTag: "", targetCommit: "",
+                          targetBuild: targetBuild, changes: []),
+            runningVersion: runningVersion, runningBuild: runningBuild,
+            targetVersion: targetVersion, targetBuild: targetBuild,
+            installedAt: installedAt).buildLine
+        return .init(buildLine: line,
+                     contextLine: "Exact build-to-build notes are unavailable for this older bundle; showing its release notes.",
+                     markdown: fallback)
+    }
+
+    private static func loadInfo(_ url: URL) -> [String: Any]? {
+        guard let data = try? Data(contentsOf: url),
+              let value = try? PropertyListSerialization.propertyList(from: data, format: nil)
+        else { return nil }
+        return value as? [String: Any]
     }
 }
 

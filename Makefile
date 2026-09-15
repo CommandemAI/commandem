@@ -163,7 +163,7 @@ cli-docs:
 SNAPHANG ?= 300
 LIVEHANG ?= 180
 snapshots:
-	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all /usr/bin/xcrun --toolchain XcodeDefault swift build -c debug
+	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
 	mkdir -p $(SNAPDIR)
 	rm -f $(SNAPDIR)/*.png
 	@COMMANDEM_SNAPSHOT=$(abspath $(SNAPDIR)) menubar/.build/debug/CommandemMenuBar >/dev/null 2>&1 & \
@@ -187,7 +187,7 @@ snapshots:
 # See LiveSnapshot.swift + "tested visually" in CLAUDE.md.
 LIVEDIR ?= menubar/.live-snapshots
 live-snapshots:
-	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all /usr/bin/xcrun --toolchain XcodeDefault swift build -c debug
+	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
 	mkdir -p $(LIVEDIR)
 	rm -f $(LIVEDIR)/*.png
 	@COMMANDEM_LIVE_SNAPSHOT=$(abspath $(LIVEDIR)) menubar/.build/debug/CommandemMenuBar >/dev/null 2>&1 & \
@@ -266,7 +266,7 @@ soak-preflight:
 	fi
 
 soak: soak-preflight
-	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all /usr/bin/xcrun --toolchain XcodeDefault swift build -c debug
+	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
 	rm -rf $(SOAKDIR) && mkdir -p $(SOAKDIR)
 	@COMMANDEM_SOAK=1 COMMANDEM_SOAK_SECONDS=$(SOAKSECS) \
 	COMMANDEM_SOAK_SESSIONS=$(SOAKSESSIONS) COMMANDEM_SOAK_SECOND=$(SOAKSECOND) \
