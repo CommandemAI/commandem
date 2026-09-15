@@ -250,18 +250,15 @@ private struct ProviderSelectionMenu: View {
                     }
                 }
             } label: {
-                HStack(spacing: 5) {
-                    Text(label(selection)).lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 8, weight: .semibold))
-                }
-                .foregroundStyle(foreground)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Surface.elevated.color ?? Color(nsColor: .controlBackgroundColor),
-                            in: RoundedRectangle(cornerRadius: 6))
+                Text(label(selection)).lineLimit(1)
+                    .foregroundStyle(foreground)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Surface.elevated.color ?? Color(nsColor: .controlBackgroundColor),
+                                in: RoundedRectangle(cornerRadius: 6))
             }
             .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
             .accessibilityLabel(title)
         }
         .frame(maxWidth: maxWidth)
