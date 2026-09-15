@@ -169,6 +169,7 @@ enum LiveSnapshot {
         hasRun = true
         Task { @MainActor in
             func settle(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            let originalSidebarDensity = UserDefaults.standard.bool(forKey: "commandem.sidebarCollapsed")
 
             await settle(2.6) // window up + first stream snapshot loaded
 
@@ -186,6 +187,17 @@ enum LiveSnapshot {
             model.pendingWindowCommand = "nextProject"
             await settle(0.8)
             capture("live-01-window-default")
+
+            // Phase 109 P1: prove the real NavigationSplitView accepts the
+            // narrow 58pt column and the project rail remains visible beside
+            // the assembled detail panes. Restore expanded density for the
+            // remaining fixtures, then restore the user's original preference
+            // before terminating.
+            model.pendingWindowCommand = "sidebar:compact"
+            await settle(0.8)
+            capture("live-01b-sidebar-compact")
+            model.pendingWindowCommand = "sidebar:expanded"
+            await settle(0.8)
 
             // THE CHAT PANE, on a project with a REAL transcript. Added
             // 2026-08-19 after the owner reported the document renderer "looks
@@ -271,6 +283,7 @@ enum LiveSnapshot {
             // overkill for a v1 audit). Home is captured via a clean relaunch if
             // needed; the default + settings tabs are the high-value set.
 
+            UserDefaults.standard.set(originalSidebarDensity, forKey: "commandem.sidebarCollapsed")
             log("done")
             NSApp.terminate(nil)
         }

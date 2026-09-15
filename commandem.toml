@@ -1085,9 +1085,20 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   milestone = "Reach native parity across every surface"
   issue = 0
 
+  [[phase.task]]
+    title = "P1: persisted icons-only project rail with status, terminal, and unread signals"
+    done = true
+
+  [[phase.task]]
+    title = "P2: Projects, Files, Search, Diff, and Agents activity destinations with re-click collapse"
+
   [[phase.comment]]
     text = "STARTED 2026-09-15. Trigger: collapsing the current NavigationSplitView removes every project affordance, while the phase asks for avatar and status navigation to remain. Evidence: commandem.sidebarCollapsed maps directly to detailOnly and the file toggle replaces the whole sidebar. Mechanism: collapse controls column existence rather than sidebar density. First increment: repurpose the existing persisted collapse state as a compact avatar rail, preserve selection, click actions, context menus, status and unread signals, and verify both densities in snapshots. The larger Projects, Files, Search, Diff and Agents activity switcher remains a separate layout increment after this low-risk foundation."
     at = "2026-09-15T05:43:47Z"
+
+  [[phase.comment]]
+    text = "P1 COMPLETE 2026-09-15. Trigger and mechanism confirmed: detailOnly erased project navigation because collapse controlled the NavigationSplitView column rather than its density. Change: Cmd-B, the title-bar control, and the palette now switch the existing persisted state between the 260-point full sidebar and a 58-point icons-only rail. Every compact target keeps avatar, semantic status, live-terminal, unread, selection, context-menu, and configured click behavior; a file-browser double-click expands the panel so the result is visible. Compact title-bar chrome reduces to the expand control so it does not overlap the traffic lights. Evidence: isolated snapshot 07b shows ten readable targets and all badge kinds; the real-window live-01b capture proves the assembled split shrinks to 58 points without disturbing either detail pane; 98 off-screen views and 11 live states rendered; the full Swift suite passed 1,256 tests with 26 intentional skips and zero failures; the isolated workbench reran 16 focused window and AppStorage-budget tests clean. Confidence: compact rendering, persistence source, and assembled geometry are proven. Phase stays NOW for P2 activity destinations and panel switching."
+    at = "2026-09-15T05:57:46Z"
 
 [[phase]]
   title = "Live assembled-window visual verification"

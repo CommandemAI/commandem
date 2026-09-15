@@ -291,19 +291,12 @@ struct CommandemWindowView: View {
     // render -- a FileManager.fileExists in a hot view body was an anti-pattern.
     @State private var companionTomlName: String?
     @State private var companionTomlExists = false
-    // Sidebar collapse, driven by a button in our own top bar (the automatic
+    // Sidebar density, driven by a button in our own top bar (the automatic
     // NavigationSplitView toggle is hidden -- it rendered as its own stray row).
-    // PERSISTED across relaunch (was @State, so a collapsed sidebar reopened on
-    // every launch): a Bool pref backs a computed NavigationSplitViewVisibility
-    // binding. NavigationSplitViewVisibility isn't @AppStorage-able directly, so
-    // the Bool is the source of truth and columnVisibilityBinding derives it.
+    // PERSISTED across relaunch. The compact state keeps a narrow avatar/status
+    // rail visible instead of removing project navigation altogether; that rail
+    // is the low-risk foundation for the activity destinations in phase 109.
     @AppStorage("commandem.sidebarCollapsed") private var sidebarCollapsed = false
-    private var columnVisibilityBinding: Binding<NavigationSplitViewVisibility> {
-        Binding(
-            get: { sidebarCollapsed ? .detailOnly : .all },
-            set: { sidebarCollapsed = ($0 == .detailOnly) }
-        )
-    }
     // Default the window to two panes: on launch (per session) the second pane
     // opens on the current project's Diff -- the review split -- unless the user
     // turned it off or already has a second pane. Toggle lives in the View menu.
@@ -896,7 +889,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "New project (guided)") { showGuidedNew = true },
             PaletteCommand(title: "Guide (help / concepts)") { showHelp = true },
             PaletteCommand(title: "Keyboard shortcuts") { showShortcuts = true },
-            PaletteCommand(title: "Toggle sidebar") {
+            PaletteCommand(title: "Toggle sidebar density") {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
                     sidebarCollapsed.toggle()
                 }
@@ -1938,36 +1931,41 @@ struct CommandemWindowView: View {
     // right edge, where the group is aligned).
     @ViewBuilder private var titlebarLeadingButtons: some View {
         HStack(spacing: 14) {
-            Button {
-                if secondaryContent != nil {
-                    secondaryContent = nil
-                } else if let sel = selection {
-                    pinSecondPane(sel) // pin-default tab, never silently Diff
+            // The 58pt compact rail has room for one title-bar control. Pane
+            // actions remain available through Cmd-\\ and the palette; showing
+            // all four here would push them under the traffic lights.
+            if !sidebarCollapsed {
+                Button {
+                    if secondaryContent != nil {
+                        secondaryContent = nil
+                    } else if let sel = selection {
+                        pinSecondPane(sel) // pin-default tab, never silently Diff
+                    }
+                } label: {
+                    Image(systemName: secondaryContent != nil
+                          ? "rectangle"
+                          : (paneSplitVertical ? "rectangle.split.1x2" : "rectangle.split.2x1"))
                 }
-            } label: {
-                Image(systemName: secondaryContent != nil
-                      ? "rectangle"
-                      : (paneSplitVertical ? "rectangle.split.1x2" : "rectangle.split.2x1"))
+                .help(secondaryContent != nil
+                      ? "Close the second pane"
+                      : "Split: open the current project in a second pane (Chat | Diff)")
+                .disabled(selection == nil && secondaryContent == nil)
+                Button { openImageInPane() } label: { Image(systemName: "photo") }
+                    .help("Open an image in the second pane (preview / analyze)")
+                // Second-pane toggle: shows/hides the free second pane. SHOWING
+                // always produces a visible pane (roadmap companion, or the project
+                // if none) so the button is never a dead no-op. The filled icon
+                // reflects the current state; accent whenever a project is selected,
+                // so it never looks disabled where you'd click it to bring it back.
+                Button { toggleRoadmapCompanion() } label: {
+                    Image(systemName: secondPaneShowing ? "map.fill" : "map")
+                }
+                .foregroundStyle(selection != nil ? Color.accentColor : .secondary)
+                .help(secondPaneShowing
+                      ? "Hide the second pane"
+                      : "Show the second pane (roadmap, or the project)")
+                .disabled(selection == nil)
             }
-            .help(secondaryContent != nil
-                  ? "Close the second pane"
-                  : "Split: open the current project in a second pane (Chat | Diff)")
-            .disabled(selection == nil && secondaryContent == nil)
-            Button { openImageInPane() } label: { Image(systemName: "photo") }
-                .help("Open an image in the second pane (preview / analyze)")
-            // Second-pane toggle: shows/hides the free second pane. SHOWING
-            // always produces a visible pane (roadmap companion, or the project
-            // if none) so the button is never a dead no-op. The filled icon
-            // reflects the current state; accent whenever a project is selected,
-            // so it never looks disabled where you'd click it to bring it back.
-            Button { toggleRoadmapCompanion() } label: {
-                Image(systemName: secondPaneShowing ? "map.fill" : "map")
-            }
-            .foregroundStyle(selection != nil ? Color.accentColor : .secondary)
-            .help(secondPaneShowing
-                  ? "Hide the second pane"
-                  : "Show the second pane (roadmap, or the project)")
-            .disabled(selection == nil)
             Button {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
                     sidebarCollapsed.toggle()
@@ -1975,7 +1973,7 @@ struct CommandemWindowView: View {
             } label: {
                 Image(systemName: "sidebar.left")
             }
-            .help("Show or hide the sidebar")
+            .help(sidebarCollapsed ? "Expand the project sidebar" : "Collapse to project icons")
         }
         .buttonStyle(.borderless).font(.body).foregroundStyle(.secondary)
     }
@@ -2135,9 +2133,11 @@ struct CommandemWindowView: View {
         // fix and the unnamed kind this campaign has twice regressed on.
         // Off by default: _printChanges is itself expensive.
         if RenderWatch.traceChanges { Self._printChanges() }
-        return NavigationSplitView(columnVisibility: columnVisibilityBinding) {
+        return NavigationSplitView {
             Group {
-            if sidebarFiles, let fsel = selection,
+            if sidebarCollapsed {
+                compactProjectList
+            } else if sidebarFiles, let fsel = selection,
                let fp = model.projects.first(where: { $0.name == fsel }) {
                 // File-browser mode: the sidebar shows the selected project's
                 // file tree; a click opens the file in the second pane.
@@ -2248,7 +2248,10 @@ struct CommandemWindowView: View {
             }
             } // end else (project list)
             } // end Group (project list vs file browser)
-            .navigationSplitViewColumnWidth(min: 220, ideal: 260)
+            .navigationSplitViewColumnWidth(
+                min: sidebarCollapsed ? 58 : 220,
+                ideal: sidebarCollapsed ? 58 : 260,
+                max: sidebarCollapsed ? 58 : 420)
             .navigationTitle("Commandem")
             // Visible update affordance (user request): the persistent tray
             // MENU item exists, but a pending build deserves an in-window
@@ -2827,6 +2830,8 @@ struct CommandemWindowView: View {
             // Navigation.
             case "nextProject": moveSelection(1)
             case "prevProject": moveSelection(-1)
+            case "sidebar:compact": sidebarCollapsed = true
+            case "sidebar:expanded": sidebarCollapsed = false
             // Dispatch on the selected project.
             case "openClaude": if let s = selection { CommandemDispatch.open(commandemPath: model.commandemPath, project: s) }
             case "openCode": if let s = selection { CommandemDispatch.openCode(commandemPath: model.commandemPath, project: s) }
@@ -2963,6 +2968,55 @@ struct CommandemWindowView: View {
         .modifier(HideSidebarToggle())
     }
 
+    /// The projects in the same order as the expanded sidebar, resolved to
+    /// value snapshots once for the compact rail. Keeping one row per project
+    /// matters when smart groups overlap: the expanded sidebar may repeat a
+    /// project under a smart section, but an icon rail must stay spatially
+    /// stable and unambiguous.
+    private var compactSidebarProjects: [CommandemProject] {
+        let byName = Dictionary(uniqueKeysWithValues: model.projects.map { ($0.name, $0) })
+        var seen = Set<String>()
+        return sidebarOrder.compactMap { name in
+            guard seen.insert(name).inserted else { return nil }
+            return byName[name]
+        }
+    }
+
+    /// Icons-only project navigation shown by Cmd-B / the title-bar sidebar
+    /// button. It preserves the full row's selection, configured click actions,
+    /// context menu, status, terminal, and unread signals while giving the
+    /// detail panes back roughly 200 points of horizontal space.
+    @ViewBuilder private var compactProjectList: some View {
+        List(selection: $selection) {
+            ForEach(compactSidebarProjects) { p in
+                CompactProjectRow(
+                    name: p.name,
+                    detail: rowDetail(p),
+                    dotColor: statusColor(p),
+                    statusText: statusText(p),
+                    terminalLive: TerminalRegistry.shared.isLive(p.name),
+                    boardUnread: p.boardUnread ?? 0,
+                    avatar: ProjectAvatar(p, size: 28))
+                    .equatable()
+                    .tag(p.name)
+                    .contextMenu { rowMenu(p) }
+                    .listRowInsets(EdgeInsets(top: 6, leading: 9, bottom: 6, trailing: 9))
+                    .simultaneousGesture(TapGesture(count: 1).onEnded {
+                        selection = p.name
+                        applySidebarClick(sidebarSingleClick, to: p.name)
+                    })
+                    .simultaneousGesture(TapGesture(count: 2).onEnded {
+                        selection = p.name
+                        applySidebarClick(sidebarDoubleClick, to: p.name)
+                    })
+            }
+        }
+        .listStyle(.sidebar)
+        .themedListBackground(.sidebar)
+        .background(LayoutBeaconProbe(counter: .sidebar))
+        .background(LayoutBeaconProbe(counter: .sidebar, sub: .sidebar))
+    }
+
     @ViewBuilder
     private func section(_ title: String, _ projects: [CommandemProject]) -> some View {
         if !projects.isEmpty {
@@ -3062,6 +3116,10 @@ struct CommandemWindowView: View {
     private func applySidebarClick(_ action: String, to project: String) {
         if action == "sidebar-files" {
             sidebarFiles = true
+            // A file tree needs the full panel. This also makes the configured
+            // double-click action useful from the compact project rail instead
+            // of changing an invisible mode behind it.
+            sidebarCollapsed = false
         } else {
             // Leave file-browser mode only for an action that actually
             // NAVIGATES. "open" (the single-click default) is a no-op tab-wise,
@@ -3493,6 +3551,73 @@ struct CommandemWindowView: View {
 // accurately (the live NavigationSplitView sidebar renders white in
 // off-screen capture). Pure: caller supplies the computed dot color
 // and detail string.
+//
+// CompactProjectRow is the icons-only density of that same information. The
+// avatar remains the target; status, live-terminal, and unread state stay
+// visible as small badges, while the complete project/state description is
+// available to VoiceOver and on hover.
+struct CompactProjectRow: View, Equatable {
+    let name: String
+    let detail: String
+    let dotColor: Color
+    let statusText: String
+    let terminalLive: Bool
+    let boardUnread: Int
+    let avatar: ProjectAvatar
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.name == b.name && a.detail == b.detail && a.dotColor == b.dotColor
+            && a.statusText == b.statusText && a.terminalLive == b.terminalLive
+            && a.boardUnread == b.boardUnread && a.avatar == b.avatar
+    }
+
+    private var accessibilityDescription: String {
+        var parts = [name, statusText]
+        if !detail.isEmpty { parts.append(detail) }
+        if terminalLive { parts.append("live terminal") }
+        if boardUnread > 0 {
+            parts.append("\(boardUnread) unread board message\(boardUnread == 1 ? "" : "s")")
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            avatar
+            Circle()
+                .fill(dotColor)
+                .frame(width: 9, height: 9)
+                .overlay(Circle().stroke(
+                    Surface.sidebar.color ?? Color(nsColor: .windowBackgroundColor),
+                    lineWidth: 1.5))
+                .offset(x: 2, y: 2)
+        }
+        .overlay(alignment: .topTrailing) {
+            if boardUnread > 0 {
+                Text(boardUnread > 9 ? "9+" : "\(boardUnread)")
+                    .font(.system(size: 7, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 3).padding(.vertical, 1)
+                    .background(Color.accentColor, in: Capsule())
+                    .offset(x: 7, y: -5)
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if terminalLive {
+                Image(systemName: "terminal.fill")
+                    .font(.system(size: 7, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .offset(x: -3, y: 4)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 30)
+        .contentShape(Rectangle())
+        .help(accessibilityDescription)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityDescription)
+    }
+}
+
 // Bulk-select sidebar row: ProjectRow plus the selection checkbox, as an
 // EQUATABLE child struct per the render doctrine -- == over value data with
 // the closure excluded, `on` folded in so the tapped row itself updates.

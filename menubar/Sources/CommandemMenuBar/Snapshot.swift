@@ -523,6 +523,27 @@ enum Snapshot {
             .listStyle(.sidebar)
         }
 
+        shot("07b-sidebar-compact", into: dir, size: CGSize(width: 58, height: 700)) {
+            // Phase 109 P1: Cmd-B retains an icons-only project rail instead
+            // of erasing navigation. Exercise each signal that must survive
+            // the density change: avatar, status, terminal, and unread count.
+            List {
+                ForEach(Array(m.projects.prefix(10).enumerated()), id: \.element.id) { index, p in
+                    CompactProjectRow(
+                        name: p.name,
+                        detail: index == 0 ? "2 checks need attention" : "Idle",
+                        dotColor: index == 0 ? .orange : (index < 3 ? .blue : .secondary),
+                        statusText: index == 0 ? "needs attention" : (index < 3 ? "active" : "idle"),
+                        terminalLive: index == 1,
+                        boardUnread: index == 0 ? 3 : 0,
+                        avatar: ProjectAvatar(p, size: 28))
+                        .listRowInsets(EdgeInsets(top: 6, leading: 9, bottom: 6, trailing: 9))
+                }
+            }
+            .listStyle(.sidebar)
+            .themedListBackground(.sidebar)
+        }
+
         trace("15-activity-chart")
         shot("15-activity-chart", into: dir, size: CGSize(width: 560, height: 420)) {
             ActivityChart(rows: [
