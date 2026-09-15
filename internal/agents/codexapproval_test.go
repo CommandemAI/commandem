@@ -49,6 +49,7 @@ func TestCodexAppServerFixture(t *testing.T) {
 		case "turn/start":
 			var p struct {
 				Effort        string
+				Summary       string
 				ThreadID      string
 				SandboxPolicy struct {
 					Type          string
@@ -57,7 +58,7 @@ func TestCodexAppServerFixture(t *testing.T) {
 				Input []struct{ Text string }
 			}
 			_ = json.Unmarshal(m.Params, &p)
-			if p.ThreadID != "owned-thread" || p.SandboxPolicy.Type != "workspaceWrite" || p.SandboxPolicy.NetworkAccess {
+			if p.ThreadID != "owned-thread" || p.SandboxPolicy.Type != "workspaceWrite" || p.SandboxPolicy.NetworkAccess || p.Summary != "detailed" {
 				os.Exit(4)
 			}
 			if want := os.Getenv("COMMANDEM_TEST_EXPECT_EFFORT"); want != "" && p.Effort != want {
@@ -67,6 +68,14 @@ func TestCodexAppServerFixture(t *testing.T) {
 			if p.Input[0].Text == "disconnect" {
 				os.Exit(0)
 			}
+			if p.Input[0].Text == "summary-only" {
+				note("item/completed", map[string]any{"threadId": "owned-thread", "turnId": "turn", "item": map[string]any{"type": "reasoning", "id": "reasoning", "summary": []string{"completed summary fallback"}}})
+				note("item/completed", map[string]any{"threadId": "owned-thread", "turnId": "turn", "item": map[string]any{"type": "agentMessage", "id": "answer", "text": "done"}})
+				note("turn/completed", map[string]any{"threadId": "owned-thread", "turn": map[string]string{"id": "turn", "status": "completed"}})
+				continue
+			}
+			note("item/reasoning/summaryTextDelta", map[string]any{"threadId": "owned-thread", "turnId": "turn", "itemId": "reasoning", "delta": "fixture reasoning summary"})
+			note("item/completed", map[string]any{"threadId": "owned-thread", "turnId": "turn", "item": map[string]any{"type": "reasoning", "id": "reasoning", "summary": []string{"fixture reasoning summary"}}})
 			method := "item/commandExecution/requestApproval"
 			params := map[string]any{"threadId": "owned-thread", "turnId": "turn", "itemId": "item", "command": "git push origin main", "cwd": "/fixture", "reason": "Publish changes"}
 			if p.Input[0].Text == "file" || p.Input[0].Text == "file-updated" {
@@ -141,17 +150,39 @@ func TestCodexApprovalAllowDenyFileAndStaleReply(t *testing.T) {
 				t.Fatalf("%s %v %+v", sid, err, events)
 			}
 			joined := ""
+			thinking := 0
 			for _, e := range events {
 				joined += e.Text + " " + e.Event + "\n"
+				if e.Event == "thinking" {
+					thinking++
+				}
 			}
 			want := "decision=accept"
 			if kind == "deny" {
 				want = "decision=decline"
 			}
-			if !strings.Contains(joined, want) || !strings.Contains(joined, "did not match") || !strings.Contains(joined, "confirm_resolved") {
+			if !strings.Contains(joined, want) || !strings.Contains(joined, "did not match") || !strings.Contains(joined, "confirm_resolved") || thinking != 1 || !strings.Contains(joined, "fixture reasoning summary") {
 				t.Fatal(joined)
 			}
 		})
+	}
+}
+
+func TestCodexApprovalCompletedReasoningFallback(t *testing.T) {
+	codexApprovalFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var thoughts []string
+	_, err := runCodexApprovalTurn(ctx, ChatOpts{WorkingDir: t.TempDir(), Mode: "default", InteractiveApproval: true}, "owned-thread", "summary-only", func(e ChatEvent) {
+		if e.Event == "thinking" {
+			thoughts = append(thoughts, e.Text)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(thoughts) != 1 || thoughts[0] != "completed summary fallback" {
+		t.Fatalf("thinking fallback = %q", thoughts)
 	}
 }
 func TestCodexApprovalCancelAndDisconnect(t *testing.T) {
