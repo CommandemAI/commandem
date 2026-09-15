@@ -137,3 +137,21 @@ executables confirmed terminal input, exact native arguments and preserved PID.
 Seventeen Swift tests passed, including registry persistence/close and mounted
 terminal layout; Go dispatch/CLI checks passed. Browser authorization itself
 remains a user operation and is not claimed tested.
+
+## Live verification (2026-09-15)
+
+The account sign-in gap is closed. With the owner signed in, `commandem model
+--agent antigravity --json` returned the real native catalog (14 models:
+Gemini 3.8/3.7/3.6 Flash and 3.1 Pro effort variants, Claude Sonnet 4.6 /
+Opus 4.6 Thinking, GPT-OSS 120B Medium). A live one-turn chat through the
+adapter on a registered project produced session/delta/message/result events
+end to end, and a two-turn probe confirmed real conversation resume: the same
+conversation ID was reused on turn 2 via `--conversation`, and the model
+recalled turn-1 content. Turn usage remains reported unavailable, as designed
+(native usage is conversation-cumulative).
+
+Still unverified live: tool execution and soft-denial surfacing under the
+terminal sandbox (the probes were text-only turns), and the interactive
+approval limitations stand as documented. The per-project concurrency lock was
+also observed working across adapters: an antigravity turn against a project
+held by a live codex chat was refused with the owning pid named.
