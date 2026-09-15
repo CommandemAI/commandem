@@ -672,10 +672,8 @@ func TestGeminiErrorOutcomes(t *testing.T) {
 	}
 }
 
-// Codex reasoning effort rides the config override on BOTH branches (395.1):
-// only the vendor's own vocabulary passes; Claude tiers never map (cmdChat
-// refuses them upstream, codexEffort drops them as defense in depth).
-func TestCodexEffortForwardedOnFirstTurnAndResume(t *testing.T) {
+// Codex effort and user-visible reasoning summaries ride BOTH exec branches.
+func TestCodexReasoningOptionsForwardedOnFirstTurnAndResume(t *testing.T) {
 	has := func(cmd *exec.Cmd, want string) bool {
 		for _, a := range cmd.Args {
 			if a == want {
@@ -688,9 +686,15 @@ func TestCodexEffortForwardedOnFirstTurnAndResume(t *testing.T) {
 	if !has(first, "model_reasoning_effort=high") {
 		t.Fatalf("first turn missing effort: %v", first.Args)
 	}
+	if !has(first, "model_reasoning_summary=detailed") {
+		t.Fatalf("first turn missing reasoning summary: %v", first.Args)
+	}
 	res := (codexAgent{}).Command(t.Context(), "/repo", "sess", "go", "", "", "minimal")
 	if !has(res, "model_reasoning_effort=minimal") {
 		t.Fatalf("resume missing effort: %v", res.Args)
+	}
+	if !has(res, "model_reasoning_summary=detailed") {
+		t.Fatalf("resume missing reasoning summary: %v", res.Args)
 	}
 	for _, invalid := range []string{"", "default", "invalid"} {
 		c := (codexAgent{}).Command(t.Context(), "/repo", "", "go", "", "", invalid)

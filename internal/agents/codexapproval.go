@@ -46,6 +46,7 @@ type codexApprovalItem struct {
 	AggregatedOutput string            `json:"aggregatedOutput"`
 	ExitCode         *int              `json:"exitCode"`
 	Changes          []codexFileChange `json:"changes"`
+	Summary          []string          `json:"summary"`
 }
 type codexPendingApproval struct {
 	actions []policy.GrantAction
@@ -201,6 +202,10 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	if effort := codexEffort(opts.Effort); effort != "" {
 		turnParams["effort"] = effort
 	}
+	// Codex exposes user-visible reasoning summaries separately from effort.
+	// Without this override it may create reasoning items with no summary parts,
+	// leaving Commandem's thinking surface silent for the whole turn.
+	turnParams["summary"] = "detailed"
 	result, err = rpc("turn/start", turnParams)
 	if err != nil {
 		return sid, err
@@ -221,6 +226,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 		}
 	}()
 	items := map[string]codexApprovalItem{}
+	reasoningStreamed := map[string]bool{}
 	cacheFile := func(item codexApprovalItem) error {
 		size := func(x codexApprovalItem) int {
 			n := len(x.ID)
@@ -493,7 +499,10 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				return sid, err
 			}
 		case "item/reasoning/summaryTextDelta":
-			emit(ChatEvent{Event: "thinking", Ts: nowRFC(), Text: p.Delta})
+			if p.Delta != "" {
+				reasoningStreamed[p.ItemID] = true
+				emit(ChatEvent{Event: "thinking", Ts: nowRFC(), Text: p.Delta})
+			}
 		case "item/agentMessage/delta":
 			emit(ChatEvent{Event: "delta", Ts: nowRFC(), Text: p.Delta})
 		case "item/started":
@@ -516,6 +525,18 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			case "fileChange":
 				delete(items, item.ID)
 				emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: item.ID, Text: "Codex file changes: " + item.Status, ToolError: item.Status != "completed"})
+			case "reasoning":
+				// Some transports coalesce the summary into item/completed instead
+				// of streaming deltas. Preserve that record, while avoiding a second
+				// copy when summaryTextDelta already painted it live.
+				if !reasoningStreamed[item.ID] {
+					for _, summary := range item.Summary {
+						if summary != "" {
+							emit(ChatEvent{Event: "thinking", Ts: nowRFC(), Text: summary})
+						}
+					}
+				}
+				delete(reasoningStreamed, item.ID)
 			}
 		case "thread/tokenUsage/updated":
 			usageReported = true

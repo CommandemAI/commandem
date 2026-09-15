@@ -548,7 +548,8 @@ func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 	var args []string
 	if resumeID == "" {
 		// First turns accept the dedicated sandbox option.
-		args = []string{"exec", "--json", "-s", codexSandbox(mode), "--skip-git-repo-check"}
+		args = []string{"exec", "--json", "-s", codexSandbox(mode), "--skip-git-repo-check",
+			"-c", "model_reasoning_summary=detailed"}
 		if model != "" && model != "default" {
 			args = append(args, "-m", model)
 		}
@@ -559,7 +560,8 @@ func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 	} else {
 		// Resume has no -s flag. Carry the current policy through its supported
 		// config override, so reopening a thread cannot inherit an older mode.
-		args = []string{"exec", "resume", "--json", "-c", "sandbox_mode=" + codexSandbox(mode)}
+		args = []string{"exec", "resume", "--json", "-c", "sandbox_mode=" + codexSandbox(mode),
+			"-c", "model_reasoning_summary=detailed"}
 		if model != "" && model != "default" {
 			args = append(args, "-m", model)
 		}
