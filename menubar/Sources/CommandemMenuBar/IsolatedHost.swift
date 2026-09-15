@@ -23,9 +23,9 @@ import SwiftUI
 ///
 /// - **SwiftUI environment does not cross the boundary automatically.** Pass
 ///   anything the content needs explicitly; `@Environment` values set outside
-///   will not arrive. (AppKit-side inheritance still works: the window's
-///   NSAppearance reaches the host, so `colorScheme` inside stays correct.
-///   `.tint` and other pure-SwiftUI environment values do not.)
+///   will not arrive. AppKit appearance normally inherits from the window,
+///   but a SwiftUI-only preferredColorScheme on an outer host does not change
+///   that NSAppearance; pass colorScheme when the nested host must bridge it.
 /// - **Sizing is fill-only.** The host reports NO intrinsic size (see
 ///   `sizingOptions` below) and fills whatever frame the parent assigns. Use
 ///   it only where the parent already decided the geometry; content that must
@@ -70,6 +70,9 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
     /// Human names for keyComponents by index, for the reassign log line.
     let componentNames: [String]
     let content: Content
+    /// Explicit AppKit appearance bridge for hosts nested below a SwiftUI
+    /// preferredColorScheme. Nil inherits the enclosing NSWindow as before.
+    let colorScheme: ColorScheme?
     /// OPT-IN height reporting, for the one case the fill-only contract cannot
     /// serve: a hosted subtree that must SIZE itself (the chat composer grows
     /// as you type). The height is measured on the AppKit side from the
@@ -82,12 +85,14 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
     var onHeight: ((CGFloat) -> Void)?
 
     init(key: some Hashable, label: String = "", names: [String] = [],
+         colorScheme: ColorScheme? = nil,
          onHeight: ((CGFloat) -> Void)? = nil,
          @ViewBuilder content: () -> Content) {
         self.key = AnyHashable(key)
         self.keyComponents = (key as? [AnyHashable]) ?? []
         self.label = label
         self.componentNames = names
+        self.colorScheme = colorScheme
         self.onHeight = onHeight
         self.content = content()
     }
@@ -122,6 +127,7 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
         // client's traversal actually enters our tree, which is why the counter
         // lives here rather than in a synthetic probe.
         let host = CountingHostingView(rootView: content)
+        host.appearance = Self.appKitAppearance(for: colorScheme)
         host.translatesAutoresizingMaskIntoConstraints = false
         // Report NO sizing to the outer layout. Without this the hosting view
         // publishes the content's intrinsic/min/max sizes, and computing those
@@ -145,6 +151,9 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
     }
 
     func updateNSView(_ host: NSHostingView<Content>, context: Context) {
+        // This is AppKit state, independent of rootView reassignment. Clear the
+        // explicit appearance when the caller returns to system mode.
+        host.appearance = Self.appKitAppearance(for: colorScheme)
         // Reassign ONLY when the identity key changed. An unconditional
         // assignment here re-rendered every hosted pane on every outer body
         // eval — i.e. per composer KEYSTROKE — which is the 2026-08-09
@@ -188,6 +197,15 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
         #if DEBUG
         IsolatedHostStats.reassigns += 1
         #endif
+    }
+
+    static func appKitAppearance(for scheme: ColorScheme?) -> NSAppearance? {
+        switch scheme {
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
+        case nil: return nil
+        @unknown default: return nil
+        }
     }
 }
 

@@ -333,6 +333,32 @@ enum Snapshot {
                 .tint(Color(hex: "D55E00"))
                 .preferredColorScheme(.light)
         }
+        // Full-palette verification. Unlike 18 above, these inject the same
+        // normalized shape produced by VS Code import, so base/surface/sidebar,
+        // foreground, semantic status, and accent all participate together.
+        let importedDark = verificationTheme(light: false)
+        ThemeStore.verificationOverride = importedDark
+        trace("18b-theme-import-dark")
+        shot("18b-theme-import-dark", into: dir, size: CGSize(width: 860, height: 720)) {
+            ProjectDetailView(project: attn, model: m, chat: CommandemChat(),
+                              state: ProjectViewState(project: attn.name))
+                .themedSurface(.base, fallback: Color.clear)
+                .themedForeground()
+                .tint(Color(hex: importedDark.accent))
+                .preferredColorScheme(.dark)
+        }
+        let importedLight = verificationTheme(light: true)
+        ThemeStore.verificationOverride = importedLight
+        trace("18c-theme-import-light")
+        shot("18c-theme-import-light", into: dir, size: CGSize(width: 860, height: 720)) {
+            ProjectDetailView(project: attn, model: m, chat: CommandemChat(),
+                              state: ProjectViewState(project: attn.name))
+                .themedSurface(.base, fallback: Color.clear)
+                .themedForeground()
+                .tint(Color(hex: importedLight.accent))
+                .preferredColorScheme(.light)
+        }
+        ThemeStore.verificationOverride = nil
         // Shell tab: the mode toggle + the themed (processless under the
         // harness) SwiftTerm terminal frame. Confirms layout + no crash.
         shot("19-terminal", into: dir, size: CGSize(width: 720, height: 560)) {
@@ -1974,6 +2000,32 @@ enum Snapshot {
         var body: some View {
             CommandemSourceEditor(text: $text, languageHint: "toml")
         }
+    }
+
+    private static func verificationTheme(light: Bool) -> LoadedTheme {
+        let bg = light ? "#f4f7fb" : "#111827"
+        let fg = light ? "#172033" : "#e6edf7"
+        let accent = light ? "#185abc" : "#8b9dff"
+        let ansi = light
+            ? ["#172033", "#a62b27", "#18733a", "#806000", "#185abc", "#7a2e99", "#007a78", "#d9dfe8",
+               "#687386", "#d43b35", "#24924b", "#9a7600", "#2877d4", "#9a43bd", "#009b98", "#ffffff"]
+            : ["#111827", "#ff7470", "#69d391", "#e7c75f", "#72a7ff", "#d58cff", "#60d5d0", "#dce5f2",
+               "#718096", "#ff918e", "#86e6a9", "#f4dd7d", "#91bcff", "#e4a9ff", "#82e6e2", "#ffffff"]
+        return LoadedTheme(
+            name: light ? "Imported Light Audit" : "Imported Dark Audit",
+            appearance: light ? "light" : "dark", background: bg, foreground: fg,
+            accent: accent, editorBackground: bg, editorForeground: fg,
+            terminalBackground: bg, terminalForeground: fg, ansi: ansi,
+            status: ThemeStatusColors(good: ansi[2], warn: ansi[3], bad: ansi[1], info: ansi[6]),
+            syntax: SyntaxColors(comment: ansi[8], string: ansi[2], keyword: ansi[5],
+                                 number: ansi[3], function: ansi[4], type: ansi[6],
+                                 variable: fg, constant: ansi[3]),
+            surfaces: ThemeSurfaces(
+                base: bg,
+                surface: light ? "#e8edf5" : "#1b2536",
+                elevated: light ? "#dce4ef" : "#263248",
+                sidebar: light ? "#edf2f8" : "#172033",
+                inset: light ? "#e3e8f0" : "#0f1624"))
     }
 
     // Distinct, sorted union of every project's smart_groups -- the same
