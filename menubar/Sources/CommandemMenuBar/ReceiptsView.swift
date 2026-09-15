@@ -51,7 +51,7 @@ struct ReceiptsView: View {
                 }
             }
             .padding(.horizontal).padding(.vertical, Space.sm)
-            .background(Color.secondary.opacity(0.06))
+            .themedSurface(.inset, fallback: Color.secondary.opacity(0.06))
 
             if !loadedOnce {
                 HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }.padding()
@@ -158,7 +158,8 @@ struct ReceiptRow: View, Equatable {
             }
         }
         .padding(10)
-        .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.md))
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.05),
+                       in: RoundedRectangle(cornerRadius: Radius.md))
     }
 }
 

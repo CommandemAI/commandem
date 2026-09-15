@@ -45,7 +45,7 @@ struct PinnedLinksPaneView: View {
                     .disabled(busy || !isValidURL(draft))
             }
             .padding(10)
-            .background(.bar)
+            .themedSurface(.surface, fallback: .bar)
         }
         .task(id: project) { await reload() }
     }

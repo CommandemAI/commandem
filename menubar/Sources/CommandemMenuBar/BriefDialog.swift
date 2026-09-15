@@ -73,8 +73,8 @@ struct BriefEditorView: View {
                         .padding(Space.sm)
                 }
                 .frame(maxHeight: 200)  // bounded-scroller: single Text, 16KB display slice, fixed sheet, no churn
-                .background(Color.secondary.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: Radius.sm))
+                .themedSurface(.inset, fallback: Color.secondary.opacity(0.08),
+                               in: RoundedRectangle(cornerRadius: Radius.sm))
                 .padding(.horizontal)
                 .padding(.bottom)
             }

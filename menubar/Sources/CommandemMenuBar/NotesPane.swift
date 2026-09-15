@@ -49,7 +49,7 @@ struct NotesPaneView: View {
                 }
             }
             .padding(10)
-            .background(.bar)
+            .themedSurface(.surface, fallback: .bar)
         }
         .task(id: project) { await reload() }
     }

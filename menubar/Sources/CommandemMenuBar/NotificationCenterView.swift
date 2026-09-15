@@ -579,7 +579,9 @@ struct NotifRow: View, Equatable {
         .padding(10)
         .background(
             RoundedRectangle(cornerRadius: Radius.md)
-                .fill(focused ? tint.opacity(0.14) : Color.secondary.opacity(0.05))
+                .fill(focused
+                      ? tint.opacity(0.14)
+                      : (Surface.elevated.color ?? Color.secondary.opacity(0.05)))
         )
         .overlay(
             RoundedRectangle(cornerRadius: Radius.md)

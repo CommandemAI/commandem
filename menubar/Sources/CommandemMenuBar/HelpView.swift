@@ -87,15 +87,16 @@ private struct HelpTopicCard: View {
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.secondary.opacity(0.08),
-                                        in: RoundedRectangle(cornerRadius: Radius.sm))
+                            .themedSurface(.inset, fallback: Color.secondary.opacity(0.08),
+                                           in: RoundedRectangle(cornerRadius: Radius.sm))
                     }
                 }
             }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.md))
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                       in: RoundedRectangle(cornerRadius: Radius.md))
     }
 }
 

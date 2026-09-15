@@ -321,8 +321,8 @@ struct MarkdownText: View {
                 }
                 .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.primary.opacity(0.04),
-                            in: RoundedRectangle(cornerRadius: Radius.sm))
+                .themedSurface(.inset, fallback: Color.primary.opacity(0.04),
+                               in: RoundedRectangle(cornerRadius: Radius.sm))
             } else {
                 // The big-table path: ONE monospaced Text (see monoGrid's
                 // doc). A wide grid scrolls horizontally rather than
@@ -351,8 +351,8 @@ struct MarkdownText: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.primary.opacity(0.04),
-                            in: RoundedRectangle(cornerRadius: Radius.sm))
+                .themedSurface(.inset, fallback: Color.primary.opacity(0.04),
+                               in: RoundedRectangle(cornerRadius: Radius.sm))
             }
         }
 
@@ -575,8 +575,8 @@ struct MarkdownText: View {
                 // one-liner (the overlay cannot widen the block).
                 .frame(minWidth: 170, alignment: .leading)
                 .padding(.top, Self.headerHeight)
-                .background(Color.black.opacity(0.20),
-                            in: RoundedRectangle(cornerRadius: Radius.sm))
+                .themedSurface(.inset, fallback: Color.black.opacity(0.20),
+                               in: RoundedRectangle(cornerRadius: Radius.sm))
                 .overlay(alignment: .top) { headerBar }
             .overlay(
                 RoundedRectangle(cornerRadius: Radius.sm)
@@ -1082,7 +1082,7 @@ struct MarkdownImageView: View {
             Text(alt.isEmpty ? src : alt).font(.caption).foregroundStyle(.secondary)
         }
         .padding(6)
-        .background(Color.secondary.opacity(0.08))
+        .themedSurface(.inset, fallback: Color.secondary.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: Radius.sm))
     }
 }

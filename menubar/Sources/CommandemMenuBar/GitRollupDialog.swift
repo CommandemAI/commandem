@@ -117,7 +117,8 @@ struct GitRollupView: View {
                 .controlSize(.small).buttonStyle(.borderless)
         }
         .padding(.vertical, Space.xs).padding(.horizontal, Space.sm)
-        .background(Color.secondary.opacity(0.04), in: RoundedRectangle(cornerRadius: Radius.sm))
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.04),
+                       in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 
     // MARK: data
