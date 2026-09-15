@@ -67,6 +67,12 @@ struct ChatPaneView: View {
     @AppStorage(ControlDensityPrefs.key) var controlDensityName = ControlDensityPrefs.defaultName
     @AppStorage(ChatAppearancePrefs.speedKey) private var animationSpeed = "Normal"
     @AppStorage(ChatBackgroundCatalog.key) private var chatBackground = "none"
+    // IsolatedHost starts a new SwiftUI environment. These values explicitly
+    // bridge appearance/accent into the isolated composer so a light palette
+    // cannot retain dark AppKit picker styling (caught by the theme snapshots).
+    @AppStorage(ThemePrefs.modeKey) var composerAppearanceMode = "system"
+    @AppStorage(ThemePrefs.accentKey) var composerAccentName = "system"
+    @AppStorage(ThemeStore.generationKey) var composerThemeGeneration = 0
     // Flagged-message handling (global, like claude's "switch models when a
     // message is flagged"): when on, a turn the safety system declines
     // auto-retries on the fallback model; when off, the flag banner offers
@@ -719,6 +725,7 @@ struct ChatPaneView: View {
                 // it costs nothing new on the typing path while still cutting
                 // the SCROLL path -- the key does not change while scrolling.
                 IsolatedHost(key: composerIsolationKey,
+                             colorScheme: composerColorScheme,
                              onHeight: { h in
                                  if abs(h - composerHeight) > 0.5 { composerHeight = h }
                              }) {
@@ -726,6 +733,9 @@ struct ChatPaneView: View {
                         chipBar
                         composerBox
                     }
+                    .themedForeground()
+                    .tint(composerAccent)
+                    .preferredColorScheme(composerColorScheme)
                 }
                 .frame(height: composerHeight)
             } else {
@@ -1222,7 +1232,8 @@ extension ChatPaneView {
                             modelNudgeEnabled: Bool, nudge: ChatModelNudge.Suggestion?,
                             fontSizeName: String, controlDensityName: String,
                             bubbleColorName: String, fontDesignName: String,
-                            chatAutonomy: String) -> [AnyHashable] {
+                            chatAutonomy: String, appearanceMode: String,
+                            accentName: String, themeGeneration: Int) -> [AnyHashable] {
         [AnyHashable(project), AnyHashable(draft), AnyHashable(mode),
          AnyHashable(chatModel), AnyHashable(chatEffort), AnyHashable(chatAgent),
          AnyHashable(sessionLabel), AnyHashable(sessionIDs),
@@ -1232,7 +1243,8 @@ extension ChatPaneView {
          AnyHashable(nudge?.model ?? ""), AnyHashable(nudge?.effort ?? ""),
          AnyHashable(fontSizeName), AnyHashable(controlDensityName),
          AnyHashable(bubbleColorName), AnyHashable(fontDesignName),
-         AnyHashable(chatAutonomy)]
+         AnyHashable(chatAutonomy), AnyHashable(appearanceMode),
+         AnyHashable(accentName), AnyHashable(themeGeneration)]
     }
 
     var composerIsolationKey: [AnyHashable] {
@@ -1247,6 +1259,9 @@ extension ChatPaneView {
                          controlDensityName: controlDensityName,
                          bubbleColorName: bubbleColorName,
                          fontDesignName: fontDesignName,
-                         chatAutonomy: chatAutonomy)
+                         chatAutonomy: chatAutonomy,
+                         appearanceMode: composerAppearanceMode,
+                         accentName: composerAccentName,
+                         themeGeneration: composerThemeGeneration)
     }
 }

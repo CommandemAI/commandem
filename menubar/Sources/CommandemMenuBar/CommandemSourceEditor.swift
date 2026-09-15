@@ -67,7 +67,7 @@ struct CommandemSourceEditor: View {
             language: language,
             configuration: SourceEditorConfiguration(
                 appearance: .init(
-                    theme: ThemeStore.active.map { CommandemEditorTheme.fromTheme($0, accent: accentNS) }
+                    theme: ThemeStore.current.map { CommandemEditorTheme.fromTheme($0, accent: accentNS) }
                         ?? (isDark ? CommandemEditorTheme.dark(accent: accentNS)
                             : CommandemEditorTheme.light(accent: accentNS)),
                     font: .monospacedSystemFont(ofSize: fontSize, weight: .regular),

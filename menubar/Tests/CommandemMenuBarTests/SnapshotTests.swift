@@ -68,6 +68,8 @@ final class SnapshotTests: XCTestCase {
             "12-runner-panel.png",
             "13-agents.png",
             "14-monitor.png",
+            "18b-theme-import-dark.png",
+            "18c-theme-import-light.png",
             "21-roadmap.png",
             "22-source-editor.png",
         ]

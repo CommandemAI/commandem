@@ -1080,7 +1080,9 @@ struct CommandemWindowView: View {
         if simpleLayout {
             let _ = { RenderWatch.layoutMode = "simple" }()
             IsolatedHost(key: primaryPaneKey, label: "primary",
-                         names: Self.primaryKeyNames) { primaryPane.tint(hostAccent) }
+                         names: Self.primaryKeyNames) {
+                primaryPane.tint(hostAccent).themedForeground()
+            }
         } else {
             fullDetailPanes
         }
@@ -1135,11 +1137,13 @@ struct CommandemWindowView: View {
             // reassigns at most once per changed project, a few times a
             // minute instead of per keystroke.
             IsolatedHost(key: primaryPaneKey, label: "primary",
-                         names: Self.primaryKeyNames) { primaryPane.tint(hostAccent) }
+                         names: Self.primaryKeyNames) {
+                primaryPane.tint(hostAccent).themedForeground()
+            }
         } second: {
             IsolatedHost(key: secondPaneKey(companion), label: "second",
                          names: Self.secondKeyNames) {
-                secondPaneContent(companion).tint(hostAccent)
+                secondPaneContent(companion).tint(hostAccent).themedForeground()
             }
         }
         // WINDOW-graph layout-pass beacon (field wedge 38): this background
@@ -1456,7 +1460,7 @@ struct CommandemWindowView: View {
     @AppStorage(ThemeStore.generationKey) private var hostThemeGen = 0
     private var hostAccent: Color? {
         _ = hostThemeGen  // re-derive when a theme is imported/activated
-        if let t = ThemeStore.active { return Color(hex: t.accent) }
+        if let t = ThemeStore.current { return Color(hex: t.accent) }
         return AccentChoice(rawValue: hostAccentName)?.color
     }
 

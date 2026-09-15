@@ -1065,6 +1065,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-15 final verification: go test ./... passed, including the real-binary theme import/storage/activation path. XcodeDefault Swift completed 1,251 tests with 26 skips and 0 failures; the focused render-storm guard passed 13/13 after the final custom-menu adjustment. Both imported-palette snapshots remain in the 93-view visual set and were inspected for distinct surfaces and legible controls. The shipped increment is ready; phase 108 stays NEXT solely for its separately named T2-T4 surface-token/live-window sweep."
     at = "2026-09-15T02:45:16Z"
 
+  [[phase.comment]]
+    text = "Delivery note: this theme increment is committed separately from the concurrently running research work; its phase state remains NEXT because only the named T2-T4 sweep is outstanding."
+    at = "2026-09-15T02:48:09Z"
+
 [[phase]]
   title = "VS Code-style activity bar + collapsible side panel"
   status = "next"

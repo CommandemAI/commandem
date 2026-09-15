@@ -13,6 +13,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -109,8 +110,32 @@ func themeImport(path, name string, use, jsonOut bool) int {
 // themeImportAll discovers + imports every installed VS Code color theme.
 func themeImportAll(jsonOut bool) int {
 	paths := theme.DiscoverVSCode()
+	result := importThemePaths(paths)
+	if jsonOut {
+		return emitJSON(map[string]any{"imported": result.imported, "skipped": result.skipped, "names": result.names})
+	}
+	if len(paths) == 0 {
+		fmt.Println("No VS Code themes found (looked in VS Code / Cursor / VSCodium app bundles + ~/.vscode/extensions etc.).")
+		return 0
+	}
+	fmt.Printf("Imported %d unique theme(s) from your editors (%d skipped or duplicated).\n", result.imported, result.skipped)
+	fmt.Println("Pick one in Settings -> Appearance -> Theme, or `commandem theme use \"<name>\"`.")
+	return 0
+}
+
+type themeImportResult struct {
+	imported int
+	skipped  int
+	names    []string
+}
+
+// importThemePaths is the deterministic core behind import --all. VS Code and
+// Cursor often carry the same extension, so equal slugs count once rather than
+// claiming several imports that overwrite the same stored file.
+func importThemePaths(paths []string) themeImportResult {
 	imported, skipped := 0, 0
 	var names []string
+	seen := map[string]bool{}
 	for _, p := range paths {
 		data, err := os.ReadFile(p)
 		if err != nil {
@@ -122,6 +147,15 @@ func themeImportAll(jsonOut bool) int {
 			skipped++ // icon theme / token-only / include-only (no colors) -- expected
 			continue
 		}
+		if t.Name == "imported" {
+			t.Name = themeNameFromPath(p)
+		}
+		slug := theme.Slug(t.Name)
+		if seen[slug] {
+			skipped++
+			continue // the same extension is often installed in VS Code and Cursor
+		}
+		seen[slug] = true
 		if theme.Save(t) != nil {
 			skipped++
 			continue
@@ -129,19 +163,28 @@ func themeImportAll(jsonOut bool) int {
 		imported++
 		names = append(names, t.Name)
 	}
-	if jsonOut {
-		return emitJSON(map[string]any{"imported": imported, "skipped": skipped, "names": names})
+	return themeImportResult{imported: imported, skipped: skipped, names: names}
+}
+
+func themeNameFromPath(path string) string {
+	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	words := strings.FieldsFunc(base, func(r rune) bool { return r == '-' || r == '_' || r == '.' })
+	for i, word := range words {
+		if word != "" {
+			words[i] = strings.ToUpper(word[:1]) + word[1:]
+		}
 	}
-	if len(paths) == 0 {
-		fmt.Println("No VS Code themes found (looked in VS Code / Cursor / VSCodium app bundles + ~/.vscode/extensions etc.).")
-		return 0
+	if len(words) == 0 {
+		return "Imported"
 	}
-	fmt.Printf("Imported %d theme(s) from your editors (%d skipped: icon/token-only/unparseable).\n", imported, skipped)
-	fmt.Println("Pick one in Settings -> Appearance -> Theme, or `commandem theme use \"<name>\"`.")
-	return 0
+	return strings.Join(words, " ")
 }
 
 func themeUse(name string) int {
+	if err := theme.EnsureBuiltins(); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: install built-in themes: %v\n", err)
+		return 1
+	}
 	if _, err := theme.Load(name); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: no theme %q (%s). Import one first.\n", name, strings.Join(theme.List(), ", "))
 		return 1
@@ -155,10 +198,14 @@ func themeUse(name string) int {
 }
 
 func themeList(jsonOut bool) int {
+	if err := theme.EnsureBuiltins(); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: install built-in themes: %v\n", err)
+		return 1
+	}
 	names := theme.List()
 	active := theme.Active()
 	if jsonOut {
-		return emitJSON(map[string]any{"themes": names, "active": active})
+		return emitJSON(map[string]any{"themes": names, "items": theme.Summaries(), "active": active})
 	}
 	if len(names) == 0 {
 		fmt.Println("No imported themes. Import a VS Code theme: `commandem theme import <file.json>`.")

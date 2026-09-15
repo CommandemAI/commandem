@@ -20,11 +20,12 @@ struct LoadedTheme: Decodable, Equatable {
     let terminalBackground: String
     let terminalForeground: String
     let ansi: [String]            // 16 hex colors, xterm order
+    let status: ThemeStatusColors?
     let syntax: SyntaxColors
     let surfaces: ThemeSurfaces?  // optional: old theme files predate it
 
     enum CodingKeys: String, CodingKey {
-        case name, appearance, background, foreground, accent, ansi, syntax, surfaces
+        case name, appearance, background, foreground, accent, ansi, status, syntax, surfaces
         case editorBackground = "editor_background"
         case editorForeground = "editor_foreground"
         case terminalBackground = "terminal_background"
@@ -32,6 +33,10 @@ struct LoadedTheme: Decodable, Equatable {
     }
 
     var isDark: Bool { appearance != "light" }
+}
+
+struct ThemeStatusColors: Decodable, Equatable {
+    let good, warn, bad, info: String
 }
 
 struct SyntaxColors: Decodable, Equatable {
@@ -49,7 +54,7 @@ struct ThemeSurfaces: Decodable, Equatable {
 enum Surface {
     case base, surface, elevated, sidebar, inset
     var color: Color? {
-        guard let s = ThemeStore.active?.surfaces else { return nil }
+        guard let s = ThemeStore.current?.surfaces else { return nil }
         switch self {
         case .base:     return Color(hex: s.base)
         case .surface:  return Color(hex: s.surface)
@@ -73,12 +78,29 @@ extension View {
     func themedSurface<F: ShapeStyle, S: Shape>(_ role: Surface, fallback: F, in shape: S) -> some View {
         if let c = role.color { background(c, in: shape) } else { background(fallback, in: shape) }
     }
+
+    /// Apply an imported theme's primary foreground at a rendering root. Child
+    /// semantic styles such as .secondary still override it locally.
+    @ViewBuilder
+    func themedForeground() -> some View {
+        if let theme = ThemeStore.current {
+            foregroundStyle(Color(hex: theme.foreground))
+        } else {
+            self
+        }
+    }
 }
 
 enum ThemeStore {
     // Loaded at launch; the picker calls the mutators below to re-read + bump
     // the generation counter for a LIVE reload (no relaunch).
     private(set) static var active: LoadedTheme? = load()
+
+    // Snapshot/test seam. Production always reads the on-disk active theme;
+    // visual verification can inject a parsed palette without changing the
+    // user's selection or support files.
+    nonisolated(unsafe) static var verificationOverride: LoadedTheme?
+    static var current: LoadedTheme? { verificationOverride ?? active }
 
     // Bumped on every theme change. Theme-dependent views read it via
     // @AppStorage so a change re-renders them (terminal/editor re-apply,
@@ -112,15 +134,35 @@ enum ThemeStore {
 
     // --- picker actions (shell the CLI, then reload + bump for live apply) ---
 
-    struct Installed { let names: [String]; let active: String }
+    struct Choice: Identifiable, Equatable {
+        let id: String
+        let name: String
+        let appearance: String
+        let accent: String
+        let source: String
+        var isBuiltin: Bool { source == "commandem:builtin" }
+    }
+    struct Installed {
+        let names: [String]
+        let choices: [Choice]
+        let active: String
+    }
 
     static func installed(commandemPath: String?) async -> Installed {
         let r = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "ls", "--json"])
         guard r.ok, let d = r.output.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
-        else { return Installed(names: [], active: "") }
+        else { return Installed(names: [], choices: [], active: "") }
         let names = (obj["themes"] as? [String]) ?? []
-        return Installed(names: names, active: (obj["active"] as? String) ?? "")
+        let choices = ((obj["items"] as? [[String: Any]]) ?? []).compactMap { item -> Choice? in
+            guard let id = item["id"] as? String, let name = item["name"] as? String else { return nil }
+            return Choice(id: id, name: name,
+                          appearance: item["appearance"] as? String ?? "dark",
+                          accent: item["accent"] as? String ?? "#0a84ff",
+                          source: item["source"] as? String ?? "")
+        }
+        return Installed(names: names, choices: choices,
+                         active: (obj["active"] as? String) ?? "")
     }
 
     @discardableResult
@@ -191,7 +233,7 @@ extension NSColor {
 // imports a VS Code .json via an open panel. A pure view over the `theme` CLI.
 struct ThemeSettingsSection: View {
     let commandemPath: String?
-    @State private var themes: [String] = []
+    @State private var themes: [ThemeStore.Choice] = []
     @State private var active = ""
     @State private var status = ""
     @State private var busy = false
@@ -205,7 +247,21 @@ struct ThemeSettingsSection: View {
                 Picker("", selection: Binding(get: { active }, set: { pick($0) })) {
                     Text("Presets (appearance + accent)").tag("")
                     if !themes.isEmpty { Divider() }
-                    ForEach(themes, id: \.self) { Text($0).tag($0) }
+                    if themes.contains(where: \.isBuiltin) {
+                        Section("Included") {
+                            ForEach(themes.filter(\.isBuiltin)) { themeRow($0) }
+                        }
+                    }
+                    if themes.contains(where: { !$0.isBuiltin && $0.appearance == "dark" }) {
+                        Section("Imported · Dark") {
+                            ForEach(themes.filter { !$0.isBuiltin && $0.appearance == "dark" }) { themeRow($0) }
+                        }
+                    }
+                    if themes.contains(where: { !$0.isBuiltin && $0.appearance == "light" }) {
+                        Section("Imported · Light") {
+                            ForEach(themes.filter { !$0.isBuiltin && $0.appearance == "light" }) { themeRow($0) }
+                        }
+                    }
                 }
                 .labelsHidden().fixedSize().disabled(busy)
             }
@@ -221,7 +277,7 @@ struct ThemeSettingsSection: View {
                 Button("Import…") { importPanel() }.disabled(busy)
                 Button("Import all from VS Code") { importAll() }.disabled(busy)
             }
-            Text("Import a VS Code color theme (.json), or pull in every theme installed in VS Code/Cursor. Drives the terminal, editor, syntax, and accent. Applies live. \(status)")
+            Text("Includes \(themes.filter(\.isBuiltin).count) full palettes. Import a VS Code color theme (.json), or pull in every theme installed in VS Code/Cursor. Drives app surfaces, status colors, terminal, editor, syntax, and accent. Applies live. \(status)")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -230,8 +286,21 @@ struct ThemeSettingsSection: View {
 
     private func reload() async {
         let inst = await ThemeStore.installed(commandemPath: commandemPath)
-        themes = inst.names
+        themes = inst.choices.isEmpty
+            ? inst.names.map { ThemeStore.Choice(id: $0, name: $0, appearance: "dark", accent: "#0a84ff", source: "") }
+            : inst.choices
         active = inst.active
+    }
+
+    @ViewBuilder
+    private func themeRow(_ choice: ThemeStore.Choice) -> some View {
+        HStack {
+            Circle().fill(Color(hex: choice.accent)).frame(width: 8, height: 8)
+            Text(choice.name)
+            Spacer()
+            Text(choice.appearance.capitalized).foregroundStyle(.secondary)
+        }
+        .tag(choice.id)
     }
 
     private func pick(_ name: String) {

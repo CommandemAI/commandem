@@ -4,6 +4,18 @@ import SwiftUI
 // command (/) menu, usage ring, mode/session controls, and the send/stop
 // button. Split verbatim from CommandemChatPane.swift; pure code motion.
 extension ChatPaneView {
+    var composerColorScheme: ColorScheme? {
+        _ = composerThemeGeneration
+        if let theme = ThemeStore.current { return theme.isDark ? .dark : .light }
+        return AppearanceMode(rawValue: composerAppearanceMode)?.colorScheme
+    }
+
+    var composerAccent: Color? {
+        _ = composerThemeGeneration
+        if let theme = ThemeStore.current { return Color(hex: theme.accent) }
+        return AccentChoice(rawValue: composerAccentName)?.color
+    }
+
     // projectWorkingDir backs @-file completion in the composer (its git
     // ls-files listing). Derived from the live project list.
     private var projectWorkingDir: String {
@@ -235,10 +247,14 @@ extension ChatPaneView {
             if ChatAppearancePrefs.isolateComposerBar {
                 IsolatedHost(key: bottomBarKey(canSend: canSend), label: "composerBar",
                              names: Self.bottomBarKeyNames,
+                             colorScheme: composerColorScheme,
                              onHeight: { h in
                                  if h > 0, abs(h - composerBarHeight) > 0.5 { composerBarHeight = h }
                              }) {
                     bottomBar(canSend: canSend)
+                        .themedForeground()
+                        .tint(composerAccent)
+                        .preferredColorScheme(composerColorScheme)
                 }
                 .frame(height: composerBarHeight)
             } else {
@@ -247,7 +263,11 @@ extension ChatPaneView {
         }
         .background(
             RoundedRectangle(cornerRadius: Radius.lg)
-                .fill(Color(nsColor: .textBackgroundColor))
+                // The composer is the chat pane's largest persistent inset.
+                // Reading the palette directly also works across the nested
+                // IsolatedHost boundaries, whose SwiftUI environment does not
+                // inherit the window root's theme modifiers.
+                .fill(Surface.inset.color ?? Color(nsColor: .textBackgroundColor))
                 .overlay(
                     RoundedRectangle(cornerRadius: Radius.lg)
                         .strokeBorder(.secondary.opacity(0.25))
@@ -311,6 +331,7 @@ extension ChatPaneView {
         "project", "agent", "model", "effort", "mode", "pick", "sessionLabel",
         "canSend", "switchOnFlag", "flagFallback", "models", "efforts",
         "sessionsIdentity", "promptTokens", "outputTokens", "tokensReported",
+        "appearanceMode", "accentName", "themeGeneration",
     ]
 
     /// Every BY-VALUE capture the bar's content reads from the outer view --
@@ -324,10 +345,12 @@ extension ChatPaneView {
                                  models: [String], efforts: [String],
                                  sessionsIdentity: String,
                                  promptTokens: Int, outputTokens: Int,
-                                 tokensReported: Bool) -> [AnyHashable] {
+                                 tokensReported: Bool, appearanceMode: String,
+                                 accentName: String, themeGeneration: Int) -> [AnyHashable] {
         [project, agent, model, effort, mode, pick, sessionLabel,
          canSend, switchOnFlag, flagFallback, models, efforts,
-         sessionsIdentity, promptTokens, outputTokens, tokensReported]
+         sessionsIdentity, promptTokens, outputTokens, tokensReported,
+         appearanceMode, accentName, themeGeneration]
     }
 
     private func bottomBarKey(canSend: Bool) -> [AnyHashable] {
@@ -343,7 +366,9 @@ extension ChatPaneView {
             switchOnFlag: switchOnFlag, flagFallback: flagFallbackModel,
             models: models, efforts: efforts, sessionsIdentity: ident,
             promptTokens: chat.promptTokens, outputTokens: chat.outputTokens,
-            tokensReported: chat.tokenUsageReported)
+            tokensReported: chat.tokenUsageReported,
+            appearanceMode: composerAppearanceMode, accentName: composerAccentName,
+            themeGeneration: composerThemeGeneration)
     }
 
     // rewindBar sits atop the composer. In edit-rewind mode it shows which

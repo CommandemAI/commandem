@@ -28,7 +28,8 @@ final class ComposerIsolationTests: XCTestCase {
                      nudge: ChatModelNudge.Suggestion? = nil,
                      fontSizeName: String = "100", controlDensityName: String = "regular",
                      bubbleColorName: String = "Blue", fontDesignName: String = "System",
-                     chatAutonomy: String = "standard") -> [AnyHashable] {
+                     chatAutonomy: String = "standard", appearanceMode: String = "system",
+                     accentName: String = "system", themeGeneration: Int = 0) -> [AnyHashable] {
         ChatPaneView.composerKey(project: project, draft: draft, mode: mode,
                                  chatModel: chatModel, chatEffort: chatEffort,
                                  chatAgent: chatAgent, sessionLabel: sessionLabel,
@@ -38,7 +39,9 @@ final class ComposerIsolationTests: XCTestCase {
                                  fontSizeName: fontSizeName,
                                  controlDensityName: controlDensityName,
                                  bubbleColorName: bubbleColorName,
-                                 fontDesignName: fontDesignName, chatAutonomy: chatAutonomy)
+                                 fontDesignName: fontDesignName, chatAutonomy: chatAutonomy,
+                                 appearanceMode: appearanceMode, accentName: accentName,
+                                 themeGeneration: themeGeneration)
     }
 
     func testEveryKeyedInputActuallyChangesTheKey() {
@@ -63,6 +66,9 @@ final class ComposerIsolationTests: XCTestCase {
         XCTAssertNotEqual(base, key(bubbleColorName: "Green"), "bubbleColorName")
         XCTAssertNotEqual(base, key(fontDesignName: "Mono"), "fontDesignName")
         XCTAssertNotEqual(base, key(chatAutonomy: "full"), "chatAutonomy")
+        XCTAssertNotEqual(base, key(appearanceMode: "light"), "appearanceMode")
+        XCTAssertNotEqual(base, key(accentName: "purple"), "accentName")
+        XCTAssertNotEqual(base, key(themeGeneration: 1), "themeGeneration")
     }
 
     func testEachFieldOfTheNudgeIsKeyedNotJustItsPresence() {

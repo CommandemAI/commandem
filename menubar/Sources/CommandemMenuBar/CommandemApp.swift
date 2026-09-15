@@ -514,12 +514,12 @@ struct CommandemApp: App {
         _ = themeGen  // re-derive accent/scheme when a theme is imported/activated
         // An imported theme carries its own light/dark; honor it so the chrome
         // matches the terminal/editor. Else follow the appearance-mode pref.
-        if let t = ThemeStore.active { return t.isDark ? .dark : .light }
+        if let t = ThemeStore.current { return t.isDark ? .dark : .light }
         return AppearanceMode(rawValue: appearanceMode)?.colorScheme
     }
     private var themeAccent: Color? {
         // An imported theme's accent wins; else the accent pref.
-        if let t = ThemeStore.active { return Color(hex: t.accent) }
+        if let t = ThemeStore.current { return Color(hex: t.accent) }
         return AccentChoice(rawValue: accentName)?.color
     }
 
@@ -542,6 +542,7 @@ struct CommandemApp: App {
             CommandemWindowView(model: model)
                 .frame(minWidth: 900, minHeight: 560)
                 .tint(themeAccent)
+                .themedForeground()
                 .preferredColorScheme(themeColorScheme)
                 .onOpenURL { url in
                     handleCommandemURL(url)
@@ -564,6 +565,7 @@ struct CommandemApp: App {
         Settings {
             SettingsWindowView(model: model)
                 .tint(themeAccent)
+                .themedForeground()
                 .preferredColorScheme(themeColorScheme)
         }
 

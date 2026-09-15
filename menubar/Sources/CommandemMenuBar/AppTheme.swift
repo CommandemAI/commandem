@@ -167,6 +167,7 @@ enum StatusPalette {
     static var cbSafe: Bool { style == .colorBlind }
 
     static var good: Color { // pass / up / done
+        if style == .standard, let v = ThemeStore.current?.status?.good { return Color(hex: v) }
         switch style {
         case .colorBlind: return Color(hex: "0072B2")
         case .stoplight: return Color(hex: "21BA45")
@@ -174,6 +175,7 @@ enum StatusPalette {
         }
     }
     static var bad: Color { // fail / down
+        if style == .standard, let v = ThemeStore.current?.status?.bad { return Color(hex: v) }
         switch style {
         case .colorBlind: return Color(hex: "D55E00")
         case .stoplight: return Color(hex: "DB2828")
@@ -181,6 +183,7 @@ enum StatusPalette {
         }
     }
     static var warn: Color { // mixed / warning
+        if style == .standard, let v = ThemeStore.current?.status?.warn { return Color(hex: v) }
         switch style {
         case .colorBlind: return Color(hex: "E69F00")
         case .stoplight: return Color(hex: "FBBD08")
@@ -188,6 +191,7 @@ enum StatusPalette {
         }
     }
     static var info: Color { // active / live / running
+        if style == .standard, let v = ThemeStore.current?.status?.info { return Color(hex: v) }
         switch style {
         case .colorBlind: return Color(hex: "56B4E9")
         case .stoplight: return Color(hex: "2185D0")

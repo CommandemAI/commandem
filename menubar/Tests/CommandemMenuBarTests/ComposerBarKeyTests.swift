@@ -13,14 +13,17 @@ final class ComposerBarKeyTests: XCTestCase {
                      switchOnFlag: Bool = false, flagFallback: String = "sonnet",
                      models: [String] = ["opus"], efforts: [String] = ["high"],
                      sessionsIdentity: String = "s1", promptTokens: Int = 0,
-                     outputTokens: Int = 0, tokensReported: Bool = false) -> [AnyHashable] {
+                     outputTokens: Int = 0, tokensReported: Bool = false,
+                     appearanceMode: String = "system", accentName: String = "system",
+                     themeGeneration: Int = 0) -> [AnyHashable] {
         ChatPaneView.makeBottomBarKey(
             project: project, agent: agent, model: model, effort: effort,
             mode: mode, pick: pick, sessionLabel: sessionLabel, canSend: canSend,
             switchOnFlag: switchOnFlag, flagFallback: flagFallback,
             models: models, efforts: efforts, sessionsIdentity: sessionsIdentity,
             promptTokens: promptTokens, outputTokens: outputTokens,
-            tokensReported: tokensReported)
+            tokensReported: tokensReported, appearanceMode: appearanceMode,
+            accentName: accentName, themeGeneration: themeGeneration)
     }
 
     func testKeyCountMatchesNames() {
@@ -40,6 +43,9 @@ final class ComposerBarKeyTests: XCTestCase {
             ("sessionsIdentity", key(sessionsIdentity: "s2")),
             ("promptTokens", key(promptTokens: 9)), ("outputTokens", key(outputTokens: 9)),
             ("tokensReported", key(tokensReported: true)),
+            ("appearanceMode", key(appearanceMode: "light")),
+            ("accentName", key(accentName: "purple")),
+            ("themeGeneration", key(themeGeneration: 1)),
         ]
         XCTAssertEqual(variants.count, base.count, "every component gets a variant")
         for (name, v) in variants {

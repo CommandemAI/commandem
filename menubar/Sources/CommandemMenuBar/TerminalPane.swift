@@ -152,7 +152,7 @@ struct CommandemTerminal: NSViewRepresentable {
         // An imported VS Code theme drives the terminal's bg/fg + full 16-color
         // ANSI palette (a perfect match: terminal.ansi* <-> xterm slots). With
         // no theme active, the appearance-based defaults + CB-safe palette apply.
-        if let t = ThemeStore.active {
+        if let t = ThemeStore.current {
             tv.nativeBackgroundColor = NSColor(hex: t.terminalBackground) ?? NSColor(white: 0.11, alpha: 1)
             tv.nativeForegroundColor = NSColor(hex: t.terminalForeground) ?? NSColor(white: 0.90, alpha: 1)
             tv.installColors(t.ansi.map { NSColor(hex: $0).map(stColor) ?? stColor(NSColor(white: 0.5, alpha: 1)) })

@@ -150,18 +150,23 @@ struct ChatProviderPicker: View {
     @State private var editingModel = false
     @State private var customModel = ""
 
+    // Native menu-style Pickers can retain their AppKit title color across a
+    // nested hosting boundary. Pin the imported palette foreground directly;
+    // the visual light-theme audit caught white titles on a pale control.
+    private var pickerForeground: Color {
+        ThemeStore.current.map { Color(hex: $0.foreground) } ?? .primary
+    }
+
     var body: some View {
         HStack {
-            Picker("Agent", selection: $agent) {
-                ForEach(ChatAgentPrefs.all, id: \.self) { Text(ChatAgentPrefs.label($0)).tag($0) }
-            }
-            .frame(maxWidth: 120)
-            Picker("Model", selection: $model) {
-                ForEach(ChatProviderModels.models(for: agent, selected: model), id: \.self) {
-                    Text(ChatProviderModels.label($0, agent: agent)).tag($0)
-                }
-            }
-            .frame(maxWidth: 190)
+            ProviderSelectionMenu(title: "Agent", selection: $agent,
+                                  choices: ChatAgentPrefs.all,
+                                  label: ChatAgentPrefs.label, maxWidth: 120,
+                                  foreground: pickerForeground)
+            ProviderSelectionMenu(title: "Model", selection: $model,
+                                  choices: ChatProviderModels.models(for: agent, selected: model),
+                                  label: { ChatProviderModels.label($0, agent: agent) },
+                                  maxWidth: 190, foreground: pickerForeground)
             if agent == "codex" || agent == "gemini" || agent == "antigravity" {
                 Button {
                     customModel = model == "default" ? "" : model
@@ -214,5 +219,51 @@ struct ChatProviderPicker: View {
         guard !value.isEmpty else { return }
         model = value
         editingModel = false
+    }
+}
+
+/// Compact menu-backed selector with an explicit label. SwiftUI's native
+/// menu-style Picker can preserve a dark title color inside nested
+/// NSHostingViews even when its surrounding palette is light; drawing the
+/// label here keeps the two provider controls legible in either appearance.
+private struct ProviderSelectionMenu: View {
+    let title: String
+    @Binding var selection: String
+    let choices: [String]
+    let label: (String) -> String
+    let maxWidth: CGFloat
+    let foreground: Color
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(title)
+            Menu {
+                ForEach(choices, id: \.self) { value in
+                    Button {
+                        selection = value
+                    } label: {
+                        if selection == value {
+                            Text("✓  " + label(value))
+                        } else {
+                            Text(label(value))
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Text(label(selection)).lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 8, weight: .semibold))
+                }
+                .foregroundStyle(foreground)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Surface.elevated.color ?? Color(nsColor: .controlBackgroundColor),
+                            in: RoundedRectangle(cornerRadius: 6))
+            }
+            .menuStyle(.borderlessButton)
+            .accessibilityLabel(title)
+        }
+        .frame(maxWidth: maxWidth)
     }
 }

@@ -176,19 +176,30 @@ func ImportVSCode(data []byte, name string) (Theme, error) {
 	}
 
 	// Appearance: some themes declare light/dark only in the extension's
-	// package.json (uiTheme), NOT the theme JSON's `type` -- so trust the actual
-	// background luminance when present (the ground truth), falling back to
-	// `type` when there's no background. Getting this wrong sets the app's
-	// colorScheme wrong and breaks text contrast.
+	// package.json (uiTheme), NOT the theme JSON's `type`. Prefer the editor
+	// background, then other full-surface backgrounds present in standalone
+	// theme files. VS Code's built-in Light High Contrast is the key real-world
+	// case: it omits editor.background but declares white title/status surfaces.
+	// Getting this wrong sets the app's colorScheme wrong and breaks text contrast.
 	appearance := "dark"
 	if strings.EqualFold(vt.Type, "light") {
 		appearance = "light"
 	}
-	if bg := normHex(vt.colorStr("editor.background")); bg != "" {
+	observedBG := c("editor.background", "sideBar.background", "titleBar.activeBackground",
+		"menu.background", "dropdown.background", "notifications.background", "statusBar.background")
+	if bg := observedBG; bg != "" {
 		if luminance(bg) > 0.5 {
 			appearance = "light"
 		} else {
 			appearance = "dark"
+		}
+	} else if strings.TrimSpace(vt.Type) == "" {
+		// A few VS Code built-ins keep uiTheme only in the extension manifest
+		// and have no full-surface background in the JSON. Their own display
+		// name is the only signal available to a standalone-file importer.
+		label := strings.ToLower(firstNonEmpty(vt.Name, name))
+		if strings.Contains(label, "light") && !strings.Contains(label, "dark") {
+			appearance = "light"
 		}
 	}
 	// Sensible ground colors per appearance when a key is missing.
@@ -197,20 +208,23 @@ func ImportVSCode(data []byte, name string) (Theme, error) {
 		defBG, defFG = "#ffffff", "#1e1e1e"
 	}
 
+	primaryBG := firstNonEmpty(c("editor.background", "sideBar.background", "titleBar.activeBackground"), defBG)
+	primaryFG := firstNonEmpty(c("editor.foreground", "foreground", "sideBar.foreground",
+		"titleBar.activeForeground"), defFG)
 	th := Theme{
 		Name:       firstNonEmpty(name, vt.Name, "imported"),
 		Appearance: appearance,
-		Background: firstNonEmpty(c("editor.background"), defBG),
-		Foreground: firstNonEmpty(c("editor.foreground"), defFG),
+		Background: primaryBG,
+		Foreground: primaryFG,
 		// Accent: the color VS Code uses for focus/emphasis, in preference order.
 		Accent: firstNonEmpty(
 			c("focusBorder", "button.background", "activityBarBadge.background",
 				"textLink.foreground", "progressBar.background"),
 			"#0a84ff"),
-		EditorBG: firstNonEmpty(c("editor.background"), defBG),
-		EditorFG: firstNonEmpty(c("editor.foreground"), defFG),
-		TermBG:   firstNonEmpty(c("terminal.background", "editor.background"), defBG),
-		TermFG:   firstNonEmpty(c("terminal.foreground", "editor.foreground"), defFG),
+		EditorBG: firstNonEmpty(c("editor.background"), primaryBG),
+		EditorFG: firstNonEmpty(c("editor.foreground"), primaryFG),
+		TermBG:   firstNonEmpty(c("terminal.background", "editor.background"), primaryBG),
+		TermFG:   firstNonEmpty(c("terminal.foreground", "editor.foreground"), primaryFG),
 		Source:   "vscode:" + firstNonEmpty(vt.Name, "unknown"),
 	}
 
@@ -440,6 +454,29 @@ func List() []string {
 		}
 	}
 	sort.Strings(out)
+	return out
+}
+
+// Summary is the stable picker metadata for a stored theme. ID is the slug the
+// CLI accepts; Name is the human label preserved from the source theme.
+type Summary struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Appearance string `json:"appearance"`
+	Accent     string `json:"accent"`
+	Source     string `json:"source,omitempty"`
+}
+
+func Summaries() []Summary {
+	var out []Summary
+	for _, id := range List() {
+		th, err := Load(id)
+		if err != nil {
+			continue
+		}
+		out = append(out, Summary{ID: id, Name: th.Name, Appearance: th.Appearance,
+			Accent: th.Accent, Source: th.Source})
+	}
 	return out
 }
 
