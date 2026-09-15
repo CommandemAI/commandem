@@ -130,7 +130,8 @@ struct AllSessionsGraphView: View {
             // project.
             canvas
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(nsColor: .textBackgroundColor).opacity(0.5))
+                .themedSurface(.inset,
+                               fallback: Color(nsColor: .textBackgroundColor).opacity(0.5))
 
             if !canvas.legend.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -180,7 +181,8 @@ struct AllSessionsGraphView: View {
                                 .font(.callout)
                                 .padding(.vertical, Space.xs).padding(.horizontal, 6)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+                                .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                                               in: RoundedRectangle(cornerRadius: Radius.sm))
                             }
                             .buttonStyle(.plain)
                             .help("Jump to \(c.pa)")

@@ -367,11 +367,13 @@ struct DiscoverView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(Space.sm)
-                    .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
+                    .themedSurface(.inset, fallback: Color.secondary.opacity(0.08),
+                                   in: RoundedRectangle(cornerRadius: Radius.sm))
             }
         }
         .padding(Space.sm)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                       in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 
     // useMenu: copy the prompt, or render it for a project and drop it into that
@@ -434,7 +436,8 @@ struct DiscoverView: View {
                 .controlSize(.small)
         }
         .padding(Space.sm)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                       in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 
     private func capsLine(_ c: PluginCaps) -> String {
@@ -494,7 +497,8 @@ struct DiscoverView: View {
             }
         }
         .padding(Space.sm)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                       in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 
     private func installSkill(_ sk: DiscoverSkill) async {
@@ -543,7 +547,8 @@ struct DiscoverView: View {
             }
         }
         .padding(Space.sm)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                       in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 
     private func loadForCurrentKind() async {
@@ -626,7 +631,8 @@ struct DiscoverView: View {
             }
         }
         .padding(Space.sm)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                       in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 
     private func doAddMCP(_ s: DiscoverMCP, project: String, token: String) async {
@@ -810,7 +816,8 @@ struct PluginReviewSheet: View {
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(Space.sm)
-                            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
+                            .themedSurface(.inset, fallback: Color.secondary.opacity(0.08),
+                                           in: RoundedRectangle(cornerRadius: Radius.sm))
                     }
                     .padding()
                 }
@@ -878,7 +885,8 @@ struct PluginReviewSheet: View {
                 .font(.caption.monospaced())
         }
         .padding(Space.sm)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                       in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 
     private func capRow(_ label: String, _ v: Bool, enforced: String) -> some View {

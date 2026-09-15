@@ -55,7 +55,8 @@ struct SessionGraphView: View {
                     .buttonStyle(.borderless).help("Reload the graph")
                     .accessibilityLabel("Reload graph")
             }
-            .padding(.horizontal, Space.sm).padding(.vertical, Space.xs).background(.bar)
+            .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
+            .themedSurface(.surface, fallback: .bar)
             Divider()
             content
         }
@@ -130,7 +131,8 @@ struct SessionGraphView: View {
                         }
                         .padding(Space.sm)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.md))
+                        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                                       in: RoundedRectangle(cornerRadius: Radius.md))
                     }
                     .buttonStyle(.plain)
                     .help((node.source ?? "claude") == "claude"

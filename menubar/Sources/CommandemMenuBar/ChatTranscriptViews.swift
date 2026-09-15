@@ -454,14 +454,14 @@ struct ChatMessageRow: View, Equatable {
                 }
                 .frame(maxHeight: 220)  // bounded-scroller: toolResult ingest-capped at 8KB (CommandemChat), user-expanded one row at a time
                 .padding(Space.sm)
-                .background(Color.secondary.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: Radius.sm))
+                .themedSurface(.inset, fallback: Color.secondary.opacity(0.08),
+                               in: RoundedRectangle(cornerRadius: Radius.sm))
             }
         }
         .padding(Space.sm)
         .background(
             (showError ? Color.red.opacity(0.06)
-                : Color.secondary.opacity(0.05)),
+                : (Surface.elevated.color ?? Color.secondary.opacity(0.05))),
             in: RoundedRectangle(cornerRadius: Radius.md))
         .opacity(message.historical ? 0.85 : 1)
     }
@@ -802,7 +802,7 @@ struct ChatThinkingIndicator: View, Equatable {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
-        .background(Color.secondary.opacity(0.08))
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: Radius.lg))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(agentName) is thinking")
@@ -961,7 +961,8 @@ struct ChatTodoPanel: View {
             }
             .padding(Space.sm)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+            .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                           in: RoundedRectangle(cornerRadius: Radius.sm))
             .overlay(RoundedRectangle(cornerRadius: Radius.sm)
                 .strokeBorder(StatusPalette.info.opacity(0.18), lineWidth: 1))
             .accessibilityElement(children: .combine)

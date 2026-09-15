@@ -347,12 +347,32 @@ enum Snapshot {
                 .tint(Color(hex: importedDark.accent))
                 .preferredColorScheme(.dark)
         }
+        trace("18d-theme-overview-dark")
+        shot("18d-theme-overview-dark", into: dir, size: CGSize(width: 860, height: 760)) {
+            OverviewView(model: m, chatRegistry: ChatRegistry.shared,
+                         onSelect: { _ in }, onAdd: {}, onPalette: {}, onUsage: {},
+                         onHealth: {}, onMonitor: {}, onBoard: {})
+                .themedSurface(.base, fallback: Color.clear)
+                .themedForeground()
+                .tint(Color(hex: importedDark.accent))
+                .preferredColorScheme(.dark)
+        }
         let importedLight = verificationTheme(light: true)
         ThemeStore.verificationOverride = importedLight
         trace("18c-theme-import-light")
         shot("18c-theme-import-light", into: dir, size: CGSize(width: 860, height: 720)) {
             ProjectDetailView(project: attn, model: m, chat: CommandemChat(),
                               state: ProjectViewState(project: attn.name))
+                .themedSurface(.base, fallback: Color.clear)
+                .themedForeground()
+                .tint(Color(hex: importedLight.accent))
+                .preferredColorScheme(.light)
+        }
+        trace("18e-theme-overview-light")
+        shot("18e-theme-overview-light", into: dir, size: CGSize(width: 860, height: 760)) {
+            OverviewView(model: m, chatRegistry: ChatRegistry.shared,
+                         onSelect: { _ in }, onAdd: {}, onPalette: {}, onUsage: {},
+                         onHealth: {}, onMonitor: {}, onBoard: {})
                 .themedSurface(.base, fallback: Color.clear)
                 .themedForeground()
                 .tint(Color(hex: importedLight.accent))

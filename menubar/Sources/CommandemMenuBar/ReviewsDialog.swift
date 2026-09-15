@@ -123,7 +123,8 @@ private struct PRRow: View {
             }
         }
         .padding(10)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.md))
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                       in: RoundedRectangle(cornerRadius: Radius.md))
         .task(id: isExpanded) { if isExpanded { await loadDiff() } }
     }
 
@@ -201,7 +202,8 @@ private struct PRRow: View {
                 DiffText(raw: diff, lineCap: DiffText.embeddedLineCap)
                     .padding(6)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.black.opacity(0.15), in: RoundedRectangle(cornerRadius: Radius.sm))
+                    .themedSurface(.inset, fallback: Color.black.opacity(0.15),
+                                   in: RoundedRectangle(cornerRadius: Radius.sm))
             }
         }
     }

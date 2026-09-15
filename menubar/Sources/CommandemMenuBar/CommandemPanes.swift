@@ -1134,8 +1134,8 @@ struct ActionsPaneView: View {
                         .padding(Space.sm)
                 }
                 .frame(maxHeight: 220)  // bounded-scroller: single Text, 16KB display slice
-                .background(Color.secondary.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: Radius.sm))
+                .themedSurface(.inset, fallback: Color.secondary.opacity(0.08),
+                               in: RoundedRectangle(cornerRadius: Radius.sm))
             }
 
             Divider()
@@ -1240,8 +1240,8 @@ struct ActionsPaneView: View {
                         .padding(Space.sm)
                 }
                 .frame(maxHeight: 280)  // bounded-scroller: single Text, 16KB display slice
-                .background(Color.secondary.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: Radius.sm))
+                .themedSurface(.inset, fallback: Color.secondary.opacity(0.08),
+                               in: RoundedRectangle(cornerRadius: Radius.sm))
             }
             Text("Sends uncommitted diff (review) or codebase summary (evaluate) to Gemini for an independent assessment. Requires gemini CLI or GOOGLE_AI_STUDIO_API_KEY.")
                 .font(.caption2).foregroundStyle(.secondary)
