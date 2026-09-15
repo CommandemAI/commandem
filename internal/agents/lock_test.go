@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -263,6 +264,18 @@ func TestLockDistinctKeysRunConcurrently(t *testing.T) {
 		}
 		if busy.Global {
 			t.Fatal("a full PROJECT must not be reported as a global-cap busy")
+		}
+		if busy.Limit != 2 || len(busy.Active) != 2 {
+			t.Fatalf("full project context = %+v, want limit 2 and both active chats", busy)
+		}
+		message := busy.Error()
+		for _, want := range []string{
+			`project chat session limit (2) reached for "Repo"`,
+			"Claude chat", "Antigravity chat", "finish or stop one, then retry",
+		} {
+			if !strings.Contains(message, want) {
+				t.Errorf("busy message %q does not explain %q", message, want)
+			}
 		}
 	}
 
