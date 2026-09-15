@@ -53,6 +53,33 @@ final class CommandemAPI: ObservableObject {
         return try await get("/api/queue")
     }
 
+    // runDiff reviews the persisted branch from a completed agent receipt.
+    // The server computes the merge-base diff, redacts secrets, and caps it.
+    func runDiff(project: String, branch: String) async throws -> RunDiffResponse {
+        if demo { return DemoData.runDiff(project: project, branch: branch) }
+        var components = URLComponents(string: normalizedBase + "/api/run/diff")
+        components?.queryItems = [
+            URLQueryItem(name: "project", value: project),
+            URLQueryItem(name: "branch", value: branch),
+        ]
+        guard let url = components?.url else { throw APIError.badURL }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError.message("No response from the server.")
+        }
+        guard http.statusCode == 200 else {
+            if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let message = object["error"] as? String {
+                throw APIError.message(message)
+            }
+            throw APIError.status(http.statusCode)
+        }
+        return try JSONDecoder().decode(RunDiffResponse.self, from: data)
+    }
+
     // groups lists the registry's project groups (GET /api/groups) -- the
     // conduct scope picker.
     func groups() async throws -> [GroupInfo] {

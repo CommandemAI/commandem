@@ -163,6 +163,20 @@ final class CommandemAPITests: XCTestCase {
         XCTAssertEqual(body, ["id": "approval-1", "decision": "allow"])
     }
 
+    func testRunDiffUsesEncodedAuthenticatedQuery() async throws {
+        StubURLProtocol.reset(body: #"{"project":"command em","branch":"agent/review one","stat":"1 file changed","diff":"+safe","truncated":false}"#)
+        let api = freshAPI()
+        let result = try await api.runDiff(project: "command em", branch: "agent/review one")
+        XCTAssertEqual(result.diff, "+safe")
+        let request = StubURLProtocol.captured[0].request
+        XCTAssertEqual(request.url?.path, "/api/run/diff")
+        let items = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(items?.first(where: { $0.name == "project" })?.value, "command em")
+        XCTAssertEqual(items?.first(where: { $0.name == "branch" })?.value, "agent/review one")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"),
+                       "Bearer test-token-test-token-test-token-xx")
+    }
+
     func testStaleApprovalDecisionSurfacesServerExplanation() async {
         StubURLProtocol.reset(status: 404, body: #"{"error":"approval already answered or expired"}"#)
         let api = freshAPI()
@@ -181,6 +195,7 @@ final class CommandemAPITests: XCTestCase {
         api.enterDemo()
         _ = try await api.status()
         _ = try await api.queue()
+        _ = try await api.runDiff(project: "commandem", branch: "demo")
         try await api.dispatch(action: "kill", flags: ["all": "true"])
         let plan = try await api.conductPlan(goal: "g")
         try await api.conductExecute(goal: "g", assigns: plan)
