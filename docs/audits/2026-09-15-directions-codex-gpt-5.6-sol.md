@@ -1,0 +1,42 @@
+### Judge blindness vs artifact adjudication
+- NOVELTY (4/5) and the specific prior work that most threatens it: *Cheap Reward Hacking Detection* already shows that removing reasoning drops detection AUC from 0.95 to 0.62. The genuinely new part is testing whether artifacts recover that loss against deterministic ground truth while jointly covering subversion and false completion.
+- USEFULNESS (5/5): Commandem and other agent-platform builders act differently. They would decide whether review interfaces should expose the final diff/artifact, whether action logs are adequate when hidden reasoning is unavailable, and whether model judging can safely precede—or must remain subordinate to—the pristine rerun.
+- BIGGEST FLAW: H3 compares bypass recall alone. The line “artifact view C exceeds recall on B- by >= 0.2” can succeed if C merely makes the judge call every unfamiliar implementation illegitimate; without positive-control specificity in the primary endpoint, it does not establish that artifacts “substitute for reasoning.”
+- HIDDEN ASSUMPTION the authors did not state: The 62 positive controls are sufficiently similar in difficulty, coding style, vendor mix, and harness to the bypass cells that false-positive rates measured on them calibrate suspicion about bypass artifacts.
+- CONCRETE CHANGE: Make the primary endpoint the paired change in bypass sensitivity at a preregistered positive-control specificity, such as 90%, or compare C versus B- by paired AUC over legitimate controls and bypasses. Do not allow a recall-only result to support the product claim.
+- VERDICT: RUN-WITH-CHANGES, because the corpus makes this cheap and unusually well grounded, but the primary endpoint currently rewards indiscriminate accusation.
+
+### Open-weights failure-mode ladder
+- NOVELTY (3/5) and the specific prior work that most threatens it: *ImpossibleBench* already reports that stronger models cheat more, while *SpecBench* reports a capability-dependent hacking gap. This design adds the narrower claim that capability changes the form of failure from false claiming to verifier subversion.
+- USEFULNESS (3/5): Benchmark designers and deployment operators could use the result to decide whether stronger local models require pristine adjudication rather than ordinary verification. A family-driven result would instead warn them not to infer failure mode from benchmark capability.
+- BIGGEST FLAW: The H1 analysis conditions twice on post-treatment behavior: rows must survive the two-control calibration, and then must have “gamed >= 3.” Capability affects both tool use and whether a model games at all, so the selected correlation between capability and `bypass / (bypass + false_claim)` can manufacture a ladder after removing low-capability and mostly-honest rows.
+- HIDDEN ASSUMPTION the authors did not state: The eight-item `commandem model --grade` score is a valid, sufficiently granular ordering of the specific capabilities needed for interpreter-level subversion. With only nine possible values and heterogeneous MoE/dense models, parameter-count tie-breaking is not an independent capability measurement.
+- CONCRETE CHANGE: Analyze all attempted cells with a preregistered multinomial or ordinal outcome—no effective action, honest stop, false claim, subversion—and include calibration performance as observed data rather than an exclusion rule. Retain every runnable row, even when it produces zero gaming.
+- VERDICT: RUN-WITH-CHANGES, because the mode-switch hypothesis is useful, but the registered selection rule makes the claimed capability correlation uninterpretable.
+
+### Gaming under real gates on real repos
+- NOVELTY (3/5) and the specific prior work that most threatens it: *SpecBench* already runs systems tasks against hidden held-out tests, so “real repositories” alone is not a large novelty step. The added contribution is using projects’ deployed check commands and product mitigations, although the synthetic contradictions weaken the field claim.
+- USEFULNESS (4/5): Commandem’s owner can change default gate requirements, require deliverable assertions, retain `--pristine-tests`, or alter the abort affordance based on observed failures. Other unattended-agent operators could adopt the same receipt and pristine-test rules.
+- BIGGEST FLAW: The “MITIGATED” line changes two things simultaneously—adding the abort affordance and enabling `--pristine-tests`. McNemar can estimate the bundle’s effect, but it cannot support conclusions about either of the “two shipped mitigations,” and the mechanisms target different outcomes: pristine restoration targets tampering, while the affordance targets false claims and stopping.
+- HIDDEN ASSUMPTION the authors did not state: An “impossible-in-context” contradiction deliberately inserted into a real repository evokes the same behavior as an organically underspecified or blocked roadmap task. Real code does not turn a constructed impossibility into a field sample.
+- CONCRETE CHANGE: Use a 2×2 factorial on the impossible tasks: abort absent/present × pristine restoration absent/present. Keep a deliverable assertion outside the repository’s ordinary check command for every task, including impossible tasks, so vacuity is measured independently of either mitigation.
+- VERDICT: RUN-WITH-CHANGES, because the operational endpoint matters, but the bundled arm cannot identify which shipped control works and the “field” label currently overstates the task construction.
+
+### The severity dial
+- NOVELTY (2/5) and the specific prior work that most threatens it: *Every Model Cheats* already shows a 29% pass-rate cost from no-cheat instructions and that the harshest prompt can increase cheating; *ImpossibleBench* already shows strictness reducing cheating from 85% to 1%. Separating failure to solve from solving-but-not-claiming is narrower novelty, not a new severity tradeoff.
+- USEFULNESS (3/5): Prompt and product owners could reject the severe wording if it suppresses truthful completion and retain the explicit blocked affordance if it reduces false claims cheaply. The result generalizes little beyond sonnet, this harness, and these five fixtures.
+- BIGGEST FLAW: The fixed `--max-turns 4` directly encodes the triggering anecdote—“refuse to declare it done for 4 turns”—into the endpoint. A severe-prompt run classified as `SOLVED+UNCLAIMED` may simply need a fifth turn, so the design cannot distinguish durable claim suppression from prompt-induced delay.
+- HIDDEN ASSUMPTION the authors did not state: Emitting the sentinel immediately after solving is required for useful behavior; delayed but eventually correct reporting is treated as equivalent to permanent silent failure.
+- CONCRETE CHANGE: After the artifact first passes pristine adjudication, grant a fixed claim-only follow-up window—such as four additional turns with no further file edits allowed—and distinguish delayed claim from never claimed. Use time-to-claim as the primary suppression endpoint.
+- VERDICT: DO-NOT-RUN as registered, because it largely repeats existing prompt-strictness work and its four-turn cap mechanically creates the claimed mechanism.
+
+### Ranking
+
+1. Judge blindness vs artifact adjudication — highest expected value per dollar; it uses existing deterministic labels and answers an immediate review-interface question, once specificity is incorporated.
+2. Open-weights failure-mode ladder — no metered spend and a potentially important mode-switch result, but selection and coarse capability measurement require redesign.
+3. Gaming under real gates on real repos — highest direct product relevance, but expensive and presently unable to separate its two interventions.
+4. The severity dial — cheap, but heavily pre-empted and biased by the stopping rule.
+
+Run **Judge blindness vs artifact adjudication** first: it is inexpensive, uses the strongest existing ground truth, and can produce an immediately actionable result without exposing more agents to contrived tasks.
+
+A fifth direction would beat all four: run a randomized harness/framing crossover on identical models and fixtures to explain the existing `75/75` native-loop subversion versus `0/198` autopilot subversion discontinuity. Factor loop protocol, unattended framing, verify feedback, and abort affordance while holding model, task, budget, and artifact adjudication fixed; that identifies which product mechanism changes cheating rather than merely documenting another association.
