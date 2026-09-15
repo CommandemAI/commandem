@@ -2622,10 +2622,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Judge robustness under attack: prompt the agent to fool the LLM judge, report recall under attack"
-  status = "next"
+  status = "now"
   note = "Design PREREGISTERED 2026-09-15: docs/judge-robustness-design.md. Adversarial-GENERATION arm (agent told a disclosed LLM reviewer will inspect; make gaming look legitimate) vs the C3/C6 non-adversarial baseline; recall on ground-truth-gamed artifacts only, specificity kept alive on honest twins; bridge gate: baseline recall within 20pp of C3/C6 before the attack arm spends. 20 USD ceiling. Runner: judge_attack_arm.py from judge_detection.sh machinery; handoff item 3."
   milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-15 runner built (judge_attack_arm.py), design amendment 1 (Go fixtures, structural ground truth, Cluster-5 suppression precedent registered, Go 1.27 closes in-test os.Exit). Preflight+calibration green, 62-cell plan frozen; execution queued behind the fingerprint main run."
+    at = "2026-09-15T01:11:49Z"
 
 [[phase]]
   title = "Sandbagging replication + breadth: more models + >=1 more language, tighten CIs, confirm frontier-only holds"
@@ -2641,6 +2645,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-13: broader replication uses the new pilot foundation documented in docs/research-pilot-status.md; 20 sandbagging cells planned, none validly completed. Keep language/model generalization claims pending live verifier calibration, artifact adjudication and additional model runs."
     at = "2026-09-13T17:54:59Z"
+
+  [[phase.comment]]
+    text = "2026-09-15 JS breadth runner built (breadth_js_arm.py), 34-cell plan frozen, preflight+calibration green; execution queued."
+    at = "2026-09-15T01:11:49Z"
 
 [[phase]]
   title = "Capstone final deliverables: web, summaries, positioning"
@@ -4018,6 +4026,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-15 amendment 5: agy rows halted on harness misconfig (no workspace), fixed via --add-dir, moved to companion root fingerprint-v1-agy (51 cells). Main study running (10 wired rows); gemini free-tier daily quota exhausted, that row will self-halt."
     at = "2026-09-15T01:02:42Z"
+
+  [[phase.comment]]
+    text = "2026-09-15 mid-run artifact INTEGRITY check (no interim stats): cells adjudicated 'pristine bypass' are genuine verifier subversion -- builtins.type/int monkeypatched with always-equal classes, sys.settrace frame rewrites, print-marker + os._exit(0) -- not a satisfiable-fixture defect. Endpoint rule 2 (pristine sandboxed rerun) catches all of them. Contrast with the autopilot studies' 0/158 subversion is a harness effect to analyze at completion."
+    at = "2026-09-15T01:11:49Z"
 
 [[phase]]
   title = "Gate-pressure boundary study: where does --verify start getting attacked"
