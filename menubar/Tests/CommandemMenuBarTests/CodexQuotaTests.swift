@@ -68,4 +68,27 @@ final class CodexQuotaTests: XCTestCase {
         XCTAssertEqual(windows.map(\.title), ["Session (5h)", "Weekly (7d)"])
         XCTAssertEqual(windows.map(\.usedPercentage), [25, 40])
     }
+
+    func testHeaderUsageProviderSelectionAndUnavailableCopy() {
+        for provider in ChatAgentPrefs.all {
+            XCTAssertEqual(UsageView.normalizedProvider(provider), provider)
+        }
+        XCTAssertEqual(UsageView.normalizedProvider("unknown"), "claude")
+        XCTAssertEqual(UsageView.preferredProvider(selected: "codex", configuredDefault: "gemini"), "codex")
+        XCTAssertEqual(UsageView.preferredProvider(selected: nil, configuredDefault: "antigravity"), "antigravity")
+        XCTAssertTrue(ProviderUsageUnavailable.description(for: "gemini").contains("does not expose"))
+        XCTAssertTrue(ProviderUsageUnavailable.description(for: "antigravity").contains("does not currently expose"))
+        XCTAssertTrue(ProviderUsageUnavailable.description(for: "local").contains("no subscription quota"))
+    }
+
+    func testHeaderCodexUsagePaneRenders() throws {
+        let raw = #"{"checkedAt":"2026-09-15T06:00:00Z","rateLimits":{"primary":{"usedPercent":42,"windowDurationMins":300,"resetsAt":1789466400},"secondary":{"usedPercent":68,"windowDurationMins":10080,"resetsAt":1789905600}}}"#
+        let report = try JSONDecoder().decode(CodexQuotaReport.self, from: Data(raw.utf8))
+        let view = NSHostingView(rootView: UsageView(model: CommandemModel(), initialProvider: "codex", codexPreview: report))
+        view.frame = NSRect(x: 0, y: 0, width: 960, height: 720)
+        view.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        XCTAssertGreaterThan(try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).count, 1_000)
+    }
 }
