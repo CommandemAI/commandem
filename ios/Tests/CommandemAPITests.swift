@@ -137,6 +137,43 @@ final class CommandemAPITests: XCTestCase {
         }
     }
 
+    func testApprovalsDecodeRedactedInbox() async throws {
+        StubURLProtocol.reset(body: #"{"approvals":[{"id":"approval-1","project":"commandem","tool":"Bash","preview":"go test ./...","pattern":"go test","kind":"ask","created_at":"2026-09-14T12:34:56Z"}],"count":1}"#)
+        let api = freshAPI()
+        let approvals = try await api.approvals()
+        XCTAssertEqual(approvals.count, 1)
+        XCTAssertEqual(approvals[0].id, "approval-1")
+        XCTAssertEqual(approvals[0].project, "commandem")
+        XCTAssertEqual(approvals[0].tool, "Bash")
+        XCTAssertEqual(StubURLProtocol.captured[0].request.url?.path, "/api/approvals")
+        XCTAssertEqual(StubURLProtocol.captured[0].request.value(forHTTPHeaderField: "Authorization"),
+                       "Bearer test-token-test-token-test-token-xx")
+    }
+
+    func testApprovalDecisionUsesAuthenticatedOneTimeEndpoint() async throws {
+        let api = freshAPI()
+        try await api.approvalDecision(id: "approval-1", decision: "allow")
+        XCTAssertEqual(StubURLProtocol.captured.count, 1)
+        let captured = StubURLProtocol.captured[0]
+        XCTAssertEqual(captured.request.url?.path, "/api/approvals/decision")
+        XCTAssertEqual(captured.request.httpMethod, "POST")
+        XCTAssertEqual(captured.request.value(forHTTPHeaderField: "Authorization"),
+                       "Bearer test-token-test-token-test-token-xx")
+        let body = try JSONSerialization.jsonObject(with: captured.body) as! [String: String]
+        XCTAssertEqual(body, ["id": "approval-1", "decision": "allow"])
+    }
+
+    func testStaleApprovalDecisionSurfacesServerExplanation() async {
+        StubURLProtocol.reset(status: 404, body: #"{"error":"approval already answered or expired"}"#)
+        let api = freshAPI()
+        do {
+            try await api.approvalDecision(id: "stale", decision: "deny")
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "approval already answered or expired")
+        }
+    }
+
     // Demo mode must serve fixtures with ZERO network: the stub records every
     // request URLSession.shared would send, so "no captures" is proof.
     func testDemoModeNeverTouchesTheNetwork() async throws {
@@ -147,8 +184,11 @@ final class CommandemAPITests: XCTestCase {
         try await api.dispatch(action: "kill", flags: ["all": "true"])
         let plan = try await api.conductPlan(goal: "g")
         try await api.conductExecute(goal: "g", assigns: plan)
+        let approvals = try await api.approvals()
+        try await api.approvalDecision(id: "demo-approval", decision: "allow")
         try await api.chatDecision(key: "demo-key", confirmID: "demo-confirm", decision: "allow")
         XCTAssertFalse(plan.isEmpty)
+        XCTAssertFalse(approvals.isEmpty)
         XCTAssertTrue(StubURLProtocol.captured.isEmpty,
                       "demo mode sent \(StubURLProtocol.captured.count) network request(s)")
         api.signOut()

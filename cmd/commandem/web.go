@@ -317,6 +317,10 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleSessions(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/session":
 		s.handleSessionMessages(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/approvals":
+		s.handleApprovals(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/approvals/decision":
+		s.handleApprovalDecision(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/chat":
 		s.handleChat(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/chat/decision":

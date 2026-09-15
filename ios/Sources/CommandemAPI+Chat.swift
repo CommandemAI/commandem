@@ -56,6 +56,36 @@ extension CommandemAPI {
         return r.messages ?? []
     }
 
+    func approvals() async throws -> [RemoteApproval] {
+        if demo { return DemoData.approvals }
+        let response: ApprovalsResponse = try await getChat("/api/approvals")
+        return response.approvals
+    }
+
+    func approvalDecision(id: String, decision: String) async throws {
+        if demo { return }
+        guard let url = URL(string: base + "/api/approvals/decision") else {
+            throw APIError.badURL
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(
+            withJSONObject: ["id": id, "decision": decision])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError.message("No response from the server.")
+        }
+        guard http.statusCode == 200 else {
+            if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let message = object["error"] as? String {
+                throw APIError.message(message)
+            }
+            throw APIError.status(http.statusCode)
+        }
+    }
+
     // chatStream resumes `resume` (empty = fresh) with one message and yields
     // ChatEvents as the Mac produces them (NDJSON, one JSON object per line).
     // The idempotencyKey dedupes a retry so a flaky link can't double-spend a
