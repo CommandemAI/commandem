@@ -61,12 +61,15 @@ extension CommandemAPI {
     // The idempotencyKey dedupes a retry so a flaky link can't double-spend a
     // turn. Returns an AsyncThrowingStream the view consumes.
     func chatStream(project: String, resume: String, message: String, mode: String = "",
-                    idempotencyKey: String, approve: Bool = false) -> AsyncThrowingStream<ChatEvent, Error> {
+                    idempotencyKey: String, approve: Bool = false,
+                    session: URLSession = .shared) -> AsyncThrowingStream<ChatEvent, Error> {
         AsyncThrowingStream { continuation in
-            Task {
+            let requestTask = Task {
                 if demo {
                     for ev in DemoData.chatTurn(message: message) {
-                        try? await Task.sleep(for: .milliseconds(220))
+                        do { try await Task.sleep(for: .milliseconds(220)) }
+                        catch { continuation.finish(); return }
+                        guard !Task.isCancelled else { continuation.finish(); return }
                         continuation.yield(ev)
                     }
                     continuation.finish()
@@ -90,7 +93,7 @@ extension CommandemAPI {
                 if approve { body["approve"] = true }
                 req.httpBody = try? JSONSerialization.data(withJSONObject: body)
                 do {
-                    let (bytes, resp) = try await URLSession.shared.bytes(for: req)
+                    let (bytes, resp) = try await session.bytes(for: req)
                     if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
                         continuation.finish(throwing: APIError.status(http.statusCode)); return
                     }
@@ -110,9 +113,18 @@ extension CommandemAPI {
                     }
                     continuation.finish()
                 } catch {
-                    continuation.finish(throwing: error)
+                    if Task.isCancelled || (error as? URLError)?.code == .cancelled {
+                        continuation.finish()
+                    } else {
+                        continuation.finish(throwing: error)
+                    }
                 }
             }
+            // AsyncThrowingStream cancellation does not automatically own an
+            // unstructured producer task. Bind the two explicitly so leaving
+            // the view or pressing Stop cancels URLSession, disconnects HTTP,
+            // and therefore cancels the server request context and agent.
+            continuation.onTermination = { @Sendable _ in requestTask.cancel() }
         }
     }
 

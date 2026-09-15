@@ -3977,13 +3977,21 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Mobile usefulness hardening: make pair-once remote control dependable"
-  status = "next"
+  status = "now"
   note = "AUDIT 2026-09-14: prior mobile work verified implementation contracts, build readiness, and loopback pairing, but had not assessed the complete phone job. Evidence: source and artifact review across every iOS view/API/test, the Mac WebServerSupervisor, and unused web endpoints; 15 current iOS logic tests pass. Useful today: secure QR pairing, attention status, project triage/actions, fleet monitoring/kill, queued work, conductor preview/dispatch, Claude session read/continue, and per-turn Allow/Deny. Mechanisms blocking dependable remote use: the Mac server is explicitly never auto-started and is killed on app exit despite the pair-once promise; the streaming Stop icon calls send and returns without cancellation; approvals exist only inside the exact foreground chat stream with no native notification or global inbox; transcript load errors are stored but never rendered. Evidence gaps: native iOS does not consume existing run-diff, roadmap, project-detail, or Web Push endpoints; chat has no provider/model/effort or shared grant-duration parity; Fleet is hidden behind an icon. Plan in priority order: (1) opt-in server restoration, end-to-end chat cancel, shared reachability/error UI, then Phase 349 physical-device round trip; (2) pending-approval inbox plus notification/deep link and stale-decision rejection; (3) run-diff, fresh project detail, roadmap; (4) provider and permission-scope parity; (5) Fleet tab, current onboarding, richer chat, multi-Mac profiles, UI tests. Full findings: docs/mobile-product-audit-2026-09-14.md. Confidence: code paths and automated contracts audited; physical-device usefulness remains unclaimed."
   issue = 0
 
   [[phase.comment]]
     text = "Audit artifact completed at docs/mobile-product-audit-2026-09-14.md. Verification repeated on the current tree: all 15 iOS logic tests pass in the XcodeDefault SwiftPM runner and on iPhone 16 / iOS 18.2 simulator. The audit is code-and-artifact evidence, not a physical-device usability claim. Phase remains NEXT for the ranked hardening work; Phase 349 remains the real-phone acceptance gate."
     at = "2026-09-14T23:35:49Z"
+
+  [[phase.comment]]
+    text = "Implementation started on the audit's first reliability rung while Claude remains isolated on experiment work. This increment targets the two observed P0 mechanisms: the Mac server forgets an explicit availability choice across app launches, and the iOS streaming Stop glyph routes into send(), which returns while streaming. Plan: persist an explicit keep-available opt-in and restore the supervised server only after the CLI path resolves; retain/cancel the mobile stream task and verify that request-context cancellation reaches the server-side agent. Keep existing manual Stop and security disclosure."
+    at = "2026-09-15T00:10:03Z"
+
+  [[phase.comment]]
+    text = "FIRST RELIABILITY INCREMENT VERIFIED 2026-09-14. Trigger: pair-once phone control became unavailable after relaunch, and the iOS Stop glyph called send while streaming, so it returned without cancelling work. Mechanisms confirmed in source and end-to-end tests. Change: an explicit Keep phone access available toggle now persists and restores the app-supervised server after CLI resolution; server reachability monitoring is supervisor-owned, survives closing all windows while the app runs, and explicit Stop disables restoration. The iOS view now owns and cancels its stream task, preserves partial output on Stop, and URLSession cancellation propagates through the HTTP request context to reap the provider. Evidence: focused cancellation test reaped the fake provider; full Go suite passed; all 16 iOS logic tests passed; full macOS suite passed 1,247 tests with 26 skips and 0 failures; 91-view visual harness passed and 54-connect-phone.png was inspected without clipping. Confidence: automated process/request/lifecycle contracts are proven. Remaining P0 work: render transcript/reachability errors in the phone UI, then run Phase 349 on a physical device before claiming dependable real-phone use."
+    at = "2026-09-15T00:23:58Z"
 
 [[phase]]
   title = "Cross-vendor false-completion fingerprint study (preregistered)"

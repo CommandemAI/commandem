@@ -49,6 +49,29 @@ final class StubURLProtocol: URLProtocol {
     override func stopLoading() {}
 }
 
+// Holds a streaming response open until URLSession cancels it. This proves the
+// AsyncThrowingStream's termination reaches the underlying HTTP task instead
+// of abandoning a live agent request on the Mac.
+final class BlockingStreamURLProtocol: URLProtocol {
+    nonisolated(unsafe) static var started: XCTestExpectation?
+    nonisolated(unsafe) static var stopped: XCTestExpectation?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/x-ndjson"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"event":"delta","text":"partial"}\n"#.utf8))
+        Self.started?.fulfill()
+        // Deliberately no finish: cancellation must call stopLoading().
+    }
+
+    override func stopLoading() { Self.stopped?.fulfill() }
+}
+
 @MainActor
 final class CommandemAPITests: XCTestCase {
 
@@ -130,5 +153,31 @@ final class CommandemAPITests: XCTestCase {
                       "demo mode sent \(StubURLProtocol.captured.count) network request(s)")
         api.signOut()
         XCTAssertFalse(api.demo, "sign-out exits demo")
+    }
+
+    func testCancellingChatStreamCancelsHTTPRequest() async throws {
+        let started = expectation(description: "stream request started")
+        let stopped = expectation(description: "stream request cancelled")
+        BlockingStreamURLProtocol.started = started
+        BlockingStreamURLProtocol.stopped = stopped
+        defer {
+            BlockingStreamURLProtocol.started = nil
+            BlockingStreamURLProtocol.stopped = nil
+        }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [BlockingStreamURLProtocol.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+
+        let api = freshAPI()
+        let stream = api.chatStream(
+            project: "commandem", resume: "", message: "hello",
+            idempotencyKey: "cancel-test", session: session)
+        let consumer = Task {
+            for try await _ in stream {}
+        }
+        await fulfillment(of: [started], timeout: 2)
+        consumer.cancel()
+        await fulfillment(of: [stopped], timeout: 2)
     }
 }

@@ -2853,8 +2853,11 @@ struct CommandemWindowView: View {
             if !isSnapshotting {
                 DockTile.apply(badge: nil)
             }
-            // LAST window closed: stop every live chat + terminal so no orphan
-            // `commandem chat` / claude / shell processes outlive the app's UI.
+            // LAST window closed: stop live chats + terminals so no orphan
+            // `commandem chat` / claude / shell processes outlive their UI.
+            // The explicitly enabled phone server is app-scoped and remains
+            // available while this menu-bar app is still running; deterministic
+            // app-termination teardown lives in SnapshotDelegate.
             // Multi-window rules: closing ONE window while another is open
             // must NOT kill the shared sessions (both windows render the same
             // registries), and the tray-minimize path (windows HIDDEN, not
@@ -2865,7 +2868,6 @@ struct CommandemWindowView: View {
                 if !reg.trayMinimized && reg.liveWindows().isEmpty {
                     chatRegistry.stopAll()
                     TerminalRegistry.shared.stopAll()
-                    WebServerSupervisor.shared.stopAll()
                 }
             }
         }
