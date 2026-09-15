@@ -124,6 +124,16 @@ final class NotificationCenterTests: XCTestCase {
         XCTAssertNotEqual(NotifRow(item: a, focused: false), NotifRow(item: b, focused: false),
                           "a changed title must re-render the row")
     }
+
+    func testNotificationReviewTargetExpandsTheMatchingPR() {
+        let pr = CommandemReviews.PR(
+            project: "demo", workingDir: "/tmp/demo", number: 42,
+            title: "Fix retry", url: "https://example.com/42", author: "octocat",
+            age: "2d", baseRefName: "main", headRefName: "fix/retry")
+        XCTAssertEqual(ReviewsDialog.initialExpansion("demo#42", in: [pr]), "demo#42")
+        XCTAssertNil(ReviewsDialog.initialExpansion("demo#41", in: [pr]))
+        XCTAssertNil(ReviewsDialog.initialExpansion(nil, in: [pr]))
+    }
 }
 
 extension NotificationCenterTests {

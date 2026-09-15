@@ -61,6 +61,7 @@ struct NotifItem: Identifiable, Equatable {
 struct NotificationCenterView: View {
     let model: CommandemModel
     let onOpenProject: (String) -> Void
+    let onOpenReview: (String, Int) -> Void
     // Fixture seam for the snapshot harness (renders without a live fetch).
     var preview: [NotifItem]? = nil
 
@@ -235,7 +236,8 @@ struct NotificationCenterView: View {
                 Button("Approve run") { approvePlan(it) }.buttonStyle(.borderedProminent)
             case .review:
                 Button("Open project") { openProject(it.project) }
-                Button("Open PR") { openReview(it) }.buttonStyle(.borderedProminent)
+                Button("Open GitHub") { openReviewExternally(it) }
+                Button("Review") { openReviewWorkspace(it) }.buttonStyle(.borderedProminent)
             case .fleet:
                 Button("Open project") { openProject(it.project) }
                 Button("Stop run", role: .destructive) { killRun(it) }.tint(StatusPalette.bad)
@@ -291,7 +293,7 @@ struct NotificationCenterView: View {
         case .update: AppUpdateWatch.relaunch()
         case .approval: allow(it)
         case .plan: approvePlan(it)
-        case .review: openReview(it)
+        case .review: openReviewWorkspace(it)
         case .fleet: openProject(it.project)
         case .attention: openProject(it.project)
         case .killed, .run: openChangeSurface(it)
@@ -337,7 +339,15 @@ struct NotificationCenterView: View {
         reindex()
     }
 
-    private func openReview(_ it: NotifItem) {
+    private func openReviewWorkspace(_ it: NotifItem) {
+        guard let number = Int(it.ref) else {
+            openReviewExternally(it)
+            return
+        }
+        onOpenReview(it.project, number)
+    }
+
+    private func openReviewExternally(_ it: NotifItem) {
         if let s = it.url, let u = URL(string: s) {
             NSWorkspace.shared.open(u)
         } else {

@@ -365,6 +365,7 @@ struct CommandemWindowView: View {
     @State private var showApprovals = false
     @State private var showInbox = false
     @State private var showReviews = false
+    @State private var initialReviewID: String?
     @State private var showRoadmapBoard = false
     @State private var showReceipts = false
     @State private var showCreateGroup = false
@@ -864,7 +865,10 @@ struct CommandemWindowView: View {
         [
             PaletteCommand(title: "Overview") { selection = nil },
             PaletteCommand(title: "Notifications (everything that needs you)") { openNotificationCenter() },
-            PaletteCommand(title: "Peer review inbox") { showReviews = true },
+            PaletteCommand(title: "Peer review workspace") {
+                initialReviewID = nil
+                showReviews = true
+            },
             PaletteCommand(title: "Roadmap board") { showRoadmapBoard = true },
             PaletteCommand(title: "Agent runs") { showAgents = true },
             PaletteCommand(title: "Runner control") { showRunner = true },
@@ -1679,10 +1683,17 @@ struct CommandemWindowView: View {
             }
             .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
             Divider()
-            NotificationCenterView(model: model) { proj in
-                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { notifCenterActive = false }
-                model.navigate(to: proj)
-            }
+            NotificationCenterView(
+                model: model,
+                onOpenProject: { proj in
+                    withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { notifCenterActive = false }
+                    model.navigate(to: proj)
+                },
+                onOpenReview: { project, number in
+                    initialReviewID = "\(project)#\(number)"
+                    withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { notifCenterActive = false }
+                    showReviews = true
+                })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .themedSurface(.surface, fallback: .regularMaterial)
@@ -2002,10 +2013,6 @@ struct CommandemWindowView: View {
                     }
             }
             .help("Pending tool approvals across all chats")
-            Button { showReviews = true } label: {
-                Image(systemName: "checkmark.seal")
-            }
-            .help("Peer review: PRs awaiting you (review, AI-review, act)")
             Button { showUsage = true } label: {
                 Image(systemName: "chart.bar")
             }
@@ -2031,7 +2038,6 @@ struct CommandemWindowView: View {
                 Button { openNotificationCenter() } label: {
                     Label("Notifications (needs you, approvals, blocked)", systemImage: "bell.badge")
                 }
-                Button { showReviews = true } label: { Label("Peer review", systemImage: "checkmark.seal") }
                 Button { showRoadmapBoard = true } label: { Label("Roadmap board", systemImage: "square.grid.3x1.below.line.grid.1x2") }
                 Divider()
                 Button { selection = nil } label: { Label("Overview", systemImage: "house") }
@@ -2348,7 +2354,7 @@ struct CommandemWindowView: View {
                 InboxView(model: model, onOpenProject: { selection = $0 })
             }
             .sheet(isPresented: $showReviews) {
-                ReviewsDialog(model: model)
+                ReviewsDialog(model: model, initialReviewID: initialReviewID)
             }
             .sheet(isPresented: $showRoadmapBoard) {
                 RoadmapBoardView(model: model)
@@ -2811,7 +2817,7 @@ struct CommandemWindowView: View {
             case "activity": showActivity = true
             case "approvals": showApprovals = true
             case "inbox": showInbox = true
-            case "reviews": showReviews = true
+            case "reviews": initialReviewID = nil; showReviews = true
             case "reviewMerge": showBranchReview = true
             case "gitRollup": showGitRollup = true
             case "agents": showAgents = true
