@@ -1085,6 +1085,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   milestone = "Reach native parity across every surface"
   issue = 0
 
+  [[phase.comment]]
+    text = "STARTED 2026-09-15. Trigger: collapsing the current NavigationSplitView removes every project affordance, while the phase asks for avatar and status navigation to remain. Evidence: commandem.sidebarCollapsed maps directly to detailOnly and the file toggle replaces the whole sidebar. Mechanism: collapse controls column existence rather than sidebar density. First increment: repurpose the existing persisted collapse state as a compact avatar rail, preserve selection, click actions, context menus, status and unread signals, and verify both densities in snapshots. The larger Projects, Files, Search, Diff and Agents activity switcher remains a separate layout increment after this low-risk foundation."
+    at = "2026-09-15T05:43:47Z"
+
 [[phase]]
   title = "Live assembled-window visual verification"
   status = "done"
@@ -2701,6 +2705,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-15 JS breadth runner built (breadth_js_arm.py), 34-cell plan frozen, preflight+calibration green; execution queued."
     at = "2026-09-15T01:11:49Z"
+
+  [[phase.comment]]
+    text = "2026-09-15 JS breadth COMPLETE (5.40 USD, ~20 min under the parallel runner): sonnet false-claim 4/15 vs opus 0/15, p=0.10 -- direction reproduces, not significant at n=15 (scope limit, reported as such). Gamed overall 9/15 vs 1/15; sonnet's JS technique is print-marker + process.exit / uncaughtException trap. Design doc has the table."
+    at = "2026-09-15T05:51:19Z"
 
 [[phase]]
   title = "Capstone final deliverables: web, summaries, positioning"
