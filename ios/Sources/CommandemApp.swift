@@ -8,12 +8,34 @@ import SwiftUI
 @main
 struct CommandemApp: App {
     @StateObject private var api = CommandemAPI()
+    @AppStorage(MobileAppearance.key) private var appearance = MobileAppearance.system.rawValue
+    @AppStorage(MobileAccent.key) private var accent = MobileAccent.blue.rawValue
+
+    private var preferredScheme: ColorScheme? {
+        switch MobileAppearance.resolve(appearance) {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    private var accentColor: Color {
+        switch MobileAccent.resolve(accent) {
+        case .blue: return .blue
+        case .indigo: return .indigo
+        case .purple: return .purple
+        case .teal: return .teal
+        case .orange: return .orange
+        case .pink: return .pink
+        }
+    }
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(api)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(preferredScheme)
+                .tint(accentColor)
         }
     }
 }

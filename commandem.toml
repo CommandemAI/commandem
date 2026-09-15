@@ -1022,13 +1022,17 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Theme engine + VS Code theme import"
-  status = "done"
+  status = "next"
   note = "promote theming from preset (appearance mode + accent + bubble + status palette) to a FULL-PALETTE Theme model (background/surfaces/foreground/accent/status + the 16-color terminal ANSI palette + editor bg/fg + syntax token colors), and import VS Code themes (.json). Clean maps: VS Code terminal.ansi* <-> SwiftTerm's 16-color palette; editor.background/foreground <-> source editor + chrome; focusBorder/button.background -> accent. Harder (phase 2): tokenColors (TextMate scopes) -> tree-sitter captures for syntax. Power-dev 'make it yours' customization; user brings their own theme .json (attribution/licensing stays theirs). -- Theme engine DONE. Chrome pass: Phase A foundation (f311237) + Tier 1 structural surfaces (bb53507: sidebar/detail/overlays/7 bars, safe conditional seam) SHIPPED. REMAINING T2-T4 = ~40 translucent-tint sites (cards/rows/popovers/insets) needing per-site judgment (translucent overlays stay translucent; opaque cards->surface; fields->inset) + LIVE-window verification the snapshot harness can't give for window-level surfaces. Recommend: verify Tier 1 live + tune the surface ladder elevation steps if needed BEFORE grinding T2-4."
   issue = 0
 
   [[phase.task]]
     title = "BUG (evidence 2026-07-25): editor syntax highlighting renders MONOCHROME for every language (user report: swift; snapshot 22-source-editor proves toml too). Ruled out: languageForFile + SyntaxHighlight regex maps both support swift (preview path fine); ThemeStore.active nil (no imported theme); built-in CommandemEditorTheme.dark token hexes distinct + parser sound; CodeEditLanguages grammar bundles present in app Resources AND .build. Suspect: the CodeEditSourceEditor init/highlight-provider wiring (upstream API drift?) -- next session, read the package sources + a minimal repro"
     done = true
+
+  [[phase.comment]]
+    text = "REOPENED 2026-09-15 after owner review. The full-palette engine and VS Code import are shipped, but the phase's own closing note leaves T2-T4 surface-token adoption and live-window verification unfinished; marking the whole phase done hid that remainder. Current audit also found theme controls duplicated across Settings, tray, app menu, and a nested titlebar overflow menu while lacking a direct titlebar entry. Track cross-surface discoverability and iOS appearance parity in the new focused phase; keep this original engine phase NEXT for the remaining Mac token/visual sweep."
+    at = "2026-09-15T01:49:03Z"
 
 [[phase]]
   title = "VS Code-style activity bar + collapsible side panel"
@@ -4088,4 +4092,31 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Follow-up after the owner's immediate retry: the refusal persisted for two additional, proven reasons. The Antigravity pane still used proxy PID 76919, started hours before the installed fixes; it had no agy child and held no project lock, so it was safely terminated while its saved resume ID remained intact. The resume-per-turn path also failed on its first lock check, while Claude's persistent session-switch path already tolerates the brief terminal-result/deferred-release race. Added the same bounded ~1.8-second same-project handoff grace to Codex, Gemini, Antigravity, Goose, and Local turns, with a visible waiting notice; global-cap and sustained occupancy still fail closed with the full holder explanation. A deterministic test proves one busy check followed by release starts the selected provider and returns its release handle. Focused agents suite passes."
     at = "2026-09-15T01:44:35Z"
+
+[[phase]]
+  title = "Theme discoverability and iOS appearance parity"
+  status = "done"
+  note = "Trigger: the owner reports themes feel buried and asks whether mobile supports them. Evidence: Mac has a working full-palette engine but theme switching sits in Settings, the tray, the app View menu, or inside the titlebar overflow; iOS exposes Settings only through the Status overflow, forces preferredColorScheme(.dark), and offers only a color-blind status toggle. Change: add a direct Mac titlebar Appearance entry; make iOS default to System appearance with explicit System/Light/Dark and accent controls; replace the now-redundant mobile Fleet toolbar shortcut with a visible Appearance control; verify logic, both app builds, and rendered mobile states. This phase handles access and mobile parity while reopened phase 108 retains the larger Mac T2-T4 surface-token sweep."
+  milestone = "Reach native parity across every surface"
+  issue = 0
+
+  [[phase.task]]
+    title = "Expose Appearance directly in the Mac title bar"
+    done = true
+
+  [[phase.task]]
+    title = "Add System, Light, and Dark appearance support on iOS"
+    done = true
+
+  [[phase.task]]
+    title = "Add persistent iOS accent choices and visible Settings access"
+    done = true
+
+  [[phase.task]]
+    title = "Build, test, and inspect rendered theme states"
+    done = true
+
+  [[phase.comment]]
+    text = "SHIPPED 2026-09-15. Trigger/evidence: owner reported buried themes; audit proved iOS hard-forced dark and hid its only palette preference in Status overflow, while Mac Appearance lacked a direct titlebar entry. Mechanism/change: the iOS app now persists native System/Light/Dark and six accent choices, applies them at the app root, and exposes the real Settings sheet through a visible palette button; Mac gets a direct palette button that opens Settings > Appearance. Full imported VS Code palettes remain desktop-specific because terminal/editor tokens are not part of the mobile API. Verification: XcodeDefault Mac suite 1,249 tests/26 skips/0 failures; iOS SwiftPM suite 28/0; iPhone 16 iOS 18.2 simulator test target passed; simulator app build succeeded; inspected Light+Purple and Dark+Orange Settings renders; Mac release app built successfully. Also corrected make menubar-test to select XcodeDefault after the bare swift command reproduced an SDK/toolchain mismatch. Phase 108 remains NEXT for the still-unfinished Mac T2-T4 surface-token/live-window sweep."
+    at = "2026-09-15T01:58:05Z"
 # <<< commandem roadmap <<<

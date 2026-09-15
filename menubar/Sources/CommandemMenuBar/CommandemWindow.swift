@@ -2001,6 +2001,15 @@ struct CommandemWindowView: View {
             }
             .help("Claude usage (incl. the weekly breakdown)")
             Button {
+                UserDefaults.standard.set("appearance", forKey: "commandem.settingsTab")
+                homeActive = false
+                notifCenterActive = false
+                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { settingsActive = true }
+            } label: {
+                Image(systemName: "paintpalette")
+            }
+            .help("Themes and appearance")
+            Button {
                 homeActive = false
                 notifCenterActive = false
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { settingsActive = true }

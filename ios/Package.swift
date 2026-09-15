@@ -24,7 +24,7 @@ let package = Package(
                 "QRScannerView.swift", "ReachabilityModel.swift", "SetupView.swift",
                 "StatusPalette.swift", "StatusView.swift",
             ],
-            sources: ["Models.swift", "ChatModels.swift", "DemoData.swift", "CommandemAPI.swift", "CommandemAPI+Chat.swift", "Keychain.swift"]
+            sources: ["Models.swift", "ChatModels.swift", "DemoData.swift", "CommandemAPI.swift", "CommandemAPI+Chat.swift", "Keychain.swift", "MobileThemePrefs.swift"]
         ),
         .testTarget(
             name: "CommandemTests",

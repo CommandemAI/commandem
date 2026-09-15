@@ -7,6 +7,14 @@ import XCTest
 // silently blanking a screen -- the same drift class the Mac app's
 // contract/vocab.json guards against (the awaiting-approval hyphen incident).
 final class ModelsTests: XCTestCase {
+    func testMobileThemeVocabularyAndSafeFallbacks() {
+        XCTAssertEqual(MobileAppearance.allCases.map(\.rawValue), ["system", "light", "dark"])
+        XCTAssertEqual(MobileAppearance.resolve("future-value"), .system)
+        XCTAssertEqual(MobileAccent.allCases.map(\.rawValue),
+                       ["blue", "indigo", "purple", "teal", "orange", "pink"])
+        XCTAssertEqual(MobileAccent.resolve("future-value"), .blue)
+    }
+
     func testApprovalDurationsMatchSharedPermissionScopes() {
         XCTAssertEqual(ApprovalDuration.allCases.map(\.rawValue), ["", "session", "project", "global"])
         XCTAssertEqual(ApprovalDuration.allProjects.label, "All projects")
