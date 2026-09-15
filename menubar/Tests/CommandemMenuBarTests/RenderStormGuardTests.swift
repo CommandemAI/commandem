@@ -231,11 +231,11 @@ final class RenderStormGuardTests: XCTestCase {
     // fails at one offender, and a budgeted file fails the moment its count
     // GROWS. When you fix some, lower the budget -- never raise it.
     private static let symbolInMenuDebtBudget: [String: Int] = [
-        // 36: the ellipsis OVERFLOW menu's icons (Theme / Stack-split / Guide /
+        // 35: the ellipsis OVERFLOW menu's icons (Theme / Stack-split / Guide /
         // Keyboard-shortcuts) -- a cold, click-built menu (not a hot render
         // path), where the icons aid scanning. Recorded as fixed debt so it
         // can't silently regrow; the guard fires again at 37.
-        "CommandemWindow.swift": 36,
+        "CommandemWindow.swift": 35,
         "CommandemApp.swift": 2,
         "RoadmapBoardView.swift": 2,
     ]
