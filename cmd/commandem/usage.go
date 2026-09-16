@@ -385,6 +385,25 @@ const (
 	usageRefreshCooldown = 45 * time.Minute
 )
 
+// usageRefreshEvery resolves the effective staleness window from the
+// usage_refresh_interval pref, defaulting to usageRefreshStale. The cooldown
+// is half the interval so a due refresh is never blocked by its predecessor,
+// with a 60s floor so a mistyped "1s" cannot become a spend loop.
+func usageRefreshEvery(pref string) (stale, cooldown time.Duration) {
+	stale = usageRefreshStale
+	if d, err := time.ParseDuration(strings.TrimSpace(pref)); err == nil && d > 0 {
+		stale = d
+	}
+	if stale < time.Minute {
+		stale = time.Minute
+	}
+	cooldown = stale / 2
+	if cooldown < 30*time.Second {
+		cooldown = 30 * time.Second
+	}
+	return stale, cooldown
+}
+
 // shouldAutoRefreshUsage is the pure decision (testable without spawning): spawn
 // only when enabled, the cached capture is missing/older than usageRefreshStale,
 // AND the last attempt is missing/older than usageRefreshCooldown. Every parse
@@ -392,16 +411,21 @@ const (
 // never blocks a legitimately-due refresh -- but a fresh capture or a recent
 // attempt always suppresses it.
 func shouldAutoRefreshUsage(enabled bool, capturedAt, lastAttempt string, now time.Time) bool {
+	return shouldAutoRefreshUsageEvery(enabled, capturedAt, lastAttempt, now, usageRefreshStale, usageRefreshCooldown)
+}
+
+// shouldAutoRefreshUsageEvery is the interval-parameterized core.
+func shouldAutoRefreshUsageEvery(enabled bool, capturedAt, lastAttempt string, now time.Time, stale, cooldown time.Duration) bool {
 	if !enabled {
 		return false
 	}
 	if capturedAt != "" {
-		if t, e := time.Parse(time.RFC3339, capturedAt); e == nil && now.Sub(t) < usageRefreshStale {
+		if t, e := time.Parse(time.RFC3339, capturedAt); e == nil && now.Sub(t) < stale {
 			return false
 		}
 	}
 	if lastAttempt != "" {
-		if t, e := time.Parse(time.RFC3339, lastAttempt); e == nil && now.Sub(t) < usageRefreshCooldown {
+		if t, e := time.Parse(time.RFC3339, lastAttempt); e == nil && now.Sub(t) < cooldown {
 			return false
 		}
 	}
@@ -422,7 +446,8 @@ func maybeAutoRefreshUsage() {
 	if b, e := os.ReadFile(stamp); e == nil {
 		lastAttempt = strings.TrimSpace(string(b))
 	}
-	if !shouldAutoRefreshUsage(p.UsageAutoRefresh, capturedAt, lastAttempt, time.Now()) {
+	stale, cooldown := usageRefreshEvery(p.UsageRefreshInterval)
+	if !shouldAutoRefreshUsageEvery(p.UsageAutoRefresh, capturedAt, lastAttempt, time.Now(), stale, cooldown) {
 		return
 	}
 	self, err := os.Executable()
@@ -475,9 +500,17 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	if refresh {
 		if !jsonOut {
 			fmt.Fprintln(os.Stderr,
-				"commandem: harvesting exact usage (one brief Haiku turn in a probe session)...")
+				"commandem: harvesting exact usage (one minimal Haiku turn, ~$0.0006)...")
 		}
-		if u, err := refreshClaudeUsage(45 * time.Second); err != nil {
+		// Headless FIRST: one minimal haiku turn (measured 3 in / 4 out tokens,
+		// $0.00057 warm) now carries unifiedWindows, so the PTY probe is the
+		// fallback for a claude too old to emit it rather than the default.
+		if err := agents.HarvestRealUsage(context.Background(), 45*time.Second); err == nil {
+			if u := loadClaudeRealUsage(); u != nil && !jsonOut {
+				fmt.Fprintf(os.Stderr, "commandem: harvested exact usage (5h %.0f%%, 7d %.0f%%)\n",
+					pctOf(u.FiveHour), pctOf(u.SevenDay))
+			}
+		} else if u, err := refreshClaudeUsage(45 * time.Second); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: usage refresh failed: %v\n", err)
 		} else if !jsonOut {
 			fmt.Fprintf(os.Stderr, "commandem: harvested exact usage (5h %.0f%%, 7d %.0f%%)\n",
