@@ -2,9 +2,9 @@
 // block into a project's CLAUDE.md.
 //
 // Problem it solves: registered projects have no awareness of commandem
-// / polaris.toml, and there's no way to propagate a standing
+// / commandem.toml, and there's no way to propagate a standing
 // directive (e.g. an iCloud-hygiene rule) to every project. commandem
-// already owns a committed per-project contract (polaris.toml /
+// already owns a committed per-project contract (commandem.toml /
 // SPEC); this extends that to the project's *agent instructions*:
 // a single delimited block in CLAUDE.md that commandem owns and
 // regenerates, leaving everything the user wrote untouched.
@@ -67,7 +67,7 @@ func RenderBlock(directives string) string {
 	b.WriteString("     edit the commandem directives file and re-run `commandem brief`. -->\n\n")
 	b.WriteString("## Polaris\n\n")
 	b.WriteString("This project is tracked by **polaris**, a cross-project command\n")
-	b.WriteString("center. Its machine contract is `polaris.toml` at the repo root\n")
+	b.WriteString("center. Its machine contract is `commandem.toml` at the repo root\n")
 	b.WriteString("(mode, commands, conventions - see it / SPEC.md). Polaris\n")
 	b.WriteString("coordinates status and dispatch across projects and propagates\n")
 	b.WriteString("the standing directives below to every tracked project.\n\n")

@@ -272,7 +272,7 @@ func glyphFor(status string) string {
 func checkLabel(c health.Result) string {
 	// Map internal check names to human-readable labels.
 	labels := map[string]string{
-		"polaris_manifest":     "polaris.toml",
+		"polaris_manifest":     "commandem.toml",
 		"roadmap":              "roadmap",
 		"roadmap_current":      "roadmap current",
 		"pre_commit_hooks":     "pre-commit hooks",

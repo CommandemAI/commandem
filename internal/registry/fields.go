@@ -1,6 +1,6 @@
 package registry
 
-// Comment-preserving edits to a project's in-repo polaris.toml, so a
+// Comment-preserving edits to a project's in-repo commandem.toml, so a
 // structured "project conventions" editor (the Commandem app form, and the
 // `commandem manifest` verb) can change the common fields WITHOUT reformatting
 // the file or dropping the user's comments and unmodeled keys. Same doctrine
@@ -46,7 +46,7 @@ type ManifestFields struct {
 }
 
 // ReadManifestFields decodes the editable fields from a project's in-repo
-// polaris.toml (raw values as written -- working_dir is NOT resolved here, so
+// commandem.toml (raw values as written -- working_dir is NOT resolved here, so
 // the form shows what's actually on disk).
 func ReadManifestFields(repoPath string) (ManifestFields, error) {
 	mp := ManifestPath(repoPath)
@@ -75,7 +75,7 @@ func ReadManifestFields(repoPath string) (ManifestFields, error) {
 }
 
 // WriteManifestFields applies the desired field values to the in-repo
-// polaris.toml, touching ONLY the keys that actually changed (diffed against
+// commandem.toml, touching ONLY the keys that actually changed (diffed against
 // the current on-disk values), so comments, blank lines, unmodeled keys, and
 // the managed roadmap block are preserved. A field cleared to its zero value
 // removes its active line (reverting to any commented template guidance).

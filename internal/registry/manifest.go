@@ -21,11 +21,23 @@ import (
 // projects, re-synced by `commandem add`.
 const ManifestName = "commandem.toml"
 
-// LegacyManifestName is the pre-rename manifest filename. It is still READ for
-// back-compat (a project that committed polaris.toml keeps working); new
-// scaffolds write ManifestName. Remove only once every tracked project has
-// re-inited under the new name.
+// LegacyManifestName is the RETIRED pre-rename manifest filename. As of
+// 2026-09-16 every registered project was migrated to ManifestName (verified:
+// zero commandem.toml remained on disk fleet-wide), so it is no longer READ as a
+// manifest. It survives only so a repo that still carries one -- an old clone,
+// another machine, a repo never registered here -- gets the explicit rename
+// instruction from LegacyManifestNotice instead of silently looking unmanaged.
 const LegacyManifestName = "polaris.toml"
+
+// LegacyManifestNotice reports whether repoPath carries ONLY a retired legacy
+// manifest, so callers can tell the user exactly what to do about it.
+func LegacyManifestNotice(repoPath string) bool {
+	if fi, err := os.Stat(filepath.Join(repoPath, ManifestName)); err == nil && !fi.IsDir() {
+		return false
+	}
+	fi, err := os.Stat(filepath.Join(repoPath, LegacyManifestName))
+	return err == nil && !fi.IsDir()
+}
 
 // ManifestTemplate is what `commandem init` scaffolds. Required fields
 // are uncommented; mode-specific fields are commented with guidance so
@@ -35,7 +47,10 @@ const ManifestTemplate = `# commandem project manifest - see SPEC.md for the ful
 # self-description. Re-run ` + "`commandem add .`" + ` after editing.
 
 name = "%s"
-working_dir = "%s"
+# working_dir defaults to this manifest's directory, so it is deliberately
+# NOT scaffolded: hardcoding an absolute path pins the file to one machine
+# and makes it uncommittable (which is why 37 of 47 manifests were once
+# gitignored or left untracked). Set it ONLY to point somewhere else.
 # icon_emoji = "🛰️"
 
 # --- Mode A: periodic checks -------------------------------------
@@ -59,34 +74,20 @@ working_dir = "%s"
 # queue_file = "results/queue.txt"
 `
 
-// ManifestPath returns the project's manifest path, preferring the canonical
-// commandem.toml and falling back to a committed legacy polaris.toml. When
-// neither exists it returns the canonical path (what `commandem init` writes).
+// ManifestPath returns the project's manifest path. The legacy polaris.toml is
+// retired and never resolved here; see LegacyManifestName.
 func ManifestPath(repoPath string) string {
-	canonical := filepath.Join(repoPath, ManifestName)
-	if _, err := os.Stat(canonical); err == nil {
-		return canonical
-	}
-	legacy := filepath.Join(repoPath, LegacyManifestName)
-	if _, err := os.Stat(legacy); err == nil {
-		return legacy
-	}
-	return canonical
+	return filepath.Join(repoPath, ManifestName)
 }
 
-// HasManifest reports whether repoPath has an in-repo manifest under EITHER the
-// canonical commandem.toml or the legacy polaris.toml. Detection paths must use
-// this (not a hardcoded name) so a project on either name is recognized.
+// HasManifest reports whether repoPath has an in-repo manifest. Only the
+// canonical ManifestName counts; the legacy name is retired.
 func HasManifest(repoPath string) bool {
-	for _, name := range []string{ManifestName, LegacyManifestName} {
-		if fi, err := os.Stat(filepath.Join(repoPath, name)); err == nil && !fi.IsDir() {
-			return true
-		}
-	}
-	return false
+	fi, err := os.Stat(filepath.Join(repoPath, ManifestName))
+	return err == nil && !fi.IsDir()
 }
 
-// LoadManifest reads and validates a project's in-repo polaris.toml.
+// LoadManifest reads and validates a project's in-repo commandem.toml.
 // working_dir defaults to repoPath when omitted (the common case —
 // the manifest lives at the working dir). Returns a ProjectConfig
 // with ConfigPath pointing at the manifest.
@@ -95,12 +96,16 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 	var tp tomlProject
 	if _, err := toml.DecodeFile(mp, &tp); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
+			if LegacyManifestNotice(repoPath) {
+				return ProjectConfig{}, fmt.Errorf("%s: %s is retired, rename it to %s (git mv %s %s)",
+					repoPath, LegacyManifestName, ManifestName, LegacyManifestName, ManifestName)
+			}
 			return ProjectConfig{}, fmt.Errorf("%s: no %s (run `commandem init` there)", repoPath, ManifestName)
 		}
 		return ProjectConfig{}, fmt.Errorf("decode %s: %w", mp, err)
 	}
 	// working_dir in the manifest is RELATIVE TO THE PROJECT (the manifest lives
-	// at <repoPath>/polaris.toml). Empty AND "." both mean "this directory" --
+	// at <repoPath>/commandem.toml). Empty AND "." both mean "this directory" --
 	// crucially, the scaffolded template default is ".". Resolve any non-absolute
 	// value against repoPath so the registry NEVER stores a relative dir like
 	// "." (which would dedup the agent lock under "." -> phantom "already
@@ -218,7 +223,7 @@ func loadMilestones(repoPath string) []Milestone {
 }
 
 // WriteRoadmap replaces the managed roadmap block at the end of
-// <repoPath>/polaris.toml with the given milestones + phases, preserving
+// <repoPath>/commandem.toml with the given milestones + phases, preserving
 // everything else byte-for-byte (the brief->CLAUDE.md managed-block pattern).
 // LoadManifest reads it back. The block content is commandem-managed: don't
 // hand-write [[milestone]]/[[phase]] outside it or they'll be read twice. The
@@ -531,7 +536,7 @@ func RemoveByPath(path string) (string, error) {
 // name: the slug fast-path covers the common case (filename ==
 // Slug(name).toml), and a name-match fallback handles a filename that
 // has drifted from the slug. It deliberately does NOT touch the
-// project's in-repo polaris.toml — that is the source of truth (SPEC
+// project's in-repo commandem.toml — that is the source of truth (SPEC
 // §1); this only un-tracks the project centrally, and `commandem add
 // <path>` re-adds it. Errors if no entry matches by slug or by name.
 func Remove(name string) (string, error) {
@@ -571,7 +576,7 @@ func Remove(name string) (string, error) {
 // UpdateTags rewrites a registered project's tags in its <slug>.toml,
 // preserving every other field. The registry entry is the editable
 // index commandem filters by; for tags that survive a `commandem add`
-// re-sync, also set them in the project's in-repo polaris.toml. Tags are
+// re-sync, also set them in the project's in-repo commandem.toml. Tags are
 // de-duplicated (case-insensitive, first wins). Errors if the project is
 // not registered.
 func UpdateTags(name string, tags []string) error {

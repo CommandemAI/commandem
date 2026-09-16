@@ -155,7 +155,7 @@ func TestClassifyRelativeWorkingDir(t *testing.T) {
 }
 
 func TestClassifyHealthyDir(t *testing.T) {
-	// A real, existing dir with no in-repo polaris.toml: not stale,
+	// A real, existing dir with no in-repo commandem.toml: not stale,
 	// just an unmodelled state. classify must return nil (no issue),
 	// not flag drift.
 	dir := t.TempDir()
@@ -166,7 +166,7 @@ func TestClassifyHealthyDir(t *testing.T) {
 }
 
 func TestClassifyDriftFromInRepoManifest(t *testing.T) {
-	// Setup: registry points at dirA, but dirA's polaris.toml says
+	// Setup: registry points at dirA, but dirA's commandem.toml says
 	// working_dir = dirB. dirB exists. Doctor must propose moving the
 	// registry to dirB (the in-repo manifest is the SPEC source of
 	// truth).
@@ -191,7 +191,7 @@ func TestClassifyDriftFromInRepoManifest(t *testing.T) {
 }
 
 // TestClassifyInRepoRelativeWorkingDirIsNotDrift guards the footgun: an in-repo
-// polaris.toml with working_dir = "." means "this dir", so it must resolve to
+// commandem.toml with working_dir = "." means "this dir", so it must resolve to
 // the repo path and NOT read as drift -- otherwise `doctor --apply` would set
 // the registry back to "." and re-break it.
 func TestClassifyInRepoRelativeWorkingDirIsNotDrift(t *testing.T) {
@@ -208,7 +208,7 @@ func TestClassifyInRepoRelativeWorkingDirIsNotDrift(t *testing.T) {
 }
 
 func TestClassifyStaleInRepoManifest(t *testing.T) {
-	// Registry's working_dir is fine; the in-repo polaris.toml's
+	// Registry's working_dir is fine; the in-repo commandem.toml's
 	// working_dir points elsewhere AND that elsewhere is gone.
 	// classify must NOT propose a drift fix (that'd swap a working
 	// path for a broken one) but must surface the issue as
@@ -260,7 +260,7 @@ func TestPatchWorkingDirWritesAndRereads(t *testing.T) {
 }
 
 func TestHasPolarisManifest(t *testing.T) {
-	t.Run("dir with polaris.toml", func(t *testing.T) {
+	t.Run("dir with commandem.toml", func(t *testing.T) {
 		dir := t.TempDir()
 		if err := os.WriteFile(
 			filepath.Join(dir, registry.ManifestName),
@@ -268,11 +268,11 @@ func TestHasPolarisManifest(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !hasPolarisManifest(dir) {
-			t.Error("expected true for dir containing polaris.toml")
+			t.Error("expected true for dir containing commandem.toml")
 		}
 	})
 
-	t.Run("dir without polaris.toml", func(t *testing.T) {
+	t.Run("dir without commandem.toml", func(t *testing.T) {
 		dir := t.TempDir()
 		if hasPolarisManifest(dir) {
 			t.Error("expected false for empty dir")
@@ -285,14 +285,14 @@ func TestHasPolarisManifest(t *testing.T) {
 		}
 	})
 
-	t.Run("polaris.toml is a directory", func(t *testing.T) {
+	t.Run("commandem.toml is a directory", func(t *testing.T) {
 		dir := t.TempDir()
-		// Create a directory named polaris.toml (not a file).
+		// Create a directory named commandem.toml (not a file).
 		if err := os.Mkdir(filepath.Join(dir, registry.ManifestName), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		if hasPolarisManifest(dir) {
-			t.Error("expected false when polaris.toml is a directory")
+			t.Error("expected false when commandem.toml is a directory")
 		}
 	})
 }
@@ -356,7 +356,7 @@ func TestCandidateNamesSlugDiffersFromName(t *testing.T) {
 }
 
 func TestFindCandidateWithTempDirs(t *testing.T) {
-	// Build a fake parent with a project dir containing polaris.toml.
+	// Build a fake parent with a project dir containing commandem.toml.
 	// findCandidate searches likelyParents() which are real dirs, so
 	// we test the core logic by verifying the searching + matching
 	// behavior with classify (which calls findCandidate internally).

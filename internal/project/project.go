@@ -35,7 +35,7 @@ type Project struct {
 	// before the first completed run trips completion_marker.
 	LogGlob string `json:"log_glob,omitempty"`
 
-	// Tags are user-defined labels from polaris.toml (e.g. "work",
+	// Tags are user-defined labels from commandem.toml (e.g. "work",
 	// "backend", "client-A"). Used by --tag filtering on status, diff,
 	// pull, time, digest, health.
 	Tags []string `json:"tags,omitempty"`
@@ -52,7 +52,7 @@ type Project struct {
 	Monogram  string `json:"monogram,omitempty"`
 
 	// AgentCLI is the preferred coding-agent CLI for `commandem open` (P1):
-	// the polaris.toml `agent` field (claude/codex/gemini/...). "" = the
+	// the commandem.toml `agent` field (claude/codex/gemini/...). "" = the
 	// default (claude). Lets the conductor route a different best-in-class
 	// agent per project. (Distinct from Agent below, which is run-state.)
 	AgentCLI string `json:"agent_cli,omitempty"`
@@ -99,7 +99,7 @@ type Project struct {
 	VSCodeOpen bool `json:"vscode_open,omitempty"`
 
 	// AttentionRules holds user-configurable attention triggers from
-	// the [attention] table in polaris.toml. All fields optional; zero
+	// the [attention] table in commandem.toml. All fields optional; zero
 	// values mean "disabled". These rules add to (never replace) the
 	// built-in attention policy.
 	AttentionRules AttentionRules `json:"attention_rules,omitempty"`
@@ -121,7 +121,7 @@ type Project struct {
 }
 
 // AttentionRules is the project-level view of custom attention config
-// from polaris.toml. Populated from registry.AttentionConfig during
+// from commandem.toml. Populated from registry.AttentionConfig during
 // project assembly; consumed by internal/rules.
 type AttentionRules struct {
 	StaleBranchDays     int    `json:"stale_branch_days,omitempty"`

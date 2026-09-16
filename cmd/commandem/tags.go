@@ -130,7 +130,7 @@ func cmdTags(cmd *cobra.Command, _ []string) int {
 		return 0
 	}
 	if len(tags) == 0 {
-		fmt.Println("No tags defined. Add `tags = [\"...\"]` to a project's polaris.toml.")
+		fmt.Println("No tags defined. Add `tags = [\"...\"]` to a project's commandem.toml.")
 		return 0
 	}
 

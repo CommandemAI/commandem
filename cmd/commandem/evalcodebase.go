@@ -191,7 +191,7 @@ func gatherCodebaseSummary(dir string) (string, error) {
 	b.WriteString(fmt.Sprintf("=== Tests: %d test files found ===\n\n", testCount))
 
 	// Key config files.
-	for _, name := range []string{"go.mod", "package.json", "pyproject.toml", "Makefile", "polaris.toml"} {
+	for _, name := range []string{"go.mod", "package.json", "pyproject.toml", "Makefile", "commandem.toml"} {
 		if data, err := os.ReadFile(filepath.Join(dir, name)); err == nil {
 			content := string(data)
 			if len(content) > 1000 {

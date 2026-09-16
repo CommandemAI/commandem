@@ -239,7 +239,7 @@ status = "now"
 title = "C"
 status = "next"
 `
-	if err := os.WriteFile(filepath.Join(dir, "polaris.toml"), []byte(manifest), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "commandem.toml"), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	now, done, total := roadmap.Progress(dir)

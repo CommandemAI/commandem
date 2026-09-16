@@ -1,7 +1,7 @@
 package main
 
 // `commandem new` bootstraps a new project directory with best-practice
-// configuration: git init, polaris.toml, CLAUDE.md, .gitignore, and
+// configuration: git init, commandem.toml, CLAUDE.md, .gitignore, and
 // .pre-commit-config.yaml pre-filled for the chosen language template.
 // After scaffolding, it registers the project via the same path as
 // `commandem add` so the project appears in `commandem status` immediately.
@@ -151,7 +151,7 @@ func cmdNew(cmd *cobra.Command, args []string) int {
 }
 
 // newFromGitHub scaffolds a project from a GitHub template (degit-style: the
-// tarball snapshot, no history), then adds polaris.toml + CLAUDE.md (if the
+// tarball snapshot, no history), then adds commandem.toml + CLAUDE.md (if the
 // template lacks them), a fresh git repo with one commit, and registers it.
 func newFromGitHub(name string, sp scaffold.Spec, force bool) int {
 	dir, err := filepath.Abs(name)
@@ -294,7 +294,7 @@ func writeIfMissing(path string, content []byte) error {
 	return store.WriteAtomic(path, content, 0o644)
 }
 
-// scaffoldCommon writes the files shared by all templates: polaris.toml,
+// scaffoldCommon writes the files shared by all templates: commandem.toml,
 // CLAUDE.md, and .gitignore (with the provided gitignore content).
 func scaffoldCommon(dir, name, gitignore string) error {
 	if err := writeIfMissing(filepath.Join(dir, registry.ManifestName),
