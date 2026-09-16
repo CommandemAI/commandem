@@ -73,8 +73,8 @@ type Preferences struct {
 
 	// AgentName is the user-facing NAME of the fleet orchestration agent -- the
 	// identity the app speaks AS in the copy commandem itself owns (the chat
-	// empty state, fleet notifications). Empty means the built-in default "Em"
-	// (the -em family: "Command'em" -> the one who commands them). This is
+	// empty state, fleet notifications). Empty means the built-in default
+	// "Commander". This is
 	// PRODUCT SURFACE, not a persona prompt: it is substituted into UI copy only
 	// and is NEVER injected into a model invocation, and it NEVER renames engine
 	// attribution ("via claude opus" / "via codex" stays honest). The app reads
@@ -149,7 +149,7 @@ type Preferences struct {
 
 	// Agent is the GLOBAL default coding agent ("claude" | "codex" | "gemini" |
 	// ...), the fleet-wide fallback for `open`/`chat` when neither an --agent
-	// flag nor a project's polaris.toml `agent` field is set. Parity with the
+	// flag nor a project's commandem.toml `agent` field is set. Parity with the
 	// per-invocation model/mode/effort defaults; the resolution order is
 	// flag > project agent > THIS > the built-in default (claude). Empty = the
 	// built-in default, so an absent key is exactly today's behavior. An unknown

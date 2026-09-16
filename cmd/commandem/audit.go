@@ -27,18 +27,61 @@ import (
 // auditJudgeNames maps panel labels to llm.Resolve names. "codex" is the
 // panel's label for the OpenAI family (the agent the owner knows it as).
 var auditJudgeNames = map[string]string{
-	"claude": "claude", "codex": "openai", "openai": "openai",
-	"gemini": "gemini", "local": "local", "apple": "apple",
+	"claude": "claude", "codex": "openai",
+	"gemini": "gemini", "antigravity": "antigravity", "local": "local", "apple": "apple",
 }
 
 func cmdAudit(cmd *cobra.Command, args []string) int {
 	judgesCSV, _ := cmd.Flags().GetString("judges")
+	agentsCSV, _ := cmd.Flags().GetString("agents")
+	modelRaw, _ := cmd.Flags().GetString("model")
+	effortRaw, _ := cmd.Flags().GetString("effort")
+	thinkingRaw, _ := cmd.Flags().GetString("thinking")
+	claudeModel, _ := cmd.Flags().GetString("claude-model")
 	question, _ := cmd.Flags().GetString("question")
 	execute, _ := cmd.Flags().GetBool("execute")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "usage: commandem audit <pattern> [--judges claude,local] [--question ...] [--execute]")
+		fmt.Fprintln(os.Stderr, "usage: commandem audit <pattern> [--agents claude,codex] [--model agent=value] [--effort agent=value] [--thinking agent=value] [--question ...] [--execute]")
 		return 2
+	}
+	if cmd.Flags().Changed("agents") {
+		if cmd.Flags().Changed("judges") {
+			fmt.Fprintln(os.Stderr, "commandem: use --agents or --judges, not both.")
+			return 2
+		}
+		judgesCSV = agentsCSV
+	}
+	labels, err := auditAgentLabels(judgesCSV)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
+	models, err := auditOptionMap(modelRaw, labels, "model")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
+	efforts, err := auditOptionMap(effortRaw, labels, "effort")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
+	thinkings, err := auditOptionMap(thinkingRaw, labels, "thinking")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
+	if strings.TrimSpace(claudeModel) != "" {
+		if !auditContainsLabel(labels, "claude") {
+			fmt.Fprintln(os.Stderr, "commandem: --claude-model requires claude in --agents.")
+			return 2
+		}
+		if current := models["claude"]; current != "" && current != claudeModel {
+			fmt.Fprintln(os.Stderr, "commandem: --claude-model conflicts with --model claude=...")
+			return 2
+		}
+		models["claude"] = claudeModel
 	}
 	cfg, code := resolveConfig(args[0])
 	if cfg == nil {
@@ -48,6 +91,8 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 	// The panel: label -> provider, availability honest per seat.
 	type seat struct {
 		label     string
+		resolved  string
+		options   llm.QueryOptions
 		p         llm.Provider
 		available bool
 	}
@@ -55,7 +100,7 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 	// deliberate hot-path economy in Route); a panel invocation can afford
 	// ONE discovery probe so a running ollama/LM Studio seats the free judge
 	// with zero config (the dry run's own smoke caught this gap).
-	if strings.Contains(judgesCSV, "local") {
+	if auditContainsLabel(labels, "local") {
 		ctx, cancel := context.WithTimeout(cmd.Context(), 3*time.Second)
 		if os.Getenv("COMMANDEM_LOCAL_LLM_URL") == "" {
 			if base, err := localchat.ResolveServer(ctx); err == nil {
@@ -74,26 +119,15 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 	}
 
 	var panel []seat
-	for _, raw := range strings.Split(judgesCSV, ",") {
-		label := strings.ToLower(strings.TrimSpace(raw))
-		if label == "" {
-			continue
-		}
-		resolved, ok := auditJudgeNames[label]
-		if !ok {
-			fmt.Fprintf(os.Stderr, "commandem: unknown judge %q (judges: claude, codex, gemini, local, apple).\n", label)
-			return 2
-		}
-		p, err := llm.Resolve(resolved)
+	for _, label := range labels {
+		resolved := auditJudgeNames[label]
+		opts := llm.QueryOptions{Model: models[label], Effort: efforts[label], Thinking: thinkings[label]}
+		p, err := llm.ResolveConfigured(resolved, opts)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			fmt.Fprintf(os.Stderr, "commandem: %s seat: %v\n", label, err)
 			return 2
 		}
-		panel = append(panel, seat{label: label, p: p, available: p.Available()})
-	}
-	if len(panel) == 0 {
-		fmt.Fprintln(os.Stderr, "commandem: --judges named no judges.")
-		return 2
+		panel = append(panel, seat{label: label, resolved: resolved, options: opts, p: p, available: p.Available()})
 	}
 
 	// Material: the uncommitted diff, else the last commit (the analysis-verb
@@ -131,7 +165,8 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 			if c := s.p.CostPerMillionTokens(); c > 0 {
 				cost = fmt.Sprintf("~$%.2f/M tokens", c)
 			}
-			fmt.Printf("  judge %-8s %-30s %s\n", s.label, state, cost)
+			fmt.Printf("  agent %-13s %-30s %s  model=%s effort=%s thinking=%s\n",
+				s.label, state, cost, auditOptionDisplay(s.options.Model), auditOptionDisplay(s.options.Effort), auditOptionDisplay(s.options.Thinking))
 		}
 		fmt.Printf("  material: %d chars (%s)\n", len(material), materialKind)
 		if question != "" {
@@ -169,10 +204,23 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 	}
 
 	// Durable record, append-only (audits.jsonl under the support dir).
+	judgeModels := make(map[string]string, len(panel))
+	judgeConfig := make(map[string]any, len(panel))
+	for _, s := range panel {
+		legacyModel := s.options.Model
+		if legacyModel == "" {
+			legacyModel = s.resolved
+		}
+		judgeModels[s.label] = legacyModel
+		judgeConfig[s.label] = map[string]string{
+			"agent": s.label, "model": auditOptionDisplay(s.options.Model),
+			"effort": auditOptionDisplay(s.options.Effort), "thinking": auditOptionDisplay(s.options.Thinking),
+		}
+	}
 	rec := map[string]any{
 		"ts": time.Now().UTC().Format(time.RFC3339), "project": cfg.Name,
 		"subject": subject, "question": question,
-		"verdicts": verdicts, "synthesis": synthesis,
+		"judge_models": judgeModels, "judge_config": judgeConfig, "verdicts": verdicts, "synthesis": synthesis,
 	}
 	if line, err := json.Marshal(rec); err == nil {
 		_ = store.AppendLine(support.Path("audits.jsonl"), line, 0o600)
@@ -193,6 +241,82 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 		fmt.Printf("\n== committee report ==\n%s\n", synthesis)
 	}
 	return 0
+}
+
+func auditAgentLabels(raw string) ([]string, error) {
+	var labels []string
+	seen := map[string]bool{}
+	for _, part := range strings.Split(raw, ",") {
+		label := strings.ToLower(strings.TrimSpace(part))
+		if label == "openai" {
+			label = "codex"
+		}
+		if label == "" {
+			continue
+		}
+		if _, ok := auditJudgeNames[label]; !ok {
+			return nil, fmt.Errorf("unknown audit agent %q (agents: claude, codex, gemini, antigravity, local, apple)", label)
+		}
+		if seen[label] {
+			return nil, fmt.Errorf("audit agent %q was selected more than once", label)
+		}
+		seen[label] = true
+		labels = append(labels, label)
+	}
+	if len(labels) == 0 {
+		return nil, fmt.Errorf("--agents named no agents")
+	}
+	return labels, nil
+}
+
+func auditOptionMap(raw string, labels []string, flag string) (map[string]string, error) {
+	values := map[string]string{}
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return values, nil
+	}
+	if !strings.Contains(raw, "=") {
+		if len(labels) != 1 {
+			return nil, fmt.Errorf("--%s needs agent=value assignments when more than one agent is selected", flag)
+		}
+		values[labels[0]] = raw
+		return values, nil
+	}
+	for _, assignment := range strings.Split(raw, ",") {
+		key, value, ok := strings.Cut(assignment, "=")
+		key = strings.ToLower(strings.TrimSpace(key))
+		if key == "openai" {
+			key = "codex"
+		}
+		value = strings.TrimSpace(value)
+		if !ok || key == "" || value == "" {
+			return nil, fmt.Errorf("invalid --%s assignment %q (want agent=value)", flag, assignment)
+		}
+		if !auditContainsLabel(labels, key) {
+			return nil, fmt.Errorf("--%s configures %q, which is not selected in --agents", flag, key)
+		}
+		if _, exists := values[key]; exists {
+			return nil, fmt.Errorf("--%s configures %q more than once", flag, key)
+		}
+		values[key] = value
+	}
+	return values, nil
+}
+
+func auditContainsLabel(labels []string, want string) bool {
+	for _, label := range labels {
+		if label == want {
+			return true
+		}
+	}
+	return false
+}
+
+func auditOptionDisplay(value string) string {
+	if strings.TrimSpace(value) == "" || strings.EqualFold(value, "default") {
+		return "default"
+	}
+	return value
 }
 
 // auditMaterial returns the project's uncommitted diff, else its last

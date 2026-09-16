@@ -62,7 +62,7 @@ func warnInvalidConfigs() {
 		return
 	}
 	fmt.Println()
-	fmt.Printf("Invalid (%d hidden -- fix the polaris.toml, then `commandem doctor`):\n", len(invalid))
+	fmt.Printf("Invalid (%d hidden -- fix the commandem.toml, then `commandem doctor`):\n", len(invalid))
 	for _, iv := range invalid {
 		fmt.Printf("  %s\n     %s\n", iv.Path, iv.Err)
 	}
@@ -155,7 +155,22 @@ func humanReceipt(r agents.Receipt) string {
 	return s + ")"
 }
 
-func cmdStatus(cmd *cobra.Command, _ []string) int {
+func scopeStatusProjects(projects []project.Project, pattern string) ([]project.Project, bool) {
+	if strings.TrimSpace(pattern) == "" {
+		return projects, true
+	}
+	matched := matchProject(pattern, projects)
+	if matched == nil {
+		return nil, false
+	}
+	return []project.Project{*matched}, true
+}
+
+func cmdStatus(cmd *cobra.Command, args []string) int {
+	if len(args) > 1 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem status [pattern]")
+		return 2
+	}
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	tag, _ := cmd.Flags().GetString("tag")
 	group, _ := cmd.Flags().GetString("group")
@@ -194,6 +209,13 @@ func cmdStatus(cmd *cobra.Command, _ []string) int {
 	}
 
 	projects := filterByGroup(filterByTag(snap.Projects, tag), group)
+	if len(args) == 1 {
+		var ok bool
+		projects, ok = scopeStatusProjects(projects, args[0])
+		if !ok {
+			return 1
+		}
+	}
 
 	// Fold in fleet execution-surface runs that need you (Outpost nodes). A
 	// no-op when no nodes are registered, so it costs nothing in the common

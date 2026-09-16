@@ -57,8 +57,8 @@ func TestManJSONEmitsTheVerbTree(t *testing.T) {
 	if i, ok := byName["log"]; ok && !got.Verbs[i].TakesProject {
 		t.Error("`log <pattern>` should be marked takes_project")
 	}
-	if i, ok := byName["status"]; ok && got.Verbs[i].TakesProject {
-		t.Error("`status` takes no project positional")
+	if i, ok := byName["status"]; ok && !got.Verbs[i].TakesProject {
+		t.Error("`status [pattern]` should be marked takes_project")
 	}
 	// Every verb needs a group for the menu to file it; ungrouped is allowed
 	// but should be rare enough to notice if it grows.

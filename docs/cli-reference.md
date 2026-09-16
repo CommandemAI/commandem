@@ -149,7 +149,7 @@ Unified review inbox: ONE urgency-ranked list of everything fleet-wide that need
 | flag | meaning |
 |---|---|
 | `--json` | Emit machine-readable JSON. |
-| `--kind` | Show only one kind: approval, plan, killed, review, run. |
+| `--kind` | Show only one kind: approval, plan, blocked, killed, review, run. |
 | `--no-prs` | Skip the GitHub PR fan-out (no network; approvals + runs only). |
 | `--since` | Recency window for finished runs (Go duration; default 48h). |
 
@@ -235,14 +235,18 @@ List recent screenshots, or --watch for new ones to analyze.
 
 ### `commandem search [flags] <query>`
 
-git grep across every registered project, in parallel.
+git grep across every registered project, in parallel. With --in and --replace, preview a literal cross-file replacement; --apply requires the preview hash.
 
 | flag | meaning |
 |---|---|
+| `--apply` | Apply a replacement preview atomically; requires --expect. |
+| `--expect` | Plan hash printed by the replacement preview; rejects stale files/options. |
 | `--ext` | Restrict to files with this extension (e.g. .go, .swift). |
 | `-i, --i` | Case-insensitive match. |
+| `--in` | Replacement scope: one project pattern (required with --replace). |
 | `--json` | Emit machine-readable JSON. |
 | `-n, --max` | Maximum matches per project (0 = unlimited). |
+| `--replace` | Preview replacing the literal query with this text; an empty value deletes it. |
 
 ### `commandem sessions [flags] <pattern>`
 
@@ -287,9 +291,9 @@ Per-project stats: messages, tokens, git commits/files.
 |---|---|
 | `--json` | Emit machine-readable JSON. |
 
-### `commandem status`
+### `commandem status [pattern]`
 
-Cross-project status (sources: registry + git + gh + claude). --since shows what changed.
+Cross-project status (sources: registry + git + gh + claude). Optional pattern scopes the result; --since shows what changed.
 
 | flag | meaning |
 |---|---|
@@ -479,7 +483,7 @@ Open a project in a coding agent (claude default), VS Code, Terminal, or Pathem.
 
 | flag | meaning |
 |---|---|
-| `--agent` | Coding agent CLI to launch (claude/codex/gemini/copilot/aider); overrides the project's polaris.toml `agent`. |
+| `--agent` | Coding agent CLI to launch (claude/codex/gemini/copilot/aider); overrides the project's commandem.toml `agent`. |
 | `--claude` | Open a claude session in the project working_dir (default). |
 | `--code` | Open the project in VS Code. |
 | `--list-agents` | List the known agent CLIs and whether each is installed, then exit. |
@@ -598,10 +602,15 @@ Committee audit: fan one structured audit prompt out to a panel of independent m
 
 | flag | meaning |
 |---|---|
+| `--agents` | Comma-separated panel: claude, codex, gemini, antigravity, local, apple (preferred name for --judges). |
+| `--claude-model` | Compatibility alias for --model claude=<model>. |
+| `--effort` | Effort for one agent, or comma-separated agent=level assignments; unsupported provider settings fail. |
 | `--execute` | Run the panel (spends the cloud judges' tokens). |
 | `--json` | Emit the verdicts + synthesis as JSON (also appended to audits.jsonl). |
-| `--judges` | Comma-separated panel: claude, codex, gemini, local, apple. |
+| `--judges` | Compatibility alias for --agents. |
+| `--model` | Model for one agent, or comma-separated agent=model assignments for a panel. |
 | `--question` | An owner question the panel answers alongside the findings. |
+| `--thinking` | Thinking mode for one agent, or comma-separated agent=mode assignments; unsupported provider settings fail. |
 
 ### `commandem auto-triage [flags] [<pattern>]`
 
@@ -633,8 +642,10 @@ Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
 | `--max-budget-usd` | Cumulative cost cap across turns (0 = no cap). |
 | `--max-turns` | Hard cap on continuation turns. |
 | `--model` | Claude model (empty = default). |
+| `--pristine-tests` | Before each --verify check, restore test files from the run's base commit, so editing a test cannot make the gate pass. Detection (--verify-guard) reports tampering after the fact; this removes the payoff. Restores are counted in the receipt. |
 | `--reviewer-prompt` | Run a second LLM pass after the model claims done: the reviewer must reply YES or explain what is missing. Useful when a shell --verify is not practical. |
 | `--sandbox` | FULL OS confinement (macOS): writes only under the run dir, egress loopback-only via the model-API proxy. Fail-closed if sandbox-exec is unavailable. Composes with --worktree. |
+| `--sandbox-writable` | With --sandbox: extra colon-separated directories the run may ALSO write (a Go build cache, an npm cache) -- toolchains need them outside the run dir. Disclosed at spawn; the egress wall is unchanged. |
 | `--seed` | Prepend the turn-1 prompt with live project state (failing checks, open PRs) and cross-project lessons (commandem memory). Pass --seed=false to disable. |
 | `--until` | Shell goal-check; exit 0 ends the run (e.g. "go test ./..."). |
 | `--verify` | Gate AUTOPILOT_DONE: this check must pass to accept completion (e.g. "go test ./..."); a failure is fed back and the run continues. |
@@ -1051,7 +1062,7 @@ Post a note to another project on the message board (pull-based; never triggers 
 
 ### `commandem add`
 
-Add a project to polaris's central registry from its polaris.toml.
+Add a project to polaris's central registry from its commandem.toml.
 
 ### `commandem adopt`
 
@@ -1146,7 +1157,7 @@ Scaffold a commandem.toml manifest in the current dir.
 
 ### `commandem manifest [flags] <pattern>`
 
-Show or edit a project's polaris.toml convention fields (comment-preserving).
+Show or edit a project's commandem.toml convention fields (comment-preserving).
 
 | flag | meaning |
 |---|---|
@@ -1261,7 +1272,7 @@ Run the self-hostable artifact registry (serve) or moderate submissions (queue/a
 
 ### `commandem remove`
 
-Un-track a project from polaris's registry (in-repo polaris.toml kept).
+Un-track a project from polaris's registry (in-repo commandem.toml kept).
 
 ### `commandem rename <project> <new-name>`
 
