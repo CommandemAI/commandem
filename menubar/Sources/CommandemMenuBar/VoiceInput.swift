@@ -1,6 +1,62 @@
 import AVFoundation
+import OSLog
 import Speech
 import SwiftUI
+
+enum VoiceCaptureOutcome: Equatable {
+    case none
+    case deliver(String)
+    case fail(String)
+}
+
+enum VoiceCaptureEndpoint {
+    /// Long enough for a natural phrase break, short enough that dictation
+    /// feels complete without requiring a second press of the microphone.
+    static let silenceDelayNanoseconds: UInt64 = 1_600_000_000
+
+    static func shouldArm(for transcript: String, isFinal: Bool) -> Bool {
+        !isFinal && !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+/// Keeps recognition completion deterministic. SFSpeechRecognizer may send a
+/// final result after endAudio(), an error instead, or neither. The UI must wait
+/// for that callback without ever delivering the same utterance twice.
+struct VoiceCaptureFinalizer {
+    private(set) var partial = ""
+    private(set) var completed = false
+
+    mutating func reset() {
+        partial = ""
+        completed = false
+    }
+
+    mutating func updatePartial(_ text: String) {
+        guard !completed else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { partial = trimmed }
+    }
+
+    mutating func final(_ text: String) -> VoiceCaptureOutcome {
+        updatePartial(text)
+        return deliverPartial(or: "No speech was detected. Check the selected microphone and try again.")
+    }
+
+    mutating func failed(_ message: String) -> VoiceCaptureOutcome {
+        deliverPartial(or: message)
+    }
+
+    mutating func timedOut() -> VoiceCaptureOutcome {
+        deliverPartial(or: "No speech was detected. Check the selected microphone and try again.")
+    }
+
+    private mutating func deliverPartial(or message: String) -> VoiceCaptureOutcome {
+        guard !completed else { return .none }
+        completed = true
+        if !partial.isEmpty { return .deliver(partial) }
+        return .fail(message)
+    }
+}
 
 // VoiceInput: on-device dictation for the composer (owner ask 2026-07-29).
 //
@@ -14,13 +70,22 @@ import SwiftUI
 @MainActor
 final class VoiceInput: ObservableObject {
     @Published private(set) var listening = false
+    @Published private(set) var finishing = false
     @Published private(set) var partial = ""
     @Published private(set) var error = ""
 
+    private static let logger = Logger(subsystem: "com.scarcrux.commandem.menubar",
+                                       category: "VoiceCapture")
     private let recognizer = SFSpeechRecognizer(locale: Locale.current)
     private var task: SFSpeechRecognitionTask?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private let engine = AVAudioEngine()
+    private var tapInstalled = false
+    private var finalizer = VoiceCaptureFinalizer()
+    private var onFinal: ((String) -> Void)?
+    private var finishFallback: Task<Void, Never>?
+    private var silenceEndpoint: Task<Void, Never>?
+    private var captureGeneration = 0
 
     /// True when dictation can run at all (recognizer present + supported).
     var available: Bool { recognizer?.isAvailable ?? false }
@@ -29,7 +94,13 @@ final class VoiceInput: ObservableObject {
     /// recognizer, publishing partial text as it goes. onFinal receives the
     /// best transcription when the user stops.
     func start(onFinal: @escaping (String) -> Void) {
-        guard !listening else { return }
+        guard !listening, !finishing else { return }
+        cancel()
+        captureGeneration += 1
+        let generation = captureGeneration
+        self.onFinal = onFinal
+        finalizer.reset()
+        partial = ""
         error = ""
         // macOS does NOT reliably raise the Microphone TCC prompt just because
         // AVAudioEngine.inputNode starts -- so request microphone access
@@ -39,26 +110,35 @@ final class VoiceInput: ObservableObject {
         AVCaptureDevice.requestAccess(for: .audio) { [weak self] micOK in
             Task { @MainActor in
                 guard let self else { return }
+                guard self.captureGeneration == generation else { return }
                 guard micOK else {
                     self.error = "Microphone access denied. Enable it in System Settings > Privacy & Security > Microphone."
+                    Self.logger.error("Microphone authorization denied")
+                    self.releasePendingCallback()
                     return
                 }
+                Self.logger.info("Microphone authorization granted")
                 SFSpeechRecognizer.requestAuthorization { status in
                     Task { @MainActor in
+                        guard self.captureGeneration == generation else { return }
                         guard status == .authorized else {
                             self.error = "Speech recognition not authorized (System Settings > Privacy & Security > Speech Recognition)."
+                            Self.logger.error("Speech authorization unavailable: \(String(describing: status), privacy: .public)")
+                            self.releasePendingCallback()
                             return
                         }
-                        self.begin(onFinal: onFinal)
+                        self.begin(generation: generation)
                     }
                 }
             }
         }
     }
 
-    private func begin(onFinal: @escaping (String) -> Void) {
+    private func begin(generation: Int) {
         guard let recognizer, recognizer.isAvailable else {
             error = "Speech recognition unavailable for \(Locale.current.identifier)."
+            Self.logger.error("Speech recognizer unavailable")
+            releasePendingCallback()
             return
         }
         let req = SFSpeechAudioBufferRecognitionRequest()
@@ -69,103 +149,445 @@ final class VoiceInput: ObservableObject {
             req.requiresOnDeviceRecognition = true
         } else {
             error = "On-device dictation isn't available for this locale; not using cloud recognition."
+            Self.logger.error("On-device recognition unsupported for current locale")
+            releasePendingCallback()
             return
         }
         request = req
 
         // Route the engine to the user's chosen input device (else the system
         // default). A no-op when no preference is set or it can't be resolved.
-        MicDevices.applyPreferred(to: engine)
+        do {
+            try MicDevices.applyPreferred(to: engine)
+        } catch {
+            self.error = error.localizedDescription
+            Self.logger.error("Input routing failed: \(error.localizedDescription, privacy: .public)")
+            releasePendingCallback()
+            return
+        }
 
         let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
+        // Use the hardware-side format. AVAudioInputNode performs no format
+        // conversion, so a stale output format after selecting a USB mic (for
+        // example 48 kHz default -> 96 kHz Yeti) makes installTap fault.
+        let format = input.inputFormat(forBus: 0)
         // A missing/misconfigured input device reports a 0 sample rate; installing
         // a tap on it yields no audio. Fail LOUD instead of silently.
         guard format.sampleRate > 0, format.channelCount > 0 else {
-            error = "No usable microphone input. Pick a device in Settings ▸ Chat ▸ Dictation, or check System Settings ▸ Sound ▸ Input."
+            error = "No usable microphone input. Pick a device in Settings ▸ Audio ▸ Input & dictation, or check System Settings ▸ Sound ▸ Input."
+            Self.logger.error("Input format is unusable: rate=\(format.sampleRate, privacy: .public) channels=\(format.channelCount, privacy: .public)")
+            releasePendingCallback()
             return
         }
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buf, _ in
-            req.append(buf)
-        }
-        engine.prepare()
         do {
+            if #available(macOS 27.0, *) {
+                let frames = AVAudioFrameCount(format.sampleRate * 0.1)
+                try input.installAudioTap(onBus: 0, bufferSize: frames, format: format) {
+                    buffer, _ in
+                    req.append(AVAudioPCMBuffer(copying: buffer))
+                }
+            } else {
+                input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+                    req.append(buffer)
+                }
+            }
+            tapInstalled = true
+            engine.prepare()
             try engine.start()
         } catch {
             self.error = "Microphone unavailable: \(error.localizedDescription)"
-            input.removeTap(onBus: 0)
+            removeTap()
+            Self.logger.error("Audio engine start failed: \(error.localizedDescription, privacy: .public)")
+            releasePendingCallback()
             return
         }
         listening = true
-        partial = ""
+        Self.logger.info("Capture started: rate=\(format.sampleRate, privacy: .public) channels=\(format.channelCount, privacy: .public)")
         task = recognizer.recognitionTask(with: req) { [weak self] result, err in
             Task { @MainActor in
                 guard let self else { return }
+                guard self.captureGeneration == generation else { return }
                 if let result {
                     self.partial = result.bestTranscription.formattedString
+                    self.finalizer.updatePartial(self.partial)
                     if result.isFinal {
-                        onFinal(self.partial)
-                        self.stop()
+                        Self.logger.info("Final transcript received: characters=\(self.partial.count, privacy: .public)")
+                        self.resolve(self.finalizer.final(self.partial))
+                    } else if VoiceCaptureEndpoint.shouldArm(for: self.partial, isFinal: false) {
+                        self.armSilenceEndpoint(generation: generation)
                     }
                 }
-                if err != nil, self.listening {
-                    // A recognizer error mid-stream: keep what we have.
-                    if !self.partial.isEmpty { onFinal(self.partial) }
-                    self.stop()
+                if let err {
+                    Self.logger.error("Recognition ended with error: \(err.localizedDescription, privacy: .public)")
+                    self.resolve(self.finalizer.failed("Speech recognition failed: \(err.localizedDescription)"))
                 }
             }
         }
     }
 
-    /// stop ends the audio stream and finalizes. Idempotent.
+    /// Stops recording but keeps the recognition task alive long enough to
+    /// return its final transcript. A bounded fallback preserves the latest
+    /// partial when the framework never emits an isFinal result.
     func stop() {
         guard listening || engine.isRunning else { return }
-        engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
+        silenceEndpoint?.cancel()
+        silenceEndpoint = nil
+        stopAudio()
         request?.endAudio()
-        task?.finish()
+        listening = false
+        finishing = true
+        Self.logger.info("Audio ended; waiting for final recognition result")
+        finishFallback?.cancel()
+        let generation = captureGeneration
+        finishFallback = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled, let self else { return }
+            guard self.captureGeneration == generation else { return }
+            Self.logger.notice("Final recognition callback timed out; using best partial")
+            self.resolve(self.finalizer.timedOut())
+        }
+    }
+
+    /// Discards an in-flight capture (for teardown or a fresh start).
+    func cancel() {
+        captureGeneration += 1
+        silenceEndpoint?.cancel()
+        silenceEndpoint = nil
+        finishFallback?.cancel()
+        finishFallback = nil
+        stopAudio()
+        request?.endAudio()
+        task?.cancel()
         task = nil
         request = nil
+        onFinal = nil
         listening = false
+        finishing = false
+    }
+
+    private func releasePendingCallback() {
+        silenceEndpoint?.cancel()
+        silenceEndpoint = nil
+        onFinal = nil
+        request = nil
+    }
+
+    /// Each new partial pushes the endpoint forward. Once speech has begun and
+    /// no updated recognition arrives for the pause interval, finish capture
+    /// exactly as if the user pressed the active microphone control.
+    private func armSilenceEndpoint(generation: Int) {
+        silenceEndpoint?.cancel()
+        silenceEndpoint = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: VoiceCaptureEndpoint.silenceDelayNanoseconds)
+            guard !Task.isCancelled, let self else { return }
+            guard self.captureGeneration == generation, self.listening else { return }
+            Self.logger.info("Speech pause detected; finishing transcript automatically")
+            self.stop()
+        }
+    }
+
+    private func stopAudio() {
+        if engine.isRunning { engine.stop() }
+        removeTap()
+    }
+
+    private func removeTap() {
+        guard tapInstalled else { return }
+        engine.inputNode.removeTap(onBus: 0)
+        tapInstalled = false
+    }
+
+    private func resolve(_ outcome: VoiceCaptureOutcome) {
+        switch outcome {
+        case .none:
+            return
+        case .deliver(let text):
+            let callback = onFinal
+            cleanupRecognition()
+            callback?(text)
+        case .fail(let message):
+            error = message
+            cleanupRecognition()
+        }
+    }
+
+    private func cleanupRecognition() {
+        captureGeneration += 1
+        silenceEndpoint?.cancel()
+        silenceEndpoint = nil
+        finishFallback?.cancel()
+        finishFallback = nil
+        stopAudio()
+        request?.endAudio()
+        task?.cancel()
+        task = nil
+        request = nil
+        onFinal = nil
+        listening = false
+        finishing = false
     }
 }
 
-// The composer's mic control. Tapping starts/stops dictation; partial text
-// streams into the draft so you can see it land and edit before sending
+// The composer's mic control. Tapping starts dictation; a speech pause finishes
+// it automatically, while another tap remains an immediate manual stop. Text
+// lands in the draft so you can see it and edit before sending
 // (never auto-sends -- the final call stays yours, like every other
 // dispatch surface here).
+enum VoiceCaptureVisualState: CaseIterable {
+    case idle
+    case recording
+    case finishing
+}
+
+/// The state is carried by the control itself, so recording remains obvious
+/// even when a floating status bubble is clipped by a narrow chat pane.
+struct VoiceCaptureButtonLabel: View {
+    let state: VoiceCaptureVisualState
+
+    @ViewBuilder var body: some View {
+        switch state {
+        case .idle:
+            Image(systemName: "mic")
+                .font(ChatAppearancePrefs.chromeFont(13))
+                .foregroundStyle(.secondary)
+                .frame(width: 26, height: 26)
+                .contentShape(Rectangle())
+        case .recording:
+            HStack(spacing: 5) {
+                Image(systemName: "record.circle.fill")
+                    .font(ChatAppearancePrefs.chromeFont(11, weight: .semibold))
+                Text("Recording")
+                    .font(ChatAppearancePrefs.chromeFont(11, weight: .semibold))
+            }
+            .foregroundStyle(Color.red)
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .background(Color.red.opacity(0.13), in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.red.opacity(0.35), lineWidth: 0.5))
+            .contentShape(Capsule())
+        case .finishing:
+            HStack(spacing: 5) {
+                ProgressView().controlSize(.mini)
+                Text("Finishing")
+                    .font(ChatAppearancePrefs.chromeFont(11, weight: .medium))
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .background(Color.secondary.opacity(0.1), in: Capsule())
+        }
+    }
+}
+
 struct VoiceInputButton: View {
     @Binding var draft: String
+    let commandemPath: String?
+    let openDictationSettings: () -> Void
     @StateObject private var voice = VoiceInput()
+    @AppStorage(micDeviceUIDKey) private var micDeviceUID = ""
     /// Draft text at the moment dictation started, so partials append rather
     /// than replace what you already typed.
     @State private var base = ""
+    @State private var pendingCommand: VoiceCommand?
+    @State private var mapping = false
 
     var body: some View {
         let _ = RenderWatch.tick("VoiceInputButton")
         Button {
-            if voice.listening {
-                voice.stop()
-            } else {
-                base = draft.isEmpty ? "" : draft + " "
-                voice.start { final in
-                    draft = base + final
+            toggleDictation()
+        } label: {
+            VoiceCaptureButtonLabel(state: voice.listening ? .recording
+                                         : (voice.finishing ? .finishing : .idle))
+        }
+        .buttonStyle(.plain)
+        .disabled(voice.finishing)
+        .help(voice.error.isEmpty
+              ? "Dictate (on-device; pauses finish automatically and text lands here to edit before sending)"
+              : voice.error)
+        .accessibilityLabel(voice.listening ? "Stop dictation" : (voice.finishing ? "Finishing dictation" : "Dictate"))
+        // Keep speech partials inside this tiny subtree. Writing every partial
+        // through the composer Binding bypassed ComposerField's 450ms native
+        // debounce and re-evaluated the full chat pane several times a second.
+        // The final transcript still lands in the editable composer.
+        .overlay(alignment: .topTrailing) {
+            if voice.listening || voice.finishing || !voice.error.isEmpty || mapping {
+                Text(statusText)
+                    .font(.caption)
+                    .lineLimit(2)
+                    .frame(maxWidth: 280, alignment: .leading)
+                    .padding(8)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                    .foregroundStyle(voice.error.isEmpty ? Color.primary : StatusPalette.bad)
+                    .offset(y: -48)
+                    .allowsHitTesting(false)
+                    .accessibilityLabel("Dictation: \(statusText)")
+            }
+        }
+        .popover(item: $pendingCommand) { command in
+            VoiceCommandPreview(command: command, commandemPath: commandemPath,
+                                onDismiss: { pendingCommand = nil })
+        }
+        .contextMenu { dictationMenu }
+        .onDisappear { voice.cancel() }
+    }
+
+    @ViewBuilder private var dictationMenu: some View {
+        Button {
+            toggleDictation()
+        } label: {
+            Label(voice.listening ? "Stop Dictation" : "Start Dictation",
+                  systemImage: voice.listening ? "stop.circle" : "mic")
+        }
+        .disabled(voice.finishing)
+
+        Divider()
+
+        let devices = MicDevices.inputs()
+        Menu {
+            Button {
+                micDeviceUID = ""
+            } label: {
+                deviceChoiceLabel("System Default", selected: micDeviceUID.isEmpty)
+            }
+            ForEach(devices) { device in
+                Button {
+                    micDeviceUID = device.uid
+                } label: {
+                    deviceChoiceLabel(device.name, selected: micDeviceUID == device.uid)
                 }
             }
         } label: {
-            Image(systemName: voice.listening ? "mic.fill" : "mic")
-                .font(ChatAppearancePrefs.chromeFont(13))
-                .frame(width: 26, height: 26)
-                .contentShape(Rectangle())
+            Label("Input: \(inputDeviceName(in: devices))", systemImage: "waveform")
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(voice.listening ? Color.accentColor : .secondary)
-        .help(voice.error.isEmpty
-              ? "Dictate (on-device speech recognition; text lands in the composer to edit before sending)"
-              : voice.error)
-        .accessibilityLabel(voice.listening ? "Stop dictation" : "Dictate")
-        .onChange(of: voice.partial) { p in
-            if voice.listening, !p.isEmpty { draft = base + p }
+        .disabled(voice.listening || voice.finishing)
+
+        Button {
+            UserDefaults.standard.set("audio", forKey: "commandem.settingsTab")
+            openDictationSettings()
+        } label: {
+            Label("Audio Settings…", systemImage: "slider.horizontal.3")
+        }
+
+        if !voice.error.isEmpty {
+            Divider()
+            Text(voice.error)
+        }
+    }
+
+    private func inputDeviceName(in devices: [MicDevice]) -> String {
+        guard !micDeviceUID.isEmpty else { return "System Default" }
+        return devices.first(where: { $0.uid == micDeviceUID })?.name ?? "Unavailable Device"
+    }
+
+    @ViewBuilder private func deviceChoiceLabel(_ name: String, selected: Bool) -> some View {
+        if selected { Label(name, systemImage: "checkmark") }
+        else { Text(name) }
+    }
+
+    private func toggleDictation() {
+        if voice.listening {
+            voice.stop()
+            return
+        }
+        guard !voice.finishing else { return }
+        base = draft.isEmpty ? "" : draft + " "
+        voice.start { final in
+            guard let request = VoiceCommand.explicitRequest(
+                in: final, agentName: AgentIdentityPrefs.name) else {
+                draft = base + final
+                return
+            }
+            if let command = VoiceCommand.parse(request) {
+                pendingCommand = command
+            } else {
+                let prefix = base
+                mapping = true
+                Task {
+                    if let command = await VoiceCommand.mapWithApple(
+                        request, commandemPath: commandemPath) {
+                        pendingCommand = command
+                    } else {
+                        draft = prefix + final
+                    }
+                    mapping = false
+                }
+            }
+        }
+    }
+
+    private var statusText: String {
+        if !voice.error.isEmpty { return voice.error }
+        if mapping { return "Interpreting on device…" }
+        if voice.finishing { return "Finishing transcription…" }
+        if !voice.partial.isEmpty { return voice.partial }
+        return "Listening… The transcript will finish after you pause."
+    }
+}
+
+// Every recognized command stops here for a visible human review. Read and
+// dispatch commands use the same preview; kill is styled destructive and only
+// executes after the explicit button press.
+private struct VoiceCommandPreview: View {
+    let command: VoiceCommand
+    let commandemPath: String?
+    let onDismiss: () -> Void
+    @State private var running = false
+    @State private var result = ""
+    @State private var succeeded: Bool?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Voice command", systemImage: "waveform")
+                .font(.headline)
+            Text(command.title)
+                .font(.body.weight(.medium))
+            Text("commandem " + command.arguments.joined(separator: " "))
+                .font(.system(.caption, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+
+            if !result.isEmpty {
+                Divider()
+                ScrollView {
+                    Text(result)
+                        .font(.system(.caption, design: .monospaced))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                }
+                .frame(maxHeight: 240)
+                .foregroundStyle(succeeded == false ? .red : .primary)
+            }
+
+            HStack {
+                Button(result.isEmpty ? "Cancel" : "Done", action: onDismiss)
+                Spacer()
+                if result.isEmpty {
+                    Button(role: command.destructive ? .destructive : nil) {
+                        run()
+                    } label: {
+                        if running { ProgressView().controlSize(.small) }
+                        else { Text(command.destructive ? "Stop everything" : "Run") }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(running)
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 390)
+    }
+
+    private func run() {
+        guard !running else { return }
+        running = true
+        Task {
+            let response = await CommandemExec.capture(commandemPath: commandemPath,
+                                                       command.arguments)
+            succeeded = response.ok
+            result = response.combined.isEmpty
+                ? (response.ok ? "Completed." : "Command failed with exit \(response.exitCode).")
+                : response.combined
+            running = false
         }
     }
 }

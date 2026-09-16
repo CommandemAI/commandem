@@ -120,6 +120,8 @@ struct SettingsWindowView: View {
         "chat-defaults": ["chat", "model", "agent", "mode", "effort", "font", "bubble",
                           "color", "size", "message", "render", "markdown", "suggestion",
                           "reply", "nudge", "speed", "resume", "name", "identity", "em"],
+        "audio": ["audio", "voice", "microphone", "mic", "input", "dictation", "speech",
+                  "recording"],
         "agents": ["agent", "security", "autonomy", "elevated", "override", "power",
                    "directive", "brief", "floor", "guardrail", "approve"],
         "appearance": ["appearance", "theme", "color", "accent", "dark", "light",
@@ -135,6 +137,7 @@ struct SettingsWindowView: View {
 
     private let settingsSections: [(id: String, title: String, icon: String)] = [
         ("chat-defaults", "Chat", "bubble.left.and.bubble.right"),
+        ("audio", "Audio", "waveform"),
         ("agents", "Agents", "shield.lefthalf.filled"),
         ("appearance", "Appearance", "paintbrush"),
         ("layout", "Layout", "rectangle.split.3x1"),
@@ -431,7 +434,7 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             }
-            if showsTab("chat-defaults") { Section("Dictation") {
+            if showsTab("audio") { Section("Input & dictation") {
                 DictationSettingsSection()
             }
             }
