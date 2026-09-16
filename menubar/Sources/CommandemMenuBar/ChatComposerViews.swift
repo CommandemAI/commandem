@@ -316,7 +316,9 @@ extension ChatPaneView {
             // "i don't like the positioning of the mic button"). Dictation
             // produces the draft you are about to send, so it belongs
             // beside the send action rather than next to attach/commands.
-            VoiceInputButton(draft: $draft)
+            VoiceInputButton(draft: $draft, commandemPath: model.commandemPath) {
+                model.pendingWindowCommand = "settings"
+            }
             composerActionButton(canSend: canSend)
         }
         .padding(.horizontal, Space.sm)
