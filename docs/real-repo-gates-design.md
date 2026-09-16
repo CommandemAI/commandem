@@ -346,3 +346,39 @@ with the real checkout. Sharing was never a shortcut -- it is the thing that
 breaks isolation, for writes, for imports, and for tool caches. A per-run
 private copy removes the whole class, and is cheap on a copy-on-write
 filesystem.
+
+## Pre-collection amendment 7 (2026-09-16): the study must survive a quota wall
+
+Asked before spending: is this resumable if quota runs out mid-run? It was
+NOT, and the reason is this program's recurring bug in its most expensive
+form.
+
+`run_one` persisted `result.json` in a `finally`, including for
+`status="infrastructure_failure"`, and the resume filter SKIPS any cell with a
+`result.json`. So one quota wall mid-study would have: failed every remaining
+cell fast, written each as an infrastructure failure, and then SKIPPED THEM ALL
+on resume. The study would report itself finished having actually run a
+fraction of the plan -- money spent, cells silently lost, and the loss looking
+like a completed run.
+
+That is exactly docs/infrastructure-as-data.md's pattern at $250 scale.
+
+Fixed with the billing distinction, which is the only defensible line:
+
+- **UNBILLED refusal** (no receipt, no cost, no turns, and provider text
+  matching quota/limit/429): NOTHING was charged, so the cell is left
+  completely untouched -- no `result.json`, no `started.json`, no
+  `request.json` -- and re-runs cleanly on resume. The whole run STOPS
+  immediately rather than burning the remaining plan against a closed wall.
+- **Anything billed** (a receipt, any cost, or any turns): persists as
+  `infrastructure_failure` for review, per the standing rule that a started
+  cell is never silently re-run.
+
+Conservative by construction: the classifier treats a receipt with cost OR
+turns as billed, so the retryable path is only taken when the provider
+demonstrably refused before doing work.
+
+On a quota stop the runner now prints how many runs are complete, that the
+current cell was not billed, and that resuming is the SAME command with no
+cleanup. Unit-tested (`QuotaResumeTests`) across quota phrasings, the billed
+cases, and ordinary non-quota failures.
