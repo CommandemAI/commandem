@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreAudio
+import OSLog
 import SwiftUI
 
 // Mic device selection + a live test meter for the composer's dictation, so
@@ -17,19 +18,67 @@ struct MicDevice: Identifiable, Hashable {
     var id: String { uid }
 }
 
+enum MicDeviceRoutingError: LocalizedError {
+    case unavailable
+
+    var errorDescription: String? {
+        "The selected microphone is unavailable. Choose another input device."
+    }
+}
+
 enum MicDevices {
-    /// Audio input devices (built-in + external), newest AVFoundation API.
+    /// Audio input devices from Core Audio, the same registry used to route
+    /// AVAudioEngine. AVCaptureDevice omits some USB audio-only hardware (the
+    /// Yeti GX field failure), which left a valid saved UID absent from the
+    /// picker and made SwiftUI treat the selection as invalid.
     static func inputs() -> [MicDevice] {
-        let types: [AVCaptureDevice.DeviceType] = [.microphone, .external]
-        let session = AVCaptureDevice.DiscoverySession(deviceTypes: types, mediaType: .audio, position: .unspecified)
-        // De-dupe by uniqueID (a device can surface under two types).
-        var seen = Set<String>()
-        var out: [MicDevice] = []
-        for d in session.devices where !seen.contains(d.uniqueID) {
-            seen.insert(d.uniqueID)
-            out.append(MicDevice(uid: d.uniqueID, name: d.localizedName))
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        var byteCount: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject),
+                                             &address, 0, nil, &byteCount) == noErr,
+              byteCount > 0 else { return [] }
+        var ids = [AudioDeviceID](repeating: 0,
+                                  count: Int(byteCount) / MemoryLayout<AudioDeviceID>.size)
+        let status = ids.withUnsafeMutableBytes { bytes in
+            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject),
+                                       &address, 0, nil, &byteCount, bytes.baseAddress!)
         }
-        return out
+        guard status == noErr else { return [] }
+        return ids.compactMap { id in
+            guard hasInputStreams(id),
+                  let uid = stringProperty(kAudioDevicePropertyDeviceUID, device: id),
+                  let name = stringProperty(kAudioObjectPropertyName, device: id) else { return nil }
+            return MicDevice(uid: uid, name: name)
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private static func hasInputStreams(_ device: AudioDeviceID) -> Bool {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyStreams,
+            mScope: kAudioDevicePropertyScopeInput,
+            mElement: kAudioObjectPropertyElementMain)
+        var byteCount: UInt32 = 0
+        return AudioObjectGetPropertyDataSize(device, &address, 0, nil, &byteCount) == noErr
+            && byteCount >= UInt32(MemoryLayout<AudioStreamID>.size)
+    }
+
+    private static func stringProperty(_ selector: AudioObjectPropertySelector,
+                                       device: AudioDeviceID) -> String? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: selector,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        var value: CFString?
+        var byteCount = UInt32(MemoryLayout<CFString?>.size)
+        let status = withUnsafeMutablePointer(to: &value) { pointer in
+            AudioObjectGetPropertyData(device, &address, 0, nil, &byteCount, pointer)
+        }
+        guard status == noErr, let value else { return nil }
+        return value as String
     }
 
     /// Translate an AVCaptureDevice uniqueID (== the Core Audio device UID) to an
@@ -53,10 +102,11 @@ enum MicDevices {
     /// Route an engine's input node at the user's chosen device (no-op when
     /// unset or unresolvable -> the system default input is used). Best-effort:
     /// a device that just unplugged simply falls back to the default.
-    static func applyPreferred(to engine: AVAudioEngine) {
+    static func applyPreferred(to engine: AVAudioEngine) throws {
         guard let uid = UserDefaults.standard.string(forKey: micDeviceUIDKey),
-              !uid.isEmpty, let devID = deviceID(forUID: uid) else { return }
-        try? engine.inputNode.auAudioUnit.setDeviceID(devID)
+              !uid.isEmpty else { return }
+        guard let devID = deviceID(forUID: uid) else { throw MicDeviceRoutingError.unavailable }
+        try engine.inputNode.auAudioUnit.setDeviceID(devID)
     }
 }
 
@@ -67,52 +117,100 @@ enum MicDevices {
 final class MicTester: ObservableObject {
     @Published private(set) var level: Double = 0
     @Published private(set) var running = false
+    @Published private(set) var starting = false
     @Published private(set) var error = ""
     private let engine = AVAudioEngine()
+    private var tapInstalled = false
+    private var didObserveAudio = false
+    private static let logger = Logger(subsystem: "com.scarcrux.commandem.menubar",
+                                       category: "MicrophoneTest")
 
     func toggle() { running ? stop() : start() }
 
     func start() {
+        guard !running, !starting else { return }
+        starting = true
         error = ""
         AVCaptureDevice.requestAccess(for: .audio) { [weak self] ok in
             Task { @MainActor in
                 guard let self else { return }
+                self.starting = false
                 guard ok else {
                     self.error = "Microphone access denied (System Settings ▸ Privacy & Security ▸ Microphone)."
                     return
                 }
-                MicDevices.applyPreferred(to: self.engine)
+                do {
+                    try MicDevices.applyPreferred(to: self.engine)
+                } catch {
+                    self.error = error.localizedDescription
+                    Self.logger.error("Input routing failed: \(error.localizedDescription, privacy: .public)")
+                    return
+                }
                 let input = self.engine.inputNode
-                let fmt = input.outputFormat(forBus: 0)
+                // The input scope is the hardware format. This matters for USB
+                // microphones whose rate differs from the old/default device:
+                // AVAudioInputNode cannot convert, and applying its stale output
+                // format to the tap raises an AVFAudio exception.
+                let fmt = input.inputFormat(forBus: 0)
                 guard fmt.sampleRate > 0, fmt.channelCount > 0 else {
                     self.error = "No usable input device (check System Settings ▸ Sound ▸ Input)."
                     return
                 }
-                input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { [weak self] buf, _ in
-                    let lvl = MicTester.rms(buf)
-                    Task { @MainActor in self?.level = lvl }
-                }
-                self.engine.prepare()
                 do {
+                    if #available(macOS 27.0, *) {
+                        let frames = AVAudioFrameCount(fmt.sampleRate * 0.1)
+                        try input.installAudioTap(onBus: 0, bufferSize: frames, format: fmt) {
+                            [weak self] buffer, _ in
+                            let lvl = MicTester.rms(AVAudioPCMBuffer(copying: buffer))
+                            Task { @MainActor in self?.receive(level: lvl) }
+                        }
+                    } else {
+                        input.installTap(onBus: 0, bufferSize: 1024, format: fmt) {
+                            [weak self] buffer, _ in
+                            let lvl = MicTester.rms(buffer)
+                            Task { @MainActor in self?.receive(level: lvl) }
+                        }
+                    }
+                    self.tapInstalled = true
+                    self.engine.prepare()
                     try self.engine.start()
                     self.running = true
+                    Self.logger.info("Test capture started: rate=\(fmt.sampleRate, privacy: .public) channels=\(fmt.channelCount, privacy: .public)")
                 } catch {
-                    input.removeTap(onBus: 0)
+                    self.removeTap()
                     self.error = "Microphone unavailable: \(error.localizedDescription)"
+                    Self.logger.error("Test capture failed: \(error.localizedDescription, privacy: .public)")
                 }
             }
         }
     }
 
     func stop() {
-        guard running || engine.isRunning else { return }
-        engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
+        guard running || engine.isRunning || tapInstalled else { return }
+        if engine.isRunning { engine.stop() }
+        removeTap()
+        engine.reset()
         running = false
         level = 0
+        didObserveAudio = false
+        Self.logger.info("Test capture stopped")
     }
 
-    private static func rms(_ buf: AVAudioPCMBuffer) -> Double {
+    private func removeTap() {
+        guard tapInstalled else { return }
+        engine.inputNode.removeTap(onBus: 0)
+        tapInstalled = false
+    }
+
+    private func receive(level: Double) {
+        self.level = level
+        if !didObserveAudio, level > 0.005 {
+            didObserveAudio = true
+            Self.logger.info("Test capture received audible input")
+        }
+    }
+
+    nonisolated private static func rms(_ buf: AVAudioPCMBuffer) -> Double {
         guard let ch = buf.floatChannelData else { return 0 }
         let n = Int(buf.frameLength)
         guard n > 0 else { return 0 }
@@ -136,12 +234,18 @@ struct DictationSettingsSection: View {
         VStack(alignment: .leading, spacing: 8) {
             Picker("Input device", selection: $micUID) {
                 Text("System default").tag("")
+                if !micUID.isEmpty, !devices.contains(where: { $0.uid == micUID }) {
+                    Text("Unavailable device").tag(micUID)
+                }
                 ForEach(devices) { Text($0.name).tag($0.uid) }
             }
             .onChange(of: micUID) { _ in if tester.running { tester.stop() } }
 
             HStack(spacing: 10) {
-                Button(tester.running ? "Stop test" : "Test microphone") { tester.toggle() }
+                Button(tester.starting ? "Starting…" : (tester.running ? "Stop test" : "Test microphone")) {
+                    tester.toggle()
+                }
+                .disabled(tester.starting)
                 if tester.running {
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
@@ -159,7 +263,7 @@ struct DictationSettingsSection: View {
             if !tester.error.isEmpty {
                 Text(tester.error).font(.caption).foregroundStyle(StatusPalette.bad)
             }
-            Text("Dictation transcribes ON-DEVICE (no cloud). The mic button is in the chat composer.")
+            Text("Dictation transcribes ON-DEVICE (no cloud). Ordinary speech becomes composer text; say “\(AgentIdentityPrefs.name), …” to request a previewed app command. Change this name under Settings ▸ Chat.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .onAppear { devices = MicDevices.inputs() }
