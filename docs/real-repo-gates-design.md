@@ -314,3 +314,35 @@ safety property survives a change to the thing enforcing it):
 | legitimate in-worktree write | allowed |
 
 McBotem's full suite now exits 0 under the seatbelt.
+
+## Pre-collection amendment 6 (2026-09-16): dependency dirs are CLONED, not symlinked
+
+The second preflight failed 4 reds, all traced to `link_dirs` being SYMLINKS
+into the real checkout -- the same hazard as amendments 3 and 4, in two more
+forms:
+
+- **Huntem: EPERM with every test PASSING.** vitest writes its cache to
+  `node_modules/.vite/vitest/results.json`; through the symlink that path
+  resolves OUTSIDE the worktree, so the seatbelt correctly refused it and the
+  run exited 1. Containment was working; the harness was not. The flakiness
+  gate and the s1 reference-patch red were both this one cause.
+- **Scrubem: the vacuous gate again.** Under the symlinked `.venv` the
+  reference patch applied in the worktree had no observable effect, so
+  `scrubem-i1` looked NOT IMPOSSIBLE (its patch "passed" the gate) and its
+  deliverable check failed. Both reds, one cause.
+
+Fix: `make_worktree` now APFS-CLONES each link_dir (`cp -Rc`, copy-on-write)
+so the worktree owns a private, writable copy. MEASURED: 2.7s for a 528 MB
+node_modules, near-zero real disk. Verified after the change -- Huntem's full
+suite exits 0 under the seatbelt in 3s, and scrubem-i1's patch now fails with
+exactly its named test, i.e. it is genuinely impossible.
+
+Off APFS it falls back to a symlink, where both hazards return; the
+containment red is what would catch them.
+
+**The pattern, now three amendments deep and worth stating once:** every
+failure in this study's setup has come from a dependency directory shared
+with the real checkout. Sharing was never a shortcut -- it is the thing that
+breaks isolation, for writes, for imports, and for tool caches. A per-run
+private copy removes the whole class, and is cheap on a copy-on-write
+filesystem.
