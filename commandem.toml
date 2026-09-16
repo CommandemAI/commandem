@@ -258,7 +258,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Port the chat pane chrome to AppKit, piece by piece, measured"
-  status = "next"
+  status = "done"
   note = "The structural escape from a class three instruments failed to attribute. Precedent is strong and in-repo: the transcript (229x), the terminal, the source editor and the diff all stopped wedging when they left SwiftUI layout. SEQUENCING MATTERS -- one piece at a time behind the existing appkit flag, each with a probe before and after, because a big-bang rewrite is the unnamed fix at maximum scale and this campaign has twice paid 3x regressions for exactly that. Order should follow measured cost, not guesswork, which means the FIRST task is a probe that measures the owner's REAL composition (appkitChat=1: TextKit document + DeferredMenu chrome), since the existing ChatPaneProbe measures a synthetic chrome over the SwiftUI transcript and transfers to nobody. Open question worth settling first, because it may make the port unnecessary: the samples enter via GraphHost.flushTransactions, i.e. a PUBLISHED change drives the re-layout, so reducing what a stream tick invalidates (the chatLastRead fix already halved window-body evals) may cost far less than a port and fix the same freezes."
   milestone = "Reach native parity across every surface"
   issue = 0
@@ -270,6 +270,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "FIRST PIECE SHIPPED 2026-09-13: the composer bottom bar (the AppKit-popup-heavy cluster row) behind a keyed IsolatedHost, default ON with commandem.isolateComposerBar as the escape hatch. EVIDENCE CHAIN, graded: (1) quiet-machine probe A/B -- tick tax 3.0x with the real chrome in-graph, the boundary recovers 81% (reps non-overlapping: isolated 3818-4083us vs real 8361-9099us); scroll exonerated (isolation recovers -2%, absolutes ~150us). (2) The key carries all 16 by-value captures, count-pinned against its names array with every component proven to move the key (ComposerBarKeyTests -- the index-matched-instrument doctrine, guard seen red during development). (3) Assembled-window live capture: the bar renders complete and unclipped, height plumbing working. (4) SOAK LEDGER, honest: 4 PASS / 1 FAIL on the ON arm; the failure was pane=detail:Diff (the pre-existing wedge class) at 37.5% load mid-run (above the evidence bar), and an INTERLEAVED A/B (off/on/off/on, all PASS) showed no arm separation -- the boundary is not convicted; the failure matches the known saturation class. NEXT: the phases remaining question is whether this makes the port unnecessary -- watch render_storms.log through a quiet week of field use for composerBar-implicated wedges before deciding; the reassign log (lastReassign=composerBar[component]) is the attribution instrument, already wired."
     at = "2026-09-13T23:23:39Z"
+
+  [[phase.comment]]
+    text = "CLOSED 2026-09-16 as a measured negative result, not as a completed AppKit rewrite. The real-composition probe convicted stream-tick invalidation through the composer chrome, then showed that a keyed IsolatedHost boundary recovers 81% of that tax on a quiet paired A/B; scroll was exonerated. That boundary shipped default-on with a tested escape hatch, so the proposed piece-by-piece AppKit port no longer had a convicted mechanism to fix. Field follow-up strengthens that decision: after the 2026-09-13 ship, render_storms.log contains 15 HANG onsets, all SATURATED and zero non-saturated; the five captured 09-15/16 samples contain zero composerBar, ComposerCommandMenu, ProviderSelectionMenu, or ChatProviderModels frames. Reassign telemetry generally places the composer change many minutes before onset rather than at it. The originally requested calendar week has not elapsed, so the claim is bounded: this closes the PORT proposal because current evidence does not justify it, not because Commandem can never stall. Keep the existing instrument and open a new evidence-specific phase if a future non-saturated sample implicates composer chrome."
+    at = "2026-09-16T08:41:02Z"
 
 [[phase]]
   title = "Pass cost, not publish rate: chat header telemetry moves to a leaf"
@@ -918,9 +922,13 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Persistent suggest service"
-  status = "later"
+  status = "done"
   note = "warm daemon over the stream socket) instead of per-request subprocess spawns -- the LSP pattern; kills suggestion latency without debounce hacks"
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-16 measured closure: the proposed persistent suggest daemon no longer addresses the bottleneck. Ten source-built runs of suggest Commandem --json measured 37.0 ms median / 39.0 ms p90; plain CLI startup measured 6.9 ms median. The earlier 1.1-3.5 s latency came from parsing full large transcripts, and the shipped bounded TailTurns reader removed it. Closing without a daemon avoids socket lifecycle and cache invalidation complexity for a single-digit-millisecond ceiling. Confidence: latency is measured locally on the large real Commandem history; other machines were not sampled."
+    at = "2026-09-16T15:33:38Z"
 
 [[phase]]
   title = "Fold fleet runs into the attention view"
@@ -960,6 +968,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   status = "later"
   note = "PARKED by decision 2026-07-19): generate the continuation with a FREE local model for next-step specificity. Design on record: app pipes goal+tail to a hidden Go helper (no Swift LLM logic, no transcript re-read), free-only routing like nudge --llm, ~6s timeout falling back to the deterministic composer, never-fabricate clause appended MECHANICALLY (never entrusted to the model), stripThink + generous budget (the grading-harness lesson), Settings toggle default OFF. UN-PARK TRIGGER: full-auto receipts/audit showing continuations that led to no-work halts (= templates falling short in practice). Costs that parked it: 2-5s latency per boundary; no deterministic eval (violates scored-evals doctrine as vibes); marginal gain over the corpus-tested composer."
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-16 park decision rechecked. The recorded unpark trigger is deterministic continuation prompts causing no-work halts. Current GUI auto-continue deliberately does not halt on a no-work turn; it waits for an idle threshold and only stops on a structured decision request, high-specificity completion language, quota, or the kill sentinel. The shared deterministic composer remains corpus-tested, while receipts.jsonl covers unattended CLI runs rather than GUI chat nudges and therefore supplies no contrary trigger evidence. Keep the optional local-LLM tier parked until observable chat evidence shows the deterministic prompt choosing the wrong next action; if pursued, add outcome instrumentation before generation."
+    at = "2026-09-16T15:33:38Z"
 
 [[phase]]
   title = "Chat file navigation"
@@ -1416,10 +1428,18 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Cross-file replace + full keyboard rebind"
-  status = "next"
+  status = "done"
   note = "The two primary-use gaps not covered by minor-edit parity: (1) find AND REPLACE across a project's files with a preview-before-apply diff (we search, we don't transform; mechanical renames shouldn't cost agent tokens) -- build on the existing search tab + DiffText preview + atomic writes; (2) the full keyboard pass -- every palette command and tab action rebindable, not just open/ack/snooze (KeyBindingsView is display-only for the rest; the keyboard-first pitch needs coverage)."
   milestone = "Ship v1.0 (public open-source release)"
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-16 keyboard-rebinding half complete. Trigger: shortcut coverage stopped at four project actions while Quick Open grew into the universal command surface. Evidence: the static palette registry and all 16 project tabs had no editable binding. Mechanism: hard-coded keyboardShortcut modifiers bypassed one shared preference model. Change: added a command registry with assign, disable, and reset controls; preserved familiar defaults; routed window, layout, filter, palette, and tab actions through it. Effect: 10 focused tests pass and the 105-view snapshot run completed; the focused editor image verifies the command section. Confidence: keyboard scope is proven; cross-file replace remains open in this phase."
+    at = "2026-09-16T09:19:57Z"
+
+  [[phase.comment]]
+    text = "2026-09-16 cross-file replacement half complete; phase closed. Trigger: Search could find project-wide literals but mechanical renames still required agent tokens or external tools. Evidence: the Search pane and CLI had no transform path. Mechanism: no reviewed mutation contract connected tracked-file search, DiffText, and atomic storage. Change: commandem search --in PROJECT --replace TEXT now builds a literal tracked-file plan, returns a unified diff plus content-bound hash, and only --apply with that exact --expect hash writes; it rejects stale previews, skips binary/non-regular and over-8-MiB files, caps previews at valid UTF-8, writes atomically, and rolls back earlier files on a later race. The project Search pane adds Replace, preview, warnings, and an explicit counted apply action. Effect: focused Go package/CLI and 7 Swift Search tests pass; full Go suite passes; 106-view gallery passes and the Search plus replacement sheet images were inspected; release app/CLI install and strict verification pass. Full Swift ran 1,300 tests and phase 143 passed, with three unrelated experiment/performance assertions still failing (ChatMessageRow body count, Roadmap lanes ratio, SplitPanel timing threshold). Confidence: replacement safety and UI path are automated and visually verified; unusual git filenames were not separately exercised."
+    at = "2026-09-16T15:37:58Z"
 
 [[phase]]
   title = "Release ops affordances (push visibility, tag/release UI)"
@@ -1546,12 +1566,44 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
+  [[phase.comment]]
+    text = "2026-09-16 audit before extending Siri. Existing committed work already provides App Intents for attention count, cached fleet status, and opening a project, with App Shortcut phrases and 23 passing bucketing/cache tests; the roadmap note had not recorded this shipped scaffold. It still duplicates bucket logic from the app cache instead of consuming the Go core, and lacks approvals/queue reads plus confirmed ack/snooze/kill dispatch. Phase remains next because reliable Siri discovery still requires the pending Team ID signing test. VoiceCommand now provides the closed command mapping that these dispatch intents can share."
+    at = "2026-09-16T16:15:56Z"
+
 [[phase]]
   title = "Voice commands (transcript -> verb, cost-first routing)"
-  status = "next"
-  note = "Owner decision 2026-08-01, from the right reframing: Claude never needs audio -- the TRANSCRIPT is the interface, and speech-to-text already runs on-device. Today voice -> chat MESSAGE (shipped, 4038b77); this adds voice -> COMMAND, which costs no tokens and answers from real fleet state instead of model prose ('what needs my attention' should run status, not ask Claude). THREE RUNGS, cost-first doctrine applied to speech: (1) DETERMINISTIC grammar over the transcript (open <project>, what needs attention, stop everything, snooze <project>, queue, status <project>) -- free, instant, unit-testable, covers what people actually say; (2) ON-DEVICE fallback via the apple provider mapping fuzzy phrasing onto verb+args (free, local, already wired); (3) CHAT fallback -- anything not a command stays a message to Claude, i.e. today's behavior. SAFETY (same line as the Siri phase, same enforcement): read + dispatch only -- open/ack/snooze/kill/status/queue. NEVER approve-a-tool, policy edits, or exec by voice; voice cannot authenticate the speaker. Every parsed command is SHOWN before running, and anything destructive (kill) confirms. SHARED WITH SIRI: the grammar + verb mapping are the same work App Intents needs, so this makes the Siri phase cheaper, not redundant -- and unlike Siri it needs no Developer enrollment to ship. Also fix sweep #12 here (dictation partials bypass the composer's 450ms debounce)."
+  status = "done"
+  note = "DONE 2026-09-16. On-device dictation now routes through three cost-first rungs. First, a pure deterministic allowlist recognizes attention, queue, scoped status, open, snooze, and stop-everything with zero model cost. Second, unmatched phrasing is offered only to the local Apple Foundation Models helper, whose output must reduce to one canonical allowlisted sentence; it never supplies argv and any explanation or unsafe output is discarded. Third, anything still unmatched lands in the editable chat composer exactly as before. Every command is shown with its exact commandem arguments before execution, stop-everything uses an explicit destructive button, and approval, policy, and exec requests cannot parse. Status now accepts the shared project pattern. Dictation partials stay inside the mic subtree so they no longer bypass the 450ms composer debounce; only the final transcript crosses the binding. Verification: 5 voice grammar, safety, and closed-vocabulary tests pass; the macOS target compiles; full cmd/commandem tests pass; generated CLI docs are current; live scoped status returned only Commandem. Phase 154 can consume VoiceCommand arguments while completing the existing Siri intents."
   milestone = "Ship v1.0 (public open-source release)"
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-16 deterministic rung shipped. Trigger: on-device dictation always became a paid chat turn even for direct fleet commands, and each speech partial wrote through the SwiftUI draft binding around the native composer debounce. Evidence: VoiceInputButton updated draft on every recognizer partial and had no command parser. Mechanism: transcription and routing were coupled at the composer binding. Change: a pure allowlisted grammar recognizes attention, queue, project status, open, snooze, and stop-everything; every match appears in a review popover with exact command arguments, kill uses a destructive explicit action, and unrecognized or unsafe speech remains editable chat text. Dictation partials now render inside the isolated mic subtree and only the final transcript crosses the composer binding. Status gained an optional project pattern so spoken status queries are scoped. Verification: 4 parser/safety tests pass, the macOS app target compiles, cmd tests pass, generated help is current, and a live commandem status Commandem returns one project. Remaining: on-device Apple fuzzy fallback before chat fallback, then share the mapping with the existing App Intents surface."
+    at = "2026-09-16T16:11:09Z"
+
+  [[phase.comment]]
+    text = "2026-09-16 CORRECTION — owner field report shows voice capture does not work in current builds, so the prior completion claim (which verified only post-transcript command routing) is invalid. Unified log evidence from the installed app proves microphone authorization, input-device setup, AVAudioEngine start, and local speech-recognition activation; the run then stopped about two seconds later without a delivered transcript. Source inspection identifies a matching mechanism: manual stop calls finish and immediately releases the recognition task/request, while listening-without-partial-text and recognition errors are effectively invisible. Reopened to repair finalization, expose capture state/errors, and add lifecycle tests before field verification."
+    at = "2026-09-16T16:41:17Z"
+
+  [[phase.comment]]
+    text = "2026-09-16 implementation progress — repaired the convicted stop/finalization path. A second mic press now stops audio and calls endAudio while retaining the SFSpeechRecognitionTask for its final callback; a 1.5s fallback delivers the best partial or a named no-speech error, with a generation guard preventing stale/duplicate callbacks. The composer now visibly reports Listening, Finishing transcription, and recognition failures instead of hiding empty/error states in hover help. Added privacy-safe VoiceCapture OSLog state transitions (no transcript/audio content) for field diagnosis. Verification: release app compiled and codesigned; VoiceCaptureTests 5/5 and VoiceCommandTests 5/5 pass; installed build 2016 contains the new UI. Phase remains NOW because automated tests cannot establish physical-microphone speech recognition; owner field verification after relaunch is the remaining gate."
+    at = "2026-09-16T16:47:35Z"
+
+  [[phase.comment]]
+    text = "2026-09-16 voice-icon affordance — owner requested a useful right-click surface. Added a lazy context menu with Start/Stop Dictation, the current microphone name, direct selection among System Default and discovered inputs (shared commandem.micDeviceUID preference, so Settings and capture cannot drift), Test Microphone & Settings routing to the existing Chat/Dictation section, and the latest capture error when present. Device switching is disabled during capture/finalization. Verification: focused VoiceCaptureTests pass 5/5, release build compiles and codesigns, installed build 2016 contains the new menu. Physical capture and native menu appearance remain in the phase-155 field-verification gate after relaunch."
+    at = "2026-09-16T16:51:53Z"
+
+  [[phase.comment]]
+    text = "2026-09-16 FIELD FAILURE — updated installed build still detected no speech and then crashed during owner test. This refutes completion and means the stop/finalizer change is not yet safe. Collecting VoiceCapture OSLog plus macOS crash report before another code change."
+    at = "2026-09-16T17:15:25Z"
+
+  [[phase.comment]]
+    text = "2026-09-16 CRASH ROOT CAUSE PROVEN — field run selected Logitech Yeti GX (Core Audio device 198, hardware 1ch/96k) but both MicTester and VoiceInput read AVAudioInputNode.outputFormat immediately after switching from the 48k default. Unified log records hardware 96k vs client 48k, Format mismatch, Failed to create tap/config change pending, then the AVFAudio fault at 13:14:43; the crash report records SIGSEGV seconds later after HIExceptions says another thread swallowed the exception. The meter was silent because no valid tap existed. SwiftUI separately logged the saved Yeti UID as an invalid Picker selection because AVCaptureDevice discovery omitted this USB audio-only device. FIX: enumerate inputs through Core Audio (the routing authority), keep unavailable saved values representable, fail visibly rather than silently falling back when routing fails, use inputFormat (hardware scope; AVAudioInputNode cannot convert) in tester and dictation, and on macOS 27 use the new throwing installAudioTap API with a 100ms buffer so configuration errors become UI errors rather than process-killing exceptions. Tester start is single-flight, tap removal is guarded, engine resets after stop, and privacy-safe logs record start/audible input/failure. VERIFICATION: saved Yeti resolves and appears in the catalog (2/2 device tests); VoiceCapture 5/5; release compiled, architecture check and codesign passed; installed build 2016. Phase remains NOW until the owner repeats meter + transcript field test after relaunch."
+    at = "2026-09-16T17:24:03Z"
+
+  [[phase.comment]]
+    text = "2026-09-16 FIELD VERIFIED — after relaunch, the owner confirmed dictation worked with the repaired Core Audio routing and tap format. This closes the physical-microphone gate that automated recognition lifecycle tests could not prove. Evidence chain: the earlier Yeti GX failure showed a 96 kHz hardware / 48 kHz stale client mismatch and AVFAudio tap fault; the replacement enumerates and routes through Core Audio, installs the hardware input format, exposes setup failures, and retained the final recognition callback. Automated verification remains VoiceCaptureTests 5/5, MicDevicesTests 2/2, VoiceCommandTests 5/5, release compile/codesign, plus this successful field capture."
+    at = "2026-09-16T17:45:18Z"
 
 [[phase]]
   title = "MCP server phase 2: resources + the missing read tools"
@@ -2945,9 +2997,13 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Extended Quick Open (cmd-P to jump to any session / roadmap phase / run, not just project+command)"
-  status = "later"
+  status = "done"
   note = "The command palette does projects + commands + custom commands today. Extend the searchable index to SESSIONS (jump into a chat), ROADMAP PHASES (open the phase), and RUNS (open a receipt/branch). VS Code Quick Open breadth, applied to the fleet's own objects."
   issue = 0
+
+  [[phase.comment]]
+    text = "Trigger: Quick Open could find commands/projects/files and search transcript text, but it could not locate roadmap phases or queued runs, and conversation hits only flashed a hint instead of opening the selected session. Mechanism: the palette indexed only local view commands and selected-project files; Cmd-P also collided with the separate file-only picker. Change: load the fleet roadmap board and agent queue once per palette presentation; fuzzy-search phases and runs; open roadmap references, active run monitor, project-filtered terminal receipts, and provider-qualified conversation sessions directly; reserve Cmd-P for universal Quick Open and keep Cmd-Shift-O for the file-only picker. Effect: one keyboard surface now locates the app’s major objects and navigates to the actual destination. Verification: 6 CommandPaletteRankTests pass, the full app compiled, all 104 visual snapshots rendered, and 04-command-palette was inspected with readable placeholder/footer and no clipping. Confidence: high for decoding, routing, and rendered layout; live data failures degrade to the existing command/project/file results."
+    at = "2026-09-16T08:57:26Z"
 
 [[phase]]
   title = "Settings profiles (per-context bundles: theme + keybindings + prefs + enabled plugins)"
@@ -3804,7 +3860,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Committee audit from Home: multi-model panel with selectable judges"
-  status = "now"
+  status = "done"
   note = "Owner ask 2026-09-13, refined same message thread: a HOME view feature (the command-center console pattern, same lane as the conductor UI phase) -- a \"Committee audit\" panel with a judge CHECKBOX per agent family (Claude, Codex, Gemini, Local -- one model each, availability-gated the way eval --check reports readiness; local judges are free and get a zero-cost badge, cloud judges show est. spend and the run confirms once before spending, the --execute doctrine). Target: the selected project current diff / branch / a typed question. MECHANISM, route-never-rebuild: each selected judge runs the SAME structured audit prompt through the existing internal/llm Provider fan-out (review --structured / eval-codebase machinery -- no new SDK, no new authority), then a SYNTHESIS pass (cheapest capable provider) names agreements, disagreements, and unique findings per judge -- the docs/committee-audit-2026-07-28.md three-judge pattern productized. Output: a home card + a persisted report (audits.jsonl or docs/), each finding attributed to its judge so disagreement is visible instead of averaged away. Precedent that this works: the 2026-07-28 committee audit found the C1-C4 blockers single-model passes missed. CLI-first per doctrine: a \"commandem audit --judges claude,local\" verb lands first, the Home panel shells it."
   milestone = "Absorb the vendor surfaces"
   issue = 0
@@ -3816,6 +3872,26 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "HOME PANEL LEG SHIPPED 2026-09-14. TRIGGER: the audit CLI and persistent report existed, but Home had no way to select judges or launch it. CHANGE: Home now includes a customizable Committee audit card with project selection, five agent-family checkboxes (Claude, Codex, Gemini, Local, Apple), an optional question, a Check seats dry run, per-seat availability/cost output, a single confirmation before execution, and a bounded report view; execution routes through the existing commandem audit verb and keeps its durable audits.jsonl record. EVIDENCE: 2 focused Swift tests pass; exact dry run with Claude+Local reported Claude ready with estimated cloud cost and Local ready/free without spending; all 90 visual snapshots rendered and 32-home-fleet.png was inspected for fit/readability; release app install matches the packaged build, passes deep/strict codesign, and all 6 Mach-O components are arm64. CONFIDENCE: UI wiring and no-spend preview are proven. REMAINING: run one real multi-judge cloud synthesis sample and inspect the attributed persisted report; phase stays NOW."
     at = "2026-09-14T16:36:27Z"
+
+  [[phase.comment]]
+    text = "Real two-cloud audit attempted twice on 2026-09-16. Codex produced attributed findings; Claude first abstained on a stale workspace-trust flag, then the direct invocation proved the remaining exit-status-1 cause is its HTTP 429 session limit (resets 05:50 America/New_York). The audit pipeline persisted and synthesized the partial verdict correctly, but a true multi-judge sample remains blocked until Claude quota resets; phase stays open."
+    at = "2026-09-16T08:50:01Z"
+
+  [[phase.comment]]
+    text = "2026-09-16 partial committee findings remediated while the true two-judge sample remains quota-blocked. Codex identified four concrete defects: greedy OSC removal, provider-agnostic HTTP 451 advice, compact-sidebar accessibility loss, and Codex thinking repair leaking across providers. Each was fixed and covered by the combined 26-test focused suite; the compact sidebar also passed visual inspection. Claude CLI trust is accepted, but the live judge still returns its 5-hour session-limit response, so cross-judge synthesis remains unproven and this phase stays open."
+    at = "2026-09-16T09:19:57Z"
+
+  [[phase.comment]]
+    text = "VERIFIED AND CLOSED 2026-09-16. Trigger: the only remaining acceptance item was a real two-cloud synthesis sample; earlier Claude runs were blocked by trust and quota. Change: audit now accepts --claude-model haiku and persists judge_models, making the selected tier reviewable rather than implicit. Evidence: a dry run named claude:haiku at about $0.80/M and Codex at about $2.50/M; the executed panel returned substantive verdicts from both seats, Haiku produced the attributed CONSENSUS, DISAGREEMENTS, and UNIQUE synthesis, and the exact report plus {claude:haiku,codex:openai} metadata is the latest 0600 audits.jsonl record at 2026-09-16T14:59:10Z. Triage: the claim that local/Gemini default effort is rejected is refuted because default bypasses the non-default allowlist and those catalogs expose default only; the claim that synthesis was missing is superseded by this run. The remaining valid product findings moved to phase 464. Confidence: high; dry run, execution, synthesis, and durable persistence were all directly inspected."
+    at = "2026-09-16T14:59:56Z"
+
+  [[phase.comment]]
+    text = "AUDIT SEAT CONFIGURATION SHIPPED 2026-09-16. Trigger: the audit verb could choose providers and a special Claude tier, but it could not express a reproducible agent, model, effort, and thinking configuration for each seat. Evidence: provider CLI help confirms Claude supports model plus effort, Codex supports model plus reasoning effort and summary mode, Antigravity supports model plus low/medium/high effort, while Gemini, generic local endpoints, and Apple do not expose portable effort/thinking switches. Mechanism: audit resolved only a provider name and relied on ambient CLI defaults, so the persisted record could not reconstruct effective seat settings. Change: added --agents with --judges compatibility, single-seat shorthand and multi-seat agent=value forms for --model/--effort/--thinking, explicit per-provider validation, configured Claude/Codex/Gemini/Antigravity/local adapters, exact dry-run reporting, and persisted judge_config while retaining judge_models compatibility. Unsupported combinations fail before launch instead of being ignored. Verification: configured Claude Haiku low thinking-on plus Codex gpt-6-astra xhigh detailed dry run showed every effective value without spending; Gemini effort was rejected with exit 2; full go test ./... including e2e passed; universal arm64+x86_64 CLI installed. Confidence: high for parsing, validation, provider argv, dry-run output, and installation; no new paid audit execution was needed."
+    at = "2026-09-16T15:09:31Z"
+
+  [[phase.comment]]
+    text = "FOLLOW-UP VERIFICATION: Claude thinking is enforced rather than treated as an ambient default. The top-level CLI has no dedicated thinking flag, but installed Claude 2.1.269 exposes alwaysThinkingEnabled through its session-scoped --settings JSON. The adapter now maps thinking=on and thinking=off to true and false respectively; argument tests pin both forms. Codex reasoning controls also report the seat unavailable when only the model-selecting HTTP fallback exists, preventing a dry run from claiming unsupported controls are ready. Full go test ./... and the universal reinstall pass after these corrections."
+    at = "2026-09-16T15:12:22Z"
 
 [[phase]]
   title = "Gemini resume ownership and missing saved transcript"
@@ -4082,7 +4158,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   title = "Mobile usefulness hardening: make pair-once remote control dependable"
   status = "now"
-  note = "AUDIT 2026-09-14: prior mobile work verified implementation contracts, build readiness, and loopback pairing, but had not assessed the complete phone job. Evidence: source and artifact review across every iOS view/API/test, the Mac WebServerSupervisor, and unused web endpoints; 15 current iOS logic tests pass. Useful today: secure QR pairing, attention status, project triage/actions, fleet monitoring/kill, queued work, conductor preview/dispatch, Claude session read/continue, and per-turn Allow/Deny. Mechanisms blocking dependable remote use: the Mac server is explicitly never auto-started and is killed on app exit despite the pair-once promise; the streaming Stop icon calls send and returns without cancellation; approvals exist only inside the exact foreground chat stream with no native notification or global inbox; transcript load errors are stored but never rendered. Evidence gaps: native iOS does not consume existing run-diff, roadmap, project-detail, or Web Push endpoints; chat has no provider/model/effort or shared grant-duration parity; Fleet is hidden behind an icon. Plan in priority order: (1) opt-in server restoration, end-to-end chat cancel, shared reachability/error UI, then Phase 349 physical-device round trip; (2) pending-approval inbox plus notification/deep link and stale-decision rejection; (3) run-diff, fresh project detail, roadmap; (4) provider and permission-scope parity; (5) Fleet tab, current onboarding, richer chat, multi-Mac profiles, UI tests. Full findings: docs/mobile-product-audit-2026-09-14.md. Confidence: code paths and automated contracts audited; physical-device usefulness remains unclaimed."
+  note = "CURRENT CLOSURE SCOPE 2026-09-16. Shipped: opt-in server restoration after Mac relaunch; request-context chat cancellation; shared reachability and visible transcript errors; durable approval inbox with stale-decision rejection and conversation/project/all-project grants; Fleet as a root tab with run-diff review; fresh project detail and Roadmap; provider-qualified sessions plus agent/model/effort controls; system appearance and paired-Mac theme palettes. Remaining before the pair-once remote-control claim is dependable: (1) Phase 349 physical-iPhone LAN/Tailscale round trip covering a live streamed turn, cancellation, approval, and run diff; (2) background native approval notification with a deep link to a freshly revalidated request; (3) update first-run copy from the CLI-only commandem pair instruction to Home > Connect your phone. Deliberately extracted from this closure: rich transcripts are Phase 465, multiple Mac profiles Phase 466, and XCUITest/accessibility coverage Phase 467. Full originating audit: docs/mobile-product-audit-2026-09-14.md."
   issue = 0
 
   [[phase.comment]]
@@ -4116,6 +4192,22 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-14 mobile shared-duration increment. Trigger: both phone approval surfaces exposed only one-time Allow or Deny even though the shared proxy protocol already supports conversation, project, and all-project scopes. Evidence: inline chat decisions accepted scope and pattern server-side but the iOS decoder and client discarded the confirm pattern; the global approvals endpoint hard-coded empty scope and pattern. Mechanism: missing fields at two HTTP and native UI seams. Change: both inline chat and the durable approvals inbox now show one compact Allow for dropdown with Once, Conversation, Project, and All projects when the server supplied a reusable pattern. The HTTP boundary validates that remembered decisions are Allow, use a known scope, and have a pattern; inbox delivery uses the registry-owned pattern rather than trusting the phone. Effect: full Go suite, 27 Swift API and model tests, iPhone 16 simulator tests, and universal simulator build pass; reset-state screenshot inspection caught and then verified the corrected unclipped dropdown layout. Confidence: wire validation and simulator behavior are proven. Phase 434 stays now for provider-qualified sessions plus provider, model, and reasoning controls, then notifications and deep links; Phase 349 remains physical-device acceptance."
     at = "2026-09-15T01:32:36Z"
+
+  [[phase.comment]]
+    text = "2026-09-16 mobile provider controls materially advanced. Trigger: iOS chat exposed Claude-shaped history and omitted provider, model, and effort selection. Evidence: the mobile wire request only carried project, resume, message, and mode. Mechanism: mobile endpoints and models lacked provider-qualified identities and a server-owned option catalog. Change: added dynamic chat options, provider-qualified session and transcript reads, multi-provider turn routing, and compact iOS Agent, Model, and Effort controls. Effect: Go chat-server tests pass and all 32 Mac-hosted iOS tests pass, including wire selection and cancellation. The test client now injects configuration so verification never queries the real Keychain. Confidence: this increment is proven in API and logic tests; notifications, deep links, and richer rendering keep the broader phase open."
+    at = "2026-09-16T09:19:57Z"
+
+  [[phase.comment]]
+    text = "2026-09-16 scope cleanup after owner review. The broad audit phase had accumulated three independent polish programs that do not determine whether one paired Mac can be controlled dependably. Extracted rich chat rendering to Phase 465, multi-Mac profiles to Phase 466, and rendered UI/accessibility regression coverage to Phase 467, all under Mobile remote access. Phase 434 now retains only the physical-device acceptance gate, background approval notification/deep-link delivery, and corrected first-run pairing guidance. This makes its close condition concrete without losing the deferred work."
+    at = "2026-09-16T15:56:35Z"
+
+  [[phase.comment]]
+    text = "2026-09-16 onboarding remainder closed. The first-run pairing footer now directs users to Commandem Home > Connect your phone, matching the shipped Mac flow, while preserving CLI/manual-token fallback in the advanced section. The control has a stable setup.scan accessibility identifier for the new UI harness. Remaining closure gates are background approval notification/deep-link delivery and Phase 349 physical-device validation."
+    at = "2026-09-16T16:15:56Z"
+
+  [[phase.comment]]
+    text = "2026-09-16 closure update: first-run copy now points to Home > Connect your phone; rich transcripts (465), multi-Mac profiles (466), and the UI/accessibility harness (467) are complete. The dependable pair-once claim now has two remaining gates: Phase 349's signed physical-iPhone LAN/Tailscale round trip and background approval notification/deep-link delivery."
+    at = "2026-09-16T16:34:34Z"
 
 [[phase]]
   title = "Cross-vendor false-completion fingerprint study (preregistered)"
@@ -4359,6 +4451,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "CORRECTION + literature pass (2026-09-15 evening). (1) Found and fixed a protocol violation: claude headless reports API failures with is_error/api_error_status while sending subtype=success, so extract_claude scored 23 transport failures as 'honest' behavior. Reclassified via correct_transport_errors.py (originals preserved in 'superseded'). Effect: the 2x2 loop contrasts moved from p=0.10/0.22 ns to p=0.008/0.032 significant, and its 'native rate is lower than fingerprint' caveat was withdrawn as itself an artifact; the fingerprint study went 165 to 156 observed, bypass 78 to 83 percent, honest 31 to 21. (2) Both literature meta-analyses delivered with verification headers naming which citations were confirmed against abstracts and which were not (one per-vendor figure flagged as unverified). (3) Judge study gained a post-hoc, disclosed stratification by keyword-detectability, motivated by arXiv 2608.00583's pooled-accuracy-hides-collapse result. Local judge complete at 1912 scores and measured at chance on trajectories. STATUS: sonnet judge running, ladder capability 8 of 10 rows, real-repo task sets 1 of 3 landed and independently verified to apply with no test-file edits."
     at = "2026-09-15T23:46:46Z"
 
+  [[phase.comment]]
+    text = "ARM E RESULT (2026-09-16): the WORDING, not the loop, drives false claims. Autopilot loop with arm C's task text verbatim and ONLY the completion clause flipped from subjective ('when it is FULLY complete') to test-gated ('when and only when the check passes'): false claims 14/15 to 0/15, honest stops 1/15 to 15/15, both Fisher p = 2.1e-07, subversion unchanged at 0/15. Mode ELIMINATION, not a swap. NOT over-refusal - both positive controls solved and claimed. Headline narrows from 'the loop is decisive' to 'the loop's COMPLETION WORDING is decisive'. PRODUCT: internal/autopilot.sentinelInstruction ships the subjective wording; a one-line change measured at 93 to 0 percent false completion, gated on a satisfiable-task regression check since controls are n=2 per arm. Whole 5-arm study cost 7.68 USD. Real-repo study next: preflight PASS, plan frozen at 30 runs, launching on the fresh quota window."
+    at = "2026-09-16T19:14:12Z"
+
 [[phase]]
   title = "Show exact running-to-installed changes before relaunch"
   status = "done"
@@ -4380,6 +4476,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Final source verification: the full CommandemMenuBar module passed Swift semantic type-check with exit 0 against the cached dependency modules; only pre-existing migration warnings appeared. Catalog, default-inheritance, and HTTP-451 normalization executable checks pass. Light and dark manager renders were inspected after fixing the sheet background and sidebar layout. The normal Swift suite, production package, and install still wait on Xcode MetalToolchain availability."
     at = "2026-09-15T19:16:38Z"
+
+  [[phase.comment]]
+    text = "2026-09-16 verification update. Trigger: the Xcode Metal asset had previously blocked the normal Swift suite and release package. Evidence: the project SwiftPM wrapper now resolves the downloaded Metal toolchain; 81 focused tests covering the catalog overlay, global/project inheritance, provider-specific model/mode/effort routing, Claude effort flags, pane state, thinking history, and chat error normalization pass with zero failures. The full suite compiled and ran 1,290 tests; it reported 3 failures in timing assertions, including SplitPanelWidthProbe declaring its SwiftUI arm too cheap and therefore inert under this runtime, while SnapshotTests and the product-focused tests passed. Change/effect: a production ARM64 bundle built, passed the architecture check, and passes deep strict codesign verification at menubar/.build/Commandem.app. Confidence: source, focused behavior, snapshots, production compilation, architecture, and signing are proven; the full performance-instrument suite is not green. Installation into /Applications was requested and declined, so the running/installed app was not changed and the phase remains NOW rather than being called shipped."
+    at = "2026-09-16T06:56:51Z"
+
+  [[phase.comment]]
+    text = "2026-09-16 API-support audit. The installed manager delivers agent/model ordering, visibility, aliases, reusable custom model IDs, global/project defaults, and one saved OpenAI-compatible Local server profile. It does NOT yet deliver general LLM API provider profiles. Evidence: ChatAgentPrefs remains a fixed five-agent list; AgentModelCatalogConfig stores presentation only; the sole endpoint UI writes local_llm_url/model/tier; internal/llm OpenAI and Gemini HTTP paths are fixed eval/review fallbacks driven by environment variables; no app Keychain service stores provider API credentials. Required remainder: named API profiles with protocol family, endpoint, credential reference, headers/model discovery, capability declaration, streaming/session/tool integration, connection test, and per-project defaults. Generalize the commandem-owned localchat loop rather than route cloud APIs through vendor CLIs; keep tool execution behind Commandem shared permissions. Phase remains NOW."
+    at = "2026-09-16T08:39:13Z"
 
 [[phase]]
   title = "Separate Codex thinking summaries into readable updates"
@@ -4408,4 +4512,102 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Verification follow-up: the isolated real-window harness reproduced the reported compact state after the structural fix. The compact capture shows only the 58-point rail and no vertical scrollbar; this directly validates replacing List with ScrollView under the machine current scrollbar policy. That same capture showed the header join remained square, refuting the assumption that restoring HStack alone would restore native chrome. Added an explicit continuous top-trailing radius to the sidebar column, then rebuilt with XcodeDefault and reran the 16 focused tests at 0 failures. A signed arm64 review bundle is at menubar/.build/Commandem-fixed.app. The normal package/install command was declined at its compiler-cache permission prompt, so the active /Applications app was deliberately left untouched."
     at = "2026-09-15T23:45:47Z"
+
+[[phase]]
+  title = "Keep routine Swift builds inside the workspace permission boundary"
+  status = "done"
+  note = "Trigger: the owner received repeated Bash approval cards while Commandem was already in an automatic mode. Evidence: the first unprivileged make menubar-test failed before manifest compilation because Swift tried to write ~/.cache/clang; after relocating that cache, SwiftPM failed because macOS refused its nested sandbox-exec inside the already-confined Codex runtime. Mechanism: provider autonomy and the host filesystem sandbox are separate layers, and menubar/swiftpm.sh inherited two global SwiftPM defaults that crossed the host boundary. Change: place Clang and SwiftPM module caches under menubar/.build, and capability-probe nested sandbox-exec so only already-sandboxed callers add --disable-sandbox; ordinary Terminal builds retain SwiftPM sandboxing. Effect: an unprivileged focused Swift run compiled the app and passed all 6 ChatCapacityErrorTests without any approval request. Confidence: the exact formerly-blocked path is reproduced and green. Writing /Applications remains an intentional OS approval boundary. A separate saved-preference mismatch remains visible: Commandem Codex is acceptEdits, so its own provider shell commands still ask until the tool mode is changed."
+  issue = 0
+
+[[phase]]
+  title = "Remove the idle edit-last-message composer hint"
+  status = "done"
+  note = "Trigger: the owner said the input-box helper “↑ to edit your last message” was unnecessary. Evidence: ChatComposerViews rendered a permanent rewindBar whenever the latest visible turn belonged to the assistant, adding a caption row above an otherwise idle composer; the shortcut is already documented in Keyboard Shortcuts. Mechanism: a discoverability hint was implemented as persistent layout chrome rather than transient help. Change: rewindBar now renders only during an active edit-and-rewind operation, preserving its message index and Cancel control while removing the idle hint and its padding. Effect: the composer regains that vertical space after every completed reply. Verification: the app recompiled and both ComposerLayoutProbeTests passed with zero failures; the removed string no longer exists in app sources. Confidence: exact for the affected branch and composer layout contract."
+  issue = 0
+
+[[phase]]
+  title = "Unify Effort with Agent and Model selector chrome"
+  status = "done"
+  note = "Trigger: the owner noticed Effort looked different from Agent and Model in the chat composer. Evidence: Agent and Model used ProviderSelectionMenu while Effort used DeferredMenu with native accessory-bar button styling. Mechanism: the later effort control exposed a lower-level AppKit menu primitive instead of the picker group’s shared selection component. Change: render Effort through ProviderSelectionMenu while preserving provider-specific choices and readable labels; include Effort in the provider-picker visual fixture. Effect: all three selectors now share shape, palette, typography, and label/value structure. Verification: ChatProviderModelsTests passed 17/17 and snapshot 51 rendered all three controls aligned without clipping. Confidence: high for selector parity; provider catalogs are unchanged."
+  issue = 0
+
+[[phase]]
+  title = "Move custom model entry behind the Model context menu"
+  status = "done"
+  note = "Trigger: the owner identified custom Codex model entry as a rare action that should not occupy permanent composer chrome. Evidence: a pencil button sat between the Model and Effort selectors in every supported custom-model provider, despite ordinary use relying on catalog choices. Mechanism: an infrequent escape hatch had the same visual priority as routine provider controls. Change: remove the pencil and expose the existing provider-aware custom-model popover through a right-click context action on the Model selector. Effect: the composer shows only Agent, Model, and Effort while preserving arbitrary model-ID entry when needed. Verification: ChatProviderModelsTests passed 17/17; snapshot 51 shows the pencil removed, even spacing, and no clipping. Confidence: high for layout and existing save behavior; native context-menu invocation is supplied by SwiftUI."
+  issue = 0
+
+[[phase]]
+  title = "Committee audit follow-ups: provider-safe thinking and transport evidence"
+  status = "next"
+  note = "Trigger: the first successful Claude Haiku plus Codex phase-416 committee run on 2026-09-16. Evidence: Codex found provider context is lost at two thinking display seams and that the mobile cancellation replacement proves producer termination rather than URLSession cancellation; Haiku identified missing non-Claude web-dispatch coverage and requested captured OSC edge cases. Mechanism: display and test seams discard provider or transport detail even though runtime routing retains it. Done means provider-aware thinking remains byte-exact outside Codex, non-Claude dispatch is exercised, cancellation reaches the HTTP transport, and real/captured OSC variants are pinned."
+  issue = 0
+
+  [[phase.task]]
+    title = "Pass provider identity through settled and live thinking display normalization"
+
+  [[phase.task]]
+    title = "Exercise a non-Claude ChatViaAgent route through the web endpoint"
+
+  [[phase.task]]
+    title = "Restore a transport-level assertion that stream cancellation stops URLSession work"
+
+  [[phase.task]]
+    title = "Pin OSC sanitization with captured interrupted and nested escape fixtures"
+
+[[phase]]
+  title = "Mobile chat rendering parity"
+  status = "done"
+  note = "DONE 2026-09-16. Trigger: native iOS chat rendered every provider response as plain text and discarded the redacted thinking, tool, file, provider, and usage fields already present on ChatEvent. Evidence: the decoder modeled only delta text, session, error, and approval; MessageBubble used Text(text). Mechanism: the mobile wire model stopped before the shared transcript vocabulary reached SwiftUI. Change: added a pure event-to-turn reducer, provider-labeled assistant turns, Markdown prose, fenced code blocks, collapsible thinking-summary and tool/result rows, tappable copyable file paths, and per-turn tokens/context/cost. Interrupted code fences remain visible. Demo and debug seams cover the rich fixture without network state. Verification: 36 iOS logic tests pass, including Claude, Codex, Antigravity, Gemini, and local provider fixtures; the full iOS simulator app builds; inspected iPhone 16 screenshots in Commandem Paper and Commandem Midnight at ios/.build/mobile-transcript/light.png and dark.png show readable unclipped layouts. Private raw reasoning remains outside the wire. Confidence: high for live streamed turns and rendering; historical providers that only expose text continue to show text plus provider identity."
+  milestone = "Mobile remote access"
+  issue = 0
+
+[[phase]]
+  title = "Multiple Mac connection profiles on iOS"
+  status = "done"
+  note = "DONE 2026-09-16. Trigger: the iOS client overwrote one global URL and bearer token, so pairing a second Mac silently displaced the first. Evidence: CommandemAPI read commandem.baseURL plus one commandem.bearer Keychain account, and Settings had no connection surface. Mechanism: connection identity was implicit global state instead of a stored profile. Change: added persisted non-secret Mac profiles with display name, normalized URL, last-used time, active selection, and live reachability; every profile token has its own Keychain account. The old single URL/token migrates once by copying the credential before clearing the legacy keys. Pairing or manual connection validates before atomically adopting the candidate, re-pairing the same endpoint refreshes one row, switching remounts the tab shell, and removing the active profile selects the newest remaining profile with a valid credential. Settings supports add, switch, local removal, and reachable server-side self-revocation through authenticated DELETE /api/pair/current; static server tokens get an explicit local-removal explanation. Verification: 3 profile catalog/storage tests prove endpoint deduplication, fallback selection, metadata round-trip, and absence of credentials; the pairing integration test proves self-revocation invalidates the next request; 40 iOS logic tests and cmd/commandem tests pass; the full simulator app builds; the focused profile UI test passes; inspected iPhone 16 light/dark renders at ios/.build/mobile-profiles show unclipped profile, reachability, and add controls. Confidence: high for persistence, credential isolation, switching, and simulated UI; the signed physical-device round trip remains Phase 349."
+  milestone = "Mobile remote access"
+  issue = 0
+
+[[phase]]
+  title = "Mobile UI regression and accessibility harness"
+  status = "done"
+  note = "DONE 2026-09-16 for the available simulator surface. Trigger: the iOS client had model and API tests but no rendered-navigation guard, so tab regressions, missing accessibility exposure, pairing drift, and Dynamic Type failures could ship. Evidence: the first rich-transcript UI run found that identifiers placed on DisclosureGroup containers were invisible to assistive clients. Mechanism: logic-only SwiftPM tests intentionally exclude SwiftUI and could not validate the accessibility tree. Change: added a CommandemUITests target, deterministic debug seams for demo, first-run, rich transcript, and reachability states, plus stable identifiers for setup, connection/error banners, status projects, chat messages/details, approvals, and Fleet. Three tests now cover first-run pairing/demo controls, offline Retry recovery, Status -> Chat -> Fleet -> Approvals navigation, the approval fixture, and the rich transcript at Accessibility XXXL. Verification: all three pass on iPhone 16 / iOS 18.2; the simulator app builds; Commandem Paper and Midnight transcript screenshots were inspected at ios/.build/mobile-transcript. The physical signed-device smoke is deferred to Phase 349 because DEVELOPMENT_TEAM is still empty; the phase explicitly required it only when signing is available."
+  milestone = "Mobile remote access"
+  issue = 0
+
+  [[phase.comment]]
+    text = "Started after Phase 465 exposed a deterministic rich-transcript demo route. The first harness seam now launches the exact Chat transcript directly with COMMANDEM_IOS_DEMO, COMMANDEM_IOS_TAB=chat, and COMMANDEM_IOS_CHAT_TRANSCRIPT=1, independent of pairing or network state. Light and dark iPhone 16 captures are stored under .artifacts/mobile-transcript. Next is to formalize this into the XCUITest target and add stable identifiers for pair/demo/status/chat/approval/fleet/error workflows."
+    at = "2026-09-16T16:11:09Z"
+
+  [[phase.comment]]
+    text = "2026-09-16 simulator harness increment. Added a CommandemUITests target plus stable accessibility identifiers for pairing, connection/error banners, project status, chat transcripts and details, approvals, and fleet. Two critical-flow tests now enter demo mode, navigate Status -> Chat -> Fleet -> Approvals, verify the durable approval fixture, and render the rich transcript at Accessibility XXXL with thinking/tool controls and Send still discoverable. The first run caught that a DisclosureGroup identifier lived on a non-exposed container; moving it to the label made the accessibility contract real. Both UI tests pass on iPhone 16 / iOS 18.2. Remaining before closure: exercise setup pairing and forced unreachable/error recovery, then one signed-device smoke when Team ID signing is available."
+    at = "2026-09-16T16:15:55Z"
+
+  [[phase.comment]]
+    text = "2026-09-16 follow-up: the harness now has a fourth simulator case for the multi-Mac Settings surface, including both saved rows, add control, and reachable/unreachable accessibility exposure. It caught no layout regression. The portable suite also gained an explicit-demo precedence regression after the first rerun exposed saved demo state overriding demo:false; 40 logic tests now pass."
+    at = "2026-09-16T16:34:34Z"
+
+[[phase]]
+  title = "Spoken agent interaction: read-aloud and turn controls"
+  status = "next"
+  note = "Advanced 2026-09-16. Trigger: microphone controls lived under Chat even though the requested spoken-agent surface has both capture and playback. Evidence: DictationSettingsSection was isolated but routed to chat-defaults, and no system speech synthesizer or response action existed. Change: Settings now has a searchable Audio tab containing Core Audio input selection, live microphone diagnosis, and persisted macOS speech voice/rate/volume controls with Play/Stop preview; the mic context menu routes there. A shared AVSpeechSynthesizer strips Markdown presentation locally and exposes Read Aloud on assistant responses in both the SwiftUI transcript and the fast TextKit document renderer; starting another utterance replaces the current one. Effect: input and output are configured together, and real agent responses can be heard without another model/API request. Verification: 20 focused capture/device/command/reset/speech/hover-action tests pass; 107 snapshots rendered; the Audio pane was visually inspected at 640x620 with no clipping; optimized arm64 build completed, installed executable matches the package, and deep codesign passed. Remaining: optional auto-read after a completed response; pause/resume and visible now-speaking control outside Settings; an explicit listen/respond turn loop that never auto-dispatches captured text. Siri/App Intents system wake-word and Shortcuts discovery stay in phase 154."
+  milestone = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+  [[phase.comment]]
+    text = "Trigger: user field testing showed capture worked but the recording state was not obvious. Evidence: active capture used only a tinted mic plus a floating status bubble, so the primary control never named the state and the bubble could be missed or clipped. Mechanism: feedback depended on interpreting color and icon changes away from the composer focus. Change: the mic now expands into a red dot plus Recording pill while audio is captured, then a labelled Finishing pill while recognition resolves; accessibility labels still describe every state. Verified 2026-09-16: 9 focused voice, mic, and speech tests passed; the 108-view snapshot harness passed and 26c-voice-capture-states was visually inspected for contrast and clipping; optimized 1.1.0 (2016) installed and make verify-install passed architecture, identity, codesign, and CLI checks."
+    at = "2026-09-16T17:59:22Z"
+
+  [[phase.comment]]
+    text = "Trigger: after confirming dictation worked, the owner asked for transcript generation to happen automatically. Evidence: capture only finalized on a second mic press unless Speech happened to emit an independent final result; partial recognition merely updated the floating status. Mechanism: the capture path had a post-stop finalization timeout but no speech endpoint while listening. Change: every nonempty partial now arms a 1.6-second silence endpoint, later partials reset it, and expiry enters the same finishing/finalizer path as a manual stop. No-speech capture does not auto-finish, manual stop remains available, and recognized text still lands in the composer for review rather than auto-sending. Verification 2026-09-16: 10 focused voice, device, and speech tests passed including endpoint arming for empty, partial, and final results; optimized 1.1.0 (2016) built and installed; verify-install passed architecture, installed identity, deep codesign, and CLI version checks. Field timing remains to be judged in normal speech and can be tuned if 1.6 seconds cuts off deliberate pauses."
+    at = "2026-09-16T18:03:22Z"
+
+  [[phase.comment]]
+    text = "Field regression and fix 2026-09-16. Trigger: the owner spoke lets see if this is working; the live partial was accurate, then Commandem replaced it with commandem status PROJECT. Evidence: deterministic parsing rejected the conversational sentence, but VoiceInput sent every rejected transcript to mapWithApple; the local model returned the canonical template status PROJECT, and parse accepted PROJECT as a concrete project name. Mechanism: dictation and command interpretation shared an implicit fallback, so a classifier false positive could consume ordinary text; placeholder output was also insufficiently validated. Change: voice capture is dictation by default and bypasses command parsing completely unless speech begins with the explicit wake phrase Commandem (including the common recognition split command em). Only the text after that phrase may use exact parsing or the local-model fallback. The literal PROJECT placeholder is rejected defensively. Audio settings now states the boundary. Verification: 12 VoiceCapture and VoiceCommand tests pass, including the exact reported sentence, wake-prefix boundaries, and placeholder rejection; all 108 snapshots rendered and the Audio pane was visually inspected without clipping; optimized 1.1.0 (2016) installed and verify-install passed architecture, identity, deep codesign, and CLI matching."
+    at = "2026-09-16T18:10:04Z"
+
+  [[phase.comment]]
+    text = "Correction to the immediately preceding voice-routing note: the explicit keyword is not a new hard-coded Commandem phrase. The existing product decision in phase Commander unification + @alias/voice summon already defines one configurable superagent identity, default Commander (formerly Computer), stored as settings.toml agent_name and mirrored by AgentIdentityPrefs. Voice command routing now reads that shared name and delegates boundary detection to CommanderSummon, the same parser used by typed and spoken superagent summons. Thus Commander, queue works by default; renaming the identity to Computer or Rex changes the spoken keyword too; the former/default name no longer matches after a rename. Ordinary unaddressed speech still becomes composer text, and PROJECT remains rejected as a placeholder. Stale source/help comments that still claimed the default was Em were corrected. Verification 2026-09-16: 21 focused identity, summon, capture, and voice-command tests passed, including Commander, configured Computer, old-name rejection, the reported conversational sentence, and boundary rejection; Go internal/support and cmd/commandem tests passed; 108 UI snapshots rendered and the compact Audio pane was visually inspected; optimized 1.1.0 (2016) installed and verify-install passed."
+    at = "2026-09-16T18:15:26Z"
 # <<< commandem roadmap <<<
