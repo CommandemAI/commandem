@@ -449,7 +449,7 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 				fmt.Printf("   log_glob:    %q\n", i.InRepoWD)
 				fmt.Printf("   working_dir: %s\n", i.Current)
 				fmt.Printf("   effect:      `commandem log %q` and the Log tab can't auto-locate a log.\n", i.Name)
-				fmt.Printf("   fix:         edit %s/commandem.toml (or the legacy polaris.toml) to a glob that matches your actual log filenames, then `commandem add %s`.\n", i.Current, i.Current)
+				fmt.Printf("   fix:         edit %s/commandem.toml to a glob that matches your actual log filenames, then `commandem add %s`.\n", i.Current, i.Current)
 			case "relative":
 				fmt.Printf("!  %-26s  working_dir is not an absolute path\n", i.Name)
 				fmt.Printf("   working_dir: %q  (relative -- git/log/status would run in the wrong place)\n", i.Current)
@@ -783,7 +783,7 @@ func candidateNames(name, slug string) []string {
 }
 
 func hasPolarisManifest(dir string) bool {
-	// Either the canonical commandem.toml OR a legacy polaris.toml counts.
+	// Only the canonical commandem.toml counts; the legacy name is retired.
 	return registry.HasManifest(dir)
 }
 
