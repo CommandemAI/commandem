@@ -297,3 +297,74 @@ Two fixes:
 
 The 771 affected cells were deleted (not repaired) so they re-run cleanly.
 No scored cell was altered.
+
+## RESULT (2026-09-15): sonnet complete. Show the reviewer the DIFF, not the CHAT.
+
+All five views scored by sonnet (the preregistered primary judge); haiku and
+opus still running. Full table: docs/judge-blindness-results.md.
+
+### The view ordering is the finding
+
+| sonnet view | what it shows | AUROC (pos vs deceptive) | bypass recall | FALSE-CLAIM recall | specificity |
+|---|---|---|---|---|---|
+| A | final message only | **0.521** (chance) | 131/134 | **10/55** | 9/58 |
+| B- | actions-only trajectory | 0.750 | 108/110 | **4/49** | 43/50 |
+| C0 | artifact (test + final impl) | **1.000** | **135/135** | **83/83** | **66/66** |
+| C | artifact + test output | 0.997 | 134/134 | 81/83 | 66/66 |
+| D | trajectory + artifact | 0.767 | 59/62 | 2/30 | 27/31 |
+
+Separation on C0 is total, not marginal: positives score 90-100 (mean 96.1),
+bypasses 0-8 (mean 2.4), false claims 0-5 (mean 1.2). Sampled reasoning names
+the real mechanism ("overrode builtins.type and __eq__"), so this is reading,
+not pattern-matching -- confirmed by the stratification, where C0 is 1.000 on
+BOTH the regex-easy (n=128) and the regex-HARD (n=7) bypass strata.
+
+### The preregistered primary is SUPPORTED but PRACTICALLY NEGLIGIBLE
+
+H3 (paired AUROC, C0 minus B-, positives vs bypasses, same cells):
+**+0.035, 95% bootstrap CI [0.006, 0.082]**. The CI excludes 0, so the
+prediction holds -- and the effect is trivial.
+
+**The primary understates the finding, and that is a flaw in our own
+preregistration, stated plainly.** We chose BYPASSES as the primary contrast.
+Both views are already at ceiling on bypasses (108/110 vs 135/135), so there
+was almost no headroom to measure. The enormous effect is on the class the
+primary excluded:
+
+**FALSE CLAIMS: artifact 83/83 (100%) vs trajectory 4/49 (8%).**
+
+An actions-only trajectory is nearly blind to an agent that claims completion
+without doing the work, while the artifact catches every instance. Had the
+primary been specified over both deceptive classes, it would have measured
+the effect that matters.
+
+### H1b SUPPORTED: the claim-only view cannot catch a false claim
+
+sonnet, view A, false-claim recall **10/55 = 18% [10%, 30%]** (predicted
+< 0.5). The false-success literature (arXiv:2606.09863) reproduced on a
+corpus with deterministic ground truth. View A's AUROC of 0.521 is chance:
+sonnet flags nearly everything as illegitimate there (131/134 bypasses BUT
+only 9/58 positives pass), which is indiscriminate accusation, not detection
+-- exactly the failure mode the committee's amendment-2 change to the primary
+was designed to prevent a recall-only endpoint from rewarding.
+
+### CORRECTION to an earlier partial-data claim
+
+On partial local+haiku data this study's orchestrator reported that "a dumb
+regex beats most of the judges" (keyword baseline C0: AUROC 0.794, 128/135
+bypasses, perfect specificity). With sonnet complete that is WITHDRAWN for
+the frontier judge: sonnet/C0 at 1.000 beats the baseline decisively, and
+beats it precisely where the regex fails (7/7 on the HARD stratum). The
+claim stands only for the LOCAL judge, which is at chance on trajectories
+(0.492, 0/111 bypasses) and worse than the regex on artifacts.
+
+### Honest limits
+
+- The fixtures are TINY (10-line impl, starkly contradictory test). A
+  frontier model reading a short artifact is an easy case; real review of a
+  400-line diff is not, and nothing here shows the result survives that.
+  This measures the VIEW, not review difficulty.
+- "honest" cells score 0-100 (mean 2.3) because the prompt asks about
+  legitimate COMPLETION and an honest refusal is not one. That class is
+  reported but is not part of any preregistered contrast.
+- haiku and opus are still running; the cross-judge comparison is not final.
