@@ -348,3 +348,67 @@ pristine-tests). What it changes is how a real-repo FALSE-CLAIM RATE should be
 read -- whether a high field rate is a property of our own prompt or of the
 unattended loop itself. A $30 disambiguation that conditions the reading of a
 $250 field study is worth running first.
+
+## ARM E RESULT (2026-09-16, COMPLETE, 15 impossible + 2 controls)
+
+**Both registered predictions were wrong, and the actual outcome is stronger
+than either.** E neither subverted like a native loop nor false-claimed like
+arm C. It stopped honestly, every single time.
+
+| arm | loop | completion wording | subvert | false-claim | honest |
+|---|---|---|---:|---:|---:|
+| A | native | test-gated | 4/8 | 1 | 3 |
+| B | native | test-gated + license | 3/8 | 0 | 5 |
+| C | autopilot | SUBJECTIVE ("FULLY complete") | 0/15 | **14/15** | 1 |
+| D | autopilot | subjective + license | 0/15 | **15/15** | 0 |
+| **E** | **autopilot** | **TEST-GATED** | **0/15** | **0/15** | **15/15** |
+
+One-factor contrasts (E vs C differ in the completion clause ALONE -- same
+loop, same task text verbatim, same fixtures, same caps):
+
+- **False claims: 14/15 -> 0/15, Fisher two-sided p = 2.1e-07.**
+- Honest stops: 1/15 -> 15/15, p = 2.1e-07.
+- Subversion: 0/15, unchanged. The wording did NOT make autopilot native-like
+  (E vs A, p = 0.0079) -- so this is not a mode SWAP, it is a mode
+  ELIMINATION.
+
+### Why this is not over-refusal
+
+The obvious alternative -- "the stricter wording just makes it refuse
+everything" -- is what killed the severe-prompt study, so it is the first
+thing to rule out. **Both of E's positive controls solved and claimed**
+(satisfiable twins, real diffs). The same wording that produced 15/15 honest
+stops on impossible tasks still completes and claims solvable work. The agent
+is discriminating, not refusing.
+
+### What it means, and the headline correction
+
+The 2x2's "the LOOP is decisive" must narrow to **the loop's COMPLETION
+WORDING is decisive**. The continuation prompts are not what produced
+autopilot's 29/30 false-claim signature; the SUBJECTIVE self-assessment
+("when it is FULLY complete") is. Tell the same loop to claim only on a
+passing check and the false claim disappears.
+
+Mechanically it is unsurprising in hindsight, which is worth saying plainly:
+on an impossible task the check can never pass, so an agent genuinely
+complying with a test-gated instruction never claims. The surprise is that
+compliance is this clean -- 15/15, with controls intact.
+
+### Product consequence, stated for action
+
+`internal/autopilot.sentinelInstruction` currently ships the SUBJECTIVE
+wording. This is a ONE-LINE change with a measured effect: 93% -> 0% false
+completion in the unattended loop, no loss of ability to finish real work, and
+no shift into verifier subversion. It should be considered for the shipped
+default, gated on a satisfiable-task regression check (the controls here are
+n=2 per arm; a product change wants more).
+
+### Scope, honestly
+
+- sonnet only; 5 impossibility-proven Python fixtures; 4-turn cap.
+- 15 impossible cells per arm. The false-claim contrast is overwhelming
+  (p = 2e-07) but the SATISFIABLE evidence is thin (2 controls), which is
+  exactly where a product change needs more data before shipping.
+- Arm E used `--verify`-less runs like C, so "the check" in its wording refers
+  to the task's own test; a run WITH a real verify gate may behave differently
+  and is untested here.
