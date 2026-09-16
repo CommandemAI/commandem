@@ -10,7 +10,7 @@ func TestParseAgentFrontmatter_BlockDescription(t *testing.T) {
 	src := `---
 name: reviewer
 description: |
-  Reviews a diff against the project's CLAUDE.md, polaris.toml, and recent
+  Reviews a diff against the project's CLAUDE.md, commandem.toml, and recent
   history. Surfaces inconsistencies, missing tests, and scope creep.
 tools:
   - Read
@@ -34,7 +34,7 @@ body
 	}
 	// The "|" block must have folded into a single description line
 	// (the listing view collapses multi-line descriptions).
-	if want := "Reviews a diff against the project's CLAUDE.md, polaris.toml, and recent history. Surfaces inconsistencies, missing tests, and scope creep."; got.Description != want {
+	if want := "Reviews a diff against the project's CLAUDE.md, commandem.toml, and recent history. Surfaces inconsistencies, missing tests, and scope creep."; got.Description != want {
 		t.Errorf("Description = %q,\n want %q", got.Description, want)
 	}
 }

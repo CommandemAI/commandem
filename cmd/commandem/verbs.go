@@ -55,7 +55,7 @@ func resolveModeCobra(cmd *cobra.Command, hardcoded string) string {
 }
 
 // resolveMemLimit returns the effective memory limit in MB for a
-// project. Precedence: per-project mem_limit_mb (polaris.toml) > global
+// project. Precedence: per-project mem_limit_mb (commandem.toml) > global
 // worker_mem_limit_mb (preferences) > 0 (no limit).
 func resolveMemLimit(cfg *registry.ProjectConfig) int {
 	if cfg != nil && cfg.MemLimitMB > 0 {
@@ -175,7 +175,7 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 	case usePathem:
 		return actions.OpenPathem(match.WorkingDir, match.Name)
 	default:
-		// Resolve the agent: --agent flag > the project's polaris.toml `agent`
+		// Resolve the agent: --agent flag > the project's commandem.toml `agent`
 		// field > the global `agent` pref > default (claude). The conductor
 		// routes per project.
 		agent, err := agentcli.ResolveWithDefault(agentFlag, match.AgentCLI, globalDefaultAgent())
@@ -214,7 +214,7 @@ func printAgents() int {
 		}
 		fmt.Printf("  %-8s  %-20s  %s%s\n", a.Name, a.Label, status, marker)
 	}
-	fmt.Println("\nSet a per-project default with `agent = \"<name>\"` in its polaris.toml.")
+	fmt.Println("\nSet a per-project default with `agent = \"<name>\"` in its commandem.toml.")
 	return 0
 }
 
@@ -384,7 +384,7 @@ func cmdLog(cmd *cobra.Command, args []string) int {
 			logPath = p
 		}
 	}
-	// Fallback: log_glob from the polaris.toml manifest. Picks the
+	// Fallback: log_glob from the commandem.toml manifest. Picks the
 	// newest match by mtime so a long-running project can still tail
 	// the freshest log even before its first completed run trips the
 	// completion marker (the user's "no log file" surface used to dead-
@@ -403,7 +403,7 @@ func cmdLog(cmd *cobra.Command, args []string) int {
 			"  log_glob:        %q (relative to %s)\n",
 			match.LogGlob, match.WorkingDir)
 		fmt.Fprintln(os.Stderr,
-			"  Edit the project's polaris.toml to match the actual log layout, ")
+			"  Edit the project's commandem.toml to match the actual log layout, ")
 		fmt.Fprintln(os.Stderr,
 			"  or run the project until completion_marker is tripped.")
 		return 1
@@ -460,7 +460,7 @@ func cmdLog(cmd *cobra.Command, args []string) int {
 // working_dir and returns the path of the newest matching file by
 // mtime. ok=false if the glob expanded to nothing or the working_dir
 // itself is unreadable. The glob is interpreted relative to
-// working_dir (the polaris.toml convention); absolute globs work too
+// working_dir (the commandem.toml convention); absolute globs work too
 // since filepath.Glob handles both.
 func newestLogByGlob(workingDir, glob string) (string, bool) {
 	if glob == "" || workingDir == "" {
@@ -977,7 +977,7 @@ func cmdHistory(cmd *cobra.Command, _ []string) int {
 // commandem's own registry (same path as `commandem check`).
 // maxGraphNodes bounds the combined --all graph so the O(n^2) similarity pass
 // stays cheap across a whole portfolio of sessions.
-// cmdInit scaffolds a polaris.toml manifest in a project repo so it
+// cmdInit scaffolds a commandem.toml manifest in a project repo so it
 // can "adopt the format" with one command. Refuses to clobber an
 // existing manifest unless --force. The manifest is the authoritative
 // self-description (see SPEC.md); `commandem add` materializes it into
@@ -1008,7 +1008,7 @@ func cmdInit(cmd *cobra.Command, args []string) int {
 	if projName == "" {
 		projName = filepath.Base(abs)
 	}
-	content := fmt.Sprintf(registry.ManifestTemplate, projName, abs)
+	content := fmt.Sprintf(registry.ManifestTemplate, projName)
 	if err := os.WriteFile(manifestPath, []byte(content), 0o644); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: write manifest: %v\n", err)
 		return 1
@@ -1018,7 +1018,7 @@ func cmdInit(cmd *cobra.Command, args []string) int {
 	return 0
 }
 
-// cmdAdd reads a project's in-repo polaris.toml, validates it against
+// cmdAdd reads a project's in-repo commandem.toml, validates it against
 // the SPEC contract, and materializes it into the central registry.
 // Idempotent - re-run to re-sync after editing the manifest.
 func cmdAdd(args []string) int {
@@ -1027,7 +1027,7 @@ func cmdAdd(args []string) int {
 	flagSet.Usage = func() {
 		fmt.Fprintln(flagSet.Output(), "Usage: commandem add <path> [--yes]")
 		fmt.Fprintln(flagSet.Output(),
-			"  Reads <path>/polaris.toml, validates, registers it. Re-run to re-sync.")
+			"  Reads <path>/commandem.toml, validates, registers it. Re-run to re-sync.")
 		fmt.Fprintln(flagSet.Output(),
 			"  A manifest that declares commands is confirmed first (--yes skips).")
 		flagSet.PrintDefaults()
@@ -1126,7 +1126,7 @@ func cmdAdd(args []string) int {
 
 // cmdRemove un-tracks a project: deletes its materialized registry
 // entry. It deliberately does NOT delete the project's in-repo
-// polaris.toml (the source of truth, SPEC §1) - re-add anytime with
+// commandem.toml (the source of truth, SPEC §1) - re-add anytime with
 // `commandem add <path>`. The pattern resolves against the registry
 // like ack/snooze/ask, so a prefix works. Deletion keys off the
 // resolved config's ConfigPath (the exact file it loaded from), not a
@@ -1139,7 +1139,7 @@ func cmdRemove(args []string) int {
 		fmt.Fprintln(flagSet.Output(),
 			"  Un-tracks the project (deletes its registry entry). The in-repo")
 		fmt.Fprintln(flagSet.Output(),
-			"  polaris.toml is untouched; re-add with `commandem add <path>`.")
+			"  commandem.toml is untouched; re-add with `commandem add <path>`.")
 		flagSet.PrintDefaults()
 	}
 	if err := flagSet.Parse(args); err != nil {
@@ -1174,7 +1174,7 @@ func cmdRemove(args []string) int {
 	}
 	cache.Invalidate() // refresh a running stream/sidebar promptly (see cmdAdd)
 	fmt.Printf("commandem: removed %q from the registry (%s).\n", cfg.Name, out)
-	fmt.Printf("commandem: in-repo polaris.toml untouched; re-add with `commandem add %s`.\n",
+	fmt.Printf("commandem: in-repo commandem.toml untouched; re-add with `commandem add %s`.\n",
 		cfg.WorkingDir)
 	return 0
 }

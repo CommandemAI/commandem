@@ -7,7 +7,7 @@ import (
 
 func TestRenderBlockContainsContract(t *testing.T) {
 	b := RenderBlock("Be tidy.")
-	for _, want := range []string{StartMarker, EndMarker, "polaris.toml",
+	for _, want := range []string{StartMarker, EndMarker, "commandem.toml",
 		"Standing directives", "Be tidy."} {
 		if !strings.Contains(b, want) {
 			t.Errorf("RenderBlock missing %q", want)

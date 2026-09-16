@@ -982,7 +982,7 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 
 	checks := []Result{
 		// Commandem-readiness first: a registered project should carry the
-		// committed contract (polaris.toml) and a roadmap. Manifest before
+		// committed contract (commandem.toml) and a roadmap. Manifest before
 		// roadmap so a single --apply scaffolds the manifest, then seeds
 		// phases into it.
 		checkPolarisManifest(c.WorkingDir),
@@ -1013,25 +1013,25 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 }
 
 // checkPolarisManifest verifies the project carries its committed commandem
-// contract (an in-repo polaris.toml). A registered project without one is
+// contract (an in-repo commandem.toml). A registered project without one is
 // tracked by the registry entry alone; scaffolding the manifest makes the
 // contract explicit + version-controlled. Fixable.
 func checkPolarisManifest(workingDir string) Result {
 	r := Result{Name: "polaris_manifest"}
 	if _, err := os.Stat(registry.ManifestPath(workingDir)); err == nil {
 		r.Status = StatusPass
-		r.Message = "polaris.toml present"
+		r.Message = "commandem.toml present"
 		return r
 	}
 	r.Status = StatusFail
-	r.Message = "no polaris.toml (the committed commandem contract)"
+	r.Message = "no commandem.toml (the committed commandem contract)"
 	r.Fixable = true
 	r.FixHint = "scaffold it: `commandem init` (or health --apply)"
 	return r
 }
 
 // checkRoadmap verifies the project has a roadmap the app can surface: either
-// structured [[phase]] entries in polaris.toml OR a ROADMAP.md doc (root or
+// structured [[phase]] entries in commandem.toml OR a ROADMAP.md doc (root or
 // docs/). Fixable by seeding a starter phase.
 func checkRoadmap(workingDir string) Result {
 	r := Result{Name: "roadmap"}
@@ -1161,7 +1161,7 @@ func ApplyFix(name, workingDir string, c *Result) bool {
 	return false
 }
 
-// scaffoldManifest writes a starter polaris.toml at workingDir if one does not
+// scaffoldManifest writes a starter commandem.toml at workingDir if one does not
 // already exist, using the directory basename as the project name (the user
 // edits + re-runs `commandem add .`). Returns nil if it already exists.
 func scaffoldManifest(workingDir string) error {
@@ -1170,19 +1170,19 @@ func scaffoldManifest(workingDir string) error {
 		return nil // already present
 	}
 	name := filepath.Base(workingDir)
-	content := fmt.Sprintf(registry.ManifestTemplate, name, workingDir)
+	content := fmt.Sprintf(registry.ManifestTemplate, name)
 	return os.WriteFile(path, []byte(content), 0o644)
 }
 
-// applyFixPolarisManifest scaffolds the committed polaris.toml contract.
+// applyFixPolarisManifest scaffolds the committed commandem.toml contract.
 func applyFixPolarisManifest(workingDir string, c *Result) bool {
 	if err := scaffoldManifest(workingDir); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: scaffold polaris.toml for %s: %v\n", workingDir, err)
+		fmt.Fprintf(os.Stderr, "commandem: scaffold commandem.toml for %s: %v\n", workingDir, err)
 		return false
 	}
 	c.Status = StatusPass
-	c.Message = "polaris.toml scaffolded (edit it, then `commandem add .`)"
-	fmt.Printf("    (applied) scaffolded polaris.toml in %s\n", workingDir)
+	c.Message = "commandem.toml scaffolded (edit it, then `commandem add .`)"
+	fmt.Printf("    (applied) scaffolded commandem.toml in %s\n", workingDir)
 	return true
 }
 

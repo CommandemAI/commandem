@@ -124,7 +124,7 @@ func TestRoadmapGitHubSync(t *testing.T) {
 			t.Errorf("promoted issue body missing %q:\n%s", want, body)
 		}
 	}
-	manifest := readFileOr(t, filepath.Join(dir, "polaris.toml"))
+	manifest := readFileOr(t, filepath.Join(dir, "commandem.toml"))
 	if !strings.Contains(manifest, "issue = 7") || !strings.Contains(manifest, "sync_hash = ") {
 		t.Errorf("manifest missing issue link or sync stamp:\n%s", manifest)
 	}
@@ -190,7 +190,7 @@ func TestRoadmapGitHubSync(t *testing.T) {
 
 	// Offline tolerance: every gh call failing must degrade to a quiet no-op
 	// (exit 0), never an error, and leave local state untouched.
-	before := readFileOr(t, filepath.Join(dir, "polaris.toml"))
+	before := readFileOr(t, filepath.Join(dir, "commandem.toml"))
 	out, stderr, code = c.runEnv(append([]string{"FAKE_GH_FAIL=1"}, ghEnv...), "roadmap", "alpha", "--sync")
 	if code != 0 {
 		t.Fatalf("offline sync must exit 0, got %d:\n%s", code, stderr)
@@ -198,7 +198,7 @@ func TestRoadmapGitHubSync(t *testing.T) {
 	if !strings.Contains(stderr, "skipped") || !strings.Contains(out, "Nothing synced") {
 		t.Errorf("offline sync not reported honestly:\nout=%s\nstderr=%s", out, stderr)
 	}
-	if after := readFileOr(t, filepath.Join(dir, "polaris.toml")); after != before {
+	if after := readFileOr(t, filepath.Join(dir, "commandem.toml")); after != before {
 		t.Error("offline sync mutated local state")
 	}
 }

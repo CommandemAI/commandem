@@ -69,23 +69,31 @@ func TestValidate(t *testing.T) {
 	}
 }
 
-func TestManifestDualRead(t *testing.T) {
+func TestManifestLegacyRetired(t *testing.T) {
 	write := func(dir, name, body string) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// A legacy polaris.toml alone still loads (back-compat for projects that
-	// committed the pre-rename filename).
-	t.Run("legacy polaris.toml", func(t *testing.T) {
+	// The legacy polaris.toml is RETIRED: it no longer loads, and the failure
+	// must NAME the rename rather than reading as "no manifest here" -- a
+	// silently unmanaged repo is the failure mode this test exists to prevent.
+	t.Run("legacy polaris.toml is retired", func(t *testing.T) {
 		dir := t.TempDir()
 		write(dir, LegacyManifestName, "name = \"Legacy\"\n")
-		cfg, err := LoadManifest(dir)
-		if err != nil || cfg.Name != "Legacy" {
-			t.Fatalf("legacy load: cfg=%+v err=%v", cfg, err)
+		if _, err := LoadManifest(dir); err == nil {
+			t.Fatal("legacy manifest still loaded; it must be retired")
+		} else if !strings.Contains(err.Error(), ManifestName) {
+			t.Errorf("error must name the rename target %s, got: %v", ManifestName, err)
+		}
+		if HasManifest(dir) {
+			t.Error("HasManifest must be false for a legacy-only repo")
+		}
+		if !LegacyManifestNotice(dir) {
+			t.Error("LegacyManifestNotice must flag a legacy-only repo")
 		}
 	})
-	// commandem.toml wins when both exist, and ManifestPath resolves to it.
+	// commandem.toml still wins when a stale legacy file sits beside it.
 	t.Run("commandem.toml preferred", func(t *testing.T) {
 		dir := t.TempDir()
 		write(dir, LegacyManifestName, "name = \"Old\"\n")
@@ -109,7 +117,7 @@ func TestLoadManifest(t *testing.T) {
 
 	t.Run("missing manifest", func(t *testing.T) {
 		if _, err := LoadManifest(dir); err == nil {
-			t.Error("expected error when polaris.toml absent")
+			t.Error("expected error when commandem.toml absent")
 		}
 	})
 
@@ -330,7 +338,7 @@ ssl_expiry_days = 14
 [[check]]
 url = "https://example.com/"
 `
-	if err := os.WriteFile(filepath.Join(dir, "polaris.toml"), []byte(manifest), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ManifestName), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := LoadManifest(dir)
@@ -364,7 +372,7 @@ forge = "none"
 roadmap_push_binding = false
 memory_capture_hook = true
 `
-	if err := os.WriteFile(filepath.Join(dir, "polaris.toml"), []byte(manifest), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ManifestName), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := LoadManifest(dir)
@@ -391,7 +399,7 @@ memory_capture_hook = true
 func TestLoadManifestForgeAbsentDefaults(t *testing.T) {
 	dir := t.TempDir()
 	manifest := "name = \"svc\"\nworking_dir = \"/svc\"\n"
-	if err := os.WriteFile(filepath.Join(dir, "polaris.toml"), []byte(manifest), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ManifestName), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := LoadManifest(dir)

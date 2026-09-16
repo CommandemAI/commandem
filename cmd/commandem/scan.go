@@ -11,7 +11,7 @@ package main
 // into a directory once it is identified as a repo. Repos already
 // tracked in commandem's registry are also skipped (matched by working_dir).
 //
-// For each discovered repo, scan writes a polaris.toml manifest (if one
+// For each discovered repo, scan writes a commandem.toml manifest (if one
 // does not already exist) and a minimal registry entry (name +
 // working_dir). The user can later fill in mode-specific fields
 // (check_command / process_pattern) and re-run `commandem add` to re-sync.
@@ -166,12 +166,12 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 		name := filepath.Base(repoDir)
 		checkCmd := detected[repoDir]
 
-		// Write polaris.toml manifest if it does not already exist. The manifest
+		// Write commandem.toml manifest if it does not already exist. The manifest
 		// is the source of truth (survives a later `commandem add`), so the detected
 		// check_command goes here ACTIVE, not just in the registry entry.
 		manifestPath := registry.ManifestPath(repoDir)
 		if _, err := os.Stat(manifestPath); err != nil {
-			content := fmt.Sprintf(registry.ManifestTemplate, name, repoDir)
+			content := fmt.Sprintf(registry.ManifestTemplate, name)
 			if checkCmd != "" {
 				content = strings.Replace(content,
 					fmt.Sprintf("working_dir = %q", repoDir),
@@ -213,7 +213,7 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 
 // detectCheckCommand inspects a repo for its build/test tooling and returns a
 // sensible default check_command, or "" if none is obvious. Best-effort -- the
-// user refines it in polaris.toml. A non-JSON command's exit code becomes one
+// user refines it in commandem.toml. A non-JSON command's exit code becomes one
 // pass/fail check (see the manifest template's "Check output").
 func detectCheckCommand(dir string) string {
 	has := func(f string) bool { _, err := os.Stat(filepath.Join(dir, f)); return err == nil }

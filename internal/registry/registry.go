@@ -22,7 +22,7 @@ import (
 )
 
 // AttentionConfig holds user-configurable attention rules from the
-// [attention] table in polaris.toml. All fields are optional; zero
+// [attention] table in commandem.toml. All fields are optional; zero
 // values mean "disabled" (the rule does not fire). These rules add to
 // (never replace) the built-in attention policy in internal/rules.
 type AttentionConfig struct {
@@ -81,9 +81,9 @@ type CheckSpec struct {
 	Name          string `toml:"name"`
 }
 
-// Phase is one unit of roadmap work in a project's polaris.toml ([[phase]]).
+// Phase is one unit of roadmap work in a project's commandem.toml ([[phase]]).
 // Phases are an ordered list; status is one of done|now|next|later. They live
-// in a managed block at the end of polaris.toml (the brief->CLAUDE.md pattern)
+// in a managed block at the end of commandem.toml (the brief->CLAUDE.md pattern)
 // so editing them never disturbs the rest of the manifest. A phase SUPPORTS a
 // milestone (Milestone = the goal's title): milestones are the backbone the
 // phases roll up to; a phase supporting no milestone is flagged unaligned.

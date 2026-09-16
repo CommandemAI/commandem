@@ -411,7 +411,7 @@ func Bucket(p project.Project) string {
 }
 
 // customAttention checks user-configurable attention rules from the
-// [attention] table in polaris.toml. Returns true if any enabled rule
+// [attention] table in commandem.toml. Returns true if any enabled rule
 // fires. Zero/empty values mean "disabled" (no trigger).
 func customAttention(p project.Project) bool {
 	r := p.AttentionRules

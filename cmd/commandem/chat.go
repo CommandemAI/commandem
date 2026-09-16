@@ -78,7 +78,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	// resume-per-turn proxy (agents.ChatViaAgent), which emits the same
 	// ChatEvent protocol. claude (default) stays on the persistent stream
 	// proxy (agents.Chat). See the multi-agent proxy design.
-	// Effective chat agent: --agent flag > the project's polaris.toml `agent` >
+	// Effective chat agent: --agent flag > the project's commandem.toml `agent` >
 	// the global `agent` pref > claude (the default). Parity with `open`. A
 	// non-flag DEFAULT that isn't a chat-capable turn agent (e.g. aider/copilot,
 	// which `open` can launch but the chat proxy has no adapter for) demotes to

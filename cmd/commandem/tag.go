@@ -42,7 +42,7 @@ func tagUsage(w *os.File) {
   commandem tag set <project> [tag...]   replace the project's tag set (none = clear)
 
 The registry index is edited in place. For tags that survive a
-`+"`commandem add`"+` re-sync, also set them in the project's polaris.toml.
+`+"`commandem add`"+` re-sync, also set them in the project's commandem.toml.
 `)
 }
 

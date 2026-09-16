@@ -11,7 +11,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
-// cmdManifest reads or edits a project's in-repo polaris.toml convention
+// cmdManifest reads or edits a project's in-repo commandem.toml convention
 // fields. It is the CLI half of the structured convention editor (the app
 // form shells to it) and a scriptable surface in its own right:
 //
@@ -104,6 +104,6 @@ func cmdManifest(cmd *cobra.Command, args []string) int {
 	if f.MemLimitMB > 0 {
 		row("mem_limit_mb", fmt.Sprintf("%d", f.MemLimitMB))
 	}
-	fmt.Println("\nEdit with the Commandem app form, `commandem manifest <name> --write` (JSON on stdin), or the raw polaris.toml.")
+	fmt.Println("\nEdit with the Commandem app form, `commandem manifest <name> --write` (JSON on stdin), or the raw commandem.toml.")
 	return 0
 }

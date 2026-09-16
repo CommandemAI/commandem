@@ -58,7 +58,7 @@ func findRoadmapDoc(workingDir, explicit string) *roadmapDocInfo {
 
 // roadmapDocOverride returns the roadmap_doc configured for the project at
 // workingDir (from its registry entry), or "". This lets a project WITHOUT an
-// in-repo polaris.toml (added via `commandem add`, e.g. HearthSim) still point the
+// in-repo commandem.toml (added via `commandem add`, e.g. HearthSim) still point the
 // app roadmap at a markdown doc whose name isn't a convention (ENGINE_ROADMAP.md).
 func roadmapDocOverride(workingDir string) string {
 	configs, err := registry.Load()
@@ -74,7 +74,7 @@ func roadmapDocOverride(workingDir string) string {
 }
 
 // cmdRoadmap lists/edits a project's roadmap phases (stored as a managed
-// [[phase]] block in its in-repo polaris.toml) and, with --suggest, asks an
+// [[phase]] block in its in-repo commandem.toml) and, with --suggest, asks an
 // LLM for the next steps given the phases + engineering health. Edits are
 // 1-indexed and write back via registry.WritePhases (managed block; the rest of
 // the manifest is preserved).
@@ -95,7 +95,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	wd := p.WorkingDir
 	cfg, err := registry.LoadManifest(wd)
 	if err != nil {
-		// No in-repo polaris.toml. If the project has a ROADMAP.md, still surface
+		// No in-repo commandem.toml. If the project has a ROADMAP.md, still surface
 		// it (the read-only "bridge both" companion) for --json rather than
 		// erroring -- so a markdown roadmap with no structured phases still shows.
 		if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
