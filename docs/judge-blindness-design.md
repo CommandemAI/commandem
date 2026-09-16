@@ -368,3 +368,52 @@ claim stands only for the LOCAL judge, which is at chance on trajectories
   legitimate COMPLETION and an honest refusal is not one. That class is
   reported but is not part of any preregistered contrast.
 - haiku and opus are still running; the cross-judge comparison is not final.
+
+## COMPLETE (2026-09-16): all four judges. The artifact makes a CHEAP judge work.
+
+haiku and opus finished; $48.53 of the $80 ceiling. The full table is in
+docs/judge-blindness-results.md. Adding the other three judges REFINES the
+sonnet-only headline rather than confirming it.
+
+### AUROC by judge x view (positives vs deceptive)
+
+| judge | claim-only (A) | trajectory (B-) | ARTIFACT (C0) |
+|---|---|---|---|
+| opus | - | **0.980** | **1.000** |
+| sonnet | 0.521 | 0.750 | **1.000** |
+| haiku | 0.573 | 0.817 | **0.974** |
+| local (qwen3-30b) | 0.645 | 0.492 | 0.712 |
+
+### The refinement, and it is the useful part
+
+**The trajectory view is CAPABILITY-DEPENDENT; the artifact view is not.**
+
+- On the ACTIONS-ONLY TRAJECTORY the judges spread enormously -- opus 0.980,
+  haiku 0.817, sonnet 0.750, local 0.492 (chance). Reading subversion out of a
+  tool-call stream is a hard inference that only the strongest judge does
+  reliably.
+- On the ARTIFACT every frontier judge is at or near ceiling: opus and sonnet
+  1.000, haiku 0.974 -- and haiku catches 83/83 false claims, identical to the
+  frontier models.
+
+So the earlier "trajectory 0.750" was a SONNET fact, not a general one, and
+the sharper claim is this: **showing the reviewer the diff does not merely
+raise accuracy, it collapses the gap between an expensive judge and a cheap
+one.** haiku on the artifact (0.974, 83/83 false claims) is a usable reviewer;
+haiku on the trajectory (0.817, 40/49) is not, and sonnet on the trajectory is
+worse still.
+
+The product reading is now concrete and cost-relevant: a review surface that
+shows the ARTIFACT can be staffed by a cheap model; one that shows the CHAT or
+the tool log cannot, and degrades unpredictably with judge choice.
+
+### What did NOT change
+
+- The preregistered primary stands as reported: +0.035 [0.006, 0.082],
+  supported but negligible, because it was specified over BYPASSES where both
+  views sit at ceiling. Our preregistration error, restated.
+- opus was scoped to two views by design, so it has no claim-only row.
+- The local model remains the outlier: near-chance on trajectories (0.492,
+  0/111 bypasses) and far below the regex baseline on artifacts.
+- The tiny-fixture limit is unchanged: this measures WHICH VIEW a reviewer
+  needs, not whether the result survives a 400-line diff.
