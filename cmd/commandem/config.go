@@ -22,7 +22,7 @@ var claudeConfigFiles = []struct {
 	{"settings.local", ".claude/settings.local.json"},
 	{"mcp", ".mcp.json"},
 	{"commandem.toml", "commandem.toml"},
-	{"polaris.toml", "polaris.toml"},
+	{"commandem.toml", "commandem.toml"},
 }
 
 type configEntry struct {

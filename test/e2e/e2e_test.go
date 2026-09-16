@@ -122,7 +122,7 @@ func (c *cli) runEnv(extra []string, args ...string) (string, string, int) {
 	return out.String(), errb.String(), code
 }
 
-// gitRepo creates a git repo under ~/Code/<name> with a polaris.toml and a
+// gitRepo creates a git repo under ~/Code/<name> with a commandem.toml and a
 // source file, then registers it via the real `polaris add`. Returns the path.
 func (c *cli) gitRepo(name string) string {
 	c.t.Helper()
@@ -130,7 +130,7 @@ func (c *cli) gitRepo(name string) string {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		c.t.Fatal(err)
 	}
-	writeF(c.t, filepath.Join(dir, "polaris.toml"), fmt.Sprintf("name = %q\n", name))
+	writeF(c.t, filepath.Join(dir, "commandem.toml"), fmt.Sprintf("name = %q\n", name))
 	writeF(c.t, filepath.Join(dir, "main.go"),
 		"package main\n// the agent single-flight lock serializes concurrent runs with a mutex\nfunc main() {}\n")
 	for _, a := range [][]string{
@@ -523,7 +523,7 @@ func TestRecipe(t *testing.T) {
 // end: read the fields as JSON, apply a patch from stdin, confirm it landed.
 func TestManifestReadWrite(t *testing.T) {
 	c := newCLI(t)
-	c.gitRepo("alpha") // writes polaris.toml with name = "alpha"
+	c.gitRepo("alpha") // writes commandem.toml with name = "alpha"
 
 	// Read (JSON).
 	out, _, code := c.run("manifest", "alpha", "--json")
@@ -986,7 +986,7 @@ func TestRoadmapLegacyMarkerNoDuplication(t *testing.T) {
 	manifest := "name = \"legacy\"\nworking_dir = \".\"\n\n" + legacyStart + "\n" +
 		"[[phase]]\ntitle = \"Old A\"\nstatus = \"done\"\n\n" +
 		"[[phase]]\ntitle = \"Old B\"\nstatus = \"now\"\n# <<< polaris roadmap <<<\n"
-	writeF(t, filepath.Join(dir, "polaris.toml"), manifest)
+	writeF(t, filepath.Join(dir, "commandem.toml"), manifest)
 	for _, a := range [][]string{
 		{"init", "-q"}, {"config", "user.email", "t@e.com"}, {"config", "user.name", "t"},
 		{"add", "-A"}, {"commit", "-q", "-m", "init"},
@@ -1019,7 +1019,7 @@ func TestRoadmapLegacyMarkerNoDuplication(t *testing.T) {
 		t.Fatalf("after add #2 = %d phases, want 4 (legacy-marker duplication bug)", n)
 	}
 	// The manifest migrated from the legacy marker to the commandem one.
-	raw, _ := os.ReadFile(filepath.Join(dir, "polaris.toml"))
+	raw, _ := os.ReadFile(filepath.Join(dir, "commandem.toml"))
 	if strings.Contains(string(raw), "polaris roadmap") {
 		t.Error("legacy '>>> polaris roadmap' marker not migrated")
 	}
@@ -1588,7 +1588,7 @@ func TestDeployReadinessGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A manifest with a passing check_command (tests) + a deploy_command.
-	writeF(t, filepath.Join(dir, "polaris.toml"),
+	writeF(t, filepath.Join(dir, "commandem.toml"),
 		fmt.Sprintf("name = %q\ncheck_command = \"true\"\ndeploy_command = \"echo shipped\"\n", name))
 	writeF(t, filepath.Join(dir, "main.go"), "package main\nfunc main() {}\n")
 	for _, a := range [][]string{
@@ -1989,7 +1989,7 @@ func TestPolicyProjectWrites(t *testing.T) {
 	if out, _, code := c.run("add", dir); code != 0 {
 		t.Fatalf("add failed:\n%s", out)
 	}
-	manifest := dir + "/polaris.toml"
+	manifest := dir + "/commandem.toml"
 
 	out, _, code := c.run("policy", "add", "ask", "docker push", "polproj")
 	if code != 0 {
@@ -2186,7 +2186,7 @@ func TestDoctorNoRemote(t *testing.T) {
 
 	// forge = "none" opts a deliberately local-only repo out.
 	bdir := c.gitRepo("beta")
-	f, err := os.OpenFile(filepath.Join(bdir, "polaris.toml"), os.O_APPEND|os.O_WRONLY, 0)
+	f, err := os.OpenFile(filepath.Join(bdir, "commandem.toml"), os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

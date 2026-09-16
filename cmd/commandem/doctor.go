@@ -9,7 +9,7 @@ package main
 //   - working_dir missing: search a small set of likely parents for a
 //     replacement directory whose name matches or carries one of the
 //     configured project-name prefixes (COMMANDEM_PROJECT_PREFIXES) and
-//     contains a polaris.toml. Auto-fixable iff there is exactly one
+//     contains a commandem.toml. Auto-fixable iff there is exactly one
 //     unambiguous candidate.
 //
 //   - working_dir not absolute (e.g. "."): invalid -- git/log/status run in
@@ -18,7 +18,7 @@ package main
 //     this is caught explicitly. Auto-fixable only if the name resolves to one
 //     unambiguous candidate; otherwise flagged for a hand-repoint.
 //
-//   - in-repo polaris.toml's working_dir differs from the registry's:
+//   - in-repo commandem.toml's working_dir differs from the registry's:
 //     drift that surfaces when the user edits the in-repo manifest
 //     but does not re-run `commandem add`. Auto-fixable from the
 //     in-repo value (the SPEC source of truth).
@@ -340,7 +340,7 @@ type doctorIssue struct {
 	Current    string `json:"current"`                       // registry's working_dir
 	Suggested  string `json:"suggested"`                     // proposed new working_dir; "" if no candidate found
 	Kind       string `json:"kind"`                          // "missing", "drift", "no-manifest"
-	InRepoWD   string `json:"in_repo_working_dir,omitempty"` // in-repo polaris.toml's working_dir (for drift)
+	InRepoWD   string `json:"in_repo_working_dir,omitempty"` // in-repo commandem.toml's working_dir (for drift)
 }
 
 func cmdDoctor(cmd *cobra.Command, _ []string) int {
@@ -648,7 +648,7 @@ func classify(p registry.ProjectConfig) *doctorIssue {
 		return issue("missing", "")
 	}
 
-	// Path exists. Check for drift between the in-repo polaris.toml
+	// Path exists. Check for drift between the in-repo commandem.toml
 	// and the registry. Two flavors:
 	//   - in-repo points elsewhere AND that elsewhere exists:
 	//     the SPEC source of truth has moved; propose pulling the
@@ -726,7 +726,7 @@ func hasGitRemote(wd string) bool {
 
 // findCandidate searches likelyParents() for a directory whose name
 // matches the project (with the conventional renamePrefixes) AND
-// contains a polaris.toml at its root. Returns the unambiguous
+// contains a commandem.toml at its root. Returns the unambiguous
 // match or "" if 0 or >1 candidates fit -- ambiguity is escalated to
 // the user rather than guessed.
 func findCandidate(name string) string {
@@ -787,7 +787,7 @@ func hasPolarisManifest(dir string) bool {
 	return registry.HasManifest(dir)
 }
 
-// readInRepoWorkingDir returns the in-repo polaris.toml's working_dir
+// readInRepoWorkingDir returns the in-repo commandem.toml's working_dir
 // value, or "" if the manifest is missing or unreadable. Used by the
 // drift detector; never errors out (a missing manifest is a normal
 // state, not a problem).

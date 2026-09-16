@@ -16,7 +16,7 @@ func TestIsProbe(t *testing.T) {
 	real := []string{
 		"Comprehensive code review of the commandem codebase",
 		"fix the retry race in the agent lock",
-		"Add a polaris.toml manifest and register the project",
+		"Add a commandem.toml manifest and register the project",
 		"Plan a one-line change: add a code comment to main.go",
 		"", // empty is not a probe
 	}

@@ -31,7 +31,7 @@ type importCandidate struct {
 // its (now cross-agent) conversation graph is there.
 //
 // Dry-run-first (registry-writing): plain `import` lists what it would add;
-// --apply registers them (observe-only entries -- no in-repo polaris.toml is
+// --apply registers them (observe-only entries -- no in-repo commandem.toml is
 // written into your repos; `commandem init <p>` later if you want the full
 // contract).
 func cmdImport(cmd *cobra.Command, _ []string) int {

@@ -270,7 +270,7 @@ func printWorkContext(name string) {
 			continue
 		}
 		// The registry copy drops the [[phase]] block; the roadmap lives in the
-		// in-repo polaris.toml. Read it the way the roadmap verb does.
+		// in-repo commandem.toml. Read it the way the roadmap verb does.
 		wd := filepath.Clean(board.ExpandHome(c.WorkingDir))
 		cfg, lerr := registry.LoadManifest(wd)
 		if lerr != nil {

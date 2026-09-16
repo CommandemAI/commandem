@@ -60,7 +60,7 @@ func Lookup(name string) (Agent, bool) {
 }
 
 // Resolve picks the agent to dispatch, in priority order: explicit flag value,
-// then the project's polaris.toml `agent` field, then DefaultAgent. An unknown
+// then the project's commandem.toml `agent` field, then DefaultAgent. An unknown
 // non-empty name is an error (so a typo fails loudly, never silently runs the
 // wrong agent). Empty inputs fall through to the default.
 func Resolve(flagValue, projectAgent string) (Agent, error) {
