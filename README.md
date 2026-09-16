@@ -437,7 +437,7 @@ commandem version [--check]          version + update check
 commandem update [--restart-daemon]  self-update via go install @latest
 commandem daemon [--install]         check-runner loop (--notify --web to consolidate)
 commandem control --token-file F     HTTP control surface (loopback-only)
-commandem init [--name N]            scaffold a polaris.toml in the current dir
+commandem init [--name N]            scaffold a commandem.toml in the current dir
 commandem sync [--dry-run]           one-way push of status to a sink (notion, linear)
 ```
 
