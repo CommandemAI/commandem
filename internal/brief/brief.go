@@ -72,8 +72,14 @@ func RenderBlock(directives string) string {
 	b.WriteString("coordinates status and dispatch across projects and propagates\n")
 	b.WriteString("the standing directives below to every tracked project.\n\n")
 	b.WriteString("### Standing directives\n\n")
-	b.WriteString(d)
-	b.WriteString("\n")
+	// A BLANK line must separate the directives prose from the end marker.
+	// Without it Prettier (which several repos gate pushes on) reports the
+	// file unformatted -- it wants a blank line before an HTML comment -- so
+	// a brief sync broke `prettier --check` in every such repo. TrimRight
+	// first so a directives file that already ends in newlines cannot stack
+	// them into a multi-blank gap.
+	b.WriteString(strings.TrimRight(d, "\n"))
+	b.WriteString("\n\n")
 	b.WriteString(EndMarker)
 	return b.String()
 }
