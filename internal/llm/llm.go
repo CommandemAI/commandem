@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/antigravitybin"
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/geminibin"
@@ -52,6 +53,169 @@ type Provider interface {
 	Query(prompt string, maxTokens int) (string, error)
 }
 
+// QueryOptions configures one explicit model seat. Audit panels use this
+// instead of relying on each vendor CLI's ambient defaults, so the resulting
+// comparison and its persisted record are reproducible.
+type QueryOptions struct {
+	Model    string
+	Effort   string
+	Thinking string
+}
+
+type configuredProvider struct {
+	base  Provider
+	agent string
+	opts  QueryOptions
+}
+
+func (p configuredProvider) Name() string { return p.base.Name() }
+func (p configuredProvider) Available() bool {
+	// The HTTP fallback can honor an explicit OpenAI model, but this package's
+	// Chat Completions transport has no reasoning controls. Do not advertise a
+	// configured Codex seat as ready unless the CLI that enforces them exists.
+	if p.agent == "openai" && (p.opts.Effort != "" || p.opts.Thinking != "") && codexCLIPath() == "" {
+		return false
+	}
+	return p.base.Available()
+}
+func (p configuredProvider) CostPerMillionTokens() float64 { return p.base.CostPerMillionTokens() }
+func (p configuredProvider) Query(prompt string, maxTokens int) (string, error) {
+	switch p.agent {
+	case "claude":
+		return queryClaudeConfigured(prompt, maxTokens, p.opts)
+	case "openai":
+		return queryOpenAIConfigured(prompt, maxTokens, p.opts)
+	case "gemini":
+		return queryGeminiConfigured(prompt, maxTokens, p.opts)
+	case "local":
+		if localBaseURL() == "" {
+			return "", errors.New("COMMANDEM_LOCAL_LLM_URL not set (e.g. http://localhost:11434/v1)")
+		}
+		model := p.opts.Model
+		if model == "" {
+			model = localModel()
+		}
+		return queryOpenAICompatible(localBaseURL()+"/chat/completions",
+			os.Getenv("COMMANDEM_LOCAL_LLM_KEY"), model, prompt, maxTokens)
+	case "antigravity":
+		return queryAntigravity(prompt, p.opts)
+	default: // apple has no configurable model surface.
+		return p.base.Query(prompt, maxTokens)
+	}
+}
+
+// ResolveConfigured resolves an agent family plus its explicit seat options.
+// Unsupported combinations fail before any tokens are spent; options are
+// never accepted and then silently ignored.
+func ResolveConfigured(agent string, opts QueryOptions) (Provider, error) {
+	agent = strings.ToLower(strings.TrimSpace(agent))
+	if agent == "codex" {
+		agent = "openai"
+	}
+	opts.Model = trimDefault(opts.Model, false)
+	opts.Effort = trimDefault(opts.Effort, true)
+	opts.Thinking = trimDefault(opts.Thinking, true)
+	if err := validateQueryOptions(agent, opts); err != nil {
+		return nil, err
+	}
+	if agent == "antigravity" {
+		return configuredProvider{base: antigravityProvider{}, agent: agent, opts: opts}, nil
+	}
+	base, err := Resolve(agent)
+	if err != nil {
+		return nil, err
+	}
+	// Preserve Claude's price estimate for a selected tier.
+	if agent == "claude" && opts.Model != "" {
+		base = claudeProvider{model: opts.Model}
+	}
+	return configuredProvider{base: base, agent: agent, opts: opts}, nil
+}
+
+func trimDefault(s string, lower bool) string {
+	s = strings.TrimSpace(s)
+	if strings.EqualFold(s, "default") {
+		return ""
+	}
+	if lower {
+		s = strings.ToLower(s)
+	}
+	return s
+}
+
+func validateQueryOptions(agent string, opts QueryOptions) error {
+	effortIn := func(values ...string) bool {
+		if opts.Effort == "" {
+			return true
+		}
+		for _, value := range values {
+			if opts.Effort == value {
+				return true
+			}
+		}
+		return false
+	}
+	thinkingIn := func(values ...string) bool {
+		if opts.Thinking == "" {
+			return true
+		}
+		for _, value := range values {
+			if opts.Thinking == value {
+				return true
+			}
+		}
+		return false
+	}
+	switch agent {
+	case "claude":
+		if !effortIn("low", "medium", "high", "xhigh", "max") {
+			return fmt.Errorf("Claude effort %q is unsupported (valid: low, medium, high, xhigh, max)", opts.Effort)
+		}
+		if !thinkingIn("on", "off") {
+			return fmt.Errorf("Claude thinking %q is unsupported (valid: on, off)", opts.Thinking)
+		}
+	case "openai":
+		if !effortIn("minimal", "low", "medium", "high", "xhigh", "max", "ultra") {
+			return fmt.Errorf("Codex effort %q is unsupported", opts.Effort)
+		}
+		if !thinkingIn("on", "off", "auto", "concise", "detailed") {
+			return fmt.Errorf("Codex thinking %q is unsupported (valid: on, off, auto, concise, detailed)", opts.Thinking)
+		}
+	case "antigravity":
+		if !effortIn("low", "medium", "high") {
+			return fmt.Errorf("Antigravity effort %q is unsupported (valid: low, medium, high)", opts.Effort)
+		}
+		if opts.Thinking != "" {
+			return fmt.Errorf("Antigravity CLI does not expose an explicit thinking switch")
+		}
+	case "gemini":
+		if opts.Effort != "" || opts.Thinking != "" {
+			return fmt.Errorf("Gemini CLI/API does not expose portable effort or thinking controls; select a model instead")
+		}
+	case "local":
+		if opts.Effort != "" || opts.Thinking != "" {
+			return fmt.Errorf("generic local OpenAI-compatible servers do not expose portable effort or thinking controls")
+		}
+	case "apple":
+		if opts.Model != "" || opts.Effort != "" || opts.Thinking != "" {
+			return fmt.Errorf("Apple on-device judge has no selectable model, effort, or thinking controls")
+		}
+	default:
+		return fmt.Errorf("unsupported audit agent %q", agent)
+	}
+	return nil
+}
+
+type antigravityProvider struct{}
+
+func (antigravityProvider) Name() string                  { return "antigravity" }
+func (antigravityProvider) Available() bool               { return antigravitybin.Path() != "" }
+func (antigravityProvider) CostPerMillionTokens() float64 { return 0 }
+func (antigravityProvider) Query(prompt string, maxTokens int) (string, error) {
+	_ = maxTokens
+	return queryAntigravity(prompt, QueryOptions{})
+}
+
 // Resolve parses a --model flag value into a Provider. Valid values:
 // "" / "claude" (default), "gemini", "openai", "local", and "auto" (route to
 // the best AVAILABLE provider via Route -- see model routing below).
@@ -69,11 +233,13 @@ func Resolve(model string) (Provider, error) {
 		return localProvider{}, nil
 	case "apple":
 		return appleProvider{}, nil
+	case "antigravity":
+		return antigravityProvider{}, nil
 	case "auto":
 		p, _, err := Route(RoutePref{})
 		return p, err
 	default:
-		return nil, fmt.Errorf("unsupported model: %q (valid: claude, gemini, openai, local, apple, auto)", model)
+		return nil, fmt.Errorf("unsupported model: %q (valid: claude, gemini, openai, antigravity, local, apple, auto)", model)
 	}
 }
 
@@ -166,7 +332,9 @@ func Route(pref RoutePref) (Provider, string, error) {
 
 // Models lists the provider ids Resolve understands, in a stable order. Used
 // by the switch-safety self-check (SelfCheck) so every backend is exercised.
-func Models() []string { return []string{"claude", "gemini", "openai", "local", "apple"} }
+func Models() []string {
+	return []string{"claude", "gemini", "openai", "antigravity", "local", "apple"}
+}
 
 // claudeProvider drives the `claude` CLI. An empty model uses the CLI default;
 // "haiku"/"sonnet"/"opus" pass `--model <m>` so cheap tiers are reachable (a
@@ -263,6 +431,24 @@ func codexCLIPath() string { return codexbin.Path() }
 // queryClaude spawns `claude -p` with the given prompt. An empty model uses the
 // CLI default; a named tier (haiku/sonnet/opus) is passed as `--model`.
 func queryClaude(prompt string, maxTokens int, model string) (string, error) {
+	return queryClaudeConfigured(prompt, maxTokens, QueryOptions{Model: model})
+}
+
+func claudeQueryArgs(prompt string, opts QueryOptions) []string {
+	args := []string{"-p", "--output-format", "text"}
+	if opts.Model != "" {
+		args = append(args, "--model", opts.Model)
+	}
+	if opts.Effort != "" {
+		args = append(args, "--effort", opts.Effort)
+	}
+	if opts.Thinking != "" {
+		args = append(args, "--settings", fmt.Sprintf(`{"alwaysThinkingEnabled":%t}`, opts.Thinking == "on"))
+	}
+	return append(args, prompt)
+}
+
+func queryClaudeConfigured(prompt string, maxTokens int, opts QueryOptions) (string, error) {
 	bin := claudebin.Path()
 	if bin == "" {
 		return "", errors.New(claudebin.NotFoundMsg)
@@ -273,12 +459,7 @@ func queryClaude(prompt string, maxTokens int, model string) (string, error) {
 	// --max-tokens flag -- passing it errors ("unknown option '--max-tokens'").
 	// maxTokens is advisory only for this provider; the model decides length.
 	_ = maxTokens
-	args := []string{"-p", "--output-format", "text"}
-	if m := strings.TrimSpace(model); m != "" {
-		args = append(args, "--model", m)
-	}
-	args = append(args, prompt)
-	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd := exec.CommandContext(ctx, bin, claudeQueryArgs(prompt, opts)...)
 	cmd.Env = claudebin.CleanEnv()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -305,6 +486,10 @@ func queryClaude(prompt string, maxTokens int, model string) (string, error) {
 // errors. The HTTP key prefers GEMINI_API_KEY (the current AI-Studio flow) and
 // falls back to the legacy GOOGLE_AI_STUDIO_API_KEY.
 func queryGemini(prompt string, maxTokens int) (string, error) {
+	return queryGeminiConfigured(prompt, maxTokens, QueryOptions{})
+}
+
+func queryGeminiConfigured(prompt string, maxTokens int, opts QueryOptions) (string, error) {
 	studio := os.Getenv("GEMINI_API_KEY")
 	if studio == "" {
 		studio = os.Getenv("GOOGLE_AI_STUDIO_API_KEY")
@@ -316,17 +501,17 @@ func queryGemini(prompt string, maxTokens int) (string, error) {
 	// the Vertex model catalog). Owner 2026-09-06.
 	ent := os.Getenv("GEMINI_ENTERPRISE_AGENT_PLATFORM_API_KEY")
 	if ent != "" && (studio == "" || os.Getenv("GEMINI_USE_ENTERPRISE") != "") {
-		return queryGeminiVertex(ent, prompt, maxTokens)
+		return queryGeminiVertexModel(ent, prompt, maxTokens, opts.Model)
 	}
 	if studio != "" {
 		// With a key, HTTP is AUTHORITATIVE: it is fast (~seconds) and the CLI
 		// needs the same key + is far slower (node startup, up to a 3m timeout),
 		// so a CLI "fallback" when HTTP errors just turns a fast failure into a
 		// 3-minute hang. Return the HTTP result directly, success or error.
-		return queryGeminiAPI(studio, prompt, maxTokens)
+		return queryGeminiAPIModel(studio, prompt, maxTokens, opts.Model)
 	}
 	if bin := geminiCLIPath(); bin != "" {
-		return queryGeminiCLI(bin, prompt)
+		return queryGeminiCLIConfigured(bin, prompt, opts.Model)
 	}
 	return "", errors.New("no gemini credentials: set GEMINI_API_KEY (AI Studio), GEMINI_ENTERPRISE_AGENT_PLATFORM_API_KEY (Vertex express), or the gemini CLI")
 }
@@ -338,13 +523,25 @@ func queryGemini(prompt string, maxTokens int) (string, error) {
 // geminiCLIArgs is the headless argv (extracted so a test can assert it never
 // regresses to the unsupported --max-tokens / positional-prompt form).
 func geminiCLIArgs(prompt string) []string {
-	return []string{"--output-format", "text", "-p", prompt}
+	return geminiCLIArgsModel(prompt, "")
+}
+
+func geminiCLIArgsModel(prompt, model string) []string {
+	args := []string{"--output-format", "text"}
+	if model != "" {
+		args = append(args, "--model", model)
+	}
+	return append(args, "-p", prompt)
 }
 
 func queryGeminiCLI(bin, prompt string) (string, error) {
+	return queryGeminiCLIConfigured(bin, prompt, "")
+}
+
+func queryGeminiCLIConfigured(bin, prompt, model string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, geminiCLIArgs(prompt)...)
+	cmd := exec.CommandContext(ctx, bin, geminiCLIArgsModel(prompt, model)...)
 	// Preserve cached login and bridge the optional AI Studio key.
 	cmd.Env = geminibin.Env(bin)
 	if os.Getenv("GEMINI_API_KEY") == "" {
@@ -377,11 +574,18 @@ func queryGeminiCLI(bin, prompt string) (string, error) {
 }
 
 func queryGeminiAPI(apiKey, prompt string, maxTokens int) (string, error) {
+	return queryGeminiAPIModel(apiKey, prompt, maxTokens, "")
+}
+
+func queryGeminiAPIModel(apiKey, prompt string, maxTokens int, selectedModel string) (string, error) {
 	// gemini-flash-latest is a stable ALIAS that always resolves to the current
 	// flash model, so it can't rot the way a pinned "gemini-2.0-flash" did (that
 	// version now 404s -- "no longer available to new users"). Override with
 	// GEMINI_MODEL for a specific/pro model.
-	model := os.Getenv("GEMINI_MODEL")
+	model := selectedModel
+	if model == "" {
+		model = os.Getenv("GEMINI_MODEL")
+	}
 	if model == "" {
 		model = "gemini-flash-latest"
 	}
@@ -402,7 +606,14 @@ func queryGeminiAPI(apiKey, prompt string, maxTokens int) (string, error) {
 // uses VERSIONED model names (gemini-2.5-flash), NOT the AI Studio aliases
 // (gemini-flash-latest 404s here); GEMINI_ENTERPRISE_MODEL / GEMINI_MODEL override.
 func queryGeminiVertex(apiKey, prompt string, maxTokens int) (string, error) {
-	model := os.Getenv("GEMINI_ENTERPRISE_MODEL")
+	return queryGeminiVertexModel(apiKey, prompt, maxTokens, "")
+}
+
+func queryGeminiVertexModel(apiKey, prompt string, maxTokens int, selectedModel string) (string, error) {
+	model := selectedModel
+	if model == "" {
+		model = os.Getenv("GEMINI_ENTERPRISE_MODEL")
+	}
 	if model == "" {
 		model = os.Getenv("GEMINI_MODEL")
 	}
@@ -479,20 +690,52 @@ func parseGeminiResponse(body []byte) (string, error) {
 
 // queryOpenAI prefers the codex CLI and falls back to the HTTP API.
 func queryOpenAI(prompt string, maxTokens int) (string, error) {
+	return queryOpenAIConfigured(prompt, maxTokens, QueryOptions{})
+}
+
+func queryOpenAIConfigured(prompt string, maxTokens int, opts QueryOptions) (string, error) {
 	if bin := codexCLIPath(); bin != "" {
-		return queryCodexCLI(bin, prompt)
+		return queryCodexCLIConfigured(bin, prompt, opts)
 	}
 	apiKey := os.Getenv("OPENAI_API_KEY")
 	if apiKey == "" {
 		return "", errors.New("neither codex CLI nor OPENAI_API_KEY available")
 	}
-	return queryOpenAIAPI(apiKey, prompt, maxTokens)
+	if opts.Effort != "" || opts.Thinking != "" {
+		return "", errors.New("Codex effort/thinking controls require the codex CLI; the OpenAI Chat Completions fallback only supports model selection")
+	}
+	return queryOpenAIAPIModel(apiKey, prompt, maxTokens, opts.Model)
 }
 
 func queryCodexCLI(bin, prompt string) (string, error) {
+	return queryCodexCLIConfigured(bin, prompt, QueryOptions{})
+}
+
+func codexQueryArgs(prompt string, opts QueryOptions) []string {
+	args := []string{"exec", "--ephemeral", "-s", "read-only", "--skip-git-repo-check"}
+	if opts.Model != "" {
+		args = append(args, "-m", opts.Model)
+	}
+	if opts.Effort != "" {
+		args = append(args, "-c", "model_reasoning_effort="+opts.Effort)
+	}
+	if opts.Thinking != "" {
+		summary := opts.Thinking
+		switch summary {
+		case "on":
+			summary = "detailed"
+		case "off":
+			summary = "none"
+		}
+		args = append(args, "-c", "model_reasoning_summary="+summary)
+	}
+	return append(args, prompt)
+}
+
+func queryCodexCLIConfigured(bin, prompt string, opts QueryOptions) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "exec", prompt)
+	cmd := exec.CommandContext(ctx, bin, codexQueryArgs(prompt, opts)...)
 	cmd.Env = codexbin.Env(bin)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -511,8 +754,47 @@ func queryCodexCLI(bin, prompt string) (string, error) {
 }
 
 func queryOpenAIAPI(apiKey, prompt string, maxTokens int) (string, error) {
+	return queryOpenAIAPIModel(apiKey, prompt, maxTokens, "")
+}
+
+func queryOpenAIAPIModel(apiKey, prompt string, maxTokens int, selectedModel string) (string, error) {
+	model := selectedModel
+	if model == "" {
+		model = "gpt-4o"
+	}
 	return queryOpenAICompatible("https://api.openai.com/v1/chat/completions",
-		apiKey, "gpt-4o", prompt, maxTokens)
+		apiKey, model, prompt, maxTokens)
+}
+
+func antigravityQueryArgs(prompt string, opts QueryOptions) []string {
+	args := []string{"--output-format", "text", "--disable-slash-commands", "--sandbox", "--mode", "plan", "--new-project"}
+	if opts.Model != "" {
+		args = append(args, "--model", opts.Model)
+	}
+	if opts.Effort != "" {
+		args = append(args, "--effort", opts.Effort)
+	}
+	return append(args, "-p", prompt)
+}
+
+func queryAntigravity(prompt string, opts QueryOptions) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
+	defer cancel()
+	cmd := antigravitybin.Command(ctx, antigravityQueryArgs(prompt, opts)...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return "", fmt.Errorf("Antigravity timed out after %s", cliQueryTimeout)
+		}
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return "", fmt.Errorf("Antigravity failed: %s", msg)
+	}
+	return strings.TrimSpace(stdout.String()), nil
 }
 
 // queryOpenAICompatible POSTs to any OpenAI Chat-Completions-shaped endpoint

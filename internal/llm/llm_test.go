@@ -2,6 +2,7 @@ package llm
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -17,6 +18,7 @@ func TestResolve(t *testing.T) {
 		{"CLAUDE", "claude", false}, // case-insensitive
 		{"gemini", "gemini", false},
 		{"openai", "openai", false},
+		{"antigravity", "antigravity", false},
 		{"bogus", "", true},
 	}
 	for _, c := range cases {
@@ -27,6 +29,78 @@ func TestResolve(t *testing.T) {
 		}
 		if !c.wantErr && p.Name() != c.want {
 			t.Errorf("Resolve(%q).Name = %q, want %q", c.model, p.Name(), c.want)
+		}
+	}
+}
+
+func TestResolveConfiguredCapabilities(t *testing.T) {
+	for _, tc := range []struct {
+		agent string
+		opts  QueryOptions
+		ok    bool
+	}{
+		{"claude", QueryOptions{Model: "haiku", Effort: "low", Thinking: "on"}, true},
+		{"claude", QueryOptions{Thinking: "off"}, true},
+		{"codex", QueryOptions{Model: "gpt-6-astra", Effort: "xhigh", Thinking: "detailed"}, true},
+		{"antigravity", QueryOptions{Model: "gemini-3-pro", Effort: "high"}, true},
+		{"gemini", QueryOptions{Model: "gemini-flash-latest"}, true},
+		{"local", QueryOptions{Model: "qwen3"}, true},
+		{"gemini", QueryOptions{Effort: "high"}, false},
+		{"antigravity", QueryOptions{Thinking: "on"}, false},
+		{"apple", QueryOptions{Model: "anything"}, false},
+	} {
+		p, err := ResolveConfigured(tc.agent, tc.opts)
+		if (err == nil) != tc.ok {
+			t.Errorf("ResolveConfigured(%q, %+v) = %v, %v; ok=%v", tc.agent, tc.opts, p, err, tc.ok)
+		}
+	}
+}
+
+func TestConfiguredCodexRequiresCLIForReasoningControls(t *testing.T) {
+	t.Setenv("COMMANDEM_CODEX_BIN", filepath.Join(t.TempDir(), "missing-codex"))
+	t.Setenv("OPENAI_API_KEY", "test-key")
+	modelOnly, err := ResolveConfigured("codex", QueryOptions{Model: "gpt-4o"})
+	if err != nil || !modelOnly.Available() {
+		t.Fatalf("API-backed model-only seat should be available: %v, %v", modelOnly, err)
+	}
+	reasoning, err := ResolveConfigured("codex", QueryOptions{Effort: "high"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reasoning.Available() {
+		t.Error("API fallback must not claim it can enforce Codex reasoning controls")
+	}
+}
+
+func TestConfiguredCLIArgs(t *testing.T) {
+	claude := strings.Join(claudeQueryArgs("audit", QueryOptions{Model: "haiku", Effort: "low", Thinking: "on"}), " ")
+	for _, want := range []string{"--model haiku", "--effort low", `--settings {"alwaysThinkingEnabled":true}`, "audit"} {
+		if !strings.Contains(claude, want) {
+			t.Errorf("Claude args %q lack %q", claude, want)
+		}
+	}
+	claudeOff := strings.Join(claudeQueryArgs("audit", QueryOptions{Thinking: "off"}), " ")
+	if !strings.Contains(claudeOff, `--settings {"alwaysThinkingEnabled":false}`) {
+		t.Errorf("Claude thinking=off args = %q", claudeOff)
+	}
+	codex := strings.Join(codexQueryArgs("audit", QueryOptions{Model: "gpt-6-astra", Effort: "xhigh", Thinking: "on"}), " ")
+	for _, want := range []string{"-m gpt-6-astra", "model_reasoning_effort=xhigh", "model_reasoning_summary=detailed", "audit"} {
+		if !strings.Contains(codex, want) {
+			t.Errorf("Codex args %q lack %q", codex, want)
+		}
+	}
+	off := strings.Join(codexQueryArgs("audit", QueryOptions{Thinking: "off"}), " ")
+	if !strings.Contains(off, "model_reasoning_summary=none") {
+		t.Errorf("Codex thinking=off args = %q", off)
+	}
+	gemini := strings.Join(geminiCLIArgsModel("audit", "gemini-3-pro"), " ")
+	if !strings.Contains(gemini, "--model gemini-3-pro") {
+		t.Errorf("Gemini args = %q", gemini)
+	}
+	antigravity := strings.Join(antigravityQueryArgs("audit", QueryOptions{Model: "gemini-3-pro", Effort: "high"}), " ")
+	for _, want := range []string{"--mode plan", "--model gemini-3-pro", "--effort high", "-p audit"} {
+		if !strings.Contains(antigravity, want) {
+			t.Errorf("Antigravity args %q lack %q", antigravity, want)
 		}
 	}
 }

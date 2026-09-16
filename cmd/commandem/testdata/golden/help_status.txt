@@ -1,7 +1,7 @@
-Cross-project status (sources: registry + git + gh + claude). --since shows what changed.
+Cross-project status (sources: registry + git + gh + claude). Optional pattern scopes the result; --since shows what changed.
 
 Usage:
-  commandem status [flags]
+  commandem status [pattern] [flags]
 
 Flags:
       --by-group         Section the output by project group.

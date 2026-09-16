@@ -205,7 +205,7 @@ var verbGroupID = map[string]string{
 // int strings re-parse correctly through stdlib on the way through).
 func subcommands() []*cobra.Command {
 	return []*cobra.Command{
-		leafCobra("status", "Cross-project status (sources: registry + git + gh + claude). --since shows what changed.",
+		withProjectCompletion(leafCobra("status [pattern]", "Cross-project status (sources: registry + git + gh + claude). Optional pattern scopes the result; --since shows what changed.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("tag", "", "Filter to projects with this tag.")
@@ -213,14 +213,14 @@ func subcommands() []*cobra.Command {
 				fs.Bool("by-group", false, "Section the output by project group.")
 				fs.Duration("since", 0, "Show what CHANGED in this lookback window (e.g. 24h) instead of the current snapshot.")
 				fs.Int("top", 0, "Show only the N most-urgent attention items (0 = all).")
-			}, cmdStatus),
+			}, cmdStatus)),
 		withProjectCompletion(leafCobra("open [flags] <pattern>", "Open a project in a coding agent (claude default), VS Code, Terminal, or Pathem. From inside tmux, opens a new tmux window instead of Terminal.app.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("claude", false, "Open a claude session in the project working_dir (default).")
 				fs.Bool("code", false, "Open the project in VS Code.")
 				fs.Bool("terminal", false, "Open a Terminal window in the project working_dir.")
 				fs.Bool("pathem", false, "Open the project in the Pathem file manager (if installed).")
-				fs.String("agent", "", "Coding agent CLI to launch (claude/codex/gemini/copilot/aider); overrides the project's polaris.toml `agent`.")
+				fs.String("agent", "", "Coding agent CLI to launch (claude/codex/gemini/copilot/aider); overrides the project's commandem.toml `agent`.")
 				fs.Bool("print", false, "Print the `cd <dir> && exec <agent>` launch line to stdout and spawn nothing (for your own keybind / tmux binding).")
 				fs.Bool("list-agents", false, "List the known agent CLIs and whether each is installed, then exit.")
 			}, cmdOpen)),
@@ -338,7 +338,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit the adoption plan as JSON.")
 				fs.String("model", "", "Model for roadmap seeding (default: cost-first free/on-device; 'auto' routes).")
 			}, cmdAdopt),
-		leaf("add", "Add a project to polaris's central registry from its polaris.toml.", cmdAdd),
+		leaf("add", "Add a project to polaris's central registry from its commandem.toml.", cmdAdd),
 		leafCobra("scan", "Scan a directory tree for git repos and register them in bulk.",
 			func(fs *pflag.FlagSet) {
 				fs.String("path", "", "Root directory to scan (default: ~/Code).")
@@ -351,7 +351,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("apply", false, "Register the discovered projects (default: dry-run list).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdImport)),
-		withProjectCompletion(leaf("remove", "Un-track a project from polaris's registry (in-repo polaris.toml kept).", cmdRemove)),
+		withProjectCompletion(leaf("remove", "Un-track a project from polaris's registry (in-repo commandem.toml kept).", cmdRemove)),
 		withProjectCompletion(leaf("rename <project> <new-name>", "Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).", cmdRename)),
 		withProjectCompletion(leaf("icon <project> <emoji>", "Set a project's avatar emoji (or --clear for the monogram).", cmdIcon)),
 		withProjectCompletion(leafCobra("workbench [ls|new|land|rm] [agent] [<pattern>]", "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`land` returns each branch to trunk).",
@@ -481,7 +481,12 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {}, cmdAssist)),
 		withProjectCompletion(leafCobra("audit [flags] <pattern>", "Committee audit: fan one structured audit prompt out to a panel of independent model judges, then synthesize consensus/disagreements/unique findings. Dry-run by default; --execute spends (local/apple judges are free). See also: review, eval-codebase.",
 			func(fs *pflag.FlagSet) {
-				fs.String("judges", "claude", "Comma-separated panel: claude, codex, gemini, local, apple.")
+				fs.String("agents", "", "Comma-separated panel: claude, codex, gemini, antigravity, local, apple (preferred name for --judges).")
+				fs.String("judges", "claude", "Compatibility alias for --agents.")
+				fs.String("model", "", "Model for one agent, or comma-separated agent=model assignments for a panel.")
+				fs.String("effort", "", "Effort for one agent, or comma-separated agent=level assignments; unsupported provider settings fail.")
+				fs.String("thinking", "", "Thinking mode for one agent, or comma-separated agent=mode assignments; unsupported provider settings fail.")
+				fs.String("claude-model", "", "Compatibility alias for --model claude=<model>.")
 				fs.String("question", "", "An owner question the panel answers alongside the findings.")
 				fs.Bool("execute", false, "Run the panel (spends the cloud judges' tokens).")
 				fs.Bool("json", false, "Emit the verdicts + synthesis as JSON (also appended to audits.jsonl).")
@@ -905,12 +910,16 @@ func subcommands() []*cobra.Command {
 				fs.String("ack-branch", "", "Acknowledge a deliberately-kept branch (needs a pattern matching ONE project); the trunk-based check then excludes it, reporting it as acked.")
 			}, cmdHealth)),
 		leafCobra("search [flags] <query>",
-			"git grep across every registered project, in parallel.",
+			"git grep across every registered project, in parallel. With --in and --replace, preview a literal cross-file replacement; --apply requires the preview hash.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("ext", "", "Restrict to files with this extension (e.g. .go, .swift).")
 				fs.StringP("max", "n", "50", "Maximum matches per project (0 = unlimited).")
 				fs.BoolP("i", "i", false, "Case-insensitive match.")
+				fs.String("in", "", "Replacement scope: one project pattern (required with --replace).")
+				fs.String("replace", "", "Preview replacing the literal query with this text; an empty value deletes it.")
+				fs.Bool("apply", false, "Apply a replacement preview atomically; requires --expect.")
+				fs.String("expect", "", "Plan hash printed by the replacement preview; rejects stale files/options.")
 			}, cmdSearch),
 		leafCobra("chatsearch [flags] <query>",
 			"Full-text search across every project's Claude conversation transcripts (vs `search`'s code grep).",
@@ -1197,7 +1206,7 @@ func subcommands() []*cobra.Command {
 				fs.String("supports", "", "With --add/--set N: the milestone TITLE this phase supports (\"\" clears the link).")
 			}, cmdRoadmap)),
 		withProjectCompletion(leafCobra("manifest [flags] <pattern>",
-			"Show or edit a project's polaris.toml convention fields (comment-preserving).",
+			"Show or edit a project's commandem.toml convention fields (comment-preserving).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the convention fields as JSON.")
 				fs.Bool("write", false, "Apply a JSON field patch read from stdin (comment-preserving).")

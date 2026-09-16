@@ -2,10 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 // TestIsGitRepoLocalSearch covers both git layouts: .git directory
@@ -38,6 +42,65 @@ func TestIsGitRepoLocalSearch(t *testing.T) {
 	dir3 := t.TempDir()
 	if isGitRepo(dir3) {
 		t.Errorf("empty dir should not be a git repo")
+	}
+}
+
+func TestSearchReplaceRequiresPreviewAndRejectsStalePlan(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", home)
+	dir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	run("init", "-q")
+	path := filepath.Join(dir, "a.txt")
+	if err := os.WriteFile(path, []byte("old old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "a.txt")
+	if _, err := registry.Register(registry.ProjectConfig{Name: "repl", WorkingDir: dir}); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out := execVerb(t, "search", "--in", "repl", "--replace", "new", "--json", "old")
+	if code != 0 {
+		t.Fatalf("preview code=%d out=%q", code, out)
+	}
+	var preview searchReplaceResponse
+	if err := json.Unmarshal([]byte(out), &preview); err != nil {
+		t.Fatalf("decode preview: %v\n%s", err, out)
+	}
+	if preview.Files != 1 || preview.Replacements != 2 || preview.PlanHash == "" || preview.Applied {
+		t.Fatalf("preview = %+v", preview)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "old old\n" {
+		t.Fatalf("preview wrote the file: %q", got)
+	}
+
+	code, out = execVerb(t, "search", "--in", "repl", "--replace", "new", "--apply", "--json", "old")
+	if code != 2 || !strings.Contains(out, "requires --expect") {
+		t.Fatalf("unreviewed apply code=%d out=%q", code, out)
+	}
+	code, out = execVerb(t, "search", "--in", "repl", "--replace", "new",
+		"--apply", "--expect", preview.PlanHash, "--json", "old")
+	if code != 0 {
+		t.Fatalf("apply code=%d out=%q", code, out)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "new new\n" {
+		t.Fatalf("applied content = %q", got)
+	}
+
+	if err := os.WriteFile(path, []byte("old changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out = execVerb(t, "search", "--in", "repl", "--replace", "new",
+		"--apply", "--expect", preview.PlanHash, "old")
+	if code != 1 || !strings.Contains(out, "stale") {
+		t.Fatalf("stale apply code=%d out=%q", code, out)
 	}
 }
 

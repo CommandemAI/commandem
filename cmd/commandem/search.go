@@ -31,6 +31,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sources"
+	"github.com/Scarcrux/commandem/internal/textreplace"
 )
 
 type searchMatch struct {
@@ -52,6 +53,10 @@ func cmdSearch(cmd *cobra.Command, args []string) int {
 	maxStr, _ := cmd.Flags().GetString("max")
 	maxPerProject, _ := strconv.Atoi(maxStr)
 	ignoreCase, _ := cmd.Flags().GetBool("i")
+	replaceMode := cmd.Flags().Changed("replace")
+	apply, _ := cmd.Flags().GetBool("apply")
+	expect, _ := cmd.Flags().GetString("expect")
+	projectPattern, _ := cmd.Flags().GetString("in")
 
 	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr,
@@ -59,6 +64,14 @@ func cmdSearch(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	query := strings.Join(args, " ")
+	if replaceMode {
+		replacement, _ := cmd.Flags().GetString("replace")
+		return cmdSearchReplace(cmd, projectPattern, query, replacement, ext, ignoreCase, apply, expect, asJSON)
+	}
+	if apply || expect != "" || projectPattern != "" {
+		fmt.Fprintln(os.Stderr, "commandem: --in, --apply, and --expect are replacement flags; add --replace=<text>.")
+		return 2
+	}
 
 	projects, err := registry.Load()
 	if err != nil {
@@ -152,6 +165,93 @@ func cmdSearch(cmd *cobra.Command, args []string) int {
 		totalMatches, len(results))
 	if len(skipped) > 0 {
 		fmt.Printf("Skipped non-git: %s.\n", strings.Join(skipped, ", "))
+	}
+	return 0
+}
+
+type searchReplaceResponse struct {
+	Project       string   `json:"project"`
+	Find          string   `json:"find"`
+	Replacement   string   `json:"replacement"`
+	Files         int      `json:"files"`
+	Replacements  int      `json:"replacements"`
+	PlanHash      string   `json:"plan_hash"`
+	Diff          string   `json:"diff"`
+	DiffTruncated bool     `json:"diff_truncated,omitempty"`
+	SkippedBinary []string `json:"skipped_binary,omitempty"`
+	SkippedLarge  []string `json:"skipped_large,omitempty"`
+	Applied       bool     `json:"applied"`
+}
+
+func cmdSearchReplace(cmd *cobra.Command, projectPattern, find, replacement, ext string,
+	ignoreCase, apply bool, expect string, asJSON bool) int {
+	if strings.TrimSpace(projectPattern) == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --replace requires --in naming exactly one project.")
+		return 2
+	}
+	if apply && strings.TrimSpace(expect) == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --apply requires --expect <plan-hash> from a replacement preview.")
+		return 2
+	}
+	cfg, code := resolveConfig(projectPattern)
+	if cfg == nil {
+		return code
+	}
+	ctx, cancel := context.WithTimeout(cmd.Context(), 30*time.Second)
+	defer cancel()
+	opts := textreplace.Options{
+		Find: find, Replacement: replacement, Extension: ext, CaseInsensitive: ignoreCase,
+	}
+	plan, err := textreplace.Build(ctx, cfg.WorkingDir, opts)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: replacement preview: %v\n", err)
+		return 1
+	}
+	if apply && expect != plan.Hash {
+		fmt.Fprintf(os.Stderr, "commandem: replacement plan is stale (expected %s, current %s); preview again.\n", expect, plan.Hash)
+		return 1
+	}
+	if apply {
+		if err := textreplace.Apply(cfg.WorkingDir, plan); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: apply replacement: %v\n", err)
+			return 1
+		}
+	}
+	resp := searchReplaceResponse{
+		Project: cfg.Name, Find: find, Replacement: replacement,
+		Files: plan.Files, Replacements: plan.Replacements, PlanHash: plan.Hash,
+		Diff: plan.Diff, DiffTruncated: plan.DiffTruncated,
+		SkippedBinary: plan.SkippedBinary, SkippedLarge: plan.SkippedLarge,
+		Applied: apply,
+	}
+	if asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(resp); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: encode replacement plan: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+	verb := "Would replace"
+	if apply {
+		verb = "Replaced"
+	}
+	fmt.Printf("%s %d occurrence(s) across %d tracked file(s) in %s.\n",
+		verb, plan.Replacements, plan.Files, cfg.Name)
+	if len(plan.SkippedBinary) > 0 || len(plan.SkippedLarge) > 0 {
+		fmt.Printf("Skipped %d binary/non-regular and %d files over 8 MiB.\n",
+			len(plan.SkippedBinary), len(plan.SkippedLarge))
+	}
+	if !apply {
+		if plan.Diff != "" {
+			fmt.Printf("\n%s", plan.Diff)
+			if plan.DiffTruncated {
+				fmt.Println("\n... preview truncated at 2 MiB")
+			}
+		}
+		fmt.Printf("\nPlan: %s\nApply: commandem search --in %q --replace %q --apply --expect %s %q\n",
+			plan.Hash, cfg.Name, replacement, plan.Hash, find)
 	}
 	return 0
 }

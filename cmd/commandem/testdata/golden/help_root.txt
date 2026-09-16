@@ -44,12 +44,12 @@ Status & observation:
   repos                  Cross-project git-state rollup: which repos are dirty, ahead/behind origin, or carry extra branches. Parallel; read-only.
   reviews                Show GitHub PRs awaiting your review across all (or one) registered project(s).
   screenshots            List recent screenshots, or --watch for new ones to analyze.
-  search                 git grep across every registered project, in parallel.
+  search                 git grep across every registered project, in parallel. With --in and --replace, preview a literal cross-file replacement; --apply requires the preview hash.
   sessions               List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --view tails one.
   stalled                List stuck Claude sessions (idle mid-task, or a chat left waiting on you); owned ones can `commandem nudge`, external ones adopt via `commandem chat`.
   stash                  Show git stashes across all (or one) registered project(s).
   stats                  Per-project stats: messages, tokens, git commits/files.
-  status                 Cross-project status (sources: registry + git + gh + claude). --since shows what changed.
+  status                 Cross-project status (sources: registry + git + gh + claude). Optional pattern scopes the result; --since shows what changed.
   stream                 Long-lived NDJSON stream of status snapshots + attention deltas.
   time                   Estimated time per project from git commit clustering.
   tokens                 Token usage + cache-aware cost by project, session (task), and model (see `cost` for the per-project dollar rollup).
@@ -116,7 +116,7 @@ Agent runtime:
   tell                   Post a note to another project on the message board (pull-based; never triggers a run).
 
 Registry & hygiene:
-  add                    Add a project to polaris's central registry from its polaris.toml.
+  add                    Add a project to polaris's central registry from its commandem.toml.
   adopt                  Adopt an existing repo (e.g. one teleported from a claude.ai/code web session) as a tracked project, seeding a roadmap from its conversation.
   archive                Archive a project (hide from status); --restore to un-archive; --list to show archived.
   bisect                 Automated git bisect run for a registered project.
@@ -127,7 +127,7 @@ Registry & hygiene:
   icon                   Set a project's avatar emoji (or --clear for the monogram).
   import                 Bootstrap commandem from your claude history: register every project you've used claude in.
   init                   Scaffold a commandem.toml manifest in the current dir.
-  manifest               Show or edit a project's polaris.toml convention fields (comment-preserving).
+  manifest               Show or edit a project's commandem.toml convention fields (comment-preserving).
   migrate                Import beacon's project registry into polaris's.
   new                    Bootstrap a new project: a built-in language scaffold, a curated GitHub starter, or any GitHub template repo.
   notes                  Per-project scratchpad: append, show, or clear timestamped notes.
@@ -136,7 +136,7 @@ Registry & hygiene:
   recipe                 Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.
   redact                 Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.
   registry               Run the self-hostable artifact registry (serve) or moderate submissions (queue/approve/reject/rekey).
-  remove                 Un-track a project from polaris's registry (in-repo polaris.toml kept).
+  remove                 Un-track a project from polaris's registry (in-repo commandem.toml kept).
   rename                 Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).
   roadmap                Show or edit a project's roadmap: its milestones/goals and the phases that support them.
   scan                   Scan a directory tree for git repos and register them in bulk.
