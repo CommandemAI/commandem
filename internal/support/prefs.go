@@ -116,11 +116,30 @@ type Preferences struct {
 
 	// UsageAutoRefresh, when true, lets `commandem usage` opportunistically keep
 	// the EXACT rate-limit % fresh: when the cached number is stale it spawns one
-	// brief Haiku probe turn (the only way to harvest the exact %, since Claude's
-	// statusLine is terminal-only) in the background, rate-limited by a cooldown.
+	// minimal headless probe turn in the background, rate-limited by a cooldown.
 	// OFF by default because it SPENDS a tiny turn -- opt-in, disclosed (no silent
 	// spend). An explicit `usage --refresh` is the manual one-shot.
+	//
+	// The old comment here said a terminal statusLine was "the only way to
+	// harvest the exact %". That stopped being true on 2026-09-08 (headless
+	// rate_limit_event carries unifiedWindows), which is what made a frequent
+	// poll affordable -- see UsageRefreshInterval.
 	UsageAutoRefresh bool `json:"usage_auto_refresh,omitempty" toml:"usage_auto_refresh,omitzero"`
+
+	// UsageRefreshInterval is how stale the cached % may get before an
+	// opportunistic refresh is due (a Go duration like "5m", "15m", "90m").
+	// Empty = the built-in default.
+	//
+	// WHY IT IS TUNABLE, with the measurement that justifies it: the probe is
+	// ONE haiku turn of 3 input + 4 output tokens, measured at $0.00057 warm /
+	// $0.0023 cold on 2026-09-15 -- the spend is the cached system prompt, not
+	// the prompt we send. So a 5-minute poll is ~$0.16/day and a 15-minute poll
+	// ~$0.06/day. That is cheap enough to choose by how fresh you want the
+	// number rather than by what you can afford, which the PTY probe never was.
+	//
+	// It is NOT free, and it spends a sliver of the very quota it measures, so
+	// it stays gated on staleness + a cooldown and OFF unless asked for.
+	UsageRefreshInterval string `json:"usage_refresh_interval,omitempty" toml:"usage_refresh_interval,omitempty"`
 
 	// SnoozeDuration is the default `commandem snooze` duration used when no
 	// --for is given (a Go duration string like "24h", "4h", "30m"). Empty =
@@ -387,6 +406,7 @@ func SavePreferences(p Preferences) error {
 	setStr("forge", p.Forge, cur.Forge)
 	setStr("agent", p.Agent, cur.Agent)
 	setStr("snooze_duration", p.SnoozeDuration, cur.SnoozeDuration)
+	setStr("usage_refresh_interval", p.UsageRefreshInterval, cur.UsageRefreshInterval)
 	// BOOL keys had NO writer at all: `prefs power_mode true` reported
 	// success, wrote nothing, and read back "(not set)" -- the silent
 	// non-persistence behind "power mode enabled but still denied"
@@ -404,6 +424,7 @@ func SavePreferences(p Preferences) error {
 	setBool("power_mode", p.PowerMode, cur.PowerMode)
 	setBool("chat_allow_override", p.ChatAllowOverride, cur.ChatAllowOverride)
 	setBool("usage_auto_refresh", p.UsageAutoRefresh, cur.UsageAutoRefresh)
+
 	setStr("local_llm_url", p.LocalLLMURL, cur.LocalLLMURL)
 	setStr("local_llm_model", p.LocalLLMModel, cur.LocalLLMModel)
 	setStr("local_llm_tier", p.LocalLLMTier, cur.LocalLLMTier)

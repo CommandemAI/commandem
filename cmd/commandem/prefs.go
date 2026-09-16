@@ -125,9 +125,15 @@ var knownPrefs = []struct {
 	},
 	{
 		Key: "usage_auto_refresh",
-		Desc: "keep the exact rate-limit % fresh automatically (spawns one brief Haiku probe turn " +
-			"when the cached % is stale, rate-limited). Spends a tiny turn; off by default.",
+		Desc: "keep the exact rate-limit % fresh automatically (one minimal headless Haiku turn " +
+			"when the cached % is stale, rate-limited). Spends ~$0.0006 per probe; off by default.",
 		Valid: []string{"true", "false"},
+	},
+	{
+		Key: "usage_refresh_interval",
+		Desc: "how stale the exact rate-limit % may get before an auto-refresh is due " +
+			"(Go duration, e.g. 5m, 10m, 90m). Empty = 90m. Measured probe cost is " +
+			"~$0.0006 warm, so 5m is ~$0.16/day; floored at 1m.",
 	},
 }
 
@@ -287,6 +293,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 			return "true"
 		}
 		return ""
+	case "usage_refresh_interval":
+		return prefs.UsageRefreshInterval
 	}
 	return ""
 }
@@ -358,6 +366,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.SnoozeDuration = value // SavePreferences validates the duration
 	case "usage_auto_refresh":
 		prefs.UsageAutoRefresh = value == "true"
+	case "usage_refresh_interval":
+		prefs.UsageRefreshInterval = value
 	}
 	return support.SavePreferences(*prefs)
 }
@@ -402,6 +412,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.SnoozeDuration = ""
 	case "usage_auto_refresh":
 		prefs.UsageAutoRefresh = false
+	case "usage_refresh_interval":
+		prefs.UsageRefreshInterval = ""
 	}
 	return support.SavePreferences(*prefs)
 }

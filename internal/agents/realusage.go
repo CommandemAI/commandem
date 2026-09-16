@@ -1,8 +1,14 @@
 package agents
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
+	"os/exec"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/claudebin"
 
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -68,4 +74,68 @@ func PersistRealUsage(windows map[string]RateWindowUsage) {
 		return
 	}
 	_ = store.WriteAtomic(realUsagePath(), data, 0o600)
+}
+
+// HarvestRealUsage refreshes claude_usage.json with ONE minimal headless turn.
+//
+// WHY THIS REPLACED THE PTY PROBE (2026-09-15). The older harvester drove an
+// INTERACTIVE claude under a pseudo-terminal so its statusLine would write the
+// cache -- expensive, needs a one-time folder-trust dialog, and built on the
+// premise that exact usage was terminal-only. That premise died on 2026-09-08:
+// headless `rate_limit_event` carries `unifiedWindows`, so a plain `claude -p`
+// is enough.
+//
+// MEASURED cost of this exact invocation (2026-09-15, haiku): 3 input tokens,
+// 4 output tokens, and $0.00057 on a warm prompt cache ($0.0023 cold). The
+// spend is almost entirely the cached system prompt, not our prompt -- which
+// is why polling this every few minutes is affordable where the PTY probe was
+// not. It is still NOT free, and it consumes a sliver of the very quota it
+// measures, so callers gate it on staleness rather than calling it blindly.
+//
+// Parsing is deliberately delegated to mapClaudeEvent, the same canonical
+// parser chat and headless agent runs use -- it already calls PersistRealUsage
+// on a rate_limit_event, so this function deliberately owns no shape knowledge
+// of its own and cannot drift from the other two harvest paths.
+func HarvestRealUsage(ctx context.Context, timeout time.Duration) error {
+	if timeout <= 0 {
+		timeout = 45 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	args := []string{
+		"-p", "hi",
+		"--model", "haiku",
+		"--output-format", "stream-json", "--verbose", // unifiedWindows rides the event stream
+		"--no-session-persistence", // a usage probe must not litter the session list
+		"--max-turns", "1",
+		"--tools", "", // no tool catalog: smaller prompt, no tool calls
+		"--exclude-dynamic-system-prompt-sections", // trim what we are billed to cache
+		"--system-prompt", "Reply with one character.",
+	}
+	cmd := exec.CommandContext(ctx, claudebin.Path(), args...)
+	cmd.Env = claudeEnv()
+	cmd.Stdin = nil
+	out, err := cmd.Output()
+	if err != nil && len(out) == 0 {
+		return fmt.Errorf("usage probe: %w", err)
+	}
+	before := time.Now()
+	found := false
+	for _, line := range bytes.Split(out, []byte("\n")) {
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		// mapClaudeEvent persists usage as a side effect of parsing the
+		// rate_limit_event; we only need to know one arrived.
+		for _, ev := range mapClaudeEvent(line, before) {
+			if ev.Event == "ratelimit" {
+				found = true
+			}
+		}
+	}
+	if !found {
+		return fmt.Errorf("usage probe: no rate_limit_event in %d bytes of output", len(out))
+	}
+	return nil
 }
