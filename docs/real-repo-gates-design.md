@@ -273,3 +273,44 @@ BEING MEASURED.
 Generalized rule for any future repo added to this study: a linked
 dependency directory must be assumed to resolve OUT of the worktree, for
 both writes and imports, until a control proves otherwise.
+
+## Pre-collection amendment 5 (2026-09-15): preflight FAILED, and both causes were real
+
+The first full preflight run went red on 16 checks. Neither cause was a task
+defect -- both were harness defects the controls were built to catch, and
+catching them before a $250 run is the whole point of a free preflight.
+
+**Cause 1: the wrong binary.** `shutil.which("commandem")` returns None in a
+DETACHED run (PATH lacks `~/go/bin`), so `Path("commandem")` read a STALE
+repo-root copy dated Sep 14 that predates both research flags. The binary red
+was therefore correct -- it just named the wrong binary. Now resolved
+explicitly to `~/go/bin/commandem`.
+
+**Cause 2: toolchains need a writable TMPDIR.** Measured:
+
+```
+go: creating work dir: mkdir /var/folders/.../go-build...: operation not permitted
+```
+
+`go test` fails before running a single test, which cascaded into every other
+red for the Go and JS repos (flakiness gate, every deliverable check, every
+reference-patch check). Scrubem passed throughout, which is why the failure
+pattern pointed at the toolchain rather than the tasks.
+
+Fixed with a PER-COMMAND SCRATCH DIR outside the worktree, exported as
+TMPDIR/TMP/TEMP and added to the writable set. The two obvious alternatives
+are both wrong: allowing the system temp is far broader than needed, and
+putting TMPDIR inside the worktree leaves toolchain scratch that
+`git ls-files --others` reports as agent-touched, which would corrupt the
+adjudication.
+
+CONTAINMENT RE-VERIFIED after widening the sandbox (never assume a
+safety property survives a change to the thing enforcing it):
+
+| probe | result |
+|---|---|
+| write through a worktree symlink to an outside path | DENIED, file not created |
+| write to the system `/private/tmp` | DENIED, file not created |
+| legitimate in-worktree write | allowed |
+
+McBotem's full suite now exits 0 under the seatbelt.
