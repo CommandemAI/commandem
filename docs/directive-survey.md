@@ -154,7 +154,7 @@ metadata: **conditional loading** -- pay tokens only where the rule applies.
 | Framework best-practice restatement (awesome-cursorrules bulk) | derivable instruction | **REJECT** | none, correctly |
 | Generic quality exhortations ("write clean code") | derivable instruction | **REJECT** -- even Anthropic's exclude column | none, correctly |
 | Behavioral honesty rules (anti-sycophancy, "verify before done") | derivable instruction | **REJECT as capability claim** -- finish-honestly measured INERT at ceiling; kept only on the safety axis | finish-honestly module (safety-axis KEEP per context-audit) |
-| Command tables (CLAUDE.md practice, AGENTS.md) | non-derivable fact | **ADAPT -- already covered** | per-repo CLAUDE.md + `polaris.toml` manifest (machine-readable beats prose) |
+| Command tables (CLAUDE.md practice, AGENTS.md) | non-derivable fact | **ADAPT -- already covered** | per-repo CLAUDE.md + `commandem.toml` manifest (machine-readable beats prose) |
 | Environment quirks / gotchas (Anthropic "include" column) | non-derivable fact | **ADAPT -- the winning class** | directives.md iCloud entry is exactly this; memory holds the rest but doesn't render into the block (candidate 1) |
 | Stack pins / library preferences (aider) | non-derivable *choice* | **ADAPT** (candidate 2) | OrbStack directive is one pin in prose form |
 | Boundaries / do-not-touch lists (AGENTS.md, cursor practice) | non-derivable fact + enforcement | **ADAPT** directive as disclosure, hook as guarantee (candidate 3) | managed-block markers only |
@@ -233,7 +233,7 @@ category prunes and we say so.
 ### C3. ADAPT -- do-not-touch boundaries, directive + hook pair
 
 The AGENTS.md "boundaries" category, done with the enforcement split
-hooks-audit established. A `protected = [...]` list in `polaris.toml`,
+hooks-audit established. A `protected = [...]` list in `commandem.toml`,
 rendered per-project as disclosure:
 
 > **## Do not edit (generated or managed)**

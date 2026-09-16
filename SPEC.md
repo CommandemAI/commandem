@@ -8,25 +8,25 @@ manifests remain valid — the field is optional).
 
 ## 1. How a project joins commandem
 
-A project declares itself with a **`polaris.toml` manifest committed at
+A project declares itself with a **`commandem.toml` manifest committed at
 its root**. This file is the authoritative self-description — it travels
 with the code, is versioned with it, and is what "adopting the commandem
 format" means concretely.
 
 ```
 cd ~/code/my-project
-commandem init                 # scaffolds ./polaris.toml
-$EDITOR polaris.toml         # uncomment a mode, fill required fields
+commandem init                 # scaffolds ./commandem.toml
+$EDITOR commandem.toml         # uncomment a mode, fill required fields
 commandem add .                # validates + registers; re-run to re-sync
 ```
 
 The central registry (`~/Library/Application Support/polaris/projects/`)
 is a **materialized index**, not the source of truth: `commandem add`
 copies the validated manifest there under a `<slug>.toml`. Editing the
-in-repo `polaris.toml` and re-running `commandem add .` re-syncs. (Beacon's
+in-repo `commandem.toml` and re-running `commandem add .` re-syncs. (Beacon's
 old TOMLs bootstrap-import via `commandem migrate`.)
 
-## 2. `polaris.toml` schema
+## 2. `commandem.toml` schema
 
 | field | type | required | meaning |
 |---|---|---|---|
@@ -179,12 +179,12 @@ to start it.
   read-only inspectors, also outside the project contract (no
   manifest fields): `config` lists/prints a project's Claude
   config/instruction files (CLAUDE.md, `.claude/settings*`,
-  `.mcp.json`, polaris.toml) — project-scoped, never the user's
+  `.mcp.json`, commandem.toml) — project-scoped, never the user's
   global `~/.claude`; `stats` aggregates Claude usage (your vs agent
   messages, tokens) + cheap git facts. `--json` shapes back the
   window's Config/Stats tabs (stable contracts, same bump rule).
   `commandem remove` deletes only the materialized registry entry; the
-  in-repo polaris.toml (the source of truth, §1) is never touched.
+  in-repo commandem.toml (the source of truth, §1) is never touched.
 - Notion / external sinks are downstream of `status --json`, never a
   source — the local-first stance is contractual. `commandem sync notion`
   (phase 12, shipped) is **strictly one-way**: it upserts one page per

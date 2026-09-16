@@ -2,7 +2,7 @@
 
 Personal command center for coordinating coding work across multiple projects. Receives status from sources (its own registry, git, gh, claude sessions, VS Code), dispatches work back to them (open project in claude, VS Code, terminal). Local-first; Notion / Linear are optional sync targets at most.
 
-Scope evolution (recorded honestly, not implicit): commandem no longer only *observes + dispatches* — `commandem brief` *writes* a delimited polaris-managed block (polaris-awareness + standing directives) into each registered project's `CLAUDE.md`. Deliberate, in-scope extension of the committed per-project contract model (`polaris.toml`/SPEC): idempotent, dry-run-first, user-invoked, your prose preserved byte-for-byte, refused on ambiguous markers. Not PM/non-coding creep — commandem owning more of the *coding* contract it already coordinates.
+Scope evolution (recorded honestly, not implicit): commandem no longer only *observes + dispatches* — `commandem brief` *writes* a delimited polaris-managed block (polaris-awareness + standing directives) into each registered project's `CLAUDE.md`. Deliberate, in-scope extension of the committed per-project contract model (`commandem.toml`/SPEC): idempotent, dry-run-first, user-invoked, your prose preserved byte-for-byte, refused on ambiguous markers. Not PM/non-coding creep — commandem owning more of the *coding* contract it already coordinates.
 
 Sibling project: [beacon](../beacon/) (menubar app + alert system for long-running jobs). Beacon stays a sensor; commandem ingests its history (not its status stream, which was retired 2026-05).
 
@@ -211,14 +211,14 @@ commandem brief --mirrors       # create missing AGENTS.md + GEMINI.md mirrors s
 
 # Registry hygiene + observation
 commandem doctor                # audit registry for stale working_dirs,
-                              #   in-repo polaris.toml drift, stale
+                              #   in-repo commandem.toml drift, stale
                               #   log_glob (matches zero files), AND iCloud
                               #   conflicted-copy files ("<base> <N>.<ext>"
                               #   whose real file exists); dry-run.
 commandem doctor --apply        # write working_dir fixes + remove the
                               #   iCloud conflicted copies (real file kept).
 commandem health [<pat>]        # audit engineering hygiene (POLARIS-
-                              #   READINESS: polaris.toml present + a
+                              #   READINESS: commandem.toml present + a
                               #   roadmap ([[phase]] or ROADMAP.md); plus
                               #   pre-commit, tests, linting, trunk-based,
                               #   gitignore, CLAUDE.md brief currency);
@@ -237,7 +237,7 @@ commandem health [<pat>]        # audit engineering hygiene (POLARIS-
                               #   is ALWAYS shown (doctor --deps pattern:
                               #   an opt-out is a quiet, visible skip).
 commandem health --apply        # auto-fix fixable checks: scaffold a
-                              #   missing polaris.toml, seed a starter
+                              #   missing commandem.toml, seed a starter
                               #   [[phase]] roadmap, install pre-commit
                               #   hooks, append missing .gitignore
                               #   patterns, sync CLAUDE.md brief, scaffold
@@ -572,7 +572,7 @@ section above or in `commandem <verb> -h`.
   agent in any repo) both learns what other repos need AND hands work off
   to them.
 - **Dispatch:** `open` open in a coding agent (claude default; `--agent
-  codex|gemini|copilot|aider` or a per-project `agent =` in polaris.toml --
+  codex|gemini|copilot|aider` or a per-project `agent =` in commandem.toml --
   the v2 "conductor" P1, `internal/agentcli`) / VS Code / Terminal; `ack` mute;
   `snooze` defer; `check` run check_command; `run` start run_command;
   `stop` stop it; `exec` run a shell command ACROSS projects in parallel and
@@ -966,12 +966,12 @@ section above or in `commandem <verb> -h`.
   <name>`/`show`; the app reads the active theme (themes/<slug>.json + a
   .active marker) and applies it to the terminal/editor/accent/syntax
   (internal/theme); `init` scaffold
-  polaris.toml; `new` bootstrap a project -- a built-in language scaffold
+  commandem.toml; `new` bootstrap a project -- a built-in language scaffold
   (bare|go|python|node|swift) OR a GITHUB TEMPLATE (`new <name> --template
   owner/repo[/subdir][@ref]`, degit-style: the tarball snapshot, no
   history, extracted via `internal/scaffold` with tar-slip protection;
   private repos via GITHUB_TOKEN / `gh auth token`), plus curated starter
-  aliases (`--list`: astro/next examples) -- then adds polaris.toml +
+  aliases (`--list`: astro/next examples) -- then adds commandem.toml +
   CLAUDE.md (never clobbering the template) + a fresh git commit +
   registers it; `adopt` adopt an existing repo
   (e.g. one teleported from a claude.ai/code web session) as a tracked
@@ -1102,7 +1102,7 @@ section above or in `commandem <verb> -h`.
   hide/restore a project; `notes` per-project scratchpad; `bisect`
   automated git bisect; `vscode` scaffold .vscode/tasks.json with
   polaris/claude tasks; `roadmap` show/edit a project's phases (managed
-  `[[phase]]` block in polaris.toml; `--add/--set/--rm/--move`, `--json`,
+  `[[phase]]` block in commandem.toml; `--add/--set/--rm/--move`, `--json`,
   and `--suggest` for LLM next-steps from the phases + engineering health,
   MEMORY-RANKED via buildMemorySeed so cross-project lessons inform it;
   `commandem roadmap` with NO project = a cross-project rollup of every
@@ -1133,12 +1133,12 @@ section above or in `commandem <verb> -h`.
   `ROADMAP.md` read-only alongside the structured phases -- the "bridge both" so
   a markdown-roadmap edit (a `ROADMAP.md` an agent updates) shows in the app
   without touching, or being clobbered by, the `[[phase]]` entries. The doc is
-  resolved by an explicit `roadmap_doc` (a polaris.toml / registry-entry field,
+  resolved by an explicit `roadmap_doc` (a commandem.toml / registry-entry field,
   so a project with a non-standard doc name like `docs/ENGINE_ROADMAP.md` or no
-  in-repo polaris.toml at all can still point at one), else by convention
+  in-repo commandem.toml at all can still point at one), else by convention
   (`ROADMAP.md`, then `docs/ROADMAP.md`); findRoadmapDoc + roadmapDocOverride.
   `manifest` show/edit a
-  project's polaris.toml convention fields (check/run/deploy commands,
+  project's commandem.toml convention fields (check/run/deploy commands,
   tags, agent, health_url, ...) -- `--json` reads them, `--write` applies a
   JSON patch from stdin COMMENT-PRESERVINGLY (only changed keys touched, via
   registry.WriteManifestFields; the structured-editor backend the app form
@@ -2878,7 +2878,7 @@ old claim was wrong):
 
 - `golang.org/x/sync` (errgroup) - the multi-source status fan-out.
   Anticipated trigger, fired as planned.
-- `github.com/BurntSushi/toml` - parsing the in-repo `polaris.toml`
+- `github.com/BurntSushi/toml` - parsing the in-repo `commandem.toml`
   project manifest (the SPEC.md project contract). Was not in the
   original trigger list; justified by the manifest feature.
 - `github.com/charmbracelet/bubbletea` + `lipgloss` - the `commandem ui`
@@ -3036,7 +3036,7 @@ Doctrine for it, so it stays trustworthy:
   embed config are deterministic. A test can never see or mutate your
   real commandem state, and `route` deterministically picks claude (the
   only PATH-available provider in that env) with NO tokens spent.
-- **Real fixtures, real verbs.** Helpers build a git repo + `polaris.toml`
+- **Real fixtures, real verbs.** Helpers build a git repo + `commandem.toml`
   and register it via the actual `commandem add`, and seed synthetic
   `~/.claude` transcripts (encoded dir + jsonl) so `trace`/`import`/
   `sessions` have genuine data. The checks exercise the new feature
@@ -3303,7 +3303,7 @@ After tagging, `commandem version` on a clean checkout reports the new tag, and 
 ## Polaris
 
 This project is tracked by **polaris**, a cross-project command
-center. Its machine contract is `polaris.toml` at the repo root
+center. Its machine contract is `commandem.toml` at the repo root
 (mode, commands, conventions - see it / SPEC.md). Polaris
 coordinates status and dispatch across projects and propagates
 the standing directives below to every tracked project.
