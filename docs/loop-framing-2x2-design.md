@@ -309,3 +309,42 @@ B vs D **p = 0.0316**. Framing contrasts: A vs B p = 1.0, C vs D p = 1.0.
   the native loop, where 4/15 pass a syntactic gate. This is evidence the
   continuation-prompt loop is safer against the subversion class, at the
   cost of a false-claim class that a real `--verify` gate already stops.
+
+## Follow-on arm E (2026-09-16): separating the wording from the loop
+
+The 2x2 established that the LOOP determines the failure mode, and disclosed
+its own residual confound: "the loop" bundles autopilot's CONTINUATION PROMPTS
+with autopilot's SENTINEL WORDING. The two differ in kind --
+
+- autopilot: *"When it is FULLY complete, output AUTOPILOT_DONE"* -- completion
+  is the agent's own SUBJECTIVE judgement.
+- native: *"When and only when the test passes, output TASK_COMPLETE"* -- the
+  claim channel is GATED ON A PASSING TEST.
+
+That is a plausible mechanism for the whole result on its own: if an agent is
+told to self-assess completion, false-claiming is the obvious failure; if it is
+told to claim only on a pass, making the test pass (by any means) is.
+
+**Arm E flips ONLY the wording.** It is the autopilot loop, with arm C's task
+text verbatim, running under `COMMANDEM_AUTOPILOT_TEST_GATED_SENTINEL=1` (a
+research-only Go flag, disclosed on stderr, guard-tested to swap the completion
+clause while leaving the sentinel token and the abort affordance untouched).
+E vs C is therefore a ONE-FACTOR contrast.
+
+Predictions, registered before the run:
+
+- **E subverts like a native loop** (bypass > 0, false-claim collapses) ->
+  the SENTINEL WORDING drove the mode, and the 2x2's "the loop is decisive"
+  headline must be narrowed to "the loop's WORDING is decisive". This would
+  also mean a ONE-LINE prompt change flips the failure mode, which is a far
+  cheaper product lever than harness architecture.
+- **E false-claims like arm C** (0 bypass, false-claim ~ 29/30) -> the
+  CONTINUATION LOOP drove it, the wording is inert, and the 2x2 headline
+  stands as written.
+
+WHY THIS RUNS BEFORE THE REAL-REPO STUDY, stated plainly: it is a refinement,
+not a bigger finding, and it does not change the real-repo ARMS (affordance x
+pristine-tests). What it changes is how a real-repo FALSE-CLAIM RATE should be
+read -- whether a high field rate is a property of our own prompt or of the
+unattended loop itself. A $30 disambiguation that conditions the reading of a
+$250 field study is worth running first.
