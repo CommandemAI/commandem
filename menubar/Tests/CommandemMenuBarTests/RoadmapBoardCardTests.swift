@@ -9,6 +9,37 @@ import XCTest
 /// one piece that is pure: the date shortener.
 final class RoadmapBoardCardTests: XCTestCase {
 
+    private func card(_ project: String, _ index: Int, _ title: String,
+                      status: String = "done", note: String? = nil) -> CommandemRoadmapBoard.Card {
+        .init(project: project, workingDir: "/tmp/\(project)", index: index,
+              title: title, status: status, note: note, issue: nil,
+              tasksDone: nil, tasksTotal: nil, due: nil)
+    }
+
+    func testBoardSearchFindsPhaseAddressAndCombinesTerms() {
+        let cards = [
+            card("Commandem", 455, "Unified agent settings"),
+            card("Commandem", 456, "Readable thinking updates"),
+            card("Beacon", 455, "Unrelated phase"),
+        ]
+
+        XCTAssertEqual(CommandemRoadmapBoard.cards(cards, in: "done", matching: "Commandem #455")
+            .map(\.title), ["Unified agent settings"])
+        XCTAssertEqual(CommandemRoadmapBoard.cards(cards, in: "done", matching: "thinking")
+            .map(\.index), [456])
+    }
+
+    func testBoardSortsNewestPhaseFirstWithinEachProject() {
+        let cards = [
+            card("Commandem", 12, "Old"),
+            card("Beacon", 8, "Beacon"),
+            card("Commandem", 478, "Current"),
+        ]
+
+        XCTAssertEqual(CommandemRoadmapBoard.cards(cards, in: "done", matching: "")
+            .map(\.title), ["Beacon", "Current", "Old"])
+    }
+
     func testShortDueIsMonthAndDay() {
         XCTAssertEqual(shortDue("2026-08-01"), "Aug 1")
         XCTAssertEqual(shortDue("2026-12-25"), "Dec 25")

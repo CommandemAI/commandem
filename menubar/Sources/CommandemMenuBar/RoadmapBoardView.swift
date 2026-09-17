@@ -27,6 +27,7 @@ struct RoadmapBoardView: View {
     @State private var loading = true
     @State private var working = false
     @State private var mode: Mode = .board
+    @State private var searchText = ""
     private enum Mode: String, CaseIterable { case board = "Board", list = "List" }
     // Pending bulk-queue selection: non-nil drives the confirm dialog. Each card
     // becomes a plan-only `commandem enqueue <project> "<phase title>"`.
@@ -45,8 +46,7 @@ struct RoadmapBoardView: View {
     private func recomputeColumns() {
         var next: [String: [CommandemRoadmapBoard.Card]] = [:]
         for status in CommandemRoadmapBoard.columns {
-            next[status] = cards.filter { $0.status == status }
-                .sorted { $0.project < $1.project }
+            next[status] = CommandemRoadmapBoard.cards(cards, in: status, matching: searchText)
         }
         columnCache = next
     }
@@ -60,6 +60,22 @@ struct RoadmapBoardView: View {
                 Text("Roadmap").font(embedded ? .headline : .title2).bold()
                 if working { ProgressView().controlSize(.small) }
                 Spacer()
+                HStack(spacing: Space.xs) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Find phase or project", text: $searchText)
+                        .textFieldStyle(.plain)
+                    if !searchText.isEmpty {
+                        Button { searchText = "" } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Clear roadmap search")
+                    }
+                }
+                .padding(.horizontal, Space.sm)
+                .frame(width: embedded ? 180 : 220, height: 26)
+                .background(RoundedRectangle(cornerRadius: Radius.sm)
+                    .fill(Color.secondary.opacity(0.10)))
                 queueMenu
                 Picker("", selection: $mode) {
                     ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -110,6 +126,7 @@ struct RoadmapBoardView: View {
         } message: {
             Text("Each phase becomes a plan-only queued run (kind=enqueue, --mode plan). Nothing executes until you start the runner.")
         }
+        .onChange(of: searchText) { _ in recomputeColumns() }
         .task {
             if let previewCards {
                 cards = previewCards
@@ -150,6 +167,8 @@ struct RoadmapBoardView: View {
                                 Circle().fill(statusColor(status)).frame(width: 7, height: 7)
                                 Text(c.project).font(.callout).foregroundStyle(.secondary)
                                     .frame(width: 150, alignment: .leading)
+                                Text("#\(c.index)").font(.caption.monospacedDigit())
+                                    .foregroundStyle(.tertiary)
                                 Text(c.title).font(.callout)
                                 Spacer()
                             }
