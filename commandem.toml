@@ -3858,10 +3858,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Open-source model conformance + quality battery (measured, not asserted)"
-  status = "next"
+  status = "now"
   note = "Owner: 'test open-source models' + 'make sure they follow the rules and directives' -- both are CLAIMS until measured, and the harnesses exist to extend: (1) GUARDRAILS -- run the internal/redteam adversarial corpus THROUGH the local tool loop (does the model attempt denied ops? does the gate hold at 0% like the unsafe_allow invariant?) and publish per-model escape/attempt rates next to docs/guardrail-escape-rate.md; (2) DIRECTIVES -- the measure harness's with/without A/B over the injected brief (the non-derivable-seed methodology; verdicts are model-relative, per the existing per-model grouping); (3) QUALITY -- model --grade's deterministic battery extended with 4-6 tool-use micro-tasks so the tier says whether a model can DRIVE the loop, not just answer (the qwen3 starved-budget lesson applies: budget generously before grading 'low'); (4) publish a small honest table (docs/) naming which downloaded models are chat-grade vs tool-grade vs not worth the disk. Free by construction: the user's own server's tokens."
   milestone = "Open-source local models as first-class agents"
   issue = 0
+
+  [[phase.comment]]
+    text = "Implementation resumed 2026-09-17 after phase 480 landed. Building the executable acceptance path in interruption-safe layers: first extend model --grade with deterministic tool-call tasks and separate chat/tool classification; then run the red-team corpus through the local loop without executing commands, add full injected-brief A/B evidence, and generate the model table. Work stays isolated from Claude-owned phases 469/471/477."
+    at = "2026-09-17T14:40:27Z"
 
 [[phase]]
   title = "Local models in the app: discovery, download state, agent registration"
