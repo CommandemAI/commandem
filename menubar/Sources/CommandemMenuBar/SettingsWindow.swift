@@ -10,15 +10,14 @@ import SwiftUI
 struct SettingsWindowView: View {
     @State private var showPolicyEditor = false
     @State private var showDirectivesEditor = false
+    @State private var showAgentModelManager = false
     // A plain (non-observed) reference: Settings only needs the resolved
     // commandem path to shell `prefs --json`; it must not re-render on the
     // stream's ticks.
     let model: CommandemModel
 
-    @AppStorage(ChatModelPrefs.defaultKey) private var defaultModel = "default"
-    @AppStorage("commandem.defaultChatModel.codex") private var defaultCodexModel = "default"
-    @AppStorage(ChatModePrefs.defaultKey) private var defaultMode = "default"
-    @AppStorage(ChatEffortPrefs.defaultKey) private var defaultEffort = "default"
+    @AppStorage(ChatAgentPrefs.defaultKey) private var defaultAgent = "claude"
+    @AppStorage(AgentModelPreferences.key) private var agentModelCatalog = ""
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @AppStorage(StatusPalette.styleKey) private var statusStyle = StatusPalette.style.rawValue
@@ -190,26 +189,18 @@ struct SettingsWindowView: View {
             }
             }
             if showsTab("chat-defaults") { Section("Chat defaults") {
-                Picker("Default agent", selection: Binding(
-                    get: { UserDefaults.standard.string(forKey: ChatAgentPrefs.defaultKey) ?? "claude" },
-                    set: { UserDefaults.standard.set($0, forKey: ChatAgentPrefs.defaultKey) })) {
-                    ForEach(ChatAgentPrefs.all, id: \.self) { Text(ChatAgentPrefs.label($0)).tag($0) }
-                }
-                Picker("Default Claude model", selection: $defaultModel) {
-                    ForEach(ChatModelPrefs.all, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
-                }
-                Picker("Default Codex model", selection: $defaultCodexModel) {
-                    ForEach(ChatProviderModels.models(for: "codex", selected: defaultCodexModel), id: \.self) {
-                        Text(ChatProviderModels.label($0, agent: "codex")).tag($0)
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Agents & models")
+                        let agent = ChatAgentPrefs.all.contains(defaultAgent) ? defaultAgent : "claude"
+                        let selectedModel = ChatModelPrefs.globalModel(for: agent)
+                        Text("Default: \(ChatAgentPrefs.label(agent)) · \(ChatProviderModels.label(selectedModel, agent: agent, preferencesRaw: agentModelCatalog))")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
+                    Spacer()
+                    Button("Manage…") { showAgentModelManager = true }
                 }
-                Picker("Default mode", selection: $defaultMode) {
-                    ForEach(ChatModePrefs.all, id: \.self) { Text(ChatModePrefs.label($0)).tag($0) }
-                }
-                Picker("Default effort", selection: $defaultEffort) {
-                    ForEach(ChatEffortPrefs.all, id: \.self) { Text(ChatEffortPrefs.label($0)).tag($0) }
-                }
-                Text("New chats start with these; each project can override them in its composer bar. \"Claude's default\" sends no model/effort flag, so Claude uses your account's own current default (Commandem doesn't pin a specific one).")
+                Text("Order or hide agents and models, add custom model IDs and aliases, and set global or per-project agent, model, effort, and tool defaults.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Suggest a cheaper model for simple tasks", isOn: $modelNudge)
                 Toggle("Show chat suggestion chips", isOn: $chatSuggestions)
@@ -219,7 +210,11 @@ struct SettingsWindowView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Toggle("Fall back to another model when rate-limited", isOn: $switchOnFlag)
                 Picker("Fallback model", selection: $flagFallbackModel) {
-                    ForEach(ChatModelPrefs.all, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
+                    ForEach(ChatProviderModels.models(for: "claude", selected: flagFallbackModel,
+                                                      preferencesRaw: agentModelCatalog), id: \.self) {
+                        Text(ChatProviderModels.label($0, agent: "claude",
+                                                      preferencesRaw: agentModelCatalog)).tag($0)
+                    }
                 }
                 .disabled(!switchOnFlag)
             }
@@ -649,6 +644,10 @@ struct SettingsWindowView: View {
         .sheet(isPresented: $showFileEditor) { SettingsFileEditor(commandemPath: model.commandemPath) }
         .sheet(isPresented: $showPolicyEditor) { PolicyEditorSheet(commandemPath: model.commandemPath) }
         .sheet(isPresented: $showDirectivesEditor) { DirectivesEditorSheet(commandemPath: model.commandemPath) }
+        .sheet(isPresented: $showAgentModelManager) {
+            AgentModelSettingsView(projects: model.projects.map(\.name),
+                                   commandemPath: model.commandemPath)
+        }
         .onAppear { refreshDesktopStatus() }
         .confirmationDialog("Reset preferences to defaults?",
                             isPresented: $confirmReset, titleVisibility: .visible) {
@@ -730,6 +729,7 @@ struct SettingsWindowView: View {
         "commandem.pinnedProjects", "commandem.hiddenProjects", // curation
         "commandem.customCommands",               // user-authored content
         "commandem.agentName",                    // fleet identity (settings.toml mirrors)
+        AgentModelPreferences.key,                 // user-curated provider/model catalog
         "commandem.recipeRegistry",               // infra endpoint (CLI mirrors)
         "commandem.settingsTab",                  // navigation state
         "commandem.lastProject", "commandem.lastSecondary", "commandem.lastTab",
@@ -743,6 +743,12 @@ struct SettingsWindowView: View {
     private func resetPrefs() {
         let d = UserDefaults.standard
         for key in Self.resettableKeys { d.removeObject(forKey: key) }
+        for key in d.dictionaryRepresentation().keys
+            where key.hasPrefix(ChatModelPrefs.defaultKey + ".")
+                || key.hasPrefix(ChatEffortPrefs.defaultKey + ".")
+                || key.hasPrefix(ChatModePrefs.defaultKey + ".") {
+            d.removeObject(forKey: key)
+        }
     }
 
     // MARK: Claude Desktop integration

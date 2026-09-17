@@ -868,6 +868,7 @@ struct MenuContent: View {
     @AppStorage(ChatModePrefs.defaultKey) private var defaultMode = "default"
     @AppStorage(ChatModelPrefs.defaultKey) private var defaultModel = "default"
     @AppStorage(ChatEffortPrefs.defaultKey) private var defaultEffort = "default"
+    @AppStorage(AgentModelPreferences.key) private var agentModelCatalog = ""
     @AppStorage(ChatAppearancePrefs.colorKey) private var bubbleColor = "Blue"
     @AppStorage(ChatAppearancePrefs.designKey) private var chatFontDesign = "System"
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "100"
@@ -1058,9 +1059,12 @@ struct MenuContent: View {
             // composer and mode menus already use. Guarded by
             // RenderStormGuardTests.testNoPickersInsideMenuContent.
             Section("Default model") {
-                ForEach(ChatModelPrefs.all, id: \.self) { m in
+                ForEach(ChatProviderModels.models(for: "claude", selected: defaultModel,
+                                                  preferencesRaw: agentModelCatalog), id: \.self) { m in
                     Button { defaultModel = m } label: {
-                        menuCheck(ChatModelPrefs.label(m), selected: defaultModel == m)
+                        menuCheck(ChatProviderModels.label(m, agent: "claude",
+                                                           preferencesRaw: agentModelCatalog),
+                                  selected: defaultModel == m)
                     }
                 }
             }

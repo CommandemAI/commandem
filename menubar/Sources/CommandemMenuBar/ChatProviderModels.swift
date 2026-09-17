@@ -89,9 +89,9 @@ enum ChatProviderModels {
     /// The local twin of refreshCodex, through the same Go contract
     /// (`model --agent local --json`). Same discipline: one in flight, one
     /// per minute, a failed shell keeps the current list.
-    @MainActor static func refreshLocal(commandemPath: String?) async {
+    @MainActor static func refreshLocal(commandemPath: String?, force: Bool = false) async {
         guard let commandemPath, !localRefreshInFlight else { return }
-        if let last = lastLocalRefresh, Date().timeIntervalSince(last) < 60 { return }
+        if !force, let last = lastLocalRefresh, Date().timeIntervalSince(last) < 60 { return }
         localRefreshInFlight = true
         defer { localRefreshInFlight = false }
         lastLocalRefresh = Date()
@@ -121,21 +121,29 @@ enum ChatProviderModels {
     }
 
     @MainActor
-    static func models(for agent: String, selected: String = "default") -> [String] {
-        var result: [String]
+    static func baseModels(for agent: String) -> [String] {
         switch agent {
-        case "claude": result = ChatModelPrefs.all
-        case "codex": result = ["default"] + codexModels
-        case "local": result = ["default"] + localModels
-        default: result = ["default"]
+        case "claude": return ChatModelPrefs.all
+        case "codex": return ["default"] + codexModels
+        case "local": return ["default"] + localModels
+        default: return ["default"]
         }
-        if !selected.isEmpty && !result.contains(selected) { result.append(selected) }
-        return result
     }
 
-    static func label(_ model: String, agent: String) -> String {
-        if agent == "claude" { return ChatModelPrefs.label(model) }
-        return model == "default" ? "\(ChatAgentPrefs.label(agent))'s default" : model
+    @MainActor
+    static func models(for agent: String, selected: String = "default",
+                       preferencesRaw: String? = nil, includeHidden: Bool = false) -> [String] {
+        AgentModelPreferences.models(agent: agent, base: baseModels(for: agent),
+                                     selected: selected, raw: preferencesRaw,
+                                     includeHidden: includeHidden)
+    }
+
+    static func label(_ model: String, agent: String, preferencesRaw: String? = nil) -> String {
+        let fallback: String
+        if agent == "claude" { fallback = ChatModelPrefs.label(model) }
+        else { fallback = model == "default" ? "\(ChatAgentPrefs.label(agent))'s default" : model }
+        return AgentModelPreferences.label(model: model, agent: agent,
+                                           fallback: fallback, raw: preferencesRaw)
     }
 }
 
@@ -149,6 +157,7 @@ struct ChatProviderPicker: View {
     var effort: Binding<String>? = nil
     @State private var editingModel = false
     @State private var customModel = ""
+    @AppStorage(AgentModelPreferences.key) private var preferencesRaw = ""
 
     // Native menu-style Pickers can retain their AppKit title color across a
     // nested hosting boundary. Pin the imported palette foreground directly;
@@ -160,23 +169,19 @@ struct ChatProviderPicker: View {
     var body: some View {
         HStack {
             ProviderSelectionMenu(title: "Agent", selection: $agent,
-                                  choices: ChatAgentPrefs.all,
+                                  choices: AgentModelPreferences.visibleAgents(raw: preferencesRaw,
+                                                                               selected: agent),
                                   label: ChatAgentPrefs.label, maxWidth: 120,
                                   foreground: pickerForeground)
             ProviderSelectionMenu(title: "Model", selection: $model,
-                                  choices: ChatProviderModels.models(for: agent, selected: model),
-                                  label: { ChatProviderModels.label($0, agent: agent) },
-                                  maxWidth: 190, foreground: pickerForeground)
-            if agent == "codex" || agent == "gemini" || agent == "antigravity" {
-                Button {
-                    customModel = model == "default" ? "" : model
-                    editingModel = true
-                } label: {
-                    Image(systemName: "pencil")
-                }
-                .buttonStyle(.borderless)
-                .help("Enter a \(ChatAgentPrefs.label(agent)) model ID")
-                .accessibilityLabel("Enter a \(ChatAgentPrefs.label(agent)) model ID")
+                                  choices: ChatProviderModels.models(for: agent, selected: model,
+                                                                    preferencesRaw: preferencesRaw),
+                                  label: { ChatProviderModels.label($0, agent: agent,
+                                                                    preferencesRaw: preferencesRaw) },
+                                  maxWidth: 190, foreground: pickerForeground,
+                                  contextActionTitle: supportsCustomModel
+                                      ? "Enter Custom \(ChatAgentPrefs.label(agent)) Model…" : nil,
+                                  onContextAction: supportsCustomModel ? beginEditingCustomModel : nil)
                 .popover(isPresented: $editingModel) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("\(ChatAgentPrefs.label(agent)) model ID").font(.headline)
@@ -189,14 +194,20 @@ struct ChatProviderPicker: View {
                     }
                     .padding().frame(width: 300)
                 }
-            }
-            if let effort, agent == "codex" || agent == "antigravity" {
-                DeferredMenu(title: "Effort: \(effort.wrappedValue)", accessibilityLabel: "Reasoning effort") {
-                    ChatProviderModels.efforts(for: agent, model: model).map { value in
-                        DeferredMenu.Item(title: value == "default" ? "Provider default" : value.capitalized,
-                                          checked: value == effort.wrappedValue) { effort.wrappedValue = value }
-                    }
-                }
+            // Use the same selector chrome as Agent and Model. Effort was
+            // originally added with DeferredMenu, whose native accessory-bar
+            // bezel made one member of this three-control group look unrelated.
+            // This picker is already isolated with the other provider controls,
+            // and its bounded 4-6 choices stay well below the eager-menu cost
+            // that DeferredMenu exists to avoid in streaming row subtrees.
+            if let effort, agent == "codex" || agent == "antigravity" || agent == "claude" || agent.isEmpty {
+                ProviderSelectionMenu(
+                    title: "Effort", selection: effort,
+                    choices: ChatProviderModels.efforts(for: agent, model: model),
+                    label: { value in
+                        value == "default" ? "Provider default" : ChatEffortPrefs.label(value)
+                    },
+                    maxWidth: 150, foreground: pickerForeground)
             }
             Spacer(minLength: 0)
         }
@@ -214,9 +225,25 @@ struct ChatProviderPicker: View {
         }
     }
 
+    private var supportsCustomModel: Bool {
+        agent == "codex" || agent == "gemini" || agent == "antigravity"
+    }
+
+    private func beginEditingCustomModel() {
+        customModel = model == "default" ? "" : model
+        editingModel = true
+    }
+
     private func applyCustomModel() {
         let value = customModel.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return }
+        var config = AgentModelPreferences.decode(preferencesRaw)
+        var provider = config.providers[agent] ?? .init()
+        if !provider.customModels.contains(value) { provider.customModels.append(value) }
+        provider.hiddenModels.removeAll { $0 == value }
+        if !provider.modelOrder.contains(value) { provider.modelOrder.append(value) }
+        config.providers[agent] = provider
+        preferencesRaw = AgentModelPreferences.encode(config)
         model = value
         editingModel = false
     }
@@ -233,6 +260,8 @@ private struct ProviderSelectionMenu: View {
     let label: (String) -> String
     let maxWidth: CGFloat
     let foreground: Color
+    var contextActionTitle: String? = nil
+    var onContextAction: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 5) {
@@ -262,5 +291,10 @@ private struct ProviderSelectionMenu: View {
             .accessibilityLabel(title)
         }
         .frame(maxWidth: maxWidth)
+        .contextMenu {
+            if let contextActionTitle, let onContextAction {
+                Button(contextActionTitle, action: onContextAction)
+            }
+        }
     }
 }

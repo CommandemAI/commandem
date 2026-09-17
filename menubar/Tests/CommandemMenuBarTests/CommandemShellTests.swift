@@ -9,7 +9,7 @@ import XCTest
 final class CommandemShellTests: XCTestCase {
 
     func testClearEmptiesLines() {
-        let s = CommandemShell(project: "test")
+        let s = CommandemShell(project: "test", interactiveShell: false)
         // Manually populate (lines is @Published; assignable in tests).
         s.lines = [
             CommandemShell.Line(kind: .command, text: "echo hi"),
@@ -30,7 +30,7 @@ final class CommandemShellTests: XCTestCase {
     }
 
     func testRunCommandAddsCommandLineAndStatus() async throws {
-        let s = CommandemShell(project: "test")
+        let s = CommandemShell(project: "test", interactiveShell: false)
         let tmp = NSTemporaryDirectory()
         s.run(cmd: "true", in: tmp)
         // run() spawns a Process via DispatchQueue.global; poll for
@@ -51,7 +51,7 @@ final class CommandemShellTests: XCTestCase {
         // The complementary contract: a failing command emits an
         // "[exit N]" status line. `false` always exits 1 -- universal
         // tiny binary.
-        let s = CommandemShell(project: "test")
+        let s = CommandemShell(project: "test", interactiveShell: false)
         s.run(cmd: "false", in: NSTemporaryDirectory())
         try await waitFor(timeout: 20.0) { !s.running }
         XCTAssertTrue(s.lines.contains(where: { $0.kind == .status }),
@@ -59,7 +59,7 @@ final class CommandemShellTests: XCTestCase {
     }
 
     func testRunRecordsHistory() async throws {
-        let s = CommandemShell(project: "test")
+        let s = CommandemShell(project: "test", interactiveShell: false)
         s.run(cmd: "true", in: NSTemporaryDirectory())
         try await waitFor(timeout: 20.0) { !s.running }
         XCTAssertEqual(s.history.last, "true",

@@ -56,7 +56,8 @@ struct ChatQuotaHoldBanner: View, Equatable {
                     .help("Deliver the held messages automatically when the limit resets")
             }
             Menu("Switch agent") {
-                ForEach(ChatAgentPrefs.all.filter { $0 != currentAgent }, id: \.self) { a in
+                ForEach(AgentModelPreferences.visibleAgents(selected: currentAgent)
+                    .filter { $0 != currentAgent }, id: \.self) { a in
                     Button(ChatAgentPrefs.label(a)) { onSwitchAgent(a) }
                 }
             }

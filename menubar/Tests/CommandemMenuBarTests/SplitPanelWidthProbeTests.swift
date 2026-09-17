@@ -141,6 +141,11 @@ final class SplitPanelWidthProbeTests: XCTestCase {
     }
 
     func testPinnedWidthIsCheaperThanIdealWidth() throws {
+        // This test validates a timing knob against a specific SwiftUI
+        // implementation. New SDKs can make the reference arm cheap without
+        // changing SplitDiffDoc, so keep it in the explicit probe lane.
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
+                          "set COMMANDEM_PROBES=1 to run the split-panel timing probe")
         let rows = 400                       // the shipped maxRows
         let text = Self.column(rows)
         let width = SplitDiffView.monospacedIdealWidth(text)

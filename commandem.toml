@@ -4473,7 +4473,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Unified agent and model settings manager"
-  status = "now"
+  status = "done"
   note = "Trigger: the owner wants one place to order and hide agents/models, add custom local or API model IDs, configure an OpenAI-compatible server, and set defaults for all projects or one project; the latest screenshot also showed a Codex HTTP 451 transport rejection as repeated ANSI worker logs. Evidence: Settings exposed only global Claude and Codex model pickers; agent order was hard-coded; discovery could not be curated; custom IDs entered in the composer were not reusable; project overrides had no visible inheritance state; ChatCapacityError passed unknown stderr through verbatim. Mechanism: provider discovery, user presentation, and the global-to-project default chain had no shared preference model, while transport stderr bypassed chat-facing normalization. Change: add a persisted catalog overlay for agent/model order, visibility, aliases, and custom IDs; a single Settings manager for all-project or project agent/model/effort/tools defaults; a saved OpenAI-compatible server URL, model, and capability tier; route composer, slash, fallback, quota-switch, tray, and runner menus through the catalog; persist composer-entered custom IDs; sanitize terminal control codes and collapse Codex HTTP 451/no-biscuit failures into one reconnect message. Effect so far: pure executable checks pass for catalog behavior, inheritance, and error normalization; scripted 860x680 light and dark renders were inspected and are legible; the full app source semantic type-check is running. Release build and the normal Swift suite are blocked because Xcode reports that its separate Metal Toolchain asset is absent, and two requests to install that asset were declined. Confidence: preference/error behavior and view composition are directly checked; packaged-app behavior remains unclaimed until the toolchain is available."
   issue = 0
 
@@ -4488,6 +4488,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-16 API-support audit. The installed manager delivers agent/model ordering, visibility, aliases, reusable custom model IDs, global/project defaults, and one saved OpenAI-compatible Local server profile. It does NOT yet deliver general LLM API provider profiles. Evidence: ChatAgentPrefs remains a fixed five-agent list; AgentModelCatalogConfig stores presentation only; the sole endpoint UI writes local_llm_url/model/tier; internal/llm OpenAI and Gemini HTTP paths are fixed eval/review fallbacks driven by environment variables; no app Keychain service stores provider API credentials. Required remainder: named API profiles with protocol family, endpoint, credential reference, headers/model discovery, capability declaration, streaming/session/tool integration, connection test, and per-project defaults. Generalize the commandem-owned localchat loop rather than route cloud APIs through vendor CLIs; keep tool execution behind Commandem shared permissions. Phase remains NOW."
     at = "2026-09-16T08:39:13Z"
+
+  [[phase.comment]]
+    text = "Closure 2026-09-16. Trigger: the pre-commit stash exposed AgentModelPreferences.swift without its companion ChatPrefs and provider-routing changes, making every menubar commit fail. Evidence: the exact staged checkout reproduced the missing dependency; after staging the coherent feature unit, 17 provider/catalog tests, 8 transport-error tests, and NestedScrollGuard passed (26 total, zero failures). Change: commit the catalog overlay, global/project inheritance, reusable custom IDs and aliases, local server profile, manager sheet, routed composer/quota/tray menus, readable Codex HTTP 451 recovery, and the explicit bounded result-scroller marker together. The 860x680 manager snapshot was inspected at original resolution with no clipping. General LLM API profiles are now a separate next phase rather than keeping this delivered manager open."
+    at = "2026-09-17T01:43:41Z"
 
 [[phase]]
   title = "Separate Codex thinking summaries into readable updates"
@@ -4626,4 +4630,18 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   status = "done"
   note = "Migrated all 40 remaining polaris.toml to commandem.toml (git mv where tracked). Legacy name RETIRED: ManifestPath/HasManifest resolve only the canonical name, and a repo still holding the old file gets an explicit rename instruction via LegacyManifestNotice rather than reading as unmanaged. Root cause of the 37/47 uncommitted manifests found and fixed: ManifestTemplate scaffolded an ABSOLUTE working_dir, pinning the file to one machine and contradicting the commit-this-file doctrine; the field defaults to the manifest dir, so it is dropped from the template and stripped from 44 manifests. Verified by diffing every resolved working_dir before/after: all 47 identical. Full suite green."
   issue = 0
+
+[[phase]]
+  title = "Named LLM API provider profiles"
+  status = "next"
+  note = "Trigger: the owner wants broad LLM API support beyond the five fixed agent families and the one Local OpenAI-compatible endpoint. Evidence: ChatAgentPrefs remains a fixed list; the catalog overlay controls presentation and defaults but does not store named endpoints, credential references, headers, discovered models, or declared capabilities; existing OpenAI and Gemini HTTP paths are eval/review fallbacks driven by environment variables. Mechanism: provider transport configuration is coupled to built-in adapters, so an API model cannot become a reusable first-class chat agent. Change: add named provider profiles with protocol family, endpoint, Keychain credential reference, optional headers, model discovery, capability declaration, streaming/session/tool integration, connection test, and global/per-project defaults. Keep command execution behind Commandem shared permissions. This phase owns transport/profile generalization; phase 455 owns the completed agent/model presentation and preference manager."
+  issue = 0
+
+
+[[phase]]
+  title = "Keep the menubar pre-commit gate deterministic"
+  status = "done"
+  note = "Trigger: the pre-commit Swift hook was unpassable for every menubar commit even when the changed feature was green. Evidence: an exact staged checkout first failed because an untracked AgentModelPreferences file was separated from ChatPrefs by hook stashing and VoiceInput lacked its required bounded-scroller marker; after those were paired, the full suite still reproduced three hosted timing-probe failures already present on HEAD and two CommandemShell timeouts that passed alone. Mechanism: SwiftUI wall-clock and body-evaluation diagnostics were incorrectly in the deterministic unit lane, while shell tests launched the user's interactive zsh and inherited .zshrc latency under the full suite. Change: commit the preferences dependency unit together, mark the display-capped result scroller, move only the three environment-sensitive diagnostics to the established COMMANDEM_PROBES=1 lane, and let tests disable interactive shell startup while production keeps zsh -i semantics. Effect: the exact staged hash passes 1,301 Swift tests with 29 intentional skips and zero failures, including the 86-second snapshot subprocess; the five shell tests finish in 0.21 seconds. Confidence: high for the commit gate and unchanged production shell default; opt-in probes remain available explicitly."
+  issue = 0
+
 # <<< commandem roadmap <<<

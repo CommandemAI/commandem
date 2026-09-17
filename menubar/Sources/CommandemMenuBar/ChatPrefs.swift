@@ -126,6 +126,23 @@ enum ChatModePrefs {
         let m = UserDefaults.standard.string(forKey: defaultKey) ?? "bypassPermissions"
         return all.contains(m) ? m : "bypassPermissions"
     }
+    static func globalMode(for agent: String) -> String {
+        let storageKey = agent == "claude" ? defaultKey : defaultKey + "." + agent
+        if let mode = UserDefaults.standard.string(forKey: storageKey),
+           modes(for: agent).contains(mode) { return mode }
+        if agent == "antigravity" { return "default" }
+        return effective(defaultMode, agent: agent)
+    }
+    static func setGlobalMode(_ mode: String, for agent: String) {
+        UserDefaults.standard.set(mode, forKey: agent == "claude" ? defaultKey : defaultKey + "." + agent)
+    }
+    static func explicitMode(for project: String, agent: String) -> String? {
+        UserDefaults.standard.string(forKey: key(project, agent))
+    }
+    static func clearMode(for project: String, agent: String) {
+        UserDefaults.standard.removeObject(forKey: key(project, agent))
+        if agent == "claude" { UserDefaults.standard.removeObject(forKey: legacyKey(project)) }
+    }
     static func mode(for project: String, agent: String) -> String {
         if let m = UserDefaults.standard.string(forKey: key(project, agent)),
            modes(for: agent).contains(m) { return m }
@@ -135,8 +152,7 @@ enum ChatModePrefs {
         if agent == "claude",
            let m = UserDefaults.standard.string(forKey: legacyKey(project)),
            all.contains(m) { return m }
-        if agent == "antigravity" { return "default" }
-        return effective(defaultMode, agent: agent)
+        return globalMode(for: agent)
     }
     static func setMode(_ m: String, for project: String, agent: String) {
         UserDefaults.standard.set(m, forKey: key(project, agent))
@@ -649,16 +665,26 @@ enum ChatModelPrefs {
         }
     }
     static var defaultModel: String {
-        let m = UserDefaults.standard.string(forKey: defaultKey) ?? "default"
-        return all.contains(m) ? m : "default"
+        globalModel(for: "claude")
+    }
+    static func globalModel(for agent: String) -> String {
+        UserDefaults.standard.string(forKey: agent == "claude" ? defaultKey : defaultKey + "." + agent)
+            ?? "default"
+    }
+    static func setGlobalModel(_ model: String, for agent: String) {
+        UserDefaults.standard.set(model, forKey: agent == "claude" ? defaultKey : defaultKey + "." + agent)
+    }
+    static func explicitModel(for project: String, agent: String = "claude") -> String? {
+        UserDefaults.standard.string(forKey: key(agent == "claude" ? project : agent + "." + project))
+    }
+    static func clearModel(for project: String, agent: String = "claude") {
+        UserDefaults.standard.removeObject(forKey: key(agent == "claude" ? project : agent + "." + project))
     }
     static func model(for project: String, agent: String = "claude") -> String {
         if agent != "claude" {
-            return UserDefaults.standard.string(forKey: key(agent + "." + project))
-                ?? UserDefaults.standard.string(forKey: defaultKey + "." + agent) ?? "default"
+            return explicitModel(for: project, agent: agent) ?? globalModel(for: agent)
         }
-        if let m = UserDefaults.standard.string(forKey: key(project)),
-           all.contains(m) { return m }
+        if let m = explicitModel(for: project), !m.isEmpty { return m }
         return defaultModel
     }
     static func setModel(_ m: String, for project: String, agent: String = "claude") {
@@ -688,6 +714,19 @@ enum ChatAgentPrefs {
     // in defaults so this resolver stays a synchronous render-leaf-safe read.
     static func manifestKey(_ p: String) -> String { "commandem.manifestAgent.\(p)" }
     static func label(_ a: String) -> String { a.prefix(1).uppercased() + a.dropFirst() }
+    static var globalAgent: String {
+        let value = UserDefaults.standard.string(forKey: defaultKey) ?? "claude"
+        return all.contains(value) ? value : "claude"
+    }
+    static func setGlobalAgent(_ agent: String) {
+        UserDefaults.standard.set(agent, forKey: defaultKey)
+    }
+    static func explicitAgent(for project: String) -> String? {
+        UserDefaults.standard.string(forKey: key(project))
+    }
+    static func clearAgent(for project: String) {
+        UserDefaults.standard.removeObject(forKey: key(project))
+    }
     // Resolution matches cmdChat's documented precedence so the picker shows
     // what an omitted --agent would actually launch (provider-audit finding 3):
     //   explicit per-project pick > project manifest agent > global default
@@ -702,8 +741,7 @@ enum ChatAgentPrefs {
         if owner != project,
            let a = UserDefaults.standard.string(forKey: key(project)), all.contains(a) { return a }
         if let m = UserDefaults.standard.string(forKey: manifestKey(project)), all.contains(m) { return m }
-        if let g = UserDefaults.standard.string(forKey: defaultKey), all.contains(g) { return g }
-        return "claude"
+        return globalAgent
     }
     static func setAgent(_ a: String, for project: String) {
         UserDefaults.standard.set(a, forKey: key(project))
@@ -744,8 +782,22 @@ enum ChatEffortPrefs {
         }
     }
     static var defaultEffort: String {
-        let e = UserDefaults.standard.string(forKey: defaultKey) ?? "default"
-        return all.contains(e) ? e : "default"
+        globalEffort(for: "claude")
+    }
+    static func globalEffort(for agent: String) -> String {
+        let key = agent == "claude" ? defaultKey : defaultKey + "." + agent
+        let effort = UserDefaults.standard.string(forKey: key) ?? "default"
+        return all(for: agent).contains(effort) ? effort : "default"
+    }
+    static func setGlobalEffort(_ effort: String, for agent: String) {
+        let key = agent == "claude" ? defaultKey : defaultKey + "." + agent
+        UserDefaults.standard.set(effort, forKey: key)
+    }
+    static func explicitEffort(for project: String, agent: String = "claude") -> String? {
+        UserDefaults.standard.string(forKey: key(agent == "claude" ? project : agent + "." + project))
+    }
+    static func clearEffort(for project: String, agent: String = "claude") {
+        UserDefaults.standard.removeObject(forKey: key(agent == "claude" ? project : agent + "." + project))
     }
     // Codex reasoning effort has the VENDOR's own vocabulary
     // (model_reasoning_effort: minimal/low/medium/high). Provider-isolated
@@ -764,8 +816,7 @@ enum ChatEffortPrefs {
     }
     static func effort(for project: String, agent: String = "claude") -> String {
         if agent != "claude" {
-            let e = UserDefaults.standard.string(forKey: key(agent + "." + project))
-                ?? UserDefaults.standard.string(forKey: defaultKey + "." + agent) ?? "default"
+            let e = explicitEffort(for: project, agent: agent) ?? globalEffort(for: agent)
             return all(for: agent).contains(e) ? e : "default"
         }
         if let e = UserDefaults.standard.string(forKey: key(project)),

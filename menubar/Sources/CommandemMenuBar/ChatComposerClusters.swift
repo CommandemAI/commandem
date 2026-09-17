@@ -309,7 +309,7 @@ struct ComposerCommandMenu: View, Equatable {
             // 3. AGENT -- which engine drives this chat (claude/codex/gemini).
             items.append(.separator)
             items.append(.init(title: "Agent", isHeader: true))
-            for a in ChatAgentPrefs.all {
+            for a in AgentModelPreferences.visibleAgents(selected: chatAgent) {
                 items.append(.init(title: ChatAgentPrefs.label(a),
                                    checked: a == chatAgent) { chatAgent = a })
             }

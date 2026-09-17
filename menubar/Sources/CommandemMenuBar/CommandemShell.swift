@@ -44,10 +44,12 @@ final class CommandemShell: ObservableObject {
     private var current: Process?
     private var readTask: Task<Void, Never>?
     private let historyKey: String
+    private let interactiveShell: Bool
     private static let historyCapacity = 500
 
-    init(project: String) {
+    init(project: String, interactiveShell: Bool = true) {
         historyKey = "commandem.shellHistory.\(project)"
+        self.interactiveShell = interactiveShell
         let saved = UserDefaults.standard.stringArray(forKey: historyKey) ?? []
         history = Array(saved.suffix(Self.historyCapacity))
     }
@@ -80,7 +82,7 @@ final class CommandemShell: ObservableObject {
         // aliases match Terminal.app behavior. -c runs the literal
         // command and exits. Together they give "Terminal.app
         // semantics, one command at a time".
-        p.arguments = ["-i", "-c", trimmed]
+        p.arguments = interactiveShell ? ["-i", "-c", trimmed] : ["-c", trimmed]
         if !workingDir.isEmpty {
             p.currentDirectoryURL = URL(fileURLWithPath: workingDir)
         }
