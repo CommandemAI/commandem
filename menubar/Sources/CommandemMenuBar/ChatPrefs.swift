@@ -77,7 +77,7 @@ enum ChatModePrefs {
             default: return ""
             }
         }
-        guard agent == "antigravity" else { return description(mode) }
+        guard agent == "antigravity" else { return description(mode, agent: agent) }
         switch mode {
         case "plan": return "planning instruction; native tool permissions still apply"
         case "acceptEdits": return "applies edits; unapproved commands are denied"
@@ -102,12 +102,12 @@ enum ChatModePrefs {
 
     // One-line description shown after the name in the mode menu, so the six-way
     // choice reads clearly instead of as opaque jargon.
-    static func description(_ m: String) -> String {
+    static func description(_ m: String, agent: String = ChatAgentPrefs.globalAgent) -> String {
         switch m {
         case "plan": return "read-only; plans, never edits or runs"
         case "default": return "prompts before every tool"
         case "acceptEdits": return "applies edits; asks before running"
-        case "auto": return "claude approves safe actions itself"
+        case "auto": return "\(ChatAgentPrefs.label(agent)) approves safe actions itself"
         case "bypassPermissions": return "reversible auto-approves; outward actions prompt"
         case "dontAsk": return "auto-approve; honors deny rules + hooks"
         default: return ""

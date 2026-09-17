@@ -70,10 +70,10 @@ struct OverviewView: View {
                                 Label("Scan for projects", systemImage: "folder.badge.gearshape")
                             }
                             .buttonStyle(.borderedProminent)
-                            Button { runSetup(["import", "--apply"], "Importing from claude history…") } label: {
-                                Label("Import from Claude", systemImage: "square.and.arrow.down")
+                            Button { runSetup(["import", "--apply"], "Importing from \(["claude", "codex", "gemini"].map(ChatAgentPrefs.label).joined(separator: " / ")) history…") } label: {
+                                Label("Import from \(["claude", "codex", "gemini"].map(ChatAgentPrefs.label).joined(separator: " / "))", systemImage: "square.and.arrow.down")
                             }
-                            .help("Register every project you've already used claude in")
+                            .help("Register every project you've already used \(["claude", "codex", "gemini"].map(ChatAgentPrefs.label).joined(separator: " / ")) in")
                             Button { onAdd() } label: { Label("Add manually…", systemImage: "plus") }
                         }
                     }
