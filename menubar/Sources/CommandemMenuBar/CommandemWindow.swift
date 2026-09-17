@@ -3041,7 +3041,11 @@ struct CommandemWindowView: View {
         var seen = Set<String>()
         return sidebarOrder.compactMap { name in
             guard seen.insert(name).inserted else { return nil }
-            return byName[name]
+            guard let p = byName[name] else { return nil }
+            // Same hide as the named sidebar (the rail has no search box, so
+            // the search override never applies here).
+            if SidebarTree.rowHidden(p, among: model.projects, search: "") { return nil }
+            return p
         }
     }
 
@@ -3082,9 +3086,15 @@ struct CommandemWindowView: View {
 
     @ViewBuilder
     private func section(_ title: String, _ projects: [CommandemProject]) -> some View {
-        if !projects.isEmpty {
+        // Workbenches are agent INFRASTRUCTURE, not peers of real projects, so
+        // their rows are hidden (SidebarTree.rowHidden; an explicit search for
+        // one still finds it, an orphan still shows). The parent project
+        // carries a compact badge instead, and its context menu opens them --
+        // the registry, locks, palette and dispatch are all unchanged.
+        let rows = projects.filter { !SidebarTree.rowHidden($0, among: model.projects, search: search) }
+        if !rows.isEmpty {
             Section(title) {
-                ForEach(projects) { p in
+                ForEach(rows) { p in
                     projectRow(p)
                 }
             }
@@ -3125,6 +3135,7 @@ struct CommandemWindowView: View {
                 terminalLive: TerminalRegistry.shared.isLive(p.name),
                 boardUnread: p.boardUnread ?? 0,
                 avatar: ProjectAvatar(p),
+                workbenches: SidebarTree.badge(for: p, among: model.projects),
                 onOpen: {
                     CommandemDispatch.open(commandemPath: model.commandemPath, project: p.name)
                     model.flash("Opening \(p.name)")
@@ -3427,6 +3438,20 @@ struct CommandemWindowView: View {
     // state, no logic in Swift.
     @ViewBuilder
     private func rowMenu(_ p: CommandemProject) -> some View {
+        // Hidden workbenches stay one right-click away: selecting one opens
+        // its full detail pane (chat/files/diff in the worktree), exactly
+        // what its sidebar row used to be for.
+        let kids = SidebarTree.children(in: model.projects)[p.name] ?? []
+        if !kids.isEmpty {
+            Menu("Workbenches") {
+                ForEach(kids) { k in
+                    Button(k.name + ((k.git?.dirty == true) ? " (uncommitted)" : "")) {
+                        selection = k.name
+                    }
+                }
+            }
+            Divider()
+        }
         // Open in second pane leads the menu (owner ask 2026-08-29): it's the
         // primary "look at this alongside what I'm on" gesture, and the split
         // is what the window is built around. Opening the SAME project as the
@@ -3705,6 +3730,8 @@ struct ProjectRow: View, Equatable {
             && a.statusText == b.statusText && a.group == b.group
             && a.terminalLive == b.terminalLive && a.avatar == b.avatar
             && a.boardUnread == b.boardUnread
+            && a.workbenches?.count == b.workbenches?.count
+            && a.workbenches?.busy == b.workbenches?.busy
     }
 
     let name: String
@@ -3732,6 +3759,8 @@ struct ProjectRow: View, Equatable {
     // nil-default keeps existing call sites + tests valid; when set it
     // renders between the status dot and the name.
     var avatar: ProjectAvatar? = nil
+    /// Hidden-workbench badge (SidebarTree.badge): (count, any-dirty).
+    var workbenches: (count: Int, busy: Bool)? = nil
     // Optional hover quick-actions. nil-default so call sites that don't
     // wire them (and tests) stay valid; when set, the icons reveal on
     // row hover so the common verbs are one click away (no right-click).
@@ -3775,6 +3804,20 @@ struct ProjectRow: View, Equatable {
                             .background(Color.secondary.opacity(0.15))
                             .clipShape(Capsule())
                             .lineLimit(1)
+                    }
+                    if let wb = workbenches {
+                        // The one workbench state a hidden row must not hide:
+                        // accent while any workbench holds uncommitted work.
+                        Text("\u{2442} \(wb.count)")
+                            .font(.caption2)
+                            .foregroundStyle(wb.busy ? Color.accentColor : .secondary)
+                            .padding(.horizontal, 5).padding(.vertical, 0.5)
+                            .background((wb.busy ? Color.accentColor : Color.secondary).opacity(0.15))
+                            .clipShape(Capsule())
+                            .help(wb.busy
+                                  ? "\(wb.count) agent workbench\(wb.count == 1 ? "" : "es"), uncommitted work in progress. Right-click to open one."
+                                  : "\(wb.count) agent workbench\(wb.count == 1 ? "" : "es"). Right-click to open one.")
+                            .accessibilityLabel("\(wb.count) agent workbenches\(wb.busy ? ", work in progress" : "")")
                     }
                     if boardUnread > 0 {
                         Text("\(boardUnread)")
