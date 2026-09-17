@@ -17,10 +17,32 @@ import SwiftUI
 /// not bounded by its `==`. The reliable move is to stop reading it there.
 struct ChatGateLeaf: View {
     let chat: CommandemChat
-    @State private var showPermissions = false
 
     var body: some View {
         let _ = RenderWatch.tick("ChatGateLeaf")
+        ForEach(chat.mentionTurns.keys.sorted(), id: \.self) { agent in
+            if let child = chat.mentionTurns[agent] {
+                VStack(alignment: .leading) {
+                    Text("\(ChatAgentPrefs.label(agent)) · mentioned turn").font(.caption)
+                    if let notice = child.notice {
+                        Text(notice).font(.caption).foregroundStyle(.secondary)
+                    }
+                    ChatGateCard(chat: child)
+                    Button("Stop \(ChatAgentPrefs.label(agent)) turn") {
+                        child.mentionEvent?("eof")
+                    }
+                }
+            }
+        }
+        ChatGateCard(chat: chat)
+    }
+}
+
+private struct ChatGateCard: View {
+    let chat: CommandemChat
+    @State private var showPermissions = false
+
+    var body: some View {
         if let pc = chat.pendingConfirm {
             VStack(alignment: .trailing, spacing: 2) {
             ConfirmCard(pc: pc,

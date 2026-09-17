@@ -483,6 +483,12 @@ final class CommandemChat {
     var permissionCommandemPath: String? { lastStartArgs?.commandemPath }
     private var approvalConversationID = UUID().uuidString
     private var lastStartArgs: StartArgs?
+    // Mention children use the normal proxy and approval protocol, but never
+    // arm continuations or replace the primary provider's session preferences.
+    var mentionTurns: [String: CommandemChat] = [:]
+    private var mentionResumeIDs: [String: String] = [:]
+    var isMentionTurn = false
+    var mentionEvent: ((String) -> Void)?
     private var resumeRetriedFor: String?
 
     struct RateLimit: Equatable {
@@ -698,6 +704,7 @@ final class CommandemChat {
         // is the question; the answer fills in on sidecar_result (pending
         // spinner until then), errors land inline via sidecarError. All on
         // the message value for the same == reason as `steering`.
+        var sidecarAgent = ""
         var sidecarID = ""              // correlation id (the control message's uuid)
         var sidecarStarted = false      // proxy acked with sidecar_start
         var sidecarAnswer: String? = nil // answer (or inline error text)
@@ -819,7 +826,7 @@ final class CommandemChat {
         let isResume = !fork && (resume?.isEmpty == false)
         // Arm auto-continue if the user explicitly armed THIS project, or (for a
         // project they've never toggled) if the global default-on is set.
-        if ChatAutoContinuePrefs.shouldArmOnOpen(for: project) {
+        if !isMentionTurn && ChatAutoContinuePrefs.shouldArmOnOpen(for: project) {
             restoringArm = true
             autoContinue = true
             restoringArm = false
@@ -942,6 +949,7 @@ final class CommandemChat {
             try p.run()
         } catch {
             lastError = "chat spawn failed: \(error.localizedDescription)"
+            mentionEvent?("error")
             return
         }
         timingLogger?("commandem-chat spawned (pid \(p.processIdentifier))")
@@ -1037,6 +1045,7 @@ final class CommandemChat {
                 self.connected = false
                 self.busy = false
                 self.loading = false
+                self.mentionEvent?("eof")
             }
         }
         // Resilience against an older `commandem` binary that doesn't
@@ -1369,6 +1378,80 @@ final class CommandemChat {
         }
     }
 
+    /// One mention is one adapter turn. The main proxy and selected provider
+    /// remain intact. Each provider's mention lane resumes only its own session.
+    @discardableResult
+    func sendMention(_ text: String, task: String, agent: String) -> Bool {
+        guard MentionRoute.agents.contains(agent), !task.isEmpty,
+              let args = lastStartArgs, args.commandemPath != nil else {
+            notice = "Chat is not ready; your mentioned turn is kept in the composer."
+            return false
+        }
+        if agent == args.agent {
+            guard connected, process?.isRunning == true else { return false }
+            messages.append(ChatMessage(role: "system", text: "\(ChatAgentPrefs.label(agent)) · mentioned turn"))
+            send(text, wire: task)
+            return true
+        }
+        guard mentionTurns[agent] == nil else {
+            notice = "\(ChatAgentPrefs.label(agent)) is still answering a mention; your draft is kept."
+            return false
+        }
+        let child = makeMentionTurn(text, task: task, agent: agent)
+        let pref = registryPreferenceKey.isEmpty ? args.project : registryPreferenceKey
+        child.start(commandemPath: args.commandemPath, project: args.project,
+                    mode: args.mode, resume: mentionResumeIDs[agent]
+                        ?? ChatLiveSessionPrefs.id(for: args.project, agent: agent,
+                                                   preferenceKey: child.registryPreferenceKey),
+                    model: ChatModelPrefs.model(for: pref, agent: agent),
+                    effort: ChatEffortPrefs.effort(for: pref, agent: agent),
+                    agent: agent, workbench: args.workbench, noSeed: args.noSeed)
+        return true
+    }
+
+    /// Kept separate from process launch so event/lifecycle behavior is testable
+    /// with the real ChatEvent decoder and zero CLI invocations.
+    func makeMentionTurn(_ text: String, task: String, agent: String) -> CommandemChat {
+        commitLive()
+        let sid = UUID().uuidString
+        var message = ChatMessage(role: "sidecar", text: text)
+        message.sidecarID = sid
+        message.sidecarAgent = agent
+        messages.append(message)
+        let child = CommandemChat()
+        child.isMentionTurn = true
+        child.registryPreferenceKey = "\(registryPreferenceKey.isEmpty ? startedProject : registryPreferenceKey)#mention:\(agent)"
+        child.pendingResend = task
+        mentionTurns[agent] = child
+        child.mentionEvent = { [weak self, weak child] event in
+            guard let self, let child else { return }
+            if event == "hello", let i = self.messages.firstIndex(where: { $0.sidecarID == sid }) {
+                self.messages[i].sidecarStarted = true
+            }
+            guard event == "result" || event == "error" || event == "eof" else { return }
+            child.commitLive()
+            // Skip replayed history: this bubble represents only this turn.
+            let turnStart = child.messages.lastIndex(where: { $0.role == "user" }).map { $0 + 1 } ?? 0
+            let answer = child.messages.dropFirst(turnStart).filter { !$0.historical && $0.role == "assistant" }
+                .map(\.text).joined(separator: "\n\n")
+            let failed = event != "result" || child.flaggedTurn != nil
+            let body = failed ? (child.lastError ?? child.quotaHold?.reason ?? child.flaggedTurn?.reason ?? "Agent ended before completing the turn.")
+                : (answer.isEmpty ? "Turn completed without a text reply." : answer)
+            self.markSidecar(sid, answer: body, isError: failed)
+            if event == "result", let session = child.sessionID {
+                self.mentionResumeIDs[agent] = session
+            }
+            child.mentionEvent = nil
+            // End the proxy after the terminal event has finished decoding.
+            // No continuation or next user turn can enter this child.
+            Task { @MainActor [weak self] in
+                child.stop()
+                if self?.mentionTurns[agent] === child { self?.mentionTurns.removeValue(forKey: agent) }
+            }
+        }
+        return child
+    }
+
     // askSidecar (phase 30) asks a question ALONGSIDE the running turn:
     // it appends a distinct sidecar bubble to the transcript and writes a
     // {"type":"sidecar","id","text"} control line the proxy answers with a
@@ -1606,6 +1689,11 @@ final class CommandemChat {
     }
 
     func stop() {
+        for child in mentionTurns.values {
+            child.mentionEvent = nil
+            child.stop()
+        }
+        mentionTurns.removeAll()
         commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
         // Cache the CURRENT transcript before teardown, so any restart that
         // resumes this session (mode flip, plan approval -> acceptEdits)
@@ -1862,6 +1950,7 @@ final class CommandemChat {
             }
             return
         }
+        defer { mentionEvent?(ev.event) }
         switch ev.event {
         case "hello":
             adapterCapabilities = ev.capabilities
@@ -2208,6 +2297,7 @@ final class CommandemChat {
             promptTokens = ev.promptTokens ?? 0
             outputTokens = ev.outputTokens ?? 0
         case "result":
+            if isMentionTurn, let sid = ev.sessionID, !sid.isEmpty { sessionID = sid }
             // SALVAGE STREAMED TEXT THAT NO `message` EVENT EVER COMMITTED.
             //
             // claude ends a turn with a final non-delta `message` carrying the
@@ -2261,7 +2351,7 @@ final class CommandemChat {
             // session going (bounded); otherwise offer tap-to-send replies to
             // what the agent said. Both are skipped if more turns are queued
             // (advanceQueue set busy back to true -- a fresh turn supersedes).
-            if !busy {
+            if !busy && !isMentionTurn {
                 let didWork = turnToolUses > 0
                 turnToolUses = 0 // boundary: reset for the next turn
                 if !maybeAutoContinue(turnDidWork: didWork) { scheduleSmartReplies() }

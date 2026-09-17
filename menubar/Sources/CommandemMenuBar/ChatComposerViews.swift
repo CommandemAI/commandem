@@ -213,10 +213,9 @@ extension ChatPaneView {
                           isEnabled: chat.pendingConfirm == nil,
                           slashCommands: chat.slashCommands,
                           workingDir: projectWorkingDir,
-                          // "@Commander" typeahead in the native @-completion:
-                          // armed only where submit actually routes a summon
-                          // (the chatAgent == "claude" branch below).
-                          agentMention: chatAgent == "claude" ? AgentIdentityPrefs.name : "",
+                          // Adapter mentions route one turn; Commander retains its Claude summon.
+                          agentMention: AgentIdentityPrefs.name,
+                          agentMentions: MentionRoute.agents,
                           onSend: submit,
                           onRecall: historyPrev,
                           onRecallForward: historyNext,
@@ -744,6 +743,28 @@ extension ChatPaneView {
     private func submit() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !chat.pendingImages.isEmpty else { return }
+        let summon = CommanderSummon.parse(text, agentName: AgentIdentityPrefs.name)
+        let route = MentionRoute.parse(text, knownAgents: MentionRoute.agents)
+        if let agent = route.agent, summon == nil {
+            // Mentioned turns are independent of rewind and deferred settings.
+            // Keep attachments/draft on rejection rather than silently dropping them.
+            guard chat.pendingImages.isEmpty else {
+                chat.notice = "Send attachments in a regular agent turn; your draft is kept."
+                return
+            }
+            guard chat.sendMention(text, task: route.remainder, agent: agent) else { return }
+            draft = ""
+            historyIndex = nil
+            historyStash = ""
+            rewindBeforeIndex = nil
+            draftSaveTask?.cancel()
+            ChatDraftPrefs.setDraft("", for: chat.registryPreferenceKey.isEmpty
+                                    ? project : chat.registryPreferenceKey)
+            nudgeTask?.cancel()
+            modelNudge = nil
+            nudgeDismissedDraft = ""
+            return
+        }
         guard chat.pendingImages.isEmpty || chat.supportsAction("images", agent: chatAgent) else {
             chat.notice = "This agent cannot receive images. Remove the attachments or switch agents; your draft is kept."
             return

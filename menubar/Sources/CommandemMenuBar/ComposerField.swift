@@ -25,6 +25,7 @@ struct ComposerField: NSViewRepresentable {
     // mid-text "@Com" keeps completing files. The call site passes "" for
     // providers whose submit path doesn't route summons (non-claude).
     var agentMention: String = ""
+    var agentMentions: [String] = []
     var onSend: () -> Void
     // History ring (shell/Cursor idiom). onRecall fires on Up when the caret is
     // on the FIRST line (walk BACK through prior user messages); onRecallForward
@@ -91,6 +92,7 @@ struct ComposerField: NSViewRepresentable {
 
         context.coordinator.slashCommands = slashCommands
         context.coordinator.agentMention = agentMention
+        context.coordinator.agentMentions = agentMentions
         context.coordinator.reloadFiles(workingDir)
 
         scroll.documentView = tv
@@ -123,6 +125,7 @@ struct ComposerField: NSViewRepresentable {
         if tv.isEditable != isEnabled { tv.isEditable = isEnabled }
         context.coordinator.slashCommands = slashCommands
         context.coordinator.agentMention = agentMention
+        context.coordinator.agentMentions = agentMentions
         context.coordinator.reloadFiles(workingDir)
         // Auto-focus on a focusKey change (project switch / first appearance):
         // clicking a project lands the caret in the composer, VS Code-style.
@@ -236,6 +239,7 @@ struct ComposerField: NSViewRepresentable {
         var text: Binding<String>
         var slashCommands: [String] = []
         var agentMention: String = ""
+        var agentMentions: [String] = []
         private(set) var files: [String] = []
         private var loadedDir: String?
         private var wasInToken = false
@@ -381,9 +385,10 @@ struct ComposerField: NSViewRepresentable {
                 // trailing space so accepting it yields "@Commander <task>"
                 // directly -- parse requires a separator after the name, and
                 // "@Commanderstatus" would silently NOT summon.
-                if charRange.location == 0, !agentMention.isEmpty,
-                   agentMention.lowercased().hasPrefix(q.lowercased()) {
-                    out.append("@\(agentMention) ")
+                let prefix = ns.substring(to: charRange.location)
+                if prefix.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    out += MentionRoute.completions(query: q, commander: agentMention,
+                                                    knownAgents: agentMentions)
                 }
                 out.append(contentsOf: Fuzzy.rank(q, files, limit: 25))
                 return out

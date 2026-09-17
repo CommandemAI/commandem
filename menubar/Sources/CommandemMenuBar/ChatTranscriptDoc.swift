@@ -438,7 +438,7 @@ enum TranscriptDoc {
             ]))
 
         case "sidecar":
-            out.append(chrome("Quick answer  \(ts)\n", style: style))
+            out.append(chrome("\(m.sidecarAgent.isEmpty ? "Quick answer" : ChatAgentPrefs.label(m.sidecarAgent))  \(ts)\n", style: style))
             let q = String(DisplaySlice.head(m.text, cap: DisplaySlice.rowCap).shown)
             out.append(NSAttributedString(string: q + "\n", attributes: [
                 .font: italicized(style.body), .foregroundColor: NSColor.secondaryLabelColor,
