@@ -4800,4 +4800,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   status = "done"
   note = "Trigger: first product task dispatched via autopilot --agent codex (2026-09-17) died at spawn, exit status 2 'unexpected argument --- PROJECT STATE'. Mechanism: the seeded prompt opens with a --- line and codex exec took it as a flag. Change: exec and resume shapes pass positionals after --, live-verified, pinned in TestCodexCommandShape (e1aea5ae). Confidence: proven on the failing input; the seeded prompt path now exercised end-to-end by the codex product chain."
   issue = 0
+
+[[phase]]
+  title = "Codex autopilot in a linked worktree can commit"
+  status = "done"
+  note = "Trigger: second codex product run (2026-09-17) stopped AUTOPILOT_BLOCKED: 'the sandbox blocks writes to this workbench's Git metadata'. Mechanism: a workbench/--worktree checkout is a linked worktree whose .git lives in the primary repo's .git/worktrees, outside codex's workspace-write sandbox. Change: codexWritableRootsArg grants exactly the git common dir via sandbox_workspace_write.writable_roots on workspace-write turns; primary checkouts and read-only turns unchanged; live-verified (codex committed through pre-commit in the workbench) and pinned in TestCodexCommandShape (d1d37296 amended). Follow-on: gemini/goose sandboxes likely share the class; verify when those adapters drive a workbench."
+  issue = 0
 # <<< commandem roadmap <<<
