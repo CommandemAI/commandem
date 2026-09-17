@@ -14,7 +14,7 @@ Existing coverage (what is real today):
 | Surface | Harness | State |
 |---|---|---|
 | Injected context | `measure` / `internal/ctxeval` | Works. 5 artifacts, 2 models, 1 real verdict. Tasks don't discriminate — see [benchmark-v2-design.md](benchmark-v2-design.md) |
-| Local model tiering | `model --grade` | Works. 8 coding micro-tasks → low/medium/high, cached per (server, model) |
+| Local model tiering | `model --grade`, `model --conformance`, `model --report` | Works. 8 chat + 5 tool-call micro-tasks → low/medium/high plus chat/tool-grade classification; adversarial local-loop receipts and the exact-model evidence table are cached per (server, model). See [local-model-conformance.md](local-model-conformance.md). |
 | Complexity scorer | `complexity_eval_test.go` | Labelled corpus with an accuracy floor. The pattern the rest should copy |
 | Everything else | — | **Unmeasured** |
 
