@@ -257,7 +257,7 @@ struct ChangeReviewCard: View {
         HStack(spacing: Space.sm) {
             Button("Show raw diff") { onShowDiff("", []) }
                 .accessibilityLabel("Show raw diff")
-            Button(deepRunning ? "Deep review running\u{2026}" : "Deep review (Claude, spends)") {
+            Button(deepRunning ? "Deep review running\u{2026}" : "Deep review (\(ChatAgentPrefs.label("auto")), spends)") {
                 Task { await deepReview() }
             }
             .disabled(deepRunning)

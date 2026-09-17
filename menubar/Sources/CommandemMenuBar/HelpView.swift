@@ -103,7 +103,7 @@ private struct HelpTopicCard: View {
 extension HelpView {
     // The guide's content. Honest and specific to how Commandem actually
     // behaves -- terms map to real CLI verbs / commandem.toml fields.
-    static let topics: [HelpTopic] = [
+    static var topics: [HelpTopic] { [
         HelpTopic(
             icon: "bell.badge",
             title: "Attention: what needs you",
@@ -149,7 +149,7 @@ extension HelpView {
             icon: "brain",
             title: "Chat & agents",
             body: """
-            **Chat** is a live proxy to a coding agent (Claude by default; Codex / Gemini selectable) running on your machine, in the real repo. It's a convenience so you don't leave the window — the differentiator is everything AROUND it.
+            **Chat** is a live proxy to a coding agent (\(ChatAgentPrefs.label(ChatAgentPrefs.globalAgent)) by default; other agents selectable) running on your machine, in the real repo. It's a convenience so you don't leave the window — the differentiator is everything AROUND it.
 
             The **agent runtime** runs work unattended: `enqueue` stages a task, the `runner` drains the queue, `autopilot` runs a goal to completion, `conduct`/`orchestrate` fan a goal across many repos. Nothing runs until **you** start it, every unattended run is confined by a non-overridable **egress denylist** (no push / publish / network by default), and **Kill** is the hard brake.
             """,
@@ -193,5 +193,5 @@ extension HelpView {
             """,
             commands: ["commandem --help", "commandem <verb> -h"]
         ),
-    ]
+    ] }
 }

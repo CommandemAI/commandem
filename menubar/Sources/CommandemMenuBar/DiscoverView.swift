@@ -585,7 +585,7 @@ struct DiscoverView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 8) {
-                        Text("Add a provider's MCP server to a project — the agent you dispatch (Claude / Codex / Gemini) then uses it natively. Commandem wires it; it never reimplements it.")
+                        Text("Add a provider's MCP server to a project — the agent you dispatch (\(ChatAgentPrefs.label(ChatAgentPrefs.globalAgent))) then uses it natively. Commandem wires it; it never reimplements it.")
                             .font(.caption).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 2)
                         ForEach(mcpResults) { mcpRow($0) }

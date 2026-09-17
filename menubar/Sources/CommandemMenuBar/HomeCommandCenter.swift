@@ -170,7 +170,8 @@ struct HomeCommandBar: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Each card becomes one UNATTENDED autopilot worker in its own isolated git worktree (no re-decomposition). Tools auto-approve under the egress denylist and Claude quota is spent. Changes land on a branch per repo to review. Stop anytime with commandem kill.")
+            // This fleet dispatch omits --agent, whose autopilot default is Claude.
+            Text("Each card becomes one UNATTENDED autopilot worker in its own isolated git worktree (no re-decomposition). Tools auto-approve under the egress denylist and \(ChatAgentPrefs.label("claude")) quota is spent. Changes land on a branch per repo to review. Stop anytime with commandem kill.")
         }
     }
 

@@ -7,8 +7,12 @@ import Foundation
 // menubar reflects state changes via the stream feed, not via
 // direct stdout capture.
 enum CommandemDispatch {
-    static func open(commandemPath: String?, project: String) {
-        run(commandemPath, ["open", project, "--claude"])
+    static func open(commandemPath: String?, project: String, agent: String? = nil) {
+        run(commandemPath, openArgs(project: project, agent: agent))
+    }
+
+    static func openArgs(project: String, agent: String? = nil) -> [String] {
+        ["open", project, "--agent", agent ?? ChatAgentPrefs.agent(for: project)]
     }
 
     static func openCode(commandemPath: String?, project: String) {
