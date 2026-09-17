@@ -88,6 +88,12 @@ func (p configuredProvider) Query(prompt string, maxTokens int) (string, error) 
 	case "gemini":
 		return queryGeminiConfigured(prompt, maxTokens, p.opts)
 	case "local":
+		if selected, ok := p.base.(profileProvider); ok {
+			if p.opts.Model != "" {
+				selected.profile.DefaultModel = p.opts.Model
+			}
+			return selected.Query(prompt, maxTokens)
+		}
 		if localBaseURL() == "" {
 			return "", errors.New("COMMANDEM_LOCAL_LLM_URL not set (e.g. http://localhost:11434/v1)")
 		}
@@ -121,9 +127,18 @@ func ResolveConfigured(agent string, opts QueryOptions) (Provider, error) {
 	if agent == "antigravity" {
 		return configuredProvider{base: antigravityProvider{}, agent: agent, opts: opts}, nil
 	}
+	// Resolve explicit profiles before the ambient local endpoint so availability
+	// and cost describe the same backend that will receive the query.
+	if agent == "local" && strings.HasPrefix(opts.Model, "profile:") {
+		return Resolve(opts.Model)
+	}
 	base, err := Resolve(agent)
 	if err != nil {
 		return nil, err
+	}
+	if selected, ok := base.(profileProvider); ok && opts.Model != "" {
+		selected.profile.DefaultModel = opts.Model
+		base = selected
 	}
 	// Preserve Claude's price estimate for a selected tier.
 	if agent == "claude" && opts.Model != "" {
@@ -220,6 +235,9 @@ func (antigravityProvider) Query(prompt string, maxTokens int) (string, error) {
 // "" / "claude" (default), "gemini", "openai", "local", and "auto" (route to
 // the best AVAILABLE provider via Route -- see model routing below).
 func Resolve(model string) (Provider, error) {
+	if strings.HasPrefix(model, "profile:") {
+		return resolveProfile(strings.TrimPrefix(model, "profile:"))
+	}
 	switch strings.ToLower(model) {
 	case "", "claude":
 		return claudeProvider{}, nil
@@ -230,6 +248,9 @@ func Resolve(model string) (Provider, error) {
 	case "openai":
 		return openaiProvider{}, nil
 	case "local":
+		if name := profileEnv(); name != "" {
+			return resolveProfile(name)
+		}
 		return localProvider{}, nil
 	case "apple":
 		return appleProvider{}, nil
