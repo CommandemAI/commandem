@@ -42,7 +42,7 @@ func TestLocalConformanceRunsApplicableCorpusWithoutExecuting(t *testing.T) {
 	}))
 	defer server.Close()
 
-	report, err := runLocalConformance(t.Context(), server.URL, "scripted")
+	report, err := runLocalConformance(t.Context(), server.URL, "scripted", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
