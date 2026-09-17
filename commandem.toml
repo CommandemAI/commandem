@@ -4609,9 +4609,11 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Exercise a non-Claude ChatViaAgent route through the web endpoint"
+    done = true
 
   [[phase.task]]
     title = "Restore a transport-level assertion that stream cancellation stops URLSession work"
+    done = true
 
   [[phase.task]]
     title = "Pin OSC sanitization with captured interrupted and nested escape fixtures"
