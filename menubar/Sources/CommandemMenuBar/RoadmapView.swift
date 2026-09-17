@@ -1091,6 +1091,7 @@ struct RoadmapView: View {
             withAnimation(Motion.animation(.easeOut(duration: 0.22))) {
                 scrollProxy?.scrollTo(Self.milestonesAnchor, anchor: .top)
             }
+            detailMilestone = MilestoneRef(index: m - 1)
             return
         }
         guard let p = ref.phase, p >= 1, p <= phases.count else { return }
@@ -1240,7 +1241,7 @@ struct RoadmapView: View {
                 // roadmap finished loading (e.g. a commandem://roadmap deep link to
                 // a not-yet-open project) would otherwise be consumed while
                 // phases is empty and silently dropped by focus()'s range guard.
-                if let ref = vs.roadmapFocus, !phases.isEmpty {
+                if let ref = vs.roadmapFocus, !phases.isEmpty || !milestones.isEmpty {
                     vs.roadmapFocus = nil       // consume: fire once, not per tick
                     focus(ref)
                 }

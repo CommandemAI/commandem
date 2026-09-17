@@ -38,7 +38,54 @@ enum CommandemRoadmapBoard {
         }
     }
 
-    private struct Envelope: Decodable { let cards: [Card] }
+    struct Milestone: Decodable, Identifiable, Hashable {
+        let project: String
+        let workingDir: String
+        let index: Int
+        let title: String
+        let status: String
+        let why: String?
+        let due: String?
+        let phasesDone: Int?
+        let phasesTotal: Int?
+
+        var id: String { "\(project)\tmilestone\t\(index)" }
+
+        enum CodingKeys: String, CodingKey {
+            case project, index, title, status, why, due
+            case workingDir = "working_dir"
+            case phasesDone = "phases_done"
+            case phasesTotal = "phases_total"
+        }
+    }
+
+    struct Snapshot {
+        let cards: [Card]
+        let milestones: [Milestone]
+    }
+
+    struct SearchHit: Identifiable, Equatable {
+        enum Kind: String { case phase, milestone }
+        let kind: Kind
+        let project: String
+        let index: Int
+        let title: String
+        let status: String
+        let detail: String?
+
+        var id: String { "\(project)\t\(kind.rawValue)\t\(index)" }
+        var address: String { kind == .phase ? "#\(index)" : "M\(index)" }
+        var roadmapRef: TranscriptDoc.RoadmapRef {
+            kind == .phase
+                ? TranscriptDoc.RoadmapRef(phase: index)
+                : TranscriptDoc.RoadmapRef(milestone: index)
+        }
+    }
+
+    private struct Envelope: Decodable {
+        let cards: [Card]
+        let milestones: [Milestone]?
+    }
 
     // The single-project `roadmap <p> --json` shape ({project, phases:[...]}),
     // reusing RoadmapView's RoadmapPhase/RoadmapTask decode types. The board
@@ -76,12 +123,61 @@ enum CommandemRoadmapBoard {
             }
     }
 
-    static func load(commandemPath: String?) async -> [Card] {
+    /// Ranked jump targets for the board's search field. Search is deliberately
+    /// all-terms: "Commandem M2" narrows an address that exists in many
+    /// projects, while an exact address or title ranks ahead of prose matches.
+    static func search(cards: [Card], milestones: [Milestone], query: String) -> [SearchHit] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let terms = trimmed.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        guard !terms.isEmpty else { return [] }
+
+        var hits = cards.map {
+            SearchHit(kind: .phase, project: $0.project, index: $0.index,
+                      title: $0.title, status: $0.status, detail: $0.note)
+        }
+        hits += milestones.map {
+            SearchHit(kind: .milestone, project: $0.project, index: $0.index,
+                      title: $0.title, status: $0.status, detail: $0.why)
+        }
+        func matches(_ hit: SearchHit) -> Bool {
+            let haystack = [
+                hit.project, hit.address, String(hit.index), hit.title,
+                hit.status, hit.detail ?? "",
+                hit.kind == .phase ? "phase" : "milestone"
+            ].joined(separator: " ")
+            return terms.allSatisfy {
+                haystack.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            }
+        }
+        func rank(_ hit: SearchHit) -> Int {
+            if hit.address.compare(trimmed, options: .caseInsensitive) == .orderedSame { return 0 }
+            if hit.title.compare(trimmed, options: .caseInsensitive) == .orderedSame { return 1 }
+            if hit.title.range(of: trimmed, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil {
+                return 2
+            }
+            if hit.project.compare(trimmed, options: .caseInsensitive) == .orderedSame { return 3 }
+            return 4
+        }
+        return hits.filter(matches).sorted {
+            let lr = rank($0), rr = rank($1)
+            if lr != rr { return lr < rr }
+            let projectOrder = $0.project.localizedCaseInsensitiveCompare($1.project)
+            if projectOrder != .orderedSame { return projectOrder == .orderedAscending }
+            if $0.kind != $1.kind { return $0.kind == .milestone }
+            return $0.index > $1.index
+        }
+    }
+
+    static func loadSnapshot(commandemPath: String?) async -> Snapshot {
         let r = await CommandemExec.capture(commandemPath: commandemPath, ["roadmap", "--board", "--json"])
         guard r.ok, let data = r.output.data(using: .utf8),
               let env = try? JSONDecoder().decode(Envelope.self, from: data)
-        else { return [] }
-        return env.cards
+        else { return Snapshot(cards: [], milestones: []) }
+        return Snapshot(cards: env.cards, milestones: env.milestones ?? [])
+    }
+
+    static func load(commandemPath: String?) async -> [Card] {
+        await loadSnapshot(commandemPath: commandemPath).cards
     }
 
     // move rewrites a card's phase status (the drag-to-restatus action).
