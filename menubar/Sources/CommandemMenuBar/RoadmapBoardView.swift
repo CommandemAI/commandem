@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // RoadmapBoardView is the cross-project roadmap board: a kanban of every
@@ -31,6 +32,7 @@ struct RoadmapBoardView: View {
     @State private var working = false
     @State private var mode: Mode = .board
     @State private var searchText = ""
+    @State private var searchSelection = 0
     private enum Mode: String, CaseIterable { case board = "Board", list = "List" }
     // Pending bulk-queue selection: non-nil drives the confirm dialog. Each card
     // becomes a plan-only `commandem enqueue <project> "<phase title>"`.
@@ -71,7 +73,10 @@ struct RoadmapBoardView: View {
                     TextField("Find phase or milestone", text: $searchText)
                         .textFieldStyle(.plain)
                         .onSubmit {
-                            if let hit = searchHits.first { open(hit) }
+                            let visible = Array(searchHits.prefix(8))
+                            if visible.indices.contains(searchSelection) {
+                                open(visible[searchSelection])
+                            }
                         }
                     if !searchText.isEmpty {
                         Button { searchText = "" } label: {
@@ -139,7 +144,22 @@ struct RoadmapBoardView: View {
         } message: {
             Text("Each phase becomes a plan-only queued run (kind=enqueue, --mode plan). Nothing executes until you start the runner.")
         }
-        .onChange(of: searchText) { _ in recomputeColumns() }
+        .onChange(of: searchText) { _ in
+            searchSelection = 0
+            recomputeColumns()
+        }
+        .background(RoadmapSearchKeyHandler(
+            onUp: {
+                searchSelection = RoadmapSearchSelection.moving(
+                    searchSelection, by: -1, count: min(8, searchHits.count))
+            },
+            onDown: {
+                searchSelection = RoadmapSearchSelection.moving(
+                    searchSelection, by: 1, count: min(8, searchHits.count))
+            },
+            onEscape: {
+                if !searchText.isEmpty { searchText = "" }
+            }))
         .task {
             if let previewCards {
                 cards = previewCards
@@ -166,9 +186,12 @@ struct RoadmapBoardView: View {
                 Text("Jump to").font(.caption).fontWeight(.semibold)
                 Spacer()
                 if !searchHits.isEmpty {
-                    Text("\(searchHits.count) result\(searchHits.count == 1 ? "" : "s")")
+                    Text(searchHits.count > 8
+                         ? "Showing 8 of \(searchHits.count)"
+                         : "\(searchHits.count) result\(searchHits.count == 1 ? "" : "s")")
                         .font(.caption2).foregroundStyle(.secondary)
-                    Text("↩ opens first").font(.caption2).foregroundStyle(.tertiary)
+                    Text("↑↓ select · ↩ open · esc clear")
+                        .font(.caption2).foregroundStyle(.tertiary)
                 }
             }
             if visible.isEmpty {
@@ -176,10 +199,11 @@ struct RoadmapBoardView: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .padding(.vertical, Space.xs)
             } else {
-                ScrollView {
-                    // bounded-scroller: at most eight compact search results
-                    VStack(alignment: .leading, spacing: 1) {
-                        ForEach(visible) { hit in
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        // bounded-scroller: at most eight compact search results
+                        VStack(alignment: .leading, spacing: 1) {
+                            ForEach(Array(visible.enumerated()), id: \.element.id) { idx, hit in
                             Button { open(hit) } label: {
                                 HStack(spacing: Space.sm) {
                                     Image(systemName: hit.kind == .phase ? "checklist" : "flag.checkered")
@@ -198,9 +222,22 @@ struct RoadmapBoardView: View {
                                 .contentShape(Rectangle())
                                 .padding(.horizontal, Space.sm)
                                 .padding(.vertical, 5)
+                                .background(idx == searchSelection
+                                    ? Color.accentColor.opacity(0.14) : Color.clear)
+                                .cornerRadius(Radius.sm)
                             }
                             .buttonStyle(.plain)
+                            .onHover { inside in if inside { searchSelection = idx } }
                             .accessibilityLabel("Open \(hit.project) \(hit.address), \(hit.title)")
+                            .id(hit.id)
+                            }
+                        }
+                    }
+                    .onChange(of: searchSelection) { idx in
+                        if visible.indices.contains(idx) {
+                            withAnimation(Motion.animation(.default)) {
+                                proxy.scrollTo(visible[idx].id)
+                            }
                         }
                     }
                 }
@@ -376,6 +413,52 @@ struct RoadmapBoardView: View {
         }
         working = false
         model.flash("Queued \(ok)/\(toQueue.count) roadmap phase\(toQueue.count == 1 ? "" : "s") (plan-only)")
+    }
+}
+
+enum RoadmapSearchSelection {
+    static func moving(_ current: Int, by delta: Int, count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        return min(count - 1, max(0, current + delta))
+    }
+}
+
+private struct RoadmapSearchKeyHandler: NSViewRepresentable {
+    let onUp: () -> Void
+    let onDown: () -> Void
+    let onEscape: () -> Void
+
+    func makeNSView(context: Context) -> KeyView {
+        let view = KeyView()
+        view.wire(onUp, onDown, onEscape)
+        return view
+    }
+
+    func updateNSView(_ view: KeyView, context: Context) {
+        view.wire(onUp, onDown, onEscape)
+    }
+
+    final class KeyView: NSView {
+        private var onUp: (() -> Void)?
+        private var onDown: (() -> Void)?
+        private var onEscape: (() -> Void)?
+
+        func wire(_ up: @escaping () -> Void, _ down: @escaping () -> Void,
+                  _ escape: @escaping () -> Void) {
+            onUp = up
+            onDown = down
+            onEscape = escape
+        }
+
+        override var acceptsFirstResponder: Bool { true }
+        override func keyDown(with event: NSEvent) {
+            switch event.keyCode {
+            case 126: onUp?()
+            case 125: onDown?()
+            case 53: onEscape?()
+            default: super.keyDown(with: event)
+            }
+        }
     }
 }
 
