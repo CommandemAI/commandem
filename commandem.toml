@@ -4715,9 +4715,13 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Named LLM API provider profiles"
-  status = "next"
+  status = "now"
   note = "Trigger: the owner wants broad LLM API support beyond the five fixed agent families and the one Local OpenAI-compatible endpoint. Evidence: ChatAgentPrefs remains a fixed list; the catalog overlay controls presentation and defaults but does not store named endpoints, credential references, headers, discovered models, or declared capabilities; existing OpenAI and Gemini HTTP paths are eval/review fallbacks driven by environment variables. Mechanism: provider transport configuration is coupled to built-in adapters, so an API model cannot become a reusable first-class chat agent. Change: add named provider profiles with protocol family, endpoint, Keychain credential reference, optional headers, model discovery, capability declaration, streaming/session/tool integration, connection test, and global/per-project defaults. Keep command execution behind Commandem shared permissions. This phase owns transport/profile generalization; phase 455 owns the completed agent/model presentation and preference manager."
   issue = 0
+
+  [[phase.comment]]
+    text = "Slice 1: named profiles now persist in providers.toml through WriteAtomic, with environment or deferred Keychain credential references, non-secret headers, models and capabilities. The provider CLI manages, discovers and probes OpenAI-compatible profiles; eval/review/suggest can select profile:<name> or POLARIS_LLM_PROFILE. Review found configured local seats could report legacy availability and cost while querying a profile; resolution now binds both to the selected profile, with a socket-free regression test. Local verification: go build ./..., go vet ./..., three focused provider storage/credential tests and the configured-profile resolution test passed. HTTP discovery/completion tests and TestProviderVerb are written for the external full-suite verify gate; socket tests were not run here. Chat integration and Keychain reads remain for later slices."
+    at = "2026-09-17T18:20:45Z"
 
 [[phase]]
   title = "Keep the menubar pre-commit gate deterministic"

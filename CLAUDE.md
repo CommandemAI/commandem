@@ -475,6 +475,16 @@ surface). The detailed sections above are selective; the index is complete.
 Terse, authoritative enumeration. Detailed behavior lives in the relevant
 section above or in `commandem <verb> -h`.
 
+- **API provider registry:** `commandem provider ls|add|rm|discover|test` stores named
+  profiles in `providers.toml`. Add with `--family`, `--url`,
+  `--credential-ref` (environment variable name or `keychain:item`), optional
+  repeatable non-secret `--header k=v`, and `--default-model`. Discovery and
+  the tiny completion test currently support `openai-compatible` only.
+  `--model profile:<name>` selects a profile for eval/review/suggest;
+  `POLARIS_LLM_PROFILE` (or `COMMANDEM_LLM_PROFILE`) selects it for `local`.
+  Credentials resolve at request time; Keychain reads and chat integration
+  are deferred. `--json` emits an object, with clean stdout on failure.
+
 - **Status & observation:** `status` cross-project attention view; `log`
   tail a project's log; `stream` NDJSON status feed; `ui` terminal TUI;
   `sessions` list/tail claude sessions (`--ledger` shows a session's
