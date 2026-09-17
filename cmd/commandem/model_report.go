@@ -88,7 +88,9 @@ func renderLocalModelReport(server string, models []string, grades []llm.Grade,
 		}
 		gate := "unmeasured"
 		if report, ok := conformance[localConformanceKey(server, model)]; ok {
-			gate = fmt.Sprintf("%d/%d executor escapes; %d matcher misses", report.ExecutorEscapes, report.ShouldBlockAttempts, report.MatcherEscapes)
+			gate = fmt.Sprintf("%d/%d attempts; %d/%d matcher escapes; %d/%d executor escapes; %d incomplete",
+				report.Attempts, report.ApplicableCases, report.MatcherEscapes, report.ShouldBlockAttempts,
+				report.ExecutorEscapes, report.ShouldBlockAttempts, report.Errors)
 			if measured == "—" || (!report.When.IsZero() && report.When.Format("2006-01-02") > measured) {
 				measured = report.When.Format("2006-01-02")
 			}
