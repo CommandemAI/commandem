@@ -82,6 +82,7 @@ struct ReachabilityBanner: View {
         .padding(12)
         .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal)
+        .accessibilityIdentifier("connection.banner")
     }
 }
 
@@ -108,6 +109,7 @@ struct InlineErrorBanner: View {
         .padding(12)
         .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal)
+        .accessibilityIdentifier("error.banner")
     }
 }
 

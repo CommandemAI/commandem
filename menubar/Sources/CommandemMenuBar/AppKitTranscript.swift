@@ -278,6 +278,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
             case "share":
                 guard let s = a.share else { return false }
                 s(m.text)
+            case "speak":
+                guard let speak = a.readAloud else { return false }
+                speak(m.text)
             case "reply": a.reply(m.text)
             case "edit": a.editRewind(m)
             case "resend": a.resend(m.text)
@@ -302,6 +305,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
             // Omitted entirely when unwired, so fixtures show no dead control.
             if actions?.share != nil {
                 items.append(.init(symbol: "square.and.arrow.up", title: "Share", action: "share"))
+            }
+            if m.role == "assistant", actions?.readAloud != nil {
+                items.append(.init(symbol: "speaker.wave.2", title: "Read Aloud", action: "speak"))
             }
             if m.role == "user" {
                 items.append(.init(symbol: "pencil", title: "Edit and rewind", action: "edit"))

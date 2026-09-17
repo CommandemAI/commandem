@@ -135,10 +135,9 @@ struct ProjectTabBar: View {
                 }
             }
         }
-        .background(shortcuts)
         // Right-click the strip to customize it, VS Code style: show/hide
         // any tab, reorder groups, reset. A hidden tab stays reachable via
-        // the palette + cmd-shift-[] cycle; the layout is display, not access.
+        // Quick Open and the configurable tab shortcuts; layout is display.
         .contextMenu {
             Toggle("Icons only", isOn: $tabBarIconsOnly)
             // Button rows + menuCheck, NOT a Picker: a Picker inside eager menu
@@ -269,16 +268,6 @@ struct ProjectTabBar: View {
     // strip renders once per open pane, multiplying it). The live dot now
     // lives in the ChatTabLiveDot leaf below, the StreamingTail discipline.)
 
-    // Preserve Cmd-1..9 (first nine tabs in declaration order) as hidden
-    // accelerators, unchanged from the old picker so muscle memory survives.
-    private var shortcuts: some View {
-        ForEach(Array(Tab.allCases.prefix(9).enumerated()), id: \.offset) { i, t in
-            Button("") { tab = t }
-                .keyboardShortcut(
-                    KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
-                .hidden()
-        }
-    }
 }
 
 // The ONLY view allowed to read the hot chat properties for the tab strip

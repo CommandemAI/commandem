@@ -194,7 +194,9 @@ struct ChatPaneView: View {
                                              showAll: showAllHistory)
     }
 
-    let models = ChatModelPrefs.all
+    var models: [String] {
+        ChatProviderModels.models(for: chatAgent, selected: chatModel)
+    }
     // Provider-aware: codex offers the vendor's model_reasoning_effort
     // vocabulary, gemini only "default" (no verified effort control). Rides
     // composerIsolationKey, so an agent switch reassigns the menu (395.1).

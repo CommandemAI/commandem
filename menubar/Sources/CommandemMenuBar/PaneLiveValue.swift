@@ -104,6 +104,26 @@ final class ChatIdentityMemo {
     }
 }
 
+// IsolatedHost keeps its root view until a key component changes. A restored
+// SceneStorage selection can exist before the first project snapshot, so the
+// host initially captures the no-project placeholder. Project identity alone
+// deliberately stays stable across nil/found stream churn; without a separate
+// first-resolution component, that placeholder therefore remains forever.
+//
+// This memo flips false -> true once for each declared project and never flips
+// back when a later snapshot temporarily omits it. The first real resolution
+// remounts the placeholder into PaneRoot; ordinary stream churn retains the
+// existing pane and its state.
+final class PaneResolutionMemo {
+    private var resolvedProjects = Set<String>()
+
+    func component(project: String?, isResolved: Bool) -> Bool {
+        guard let project else { return false }
+        if isResolved { resolvedProjects.insert(project) }
+        return resolvedProjects.contains(project)
+    }
+}
+
 struct PaneRoot<Content: View>: View {
     let box: PaneProjectBox
     let initial: CommandemProject

@@ -88,8 +88,9 @@ struct RootView: View {
                     .tabItem { Label("Approvals", systemImage: "hand.raised") }
                     .tag(RootTab.approvals)
             }
+            .id(api.activeProfileID ?? (api.demo ? "demo" : "unprofiled"))
             .environmentObject(reachability)
-            .task { reachability.start(api) }
+            .task(id: api.activeProfileID) { reachability.start(api) }
             .onDisappear { reachability.stop() }
         } else {
             SetupView()

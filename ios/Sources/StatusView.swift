@@ -33,6 +33,7 @@ struct StatusView: View {
                     }
                     .listStyle(.insetGrouped)
                     .mobileThemedScrollableBackground()
+                    .accessibilityIdentifier("status.list")
                     .overlay { if allEmpty(data) { emptyState } }
                 } else if let error {
                     ContentUnavailableView("Couldn't reach Commandem", systemImage: "wifi.exclamationmark",
@@ -60,7 +61,7 @@ struct StatusView: View {
                         if api.demo {
                             Button("Exit demo", systemImage: "xmark.circle") { api.signOut() }
                         } else {
-                            Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                            Button("Remove this Mac", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                                 api.signOut()
                             }
                         }
@@ -98,6 +99,7 @@ struct StatusView: View {
                     NavigationLink(value: p) {
                         ProjectRow(project: p, tint: tint, showSuggest: showSuggest)
                     }
+                    .accessibilityIdentifier("status.project.\(p.name)")
                     .mobileThemedRowBackground()
                 }
             }
@@ -165,10 +167,62 @@ struct SettingsView: View {
     @AppStorage(MobileAppearance.key) private var appearance = MobileAppearance.system.rawValue
     @AppStorage(MobileAccent.key) private var accent = MobileAccent.blue.rawValue
     @AppStorage(MobileThemeSelection.key) private var fullPalette = ""
+    @State private var showAddMac = false
+    @State private var showRemoval = false
+    @State private var pendingRemoval: MacConnectionProfile?
+    @State private var connectionError: String?
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    ForEach(api.profiles) { profile in
+                        Button {
+                            connectionError = api.switchProfile(profile.id)
+                                ? nil
+                                : "The saved credential for \(profile.name) is missing. Pair it again."
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: profile.id == api.activeProfileID
+                                      ? "checkmark.circle.fill" : "desktopcomputer")
+                                    .foregroundStyle(profile.id == api.activeProfileID
+                                                     ? Color.accentColor : Color.secondary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(profile.name).foregroundStyle(.primary)
+                                    Text(profile.baseURL)
+                                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    Text("Used \(profile.lastUsedAt, style: .relative)")
+                                        .font(.caption2).foregroundStyle(.tertiary)
+                                }
+                                Spacer()
+                                profileReachability(profile.id)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("settings.mac.\(profile.id)")
+                        .swipeActions {
+                            Button("Remove", systemImage: "trash", role: .destructive) {
+                                pendingRemoval = profile
+                                showRemoval = true
+                            }
+                        }
+                    }
+
+                    Button("Add another Mac", systemImage: "plus") { showAddMac = true }
+                        .accessibilityIdentifier("settings.mac.add")
+
+                    if let connectionError {
+                        Label(connectionError, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption).foregroundStyle(.red)
+                    }
+                } header: {
+                    Text("Connected Macs")
+                } footer: {
+                    Text("Each Mac keeps a separate Keychain credential. Switching never reuses another Mac's token.")
+                }
+                .mobileThemedRowBackground()
+
                 Section("Theme & appearance") {
                     Picker("Palette", selection: $fullPalette) {
                         Text("Phone presets").tag("")
@@ -233,7 +287,62 @@ struct SettingsView: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .task { await api.refreshThemes() }
+            .task {
+                await api.refreshAllProfileReachability()
+                await api.refreshThemes()
+            }
+            .sheet(isPresented: $showAddMac) {
+                SetupView(addingProfile: true) { showAddMac = false }
+                    .environmentObject(api)
+            }
+            .confirmationDialog(
+                "Remove \(pendingRemoval?.name ?? "this Mac")?",
+                isPresented: $showRemoval,
+                presenting: pendingRemoval
+            ) { profile in
+                if api.profileReachability[profile.id]?.isReachable == true {
+                    Button("Revoke on Mac and remove", role: .destructive) {
+                        Task {
+                            do {
+                                try await api.revokeOnMacAndRemoveProfile(profile.id)
+                                pendingRemoval = nil
+                            } catch {
+                                connectionError = error.localizedDescription
+                            }
+                        }
+                    }
+                }
+                Button("Remove only from this device", role: .destructive) {
+                    api.removeProfileLocally(profile.id)
+                    pendingRemoval = nil
+                }
+                Button("Cancel", role: .cancel) { pendingRemoval = nil }
+            } message: { profile in
+                Text("Revoking also invalidates this phone's credential on \(profile.name). Local removal leaves the server credential available for manual revocation.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func profileReachability(_ id: String) -> some View {
+        switch api.profileReachability[id] {
+        case .reachable:
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                .accessibilityLabel("Reachable")
+        case .unreachable:
+            Image(systemName: "moon.zzz.fill").foregroundStyle(.orange)
+                .accessibilityLabel("Unreachable")
+        case .badToken:
+            Image(systemName: "key.slash.fill").foregroundStyle(.red)
+                .accessibilityLabel("Credential rejected")
+        case .error:
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                .accessibilityLabel("Connection error")
+        case .checking:
+            ProgressView().controlSize(.small).accessibilityLabel("Checking")
+        case .unknown, .none:
+            Image(systemName: "circle.dotted").foregroundStyle(.secondary)
+                .accessibilityLabel("Not checked")
         }
     }
 

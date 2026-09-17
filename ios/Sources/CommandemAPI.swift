@@ -1,17 +1,17 @@
 import Foundation
 
-// CommandemAPI is the HTTP client + connection config. The base URL (the user's
-// LAN/Tailscale address for `commandem web`) lives in UserDefaults; the bearer
-// token in the Keychain. Every screen talks to the Go core through this.
+// CommandemAPI is the HTTP client + connection config. Non-secret Mac profile
+// metadata lives in UserDefaults; each profile's bearer token has an isolated
+// Keychain account. Every screen talks to the Go core through this.
 @MainActor
 final class CommandemAPI: ObservableObject {
-    @Published var baseURL: String {
-        didSet { UserDefaults.standard.set(baseURL, forKey: "commandem.baseURL") }
-    }
-    @Published var token: String {
-        didSet { Keychain.save(token) }
-    }
+    @Published private(set) var baseURL: String
+    @Published private(set) var token: String
     @Published var configured: Bool
+    @Published private(set) var profiles: [MacConnectionProfile]
+    @Published private(set) var activeProfileID: String?
+    @Published var profileReachability: [String: Reachability] = [:]
+    private let persistsConnections: Bool
     // Cached so a chosen palette survives a temporarily unreachable Mac. A
     // successful authenticated refresh replaces the cache atomically.
     @Published private(set) var themeCatalog: MobileThemesResponse
@@ -24,21 +24,152 @@ final class CommandemAPI: ObservableObject {
         didSet { UserDefaults.standard.set(demo, forKey: "commandem.demoMode") }
     }
 
-    init() {
-        let url = UserDefaults.standard.string(forKey: "commandem.baseURL") ?? ""
-        let tok = Keychain.load() ?? ""
-        let dm = UserDefaults.standard.bool(forKey: "commandem.demoMode")
+    // Explicit values are a test/preview seam: Mac-hosted SwiftPM tests must
+    // not query a user's login Keychain or mutate their saved connection.
+    // Production callers omit them and retain the persisted configuration.
+    init(baseURL suppliedURL: String? = nil, token suppliedToken: String? = nil,
+         demo suppliedDemo: Bool? = nil) {
+        #if DEBUG
+        let environmentDemo = ProcessInfo.processInfo.environment["COMMANDEM_IOS_DEMO"] == "1"
+        let forceSetup = ProcessInfo.processInfo.environment["COMMANDEM_IOS_FORCE_SETUP"] == "1"
+        let previewProfiles = ProcessInfo.processInfo.environment["COMMANDEM_IOS_PROFILES"] == "1"
+        #else
+        let environmentDemo = false
+        let forceSetup = false
+        let previewProfiles = false
+        #endif
+        let shouldPersist = suppliedURL == nil && suppliedToken == nil
+        var catalog = shouldPersist ? ConnectionProfileStorage.load() : ConnectionProfileCatalog(profiles: [], activeID: nil)
+        var resolvedURL = suppliedURL ?? ""
+        var resolvedToken = suppliedToken ?? ""
+
+        if shouldPersist && !forceSetup {
+            // One-time, lossless migration from the original single URL/token.
+            // Copy the credential first, persist the catalog, then remove the
+            // legacy accounts so a later deletion cannot resurrect the host.
+            if catalog.profiles.isEmpty,
+               let legacyURL = UserDefaults.standard.string(forKey: ConnectionProfileStorage.legacyURLKey),
+               !ConnectionProfileCatalog.normalizedURL(legacyURL).isEmpty,
+               let legacyToken = Keychain.load(), !legacyToken.isEmpty {
+                let migrated = catalog.upsert(
+                    url: legacyURL,
+                    name: ConnectionProfileCatalog.suggestedName(for: legacyURL))
+                if Keychain.save(legacyToken, profileID: migrated.id) {
+                    ConnectionProfileStorage.save(catalog)
+                    UserDefaults.standard.removeObject(forKey: ConnectionProfileStorage.legacyURLKey)
+                    Keychain.clearLegacyBearerAccounts()
+                } else {
+                    _ = catalog.remove(migrated.id)
+                }
+            }
+
+            // Prefer the recorded active profile, then the most recently used
+            // profile whose credential still exists. A missing Keychain item
+            // never borrows another profile's token.
+            let ordered = catalog.profiles.sorted { lhs, rhs in
+                if lhs.id == catalog.activeID { return true }
+                if rhs.id == catalog.activeID { return false }
+                return lhs.lastUsedAt > rhs.lastUsedAt
+            }
+            if let pair = ordered.lazy.compactMap({ profile -> (MacConnectionProfile, String)? in
+                guard let stored = Keychain.load(profileID: profile.id), !stored.isEmpty else { return nil }
+                return (profile, stored)
+            }).first {
+                resolvedURL = pair.0.baseURL
+                resolvedToken = pair.1
+                catalog.activeID = pair.0.id
+            }
+        }
+        if previewProfiles {
+            let now = Date()
+            catalog = ConnectionProfileCatalog(profiles: [
+                MacConnectionProfile(id: "preview-studio", name: "Studio Mac",
+                                     baseURL: "http://studio-mac.local:7375", lastUsedAt: now),
+                MacConnectionProfile(id: "preview-travel", name: "Travel MacBook",
+                                     baseURL: "https://travel.tailnet.ts.net", lastUsedAt: now.addingTimeInterval(-5400)),
+            ], activeID: "preview-studio")
+            resolvedURL = catalog.profiles[0].baseURL
+            resolvedToken = "preview-token-preview-token-preview"
+        }
+        let url = forceSetup ? "" : resolvedURL
+        let tok = forceSetup ? "" : resolvedToken
+        // An explicit value is authoritative for tests and previews. Keep the
+        // environment/persisted fallback grouped so a previously saved demo
+        // choice cannot turn `demo: false` back on.
+        let persistedDemo = suppliedDemo ?? (environmentDemo || UserDefaults.standard.bool(forKey: "commandem.demoMode"))
+        let dm = forceSetup ? false : persistedDemo
+        persistsConnections = shouldPersist
         baseURL = url
         token = tok
+        profiles = forceSetup ? [] : catalog.profiles
+        activeProfileID = forceSetup ? nil : catalog.activeID
         demo = dm
         configured = dm || (!url.isEmpty && !tok.isEmpty)
-        themeCatalog = MobileThemeSelection.cached()
+        themeCatalog = previewProfiles ? DemoData.themes : MobileThemeSelection.cached()
         themeLoadError = nil
     }
 
     func enterDemo() {
         demo = true
         configured = true
+    }
+
+    var activeProfile: MacConnectionProfile? {
+        guard let activeProfileID else { return nil }
+        return profiles.first(where: { $0.id == activeProfileID })
+    }
+
+    func adoptConnection(url rawURL: String, token newToken: String, name: String = "") throws {
+        var catalog = ConnectionProfileCatalog(profiles: profiles, activeID: activeProfileID)
+        let profile = catalog.upsert(url: rawURL, name: name)
+        if persistsConnections && !Keychain.save(newToken, profileID: profile.id) {
+            throw APIError.message("Could not save this Mac's credential in Keychain.")
+        }
+        baseURL = profile.baseURL
+        token = newToken
+        profiles = catalog.profiles
+        activeProfileID = profile.id
+        demo = false
+        configured = !baseURL.isEmpty && !token.isEmpty
+        guard persistsConnections else { return }
+        ConnectionProfileStorage.save(catalog)
+    }
+
+    @discardableResult
+    func switchProfile(_ id: String) -> Bool {
+        guard let storedToken = Keychain.load(profileID: id), !storedToken.isEmpty else { return false }
+        var catalog = ConnectionProfileCatalog(profiles: profiles, activeID: activeProfileID)
+        guard let profile = catalog.activate(id) else { return false }
+        profiles = catalog.profiles
+        activeProfileID = id
+        baseURL = profile.baseURL
+        token = storedToken
+        demo = false
+        configured = true
+        if persistsConnections { ConnectionProfileStorage.save(catalog) }
+        return true
+    }
+
+    func removeProfileLocally(_ id: String) {
+        var catalog = ConnectionProfileCatalog(profiles: profiles, activeID: activeProfileID)
+        guard catalog.remove(id) != nil else { return }
+        if persistsConnections {
+            Keychain.clear(profileID: id)
+            ConnectionProfileStorage.save(catalog)
+        }
+        profileReachability.removeValue(forKey: id)
+        profiles = catalog.profiles
+        activeProfileID = catalog.activeID
+        let candidates = profiles.sorted { lhs, rhs in
+            if lhs.id == catalog.activeID { return true }
+            if rhs.id == catalog.activeID { return false }
+            return lhs.lastUsedAt > rhs.lastUsedAt
+        }
+        for candidate in candidates where switchProfile(candidate.id) { return }
+        baseURL = ""
+        token = ""
+        demo = false
+        configured = false
     }
 
     // normalizedBase trims a trailing slash so path concatenation is clean.
@@ -73,6 +204,9 @@ final class CommandemAPI: ObservableObject {
 
     func refreshThemes() async {
         guard configured else { return }
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["COMMANDEM_IOS_PROFILES"] == "1" { return }
+        #endif
         do {
             let fresh = try await themes()
             themeCatalog = fresh
@@ -132,6 +266,25 @@ final class CommandemAPI: ObservableObject {
 
     // testConnection validates the URL + token (used by the setup screen).
     func testConnection() async throws { _ = try await status() }
+
+    // Validate a candidate without disturbing the currently active Mac. This
+    // matters when Settings is adding a second host while work on the first is
+    // still visible: no in-flight request can observe the candidate token.
+    func connect(url rawURL: String, token candidateToken: String,
+                 name: String = "") async throws {
+        let candidateURL = ConnectionProfileCatalog.normalizedURL(rawURL)
+        guard let url = URL(string: candidateURL + "/api/status") else { throw APIError.badURL }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.setValue("Bearer \(candidateToken)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError.message("No response from the server.")
+        }
+        guard http.statusCode == 200 else { throw APIError.status(http.statusCode) }
+        _ = try JSONDecoder().decode(StatusResponse.self, from: data)
+        try adoptConnection(url: candidateURL, token: candidateToken, name: name)
+    }
 
     // dispatch POSTs an ack/snooze/open/run/stop/kill (requires the server to
     // be started with --allow-dispatch; otherwise the core returns 403).
@@ -225,10 +378,17 @@ final class CommandemAPI: ObservableObject {
     }
 
     func signOut() {
-        Keychain.clear()
-        token = ""
-        demo = false
-        configured = false
+        if demo {
+            demo = false
+            configured = activeProfile != nil && !token.isEmpty
+            return
+        }
+        if let activeProfileID {
+            removeProfileLocally(activeProfileID)
+        } else {
+            token = ""
+            configured = false
+        }
     }
 
     // get is the shared authed JSON GET.

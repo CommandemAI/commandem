@@ -200,9 +200,9 @@ enum LiveSnapshot {
             await settle(0.8)
 
             // Phase 109 P2: drive every activity destination through the same
-            // pendingWindowCommand route used by app commands. These are the
-            // assembled narrow panels beside the persistent project-avatar
-            // rail; an isolated pane fixture cannot prove their split width.
+            // pendingWindowCommand route used by app commands. The expanded
+            // panel replaces the condensed rail; the captures prove the two
+            // sidebar modes never render side by side.
             for destination in ["projects", "files", "search", "changes", "agents"] {
                 model.pendingWindowCommand = "sidebar:\(destination)"
                 await settle(1.0)
@@ -283,7 +283,7 @@ enum LiveSnapshot {
             // section group, proving the sidebar selection swaps content.
             model.pendingWindowCommand = "settings"
             await settle(0.8)
-            for (i, tab) in ["chat-defaults", "agents", "appearance", "layout", "system"].enumerated() {
+            for (i, tab) in ["chat-defaults", "audio", "agents", "appearance", "layout", "system"].enumerated() {
                 UserDefaults.standard.set(tab, forKey: "commandem.settingsTab")
                 await settle(0.5)
                 capture(String(format: "live-%02d-settings-%@", i + 2, tab))

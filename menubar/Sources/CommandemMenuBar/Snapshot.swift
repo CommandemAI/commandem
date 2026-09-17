@@ -435,6 +435,43 @@ enum Snapshot {
         shot("26-settings-pane", into: dir, size: CGSize(width: 640, height: 560)) {
             SettingsWindowView(model: m)
         }
+        // Audio owns both sides of the spoken interaction loop: physical input
+        // diagnosis and system-voice output. Pin its compact pane separately so
+        // a future settings reorganization cannot silently hide either half.
+        let priorSettingsTab = UserDefaults.standard.string(forKey: "commandem.settingsTab")
+        UserDefaults.standard.set("audio", forKey: "commandem.settingsTab")
+        trace("26b-settings-audio")
+        shot("26b-settings-audio", into: dir, size: CGSize(width: 640, height: 620)) {
+            SettingsWindowView(model: m)
+        }
+        if let priorSettingsTab {
+            UserDefaults.standard.set(priorSettingsTab, forKey: "commandem.settingsTab")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "commandem.settingsTab")
+        }
+        trace("26c-voice-capture-states")
+        shot("26c-voice-capture-states", into: dir, size: CGSize(width: 420, height: 130)) {
+            HStack(spacing: 22) {
+                ForEach(Array(VoiceCaptureVisualState.allCases.enumerated()), id: \.offset) { _, state in
+                    VStack(spacing: 8) {
+                        VoiceCaptureButtonLabel(state: state)
+                        Text(String(describing: state).capitalized)
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(24)
+        }
+        trace("26d-voice-command-confirmation")
+        shot("26d-voice-command-confirmation", into: dir,
+             size: CGSize(width: 430, height: 270)) {
+            VoiceCommandPreview(
+                command: VoiceCommand(kind: .queue, project: nil),
+                commandemPath: nil,
+                handsFreeConfirmation: true,
+                autoStartConfirmation: false,
+                onDismiss: {})
+        }
         shot("04-command-palette", into: dir, size: CGSize(width: 560, height: 460)) {
             CommandPaletteView(model: m, selection: .constant(nil), appCommands: [
                 PaletteCommand(title: "Peer review inbox") {},
@@ -442,6 +479,9 @@ enum Snapshot {
                 PaletteCommand(title: "Agent runs") {},
                 PaletteCommand(title: "Engineering health") {},
             ])
+        }
+        shot("04b-keyboard-shortcuts", into: dir, size: CGSize(width: 520, height: 620)) {
+            KeyBindingsView(commandsOnly: true)
         }
         shot("05-add-project", into: dir, size: CGSize(width: 560, height: 280)) {
             AddProjectView(model: m)
@@ -460,6 +500,34 @@ enum Snapshot {
         shot("08-search", into: dir, size: CGSize(width: 860, height: 500)) {
             SearchPaneView(project: attn.name, workingDir: attn.workingDir,
                            model: m)
+        }
+        trace("08b-search-replace-preview")
+        shot("08b-search-replace-preview", into: dir, size: CGSize(width: 820, height: 600)) {
+            SearchReplacePreviewSheet(
+                plan: CommandemSearch.ReplacePlan(
+                    project: attn.name,
+                    find: "LegacyClient",
+                    replacement: "ServiceClient",
+                    files: 2,
+                    replacements: 3,
+                    planHash: "snapshot-plan",
+                    diff: """
+                    diff --git a/Sources/Client.swift b/Sources/Client.swift
+                    --- a/Sources/Client.swift
+                    +++ b/Sources/Client.swift
+                    @@ -12,3 +12,3 @@
+                    -let client = LegacyClient()
+                    +let client = ServiceClient()
+                    diff --git a/Tests/ClientTests.swift b/Tests/ClientTests.swift
+                    --- a/Tests/ClientTests.swift
+                    +++ b/Tests/ClientTests.swift
+                    @@ -8,4 +8,4 @@
+                    -#expect(LegacyClient().isReady)
+                    +#expect(ServiceClient().isReady)
+                    """),
+                applying: false,
+                onCancel: {},
+                onApply: {})
         }
         trace("09-files")
         shot("09-files", into: dir, size: CGSize(width: 860, height: 600)) {
@@ -548,6 +616,7 @@ enum Snapshot {
                 }
             }
             .listStyle(.sidebar)
+            .scrollIndicators(.hidden)
             .themedListBackground(.sidebar)
         }
 
@@ -557,7 +626,7 @@ enum Snapshot {
             // this isolated shot makes the layer-hosted sidebar pixels visible
             // without Screen Recording permission.
             SidebarActivityRail(
-                selected: .search, collapsed: false, projectSelected: true,
+                selected: .search, collapsed: true, projectSelected: true,
                 onSelect: { _ in }) {
                 List {
                     ForEach(Array(m.projects.prefix(8).enumerated()), id: \.element.id) { index, p in
@@ -573,6 +642,7 @@ enum Snapshot {
                     }
                 }
                 .listStyle(.sidebar)
+                .scrollIndicators(.hidden)
                 .themedListBackground(.sidebar)
             }
             .themedSurface(.sidebar, fallback: .bar)
@@ -1925,7 +1995,8 @@ enum Snapshot {
         shot("51-provider-picker", into: dir, size: CGSize(width: 560, height: 140)) {
             VStack(alignment: .leading, spacing: 8) {
                 ChatProviderPicker(agent: .constant("codex"),
-                                   model: .constant("gpt-6-astra"))
+                                   model: .constant("gpt-6-astra"),
+                                   effort: .constant("high"))
                 CodexQuotaIndicator(commandemPath: nil, inputTokens: 1200,
                                     outputTokens: 480, tokensReported: true)
                     .padding(.horizontal, 8)
