@@ -12,6 +12,10 @@ import (
 func isolate(t *testing.T) {
 	t.Helper()
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	// main applies the owner's saved preferences to the process environment
+	// before tests run. Pin the default-off premise explicitly so enabling A2A
+	// in real settings cannot make this hermetic gate test consume its message.
+	t.Setenv("COMMANDEM_A2A", "")
 }
 
 // THE SHARED CONTRACT (the phase-388 promise): the Go envelope must be
