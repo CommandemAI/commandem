@@ -41,7 +41,7 @@ func TestRollupAndBoard(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	// Active project (has a "now" phase), 1/2 done.
-	mkProject(t, "Active", "[[phase]]\ntitle=\"done1\"\nstatus=\"done\"\n[[phase]]\ntitle=\"go\"\nstatus=\"now\"\n")
+	mkProject(t, "Active", "[[milestone]]\ntitle=\"Launch\"\nstatus=\"now\"\nwhy=\"Reach users\"\n[[phase]]\ntitle=\"done1\"\nstatus=\"done\"\nmilestone=\"Launch\"\n[[phase]]\ntitle=\"go\"\nstatus=\"now\"\nmilestone=\"Launch\"\n")
 	// Idle project (no "now"), 1/1 done -> complete.
 	mkProject(t, "Idle", "[[phase]]\ntitle=\"shipped\"\nstatus=\"done\"\n")
 
@@ -66,5 +66,14 @@ func TestRollupAndBoard(t *testing.T) {
 		if c.Index < 1 {
 			t.Errorf("card index must be 1-based, got %d for %+v", c.Index, c)
 		}
+	}
+	_, milestones := BoardData()
+	if len(milestones) != 1 {
+		t.Fatalf("BoardData milestones = %d, want 1: %+v", len(milestones), milestones)
+	}
+	got := milestones[0]
+	if got.Project != "Active" || got.Index != 1 || got.Title != "Launch" ||
+		got.PhasesDone != 1 || got.PhasesTotal != 2 {
+		t.Errorf("milestone = %+v, want Active M1 Launch with 1/2 phases done", got)
 	}
 }

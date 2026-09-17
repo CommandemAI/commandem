@@ -17,10 +17,13 @@ struct RoadmapBoardView: View {
     var onExpand: (() -> Void)? = nil
     // Injected fixture cards for the snapshot harness (skips the async load).
     var previewCards: [CommandemRoadmapBoard.Card]? = nil
+    var previewMilestones: [CommandemRoadmapBoard.Milestone]? = nil
+    var previewSearchText: String? = nil
     // Fixture checklists keyed by Card.id, for the same harness.
     var previewTasks: [String: [RoadmapTask]]? = nil
 
     @State private var cards: [CommandemRoadmapBoard.Card] = []
+    @State private var milestones: [CommandemRoadmapBoard.Milestone] = []
     // Per-card checklists keyed by Card.id. The board JSON carries only
     // done/total counts, so refresh() enriches from the single-project JSON.
     @State private var tasks: [String: [RoadmapTask]] = [:]
@@ -50,6 +53,9 @@ struct RoadmapBoardView: View {
         }
         columnCache = next
     }
+    private var searchHits: [CommandemRoadmapBoard.SearchHit] {
+        CommandemRoadmapBoard.search(cards: cards, milestones: milestones, query: searchText)
+    }
 
     var body: some View {
         let _ = RenderWatch.tick("RoadmapBoardView")
@@ -62,8 +68,11 @@ struct RoadmapBoardView: View {
                 Spacer()
                 HStack(spacing: Space.xs) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Find phase or project", text: $searchText)
+                    TextField("Find phase or milestone", text: $searchText)
                         .textFieldStyle(.plain)
+                        .onSubmit {
+                            if let hit = searchHits.first { open(hit) }
+                        }
                     if !searchText.isEmpty {
                         Button { searchText = "" } label: {
                             Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
@@ -93,13 +102,17 @@ struct RoadmapBoardView: View {
                 }
             }
 
+            if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                searchResults
+            }
+
             if loading {
                 Spacer(); ProgressView("Loading roadmap…").frame(maxWidth: .infinity); Spacer()
-            } else if cards.isEmpty {
+            } else if cards.isEmpty && milestones.isEmpty {
                 ContentUnavailableCompat(
-                    title: "No roadmap phases yet",
+                    title: "No roadmap items yet",
                     systemImage: "map",
-                    description: "Add phases with `commandem roadmap <project> --add \"…\"`, or the per-project Roadmap tab.")
+                    description: "Add phases or milestones from a project's Roadmap tab.")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if mode == .board {
                 boardView
@@ -130,6 +143,8 @@ struct RoadmapBoardView: View {
         .task {
             if let previewCards {
                 cards = previewCards
+                milestones = previewMilestones ?? []
+                searchText = previewSearchText ?? ""
                 recomputeColumns()
                 tasks = previewTasks ?? [:]
                 loading = false
@@ -142,6 +157,71 @@ struct RoadmapBoardView: View {
                 if !working { await refresh() }
             }
         }
+    }
+
+    @ViewBuilder private var searchResults: some View {
+        let visible = Array(searchHits.prefix(8))
+        VStack(alignment: .leading, spacing: Space.xs) {
+            HStack {
+                Text("Jump to").font(.caption).fontWeight(.semibold)
+                Spacer()
+                if !searchHits.isEmpty {
+                    Text("\(searchHits.count) result\(searchHits.count == 1 ? "" : "s")")
+                        .font(.caption2).foregroundStyle(.secondary)
+                    Text("↩ opens first").font(.caption2).foregroundStyle(.tertiary)
+                }
+            }
+            if visible.isEmpty {
+                Text("No phase or milestone matches “\(searchText)”.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .padding(.vertical, Space.xs)
+            } else {
+                ScrollView {
+                    // bounded-scroller: at most eight compact search results
+                    VStack(alignment: .leading, spacing: 1) {
+                        ForEach(visible) { hit in
+                            Button { open(hit) } label: {
+                                HStack(spacing: Space.sm) {
+                                    Image(systemName: hit.kind == .phase ? "checklist" : "flag.checkered")
+                                        .foregroundStyle(statusColor(hit.status))
+                                        .frame(width: 15)
+                                    Text(hit.project).font(.caption).foregroundStyle(.secondary)
+                                        .frame(width: 130, alignment: .leading)
+                                        .lineLimit(1)
+                                    Text(hit.address).font(.caption.monospacedDigit())
+                                        .foregroundStyle(.tertiary).frame(width: 36, alignment: .leading)
+                                    Text(hit.title).font(.callout).lineLimit(1)
+                                    Spacer()
+                                    Image(systemName: "arrow.right").font(.caption2)
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .contentShape(Rectangle())
+                                .padding(.horizontal, Space.sm)
+                                .padding(.vertical, 5)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Open \(hit.project) \(hit.address), \(hit.title)")
+                        }
+                    }
+                }
+                .frame(maxHeight: 156)
+            }
+        }
+        .padding(Space.sm)
+        .background(RoundedRectangle(cornerRadius: Radius.md)
+            .fill(Surface.elevated.color ?? Color.secondary.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: Radius.md)
+            .strokeBorder(Color.secondary.opacity(0.16)))
+    }
+
+    private func open(_ hit: CommandemRoadmapBoard.SearchHit) {
+        let state = ChatRegistry.shared.viewState(for: hit.project)
+        state.tab = .roadmap
+        state.roadmapFocus = hit.roadmapRef
+        model.navigate(to: hit.project,
+                       reason: "opened \(hit.kind.rawValue) \(hit.address) from roadmap search")
+        searchText = ""
+        if !embedded { dismiss() }
     }
 
     private var boardView: some View {
@@ -183,7 +263,8 @@ struct RoadmapBoardView: View {
 
     private func refresh() async {
         let path = model.commandemPath
-        let loaded = await CommandemRoadmapBoard.load(commandemPath: path)
+        let snapshot = await CommandemRoadmapBoard.loadSnapshot(commandemPath: path)
+        let loaded = snapshot.cards
         // The board JSON carries only task counts; fetch the checklist detail
         // (title/done) per project -- in parallel, and only for the projects
         // whose cards actually have tasks.
@@ -204,6 +285,7 @@ struct RoadmapBoardView: View {
         // (every column + card) even when nothing moved. @State writes do
         // not equality-short-circuit on their own.
         if loaded != cards { cards = loaded; recomputeColumns() }
+        if snapshot.milestones != milestones { milestones = snapshot.milestones }
         if next != tasks { tasks = next }
         if loading { loading = false }
     }

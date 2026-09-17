@@ -105,18 +105,52 @@ type Card struct {
 	LastCommentAt string `json:"last_comment_at,omitempty"`
 }
 
-// Board returns every phase across every registered project as a flat card
-// list; the app/web group them into columns by Status.
-func Board() []Card {
+// MilestoneCard is the searchable cross-project identity of one milestone.
+// It is additive to the board wire contract: older clients keep reading cards,
+// while newer clients can jump directly to a project's M<n> detail.
+type MilestoneCard struct {
+	Project     string `json:"project"`
+	WorkingDir  string `json:"working_dir"`
+	Index       int    `json:"index"`
+	Title       string `json:"title"`
+	Status      string `json:"status"`
+	Why         string `json:"why,omitempty"`
+	Due         string `json:"due,omitempty"`
+	PhasesDone  int    `json:"phases_done,omitempty"`
+	PhasesTotal int    `json:"phases_total,omitempty"`
+}
+
+// BoardData returns the phases and milestones across every registered project
+// in one registry pass. The board renders phases as kanban cards; milestones
+// ride beside them as searchable jump targets.
+func BoardData() ([]Card, []MilestoneCard) {
 	configs, err := registry.Load()
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	var cards []Card
+	var milestones []MilestoneCard
 	for _, c := range configs {
 		cfg, err := registry.LoadManifest(c.WorkingDir)
 		if err != nil {
 			continue
+		}
+		for i, m := range cfg.Milestones {
+			done, total := 0, 0
+			for _, ph := range cfg.Phases {
+				if ph.Milestone != m.Title {
+					continue
+				}
+				total++
+				if ph.Status == "done" {
+					done++
+				}
+			}
+			milestones = append(milestones, MilestoneCard{
+				Project: c.Name, WorkingDir: c.WorkingDir,
+				Index: i + 1, Title: m.Title, Status: m.Status, Why: m.Why, Due: m.Due,
+				PhasesDone: done, PhasesTotal: total,
+			})
 		}
 		for i, ph := range cfg.Phases {
 			done := 0
@@ -137,5 +171,12 @@ func Board() []Card {
 			cards = append(cards, card)
 		}
 	}
+	return cards, milestones
+}
+
+// Board preserves the original phase-only API used by the web and MCP
+// surfaces. The CLI's --board JSON envelope calls BoardData directly.
+func Board() []Card {
+	cards, _ := BoardData()
 	return cards
 }
