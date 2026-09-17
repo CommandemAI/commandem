@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -527,6 +528,37 @@ func capUnattendedMode(mode string) string {
 	return capUnattendedModeFor(mode, os.Getenv("COMMANDEM_AGENT_RUN") == "1")
 }
 
+// codexWritableRootsArg grants codex's workspace-write sandbox the git metadata
+// of a LINKED worktree. A workbench (or an autopilot --worktree run) keeps its
+// .git as a file pointing into the primary repo's .git/worktrees/<name>, which
+// sits outside the workspace -- so the sandbox denied `git commit` and the first
+// codex product run stopped AUTOPILOT_BLOCKED (2026-09-17). Only the common git
+// dir is added, never the primary's working files. Returns nil for a primary
+// checkout (its .git already lives inside the workspace) or a non-repo.
+func codexWritableRootsArg(workingDir string) []string {
+	out, err := exec.Command("git", "-C", workingDir, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	if err != nil {
+		return nil
+	}
+	common := strings.TrimSpace(string(out))
+	if common == "" {
+		return nil
+	}
+	// Compare resolved paths: git reports the physical dir while a caller may
+	// hold a symlinked one (/var vs /private/var on macOS).
+	abs, err := filepath.EvalSymlinks(workingDir)
+	if err != nil {
+		return nil
+	}
+	if resolved, err := filepath.EvalSymlinks(common); err == nil {
+		common = resolved
+	}
+	if rel, err := filepath.Rel(abs, common); err == nil && !strings.HasPrefix(rel, "..") {
+		return nil
+	}
+	return []string{"-c", fmt.Sprintf("sandbox_workspace_write.writable_roots=[%q]", common)}
+}
+
 func codexSandbox(mode string) string {
 	switch mode {
 	case "plan":
@@ -557,6 +589,9 @@ func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 		// First turns accept the dedicated sandbox option.
 		args = []string{"exec", "--json", "-s", codexSandbox(mode), "--skip-git-repo-check",
 			"-c", "model_reasoning_summary=detailed"}
+		if codexSandbox(mode) == "workspace-write" {
+			args = append(args, codexWritableRootsArg(workingDir)...)
+		}
 		if model != "" && model != "default" {
 			args = append(args, "-m", model)
 		}
@@ -572,6 +607,9 @@ func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 		// config override, so reopening a thread cannot inherit an older mode.
 		args = []string{"exec", "resume", "--json", "-c", "sandbox_mode=" + codexSandbox(mode),
 			"-c", "model_reasoning_summary=detailed"}
+		if codexSandbox(mode) == "workspace-write" {
+			args = append(args, codexWritableRootsArg(workingDir)...)
+		}
 		if model != "" && model != "default" {
 			args = append(args, "-m", model)
 		}
