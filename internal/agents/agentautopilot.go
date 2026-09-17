@@ -26,7 +26,8 @@ const UnattendedAgentMode = "acceptEdits"
 // claude-only because --disallowedTools does not port" doctrine had gone
 // stale the day that parity shipped. Everything downstream of the TurnFunc
 // (sentinel, --verify + pristine tests, --worktree, kill, caps, receipts,
-// steer, a2a delivery) inherits unchanged.
+// steer and the A2A placement seam) inherits unchanged. A2A delivery itself
+// remains provider-gated by the command layer until each vendor battery passes.
 //
 // The result string is the CONCATENATED assistant messages of the turn, not
 // the terminal result event: codex's turn.completed carries no text, and the
