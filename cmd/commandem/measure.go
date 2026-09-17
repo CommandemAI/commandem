@@ -118,8 +118,9 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 	}
 	calls := len(tasks) * 2 * max(trials, 1)
 	if !yes {
+		identity := measureModelIdentity(provider)
 		fmt.Fprintf(os.Stderr, "About to make %d calls to %s (%s). This spends that provider's tokens/quota. Proceed? [y/N] ",
-			calls, provider.Name(), why)
+			calls, identity, why)
 		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
 			fmt.Fprintln(os.Stderr, "Aborted (nothing spent).")
@@ -128,7 +129,8 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 	}
 
 	// Progress to stderr so --json keeps a clean stdout.
-	results := ctxeval.Run(provider.Query, tasks, trials, provider.Name(), maxTokens, func(line string) {
+	modelIdentity := measureModelIdentity(provider)
+	results := ctxeval.Run(provider.Query, tasks, trials, modelIdentity, maxTokens, func(line string) {
 		fmt.Fprintln(os.Stderr, "  "+line)
 	})
 	for _, r := range results {
@@ -141,16 +143,16 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 	// --post: publish the measured verdict to the marketplace registry in the
 	// same step (the operational half of the measured-DB: measure -> publish).
 	if post && skillName != "" {
-		postSkillVerdict(cmd, skillName, provider.Name(), sums)
+		postSkillVerdict(cmd, skillName, modelIdentity, sums)
 	}
 
 	if jsonOut {
 		return emitJSON(map[string]any{
-			"model": provider.Name(), "trials": max(trials, 1),
+			"model": modelIdentity, "trials": max(trials, 1),
 			"results": results, "summary": sums,
 		})
 	}
-	fmt.Printf("\nContext measurement (%s, %d trial(s) per arm):\n\n", provider.Name(), max(trials, 1))
+	fmt.Printf("\nContext measurement (%s, %d trial(s) per arm):\n\n", modelIdentity, max(trials, 1))
 	printMeasureSummary(sums)
 	errored := 0
 	for _, r := range results {
@@ -165,6 +167,15 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 	fmt.Println("an effect size). Evidence accumulates in measurements.jsonl; see the whole")
 	fmt.Println("record with `commandem measure --history`. Methodology: docs/measurement.md.")
 	return 0
+}
+
+func measureModelIdentity(provider llm.Provider) string {
+	if provider.Name() == "local" {
+		if model := strings.TrimSpace(os.Getenv("COMMANDEM_LOCAL_LLM_MODEL")); model != "" {
+			return "local/" + model
+		}
+	}
+	return provider.Name()
 }
 
 // resolveMeasureProvider picks the provider under measurement. Default routes

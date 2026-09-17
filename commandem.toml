@@ -3879,6 +3879,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "The first real qwen3:8b brief A/B produced 0/3 with and 0/3 without, a useful negative that convicted the transport rather than the directives. Evidence: CLAUDE.md is 240,352 bytes; localchat injected only its first 8,000; the managed standing directives begin at byte 230,930, so every tested rule was absent from the with arm. Fix ready: boundedGuide now reserves the exact Standing directives block (excluding historical lessons) and spends the remaining 12KB budget on the project-guide head. A synthetic 20KB guide test proves workbench, roadmap, and options-multi survive within the cap; focused localchat and CLI tests pass. The failed run remains in measurements.jsonl and will not be hidden."
     at = "2026-09-17T14:58:19Z"
 
+  [[phase.comment]]
+    text = "Measurement provenance fix ready 2026-09-17: the shared ctxeval history grouped every local server result under model=local, which could silently pool different downloaded weights despite the model-relative doctrine. Local A/B rows, confirmations, JSON, summaries, and posted skill verdicts now carry local/<exact-model-id>; a focused test pins qwen3:8b identity. Earlier ambiguous rows remain intact as historical evidence but are not used for the per-model publication table."
+    at = "2026-09-17T15:20:19Z"
+
 [[phase]]
   title = "Local models in the app: discovery, download state, agent registration"
   status = "later"
