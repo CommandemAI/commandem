@@ -160,6 +160,7 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 
 	grade, _ := cmd.Flags().GetBool("grade")
 	conformance, _ := cmd.Flags().GetBool("conformance")
+	reportMD, _ := cmd.Flags().GetBool("report")
 
 	prefs, err := support.LoadPreferences()
 	if err != nil {
@@ -202,6 +203,16 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	}
 
 	current := strings.TrimSpace(os.Getenv("COMMANDEM_LOCAL_LLM_MODEL"))
+
+	if reportMD {
+		if serverURL == "" {
+			fmt.Fprintln(os.Stderr, "commandem: --report needs a reachable local model server so downloaded models are not omitted.")
+			return 1
+		}
+		fmt.Print(renderLocalModelReport(serverURL, models, llm.ListGrades(),
+			loadLocalConformanceReports(), loadMeasurements()))
+		return 0
+	}
 
 	// --- grade: MEASURE the model instead of trusting its name -------------
 	if grade {

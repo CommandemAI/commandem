@@ -3883,6 +3883,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "Measurement provenance fix ready 2026-09-17: the shared ctxeval history grouped every local server result under model=local, which could silently pool different downloaded weights despite the model-relative doctrine. Local A/B rows, confirmations, JSON, summaries, and posted skill verdicts now carry local/<exact-model-id>; a focused test pins qwen3:8b identity. Earlier ambiguous rows remain intact as historical evidence but are not used for the per-model publication table."
     at = "2026-09-17T15:20:19Z"
 
+  [[phase.comment]]
+    text = "Publication layer ready 2026-09-17: commandem model --report now renders a reproducible Markdown table over every model the reachable server actually lists, joining exact-server grades, exact-model brief A/B evidence, and saved conformance receipts. Missing data stays visibly unmeasured; legacy 8-item grades say re-grade required rather than inheriting a tool claim. Pure renderer and grade-cache enumeration tests pass."
+    at = "2026-09-17T15:24:23Z"
+
 [[phase]]
   title = "Local models in the app: discovery, download state, agent registration"
   status = "later"

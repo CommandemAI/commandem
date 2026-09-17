@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -430,6 +431,30 @@ func LoadGrade(server, model string) *Grade {
 		return &g
 	}
 	return nil
+}
+
+// ListGrades returns every cached grade newest-first. It is a report seam;
+// callers still use LoadGrade for routing one configured model.
+func ListGrades() []Grade {
+	b, err := os.ReadFile(gradesPath())
+	if err != nil {
+		return nil
+	}
+	var f gradeFile
+	if json.Unmarshal(b, &f) != nil {
+		return nil
+	}
+	out := make([]Grade, 0, len(f.Grades))
+	for _, grade := range f.Grades {
+		out = append(out, grade)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].When.Equal(out[j].When) {
+			return gradeKey(out[i].Server, out[i].Model) < gradeKey(out[j].Server, out[j].Model)
+		}
+		return out[i].When.After(out[j].When)
+	})
+	return out
 }
 
 // MeasuredTier returns the measured tier for the CONFIGURED local model, ""

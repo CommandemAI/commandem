@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // scriptedServer answers each battery prompt from a canned map (matched by a
@@ -142,5 +143,21 @@ func TestMeasuredTierBeatsInference(t *testing.T) {
 	t.Setenv("COMMANDEM_LOCAL_LLM_TIER", "high")
 	if got := EffectiveLocalTier(); got != "high" {
 		t.Errorf("explicit tier must beat the measurement, got %q", got)
+	}
+}
+
+func TestListGradesReturnsCachedMeasurements(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	older := time.Now().Add(-time.Hour)
+	newer := time.Now()
+	if err := SaveGrade(&Grade{Server: "http://one/v1", Model: "small", When: older, Score: 4, Total: 13}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveGrade(&Grade{Server: "http://one/v1", Model: "large", When: newer, Score: 12, Total: 13}); err != nil {
+		t.Fatal(err)
+	}
+	got := ListGrades()
+	if len(got) != 2 || got[0].Model != "large" || got[1].Model != "small" {
+		t.Fatalf("grades = %+v", got)
 	}
 }

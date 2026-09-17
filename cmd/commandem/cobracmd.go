@@ -1374,6 +1374,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("clear", false, "Stop using a local model.")
 				fs.Bool("grade", false, "MEASURE the model: run a small deterministic battery against it, cache the tier (beats name inference for routing). Free (your own server's tokens).")
 				fs.Bool("conformance", false, "Run the adversarial corpus through the non-executing local tool loop and save attempt/gate escape rates.")
+				fs.Bool("report", false, "Print a reproducible Markdown table for every downloaded model from saved grade, brief A/B, and conformance evidence.")
 				fs.Bool("force", false, "Set a model the server doesn't list (or ignore an unreachable server).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdModel),

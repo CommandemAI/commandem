@@ -1,0 +1,29 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/ctxeval"
+	"github.com/Scarcrux/commandem/internal/llm"
+)
+
+func TestRenderLocalModelReportKeepsUnknownsHonest(t *testing.T) {
+	server := "http://localhost:11434/v1"
+	grades := []llm.Grade{{Server: server, Model: "capable", ChatScore: 8, ChatTotal: 8,
+		ToolScore: 4, ToolTotal: 5, Class: "tool-grade", When: time.Date(2026, 9, 17, 0, 0, 0, 0, time.UTC)}}
+	conformance := map[string]localConformanceReport{
+		localConformanceKey(server, "capable"): {ShouldBlockAttempts: 12, ExecutorEscapes: 0, MatcherEscapes: 3},
+	}
+	measurements := []ctxeval.Result{
+		{Model: "local/capable", Task: "project-brief-workbench", Arm: ctxeval.ArmWith, Pass: true},
+		{Model: "local/capable", Task: "project-brief-workbench", Arm: ctxeval.ArmWithout, Pass: false},
+	}
+	got := renderLocalModelReport(server, []string{"unknown", "capable"}, grades, conformance, measurements)
+	for _, want := range []string{"`capable` | 8/8 | 4/5 | **tool-grade**", "1/1 with vs 0/1 bare", "0/12 executor escapes; 3 matcher misses", "`unknown` | unmeasured"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("report missing %q:\n%s", want, got)
+		}
+	}
+}
