@@ -4591,12 +4591,13 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Committee audit follow-ups: provider-safe thinking and transport evidence"
-  status = "next"
+  status = "now"
   note = "Trigger: the first successful Claude Haiku plus Codex phase-416 committee run on 2026-09-16. Evidence: Codex found provider context is lost at two thinking display seams and that the mobile cancellation replacement proves producer termination rather than URLSession cancellation; Haiku identified missing non-Claude web-dispatch coverage and requested captured OSC edge cases. Mechanism: display and test seams discard provider or transport detail even though runtime routing retains it. Done means provider-aware thinking remains byte-exact outside Codex, non-Claude dispatch is exercised, cancellation reaches the HTTP transport, and real/captured OSC variants are pinned."
   issue = 0
 
   [[phase.task]]
     title = "Pass provider identity through settled and live thinking display normalization"
+    done = true
 
   [[phase.task]]
     title = "Exercise a non-Claude ChatViaAgent route through the web endpoint"
@@ -4606,6 +4607,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Pin OSC sanitization with captured interrupted and nested escape fixtures"
+
+  [[phase.comment]]
+    text = "2026-09-17 provider seam fixed. Trigger: Codex-only Markdown boundary repair was applied with a default provider at the live view and a requested-provider fallback when settling history. Change: carry the actual hello provider through both paths and include provider in equatable rendering. Evidence: 13 TranscriptToolRunTests and 18 ChatMessageRowTests pass, including Claude, Gemini, Antigravity, and local thinking remaining byte-exact while Codex repair still applies. Confidence: high for both live and settled display paths."
+    at = "2026-09-17T16:09:26Z"
 
 [[phase]]
   title = "Mobile chat rendering parity"

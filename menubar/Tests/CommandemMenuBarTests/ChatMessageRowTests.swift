@@ -164,10 +164,12 @@ final class ChatMessageRowTests: XCTestCase {
     }
 
     func testThinkingIndicatorEquality() {
-        XCTAssertEqual(ChatThinkingIndicator(text: "hmm"),
-                       ChatThinkingIndicator(text: "hmm"))
-        XCTAssertNotEqual(ChatThinkingIndicator(text: "hmm"),
-                          ChatThinkingIndicator(text: "hmm..."))
+        XCTAssertEqual(ChatThinkingIndicator(text: "hmm", provider: "claude"),
+                       ChatThinkingIndicator(text: "hmm", provider: "claude"))
+        XCTAssertNotEqual(ChatThinkingIndicator(text: "hmm", provider: "claude"),
+                          ChatThinkingIndicator(text: "hmm...", provider: "claude"))
+        XCTAssertNotEqual(ChatThinkingIndicator(text: "hmm", provider: "claude"),
+                          ChatThinkingIndicator(text: "hmm", provider: "codex"))
     }
 
     // MARK: - ChatTranscriptView ==

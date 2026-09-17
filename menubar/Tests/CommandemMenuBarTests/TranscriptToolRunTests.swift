@@ -79,6 +79,7 @@ final class TranscriptToolRunTests: XCTestCase {
 
     @MainActor func testAdjacentCodexSummaryBlocksGetParagraphBoundaries() {
         let chat = CommandemChat()
+        chat.handle(Data(#"{"event":"hello","provider":"codex"}"#.utf8))
         chat.handle(Data(#"{"event":"thinking","text":"**Inspecting the parser**"}"#.utf8))
         chat.handle(Data(#"{"event":"thinking","text":"**Designing the fix**"}"#.utf8))
         chat.handle(Data(#"{"event":"message","role":"assistant","text":"answer"}"#.utf8))
@@ -107,6 +108,7 @@ final class TranscriptToolRunTests: XCTestCase {
 
     @MainActor func testHistoricalCodexSummaryBoundaryIsRepaired() {
         let chat = CommandemChat()
+        chat.handle(Data(#"{"event":"hello","provider":"codex"}"#.utf8))
         chat.handle(Data(#"{"event":"thinking","text":"**First****Second**","historical":true,"ts":"2026-09-13T09:00:00Z"}"#.utf8))
         chat.flushHistory()
         XCTAssertTrue(chat.messages.contains {
@@ -117,6 +119,20 @@ final class TranscriptToolRunTests: XCTestCase {
     func testThinkingBoundaryRepairDoesNotAlterOtherProvidersMarkdown() {
         let text = "literal **** separator"
         XCTAssertEqual(CommandemChat.readableThinkingText(text, provider: "claude"), text)
+    }
+
+    @MainActor func testActualProviderKeepsLiveAndSettledThinkingByteExactOutsideCodex() async {
+        for provider in ["claude", "gemini", "antigravity", "local"] {
+            let chat = CommandemChat()
+            chat.handle(Data("{\"event\":\"hello\",\"provider\":\"(provider)\"}".utf8))
+            chat.handle(Data(#"{"event":"thinking","text":"literal **** separator"}"#.utf8))
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            XCTAssertEqual(chat.thinking, "literal **** separator", provider)
+            chat.handle(Data(#"{"event":"message","role":"assistant","text":"answer"}"#.utf8))
+            XCTAssertTrue(chat.messages.contains {
+                $0.role == "thinking" && $0.text == "literal **** separator"
+            }, provider)
+        }
     }
 }
 

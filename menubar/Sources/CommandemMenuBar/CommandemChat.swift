@@ -174,6 +174,11 @@ final class CommandemChat {
     // processed during the long pre-answer reasoning phase. Cleared the
     // moment the real answer / a tool call / the turn boundary begins.
     var thinking: String = ""
+    // Provider identity for BOTH live and settled thinking normalization. The
+    // requested agent seeds it before launch; hello replaces it with the
+    // actual adapter identity. This keeps Codex's Markdown-boundary repair
+    // from rewriting Claude/Gemini/Antigravity/local text.
+    private(set) var thinkingProvider: String = "claude"
     var connected: Bool = false
     // True from spawn until the proxy's `ready` boundary (process
     // launch + connect + any resumed-transcript replay). Drives the
@@ -774,6 +779,7 @@ final class CommandemChat {
     func start(commandemPath: String?, project: String, mode: String,
                resume: String?, fork: Bool = false, model: String = "", effort: String = "",
                agent: String = "claude", workbench: Bool = false, noSeed: Bool = false) {
+        thinkingProvider = agent
         // The soak harness NEVER spawns sessions: it stresses layout with
         // typing + synthesized churn, and a real claude/codex spawn would
         // spend cloud quota nondeterministically (auto-resume fires on the
@@ -1499,13 +1505,13 @@ final class CommandemChat {
     /// Applying this at display time also repairs transcripts saved before the
     /// streaming join was fixed.
     nonisolated static func readableThinkingText(_ text: String,
-                                                 provider: String = "codex") -> String {
+                                                 provider: String) -> String {
         guard provider == "codex" else { return text }
         return text.replacingOccurrences(of: "****", with: "**\n\n**")
     }
 
     private func readableThinkingText(_ text: String) -> String {
-        Self.readableThinkingText(text, provider: lastStartArgs?.agent ?? "codex")
+        Self.readableThinkingText(text, provider: thinkingProvider)
     }
 
     private func appendThinking(_ text: String) {
@@ -1860,6 +1866,9 @@ final class CommandemChat {
         case "hello":
             adapterCapabilities = ev.capabilities
             capabilityProvider = ev.provider
+            if let provider = ev.provider, !provider.isEmpty {
+                thinkingProvider = provider
+            }
             // ACTUAL-provider attribution (provider-audit finding 3 / 395.1):
             // the hello names the engine the proxy really launched; if it ever
             // disagrees with what this chat was started as, say so instead of
