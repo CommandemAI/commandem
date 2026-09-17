@@ -993,6 +993,18 @@ enum Snapshot {
             RoadmapBoardView(model: m, previewCards: boardCards, previewTasks: boardTasks)
         }
 
+        trace("23b-roadmap-search")
+        let boardMilestones: [CommandemRoadmapBoard.Milestone] = [
+            .init(project: "commandem", workingDir: "", index: 1,
+                  title: "Ship publicly", status: "now", why: "A trustworthy v1.0",
+                  due: "2026-09-30", phasesDone: 3, phasesTotal: 5),
+        ]
+        shot("23b-roadmap-search", into: dir, size: CGSize(width: 980, height: 620)) {
+            RoadmapBoardView(model: m, previewCards: boardCards,
+                             previewMilestones: boardMilestones,
+                             previewSearchText: "commandem", previewTasks: boardTasks)
+        }
+
         trace("24-peer-review")
         let prs: [CommandemReviews.PR] = [
             .init(project: "api", workingDir: "", number: 128, title: "Fix the retry race in the worker pool",

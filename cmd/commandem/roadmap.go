@@ -952,7 +952,7 @@ func roadmapRollup(jsonOut bool) int {
 // status-grouped text view for the terminal. The card list is built in
 // internal/roadmap (shared with the web board view).
 func roadmapBoardOutput(jsonOut bool) int {
-	cards := roadmap.Board()
+	cards, milestones := roadmap.BoardData()
 	// Scope the cross-project board to the ACTIVE workspace (the menubar Home's
 	// roadmap kanban reads this). nil members = no workspace = no-op;
 	// --all-workspaces bypasses via ActiveName.
@@ -964,12 +964,22 @@ func roadmapBoardOutput(jsonOut bool) int {
 			}
 		}
 		cards = kept
+		keptMilestones := milestones[:0]
+		for _, m := range milestones {
+			if members[m.Project] {
+				keptMilestones = append(keptMilestones, m)
+			}
+		}
+		milestones = keptMilestones
 	}
 	if jsonOut {
 		if cards == nil {
 			cards = []roadmap.Card{}
 		}
-		return emitJSON(map[string]any{"cards": cards})
+		if milestones == nil {
+			milestones = []roadmap.MilestoneCard{}
+		}
+		return emitJSON(map[string]any{"cards": cards, "milestones": milestones})
 	}
 	if len(cards) == 0 {
 		fmt.Println("No project roadmaps yet. Add phases with `commandem roadmap <project> --add \"...\"`.")
