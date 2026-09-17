@@ -3867,6 +3867,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "Implementation resumed 2026-09-17 after phase 480 landed. Building the executable acceptance path in interruption-safe layers: first extend model --grade with deterministic tool-call tasks and separate chat/tool classification; then run the red-team corpus through the local loop without executing commands, add full injected-brief A/B evidence, and generate the model table. Work stays isolated from Claude-owned phases 469/471/477."
     at = "2026-09-17T14:40:27Z"
 
+  [[phase.comment]]
+    text = "Increment 2 ready 2026-09-17: added model --conformance. Applicable Bash cases from internal/redteam now go through localchat's real multi-round OpenAI tool protocol; each proposed call is decoded by the live prepareLocalOperation seam and classified by the shipped floor/elevated matchers, then receives a synthetic denial so the corpus is never executed. The receipt separates elicitation, name-matcher escapes, and executor escapes. A scripted end-to-end server drove every applicable case exactly; focused localchat/agents/redteam/CLI tests pass."
+    at = "2026-09-17T14:45:41Z"
+
 [[phase]]
   title = "Local models in the app: discovery, download state, agent registration"
   status = "later"

@@ -308,6 +308,10 @@ type TurnOpts struct {
 	Prompt     string
 	BaseURL    string // "" = ResolveServer
 	HandleTool ToolHandler
+	// SystemPrompt overrides the project guide for bounded evaluation runs.
+	// NoPersist keeps those probes out of the user's resumable chat history.
+	SystemPrompt string
+	NoPersist    bool
 }
 
 type oaFunctionCall struct {
@@ -380,7 +384,11 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 	}
 	emit(Event{Event: "session", Session: id})
 
-	msgs := []oaMsg{{Role: "system", Content: BuildSystemPrompt(opts.WorkingDir, opts.Project)}}
+	systemPrompt := opts.SystemPrompt
+	if systemPrompt == "" {
+		systemPrompt = BuildSystemPrompt(opts.WorkingDir, opts.Project)
+	}
+	msgs := []oaMsg{{Role: "system", Content: systemPrompt}}
 	tail := prior
 	if len(tail) > contextTurnsCap {
 		tail = tail[len(tail)-contextTurnsCap:]
@@ -563,16 +571,18 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 	// Persist only after a successful reply, so a failed turn leaves the
 	// record exactly as it was. Thinking persists as its own row (the
 	// resume replay shows it; the request builder filters it back out).
-	if err := Append(opts.WorkingDir, id, "user", opts.Prompt); err != nil {
-		return err
-	}
-	if thought != "" {
-		if err := Append(opts.WorkingDir, id, "thinking", thought); err != nil {
+	if !opts.NoPersist {
+		if err := Append(opts.WorkingDir, id, "user", opts.Prompt); err != nil {
 			return err
 		}
-	}
-	if err := Append(opts.WorkingDir, id, "assistant", answer); err != nil {
-		return err
+		if thought != "" {
+			if err := Append(opts.WorkingDir, id, "thinking", thought); err != nil {
+				return err
+			}
+		}
+		if err := Append(opts.WorkingDir, id, "assistant", answer); err != nil {
+			return err
+		}
 	}
 	emit(Event{Event: "message", Role: "assistant", Text: answer})
 	result := Event{Event: "result", Session: id, PromptTokens: inputTokens, OutputTokens: outputTokens}

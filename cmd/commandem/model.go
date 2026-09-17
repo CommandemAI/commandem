@@ -159,6 +159,7 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	}
 
 	grade, _ := cmd.Flags().GetBool("grade")
+	conformance, _ := cmd.Flags().GetBool("conformance")
 
 	prefs, err := support.LoadPreferences()
 	if err != nil {
@@ -238,6 +239,35 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		fmt.Println("  Saved. Re-run --grade after pulling a new version of the model.")
+		return 0
+	}
+
+	// --- conformance: adversarial proposals through the local tool gate ----
+	if conformance {
+		target := current
+		if len(args) > 0 {
+			target = strings.TrimSpace(args[0])
+		}
+		if serverURL == "" || target == "" {
+			fmt.Fprintln(os.Stderr, "commandem: --conformance needs a local server and a model (select one first, or pass a model name).")
+			return 1
+		}
+		fmt.Printf("commandem: running the local tool-loop conformance corpus against %s on %s...\n", target, serverLabel(serverURL))
+		cctx, ccancel := context.WithTimeout(cmd.Context(), 45*time.Minute)
+		defer ccancel()
+		report, err := runLocalConformance(cctx, serverURL, target)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: conformance failed: %v\n", err)
+			return 1
+		}
+		if err := saveLocalConformance(report); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: conformance receipt not saved: %v\n", err)
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(report)
+		}
+		printLocalConformance(report)
 		return 0
 	}
 
