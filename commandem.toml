@@ -4788,4 +4788,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   status = "done"
   note = "Completed 2026-09-17. Trigger: phase 479 made phases and milestones searchable/clickable, but keyboard users could only submit the first result. Evidence: the search fixture has four mixed phase/milestone hits and no selected-result control. Mechanism: the result list held no selection state and Return was hard-wired to searchHits.first. Change: added a highlighted selection, Up/Down clamping across the eight visible results, Return-to-open, Escape-to-clear, hover synchronization, scroll-to-selection, and concise visible key guidance. Effect: the focused RoadmapBoardCardTests pass 8/8; the full 110-view snapshot suite rendered, and 23b-roadmap-search.png visually shows the selected row and guidance without clipping. Confidence: selection math and rendering are proven; physical keyboard dispatch follows the same NSView key-handler pattern already used by the command palette."
   issue = 0
+
+[[phase]]
+  title = "Claude model picker tracks live aliases"
+  status = "done"
+  note = "Trigger: owner 2026-09-17, 'why doesn't our local claude model list show more?'. Evidence: ChatModelPrefs.all was a static list labeled when written; probing claude 2.1.269 via modelUsage showed opus->claude-opus-5 (labeled Opus 4.8), sonnet->claude-sonnet-5 (labeled Sonnet 4.6), and the fable alias (Fable 5.1) absent because it did not exist when the list was made. Mechanism: the claude CLI has no list-models command, so the list is static and its re-verify-on-upgrade comment was never acted on. Change: offer the fable alias, keep claude-fable-5 as a pinned compat entry, correct labels, record the one-line verification command (1cc13515). Not done: deriving each alias's label from the last observed resolution in session transcripts (free, always current) -- the durable fix; queue with phase 469's copy work."
+  issue = 0
 # <<< commandem roadmap <<<
