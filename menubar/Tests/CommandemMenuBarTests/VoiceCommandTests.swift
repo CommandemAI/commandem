@@ -65,6 +65,45 @@ final class VoiceCommandTests: XCTestCase {
         XCTAssertNil(request.flatMap(VoiceCommand.parse))
     }
 
+    func testSpokenConfirmationUsesAClosedVocabulary() {
+        let queue = VoiceCommand(kind: .queue, project: nil)
+        for phrase in ["run", "yes", "confirm", "execute it", "go ahead"] {
+            XCTAssertEqual(VoiceCommand.confirmation(in: phrase, for: queue), .execute)
+        }
+        for phrase in ["cancel", "no", "never mind", "don't run"] {
+            XCTAssertEqual(VoiceCommand.confirmation(in: phrase, for: queue), .cancel)
+        }
+        XCTAssertNil(VoiceCommand.confirmation(in: "I suppose that looks okay", for: queue))
+        XCTAssertTrue(queue.spokenConfirmationPrompt.contains("Show the agent queue"))
+    }
+
+    func testDestructiveSpokenConfirmationRequiresTheFullPhrase() {
+        let stop = VoiceCommand(kind: .stopEverything, project: nil)
+        for insufficient in ["yes", "run", "confirm", "do it", "go ahead"] {
+            XCTAssertNil(VoiceCommand.confirmation(in: insufficient, for: stop))
+        }
+        XCTAssertEqual(VoiceCommand.confirmation(
+            in: "confirm stop everything", for: stop), .execute)
+        XCTAssertEqual(VoiceCommand.confirmation(in: "cancel", for: stop), .cancel)
+        XCTAssertTrue(stop.spokenConfirmationPrompt.contains("confirm stop everything"))
+    }
+
+    func testVoiceCommandExecutesThroughCommandemTransport() async throws {
+        guard let path = ProcessInfo.processInfo.environment["COMMANDEM_TEST_VOICE_CLI"],
+              !path.isEmpty else {
+            throw XCTSkip("set COMMANDEM_TEST_VOICE_CLI to exercise the installed CLI")
+        }
+        guard let command = VoiceCommand.parse("status Commandem") else {
+            XCTFail("status command did not parse")
+            return
+        }
+
+        let response = await CommandemExec.capture(commandemPath: path, command.arguments)
+        XCTAssertTrue(response.ok, response.combined)
+        XCTAssertTrue(response.output.localizedCaseInsensitiveContains("Commandem"),
+                      response.output)
+    }
+
     func testAppleFallbackPromptHasAClosedCommandVocabulary() {
         let prompt = VoiceCommand.appleMappingPrompt("could you wake up Demo Bot")
         for command in ["what needs my attention", "queue", "status PROJECT", "open PROJECT",

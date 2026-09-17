@@ -11,7 +11,12 @@ struct ReceiptsView: View {
 
     @State private var receipts: [ReceiptJSON] = []
     @State private var loadedOnce = false
-    @State private var filter = ""
+    @State private var filter: String
+
+    init(model: CommandemModel, initialFilter: String = "") {
+        self.model = model
+        _filter = State(initialValue: initialFilter)
+    }
 
     private var filtered: [ReceiptJSON] {
         guard !filter.isEmpty else { return receipts }

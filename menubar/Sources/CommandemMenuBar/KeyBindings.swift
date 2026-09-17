@@ -155,26 +155,123 @@ enum KeyBindingsPrefs {
     }
 }
 
+// App commands begin unassigned unless a familiar platform shortcut already
+// exists. This gives every static palette command and every detail tab a place
+// in the shortcut editor without manufacturing dozens of surprising defaults.
+struct KBCommandAction: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let command: String
+    let defaultBinding: KeyBinding?
+
+    init(_ id: String, _ title: String, _ command: String,
+         _ defaultBinding: KeyBinding? = nil) {
+        self.id = id
+        self.title = title
+        self.command = command
+        self.defaultBinding = defaultBinding
+    }
+
+    static let palette: [KBCommandAction] = [
+        .init("overview", "Overview", "palette:overview"),
+        .init("peerReviews", "Peer review workspace", "reviews"),
+        .init("roadmapBoard", "Roadmap board", "roadmapBoard"),
+        .init("agentRuns", "Agent runs", "agents"),
+        .init("runner", "Runner control", "runner"),
+        .init("home", "Home (command center)", "home"),
+        .init("broadcast", "Broadcast across projects", "broadcast"),
+        .init("announce", "Announce to active chats", "announce"),
+        .init("branchReview", "Review & merge agent branches", "reviewMerge"),
+        .init("runMonitor", "Agent runs (live monitor)", "runMonitor"),
+        .init("gitRollup", "Git across projects", "gitRollup"),
+        .init("brief", "Standing directives", "brief"),
+        .init("health", "Engineering health", "health"),
+        .init("monitor", "HTTP monitor", "monitor"),
+        .init("usage", "Provider usage", "usage"),
+        .init("settings", "Settings", "settings"),
+        .init("insights", "Activity chart", "insights"),
+        .init("activity", "Activity log", "activity"),
+        .init("approvals", "Tool approvals", "approvals"),
+        .init("inbox", "Review inbox", "inbox"),
+        .init("receipts", "Run receipts", "receipts"),
+        .init("addProject", "Add project", "add"),
+        .init("saveWorkspace", "Save workspace", "saveWorkspace"),
+        .init("guidedProject", "New project (guided)", "guidedNew"),
+    ]
+
+    static let navigation: [KBCommandAction] = [
+        .init("toggleSidebar", "Toggle current / condensed sidebar", "sidebar:toggle",
+              KeyBinding(key: "b", cmd: true)),
+        .init("toggleSecondPane", "Toggle second pane", "toggleSecondPane",
+              KeyBinding(key: "\\", cmd: true)),
+        .init("quickOpenFiles", "Quick Open project files", "quickOpen",
+              KeyBinding(key: "o", cmd: true, shift: true)),
+        .init("previousTab", "Previous detail tab", "tab:cyclePrev",
+              KeyBinding(key: "[", cmd: true, opt: true)),
+        .init("nextTab", "Next detail tab", "tab:cycleNext",
+              KeyBinding(key: "]", cmd: true, opt: true)),
+        .init("filterAll", "Sidebar filter: All", "filter:all",
+              KeyBinding(key: "1", cmd: true, ctrl: true)),
+        .init("filterAttention", "Sidebar filter: Attention", "filter:attention",
+              KeyBinding(key: "2", cmd: true, ctrl: true)),
+        .init("filterActive", "Sidebar filter: Active", "filter:active",
+              KeyBinding(key: "3", cmd: true, ctrl: true)),
+        .init("shortcutGuide", "Keyboard shortcuts", "shortcuts",
+              KeyBinding(key: "/", cmd: true)),
+        .init("conceptGuide", "Guide (help / concepts)", "help",
+              KeyBinding(key: "/", cmd: true, shift: true)),
+    ]
+
+    static let tabs: [KBCommandAction] = {
+        let names = ["Chat", "Files", "Search", "Log", "Activity", "History", "Graph",
+                     "Diff", "Shell", "Config", "Stats", "Actions", "Roadmap", "Board",
+                     "Notes", "Links"]
+        return names.enumerated().map { index, name in
+            KBCommandAction("tab\(name)", "Open \(name) tab", "tab:\(name)",
+                            index < 9 ? KeyBinding(key: "\(index + 1)", cmd: true) : nil)
+        }
+    }()
+
+    static let all = palette + navigation + tabs
+}
+
+enum KBCommandPrefs {
+    static func storeKey(_ action: KBCommandAction) -> String {
+        "commandem.kb.command.\(action.id)"
+    }
+
+    static func binding(for action: KBCommandAction) -> KeyBinding? {
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: storeKey(action)) != nil else {
+            return action.defaultBinding
+        }
+        let raw = defaults.string(forKey: storeKey(action)) ?? ""
+        return raw.isEmpty ? nil : KeyBinding.parse(raw)
+    }
+
+    static func set(_ binding: KeyBinding?, for action: KBCommandAction) {
+        UserDefaults.standard.set(binding?.serialized ?? "", forKey: storeKey(action))
+    }
+
+    static func reset(_ action: KBCommandAction) {
+        UserDefaults.standard.removeObject(forKey: storeKey(action))
+    }
+}
+
 // KeyBindingsView is the editor sheet: one row per action with a key
 // field, modifier toggles, the live glyph, and a reset. A binding with
 // no modifier is allowed but flagged (it would fire while typing).
 struct KeyBindingsView: View {
+    var commandsOnly = false // visual-harness focus; production uses the full editor
     @Environment(\.dismiss) private var dismiss
     // Re-read on every change so the displayed glyphs update live.
     @State private var refresh = 0
 
     // Fixed shortcuts, shown for discoverability (not user-editable).
     static let builtins: [(String, String)] = [
-        ("Command palette / quick-switch", "⌘K · ⌘P"),
-        ("This shortcut cheatsheet", "⌘/"),
-        ("Filter: All / Attention / Active", "⌃⌘1 · ⌃⌘2 · ⌃⌘3"),
-        ("Previous / next project", "⌘[ · ⌘]"),
-        ("Detail tab 1–9", "⌘1 … ⌘9"),
-        ("Previous / next tab", "⌘⌥[ · ⌘⌥]"),
         ("New window (opens as a tab)", "⌘N"),
         ("New project", "⌘⇧N"),
         ("Previous / next window tab", "⌘⇧[ · ⌘⇧]"),
-        ("Current / condensed sidebar · second pane", "⌘B · ⌘\\"),
         ("Find in conversation", "⌘F"),
         ("Recall last message (empty composer)", "↑"),
         ("Move selection", "↑ · ↓"),
@@ -195,31 +292,143 @@ struct KeyBindingsView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Act on the selected sidebar project. Arrow keys move the selection.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    ForEach(KBAction.allCases) { action in
-                        KBRow(action: action, refresh: $refresh)
+                    if !commandsOnly {
+                        Text("Act on the selected sidebar project. Arrow keys move the selection.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        ForEach(KBAction.allCases) { action in
+                            KBRow(action: action, refresh: $refresh)
+                            Divider()
+                        }
+                    }
+
+                    Text("Commands and tabs")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .padding(.top, Space.xs)
+                    Text("Unassigned commands stay available in Quick Open. Turn one on to give it a shortcut.")
+                        .font(.caption2).foregroundStyle(.tertiary)
+                    ForEach(KBCommandAction.all) { action in
+                        KBCommandRow(action: action, refresh: $refresh)
                         Divider()
                     }
 
-                    Text("Built-in").font(.caption).foregroundStyle(.secondary).padding(.top, Space.xs)
-                    ForEach(Self.builtins, id: \.0) { name, key in
-                        HStack {
-                            Text(name)
-                            Spacer()
-                            Text(key)
-                                .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(.secondary)
+                    if !commandsOnly {
+                        Text("Built-in").font(.caption).foregroundStyle(.secondary).padding(.top, Space.xs)
+                        ForEach(Self.builtins, id: \.0) { name, key in
+                            HStack {
+                                Text(name)
+                                Spacer()
+                                Text(key)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
                 .padding()
             }
         }
-        .frame(width: 460, height: 400)
-        .id(refresh)
+        .frame(width: 520, height: 620)
     }
+}
+
+private struct KBCommandRow: View {
+    let action: KBCommandAction
+    @Binding var refresh: Int
+    @State private var binding: KeyBinding?
+    @State private var keyText = ""
+
+    init(action: KBCommandAction, refresh: Binding<Int>) {
+        self.action = action
+        _refresh = refresh
+        _binding = State(initialValue: KBCommandPrefs.binding(for: action))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            HStack {
+                Toggle(action.title, isOn: Binding(
+                    get: { binding != nil },
+                    set: { enabled in
+                        binding = enabled
+                            ? (action.defaultBinding ?? suggestedBinding()) : nil
+                        syncText(); save()
+                    }))
+                Spacer()
+                if let binding {
+                    Text(binding.display)
+                        .font(.system(.body, design: .monospaced).weight(.semibold))
+                        .padding(.horizontal, Space.sm).padding(.vertical, 2)
+                        .background(Color.secondary.opacity(0.15))
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.sm))
+                } else {
+                    Text("Unassigned").font(.caption).foregroundStyle(.tertiary)
+                }
+            }
+            if binding != nil {
+                HStack(spacing: 10) {
+                    modToggle("⌘", \.cmd)
+                    modToggle("⌥", \.opt)
+                    modToggle("⌃", \.ctrl)
+                    modToggle("⇧", \.shift)
+                    TextField("key", text: $keyText)
+                        .frame(width: 44)
+                        .onChange(of: keyText) { _ in commitKey() }
+                    Spacer()
+                    Button("Reset") {
+                        KBCommandPrefs.reset(action)
+                        binding = action.defaultBinding
+                        syncText(); bump()
+                    }
+                    .font(.caption)
+                }
+            }
+        }
+        .onAppear(perform: syncText)
+    }
+
+    private func suggestedBinding() -> KeyBinding {
+        let key = action.title.lowercased().first(where: { $0.isLetter || $0.isNumber }) ?? "?"
+        return KeyBinding(key: String(key), cmd: true, opt: true, shift: true)
+    }
+
+    private func modToggle(_ glyph: String, _ kp: WritableKeyPath<KeyBinding, Bool>) -> some View {
+        Toggle(glyph, isOn: Binding(
+            get: { binding?[keyPath: kp] ?? false },
+            set: { value in
+                guard var b = binding else { return }
+                b[keyPath: kp] = value; binding = b; save()
+            }))
+            .toggleStyle(.button)
+            .font(.system(.caption, design: .monospaced))
+    }
+
+    private func syncText() {
+        guard let b = binding else { keyText = ""; return }
+        switch b.key {
+        case "return": keyText = "⏎"
+        case "space": keyText = "␣"
+        case "tab": keyText = "⇥"
+        default: keyText = b.key.uppercased()
+        }
+    }
+
+    private func commitKey() {
+        guard var b = binding,
+              let c = keyText.trimmingCharacters(in: .whitespaces).lowercased().first else { return }
+        let next = String(c)
+        guard b.key != next else { return }
+        b.key = next; binding = b
+        keyText = String(c).uppercased()
+        save()
+    }
+
+    private func save() {
+        KBCommandPrefs.set(binding, for: action)
+        bump()
+    }
+
+    private func bump() { refresh &+= 1 }
 }
 
 private struct KBRow: View {
@@ -286,6 +495,7 @@ private struct KBRow: View {
     private func commitKey() {
         let t = keyText.trimmingCharacters(in: .whitespaces)
         guard let c = t.lowercased().first else { return }
+        guard binding.key != String(c) else { return }
         binding.key = String(c)
         // Keep the field showing a single uppercased char.
         keyText = String(c).uppercased()

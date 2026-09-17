@@ -64,6 +64,10 @@ struct ChatRowActions {
     /// untouched. nil = the hover bar simply omits the Share control, which is
     /// the right behavior for a fixture with no window to anchor a picker to.
     var share: ((String) -> Void)?
+    /// Speak an assistant response through the configured macOS system voice.
+    /// Optional so inert fixtures and non-window surfaces do not grow audio
+    /// behavior merely by constructing a row action bundle.
+    var readAloud: ((String) -> Void)? = nil
 }
 
 // ChatMessageRow renders ONE transcript row -- a user/assistant/system
@@ -343,6 +347,11 @@ struct ChatMessageRow: View, Equatable {
                 HStack(spacing: 2) {
                     actionBarButton("Copy answer", "doc.on.doc") { actions.copy(answer) }
                     actionBarButton("Reply", "arrowshape.turn.up.left") { actions.reply(answer) }
+                    if let readAloud = actions.readAloud {
+                        actionBarButton("Read answer aloud", "speaker.wave.2") {
+                            readAloud(answer)
+                        }
+                    }
                 }
                 .opacity(0.5)
             }
@@ -601,6 +610,9 @@ struct ChatMessageRow: View, Equatable {
         if !isSystem {
             Button("Reply") { actions.reply(text) }
         }
+        if !isUser, !isSystem, let readAloud = actions.readAloud {
+            Button("Read Aloud") { readAloud(text) }
+        }
         if isUser {
             // True edit + rewind: load the text to edit, mark this message as the
             // rewind point; the next send branches the session to before here and
@@ -670,6 +682,9 @@ struct ChatMessageRow: View, Equatable {
                         ]
                         if message.role != "system" {
                             items.append(.init(title: "Reply") { actions.reply(message.text) })
+                        }
+                        if message.role == "assistant", let readAloud = actions.readAloud {
+                            items.append(.init(title: "Read Aloud") { readAloud(message.text) })
                         }
                         if message.role == "user" {
                             if userIndex != nil, !busy {
@@ -790,7 +805,7 @@ struct ChatThinkingIndicator: View, Equatable {
             Label("thinking", systemImage: "brain")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-            let t = LiveTextCap.tail(text)
+            let t = LiveTextCap.tail(CommandemChat.readableThinkingText(text))
             if t.hidden > 0 {
                 Text("… earlier thinking hidden (\(t.hidden) chars)")
                     .font(.caption2).foregroundStyle(.tertiary)
@@ -1686,6 +1701,9 @@ extension ChatPaneView {
             },
             share: { text in
                 ShareContent.present(text)
+            },
+            readAloud: { text in
+                SpeechPlaybackController.shared.speak(text)
             })
     }
 

@@ -22,11 +22,61 @@ enum Reachability: Equatable {
 }
 
 extension CommandemAPI {
+    static func chatRequestBody(project: String, resume: String, message: String,
+                                mode: String, agent: String, model: String,
+                                effort: String, idempotencyKey: String,
+                                approve: Bool) -> [String: Any] {
+        var body: [String: Any] = [
+            "project": project, "resume": resume, "message": message,
+            "mode": mode, "agent": agent, "model": model,
+            "effort": effort, "idempotency_key": idempotencyKey,
+        ]
+        if approve { body["approve"] = true }
+        return body
+    }
+
     // health probes /api/health and classifies the result into a Reachability.
     // Short timeout so an asleep Mac fails fast into a truthful state.
     func checkReachability() async -> Reachability {
+        #if DEBUG
+        switch ProcessInfo.processInfo.environment["COMMANDEM_IOS_REACHABILITY"] {
+        case "unreachable": return .unreachable
+        case "bad-token": return .badToken
+        default: break
+        }
+        #endif
         if demo { return .reachable(allowDispatch: true, version: "demo") }
-        guard let url = URL(string: base + "/api/health") else { return .error("bad URL") }
+        return await probeReachability(baseURL: base, token: token)
+    }
+
+    func refreshProfileReachability(_ id: String) async {
+        guard let profile = profiles.first(where: { $0.id == id }) else { return }
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["COMMANDEM_IOS_PROFILES"] == "1" {
+            profileReachability[id] = id == activeProfileID
+                ? .reachable(allowDispatch: true, version: "preview") : .unreachable
+            return
+        }
+        #endif
+        let profileToken = id == activeProfileID ? token : Keychain.load(profileID: id) ?? ""
+        let state: Reachability
+        if profileToken.isEmpty {
+            state = .badToken
+        } else {
+            state = await probeReachability(baseURL: profile.baseURL, token: profileToken)
+        }
+        profileReachability[id] = state
+    }
+
+    func refreshAllProfileReachability() async {
+        for profile in profiles {
+            await refreshProfileReachability(profile.id)
+        }
+    }
+
+    private func probeReachability(baseURL: String, token: String) async -> Reachability {
+        let normalized = ConnectionProfileCatalog.normalizedURL(baseURL)
+        guard let url = URL(string: normalized + "/api/health") else { return .error("bad URL") }
         var req = URLRequest(url: url)
         req.timeoutInterval = 6
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -44,15 +94,49 @@ extension CommandemAPI {
         }
     }
 
-    func sessions(project: String) async throws -> [ChatSession] {
+    // A paired-device token may revoke itself. Static server tokens are not in
+    // the device registry and receive a clear error; the local-only removal
+    // action remains available in Settings for those profiles.
+    func revokeOnMacAndRemoveProfile(_ id: String) async throws {
+        guard let profile = profiles.first(where: { $0.id == id }) else { return }
+        let profileToken = id == activeProfileID ? token : Keychain.load(profileID: id) ?? ""
+        guard !profileToken.isEmpty else { throw APIError.status(401) }
+        guard let url = URL(string: ConnectionProfileCatalog.normalizedURL(profile.baseURL) + "/api/pair/current") else {
+            throw APIError.badURL
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "DELETE"
+        request.timeoutInterval = 15
+        request.setValue("Bearer \(profileToken)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError.message("No response from the server.")
+        }
+        guard http.statusCode == 200 else {
+            if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let message = object["error"] as? String {
+                throw APIError.message(message)
+            }
+            throw APIError.status(http.statusCode)
+        }
+        removeProfileLocally(id)
+    }
+
+    func chatOptions() async throws -> [ChatProviderOption] {
+        if demo { return ChatProviderOption.fallbacks }
+        let response: ChatOptionsResponse = try await getChat("/api/chat/options")
+        return response.providers.isEmpty ? ChatProviderOption.fallbacks : response.providers
+    }
+
+    func sessions(project: String, provider: String = "claude") async throws -> [ChatSession] {
         if demo { return DemoData.sessions }
-        let r: SessionsResponse = try await getChat("/api/sessions?project=\(urlEscape(project))")
+        let r: SessionsResponse = try await getChat("/api/sessions?project=\(urlEscape(project))&provider=\(urlEscape(provider))")
         return r.sessions ?? []
     }
 
-    func sessionMessages(project: String, id: String) async throws -> [ChatMessage] {
+    func sessionMessages(project: String, id: String, provider: String = "claude") async throws -> [ChatMessage] {
         if demo { return DemoData.transcript }
-        let r: SessionMessagesResponse = try await getChat("/api/session?project=\(urlEscape(project))&id=\(urlEscape(id))")
+        let r: SessionMessagesResponse = try await getChat("/api/session?project=\(urlEscape(project))&id=\(urlEscape(id))&provider=\(urlEscape(provider))")
         return r.messages ?? []
     }
 
@@ -92,8 +176,11 @@ extension CommandemAPI {
     // The idempotencyKey dedupes a retry so a flaky link can't double-spend a
     // turn. Returns an AsyncThrowingStream the view consumes.
     func chatStream(project: String, resume: String, message: String, mode: String = "",
+                    agent: String = "claude", model: String = "default", effort: String = "default",
                     idempotencyKey: String, approve: Bool = false,
-                    session: URLSession = .shared) -> AsyncThrowingStream<ChatEvent, Error> {
+                    session: URLSession = .shared,
+                    cancellationObserver: (@Sendable () -> Void)? = nil)
+        -> AsyncThrowingStream<ChatEvent, Error> {
         AsyncThrowingStream { continuation in
             let requestTask = Task {
                 if demo {
@@ -114,14 +201,13 @@ extension CommandemAPI {
                 req.timeoutInterval = 300
                 req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
                 req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                var body: [String: Any] = [
-                    "project": project, "resume": resume, "message": message,
-                    "mode": mode, "idempotency_key": idempotencyKey,
-                ]
+                let body = Self.chatRequestBody(
+                    project: project, resume: resume, message: message, mode: mode,
+                    agent: agent, model: model, effort: effort,
+                    idempotencyKey: idempotencyKey, approve: approve)
                 // STEERING: arm interactive approval so a tool that needs
                 // permission emits a `confirm` the phone answers via
                 // /api/chat/decision, instead of the turn dead-ending.
-                if approve { body["approve"] = true }
                 req.httpBody = try? JSONSerialization.data(withJSONObject: body)
                 do {
                     let (bytes, resp) = try await session.bytes(for: req)
@@ -155,7 +241,10 @@ extension CommandemAPI {
             // unstructured producer task. Bind the two explicitly so leaving
             // the view or pressing Stop cancels URLSession, disconnects HTTP,
             // and therefore cancels the server request context and agent.
-            continuation.onTermination = { @Sendable _ in requestTask.cancel() }
+            continuation.onTermination = { @Sendable _ in
+                requestTask.cancel()
+                cancellationObserver?()
+            }
         }
     }
 
@@ -201,10 +290,10 @@ extension CommandemAPI {
             throw APIError.status(http.statusCode)
         }
         let pr = try JSONDecoder().decode(PairResponse.self, from: data)
-        // Adopt the connection (publishes to Keychain + UserDefaults via didSet).
-        self.baseURL = b
-        self.token = pr.token
-        self.configured = true
+        // PairResponse.name identifies this phone in the Mac's revocation
+        // list. The local connection row names the Mac endpoint instead.
+        try adoptConnection(url: b, token: pr.token,
+                            name: ConnectionProfileCatalog.suggestedName(for: b))
     }
 
     // base is the normalized base URL (trailing slash stripped), exposed for the

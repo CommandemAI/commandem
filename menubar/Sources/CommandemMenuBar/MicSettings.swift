@@ -227,6 +227,8 @@ final class MicTester: ObservableObject {
 // embedding in the Settings window.
 struct DictationSettingsSection: View {
     @AppStorage(micDeviceUIDKey) private var micUID = ""
+    @AppStorage(VoiceCommandPrefs.handsFreeConfirmationKey)
+    private var handsFreeConfirmation = true
     @StateObject private var tester = MicTester()
     @State private var devices: [MicDevice] = []
 
@@ -263,6 +265,9 @@ struct DictationSettingsSection: View {
             if !tester.error.isEmpty {
                 Text(tester.error).font(.caption).foregroundStyle(StatusPalette.bad)
             }
+            Toggle("Listen for spoken command confirmation", isOn: $handsFreeConfirmation)
+            Text("After repeating a recognized command, listen for “run” or “cancel.” Destructive commands require their full confirmation phrase.")
+                .font(.caption).foregroundStyle(.secondary)
             Text("Dictation transcribes ON-DEVICE (no cloud). Ordinary speech becomes composer text; say “\(AgentIdentityPrefs.name), …” to request a previewed app command. Change this name under Settings ▸ Chat.")
                 .font(.caption).foregroundStyle(.secondary)
         }

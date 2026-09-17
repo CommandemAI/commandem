@@ -119,12 +119,26 @@ enum CommandemUsage {
             case sevenDaySonnet = "seven_day_sonnet"
         }
 
-        // Freshness. Real usage only refreshes when Claude Code renders its
-        // statusLine in an INTERACTIVE terminal (the app's chat proxy is
-        // headless, so it never fires). So the cache can go days stale, and a
-        // stale weekly % read as live is exactly the "app claims 81% but I'm at
-        // 51%" report (2026-08-27): the 81% was a 4-day-old capture. These
-        // surface the age so a stale reading is labeled, never presented as now.
+        // Freshness.
+        //
+        // SUPERSEDED PREMISE (corrected 2026-09-15): this used to say usage
+        // refreshes only from an INTERACTIVE terminal statusLine. That stopped
+        // being true on 2026-09-08 -- headless rate_limit_event carries
+        // unifiedWindows, and mapClaudeEvent (shared by the chat proxy AND
+        // headless agent runs) calls PersistRealUsage on every turn.
+        //
+        // What that changes is WHICH GAP matters. commandem now sees every
+        // claude turn IT drives, and none that it does not: a raw terminal
+        // claude, a Claude Code session, or a script calling `claude -p`
+        // directly all burn the same quota invisibly. So the cache is not
+        // "days stale" any more -- it is stale for as long as you have been
+        // working OUTSIDE commandem, which is routinely hours.
+        //
+        // The 20h threshold below was calibrated for the old, coarser world
+        // and is far too lax for the 5-hour window, which can go 0 -> 100%
+        // inside a single afternoon. A reading that is hours old is presented
+        // as live today, which is the same "81% but I'm at 51%" complaint in a
+        // shorter unit. Hence the tiered check.
         var ageHours: Double? {
             guard let c = capturedAt,
                   let d = ISO8601DateFormatter().date(from: c) else { return nil }
@@ -133,6 +147,10 @@ enum CommandemUsage {
         // Weekly usage decays over a rolling 7 days, so a reading older than a
         // day can be materially wrong. 20h keeps a same-day capture "fresh".
         var isStale: Bool { (ageHours ?? .infinity) > 20 }
+        // The 5-HOUR window moves far faster than the weekly one: an hour of
+        // work outside commandem can move it tens of points, so a reading this
+        // old must be LABELLED even though the weekly figure is still usable.
+        var isSessionStale: Bool { (ageHours ?? .infinity) > 1 }
         var ageShort: String {
             guard let h = ageHours else { return "" }
             if h < 1 { return "just now" }

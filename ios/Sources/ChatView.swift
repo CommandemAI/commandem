@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // The Chat tab: pick a project -> see its Claude sessions -> open one to read
 // the transcript and CONTINUE the conversation, with the resumed turn streaming
@@ -12,8 +13,23 @@ struct ChatView: View {
     @State private var loading = true
     @State private var error: String?
 
+    private var directTranscriptFixture: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["COMMANDEM_IOS_CHAT_TRANSCRIPT"] == "1"
+        #else
+        false
+        #endif
+    }
+
     var body: some View {
-        NavigationStack {
+        if directTranscriptFixture {
+            NavigationStack {
+                ChatSessionView(project: "commandem", sessionID: "a1b2c3d4",
+                                title: "Mobile transcript", provider: "codex",
+                                model: "default", effort: "high")
+            }
+        } else {
+          NavigationStack {
             Group {
                 if loading && projects.isEmpty {
                     ProgressView("Loading projects…")
@@ -30,6 +46,7 @@ struct ChatView: View {
                         }
                     }
                     .mobileThemedScrollableBackground()
+                    .accessibilityIdentifier("chat.project.list")
                     .navigationDestination(for: String.self) { project in
                         SessionListView(project: project)
                     }
@@ -43,6 +60,7 @@ struct ChatView: View {
             .task { await load() }
             .refreshable { await load() }
         }
+        }
     }
 
     private func retry() async {
@@ -51,6 +69,8 @@ struct ChatView: View {
     }
 
     private func load() async {
+        loading = true
+        projects = []
         do {
             let resp = try await api.status()
             projects = (resp.attention + resp.active + resp.idle).sorted { $0.name < $1.name }
@@ -70,22 +90,30 @@ struct SessionListView: View {
     @State private var sessions: [ChatSession] = []
     @State private var loading = true
     @State private var error: String?
+    @State private var providers = ChatProviderOption.fallbacks
+    @State private var provider = "claude"
 
     var body: some View {
         List {
             Section {
-                NavigationLink(value: ChatRoute(project: project, sessionID: "", title: "New chat")) {
+                NavigationLink(value: ChatRoute(project: project, sessionID: "", title: "New chat",
+                                                provider: provider, model: "default", effort: "default")) {
                     Label("New chat", systemImage: "plus.bubble")
                 }
             }
             if !sessions.isEmpty {
                 Section("Recent") {
                     ForEach(sessions) { s in
-                        NavigationLink(value: ChatRoute(project: project, sessionID: s.id, title: s.title ?? "Session")) {
+                        NavigationLink(value: ChatRoute(project: project, sessionID: s.id, title: s.title ?? "Session",
+                                                        provider: s.provider ?? provider,
+                                                        model: "default", effort: "default")) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(s.title?.isEmpty == false ? s.title! : "Session \(s.id.prefix(6))")
                                     .font(.body).lineLimit(1)
                                 HStack(spacing: 8) {
+                                    Text(providerLabel(s.provider ?? provider))
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundStyle(.tint)
                                     Text("\(s.messages) msgs").font(.caption).foregroundStyle(.secondary)
                                     if let d = s.lastActivity {
                                         StalenessLabel(date: d)
@@ -104,14 +132,27 @@ struct SessionListView: View {
         }
         .navigationTitle(project)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Picker("Agent", selection: $provider) {
+                    ForEach(providers) { Text($0.label).tag($0.id) }
+                }
+                .pickerStyle(.menu)
+                .accessibilityLabel("Chat agent")
+            }
+        }
         .safeAreaInset(edge: .top) {
             ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
                                onRetry: { Task { await retry() } })
         }
         .navigationDestination(for: ChatRoute.self) { route in
-            ChatSessionView(project: route.project, sessionID: route.sessionID, title: route.title)
+            ChatSessionView(project: route.project, sessionID: route.sessionID, title: route.title,
+                            provider: route.provider, model: route.model, effort: route.effort)
         }
-        .task { await load() }
+        .task(id: provider) {
+            if providers == ChatProviderOption.fallbacks { await loadOptions() }
+            await load()
+        }
         .refreshable { await load() }
     }
 
@@ -122,12 +163,20 @@ struct SessionListView: View {
 
     private func load() async {
         do {
-            sessions = try await api.sessions(project: project)
+            sessions = try await api.sessions(project: project, provider: provider)
             error = nil
         } catch {
             self.error = error.localizedDescription
         }
         loading = false
+    }
+
+    private func loadOptions() async {
+        if let loaded = try? await api.chatOptions(), !loaded.isEmpty { providers = loaded }
+    }
+
+    private func providerLabel(_ id: String) -> String {
+        providers.first(where: { $0.id == id })?.label ?? id.capitalized
     }
 }
 
@@ -135,6 +184,9 @@ struct ChatRoute: Hashable {
     let project: String
     let sessionID: String
     let title: String
+    let provider: String
+    let model: String
+    let effort: String
 }
 
 // One conversation: the transcript, plus a composer that resumes the session
@@ -147,11 +199,15 @@ struct ChatSessionView: View {
     let project: String
     @State var sessionID: String
     let title: String
+    @State var provider: String
+    @State var model: String
+    @State var effort: String
 
     @State private var messages: [ChatMessage] = []
     @State private var draft = ""
     @State private var streaming = false
     @State private var streamText = ""       // the assistant turn accumulating live
+    @State private var streamTurn = MobileTurnAccumulator(provider: "claude")
     @State private var loadError: String?
     @State private var sendError: String?
     @State private var streamTask: Task<Void, Never>?
@@ -159,6 +215,7 @@ struct ChatSessionView: View {
     // Mobile STEERING: a tool wants approval mid-turn. The turn is paused
     // server-side until we POST a decision; this drives the Allow/Deny sheet.
     @State private var pendingApproval: PendingApproval?
+    @State private var providers = ChatProviderOption.fallbacks
 
     struct PendingApproval: Identifiable {
         let id = UUID()
@@ -175,21 +232,28 @@ struct ChatSessionView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         ForEach(messages) { m in
-                            MessageBubble(role: m.role, text: m.text)
+                            MessageBubble(message: m, fallbackProvider: provider)
                         }
                         if streaming {
-                            MessageBubble(role: "assistant", text: streamText.isEmpty ? "…" : streamText)
+                            MessageBubble(
+                                message: ChatMessage(
+                                    role: "assistant", text: streamText.isEmpty ? "…" : streamText,
+                                    ts: nil, provider: streamTurn.provider,
+                                    details: streamTurn.details, usage: streamTurn.usage),
+                                fallbackProvider: provider)
                                 .id("streaming")
                         }
                     }
                     .padding()
                 }
+                .accessibilityIdentifier("chat.transcript")
                 .onChange(of: messages.count) { _, _ in scrollToEnd(proxy) }
                 .onChange(of: streamText) { _, _ in scrollToEnd(proxy) }
             }
             if let sendError {
                 Text(sendError).font(.caption).foregroundStyle(.red).padding(.horizontal)
             }
+            providerControls
             composer
         }
         .navigationTitle(title)
@@ -206,7 +270,11 @@ struct ChatSessionView: View {
                 }
             }
         }
-        .task { await loadTranscript() }
+        .task {
+            if let loaded = try? await api.chatOptions(), !loaded.isEmpty { providers = loaded }
+            normalizeSelections()
+            await loadTranscript()
+        }
         .onDisappear { stopStreaming(preservePartial: false) }
         .sheet(item: $pendingApproval) { a in
             ApprovalSheet(approval: a,
@@ -249,10 +317,53 @@ struct ChatSessionView: View {
         .background(mobileTheme.map { Color(hex: $0.surfaces.elevated) } ?? Color(.secondarySystemBackground))
     }
 
+    private var selectedProvider: ChatProviderOption {
+        providers.first(where: { $0.id == provider })
+            ?? ChatProviderOption.fallbacks[0]
+    }
+
+    private var providerControls: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Picker("Agent", selection: $provider) {
+                    ForEach(providers) { Text($0.label).tag($0.id) }
+                }
+                .disabled(!sessionID.isEmpty || streaming)
+                Picker("Model", selection: $model) {
+                    ForEach(selectedProvider.models, id: \.self) { value in
+                        Text(value == "default" ? "Default model" : value).tag(value)
+                    }
+                }
+                .disabled(streaming)
+                Picker("Effort", selection: $effort) {
+                    ForEach(selectedProvider.effortChoices(model: model), id: \.self) { value in
+                        Text(value == "default" ? "Default effort" : value.capitalized).tag(value)
+                    }
+                }
+                .disabled(streaming || selectedProvider.effortChoices(model: model).count == 1)
+            }
+            .pickerStyle(.menu)
+            .font(.caption)
+        }
+        .padding(.horizontal, 10).padding(.top, 8)
+        .onChange(of: provider) { _, _ in
+            model = "default"; effort = "default"
+        }
+        .onChange(of: model) { _, _ in
+            if !selectedProvider.effortChoices(model: model).contains(effort) { effort = "default" }
+        }
+    }
+
+    private func normalizeSelections() {
+        if !providers.contains(where: { $0.id == provider }) { provider = "claude" }
+        if !selectedProvider.models.contains(model) { model = "default" }
+        if !selectedProvider.effortChoices(model: model).contains(effort) { effort = "default" }
+    }
+
     private func loadTranscript() async {
         guard !sessionID.isEmpty else { return } // new chat: empty transcript
         do {
-            messages = try await api.sessionMessages(project: project, id: sessionID)
+            messages = try await api.sessionMessages(project: project, id: sessionID, provider: provider)
             loadError = nil
         } catch {
             loadError = error.localizedDescription
@@ -281,10 +392,13 @@ struct ChatSessionView: View {
         streamTask = nil
         pendingApproval = nil
         if preservePartial && !streamText.isEmpty {
-            messages.append(ChatMessage(role: "assistant", text: streamText, ts: Date()))
+            messages.append(ChatMessage(role: "assistant", text: streamText, ts: Date(),
+                                        provider: streamTurn.provider,
+                                        details: streamTurn.details, usage: streamTurn.usage))
         }
         streaming = false
         streamText = ""
+        streamTurn = MobileTurnAccumulator(provider: provider)
     }
 
     private func send(id: UUID) async {
@@ -295,17 +409,17 @@ struct ChatSessionView: View {
         draft = ""
         streaming = true
         streamText = ""
+        streamTurn = MobileTurnAccumulator(provider: provider)
         sendError = nil
         let key = UUID().uuidString // idempotency: a retry of THIS turn won't double-spend
         do {
             for try await ev in api.chatStream(project: project, resume: sessionID, message: text,
+                                               agent: provider, model: model, effort: effort,
                                                idempotencyKey: key, approve: true) {
                 guard streamID == id, !Task.isCancelled else { return }
+                streamTurn.consume(ev)
+                streamText = streamTurn.text
                 switch ev.event {
-                case "delta":
-                    if let t = ev.text { streamText += t }
-                case "assistant":
-                    if let t = ev.text, !t.isEmpty { streamText = t }
                 case "session", "result":
                     if let sid = ev.sessionId, !sid.isEmpty { sessionID = sid }
                 case "confirm":
@@ -324,8 +438,10 @@ struct ChatSessionView: View {
                 }
             }
             guard streamID == id, !Task.isCancelled else { return }
-            if !streamText.isEmpty {
-                messages.append(ChatMessage(role: "assistant", text: streamText, ts: Date()))
+            if !streamText.isEmpty || !streamTurn.details.isEmpty {
+                messages.append(ChatMessage(role: "assistant", text: streamText, ts: Date(),
+                                            provider: streamTurn.provider,
+                                            details: streamTurn.details, usage: streamTurn.usage))
             }
         } catch {
             guard streamID == id else { return }
@@ -336,6 +452,7 @@ struct ChatSessionView: View {
         guard streamID == id else { return }
         streaming = false
         streamText = ""
+        streamTurn = MobileTurnAccumulator(provider: provider)
         streamID = nil
         streamTask = nil
     }
@@ -351,18 +468,32 @@ struct ChatSessionView: View {
     }
 }
 
-// A chat bubble: user right-aligned accent, assistant left-aligned neutral.
+// A chat turn: Markdown/code answer plus the redacted thinking, tool, file, and
+// usage context that makes an agent response actionable from a phone.
 struct MessageBubble: View {
-    let role: String
-    let text: String
+    let message: ChatMessage
+    let fallbackProvider: String
     @Environment(\.mobileTheme) private var mobileTheme
-    private var isUser: Bool { role == "user" }
+    private var isUser: Bool { message.role == "user" }
+    private var provider: String { message.provider ?? fallbackProvider }
 
     var body: some View {
         HStack {
             if isUser { Spacer(minLength: 40) }
-            Text(text)
-                .textSelection(.enabled)
+            VStack(alignment: .leading, spacing: 8) {
+                if !isUser {
+                    Label(provider.capitalized, systemImage: "sparkles")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(message.details ?? []) { detail in
+                    MobileDetailRow(detail: detail)
+                }
+                MobileRichText(text: message.text)
+                if let usage = message.usage, usage.hasValues {
+                    MobileUsageRow(usage: usage)
+                }
+            }
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .background(isUser ? Color.accentColor
                             : mobileTheme.map { Color(hex: $0.surfaces.surface) } ?? Color(.secondarySystemBackground),
@@ -371,7 +502,99 @@ struct MessageBubble: View {
                 .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
             if !isUser { Spacer(minLength: 40) }
         }
-        .id("\(role)-\(text.hashValue)")
+        .id(message.id)
+        .accessibilityIdentifier("chat.message.\(message.role)")
+    }
+}
+
+struct MobileRichText: View {
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(MobileTranscriptParser.blocks(text).enumerated()), id: \.offset) { _, block in
+                switch block.kind {
+                case .markdown:
+                    Text(markdown(block.text)).textSelection(.enabled)
+                case .code(let language):
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let language { Text(language).font(.caption2).foregroundStyle(.secondary) }
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            Text(block.text)
+                                .font(.system(.caption, design: .monospaced))
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                    }
+                    .padding(8)
+                    .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 7))
+                }
+            }
+        }
+    }
+
+    private func markdown(_ source: String) -> AttributedString {
+        (try? AttributedString(markdown: source,
+                               options: .init(interpretedSyntax: .full,
+                                              failurePolicy: .returnPartiallyParsedIfPossible)))
+            ?? AttributedString(source)
+    }
+}
+
+struct MobileDetailRow: View {
+    let detail: MobileChatDetail
+    @State private var expanded = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 6) {
+                if !detail.text.isEmpty {
+                    Text(detail.text).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                }
+                if let output = detail.output, !output.isEmpty {
+                    Text(output).font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(detail.failed ? .red : .secondary)
+                        .textSelection(.enabled)
+                }
+                if let path = detail.filePath, !path.isEmpty {
+                    Button {
+                        UIPasteboard.general.string = path
+                    } label: {
+                        Label(path, systemImage: "doc.on.doc")
+                            .font(.caption).lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Copy file path \(path)")
+                }
+            }
+            .padding(.top, 5)
+        } label: {
+            Label(detail.title,
+                  systemImage: detail.kind == .thinking ? "brain.head.profile" : "wrench.and.screwdriver")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(detail.failed ? .red : .secondary)
+                .accessibilityLabel(detail.kind == .thinking ? "Thinking summary" : "Tool \(detail.title)")
+                .accessibilityIdentifier(detail.kind == .thinking ? "chat.thinking" : "chat.tool")
+        }
+        .padding(7)
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 7))
+    }
+}
+
+struct MobileUsageRow: View {
+    let usage: MobileChatUsage
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Label("\(usage.inputTokens) in", systemImage: "arrow.down")
+            Text("\(usage.outputTokens) out")
+            if usage.contextWindow > 0 { Text("of \(usage.contextWindow)") }
+            if usage.costUSD > 0 { Text(usage.costUSD, format: .currency(code: "USD")) }
+        }
+        .font(.caption2.monospacedDigit())
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Usage: \(usage.inputTokens) input tokens, \(usage.outputTokens) output tokens")
     }
 }
 

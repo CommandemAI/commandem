@@ -1,0 +1,78 @@
+import XCTest
+
+final class CommandemUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
+    }
+
+    func testDemoCriticalTabsAreReachable() {
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "status"
+        app.launch()
+
+        XCTAssertTrue(app.descendants(matching: .any)["status.list"].waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["Chat"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["chat.project.list"].waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["Fleet"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["fleet.list"].waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["Approvals"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["approvals.list"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["approval.demo-approval"].exists)
+    }
+
+    func testRichTranscriptSurvivesAccessibilityTextSize() {
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chat"
+        app.launchEnvironment["COMMANDEM_IOS_CHAT_TRANSCRIPT"] = "1"
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName",
+                                "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge"]
+        app.launch()
+
+        XCTAssertTrue(app.descendants(matching: .any)["chat.transcript"].waitForExistence(timeout: 5))
+        let thinking = app.descendants(matching: .any)["chat.thinking"]
+        if !thinking.exists { app.swipeUp() }
+        XCTAssertTrue(thinking.waitForExistence(timeout: 2))
+        XCTAssertTrue(app.descendants(matching: .any)["chat.tool"].exists)
+        XCTAssertTrue(app.staticTexts["Codex"].exists)
+        XCTAssertTrue(app.buttons["Send message"].exists)
+    }
+
+    func testFirstRunAndOfflineRecoverySurfaces() {
+        app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "0"
+        app.launchEnvironment["COMMANDEM_IOS_FORCE_SETUP"] = "1"
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["setup.screen"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["setup.scan"].exists)
+        XCTAssertTrue(app.buttons["setup.demo"].exists)
+
+        app.terminate()
+        app.launchEnvironment["COMMANDEM_IOS_FORCE_SETUP"] = "0"
+        app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
+        app.launchEnvironment["COMMANDEM_IOS_REACHABILITY"] = "unreachable"
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "status"
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["connection.banner"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Retry"].exists)
+        app.buttons["Retry"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["connection.banner"].waitForExistence(timeout: 2))
+    }
+
+    func testConnectedMacProfilesExposeSwitchingAndAddFlow() {
+        app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "0"
+        app.launchEnvironment["COMMANDEM_IOS_PROFILES"] = "1"
+        app.launchEnvironment["COMMANDEM_IOS_SHOW_SETTINGS"] = "1"
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["settings.mac.preview-studio"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["settings.mac.preview-travel"].exists)
+        XCTAssertTrue(app.buttons["settings.mac.add"].exists)
+        XCTAssertTrue(app.staticTexts["Reachable"].exists || app.images["Reachable"].exists)
+        XCTAssertTrue(app.staticTexts["Unreachable"].exists || app.images["Unreachable"].exists)
+    }
+}

@@ -50,6 +50,19 @@ final class PaneLiveValueTests: XCTestCase {
         XCTAssertFalse(CommandemWindowView.paneDisplayDelta(none, none))
     }
 
+    func testResolutionMemoRemountsOnlyOnFirstResolution() {
+        let memo = PaneResolutionMemo()
+        XCTAssertFalse(memo.component(project: "alpha", isResolved: false),
+                       "a restored selection before the first snapshot starts unresolved")
+        XCTAssertTrue(memo.component(project: "alpha", isResolved: true),
+                      "the first project snapshot must replace the frozen placeholder")
+        XCTAssertTrue(memo.component(project: "alpha", isResolved: false),
+                      "a later transient omission must not remount or blank the pane")
+        XCTAssertFalse(memo.component(project: "beta", isResolved: false),
+                       "resolution state is scoped to the declared project")
+        XCTAssertFalse(memo.component(project: nil, isResolved: true))
+    }
+
     // ChatIdentityMemo: the creation-echo de-remount (field wedges 27+,
     // 2026-08-13). The key component must NOT change when the pane's first
     // visit creates the chat (nil -> instance) -- that flip remounted the
