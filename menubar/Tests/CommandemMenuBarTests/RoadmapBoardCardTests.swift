@@ -84,6 +84,13 @@ final class RoadmapBoardCardTests: XCTestCase {
             cards: phases, milestones: milestones, query: "M2").first?.kind, .milestone)
     }
 
+    func testKeyboardSelectionClampsToVisibleResults() {
+        XCTAssertEqual(RoadmapSearchSelection.moving(0, by: -1, count: 8), 0)
+        XCTAssertEqual(RoadmapSearchSelection.moving(0, by: 1, count: 8), 1)
+        XCTAssertEqual(RoadmapSearchSelection.moving(7, by: 1, count: 8), 7)
+        XCTAssertEqual(RoadmapSearchSelection.moving(4, by: -1, count: 0), 0)
+    }
+
     func testShortDueIsMonthAndDay() {
         XCTAssertEqual(shortDue("2026-08-01"), "Aug 1")
         XCTAssertEqual(shortDue("2026-12-25"), "Dec 25")
