@@ -83,6 +83,21 @@ func briefSyncOne(label, path, composed string, apply bool) (changed, errored bo
 	return true, false
 }
 
+// isAgentWorkbenchConfig identifies the synthetic registry entries created by
+// `commandem workbench new`. Their instruction files are versioned content
+// inherited from trunk: rewriting them during a fleet brief sweep dirties an
+// otherwise isolated workbench and makes `workbench land` refuse it. An exact
+// `commandem brief <workbench-name>` remains available for diagnosis; only the
+// implicit fleet sweep skips these derived entries.
+func isAgentWorkbenchConfig(c registry.ProjectConfig) bool {
+	for _, tag := range c.Tags {
+		if tag == "agent-worktree" {
+			return true
+		}
+	}
+	return false
+}
+
 func cmdBrief(cmd *cobra.Command, args []string) int {
 	if len(args) > 1 {
 		fmt.Fprintln(os.Stderr, "commandem: brief accepts at most one exact project name")
@@ -136,6 +151,24 @@ func cmdBrief(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: unknown project %q\n", project)
 			return 1
 		}
+	}
+
+	// Workbenches inherit CLAUDE.md / AGENTS.md / GEMINI.md from trunk when
+	// created and whenever they catch up or land. Treating their synthetic
+	// registry entries as independent projects makes their memory section vary
+	// with branch-local history, dirties the worktree after every sweep, and
+	// defeats the isolation contract. Keep exact-name sync available above,
+	// while fleet propagation targets only canonical project checkouts.
+	if len(args) == 0 {
+		kept := configs[:0]
+		for _, c := range configs {
+			if isAgentWorkbenchConfig(c) {
+				fmt.Printf("  skip      %s  (agent workbench inherits directives from trunk)\n", c.Name)
+				continue
+			}
+			kept = append(kept, c)
+		}
+		configs = kept
 	}
 
 	// A multi-project brief sweep is BATCH work: self-demote so composing +
