@@ -4,6 +4,69 @@ import XCTest
 @testable import CommandemMenuBar
 
 final class ChatProviderModelsTests: XCTestCase {
+    @MainActor func testCatalogOverlayOrdersHidesAliasesAndAddsCustomModels() {
+        var config = AgentModelCatalogConfig()
+        config.agentOrder = ["local", "codex"]
+        config.hiddenAgents = ["gemini"]
+        var codex = AgentModelCatalogConfig.Provider()
+        codex.customModels = ["private-model"]
+        codex.modelOrder = ["private-model", "gpt-visible"]
+        codex.hiddenModels = ["gpt-hidden"]
+        codex.aliases = ["private-model": "My API model"]
+        config.providers["codex"] = codex
+        let raw = AgentModelPreferences.encode(config)
+
+        XCTAssertEqual(Array(AgentModelPreferences.orderedAgents(raw: raw).prefix(2)), ["local", "codex"])
+        XCTAssertFalse(AgentModelPreferences.visibleAgents(raw: raw).contains("gemini"))
+        XCTAssertEqual(AgentModelPreferences.models(agent: "codex",
+                                                     base: ["gpt-visible", "gpt-hidden"],
+                                                     raw: raw),
+                       ["default", "private-model", "gpt-visible"])
+        XCTAssertEqual(AgentModelPreferences.label(model: "private-model", agent: "codex",
+                                                    fallback: "private-model", raw: raw),
+                       "My API model")
+    }
+
+    @MainActor func testProviderDefaultsYieldToAndReturnAfterProjectOverride() {
+        let project = "catalog-defaults-" + UUID().uuidString
+        let defaults = UserDefaults.standard
+        let modelKey = ChatModelPrefs.defaultKey + ".codex"
+        let effortKey = ChatEffortPrefs.defaultKey + ".codex"
+        let modeKey = ChatModePrefs.defaultKey + ".codex"
+        let saved = [modelKey: defaults.object(forKey: modelKey),
+                     effortKey: defaults.object(forKey: effortKey),
+                     modeKey: defaults.object(forKey: modeKey)]
+        defer {
+            ChatModelPrefs.clearModel(for: project, agent: "codex")
+            ChatEffortPrefs.clearEffort(for: project, agent: "codex")
+            ChatModePrefs.clearMode(for: project, agent: "codex")
+            for (key, value) in saved {
+                if let value { defaults.set(value, forKey: key) }
+                else { defaults.removeObject(forKey: key) }
+            }
+        }
+        ChatModelPrefs.setGlobalModel("gpt-global", for: "codex")
+        ChatEffortPrefs.setGlobalEffort("high", for: "codex")
+        ChatModePrefs.setGlobalMode("plan", for: "codex")
+        XCTAssertEqual(ChatModelPrefs.model(for: project, agent: "codex"), "gpt-global")
+        XCTAssertEqual(ChatEffortPrefs.effort(for: project, agent: "codex"), "high")
+        XCTAssertEqual(ChatModePrefs.mode(for: project, agent: "codex"), "plan")
+
+        ChatModelPrefs.setModel("gpt-project", for: project, agent: "codex")
+        ChatEffortPrefs.setEffort("low", for: project, agent: "codex")
+        ChatModePrefs.setMode("acceptEdits", for: project, agent: "codex")
+        XCTAssertEqual(ChatModelPrefs.model(for: project, agent: "codex"), "gpt-project")
+        XCTAssertEqual(ChatEffortPrefs.effort(for: project, agent: "codex"), "low")
+        XCTAssertEqual(ChatModePrefs.mode(for: project, agent: "codex"), "acceptEdits")
+
+        ChatModelPrefs.clearModel(for: project, agent: "codex")
+        ChatEffortPrefs.clearEffort(for: project, agent: "codex")
+        ChatModePrefs.clearMode(for: project, agent: "codex")
+        XCTAssertEqual(ChatModelPrefs.model(for: project, agent: "codex"), "gpt-global")
+        XCTAssertEqual(ChatEffortPrefs.effort(for: project, agent: "codex"), "high")
+        XCTAssertEqual(ChatModePrefs.mode(for: project, agent: "codex"), "plan")
+    }
+
     @MainActor func testAntigravityNativeControlsAndResume() {
         XCTAssertTrue(ChatAgentPrefs.all.contains("antigravity"))
         XCTAssertEqual(ChatModePrefs.modes(for: "antigravity"), ["default", "acceptEdits", "plan", "bypassPermissions"])

@@ -29,6 +29,31 @@ final class ChatCapacityErrorTests: XCTestCase {
     func testUnrelatedErrorsRemainUnchanged() {
         XCTAssertEqual(ChatCapacityError.message("test failed: budget calculation mismatch"), "test failed: budget calculation mismatch")
     }
+
+    func testCodex451TransportFailureBecomesReadableRecoveryState() {
+        let raw = "Codex turn failed: stream disconnected before completion: no_biscuit_no_service\n"
+            + "\u{001B}[31m[ERROR][mcp::transport::worker]\u{001B}[m worker quit: UnexpectedServerResponse(\"HTTP 451\")\n"
+            + "\u{001B}[31m[ERROR][mcp::transport::worker]\u{001B}[m worker quit: UnexpectedServerResponse(\"HTTP 451\")"
+        let message = ChatCapacityError.message(raw)
+        XCTAssertEqual(message, "Codex's provider rejected the connection (HTTP 451) before the turn completed. Reconnect and retry. If it repeats, sign in to Codex again and check whether your account or network permits the service.")
+        XCTAssertFalse(message.contains("\u{001B}"))
+        XCTAssertFalse(message.contains("mcp::transport"))
+    }
+
+    func testUnknownErrorStripsANSIAndDuplicateLines() {
+        let raw = "\u{001B}[31mfailed\u{001B}[0m\nfailed"
+        XCTAssertEqual(ChatCapacityError.message(raw), "failed")
+    }
+
+    func testOSCBackslashTerminatorsDoNotEatInterveningDiagnostic() {
+        let raw = "\u{001B}]8;;https://example.com\u{001B}\\link\u{001B}]8;;\u{001B}\\\nimportant failure"
+        XCTAssertEqual(ChatCapacityError.sanitized(raw), "link\nimportant failure")
+    }
+
+    func testUnattributedHTTP451KeepsItsOriginalDiagnostic() {
+        let raw = "[mcp::transport::worker] UnexpectedServerResponse(HTTP 451)"
+        XCTAssertEqual(ChatCapacityError.message(raw), raw)
+    }
 }
 
 final class ChatCapacityResetParsingTests: XCTestCase {

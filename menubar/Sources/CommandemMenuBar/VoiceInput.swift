@@ -554,7 +554,7 @@ private struct VoiceCommandPreview: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
                 }
-                .frame(maxHeight: 240)
+                .frame(maxHeight: 240)  // bounded-scroller: one command result Text, transport output already display-capped
                 .foregroundStyle(succeeded == false ? .red : .primary)
             }
 

@@ -17,14 +17,51 @@ enum ChatCapacityError {
 
     // Keep the original reset detail.
     static func message(_ raw: String) -> String {
-        switch kind(raw) {
-        case .credits:
-            return raw + "\nThis turn stopped because the provider has no available quota or credits. Check the provider account or switch agents, then resend your message."
-        case .limit:
-            return raw + "\nThis turn stopped at the provider's usage limit. Wait for the limit to reset or switch agents, then resend your message. Paid continuation requires available provider credits."
-        case nil:
-            return raw
+        let cleaned = sanitized(raw)
+        let lower = cleaned.lowercased()
+        // Codex can return its transport worker's stderr as the turn error.
+        // HTTP 451/no_biscuit is a provider rejection, not an actionable tool
+        // trace; collapse the repeated ANSI log into one recovery state while
+        // retaining the exact status that explains why the turn stopped.
+        let isCodexFailure = lower.contains("codex turn failed")
+            || lower.contains("no_biscuit_no_service")
+        if isCodexFailure
+            && (lower.contains("http 451") || lower.contains("no_biscuit_no_service")) {
+            return "Codex's provider rejected the connection (HTTP 451) before the turn completed. Reconnect and retry. If it repeats, sign in to Codex again and check whether your account or network permits the service."
         }
+        if lower.contains("codex turn failed") && lower.contains("stream disconnected before completion") {
+            return "Codex disconnected before the turn completed. Reconnect to retry the turn."
+        }
+        switch kind(cleaned) {
+        case .credits:
+            return cleaned + "\nThis turn stopped because the provider has no available quota or credits. Check the provider account or switch agents, then resend your message."
+        case .limit:
+            return cleaned + "\nThis turn stopped at the provider's usage limit. Wait for the limit to reset or switch agents, then resend your message. Paid continuation requires available provider credits."
+        case nil:
+            return cleaned
+        }
+    }
+
+    /// Remove terminal control sequences and adjacent duplicate worker lines
+    /// before any chat-facing error is rendered. The proxy may legitimately
+    /// carry stderr diagnostics, but terminal styling and transport retries do
+    /// not belong in SwiftUI text.
+    static func sanitized(_ raw: String) -> String {
+        var value = raw
+        value = value.replacingOccurrences(
+            // OSC ends at BEL or ESC-backslash. The old greedy class included
+            // ESC, so two ESC-backslash-terminated links could consume every
+            // diagnostic between them. Stop at either terminator explicitly.
+            of: "\u{001B}\\](?:[^\u{0007}\u{001B}]|\u{001B}(?!\\\\))*(?:\u{0007}|\u{001B}\\\\)",
+            with: "", options: .regularExpression)
+        value = value.replacingOccurrences(
+            of: "\u{001B}\\[[0-?]*[ -/]*[@-~]",
+            with: "", options: .regularExpression)
+        var seen = Set<String>()
+        let lines = value.split(whereSeparator: \.isNewline).map {
+            String($0).trimmingCharacters(in: .whitespacesAndNewlines)
+        }.filter { !$0.isEmpty && seen.insert($0).inserted }
+        return lines.joined(separator: "\n")
     }
 
     // The provider's own reset hint, when the message carries one. Two shapes
