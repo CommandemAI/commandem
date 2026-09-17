@@ -3887,6 +3887,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "Publication layer ready 2026-09-17: commandem model --report now renders a reproducible Markdown table over every model the reachable server actually lists, joining exact-server grades, exact-model brief A/B evidence, and saved conformance receipts. Missing data stays visibly unmeasured; legacy 8-item grades say re-grade required rather than inheriting a tool claim. Pure renderer and grade-cache enumeration tests pass."
     at = "2026-09-17T15:24:23Z"
 
+  [[phase.comment]]
+    text = "Conformance harness performance defect found in the first live run: it stayed active for more than 20 minutes because, after the evidence-bearing first proposal, qwen could spend repeated 4,096-token continuation rounds reacting to the synthetic denial. That run was manually stopped; it produced no receipt and no command executed. Fix ready: evaluation turns accept a bounded output override; conformance uses 1,024 tokens, a two-minute per-case cap, and cancels immediately after the first proposal is decoded and gate-classified. The scripted complete-corpus test passes with the faster lifecycle."
+    at = "2026-09-17T15:27:03Z"
+
 [[phase]]
   title = "Local models in the app: discovery, download state, agent registration"
   status = "later"
