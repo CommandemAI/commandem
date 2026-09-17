@@ -92,10 +92,11 @@ const (
 	// contextTurnsCap bounds how many prior turns ride in the request. The
 	// full record stays on disk; the request carries a tail.
 	contextTurnsCap = 40
-	// systemPromptCap bounds the injected CLAUDE.md. Small on purpose: local
-	// windows are small (the on-device 4096-token lesson), and a read cap is
-	// not a render cap -- here it IS the request budget.
-	systemPromptCap = 8000
+	// systemPromptCap bounds the injected CLAUDE.md. The boundedGuide helper
+	// reserves the managed standing-directive block before spending the rest on
+	// repository prose; first-N truncation silently removed the rules from long
+	// guides because commandem brief appends them near the end.
+	systemPromptCap = 12000
 	// maxTokens is generous because the qwen3 grading incident proved a
 	// starved budget makes a reasoning model return EMPTY answers.
 	maxTokens = 4096
@@ -263,14 +264,39 @@ func BuildSystemPrompt(workingDir, project string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "You are a coding assistant working in the project %q (directory %s). Be concise and concrete.\n", project, workingDir)
 	if raw, err := os.ReadFile(filepath.Join(workingDir, "CLAUDE.md")); err == nil {
-		doc := string(raw)
-		if len(doc) > systemPromptCap {
-			doc = doc[:systemPromptCap] + "\n... (project guide truncated to fit the model's context window)"
-		}
+		doc := boundedGuide(string(raw), systemPromptCap)
 		b.WriteString("\nProject guide and standing directives:\n\n")
 		b.WriteString(doc)
 	}
 	return b.String()
+}
+
+func boundedGuide(doc string, capBytes int) string {
+	if capBytes <= 0 || len(doc) <= capBytes {
+		return doc
+	}
+	const truncated = "\n... (middle of project guide omitted to preserve standing directives)\n"
+	start := strings.Index(doc, "### Standing directives")
+	if start < 0 {
+		return doc[:capBytes] + "\n... (project guide truncated to fit the model's context window)"
+	}
+	end := strings.Index(doc[start:], "## Lessons from your own history")
+	if end >= 0 {
+		end += start
+	} else {
+		end = strings.Index(doc[start:], "<!-- commandem:managed:end -->")
+		if end >= 0 {
+			end += start
+		} else {
+			end = len(doc)
+		}
+	}
+	directives := strings.TrimSpace(doc[start:end])
+	if len(directives)+len(truncated) >= capBytes {
+		return directives[:capBytes]
+	}
+	headBudget := capBytes - len(directives) - len(truncated)
+	return strings.TrimSpace(doc[:headBudget]) + truncated + directives
 }
 
 // event mirrors the agents.ChatEvent fields this engine emits. Declared
