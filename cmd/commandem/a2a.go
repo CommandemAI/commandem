@@ -21,7 +21,8 @@ import (
 //
 // The bus is CLOSED BY DEFAULT: a staged message is only DELIVERED (enveloped,
 // onto the recipient run's next turn via the steering seam) when COMMANDEM_A2A
-// is armed AND the recipient is a running claude autopilot. Staging is always
+// is armed AND the recipient is a running Claude autopilot. Other providers
+// stay closed until their separate phase-388 battery passes. Staging is always
 // audited so even a disabled bus leaves a trail. Tier-1 carries ADVISORY
 // context only; tasking/authorizing a peer (Tier-3) is permanently refused.
 func cmdA2ASend(cmd *cobra.Command, args []string) int {
