@@ -52,6 +52,12 @@ repos:
         exclude: ^(internal/secrets/secrets_test\.go|test/e2e/hooksdist_test\.go)$
       # FIRST, before any build check: refuse the primary-checkout split that
       # made the build checks below fail on other agents' half-finished work.
+      - id: roadmap-guard
+        name: roadmap guard (commandem.toml parses, no dangling milestones, never shrinks silently)
+        entry: scripts/git-hooks/roadmap-guard.sh
+        language: script
+        files: ^commandem\.toml$
+        pass_filenames: true
       - id: workbench-gate
         name: workbench gate (no stray source files in the primary checkout)
         entry: scripts/git-hooks/workbench-gate.sh
