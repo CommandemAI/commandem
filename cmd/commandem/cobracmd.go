@@ -183,7 +183,8 @@ var verbGroupID = map[string]string{
 	"tell":   "agent",
 	"design": "agent",
 	// Registry & hygiene
-	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
+	"provider": "registry",
+	"add":      "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry",
@@ -687,6 +688,15 @@ func subcommands() []*cobra.Command {
 				"0/18 per injection arm, delivery 100%%, PASS). Run-to-run staging is\n"+
 				"open for Claude runs since that gate passed; arming stays the owner's\n"+
 				"(COMMANDEM_A2A, default off) and plugins stay refused."),
+		leafCobra("provider", "Manage named LLM API profiles: ls|add|rm|discover|test. Test sends one tiny completion; Keychain reads and chat integration are not supported yet.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit a JSON object.")
+				fs.String("family", "", "Protocol family: openai-compatible, anthropic or gemini (add).")
+				fs.String("url", "", "API base URL, including /v1 when required (add).")
+				fs.String("credential-ref", "", "Environment variable name or keychain:item, never a secret (add; empty for unauthenticated servers).")
+				fs.StringArray("header", nil, "Non-secret header k=v (repeatable, add).")
+				fs.String("default-model", "", "Model ID (add); discover selects the first model when unset.")
+			}, cmdProvider),
 		leafCobra("fleet", "Register remote Outpost nodes and see their agent runs in `commandem queue` (fleet aggregation; add/ls/rm).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (ls).")
