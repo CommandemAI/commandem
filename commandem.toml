@@ -4652,10 +4652,20 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Spoken agent interaction: read-aloud and turn controls"
-  status = "next"
+  status = "now"
   note = "Advanced 2026-09-16. Trigger: microphone controls lived under Chat even though the requested spoken-agent surface has both capture and playback. Evidence: DictationSettingsSection was isolated but routed to chat-defaults, and no system speech synthesizer or response action existed. Change: Settings now has a searchable Audio tab containing Core Audio input selection, live microphone diagnosis, and persisted macOS speech voice/rate/volume controls with Play/Stop preview; the mic context menu routes there. A shared AVSpeechSynthesizer strips Markdown presentation locally and exposes Read Aloud on assistant responses in both the SwiftUI transcript and the fast TextKit document renderer; starting another utterance replaces the current one. Effect: input and output are configured together, and real agent responses can be heard without another model/API request. Verification: 20 focused capture/device/command/reset/speech/hover-action tests pass; 107 snapshots rendered; the Audio pane was visually inspected at 640x620 with no clipping; optimized arm64 build completed, installed executable matches the package, and deep codesign passed. Remaining: optional auto-read after a completed response; pause/resume and visible now-speaking control outside Settings; an explicit listen/respond turn loop that never auto-dispatches captured text. Siri/App Intents system wake-word and Shortcuts discovery stay in phase 154."
   milestone = "Ship v1.0 (public open-source release)"
   issue = 0
+
+  [[phase.task]]
+    title = "Optional auto-read after a completed response"
+
+  [[phase.task]]
+    title = "Visible now-speaking pause, resume, and stop controls"
+    done = true
+
+  [[phase.task]]
+    title = "Explicit listen/respond turn loop that keeps dispatch reviewable"
 
   [[phase.comment]]
     text = "Trigger: user field testing showed capture worked but the recording state was not obvious. Evidence: active capture used only a tinted mic plus a floating status bubble, so the primary control never named the state and the bubble could be missed or clipped. Mechanism: feedback depended on interpreting color and icon changes away from the composer focus. Change: the mic now expands into a red dot plus Recording pill while audio is captured, then a labelled Finishing pill while recognition resolves; accessibility labels still describe every state. Verified 2026-09-16: 9 focused voice, mic, and speech tests passed; the 108-view snapshot harness passed and 26c-voice-capture-states was visually inspected for contrast and clipping; optimized 1.1.0 (2016) installed and make verify-install passed architecture, identity, codesign, and CLI checks."
@@ -4676,6 +4686,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-17 roadmap reconciliation for the final shipped increment. Hands-free command execution now speaks the exact parsed action, waits for playback, and listens on-device for a closed confirmation vocabulary; run/confirm/yes execute non-destructive commands, cancel/no dismiss, and stop-everything requires the full phrase confirm stop everything. Unknown speech retries once and leaves buttons available; the default-on toggle lives in the mic menu and Audio settings. Commit 90eb72b1 adopted the previously stranded SpeechPlayback, VoiceInput, VoiceCommand, settings, transcript, snapshot, and test files and verified the merged tree with the full Go suite and 1,330 menubar tests. Phase remains NEXT because optional response auto-read, pause/resume plus a visible now-speaking control, and a continuous listen/respond loop are still unbuilt; Siri/App Intents remains phase 154."
     at = "2026-09-17T07:46:09Z"
+
+  [[phase.comment]]
+    text = "2026-09-17 visible playback controls shipped. Trigger: Read Aloud started system speech but left no control outside Settings, so a long response could only be replaced or stopped indirectly. Change: the chat composer now gains a bounded now-speaking bar for the life of the utterance, with a one-line response preview plus Pause/Resume and Stop; controller state follows AVSpeechSynthesizer pause, continue, finish, cancel, and replacement. Evidence: 4 focused SpeechPlaybackTests pass, the full 111-snapshot render completed, and 26e-speech-playback-control was visually inspected with readable labels and no clipping. Confidence: high for presentation and controller wiring; physical audible pause/resume remains a release-device interaction check. Auto-read and a reviewable listen/respond loop remain open tasks."
+    at = "2026-09-17T16:23:01Z"
 
 [[phase]]
   title = "Agent-agnostic surface: stop hardcoding Claude in user-facing copy"

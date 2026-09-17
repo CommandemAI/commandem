@@ -29,6 +29,8 @@ enum SpeechText {
 final class SpeechPlaybackController: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     static let shared = SpeechPlaybackController()
     @Published private(set) var isSpeaking = false
+    @Published private(set) var isPaused = false
+    @Published private(set) var spokenPreview = ""
     private let synthesizer = AVSpeechSynthesizer()
     private var onFinish: (() -> Void)?
 
@@ -64,8 +66,21 @@ final class SpeechPlaybackController: NSObject, ObservableObject, AVSpeechSynthe
         utterance.rate = Float(rate)
         utterance.volume = Float(volume)
         self.onFinish = onFinish
+        spokenPreview = spoken
+        isPaused = false
         isSpeaking = true
         synthesizer.speak(utterance)
+    }
+
+    func pause() {
+        guard isSpeaking, !isPaused,
+              synthesizer.pauseSpeaking(at: .immediate) else { return }
+        isPaused = true
+    }
+
+    func resume() {
+        guard isSpeaking, isPaused, synthesizer.continueSpeaking() else { return }
+        isPaused = false
     }
 
     func stop() {
@@ -74,6 +89,8 @@ final class SpeechPlaybackController: NSObject, ObservableObject, AVSpeechSynthe
             synthesizer.stopSpeaking(at: .immediate)
         }
         isSpeaking = false
+        isPaused = false
+        spokenPreview = ""
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
@@ -83,6 +100,8 @@ final class SpeechPlaybackController: NSObject, ObservableObject, AVSpeechSynthe
             let completion = self.onFinish
             self.onFinish = nil
             self.isSpeaking = false
+            self.isPaused = false
+            self.spokenPreview = ""
             completion?()
         }
     }
@@ -92,6 +111,89 @@ final class SpeechPlaybackController: NSObject, ObservableObject, AVSpeechSynthe
         Task { @MainActor [weak self] in
             self?.onFinish = nil
             self?.isSpeaking = false
+            self?.isPaused = false
+            self?.spokenPreview = ""
+        }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
+                                       didPause utterance: AVSpeechUtterance) {
+        Task { @MainActor [weak self] in self?.isPaused = true }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
+                                       didContinue utterance: AVSpeechUtterance) {
+        Task { @MainActor [weak self] in self?.isPaused = false }
+    }
+}
+
+struct SpeechPlaybackPresentation: Equatable {
+    let isActive: Bool
+    let isPaused: Bool
+    let preview: String
+
+    var status: String { isPaused ? "Reading paused" : "Reading response aloud" }
+    var toggleTitle: String { isPaused ? "Resume" : "Pause" }
+    var toggleSymbol: String { isPaused ? "play.fill" : "pause.fill" }
+}
+
+/// Chat-level playback control: the response action can start speech from any
+/// transcript renderer, while this stable leaf keeps pause/resume/stop visible
+/// next to the composer until the utterance ends.
+struct SpeechPlaybackControlBar: View {
+    @ObservedObject private var player = SpeechPlaybackController.shared
+    let previewState: SpeechPlaybackPresentation?
+
+    init(previewState: SpeechPlaybackPresentation? = nil) {
+        self.previewState = previewState
+    }
+
+    private var presentation: SpeechPlaybackPresentation {
+        previewState ?? SpeechPlaybackPresentation(
+            isActive: player.isSpeaking,
+            isPaused: player.isPaused,
+            preview: player.spokenPreview)
+    }
+
+    var body: some View {
+        let state = presentation
+        if state.isActive {
+            HStack(spacing: Space.sm) {
+                Image(systemName: state.isPaused ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(state.status)
+                        .font(.caption.weight(.semibold))
+                    if !state.preview.isEmpty {
+                        Text(state.preview)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: Space.sm)
+                Button {
+                    state.isPaused ? player.resume() : player.pause()
+                } label: {
+                    Label(state.toggleTitle, systemImage: state.toggleSymbol)
+                }
+                .buttonStyle(.borderless)
+                .help("\(state.toggleTitle) spoken response")
+                Button {
+                    player.stop()
+                } label: {
+                    Label("Stop", systemImage: "stop.fill")
+                }
+                .buttonStyle(.borderless)
+                .help("Stop reading aloud")
+            }
+            .padding(.horizontal, Space.sm)
+            .padding(.vertical, Space.xs)
+            .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
+            .overlay(RoundedRectangle(cornerRadius: Radius.sm)
+                .stroke(Color.accentColor.opacity(0.22)))
+            .accessibilityElement(children: .contain)
         }
     }
 }

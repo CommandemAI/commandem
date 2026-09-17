@@ -608,6 +608,8 @@ struct ChatPaneView: View {
             }
 
             Divider()
+            SpeechPlaybackControlBar()
+                .padding(.horizontal, Space.sm)
             // Leafed (ChatGateLeaf): reading chat.pendingConfirm HERE
             // subscribed the whole pane to the fastest-changing property it
             // shows, so every gated tool call re-rendered the transcript and
