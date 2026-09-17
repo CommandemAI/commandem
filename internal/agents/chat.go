@@ -391,6 +391,16 @@ type ChatOpts struct {
 	// MemLimitMB > 0 activates the RSS watchdog (see WatchMemory) for
 	// the spawned claude subprocess; 0 means no limit.
 	MemLimitMB int
+	// Unattended declares that NO human is watching this session (autopilot,
+	// runner, orchestrate, conduct). The resume-per-turn adapters then (a) cap
+	// the permission mode so the agent's NATIVE sandbox stays on -- codex never
+	// gets danger-full-access unattended -- and (b) spawn the agent with the
+	// COMMANDEM_AGENT_RUN=1 marker so its own commandem calls hit the same
+	// unattended gates a claude child does. Declared by the CALLER on purpose:
+	// capUnattendedMode reads that marker from the current process env, but
+	// autopilot is the PARENT that sets the marker on its child, so an env
+	// read in the parent would see it unset and let bypassPermissions through.
+	Unattended bool
 	// NoSeed suppresses BOTH invisible context carries: the compaction
 	// re-seed primed from a resumed session's ledger, and the
 	// oversize-continue continuation seed. The turn claude receives is then

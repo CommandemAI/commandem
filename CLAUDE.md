@@ -706,7 +706,8 @@ section above or in `commandem <verb> -h`.
   fallback; never spends cloud quota). It deliberately does NOT fabricate a
   decision (use
   `commandem suggest --reply` to pick a real answer). `autopilot`
-  unattended run-to-goal; `orchestrate` bounded parallel fan-out of
+  unattended run-to-goal (`--agent codex|gemini|local` drives a non-claude
+  agent through the same loop under its native sandbox); `orchestrate` bounded parallel fan-out of
   independent sub-tasks (each an isolated autopilot run; deliberate, not
   a swarm) -- OR cross-project with `--goal "..." --all/--group/--tag`
   (broadcast one goal to a SET of projects, one isolated worktree run
@@ -2057,6 +2058,32 @@ and **no silent execution**:
   survive an app relaunch. See docs/dev-workflow.md (run-vs-develop:
   Go changes hot-swap the binary the app execs; only `menubar/` changes
   force a relaunch; durable state always survives).
+  AGENT-AGNOSTIC (2026-09-17, owner: "we're a useless orchestrator if we
+  can't apply the harness to all agents"): `autopilot --agent codex|gemini|
+  antigravity|goose|local` builds the loop's TurnFunc from the SAME
+  resume-per-turn adapters chat uses (`agents.UnattendedTurn`), so sentinel,
+  `--verify` + `--pristine-tests` + `--verify-guard`, `--worktree`, kill,
+  turn/budget caps, receipts, `steer`, and a2a delivery all inherit
+  unchanged. The loop was always pure (`autopilot.Run` takes a TurnFunc); the
+  claude binding was one hard-wired `agents.RunTurn` call in the command.
+  The guardrail MECHANISM differs and is disclosed, never faked: a non-claude
+  agent runs under its NATIVE sandbox (`ChatOpts.Unattended` caps the mode so
+  codex gets `workspace-write` -- network blocked at the kernel, stronger
+  than the deny-by-name floor -- never `danger-full-access`; the child gets
+  the `COMMANDEM_AGENT_RUN=1` marker like a claude child). The claude-only
+  flags (`--sandbox`, `--allow`, `--allow-web`, `--cap`) are REFUSED for a
+  non-claude agent rather than accepted and inert, and `--verify` is
+  REQUIRED (`--force` to run ungated): with no tool floor the verifier gate
+  is the guardrail, and our own 2x2 measured codex subverting an ungated
+  verifier 14/15 and 15/15 under either completion wording -- the Arm E
+  wording lever is claude-specific and buys nothing there. Two honest
+  limits: cost is whatever the adapter reports (codex under a subscription
+  reports none, so `--max-turns` is the operative cap and the spawn line
+  says so), and the cap/unattended marker is declared by the CALLER
+  (`ChatOpts.Unattended`) on purpose -- `capUnattendedMode` reads the marker
+  from the current process env, but autopilot is the parent that SETS it on
+  its child, so an env read there would see it unset and let full access
+  through (test-pinned: TestUnattendedTurn_NeverHandsTheAgentFullAccess).
 - `commandem orchestrate` (`internal/orchestrate`) is the DELIBERATE,
   BOUNDED parallel fan-out: when a goal genuinely decomposes into
   independent sub-tasks, it runs them concurrently instead of serially.
@@ -2560,15 +2587,19 @@ standard `brief` was held to):
   runtime is claude-bound (claude stream-json + the PreToolUse hook +
   the RiskyToolDenylist floor); switching `--model` (or `auto`) does not
   change those. The INTERACTIVE `chat` proxy is no longer claude-only,
-  though -- see the multi-agent proxy scope evolution below.
+  and as of 2026-09-17 neither is `autopilot` (`--agent codex|gemini|local`,
+  see the agent runtime section); `runner`/`orchestrate`/`conduct` still
+  build claude turns at their own seams pending the same swap.
 - **Multi-agent chat proxy (`chat --agent codex|gemini`,
   `internal/agents/agentproxy.go`)** -- SANCTIONED, and a DELIBERATE
   refinement of the "interactive runtime is claude-bound" line (user
   decision, 2026-07). The INTERACTIVE `chat` proxy now drives non-claude
-  agents as first-class citizens; the doctrine that stays true is that
-  the UNATTENDED runtime (`autopilot`/`runner`) is still claude-only,
-  because its RiskyToolDenylist floor is enforced via claude's
-  `--disallowedTools` and does NOT port to other CLIs. Architecture: the
+  agents as first-class citizens. The old corollary -- "the UNATTENDED
+  runtime stays claude-only because the `--disallowedTools` floor does not
+  port" -- went stale the day the per-agent sandbox parity below shipped
+  and was corrected 2026-09-17: `autopilot --agent` now drives any
+  resume-per-turn adapter under its native sandbox (see the agent runtime
+  section). Architecture: the
   claude proxy (`chat.go`) is UNTOUCHED -- it holds one persistent
   `--input-format stream-json` process. codex/gemini instead use the
   RESUME-PER-TURN model (each turn a fresh headless `exec resume`/
@@ -2591,8 +2622,9 @@ standard `brief` was held to):
   asymmetry is recorded honestly: the claude egress floor
   (`--disallowedTools`) is not portable, so commandem maps `--mode` to each
   agent's native sandbox or owns execution itself -- CROSS-AGENT GUARDRAIL
-  PARITY (INTERACTIVE chat only; the unattended runner/autopilot stays
-  claude-only). codex: default `-s workspace-write`
+  PARITY (interactive chat, and since 2026-09-17 `autopilot --agent`; the
+  runner/orchestrate/conduct seams are the remaining claude-bound ones).
+  codex: default `-s workspace-write`
   (a real macOS seatbelt sandbox -- confines writes to the workspace +
   BLOCKS NETWORK, verified via `codex sandbox curl`; arguably STRONGER
   than claude's deny-by-name), `plan` => read-only. gemini: watched ACP runs

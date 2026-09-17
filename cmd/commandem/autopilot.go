@@ -48,6 +48,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// String), so read them with the typed getters.
 	maxTurns, _ := cmd.Flags().GetInt("max-turns")
 	maxBudget, _ := cmd.Flags().GetFloat64("max-budget-usd")
+	agentName, _ := cmd.Flags().GetString("agent")
 	model, _ := cmd.Flags().GetString("model")
 	effort, _ := cmd.Flags().GetString("effort")
 	continuePrompt, _ := cmd.Flags().GetString("continue")
@@ -68,6 +69,21 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	capPatterns, _ := cmd.Flags().GetStringArray("cap")
 	capUses, _ := cmd.Flags().GetInt("cap-uses")
 	capTTL, _ := cmd.Flags().GetDuration("cap-ttl")
+
+	// A non-claude agent rides the SAME loop through agents.UnattendedTurn;
+	// what differs is the guardrail mechanism, so the claude-floor flags are
+	// refused up front rather than accepted and silently dropped (the class of
+	// bug the chat proxy shipped once: --mode dropped, the default ran
+	// full-access).
+	turnAgent, err := resolveAutopilotAgent(agentName)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
+	if err := validateAgentFlags(agentName, useSandbox, allowWeb, allowList, capPatterns, verifyCmd, force); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
 
 	if len(args) < 2 {
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem autopilot [flags] <pattern> <goal...>")
@@ -142,7 +158,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 	stopList += " | commandem kill"
 	if !yes {
-		fmt.Printf("commandem: AUTOPILOT on %s will run claude unattended, AUTO-APPROVING every tool\n", cfg.Name)
+		fmt.Printf("commandem: AUTOPILOT on %s will run %s unattended, AUTO-APPROVING every tool\n", cfg.Name, agentName)
 		if allowWeb {
 			fmt.Println("  use (bypassPermissions). WEB ACCESS ENABLED (--allow-web): the agent MAY")
 			fmt.Println("  fetch the web (WebFetch/curl/wget) - which can also send data out. The")
@@ -155,7 +171,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		}
 		fmt.Printf("  Goal:     %s\n", goal)
 		fmt.Printf("  Stops on: %s\n", stopList)
-		fmt.Println("  This spends Claude quota across multiple turns with no further prompts.")
+		fmt.Printf("  This spends %s quota across multiple turns with no further prompts.\n", agentName)
 		fmt.Print("Proceed? [y/N] ")
 		reader := bufio.NewReader(os.Stdin)
 		line, _ := reader.ReadString('\n')
@@ -258,6 +274,13 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	steerRunID := func() string { return runIDSlot }
 	turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
 		return agents.RunTurn(ctx, runDir, task, "bypassPermissions", model, effort, resumeID, memLimit, allowWeb, allowList)
+	}
+	if turnAgent != nil {
+		turn = func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
+			return agents.UnattendedTurn(ctx, turnAgent, cfg.Name, runDir, model, effort, task, resumeID)
+		}
+		fmt.Fprintf(os.Stderr, "commandem: --agent %s: running under the agent's native sandbox (mode %s); the claude tool floor does not apply here, --verify is the gate. Budget cap is advisory (the agent may report no cost); --max-turns=%d is the operative cap.\n",
+			turnAgent.Name(), agents.UnattendedAgentMode, maxTurns)
 	}
 	hooks := autopilot.Hooks{
 		Log: func(msg string) { fmt.Printf("commandem: autopilot: %s\n", msg) },

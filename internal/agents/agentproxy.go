@@ -337,7 +337,14 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 		return runLocalToolTurn(ctx, opts, resumeID, text, emit)
 	}
 
-	cmd := agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, opts.Mode, opts.Effort)
+	mode := capUnattendedModeFor(opts.Mode, opts.Unattended)
+	cmd := agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, mode, opts.Effort)
+	if opts.Unattended {
+		// The child inherits the unattended marker exactly as a claude child
+		// spawned by RunTurn does (agentSelfGate, the plugin gate, and the
+		// adapters' own capUnattendedMode all key on it).
+		cmd.Env = append(os.Environ(), "COMMANDEM_AGENT_RUN=1")
+	}
 	reapProcessGroup(cmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
