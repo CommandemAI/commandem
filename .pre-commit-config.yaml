@@ -50,6 +50,14 @@ repos:
         language: system
         types: [text]
         exclude: ^(internal/secrets/secrets_test\.go|test/e2e/hooksdist_test\.go)$
+      # FIRST, before any build check: refuse the primary-checkout split that
+      # made the build checks below fail on other agents' half-finished work.
+      - id: workbench-gate
+        name: workbench gate (no stray source files in the primary checkout)
+        entry: scripts/git-hooks/workbench-gate.sh
+        language: system
+        pass_filenames: false
+        always_run: true
       # Swift xctest suite (menubar/desktop window). Runs only when
       # Swift sources changed AND `swift` is on PATH so a Go-only
       # contributor without Xcode isn't held back. Failure blocks

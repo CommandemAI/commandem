@@ -1910,6 +1910,21 @@ against the staged content. An immediate `git commit` retry is safe and
 expected -- the staged bytes were already tested; only the mid-run
 writes tripped the detector. Do not reach for `--no-verify`.
 
+**Parallel agents commit from a WORKBENCH, and the primary checkout now
+ENFORCES it (2026-09-16).** The stash race above has a worse sibling: pre-commit
+stashes UNSTAGED tracked edits but leaves UNTRACKED new files in place, so the
+build check tests a tree holding one agent's new file without the edits it
+depends on -- and every committer's `swift test` fails on someone else's
+half-finished work. That rejected three commits in one evening, with
+`commandem workbench` already documented as the answer and unused. Instruction
+did not hold, so the gate does: `scripts/git-hooks/workbench-gate.sh` (the
+first pre-commit hook) REFUSES a commit from the primary checkout while
+untracked source files sit beside it, names them, and prints the workbench
+commands. A linked worktree is exempt (its stray files are its own agent's),
+a clean primary commits as before, and `COMMANDEM_ALLOW_PRIMARY_COMMIT=1` is
+the named escape hatch. With two or more agents on this repo: `commandem
+workbench new <agent> Commandem` once, commit there, `land` per logical unit.
+
 **Post-commit auto-install:** run `make hooks` once after cloning
 (commandem only). It installs `scripts/git-hooks/post-commit`, which
 rebuilds + installs the artifact a commit changed so the running app
