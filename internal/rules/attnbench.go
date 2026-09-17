@@ -37,6 +37,7 @@ const (
 	ReasonError         Reason = "error"
 	ReasonFailingChecks Reason = "failing-checks"
 	ReasonFinishedRun   Reason = "finished-run"
+	ReasonWorkbench     Reason = "workbench"
 	ReasonCustom        Reason = "custom"
 )
 
@@ -46,7 +47,7 @@ const (
 var reasonOrder = []Reason{
 	ReasonApprovals, ReasonStalled, ReasonMonitorDown, ReasonLinks,
 	ReasonAgentPlan, ReasonKilled, ReasonReview, ReasonError,
-	ReasonFailingChecks, ReasonFinishedRun, ReasonCustom,
+	ReasonFailingChecks, ReasonFinishedRun, ReasonWorkbench, ReasonCustom,
 }
 
 // AttentionReason returns the single reason a project lands in the attention
@@ -84,6 +85,8 @@ func AttentionReason(p project.Project) Reason {
 		return ReasonFailingChecks
 	case p.LastCompletion != "" && p.RunningPID == nil:
 		return ReasonFinishedRun
+	case workbenchNeedsLand(p):
+		return ReasonWorkbench
 	case customAttention(p):
 		return ReasonCustom
 	default:

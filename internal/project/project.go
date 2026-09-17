@@ -40,6 +40,15 @@ type Project struct {
 	// pull, time, digest, health.
 	Tags []string `json:"tags,omitempty"`
 
+	// UnlandedWorkbenches names the agents (e.g. "codex") whose workbench for
+	// THIS project holds commits that are not on trunk -- work that needs the
+	// user to land or resolve a conflict. Populated by snapshot.mergeWorkbench
+	// State on the BASE project (a workbench is registered separately but its
+	// row is hidden), so the one workbench state worth surfacing rides the
+	// normal attention bucket (rules.workbenchNeedsLand) instead of a sidebar
+	// badge. Empty in the common case; additive/omitempty on the wire.
+	UnlandedWorkbenches []string `json:"unlanded_workbenches,omitempty"`
+
 	// --- visual identity (internal/identity; additive 2026-07) ---
 	// Shells render, the core resolves: precedence is IconImage (a
 	// custom avatar under the support dir's icons/) > IconEmoji (the

@@ -37,6 +37,11 @@ import (
 // enumerates them and they cannot be confused with a human's work.
 const BranchPrefix = "agent/"
 
+// Tag marks a registered workbench project so surfaces can tell it from a real
+// project (the sidebar hides it; snapshot attributes its unlanded state to the
+// base project; brief skips it). One source of truth for the string.
+const Tag = "agent-worktree"
+
 // DirName is the parent directory (a sibling of the repo) that holds agent
 // worktrees. A sibling, not a subdirectory: a worktree nested inside the repo
 // shows up in the repo's own file walks, health checks and `scan`.

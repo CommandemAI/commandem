@@ -4668,8 +4668,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   issue = 0
 
 [[phase]]
-  title = "Hide workbenches from the sidebar; badge the parent"
+  title = "Hide workbenches from the sidebar; surface only stuck ones via attention"
   status = "done"
   note = "Trigger: owner, 2026-09-17, twice: workbenches as sidebar peers were complicating the UI/UX; supersedes the same-day subtree ask, which never landed. Evidence: a workbench row offered only a status dot and an open affordance while costing near-duplicate names and its own attention noise; registration exists for the lock key and dispatch, none of which needs a row. Change: SidebarTree.rowHidden suppresses workbench rows in both sidebar modes (orphans and explicit name searches still show), badge(for:) puts a count capsule on the parent, accented while any workbench holds uncommitted work; the badge is honest that committed-but-unlanded is invisible to the git snapshot. Context menu gains a Workbenches submenu that opens the full detail pane. Verified on the live assembled window; 7 pure tests. Landed pending: the primary's CommandemWindow.swift still holds codex's uncommitted rail fixes, so land is refused until those commit. Next phase (deferred, owner-discussed): automatic workbench lifecycle at the spawn path -- harness-created worktrees, auto-land post-commit, removal when idle, deregistration, failures-only attention."
+  issue = 0
+
+[[phase]]
+  title = "Stuck-workbench attention reason; no sidebar badge"
+  status = "done"
+  note = "Trigger: owner, 2026-09-17: why do the badges need to be visible, is there no simpler way. Correct: a workbench's everyday state is not the user's concern; the ONE state that is -- committed work that has not reached trunk, or a land blocked by a conflict -- is attention, not decoration. Change: dropped the parent badge; added rules.workbenchNeedsLand + ReasonWorkbench (urgency 40, below finished-run, above custom) fed by project.UnlandedWorkbenches, populated by snapshot.mergeWorkbenchState (best-effort, offline-tolerant, git only for tagged worktree projects, cached trunk per base). The base project now shows 'land the <agent> workbench: commandem workbench land <agent> <project>' in the normal attention bucket, so CLI/menubar/phone all inherit it and clean workbenches show nothing. workbench.Tag is now one constant (deduped from brief.go + workbench.go). Verified: benchmark TestAttentionPrecision green with a new fixture case, 2 focused rules tests, and live -- Commandem surfaced the claude workbench end to end via status. Next (deferred): the automatic lifecycle at the spawn path makes this reason the ONLY workbench-related UI, firing only when land is actually blocked."
   issue = 0
 # <<< commandem roadmap <<<

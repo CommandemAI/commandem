@@ -14,6 +14,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -34,6 +35,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/sources/git"
 	registrySrc "github.com/Scarcrux/commandem/internal/sources/registrysrc"
 	"github.com/Scarcrux/commandem/internal/sources/vscode"
+	"github.com/Scarcrux/commandem/internal/workbench"
 	"github.com/Scarcrux/commandem/internal/workspace"
 )
 
@@ -275,6 +277,7 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	// Board awareness is NOT an attention trigger -- a note never blocks work --
 	// so unlike approvals this only decorates; a read error stays zero.
 	mergeBoardCounts(snap.Projects)
+	mergeWorkbenchState(snap.Projects)
 
 	// Stamp stall-detection inputs (owned-wait timing + a recently-quiet
 	// session's parsed last turn). POST-merge for the same reason as
@@ -557,4 +560,79 @@ func latencyFromHistory(ps monitor.ProjectState) int64 {
 		return 0
 	}
 	return ps.History[len(ps.History)-1].Latency
+}
+
+// mergeWorkbenchState flags a BASE project when an agent workbench for it holds
+// commits that are not on trunk -- the one workbench state worth the user's
+// attention (rules.workbenchNeedsLand). A workbench is a registered project
+// tagged "agent-worktree" named "<base>-<agent>"; its own sidebar row is
+// hidden, so the signal is attributed to the base project instead. Best-effort
+// and offline-tolerant: any git error skips that workbench silently, and the
+// whole pass is a cheap no-op when no workbenches are registered (the common
+// case) because it only spawns git for tagged worktree projects.
+func mergeWorkbenchState(projects []project.Project) {
+	isWB := func(p project.Project) bool {
+		for _, t := range p.Tags {
+			if t == workbench.Tag {
+				return true
+			}
+		}
+		return false
+	}
+	// Base projects (non-workbench) by name, for longest-prefix parent lookup.
+	bases := make(map[string]int)
+	haveWB := false
+	for i := range projects {
+		if isWB(projects[i]) {
+			haveWB = true
+		} else {
+			bases[projects[i].Name] = i
+		}
+	}
+	if !haveWB || len(bases) == 0 {
+		return
+	}
+	trunkCache := make(map[string]string) // base working dir -> trunk branch
+	for i := range projects {
+		w := projects[i]
+		if !isWB(w) || w.WorkingDir == "" {
+			continue
+		}
+		// Longest registered base name that is a strict dash-prefix of the
+		// workbench name; the remainder is the agent (the SidebarTree rule,
+		// Go-side).
+		parent, parentIdx, agent := "", -1, ""
+		for name, bi := range bases {
+			if strings.HasPrefix(w.Name, name+"-") && len(name) > len(parent) {
+				parent, parentIdx, agent = name, bi, w.Name[len(name)+1:]
+			}
+		}
+		if parent == "" || agent == "" {
+			continue
+		}
+		baseDir := projects[parentIdx].WorkingDir
+		trunk, ok := trunkCache[baseDir]
+		if !ok {
+			primary, err := workbench.PrimaryDir(baseDir)
+			if err != nil {
+				trunkCache[baseDir] = "" // negative-cache so we don't retry every workbench
+				continue
+			}
+			t, err := workbench.TrunkBranch(primary)
+			if err != nil {
+				trunkCache[baseDir] = ""
+				continue
+			}
+			trunk = t
+			trunkCache[baseDir] = t
+		}
+		if trunk == "" {
+			continue
+		}
+		st, err := workbench.Observe(w.WorkingDir, workbench.BranchFor(agent), trunk)
+		if err != nil || st.Ahead == 0 {
+			continue
+		}
+		projects[parentIdx].UnlandedWorkbenches = append(projects[parentIdx].UnlandedWorkbenches, agent)
+	}
 }

@@ -201,7 +201,7 @@ func workbenchNew(base *registry.ProjectConfig, agent string) int {
 		WorkingDir: dir,
 		IconEmoji:  "🔧",
 		Agent:      agent,
-		Tags:       []string{"agent-worktree"},
+		Tags:       []string{workbench.Tag},
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: worktree created but registration failed: %v\n", err)
 		return 1

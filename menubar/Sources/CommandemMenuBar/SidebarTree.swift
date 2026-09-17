@@ -62,14 +62,10 @@ enum SidebarTree {
         return true
     }
 
-    /// The parent row's badge: how many workbenches it has, and whether any
-    /// holds uncommitted work (the one state a hidden row must not hide).
-    /// "To land" (committed but not on trunk) is not visible from the git
-    /// snapshot (ahead/behind are vs origin, not trunk), so the badge is
-    /// honest about what it can see: count + dirty.
-    static func badge(for parent: CommandemProject, among all: [CommandemProject]) -> (count: Int, busy: Bool)? {
-        let kids = children(in: all)[parent.name] ?? []
-        guard !kids.isEmpty else { return nil }
-        return (kids.count, kids.contains { $0.git?.dirty == true })
-    }
+    // No parent BADGE: a workbench's everyday state is not the user's concern
+    // (owner, 2026-09-17: "why do we need the badges to be visible?"). The one
+    // state that IS -- a workbench with unlanded commits that needs the user
+    // to land or resolve a conflict -- is surfaced Go-side through the normal
+    // ATTENTION bucket on the base project (rules.workbenchNeedsLand), so it
+    // rides the mechanism the user already scans and shows nothing when clean.
 }

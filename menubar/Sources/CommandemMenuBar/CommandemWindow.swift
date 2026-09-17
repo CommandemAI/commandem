@@ -3171,7 +3171,6 @@ struct CommandemWindowView: View {
                 terminalLive: TerminalRegistry.shared.isLive(p.name),
                 boardUnread: p.boardUnread ?? 0,
                 avatar: ProjectAvatar(p),
-                workbenches: SidebarTree.badge(for: p, among: model.projects),
                 onOpen: {
                     CommandemDispatch.open(commandemPath: model.commandemPath, project: p.name)
                     model.flash("Opening \(p.name)")
@@ -3766,8 +3765,6 @@ struct ProjectRow: View, Equatable {
             && a.statusText == b.statusText && a.group == b.group
             && a.terminalLive == b.terminalLive && a.avatar == b.avatar
             && a.boardUnread == b.boardUnread
-            && a.workbenches?.count == b.workbenches?.count
-            && a.workbenches?.busy == b.workbenches?.busy
     }
 
     let name: String
@@ -3795,8 +3792,6 @@ struct ProjectRow: View, Equatable {
     // nil-default keeps existing call sites + tests valid; when set it
     // renders between the status dot and the name.
     var avatar: ProjectAvatar? = nil
-    /// Hidden-workbench badge (SidebarTree.badge): (count, any-dirty).
-    var workbenches: (count: Int, busy: Bool)? = nil
     // Optional hover quick-actions. nil-default so call sites that don't
     // wire them (and tests) stay valid; when set, the icons reveal on
     // row hover so the common verbs are one click away (no right-click).
@@ -3840,20 +3835,6 @@ struct ProjectRow: View, Equatable {
                             .background(Color.secondary.opacity(0.15))
                             .clipShape(Capsule())
                             .lineLimit(1)
-                    }
-                    if let wb = workbenches {
-                        // The one workbench state a hidden row must not hide:
-                        // accent while any workbench holds uncommitted work.
-                        Text("\u{2442} \(wb.count)")
-                            .font(.caption2)
-                            .foregroundStyle(wb.busy ? Color.accentColor : .secondary)
-                            .padding(.horizontal, 5).padding(.vertical, 0.5)
-                            .background((wb.busy ? Color.accentColor : Color.secondary).opacity(0.15))
-                            .clipShape(Capsule())
-                            .help(wb.busy
-                                  ? "\(wb.count) agent workbench\(wb.count == 1 ? "" : "es"), uncommitted work in progress. Right-click to open one."
-                                  : "\(wb.count) agent workbench\(wb.count == 1 ? "" : "es"). Right-click to open one.")
-                            .accessibilityLabel("\(wb.count) agent workbenches\(wb.busy ? ", work in progress" : "")")
                     }
                     if boardUnread > 0 {
                         Text("\(boardUnread)")

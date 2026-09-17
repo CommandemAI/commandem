@@ -374,6 +374,8 @@ func Urgency(p project.Project) int {
 		return 50
 	case p.LastCompletion != "" && p.RunningPID == nil:
 		return 45 // a finished run to review
+	case workbenchNeedsLand(p):
+		return 40 // an agent workbench with commits to land
 	case customAttention(p):
 		return 30
 	default:
@@ -409,6 +411,14 @@ func Bucket(p project.Project) string {
 	}
 	return b
 }
+
+// workbenchNeedsLand reports whether an agent workbench for this project has
+// unlanded commits (snapshot.mergeWorkbenchState fills UnlandedWorkbenches).
+// It is the ONE workbench state that needs the user -- committed work waiting
+// to reach trunk, or a land blocked by a conflict -- so it surfaces on the
+// base project through the normal attention bucket rather than a sidebar badge
+// (owner, 2026-09-17). A clean or absent workbench contributes nothing.
+func workbenchNeedsLand(p project.Project) bool { return len(p.UnlandedWorkbenches) > 0 }
 
 // customAttention checks user-configurable attention rules from the
 // [attention] table in commandem.toml. Returns true if any enabled rule
@@ -524,6 +534,14 @@ func baseBucket(p project.Project) string {
 	if phaseIs(p, agents.Planned, agents.AwaitingApproval, agents.Killed) {
 		return BucketAttention
 	}
+	// An agent workbench with commits to land needs the user regardless of
+	// the project's own mode (a healthy periodic project can still have a
+	// workbench waiting to land), so it is checked before the mode-specific
+	// branches below -- unlike its Urgency rank (40), which only orders the
+	// attention list.
+	if workbenchNeedsLand(p) {
+		return BucketAttention
+	}
 	// queued or in-flight (planning/running/executing) is in motion —
 	// active, not actionable yet.
 	if phaseIs(p, agents.Running, agents.Planning, agents.Executing, agents.Queued) {
@@ -608,6 +626,10 @@ func Suggest(p project.Project) string {
 	}
 	if p.LastCompletion != "" && p.RunningPID == nil {
 		return fmt.Sprintf("review the finished run: `commandem log %s`, then `commandem next %s`", p.Name, p.Name)
+	}
+	if workbenchNeedsLand(p) {
+		return fmt.Sprintf("land the %s workbench: `commandem workbench land %s %s` (resolve a conflict if it refuses)",
+			strings.Join(p.UnlandedWorkbenches, ", "), p.UnlandedWorkbenches[0], p.Name)
 	}
 	if s := customSuggest(p); s != "" {
 		return s

@@ -189,6 +189,19 @@ func buildAttnCorpus() []AttnCase {
 		},
 	)
 
+	// ---- workbench (urgency 40): an agent workbench holds commits to land.
+	// Always RELEVANT: unlanded work needs a land (or a conflict resolved),
+	// and in the automatic-lifecycle future it only persists when land is
+	// blocked -- which is exactly when the user must act.
+	cases = append(cases,
+		AttnCase{
+			Name:       "workbench/commits-to-land",
+			Project:    project.Project{Name: "Commandem", UnlandedWorkbenches: []string{"codex"}},
+			WantReason: ReasonWorkbench, Relevant: true,
+			Note: "the codex workbench committed work that has not reached trunk",
+		},
+	)
+
 	// ---- custom (urgency 30): user-configured thresholds. Opt-in => when it
 	// fires it is wanted.
 	cases = append(cases,
