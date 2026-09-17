@@ -183,7 +183,7 @@ struct SettingsWindowView: View {
                         }
                     }
                 }
-                Text("The name your fleet orchestrator goes by across the app (chat, notifications). \"\(AgentIdentityPrefs.defaultName)\" commands the engines under it. This is a display name only \u{2014} it never changes which model runs, and attribution like \"via claude opus\" stays honest.")
+                Text("The name your fleet orchestrator goes by across the app (chat, notifications). \"\(AgentIdentityPrefs.defaultName)\" commands the engines under it. This is a display name only \u{2014} it never changes which model runs, and attribution like \"via \(ChatAgentPrefs.label(defaultAgent))\" stays honest.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -405,12 +405,12 @@ struct SettingsWindowView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 HStack {
-                    TextField(CustomMessages.defaultReplyingLabel, text: $replyingLabel)
+                    TextField(CustomMessages.defaultReplyingLabel(), text: $replyingLabel)
                     Button("Reset") { replyingLabel = "" }
                         .buttonStyle(.link).font(.caption)
                         .disabled(replyingLabel.isEmpty)
                 }
-                Text("The idle label under the composer. Blank uses \"\(CustomMessages.defaultReplyingLabel)\".")
+                Text("The idle label under the composer. Blank uses \"\(CustomMessages.defaultReplyingLabel())\".")
                     .font(.caption).foregroundStyle(.secondary)
             }
             }

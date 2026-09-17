@@ -423,7 +423,7 @@ struct ComposerCommandMenu: View, Equatable {
                 .init(title: "Open", submenu: [
                     .init(title: "Open in VS Code") { CommandemDispatch.openCode(commandemPath: cp, project: project) },
                     .init(title: "Open in Terminal") { CommandemDispatch.openTerminal(commandemPath: cp, project: project) },
-                    .init(title: "Open in claude") { CommandemDispatch.open(commandemPath: cp, project: project) },
+                    .init(title: "Open in \(ChatAgentPrefs.label(chatAgent))") { CommandemDispatch.open(commandemPath: cp, project: project, agent: chatAgent) },
                 ]),
                 .init(title: "Run", submenu: [
                     .init(title: "Run (run_command)") { CommandemDispatch.runJob(commandemPath: cp, project: project) },

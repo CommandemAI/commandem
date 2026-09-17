@@ -93,7 +93,7 @@ struct CommandemManifestForm: View {
                             TextField("Log glob", text: $fields.log_glob)
                             TextField("Completion marker", text: $fields.completion_marker)
                         } else {
-                            Text("Tracked via git / PRs / claude only; no checks or long-run.")
+                            Text("Tracked via git / PRs / \(ChatAgentPrefs.label(fields.agent.isEmpty ? ChatAgentPrefs.globalAgent : fields.agent)) only; no checks or long-run.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }

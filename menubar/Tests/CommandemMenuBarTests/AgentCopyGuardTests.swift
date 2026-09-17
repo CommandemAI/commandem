@@ -1,0 +1,230 @@
+import Foundation
+import XCTest
+@testable import CommandemMenuBar
+
+final class AgentCopyGuardTests: XCTestCase {
+    // Class (b), file + literal substring. Each entry names the actual provider
+    // surface, not a generic permission to mention Claude anywhere in a file.
+    // Routing identifiers/model IDs are not copy; the lexer excludes those
+    // separately, but still checks a bare name passed to a UI text constructor.
+    private static let allowed: [(file: String, substring: String)] = [
+        ("AllSessionsGraphView.swift", "(claude "), // Counts for the actual Claude source, alongside Codex/Gemini.
+        ("BriefDialog.swift", "Save & Apply writes them as a text block into each project's CLAUDE.md"), // Actual brief destination filename.
+        ("BriefDialog.swift", "They will be propagated to every project's CLAUDE.md by `commandem brief --apply`"), // Generated brief instructions name the file.
+        ("ChatComposerViews.swift", "Harvesting exact Claude usage"), // Claude-only statusLine quota probe.
+        ("ChatComposerViews.swift", "Usage refresh finished (no exact % returned — is claude logged in?)"), // Claude probe login failure.
+        ("ChatComposerViews.swift", "Claude quota. "), // Accessibility text for the Claude-only quota chip.
+        ("ChatComposerViews.swift", "Claude subscription quota"), // Claude subscription popover title.
+        ("ChatComposerViews.swift", "another Claude session is not counted here."), // Limits of the Claude quota accounting.
+        ("ChatComposerViews.swift", "Claude"), // Provider name passed to the Claude quota formatter.
+        ("ChatPrefs.swift", "Claude's default"), // Claude model/effort defaults, not other providers' tiers.
+        ("CommandemApp.swift", "Claude account"), // Menu invokes Claude auth login/logout.
+        ("CommandemPanes.swift", "Claude"), // Stats section reads the Claude transcript-only payload.
+        ("CommandemPanes.swift", "Claude config"), // Config reader lists Claude files.
+        ("CommandemPanes.swift", "CLAUDE.md, .claude/settings*, .mcp.json, polaris.toml"), // Literal config filenames.
+        ("CommandemPanes.swift", "claude --model"), // Literal Claude CLI flag.
+        ("CommandemPanes.swift", "claude --effort"), // Literal Claude CLI flag.
+        ("DirectivesSettingsPane.swift", "Opt-in rules that propagate into every project's CLAUDE.md."), // Brief destination file.
+        ("DirectivesSettingsPane.swift", "Preview (rendered into CLAUDE.md)"), // Brief destination file.
+        ("DirectivesSettingsPane.swift", "writes the enabled directives into every project's CLAUDE.md"), // Actual brief command effect.
+        ("DirectivesSettingsPane.swift", "Write to every project's CLAUDE.md"), // Actual brief command target.
+        ("DirectivesSettingsPane.swift", "your own prose in each CLAUDE.md is preserved byte-for-byte."), // Brief preservation contract.
+        ("DirectivesSettingsPane.swift", "Propagated to every project's CLAUDE.md."), // Actual brief completion message.
+        ("DiscoverView.swift", "(~/.claude/skills). Install it?"), // Actual skill installation path.
+        ("DiscoverView.swift", "to ~/.claude/skills (all sessions on this machine)."), // Actual skill installation path.
+        ("GuidedNewDialog.swift", "a published claude.ai artifact link"), // Supported Claude artifact URL source.
+        ("GuidedNewDialog.swift", "https://figma.com/design/… or https://claude.ai/public/artifacts/…"), // Literal supported URLs.
+        ("HealthDialog.swift", "CLAUDE.md brief"), // Health check for that specific file.
+        ("ImagePaneView.swift", "Analyze this image with Claude (commandem analyze; spends quota)"), // analyzeImage uses agents.Run, the Claude-only image backend.
+        ("ImagePaneView.swift", "Analyze image with Claude"), // Accessibility text for the same Claude-only action.
+        ("PolicySettingsPane.swift", "Claude's built-in web-fetch tool."), // Describes Claude's WebFetch tool.
+        ("PolicySettingsPane.swift", "claude"), // Literal executable title in the command denylist.
+        ("PolicySettingsPane.swift", "Spawn a nested claude"), // Literal denied executable, not the selected agent.
+        ("ProviderAccountView.swift", "View Claude usage…"), // Only rendered in the Claude account branch.
+        ("SaturatePanel.swift", "Turn your unused weekly Claude allowance"), // Saturate sizes work against Claude weekly subscription headroom.
+        ("SettingsWindow.swift", "Claude Desktop"), // The specific third-party MCP client, not a coding-agent label.
+        ("SettingsWindow.swift", "propagated into every project's CLAUDE.md."), // Actual brief destination file.
+        ("SettingsWindow.swift", "Library/Application Support/Claude/claude_desktop_config.json"), // Claude Desktop's on-disk MCP config path.
+        ("SettingsWindow.swift", "Connected. Restart Claude Desktop if you just changed this."), // Claude Desktop MCP setup status.
+        ("SettingsWindow.swift", "Claude Desktop isn't installed."), // Specific application installation check.
+        ("SettingsWindow.swift", "to Claude Desktop over MCP."), // Specific MCP client integration.
+        ("SettingsWindow.swift", "Connected Claude Desktop. Restart it to load commandem."), // Specific MCP client setup status.
+        ("SettingsWindow.swift", "Disconnected Claude Desktop."), // Specific MCP client setup status.
+        ("SettingsWindow.swift", "Claude Desktop wiring failed."), // Specific MCP client setup failure.
+        ("Snapshot.swift", "\"claude\":{\"session_count\":3"), // Wire-format fixture for the Claude stats source.
+        ("Snapshot.swift", "24 sessions across 6 projects  (claude 12, codex 6, gemini 6)"), // Fixture counts actual provider sources.
+        ("Snapshot.swift", "claude code"), // Names the actual competing product in the comparison fixture.
+        ("Snapshot.swift", "Claude"), // Provider quota fixture explicitly renders Claude and Codex accounts.
+        ("UsageDialog.swift", "claude.ai"), // Tab for the actual subscription website.
+        ("UsageDialog.swift", "Claude subscription: live (from /usage)"), // Claude subscription rate windows.
+        ("UsageDialog.swift", "claude.ai / other CLI draws the same quota uncounted"), // Claude subscription accounting caveat.
+        ("UsageDialog.swift", "Claude activity · as of "), // Claude stats-cache activity panel.
+        ("UsageDialog.swift", "From claude's own usage history (stats-cache.json)"), // Actual Claude data source.
+        ("UsageWebView.swift", "claude.ai · subscription usage"), // Embedded Claude subscription site.
+        ("UsageWebView.swift", "Clears the embedded claude.ai session"), // That website's authentication session.
+        ("UsageWebView.swift", "Live, authenticated claude.ai page rendered in-app."), // That website's authentication disclosure.
+    ]
+
+    private static func violations(_ source: String, file: String) -> [CopyLiteral] {
+        var scanner = CopyScanner(source)
+        return scanner.scan().filter { hit in
+            guard hit.isCopyCandidate else { return false }
+            return !allowed.contains { entry in
+                guard entry.file == file else { return false }
+                // A bare provider-name exception must not allow all future
+                // sentences naming that provider in the same file.
+                return ["Claude", "claude", "claude.ai", "Claude Desktop"].contains(entry.substring)
+                    ? hit.text == entry.substring
+                    : hit.text.contains(entry.substring)
+            }
+        }
+    }
+
+    func testNoHardcodedAgentCopy() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/CommandemMenuBar")
+        let files = try FileManager.default.contentsOfDirectory(at: root,
+            includingPropertiesForKeys: nil).filter { $0.pathExtension == "swift" }
+        XCTAssertGreaterThan(files.count, 100, "Guard must scan the real app sources")
+        for file in files.sorted(by: { $0.path < $1.path }) {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            for hit in Self.violations(source, file: file.lastPathComponent) {
+                XCTFail("\(file.lastPathComponent):\(hit.line): hardcoded agent copy: \(hit.text). Resolve through ChatAgentPrefs.label, or document the Claude-specific site.")
+            }
+        }
+    }
+
+    func testGuardRejectsNewCopyAndDoesNotConfuseIdentifiersWithProse() {
+        let source = ##"""
+        // Text("Claude comment")
+        /* nested /* Text("claude comment") */ comment */
+        let agent = "claude"
+        let model = "claude-fable-5"
+        let path = "~/.claude/projects"
+        Text("Open in claude")
+        Text("Claude")
+        Text("claude")
+        let copy = "Claude is replying…"
+        Text("\(ChatAgentPrefs.label("claude")) is replying…")
+        Text("\(ready ? "Claude is ready" : "Waiting")")
+        Text(#"Claude raw copy"#)
+        Text("""
+        Claude multiline copy
+        """)
+        """##
+        XCTAssertEqual(Self.violations(source, file: "NewView.swift").map(\.text), [
+            "Open in claude", "Claude", "claude", "Claude is replying…",
+            "Claude is ready", "Claude raw copy", "\nClaude multiline copy\n",
+        ])
+        XCTAssertEqual(Self.violations(#"Text("Claude is replying")"#,
+                                      file: "CommandemPanes.swift").count, 1)
+        XCTAssertEqual(Self.violations(#"Text("Claude account")"#,
+                                      file: "NewView.swift").count, 1)
+        XCTAssertTrue(Self.violations(#"Text("Claude account")"#,
+                                     file: "CommandemApp.swift").isEmpty)
+    }
+
+    func testProviderCopyAndOpenDispatchAgree() {
+        for agent in ["claude", "codex", "gemini", "antigravity", "goose", "local"] {
+            let name = ChatAgentPrefs.label(agent)
+            XCTAssertEqual(CustomMessages.defaultReplyingLabel(agent: agent), "\(name) is replying…")
+            XCTAssertEqual(ChatModePrefs.description("auto", agent: agent), "\(name) approves safe actions itself")
+            XCTAssertEqual(CommandemDispatch.openArgs(project: "fixture", agent: agent),
+                           ["open", "fixture", "--agent", agent])
+        }
+        XCTAssertEqual(CustomMessages.line("My custom message", fallback:
+            CustomMessages.defaultReplyingLabel(agent: "codex")), "My custom message")
+    }
+}
+
+private struct CopyLiteral {
+    let text: String
+    let line: Int
+    let directUI: Bool
+    var isCopyCandidate: Bool {
+        guard text.localizedCaseInsensitiveContains("claude") else { return false }
+        if directUI || text == "Claude" { return true }
+        // Wire identifiers, filenames, paths, preference keys and model IDs
+        // have no whitespace. Prose, including one-word title-case names,
+        // remains checked. UI constructors never get this exclusion.
+        return text.range(of: #"^(?:[a-z][A-Za-z0-9_.:/~+-]*|[.~/][A-Za-z0-9_./~+-]*|CLAUDE\.md)$"#,
+                          options: .regularExpression) == nil
+    }
+}
+
+// A small lexical scanner rather than a line grep: comments aren't UI, Swift
+// has multiline/raw literals, and interpolations can themselves contain strings.
+// Interpolated expressions are scanned as code so a routing ID inside label()
+// isn't mistaken for hardcoded prose in the surrounding string.
+private struct CopyScanner {
+    private let chars: [Character]
+    private var i = 0
+    private var line = 1
+    private var hits: [CopyLiteral] = []
+    init(_ source: String) { chars = Array(source) }
+    mutating func scan() -> [CopyLiteral] { code(); return hits }
+    private func at(_ s: String) -> Bool { chars[i...].starts(with: Array(s)) }
+    private mutating func advance(_ n: Int = 1) {
+        for _ in 0..<n where i < chars.count {
+            if chars[i] == "\n" { line += 1 }
+            i += 1
+        }
+    }
+    private mutating func code(interpolation: Bool = false) {
+        var depth = 0
+        while i < chars.count {
+            if at("//") {
+                while i < chars.count && chars[i] != "\n" { advance() }
+            } else if at("/*") {
+                advance(2)
+                var nesting = 1
+                while i < chars.count && nesting > 0 {
+                    if at("/*") { nesting += 1; advance(2) }
+                    else if at("*/") { nesting -= 1; advance(2) }
+                    else { advance() }
+                }
+            } else if chars[i] == "\"" || chars[i] == "#" {
+                var hashes = 0
+                while i + hashes < chars.count && chars[i + hashes] == "#" { hashes += 1 }
+                if i + hashes < chars.count && chars[i + hashes] == "\"" {
+                    literal(hashes: hashes)
+                } else { advance() }
+            } else if interpolation && chars[i] == ")" {
+                advance()
+                if depth == 0 { return }
+                depth -= 1
+            } else {
+                if interpolation && chars[i] == "(" { depth += 1 }
+                advance()
+            }
+        }
+    }
+    private mutating func literal(hashes: Int) {
+        let startLine = line
+        let prefix = String(chars[max(0, i - 100)..<i])
+        let direct = prefix.range(of:
+            #"(?:Text|Label|Button|TextField|Section|Menu|help|accessibilityLabel|accessibilityHint|title:)\s*\(?\s*$"#,
+            options: .regularExpression) != nil
+        advance(hashes)
+        let quotes = at("\"\"\"") ? 3 : 1
+        advance(quotes)
+        let end = String(repeating: "\"", count: quotes) + String(repeating: "#", count: hashes)
+        let escape = "\\" + String(repeating: "#", count: hashes)
+        var text = ""
+        while i < chars.count {
+            if at(end) { advance(end.count); break }
+            if at(escape + "(") {
+                advance(escape.count + 1)
+                code(interpolation: true)
+                text += "<interpolation>"
+            } else if at(escape) {
+                // Preserve escaped spelling for exact allowlist substrings.
+                text += escape
+                advance(escape.count)
+                if i < chars.count { text.append(chars[i]); advance() }
+            } else { text.append(chars[i]); advance() }
+        }
+        hits.append(CopyLiteral(text: text, line: startLine, directUI: direct))
+    }
+}

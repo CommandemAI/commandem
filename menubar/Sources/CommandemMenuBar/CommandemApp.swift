@@ -1190,7 +1190,7 @@ struct MenuContent: View {
     private func projectRow(_ p: CommandemProject, icon: String,
                             tint: Color) -> some View {
         Menu {
-            Button("Open in claude") { dispatch { CommandemDispatch.open(commandemPath: $0, project: p.name) } }
+            Button("Open in \(ChatAgentPrefs.label(ChatAgentPrefs.agent(for: p.name)))") { dispatch { CommandemDispatch.open(commandemPath: $0, project: p.name) } }
             Button("Open in VS Code") { dispatch { CommandemDispatch.openCode(commandemPath: $0, project: p.name) } }
             Button("Open Terminal") { dispatch { CommandemDispatch.openTerminal(commandemPath: $0, project: p.name) } }
             Divider()
@@ -1463,6 +1463,7 @@ func summary(of p: CommandemProject) -> String {
 // it to run an action via model.pendingWindowCommand -- the same indirection the
 // menubar dropdown uses, because Commands can't reach the window's @State.
 struct CommandemCommands: Commands {
+    @FocusedValue(\.commandemProject) private var focusedProject
     let model: CommandemModel
     @Environment(\.openWindow) private var openWindow
 
@@ -1552,7 +1553,7 @@ struct CommandemCommands: Commands {
             Button("Settings…") { run("settings") }
         }
         CommandMenu("Project") {
-            Button("Open in Claude") { run("openClaude") }
+            Button("Open in \(ChatAgentPrefs.label(ChatAgentPrefs.agent(for: focusedProject ?? "")))") { run("openClaude") }
             Button("Open in VS Code") { run("openCode") }
             Button("Open in Terminal") { run("openTerminal") }
             Divider()
@@ -1632,5 +1633,16 @@ enum CommandemAppControl {
         NSApp.setActivationPolicy(.regular)
         NSApp.unhide(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+}
+
+// The Project menu follows the frontmost window, including multiple windows.
+private struct CommandemProjectFocusKey: FocusedValueKey {
+    typealias Value = String
+}
+extension FocusedValues {
+    var commandemProject: String? {
+        get { self[CommandemProjectFocusKey.self] }
+        set { self[CommandemProjectFocusKey.self] = newValue }
     }
 }

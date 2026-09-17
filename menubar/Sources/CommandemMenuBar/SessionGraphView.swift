@@ -137,7 +137,7 @@ struct SessionGraphView: View {
                     .buttonStyle(.plain)
                     .help((node.source ?? "claude") == "claude"
                           ? "Open this session in chat"
-                          : "\(node.source ?? "") session (view-only; commandem chat is claude)")
+                          : "\(ChatAgentPrefs.label(node.source ?? "")) session (view-only in this graph)")
                 }
             }
             .padding(Space.sm)

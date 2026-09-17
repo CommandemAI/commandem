@@ -2608,6 +2608,7 @@ struct CommandemWindowView: View {
                     ProjectSwitcherOverlay(state: ProjectSwitcherState.shared, model: model)
                 }
         }
+        .focusedSceneValue(\.commandemProject, selection)
         .onAppear {
             model.refreshThemes() // populate the menu-bar Theme switcher
             // One-time migration from the pre-activity-bar boolean. A user who
@@ -3339,7 +3340,7 @@ struct CommandemWindowView: View {
                 Button { bulkDismiss() } label: { Label("Dismiss", systemImage: "checkmark.circle") }
                 Button { bulkSnooze() } label: { Label("Snooze", systemImage: "moon.zzz") }
                 Menu {
-                    Button("In claude") { bulkOpen(.claude) }
+                    Button("In \(Array(Set(bulkSelected.map { ChatAgentPrefs.label(ChatAgentPrefs.agent(for: $0)) })).sorted().joined(separator: ", "))") { bulkOpen(.claude) }
                     Button("In VS Code") { bulkOpen(.code) }
                     Button("In VS Code (one window)") { bulkOpenCodeTogether() }
                     Button("In Terminal") { bulkOpen(.terminal) }
@@ -3504,7 +3505,7 @@ struct CommandemWindowView: View {
             }
         }
         Divider()
-        Button("Open in claude") {
+        Button("Open in \(ChatAgentPrefs.label(ChatAgentPrefs.agent(for: p.name)))") {
             CommandemDispatch.open(commandemPath: model.commandemPath, project: p.name)
         }
         Button("Open in VS Code") {
@@ -3857,7 +3858,7 @@ struct ProjectRow: View, Equatable {
             Spacer()
             if hovering && hasActions {
                 HStack(spacing: 1) {
-                    if let onOpen { actionButton("terminal", "Open in claude", onOpen) }
+                    if let onOpen { actionButton("terminal", "Open in \(ChatAgentPrefs.label(ChatAgentPrefs.agent(for: name)))", onOpen) }
                     if let onAck { actionButton("checkmark.circle", "Dismiss from attention", onAck) }
                     if let onSnooze { actionButton("moon.zzz", "Snooze 24h", onSnooze) }
                 }
@@ -4110,7 +4111,7 @@ struct ProjectDetailView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Observe-only: no commandem.toml")
                             .font(.callout).bold()
-                        Text("Commandem is watching git, PRs, claude, and VS Code. Add a commandem.toml to also run checks, long-runs, or agents.")
+                        Text("Commandem is watching git, PRs, \(ChatAgentPrefs.label(ChatAgentPrefs.agent(for: project.name))), and VS Code. Add a commandem.toml to also run checks, long-runs, or agents.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()

@@ -115,9 +115,9 @@ struct CommandPaletteView: View {
     // typing a project name still surfaces every verb via Fuzzy.rank.
     private func projectVerbItems(_ n: String) -> [Item] {
         [
-            Item(title: "\(n) - Open in claude", hint: "open") {
+            Item(title: "\(n) - Open in \(ChatAgentPrefs.label(ChatAgentPrefs.agent(for: n)))", hint: "open") {
                 CommandemDispatch.open(commandemPath: model.commandemPath, project: n)
-                model.flash("Opening \(n) in claude")
+                model.flash("Opening \(n) in \(ChatAgentPrefs.label(ChatAgentPrefs.agent(for: n)))")
             },
             Item(title: "\(n) - Open in VS Code", hint: "open") {
                 CommandemDispatch.openCode(commandemPath: model.commandemPath, project: n)

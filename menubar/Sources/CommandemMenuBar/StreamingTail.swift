@@ -146,7 +146,7 @@ struct ReplyingIndicatorBar: View {
                 Color.clear.frame(width: 16, height: 16)
             }
             Text(show ? "\(words[wordIndex % words.count])…"
-                      : CustomMessages.line(replyingRaw, fallback: CustomMessages.defaultReplyingLabel))
+                      : CustomMessages.line(replyingRaw, fallback: CustomMessages.defaultReplyingLabel(agent: chat.registryAgent)))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .contentTransition(.opacity)
@@ -202,12 +202,12 @@ struct TranscriptEmptyOverlay: View {
         if loading {
             VStack(spacing: 10) {
                 ProgressView()
-                Text(isResume ? "Loading conversation…" : "Starting Claude…")
+                Text(isResume ? "Loading conversation…" : "Starting \(ChatAgentPrefs.label(chat.registryAgent))…")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(isResume ? "Loading conversation" : "Starting Claude")
+            .accessibilityLabel(isResume ? "Loading conversation" : "Starting \(ChatAgentPrefs.label(chat.registryAgent))")
         } else if empty {
             VStack(spacing: Space.sm) {
                 Image(systemName: "bubble.left.and.bubble.right")

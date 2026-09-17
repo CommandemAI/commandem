@@ -347,7 +347,7 @@ struct ChatPaneView: View {
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
-                        .help("Claude session \(sid)")
+                        .help("\(ChatAgentPrefs.label(chatAgent)) session \(sid)")
                 }
             }
             .padding(Space.sm)
@@ -435,7 +435,7 @@ struct ChatPaneView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.left.forwardslash.chevron.right")
                         .accessibilityHidden(true)
-                    Text("Open in VS Code. A Claude session there may edit the same files.")
+                    Text("Open in VS Code. A \(ChatAgentPrefs.label(chatAgent)) session there may edit the same files.")
                     Spacer()
                     Button("View sessions") {
                         pick = .auto
@@ -447,7 +447,7 @@ struct ChatPaneView: View {
                 .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
                 .background(Color.blue.opacity(0.08))
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("Project is open in VS Code. A Claude session there may edit the same files.")
+                .accessibilityLabel("Project is open in VS Code. A \(ChatAgentPrefs.label(chatAgent)) session there may edit the same files.")
             }
 
             if showFind { findBar }
@@ -1146,8 +1146,8 @@ struct ChatPaneView: View {
             HStack(spacing: Space.sm) {
                 Image(systemName: "exclamationmark.shield.fill").foregroundStyle(.orange)
                 Text(flagged.hasCarriedContext
-                     ? "Claude declined this turn. It may be reacting to context carried in, not what you typed."
-                     : "Claude declined this turn.")
+                     ? "\(ChatAgentPrefs.label(chatAgent)) declined this turn. It may be reacting to context carried in, not what you typed."
+                     : "\(ChatAgentPrefs.label(chatAgent)) declined this turn.")
                     .font(.caption)
                 Spacer(minLength: Space.sm)
                 Button { chat.flaggedTurn = nil } label: {

@@ -29,7 +29,9 @@ enum CustomMessages {
 
     // Shown in the reply indicator's off state (a fixed-height placeholder), and
     // as the a11y label. Single line.
-    static let defaultReplyingLabel = "claude is replying…"
+    static func defaultReplyingLabel(agent: String = ChatAgentPrefs.globalAgent) -> String {
+        "\(ChatAgentPrefs.label(agent)) is replying…"
+    }
     static let replyingLabelKey = "commandem.msg.replyingLabel"
 
     // MARK: parsing helpers

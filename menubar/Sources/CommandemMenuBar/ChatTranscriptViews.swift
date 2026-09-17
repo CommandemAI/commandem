@@ -1386,7 +1386,7 @@ struct ChatTranscriptView: View, Equatable {
                         // rows of a huge resumed session were dropped from the UI
                         // (claude still has the full context). Say so rather than
                         // implying the top of the transcript is the start.
-                        Label("Older messages aren't loaded (this session's full history stays in Claude's context)",
+                        Label("Older messages aren't loaded (this session's full history stays in \(ChatAgentPrefs.label(chat.registryAgent))'s context)",
                               systemImage: "clock.arrow.circlepath")
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
@@ -1725,7 +1725,7 @@ extension ChatPaneView {
             switch m.role {
             case "user": who = "You"
             case "system": who = "System"
-            default: who = "Claude"
+            default: who = ChatAgentPrefs.label(chatAgent)
             }
             return "**\(who):**\n\n\(t)"
         }.joined(separator: "\n\n---\n\n")

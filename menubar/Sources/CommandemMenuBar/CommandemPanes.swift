@@ -1005,7 +1005,7 @@ struct ActionsPaneView: View {
         VStack(alignment: .leading, spacing: Space.md) {
             Text("Dispatch").font(.headline)
             HStack {
-                Button("Open in claude") {
+                Button("Open in \(ChatAgentPrefs.label(ChatAgentPrefs.agent(for: project)))") {
                     CommandemDispatch.open(commandemPath: model.commandemPath, project: project)
                 }
                 Button("Open in VS Code") {
@@ -1124,7 +1124,8 @@ struct ActionsPaneView: View {
                 }
                 if agentBusy {
                     ProgressView().controlSize(.small)
-                    Text("working… (consumes Claude quota)")
+                    // ask/approve still use the Claude backend, independent of chat selection.
+                    Text("working… (consumes \(ChatAgentPrefs.label("claude")) quota)")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
