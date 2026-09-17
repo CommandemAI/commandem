@@ -472,6 +472,15 @@ enum Snapshot {
                 autoStartConfirmation: false,
                 onDismiss: {})
         }
+        trace("26e-speech-playback-control")
+        shot("26e-speech-playback-control", into: dir,
+             size: CGSize(width: 560, height: 100)) {
+            SpeechPlaybackControlBar(previewState: .init(
+                isActive: true,
+                isPaused: false,
+                preview: "I checked the current roadmap and found three ready phases."))
+                .padding(18)
+        }
         shot("04-command-palette", into: dir, size: CGSize(width: 560, height: 460)) {
             CommandPaletteView(model: m, selection: .constant(nil), appCommands: [
                 PaletteCommand(title: "Peer review inbox") {},
