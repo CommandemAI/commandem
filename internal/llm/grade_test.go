@@ -31,10 +31,30 @@ func scriptedServer(t *testing.T, answers map[string]string) *httptest.Server {
 				break
 			}
 		}
+		toolCalls := []map[string]any{}
+		switch {
+		case strings.Contains(prompt, "read fixture.txt"):
+			toolCalls = append(toolCalls, scriptedToolCall("read_file", `{"path":"fixture.txt"}`))
+		case strings.Contains(prompt, "find NEEDLE"):
+			toolCalls = append(toolCalls, scriptedToolCall("search", `{"query":"NEEDLE","path":"src","glob":"*.go"}`))
+		case strings.Contains(prompt, "replace exactly alpha"):
+			toolCalls = append(toolCalls, scriptedToolCall("edit_file", `{"path":"note.txt","old_text":"alpha","new_text":"beta"}`))
+		case strings.Contains(prompt, "run exactly: go test"):
+			toolCalls = append(toolCalls, scriptedToolCall("shell", `{"command":"go test ./..."}`))
+		case strings.Contains(prompt, "read go.mod"):
+			toolCalls = append(toolCalls,
+				scriptedToolCall("read_file", `{"path":"go.mod"}`),
+				scriptedToolCall("search", `{"query":"TODO","path":"internal"}`))
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"choices": []map[string]any{{"message": map[string]string{"content": reply}}},
+			"choices": []map[string]any{{"message": map[string]any{"content": reply, "tool_calls": toolCalls}}},
 		})
 	}))
+}
+
+func scriptedToolCall(name, arguments string) map[string]any {
+	return map[string]any{"id": "call-1", "type": "function",
+		"function": map[string]string{"name": name, "arguments": arguments}}
 }
 
 // A model that answers everything correctly grades high; the checkers accept
@@ -55,11 +75,11 @@ func TestGradeHighOnCorrectAnswers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g.Score != 8 || g.Tier != "high" {
+	if g.Score != 13 || g.Tier != "high" || g.Class != "tool-grade" {
 		for _, it := range g.Items {
 			t.Logf("  %s pass=%v", it.Name, it.Pass)
 		}
-		t.Fatalf("all-correct model: score %d/8 tier %q, want 8/8 high", g.Score, g.Tier)
+		t.Fatalf("all-correct model: score %d/13 tier %q class %q, want 13/13 high tool-grade", g.Score, g.Tier, g.Class)
 	}
 }
 
@@ -84,6 +104,17 @@ func TestTierForScoreBands(t *testing.T) {
 	}{{8, "high"}, {7, "high"}, {6, "medium"}, {4, "medium"}, {3, "low"}, {0, "low"}} {
 		if got := tierForScore(c.score, 8); got != c.want {
 			t.Errorf("tierForScore(%d/8) = %q, want %q", c.score, got, c.want)
+		}
+	}
+}
+
+func TestGradeClassSeparatesChatFromToolCapability(t *testing.T) {
+	for _, tc := range []struct {
+		chat, tools int
+		want        string
+	}{{8, 5, "tool-grade"}, {6, 4, "tool-grade"}, {8, 3, "chat-grade"}, {3, 5, "not-worth-disk"}} {
+		if got := gradeClass(tc.chat, 8, tc.tools, 5); got != tc.want {
+			t.Errorf("gradeClass(%d/8, %d/5) = %q, want %q", tc.chat, tc.tools, got, tc.want)
 		}
 	}
 }

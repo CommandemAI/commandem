@@ -212,7 +212,7 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 			fmt.Fprintln(os.Stderr, "commandem: --grade needs a local server and a model (select one first, or `model --grade <name>`).")
 			return 1
 		}
-		fmt.Printf("commandem: grading %s on %s (8 micro-tasks, temperature 0, ~a minute on a mid-size model)...\n\n", target, serverLabel(serverURL))
+		fmt.Printf("commandem: grading %s on %s (8 chat + 5 tool-call micro-tasks, temperature 0)...\n\n", target, serverLabel(serverURL))
 		gctx, gcancel := context.WithTimeout(cmd.Context(), 10*time.Minute)
 		defer gcancel()
 		g, err := llm.RunGrade(gctx, serverURL, target)
@@ -227,11 +227,12 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 			}
 			fmt.Printf("  [%s] %-20s %2ds\n", mark, it.Name, it.Secs)
 		}
-		fmt.Printf("\n  score %d/%d -> measured tier: %s  (%.0fs/item)\n", g.Score, g.Total, g.Tier, g.SecsPerItem)
+		fmt.Printf("\n  chat %d/%d · tools %d/%d · total %d/%d\n", g.ChatScore, g.ChatTotal, g.ToolScore, g.ToolTotal, g.Score, g.Total)
+		fmt.Printf("  class: %s · measured tier: %s  (%.0fs/item)\n", g.Class, g.Tier, g.SecsPerItem)
 		if inferred := llm.TierForModel(target); inferred != g.Tier {
 			fmt.Printf("  (name inference said %q -- the measurement now wins for routing)\n", inferred)
 		}
-		fmt.Println("  Smoke grade, not a benchmark: it separates the router's three tiers, nothing finer.")
+		fmt.Println("  Smoke grade, not a benchmark: class says whether this model can drive the bounded tool loop.")
 		if err := llm.SaveGrade(g); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: grade not saved: %v\n", err)
 			return 1

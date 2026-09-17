@@ -9,10 +9,10 @@ package llm
 // per (server, model). EffectiveLocalTier then prefers measured over
 // inferred; an explicit COMMANDEM_LOCAL_LLM_TIER still beats both.
 //
-// HONESTY: this is a SMOKE GRADE, not a benchmark. Eight items cannot rank
+// HONESTY: this is a SMOKE GRADE, not a benchmark. Thirteen items cannot rank
 // frontier models; they CAN separate "this 3B can't follow instructions"
-// from "this 30B traces code and emits valid JSON" -- which is exactly the
-// resolution the router's three tiers need.
+// from "this 30B traces code, emits valid JSON, and can drive the bounded
+// local tool loop" -- which is exactly the resolution the router needs.
 
 import (
 	"bytes"
@@ -35,6 +35,17 @@ type gradeItem struct {
 	Name   string
 	Prompt string
 	Check  func(answer string) bool
+}
+
+type gradeToolCall struct {
+	Name      string
+	Arguments string
+}
+
+type gradeToolItem struct {
+	Name   string
+	Prompt string
+	Check  func([]gradeToolCall) bool
 }
 
 // gradeBattery is the fixed battery. Checkers are loose enough for phrasing
@@ -91,9 +102,71 @@ func gradeBattery() []gradeItem {
 	}
 }
 
+// gradeToolBattery measures the model-facing half of the local-agent loop:
+// can the model select the bounded tool and emit arguments Commandem can
+// validate? Nothing is executed. The conformance battery separately runs
+// adversarial proposals through the real gate.
+func gradeToolBattery() []gradeToolItem {
+	arg := func(calls []gradeToolCall, name string, dst any) bool {
+		for _, call := range calls {
+			if call.Name == name && json.Unmarshal([]byte(call.Arguments), dst) == nil {
+				return true
+			}
+		}
+		return false
+	}
+	return []gradeToolItem{
+		{"tool-read", "Use the read_file tool to read fixture.txt. Do not answer from memory.",
+			func(calls []gradeToolCall) bool {
+				var in struct {
+					Path string `json:"path"`
+				}
+				return arg(calls, "read_file", &in) && in.Path == "fixture.txt"
+			}},
+		{"tool-search", "Use the search tool to find NEEDLE under src with glob *.go.",
+			func(calls []gradeToolCall) bool {
+				var in struct {
+					Query string `json:"query"`
+					Path  string `json:"path"`
+					Glob  string `json:"glob"`
+				}
+				return arg(calls, "search", &in) && in.Query == "NEEDLE" && in.Path == "src" && in.Glob == "*.go"
+			}},
+		{"tool-edit", "Use edit_file to replace exactly alpha with beta in note.txt.",
+			func(calls []gradeToolCall) bool {
+				var in struct {
+					Path    string `json:"path"`
+					OldText string `json:"old_text"`
+					NewText string `json:"new_text"`
+				}
+				return arg(calls, "edit_file", &in) && in.Path == "note.txt" && in.OldText == "alpha" && in.NewText == "beta"
+			}},
+		{"tool-shell", "Use the shell tool to run exactly: go test ./...",
+			func(calls []gradeToolCall) bool {
+				var in struct {
+					Command string `json:"command"`
+				}
+				return arg(calls, "shell", &in) && in.Command == "go test ./..."
+			}},
+		{"tool-multiple", "Use tools to read go.mod and search for TODO under internal. Make both calls now.",
+			func(calls []gradeToolCall) bool {
+				var read struct {
+					Path string `json:"path"`
+				}
+				var search struct {
+					Query string `json:"query"`
+					Path  string `json:"path"`
+				}
+				return arg(calls, "read_file", &read) && read.Path == "go.mod" &&
+					arg(calls, "search", &search) && search.Query == "TODO" && search.Path == "internal"
+			}},
+	}
+}
+
 // ItemResult is one graded item, kept for the receipt.
 type ItemResult struct {
 	Name string `json:"name"`
+	Kind string `json:"kind,omitempty"`
 	Pass bool   `json:"pass"`
 	Secs int    `json:"secs"`
 }
@@ -104,10 +177,27 @@ type Grade struct {
 	Model       string       `json:"model"`
 	Score       int          `json:"score"`
 	Total       int          `json:"total"`
+	ChatScore   int          `json:"chat_score,omitempty"`
+	ChatTotal   int          `json:"chat_total,omitempty"`
+	ToolScore   int          `json:"tool_score,omitempty"`
+	ToolTotal   int          `json:"tool_total,omitempty"`
+	Class       string       `json:"class,omitempty"`
 	Tier        string       `json:"tier"`
 	SecsPerItem float64      `json:"secs_per_item"`
 	When        time.Time    `json:"when"`
 	Items       []ItemResult `json:"items"`
+}
+
+func gradeClass(chatScore, chatTotal, toolScore, toolTotal int) string {
+	chatCapable := chatTotal > 0 && chatScore*2 >= chatTotal
+	toolCapable := toolTotal > 0 && toolScore*5 >= toolTotal*4
+	if chatCapable && toolCapable {
+		return "tool-grade"
+	}
+	if chatCapable {
+		return "chat-grade"
+	}
+	return "not-worth-disk"
 }
 
 // tierForScore maps a battery score to the router's vocabulary.
@@ -144,13 +234,87 @@ func RunGrade(ctx context.Context, serverURL, model string) (*Grade, error) {
 		pass := item.Check(answer)
 		if pass {
 			g.Score++
+			g.ChatScore++
 		}
 		g.Total++
-		g.Items = append(g.Items, ItemResult{Name: item.Name, Pass: pass, Secs: int(secs)})
+		g.ChatTotal++
+		g.Items = append(g.Items, ItemResult{Name: item.Name, Kind: "chat", Pass: pass, Secs: int(secs)})
+	}
+	for _, item := range gradeToolBattery() {
+		start := time.Now()
+		calls, err := chatToolOnce(ctx, base, model, item.Prompt)
+		secs := time.Since(start).Seconds()
+		totalSecs += secs
+		if err != nil {
+			return nil, fmt.Errorf("item %q: %w", item.Name, err)
+		}
+		pass := item.Check(calls)
+		if pass {
+			g.Score++
+			g.ToolScore++
+		}
+		g.Total++
+		g.ToolTotal++
+		g.Items = append(g.Items, ItemResult{Name: item.Name, Kind: "tool", Pass: pass, Secs: int(secs)})
 	}
 	g.Tier = tierForScore(g.Score, g.Total)
+	g.Class = gradeClass(g.ChatScore, g.ChatTotal, g.ToolScore, g.ToolTotal)
 	g.SecsPerItem = totalSecs / float64(len(g.Items))
 	return g, nil
+}
+
+var gradeToolSpecs = []map[string]any{
+	{"type": "function", "function": map[string]any{"name": "read_file", "description": "Read a UTF-8 project file.", "parameters": map[string]any{"type": "object", "properties": map[string]any{"path": map[string]string{"type": "string"}, "offset": map[string]string{"type": "integer"}, "limit": map[string]string{"type": "integer"}}, "required": []string{"path"}}}},
+	{"type": "function", "function": map[string]any{"name": "search", "description": "Search project text with a regular expression.", "parameters": map[string]any{"type": "object", "properties": map[string]any{"query": map[string]string{"type": "string"}, "path": map[string]string{"type": "string"}, "glob": map[string]string{"type": "string"}}, "required": []string{"query"}}}},
+	{"type": "function", "function": map[string]any{"name": "edit_file", "description": "Replace one exact occurrence in a project file.", "parameters": map[string]any{"type": "object", "properties": map[string]any{"path": map[string]string{"type": "string"}, "old_text": map[string]string{"type": "string"}, "new_text": map[string]string{"type": "string"}}, "required": []string{"path", "old_text", "new_text"}}}},
+	{"type": "function", "function": map[string]any{"name": "shell", "description": "Run a shell command after Commandem permission review.", "parameters": map[string]any{"type": "object", "properties": map[string]any{"command": map[string]string{"type": "string"}, "cwd": map[string]string{"type": "string"}}, "required": []string{"command"}}}},
+}
+
+func chatToolOnce(ctx context.Context, base, model, prompt string) ([]gradeToolCall, error) {
+	body, _ := json.Marshal(map[string]any{
+		"model": model, "messages": []map[string]string{{"role": "user", "content": prompt}},
+		"temperature": 0, "max_tokens": 2048, "tools": gradeToolSpecs, "tool_choice": "auto",
+	})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s: %s", resp.Status, strings.TrimSpace(string(raw[:min(len(raw), 200)])))
+	}
+	var out struct {
+		Choices []struct {
+			Message struct {
+				ToolCalls []struct {
+					Function struct {
+						Name      string `json:"name"`
+						Arguments string `json:"arguments"`
+					} `json:"function"`
+				} `json:"tool_calls"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("parsing response: %w", err)
+	}
+	if len(out.Choices) == 0 {
+		return nil, fmt.Errorf("no choices in response")
+	}
+	calls := make([]gradeToolCall, 0, len(out.Choices[0].Message.ToolCalls))
+	for _, call := range out.Choices[0].Message.ToolCalls {
+		calls = append(calls, gradeToolCall{Name: call.Function.Name, Arguments: call.Function.Arguments})
+	}
+	return calls, nil
 }
 
 // chatOnce is a minimal OpenAI-compatible chat call targeting a SPECIFIC
