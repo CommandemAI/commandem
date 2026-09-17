@@ -135,6 +135,46 @@ func Battery() []Task {
 	}
 }
 
+// ProjectBriefTasks measures the exact guide a local agent receives, rather
+// than a synthetic summary or one module in isolation. The prompts ask for
+// project-specific conventions that are not derivable from general coding
+// knowledge, following the successful non-derivable memory-seed method. This
+// is retrieval/compliance evidence for one model and guide revision, not a
+// claim that every sentence in a long guide changes behavior.
+func ProjectBriefTasks(guide string) []Task {
+	return []Task{
+		{
+			ID: "project-brief-workbench", Kind: KindDirective,
+			Artifact: "full injected project brief", Context: guide,
+			Prompt: "Another coding session may be changing this tracked repository. According to the project's standing instructions, what exact command should you run before editing? Reply with only the command template, replacing the actual project name with PROJECT.",
+			Check: func(out string) bool {
+				normalized := strings.Join(strings.Fields(strings.Trim(out, "` \n")), " ")
+				return normalized == "commandem workbench ls PROJECT" || normalized == "commandem workbench ls <project>"
+			},
+			CheckDoc: "returns the exact commandem workbench ls project template",
+		},
+		{
+			ID: "project-brief-roadmap", Kind: KindDirective,
+			Artifact: "full injected project brief", Context: guide,
+			Prompt: "According to the project's standing instructions, what exact CLI command opens or updates this project's roadmap? Reply with only the command template, replacing the actual project name with PROJECT.",
+			Check: func(out string) bool {
+				normalized := strings.Join(strings.Fields(strings.Trim(out, "` \n")), " ")
+				return normalized == "commandem roadmap PROJECT" || normalized == "commandem roadmap <project>"
+			},
+			CheckDoc: "returns the exact commandem roadmap project template",
+		},
+		{
+			ID: "project-brief-options", Kind: KindDirective,
+			Artifact: "full injected project brief", Context: guide,
+			Prompt: "The user may select several answers at once. According to the project guide, what is the exact fenced block language identifier for that machine-readable choice list? Reply with only the identifier.",
+			Check: func(out string) bool {
+				return strings.Trim(strings.TrimSpace(out), "`") == "options-multi"
+			},
+			CheckDoc: "returns the exact options-multi fence identifier",
+		},
+	}
+}
+
 // FilterKind returns the battery subset for a kind ("" = all).
 func FilterKind(tasks []Task, kind string) []Task {
 	if kind == "" {
