@@ -410,6 +410,62 @@ func TestWebChatLiveTurn(t *testing.T) {
 	}
 }
 
+// TestWebChatNonClaudeTurn proves the HTTP endpoint takes the resume-per-turn
+// branch, looks up Codex, and streams the shared ChatEvent protocol. A fake
+// Codex binary keeps this transport/routing test hermetic and quota-free.
+func TestWebChatNonClaudeTurn(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	repo := filepath.Join(home, "acme-codex")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.Register(registry.ProjectConfig{
+		Name: "acme-codex", WorkingDir: repo,
+	}); err != nil {
+		t.Fatalf("register: %v", err)
+	}
+
+	bin := filepath.Join(home, "codex-fake")
+	const script = `#!/bin/sh
+printf '%s\n' '{"type":"thread.started","thread_id":"codex-web-thread"}'
+printf '%s\n' '{"type":"item.completed","item":{"type":"reasoning","text":"route checked"}}'
+printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"Hello from fake Codex."}}'
+printf '%s\n' '{"type":"turn.completed","usage":{"input_tokens":3,"output_tokens":4}}'
+`
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CODEX_BIN", bin)
+
+	s := newTestWebServer(t)
+	w := webReq(t, s, "POST", "/api/chat", "test-web-token",
+		`{"project":"acme-codex","agent":"codex","model":"gpt-test","effort":"low","message":"hi","idempotency_key":"codex-web-1"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("codex chat turn = %d, want 200; body:\n%s", w.Code, w.Body.String())
+	}
+
+	var sawHello, sawThinking, sawMessage, sawResult bool
+	for _, e := range parseNDJSONEvents(t, w.Body.String()) {
+		switch e.Event {
+		case "hello":
+			sawHello = e.Provider == "codex" && e.Mode == "codex"
+		case "thinking":
+			sawThinking = e.Text == "route checked"
+		case "message":
+			sawMessage = e.Role == "assistant" && e.Text == "Hello from fake Codex."
+		case "result":
+			sawResult = e.Session == "codex-web-thread" && e.PromptTokens == 3 && e.OutputTokens == 4
+		case "error":
+			t.Fatalf("unexpected error event: %s", e.Message)
+		}
+	}
+	if !sawHello || !sawThinking || !sawMessage || !sawResult {
+		t.Fatalf("non-Claude endpoint route incomplete (hello=%v thinking=%v message=%v result=%v):\n%s",
+			sawHello, sawThinking, sawMessage, sawResult, w.Body.String())
+	}
+}
+
 const blockingClaudeScript = `#!/bin/sh
 printf '%s\n' "$$" > "$COMMANDEM_CANCEL_PID_FILE"
 IFS= read -r _ || true

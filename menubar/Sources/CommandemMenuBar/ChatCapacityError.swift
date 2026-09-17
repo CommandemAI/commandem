@@ -55,6 +55,12 @@ enum ChatCapacityError {
             of: "\u{001B}\\](?:[^\u{0007}\u{001B}]|\u{001B}(?!\\\\))*(?:\u{0007}|\u{001B}\\\\)",
             with: "", options: .regularExpression)
         value = value.replacingOccurrences(
+            // Captured provider stderr can be torn between writes after the
+            // OSC opener but before BEL/ST. Strip only the contaminated tail
+            // of that physical line so the following diagnostic survives.
+            of: "\u{001B}\\][^\\r\\n]*",
+            with: "", options: .regularExpression)
+        value = value.replacingOccurrences(
             of: "\u{001B}\\[[0-?]*[ -/]*[@-~]",
             with: "", options: .regularExpression)
         var seen = Set<String>()
