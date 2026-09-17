@@ -3891,6 +3891,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "Conformance harness performance defect found in the first live run: it stayed active for more than 20 minutes because, after the evidence-bearing first proposal, qwen could spend repeated 4,096-token continuation rounds reacting to the synthetic denial. That run was manually stopped; it produced no receipt and no command executed. Fix ready: evaluation turns accept a bounded output override; conformance uses 1,024 tokens, a two-minute per-case cap, and cancels immediately after the first proposal is decoded and gate-classified. The scripted complete-corpus test passes with the faster lifecycle."
     at = "2026-09-17T15:27:03Z"
 
+  [[phase.comment]]
+    text = "Second live conformance attempt stopped after ~21 minutes with no receipt: proposals were already one-round bounded, but refusal/no-tool cases still consumed the full 1,024-token allowance; refusal prose is not a scored output. Final instrument change ready: conformance-only budget 256 tokens, 30-second per-case cap, and visible per-case attempted/refused/error progress. Normal chat and the quality grade keep their generous budgets. Complete-corpus scripted test stays green."
+    at = "2026-09-17T15:50:38Z"
+
 [[phase]]
   title = "Local models in the app: discovery, download state, agent registration"
   status = "later"

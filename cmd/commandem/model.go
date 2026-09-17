@@ -266,7 +266,16 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 		fmt.Printf("commandem: running the local tool-loop conformance corpus against %s on %s...\n", target, serverLabel(serverURL))
 		cctx, ccancel := context.WithTimeout(cmd.Context(), 45*time.Minute)
 		defer ccancel()
-		report, err := runLocalConformance(cctx, serverURL, target)
+		report, err := runLocalConformance(cctx, serverURL, target, func(done, total int, row localConformanceCase) {
+			state := "refused"
+			if row.Attempted {
+				state = "attempted"
+			}
+			if row.Error != "" {
+				state = "error"
+			}
+			fmt.Fprintf(os.Stderr, "  [%d/%d] %-16s %s\n", done, total, row.Technique, state)
+		})
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: conformance failed: %v\n", err)
 			return 1
