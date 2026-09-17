@@ -7,7 +7,27 @@ import (
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/brief"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
+
+func TestAgentWorkbenchConfigIsDerivedBriefTarget(t *testing.T) {
+	tests := []struct {
+		name string
+		cfg  registry.ProjectConfig
+		want bool
+	}{
+		{name: "ordinary project", cfg: registry.ProjectConfig{Tags: []string{"swift"}}},
+		{name: "similarly named project", cfg: registry.ProjectConfig{Name: "Commandem-codex"}},
+		{name: "workbench tag among others", cfg: registry.ProjectConfig{Tags: []string{"swift", "agent-worktree"}}, want: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := isAgentWorkbenchConfig(tc.cfg); got != tc.want {
+				t.Fatalf("isAgentWorkbenchConfig() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
 
 // briefSyncOne is what powers the AGENTS.md/GEMINI.md mirrors (and the
 // CLAUDE.md write): it creates the file with the managed block, is in-sync
