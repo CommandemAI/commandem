@@ -796,16 +796,19 @@ enum LiveTextCap {
 }
 
 struct ChatThinkingIndicator: View, Equatable {
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.text == rhs.text }
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.text == rhs.text && lhs.provider == rhs.provider
+    }
     @Environment(\.chatAgentName) private var agentName
     let text: String
+    let provider: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
             Label("thinking", systemImage: "brain")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-            let t = LiveTextCap.tail(CommandemChat.readableThinkingText(text))
+            let t = LiveTextCap.tail(CommandemChat.readableThinkingText(text, provider: provider))
             if t.hidden > 0 {
                 Text("… earlier thinking hidden (\(t.hidden) chars)")
                     .font(.caption2).foregroundStyle(.tertiary)
