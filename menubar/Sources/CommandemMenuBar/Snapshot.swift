@@ -2152,6 +2152,11 @@ enum Snapshot {
         shot("58-agent-model-manager", into: dir, size: CGSize(width: 860, height: 680)) {
             AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil)
         }
+        trace("58b-antigravity-permissions")
+        shot("58b-antigravity-permissions", into: dir, size: CGSize(width: 860, height: 680)) {
+            AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
+                                   initialAgent: "antigravity")
+        }
     }
 
     // fixturePDFPageImage generates the fixture PDF and renders its first page

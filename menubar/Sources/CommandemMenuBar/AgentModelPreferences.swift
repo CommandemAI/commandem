@@ -135,6 +135,12 @@ struct AgentModelSettingsView: View {
     @State private var localProfileStatus = ""
     @State private var localProfileBusy = false
 
+    init(projects: [String], commandemPath: String?, initialAgent: String = "claude") {
+        self.projects = projects
+        self.commandemPath = commandemPath
+        _selectedAgent = State(initialValue: initialAgent)
+    }
+
     private var orderedAgents: [String] {
         AgentModelPreferences.orderedAgents(raw: catalogRaw)
     }
@@ -289,6 +295,9 @@ struct AgentModelSettingsView: View {
                         Text(ChatModePrefs.providerLabel($0, agent: selectedAgent)).tag($0)
                     }
                 }
+                ProviderPermissionDisclosureView(
+                    agent: selectedAgent,
+                    mode: effectiveModeForDisclosure)
                 Text(isGlobal
                      ? "These values apply when a project has no override."
                      : "Use inherited removes the app override. The project's manifest can still override the global agent; model, effort, and tools inherit their global values.")
@@ -406,6 +415,10 @@ struct AgentModelSettingsView: View {
     }
     private var effectiveModelForEffort: String {
         selectedModelValue.isEmpty ? ChatModelPrefs.globalModel(for: selectedAgent) : selectedModelValue
+    }
+    private var effectiveModeForDisclosure: String {
+        let selected = defaultModeBinding.wrappedValue
+        return selected.isEmpty ? ChatModePrefs.globalMode(for: selectedAgent) : selected
     }
 
     private var defaultAgentBinding: Binding<String> {
