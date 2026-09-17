@@ -91,6 +91,16 @@ type Preferences struct {
 	// COMMANDEM_POWER_MODE by ApplyEnv so app-spawned proxies honor it.
 	PowerMode bool `json:"power_mode,omitempty" toml:"power_mode,omitzero"`
 
+	// A2AEnabled ARMS the governed agent-to-agent bus (COMMANDEM_A2A): staged
+	// peer messages are DELIVERED onto a recipient autopilot run's next turn
+	// (any agent since the loop went agent-agnostic) instead of only being
+	// audited. Owner-set by design -- a run cannot arm its own bus, and this
+	// pref is the persisted form of that owner decision so the GUI app (which
+	// never sees your shell env) inherits it via ApplyEnv. Off by default;
+	// the A2A-B2 release battery (0/18 injection per arm, delivery 100%) is
+	// what opened the channel for arming at all.
+	A2AEnabled bool `json:"a2a_enabled,omitempty" toml:"a2a_enabled,omitzero"`
+
 	// ChatAllowOverride arms ONE-TIME hard-floor overrides in interactive chat:
 	// floor tools prompt per call at the live gate instead of being argv-
 	// blocked; approvals are logged. Exported to COMMANDEM_CHAT_ALLOW_OVERRIDE
@@ -422,6 +432,7 @@ func SavePreferences(p Preferences) error {
 		lines = tomledit.SetKey(lines, key, "true")
 	}
 	setBool("power_mode", p.PowerMode, cur.PowerMode)
+	setBool("a2a_enabled", p.A2AEnabled, cur.A2AEnabled)
 	setBool("chat_allow_override", p.ChatAllowOverride, cur.ChatAllowOverride)
 	setBool("usage_auto_refresh", p.UsageAutoRefresh, cur.UsageAutoRefresh)
 
@@ -492,6 +503,9 @@ func (p Preferences) ApplyEnv() {
 	setIfUnset("COMMANDEM_CHAT_RESUME_PICK", p.ChatResumePick)
 	if p.PowerMode {
 		setIfUnset("COMMANDEM_POWER_MODE", "1")
+	}
+	if p.A2AEnabled {
+		setIfUnset("COMMANDEM_A2A", "1")
 	}
 	if p.ChatAllowOverride {
 		setIfUnset("COMMANDEM_CHAT_ALLOW_OVERRIDE", "1")
