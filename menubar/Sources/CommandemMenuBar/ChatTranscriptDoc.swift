@@ -266,7 +266,18 @@ enum TranscriptDoc {
         // contain a fence -- so a copy busts just those fragments and leaves
         // every prose fragment's cache entry untouched.
         if m.text.contains("```") {
-            return base + ":copy=" + copyKeyComponent()
+            var k = base + ":copy=" + copyKeyComponent()
+            // Multi-select boxes are DISPLAY STATE too: a toggle rebuilds the
+            // document, and without the checked set in the key the rebuild
+            // served this fragment's CACHED unchecked rendering -- so the box
+            // never visibly checked (owner, 2026-09-16: "i couldn't select any
+            // of those boxes"). Same class of bug the copy checkmark had, same
+            // fix. Scoped to messages that carry an options fence so ordinary
+            // code blocks never rebuild on a toggle elsewhere.
+            if m.text.contains("```options") {
+                k += ":opts=" + optionKeyComponent()
+            }
+            return k
         }
         return base
     }
@@ -1143,6 +1154,10 @@ enum TranscriptDoc {
         if optionChecked.contains(i) { optionChecked.remove(i) } else { optionChecked.insert(i) }
     }
     static func optionIsChecked(_ i: Int) -> Bool { optionChecked.contains(i) }
+    /// The checked set as a stable cache-key component (see fragmentKey).
+    static func optionKeyComponent() -> String {
+        optionChecked.sorted().map(String.init).joined(separator: ",")
+    }
     static func clearOptionChecks() { optionChecked.removeAll() }
 
     /// Renders a ```options block as a clear NUMBERED list, each row tappable.
