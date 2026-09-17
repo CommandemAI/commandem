@@ -19,6 +19,19 @@ func TestResolveAutopilotAgent(t *testing.T) {
 	}
 }
 
+func TestA2ADeliveryStaysClosedUntilEachProviderBatteryPasses(t *testing.T) {
+	for _, agent := range []string{"", "claude", " Claude "} {
+		if !a2aDeliveryAllowed(agent) {
+			t.Errorf("%q: Claude path has passed the real-bus battery", agent)
+		}
+	}
+	for _, agent := range []string{"codex", "gemini", "antigravity", "goose", "local"} {
+		if a2aDeliveryAllowed(agent) {
+			t.Errorf("%q: delivery opened before its separate phase-388 battery", agent)
+		}
+	}
+}
+
 func TestValidateAgentFlags(t *testing.T) {
 	cases := []struct {
 		name            string

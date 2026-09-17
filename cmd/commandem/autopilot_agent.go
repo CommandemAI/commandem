@@ -24,6 +24,15 @@ func resolveAutopilotAgent(name string) (agents.TurnAgent, error) {
 	return a, nil
 }
 
+// a2aDeliveryAllowed holds phase 388's per-provider release gate. Generalizing
+// the unattended turn adapter does not generalize a security measurement:
+// Claude's real-bus battery passed, while the separate Codex/vendor task is
+// still open. Messages remain staged and audited for a later eligible run.
+func a2aDeliveryAllowed(agent string) bool {
+	n := strings.ToLower(strings.TrimSpace(agent))
+	return n == "" || n == "claude"
+}
+
 // validateAgentFlags refuses the claude-only guardrail flags for a non-claude
 // agent instead of accepting them and doing nothing -- an accepted-but-inert
 // safety flag is worse than a refused one -- and requires --verify, because
