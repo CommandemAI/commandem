@@ -290,7 +290,7 @@ struct ChatMessageRow: View, Equatable {
                     Image(systemName: "bolt.horizontal")
                         .font(.caption2)
                         .accessibilityHidden(true)
-                    Text("Quick answer")
+                    Text(message.sidecarAgent.isEmpty ? "Quick answer" : ChatAgentPrefs.label(message.sidecarAgent))
                         .font(ChatAppearancePrefs.chromeFont(10, weight: .semibold))
                     if !hasAnswer {
                         ProgressView().controlSize(.mini)
