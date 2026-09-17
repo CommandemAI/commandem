@@ -77,12 +77,12 @@ final class CommandemChatPaneTests: XCTestCase {
         XCTAssertEqual(ChatModelPrefs.model(for: p), "opus")
     }
 
-    func testChatModelPrefsRejectsInvalidStoredValue() {
+    func testChatModelPrefsPreservesCustomClaudeModelID() {
         let p = projName()
         defer { UserDefaults.standard.removeObject(forKey: "commandem.chatModel.\(p)") }
-        UserDefaults.standard.set("gpt-99", forKey: "commandem.chatModel.\(p)")
-        XCTAssertEqual(ChatModelPrefs.model(for: p), "default",
-                       "invalid stored model must fall back to default")
+        UserDefaults.standard.set("claude-enterprise-custom", forKey: "commandem.chatModel.\(p)")
+        XCTAssertEqual(ChatModelPrefs.model(for: p), "claude-enterprise-custom",
+                       "custom provider IDs must survive even when discovery does not list them")
     }
 
     func testChatModelPrefsAllModelsRoundTrip() {

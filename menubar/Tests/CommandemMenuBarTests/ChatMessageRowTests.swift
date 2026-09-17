@@ -366,6 +366,11 @@ final class ChatMessageRowBodyEvalTests: XCTestCase {
     }
 
     func testEquatableBoundarySkipsRowBodyAtRuntime() throws {
+        // Live SwiftUI body-evaluation counts vary across SDK/runtime builds.
+        // Keep the pure Equatable contract tests in the default gate and run
+        // this hosted diagnostic alongside the other opt-in layout probes.
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
+                          "set COMMANDEM_PROBES=1 to run the row body-evaluation probe")
         let msg = CommandemChat.ChatMessage(role: "user", text: "boundary probe")
         var evals = 0
         ChatMessageRow.bodyEvalProbe = { m in

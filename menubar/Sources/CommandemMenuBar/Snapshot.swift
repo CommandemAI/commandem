@@ -2053,6 +2053,13 @@ enum Snapshot {
         shot("54-connect-phone", into: dir, size: CGSize(width: 560, height: 640)) {
             ConnectPhonePanel(model: m, preview: true)
         }
+
+        // Phase 455: one manager owns provider/model curation and makes the
+        // global -> per-project inheritance boundary explicit.
+        trace("58-agent-model-manager")
+        shot("58-agent-model-manager", into: dir, size: CGSize(width: 860, height: 680)) {
+            AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil)
+        }
     }
 
     // fixturePDFPageImage generates the fixture PDF and renders its first page
