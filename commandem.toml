@@ -3875,6 +3875,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "Increment 3 ready 2026-09-17: commandem measure brief now A/Bs the exact local-agent system prompt built from this project's CLAUDE.md against three non-derivable conventions (workbench command, roadmap command, and options-multi fence). It reuses the existing paired ctxeval runner, deterministic checkers, per-model persistence, history, and honest small-n reporting. Focused ctxeval and full CLI-package tests pass; help golden regenerated."
     at = "2026-09-17T14:47:57Z"
 
+  [[phase.comment]]
+    text = "The first real qwen3:8b brief A/B produced 0/3 with and 0/3 without, a useful negative that convicted the transport rather than the directives. Evidence: CLAUDE.md is 240,352 bytes; localchat injected only its first 8,000; the managed standing directives begin at byte 230,930, so every tested rule was absent from the with arm. Fix ready: boundedGuide now reserves the exact Standing directives block (excluding historical lessons) and spends the remaining 12KB budget on the project-guide head. A synthetic 20KB guide test proves workbench, roadmap, and options-multi survive within the cap; focused localchat and CLI tests pass. The failed run remains in measurements.jsonl and will not be hidden."
+    at = "2026-09-17T14:58:19Z"
+
 [[phase]]
   title = "Local models in the app: discovery, download state, agent registration"
   status = "later"
