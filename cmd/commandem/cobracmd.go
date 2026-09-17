@@ -1339,8 +1339,8 @@ func subcommands() []*cobra.Command {
 				fs.String("name", "", "Declared experiment name (required).")
 				fs.Bool("json", false, "Emit counts, source hashes, and descriptive intervals.")
 			}, cmdExperiment),
-		withLong(leafCobra("measure [all|directives|recipes|seeds]",
-			"Measure whether injected context (directives, recipes, memory seeds) changes agent behavior: with/without A/B, deterministic checkers.",
+		withLong(leafCobra("measure [all|directives|recipes|seeds|brief]",
+			"Measure whether injected context (directives, recipes, memory seeds, or this project's full brief) changes agent behavior: with/without A/B, deterministic checkers.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("execute", false, "Run the A/B against a provider (spends its tokens/quota; default is a free dry-run plan).")
 				fs.Bool("yes", false, "With --execute: skip the confirmation prompt.")

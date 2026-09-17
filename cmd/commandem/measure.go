@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/brief"
 	"github.com/Scarcrux/commandem/internal/ctxeval"
 	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/recipe"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -43,6 +45,8 @@ func measureKind(args []string) (string, bool) {
 		return ctxeval.KindRecipe, true
 	case "seeds", "seed":
 		return ctxeval.KindSeed, true
+	case "brief", "project-brief":
+		return "project-brief", true
 	}
 	return "", false
 }
@@ -61,10 +65,20 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 
 	kind, ok := measureKind(args)
 	if !ok {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem measure [all|directives|recipes|seeds] [--execute|--costs|--history]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem measure [all|directives|recipes|seeds|brief] [--execute|--costs|--history]")
 		return 2
 	}
-	tasks := ctxeval.FilterKind(ctxeval.Battery(), kind)
+	var tasks []ctxeval.Task
+	if kind == "project-brief" {
+		wd, err := os.Getwd()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: resolve working directory: %v\n", err)
+			return 1
+		}
+		tasks = ctxeval.ProjectBriefTasks(localchat.BuildSystemPrompt(wd, filepath.Base(wd)))
+	} else {
+		tasks = ctxeval.FilterKind(ctxeval.Battery(), kind)
+	}
 	// --skill <dir|project:name>: measure a SKILL PACKAGE via its declared
 	// eval (eval.toml beside SKILL.md) instead of the built-in battery --
 	// the protocol that makes third-party skills measurable at all. The
