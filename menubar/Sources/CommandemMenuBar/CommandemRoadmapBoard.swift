@@ -49,6 +49,33 @@ enum CommandemRoadmapBoard {
     // The columns, in backlog->done reading order.
     static let columns = ["later", "next", "now", "done"]
 
+    // A fleet board can contain thousands of phases. Keep each project's most
+    // recently added work first, and make the address users cite in chat
+    // ("#455") searchable alongside its project, title, status, and note.
+    // This stays pure so discoverability does not depend on SwiftUI rendering.
+    static func cards(_ cards: [Card], in status: String, matching query: String) -> [Card] {
+        let terms = query
+            .split(whereSeparator: { $0.isWhitespace })
+            .map { String($0) }
+        return cards
+            .filter { card in
+                guard card.status == status else { return false }
+                guard !terms.isEmpty else { return true }
+                let haystack = [
+                    card.project, card.title, card.status,
+                    "#\(card.index)", String(card.index), card.note ?? ""
+                ].joined(separator: " ")
+                return terms.allSatisfy {
+                    haystack.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+                }
+            }
+            .sorted { lhs, rhs in
+                let projectOrder = lhs.project.localizedCaseInsensitiveCompare(rhs.project)
+                if projectOrder == .orderedSame { return lhs.index > rhs.index }
+                return projectOrder == .orderedAscending
+            }
+    }
+
     static func load(commandemPath: String?) async -> [Card] {
         let r = await CommandemExec.capture(commandemPath: commandemPath, ["roadmap", "--board", "--json"])
         guard r.ok, let data = r.output.data(using: .utf8),
