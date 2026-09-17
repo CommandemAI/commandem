@@ -4591,7 +4591,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Committee audit follow-ups: provider-safe thinking and transport evidence"
-  status = "now"
+  status = "done"
   note = "Trigger: the first successful Claude Haiku plus Codex phase-416 committee run on 2026-09-16. Evidence: Codex found provider context is lost at two thinking display seams and that the mobile cancellation replacement proves producer termination rather than URLSession cancellation; Haiku identified missing non-Claude web-dispatch coverage and requested captured OSC edge cases. Mechanism: display and test seams discard provider or transport detail even though runtime routing retains it. Done means provider-aware thinking remains byte-exact outside Codex, non-Claude dispatch is exercised, cancellation reaches the HTTP transport, and real/captured OSC variants are pinned."
   issue = 0
 
@@ -4607,10 +4607,15 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Pin OSC sanitization with captured interrupted and nested escape fixtures"
+    done = true
 
   [[phase.comment]]
     text = "2026-09-17 provider seam fixed. Trigger: Codex-only Markdown boundary repair was applied with a default provider at the live view and a requested-provider fallback when settling history. Change: carry the actual hello provider through both paths and include provider in equatable rendering. Evidence: 13 TranscriptToolRunTests and 18 ChatMessageRowTests pass, including Claude, Gemini, Antigravity, and local thinking remaining byte-exact while Codex repair still applies. Confidence: high for both live and settled display paths."
     at = "2026-09-17T16:09:26Z"
+
+  [[phase.comment]]
+    text = "CLOSED 2026-09-17. Trigger: committee review found that evidence stopped above the provider and transport boundaries. Findings and changes: the new HTTP test exposed that non-Claude /api/chat sent plain text into ChatViaAgent's JSON-only input and failed before provider launch, so the endpoint now emits the structured text envelope and a fake Codex proves hello, thinking, message, usage, and session propagation end to end; iOS cancellation now proves URLProtocol.stopLoading after live URLSession work starts, rather than observing only producer termination; captured unterminated and nested OSC shapes are pinned, with torn controls stripped only through their physical line so later diagnostics survive. Evidence: three focused Go web-chat tests pass, all 41 iOS logic tests pass, and 10 ChatCapacityError tests pass. Combined with the provider-aware thinking slice, all four acceptance tasks are proven. Confidence: high at deterministic HTTP/URLSession/display seams; no cloud quota was spent."
+    at = "2026-09-17T16:15:12Z"
 
 [[phase]]
   title = "Mobile chat rendering parity"

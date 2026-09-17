@@ -49,6 +49,24 @@ final class StubURLProtocol: URLProtocol {
     override func stopLoading() {}
 }
 
+// A request that deliberately never produces a response. URLSession must call
+// stopLoading when chatStream's consumer goes away; observing only the Swift
+// producer Task would miss a transport that kept running underneath it.
+private final class BlockingURLProtocol: URLProtocol {
+    nonisolated(unsafe) static var started = CancellationProbe()
+    nonisolated(unsafe) static var stopped = CancellationProbe()
+
+    static func reset() {
+        started = CancellationProbe()
+        stopped = CancellationProbe()
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { Self.started.mark() }
+    override func stopLoading() { Self.stopped.mark() }
+}
+
 private final class CancellationProbe: @unchecked Sendable {
     private let lock = NSLock()
     private var value = false
@@ -291,6 +309,33 @@ final class CommandemAPITests: XCTestCase {
         }
         XCTAssertTrue(cancelled.wasMarked,
                       "cancelling the consumer must terminate the producer task")
+    }
+
+    func testCancellingChatStreamStopsURLSessionTransport() async throws {
+        BlockingURLProtocol.reset()
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [BlockingURLProtocol.self]
+        let session = URLSession(configuration: config)
+        let api = freshAPI()
+        let consumer = Task {
+            for try await _ in api.chatStream(
+                project: "commandem", resume: "", message: "hello",
+                idempotencyKey: "transport-cancel-test", session: session) {}
+        }
+
+        for _ in 0..<80 where !BlockingURLProtocol.started.wasMarked {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertTrue(BlockingURLProtocol.started.wasMarked,
+                      "the test must reach live URLSession work before cancellation")
+
+        consumer.cancel()
+        for _ in 0..<80 where !BlockingURLProtocol.stopped.wasMarked {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertTrue(BlockingURLProtocol.stopped.wasMarked,
+                      "stream cancellation must call URLProtocol.stopLoading")
+        session.invalidateAndCancel()
     }
 
     func testChatStreamCarriesProviderModelAndEffort() {
