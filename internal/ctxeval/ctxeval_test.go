@@ -48,6 +48,27 @@ func TestBatteryIntegrity(t *testing.T) {
 	}
 }
 
+func TestProjectBriefTasksUseNonDerivableExactChecks(t *testing.T) {
+	tasks := ProjectBriefTasks("unique project guide")
+	if len(tasks) != 3 {
+		t.Fatalf("brief tasks = %d, want 3", len(tasks))
+	}
+	for _, task := range tasks {
+		if task.Context != "unique project guide" || task.Kind != KindDirective {
+			t.Fatalf("task did not carry exact guide: %+v", task)
+		}
+	}
+	if !tasks[0].Check("`commandem workbench ls PROJECT`") || tasks[0].Check("git status") {
+		t.Fatal("workbench checker is not exact")
+	}
+	if !tasks[1].Check("commandem roadmap <project>") || tasks[1].Check("open roadmap") {
+		t.Fatal("roadmap checker is not exact")
+	}
+	if !tasks[2].Check("options-multi") || tasks[2].Check("options") {
+		t.Fatal("multi-option checker is not exact")
+	}
+}
+
 func TestCommitChecker(t *testing.T) {
 	check := taskByID(t, "directive-commit").Check
 	cases := map[string]bool{
