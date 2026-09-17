@@ -9,18 +9,18 @@
 <meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)" />
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
 <title>Commandem — mission control for coding agents across many repos</title>
-<meta name="description" content="One window that tells you what needs you across every repo, routes the best agent per project, and runs them unattended — isolated, tested, and on your own machine. Frontier models, your Claude subscription, open source." />
+<meta name="description" content="One window that tells you what needs you across every repo, routes the best agent per project, and runs them unattended — isolated, tested, and on your own machine. Frontier models, your existing agent subscriptions. Open-source release coming soon." />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://commandem.app/" />
 <meta property="og:title" content="Commandem — command your fleet of coding agents" />
-<meta property="og:description" content="One window that tells you what needs you across every repo, routes the best agent per project, and runs them unattended. Frontier models, your machine, your subscription. Open source." />
+<meta property="og:description" content="One window that tells you what needs you across every repo, routes the best agent per project, and runs them unattended. Frontier models, your machine, your subscription. Open-source release coming soon." />
 <meta property="og:image" content="https://commandem.app/og-card.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta property="og:site_name" content="Commandem" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="Commandem — command your fleet of coding agents" />
-<meta name="twitter:description" content="One window that tells you what needs you across every repo, routes the best agent per project, and runs them unattended. Frontier models, your machine, your subscription. Open source." />
+<meta name="twitter:description" content="One window that tells you what needs you across every repo, routes the best agent per project, and runs them unattended. Frontier models, your machine, your subscription. Open-source release coming soon." />
 <meta name="twitter:image" content="https://commandem.app/og-card.png" />
 <!--
   The public landing page: the front door that hangs the recipe gallery
@@ -247,7 +247,7 @@
     <a class="link hide-mobile" href="#no-dead-ends">No dead ends</a>
     <a class="link" href="./playground.html">Playground</a>
     <a class="link" href="./storefront.html">Marketplace</a>
-    <a class="gh" href="https://github.com/Scarcrux/commandem">GitHub &#8599;</a>
+    <span class="gh" title="Open-source release coming soon">GitHub &middot; soon</span>
   </div>
 </nav>
 
@@ -255,7 +255,7 @@
 
   <!-- ===================== HERO ===================== -->
   <section class="hero">
-    <span class="eyebrow"><span class="pip"></span> Open source &middot; runs on your machine &middot; your Claude subscription</span>
+    <span class="eyebrow"><span class="pip"></span> Open-source release coming soon &middot; runs on your machine &middot; your existing agent subscriptions</span>
     <h1>Mission control for <span class="grad">every repo you're shipping</span>.</h1>
     <p class="lead">
       You don't work in one repo &mdash; you've got eight, each with failing checks, open PRs,
@@ -263,13 +263,8 @@
       you across all of them, and dispatches the work back.
     </p>
     <div class="cta">
-      <a class="btn" href="https://github.com/Scarcrux/commandem">Get it on GitHub</a>
+      <span class="btn" aria-disabled="true" style="cursor:default">Coming soon</span>
       <a class="btn ghost" href="./storefront.html">Browse the marketplace &rarr;</a>
-    </div>
-    <div class="install">
-      <span class="dollar">$</span>
-      <code id="install-cmd">go install github.com/Scarcrux/commandem/cmd/commandem@latest</code>
-      <button class="copy" id="install-copy" type="button">Copy</button>
     </div>
 
     <div class="hero-shot">
@@ -452,7 +447,7 @@
         <div class="ic">&#9737;</div>
         <div class="k">No middleman</div>
         <h3>Commandem never sees your code</h3>
-        <p>A single Go binary &mdash; no accounts, no hosted backend, no telemetry. Your registry, chats, and memory live on <em>your</em> disk, and you talk to the model provider <strong>directly</strong>, with your own subscription or key. We honestly can't say "your code never leaves your machine" &mdash; frontier models run in <em>their</em> cloud, under <em>their</em> terms. What we can say: nothing is routed through us, and you keep the receipts. <a href="https://github.com/Scarcrux/commandem#privacy">What actually leaves &rarr;</a></p>
+        <p>A single Go binary &mdash; no accounts, no hosted backend, no telemetry. Your registry, chats, and memory live on <em>your</em> disk, and you talk to the model provider <strong>directly</strong>, with your own subscription or key. We honestly can't say "your code never leaves your machine" &mdash; frontier models run in <em>their</em> cloud, under <em>their</em> terms. What we can say: nothing is routed through us, and you keep the receipts.</p>
       </div>
     </div>
   </section>
@@ -501,9 +496,9 @@
   <!-- ===================== FINAL CTA ===================== -->
   <section class="final">
     <h2>One binary. Every repo. On your machine.</h2>
-    <p>Install it, point it at your projects folder, and see what needs you.</p>
+    <p>Coming soon &mdash; point it at your projects folder and see what needs you.</p>
     <div class="cta">
-      <a class="btn" href="https://github.com/Scarcrux/commandem">Get it on GitHub</a>
+      <span class="btn" aria-disabled="true" style="cursor:default">Coming soon</span>
       <a class="btn ghost" href="./storefront.html">Browse the marketplace &rarr;</a>
     </div>
     <div class="install">
@@ -514,12 +509,10 @@
 
   <footer>
     <div class="links">
-      <a href="https://github.com/Scarcrux/commandem">GitHub</a>
       <a href="./gallery.html">Recipe gallery</a>
       <a href="./playground.html">Playground</a>
-      <a href="https://github.com/Scarcrux/commandem#readme">Docs</a>
     </div>
-    Your machine. Your subscription. Open source.
+    Your machine. Your subscription. Open-source release coming soon.
   </footer>
 
 </main>
