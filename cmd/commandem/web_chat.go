@@ -497,7 +497,15 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 		Model:      req.Model,
 		Effort:     req.Effort,
 	}
-	var in io.Reader = strings.NewReader(req.Message + "\n")
+	turnInput := req.Message + "\n"
+	if agentName != "claude" {
+		// ChatViaAgent consumes the same structured user-turn envelope as the
+		// desktop chat proxy. Claude's persistent stream accepts the historical
+		// plain line; resume-per-turn adapters reject it before provider launch.
+		encoded, _ := json.Marshal(map[string]string{"text": req.Message})
+		turnInput = string(encoded) + "\n"
+	}
+	var in io.Reader = strings.NewReader(turnInput)
 	var out io.Writer = fw
 	if req.Approve {
 		// STEERING: arm the interactive gate + keep stdin OPEN via a pipe so a
@@ -511,7 +519,7 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 		chatDecisions.register(req.IdempotencyKey, pw)
 		defer chatDecisions.unregister(req.IdempotencyKey)
 		defer pw.Close()
-		go func() { _, _ = io.WriteString(pw, req.Message+"\n") }()
+		go func() { _, _ = io.WriteString(pw, turnInput) }()
 	}
 	var err error
 	if agentName == "claude" {

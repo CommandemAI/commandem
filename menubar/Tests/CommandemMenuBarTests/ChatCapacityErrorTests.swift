@@ -50,6 +50,25 @@ final class ChatCapacityErrorTests: XCTestCase {
         XCTAssertEqual(ChatCapacityError.sanitized(raw), "link\nimportant failure")
     }
 
+    func testCapturedInterruptedOSCKeepsFollowingDiagnostic() {
+        let raw = "transport worker stopped\n"
+            + "\u{001B}]8;;https://accounts.example.invalid/auth\n"
+            + "provider authentication failed"
+        XCTAssertEqual(
+            ChatCapacityError.sanitized(raw),
+            "transport worker stopped\nprovider authentication failed")
+    }
+
+    func testCapturedNestedOSCEscapesDoNotConsumeVisibleText() {
+        // A title-setting OSC interrupted an OSC-8 opener in one captured
+        // worker line. The first terminator closes the nested control; the
+        // later OSC-8 closer must still be removed independently.
+        let raw = "\u{001B}]8;;https://example.invalid"
+            + "\u{001B}]0;provider worker\u{0007}visible failure"
+            + "\u{001B}]8;;\u{001B}\\"
+        XCTAssertEqual(ChatCapacityError.sanitized(raw), "visible failure")
+    }
+
     func testUnattributedHTTP451KeepsItsOriginalDiagnostic() {
         let raw = "[mcp::transport::worker] UnexpectedServerResponse(HTTP 451)"
         XCTAssertEqual(ChatCapacityError.message(raw), raw)
