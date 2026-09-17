@@ -137,7 +137,11 @@ extension RoadmapView {
         }
 
         // MILESTONES -- the goals phases roll up to, each with its progress.
-        for m in milestones.prefix(3) {
+        // ALL of them: a silent prefix(3) here made six of nine milestones
+        // "disappear" (owner, 2026-09-17, more than once) with no data lost.
+        // Nine short cards is the short-and-shallow case the document rule
+        // allows; a cap must always show a "+N more", never hide.
+        for m in milestones {
             let msStart = out.length
             let done = m.phases_done ?? 0, total = max(1, m.phases_total ?? 0)
             let tint = statusNSColor(m.status ?? "")

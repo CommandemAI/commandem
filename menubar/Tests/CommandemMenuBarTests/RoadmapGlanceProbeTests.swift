@@ -131,6 +131,21 @@ final class RoadmapGlanceDocTests: XCTestCase {
         XCTAssertFalse(titleLinked)
     }
 
+    func testEveryMilestoneIsRenderedNeverASilentSubset() {
+        // 2026-09-17: the glance rendered milestones.prefix(3), so a roadmap
+        // with nine showed three and the owner read it as data loss (twice).
+        // Every milestone the manifest defines must appear in the glance.
+        let ms = (1...9).map {
+            RoadmapMilestone(title: "Milestone \($0) unique-title-\($0)", why: nil, status: "next",
+                             due: nil, phases_done: 0, phases_total: 1)
+        }
+        let doc = RoadmapView.glanceDoc(phases: [phase("p", "now")], milestones: ms,
+                                        order: [0], hiddenOpen: 0, doneCount: 0)
+        for m in ms {
+            XCTAssertTrue(doc.string.contains(m.title), "glance must show \(m.title)")
+        }
+    }
+
     func testMilestonesRenderPillsAndProgressBars() {
         let doc = RoadmapView.glanceDoc(
             phases: [phase("p", "now")],
