@@ -12,6 +12,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/brief"
 	"github.com/CommandemAI/commandem/internal/lowpri"
 	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
 // briefEdit opens the directives SOURCE (directives.md) in $VISUAL/$EDITOR
@@ -91,7 +92,7 @@ func briefSyncOne(label, path, composed string, apply bool) (changed, errored bo
 // implicit fleet sweep skips these derived entries.
 func isAgentWorkbenchConfig(c registry.ProjectConfig) bool {
 	for _, tag := range c.Tags {
-		if tag == "agent-worktree" {
+		if tag == workbench.Tag {
 			return true
 		}
 	}

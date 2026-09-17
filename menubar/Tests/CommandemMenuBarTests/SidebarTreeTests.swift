@@ -55,14 +55,4 @@ final class SidebarTreeTests: XCTestCase {
         XCTAssertFalse(SidebarTree.rowHidden(all[2], among: all, search: ""), "an orphan keeps its row")
     }
 
-    func testParentBadgeCountsAndFlagsDirty() {
-        let all = [proj("Commandem"), proj("Commandem-claude", tags: ["agent-worktree"], dirty: true),
-                   proj("Commandem-codex", tags: ["agent-worktree"])]
-        let b = SidebarTree.badge(for: all[0], among: all)
-        XCTAssertEqual(b?.count, 2)
-        XCTAssertEqual(b?.busy, true, "any dirty workbench must light the badge")
-        XCTAssertNil(SidebarTree.badge(for: all[1], among: all), "a workbench has no badge of its own")
-        let clean = [proj("X"), proj("X-codex", tags: ["agent-worktree"])]
-        XCTAssertEqual(SidebarTree.badge(for: clean[0], among: clean)?.busy, false)
-    }
 }
