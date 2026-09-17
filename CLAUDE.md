@@ -3357,6 +3357,26 @@ hard rule, not a default to weigh against convenience.
   cloned, cached, or indexed within seconds), so the bar is prior
   approval, never after-the-fact disclosure.
 
+## Isolate concurrent repository work in agent workbenches
+
+Before changing files in a tracked repository, check `commandem workbench ls
+<project>`. When another agent or session may be working in the repository,
+make every implementation change in your provider's durable workbench rather
+than the primary checkout:
+
+- Create it once with `commandem workbench new <agent> <project>`, then work
+  from the directory reported by `commandem workbench ls <project>`.
+- Keep the primary checkout as the integration lane. Do not create or leave
+  new source or test files there while concurrent work is possible.
+- Commit one coherent unit in the workbench and immediately run `commandem
+  workbench land <agent> <project>` so the agent branch returns to trunk.
+- If work already began in the primary checkout, migrate only the changes you
+  own into your workbench. Preserve every other dirty or untracked file.
+
+Do not bypass a workbench or its commit gate to save time. Shared-checkout
+collisions waste builds, tokens, and user time; isolation is part of finishing
+the work, not an optional cleanup step.
+
 ## Renaming a project folder: migrate its chat history
 
 Claude stores each session under `~/.claude/projects/<cwd-with-slashes-as-dashes>/`,
@@ -3475,8 +3495,8 @@ unconvicted fix regressed.
 
 Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
 
+- [2026-09-17; mem-e92de710dcdb] feat(settings): ship unified agent and model manager The manager was installed from a dirty tree but could not be committed because hook stashing separated its ...
+- [2026-09-16; mem-f132ace935c7] feat(voice): tolerate wake-word recognition variants Physical microphone testing confirmed capture works, then exposed that speech recognition can pluralize or slightly ...
 - [2026-09-16; mem-39fc037fc3c4] feat(cli): finish audit controls, scoped status, and safe replace The CLI source and generated contracts had diverged while overlapping work was held back, which let a ...
-- [2026-09-16; mem-9f5be9ce26d5] docs(roadmap): phase -- agent-agnostic user-facing copy Owner: too many tooltips/references say claude rather than generalizing. Audited scope: 76 Swift user-facing ...
-- [2026-09-16; mem-afef1303af04] docs(roadmap): record arm E -- wording drives false claims, one-line product lever Files changed: commit 1cf32d35331eca205d09d584cefc5d098dbe2b34 Author: Scarcrux ...
 
 <!-- commandem:managed:end -->
