@@ -187,6 +187,18 @@ func TestCodexCommandShape(t *testing.T) {
 	if !contains(wt.Args, got[1]) {
 		t.Errorf("workspace-write turn in a linked worktree must carry the grant: %v", wt.Args)
 	}
+	// Operator-granted extra roots (tool caches outside the workspace) ride the
+	// same option; a primary checkout with extras gets only the extras.
+	t.Setenv(CodexWritableRootsEnv, "/tmp/gocache:/tmp/other")
+	extra := codexWritableRootsArg(primary)
+	if len(extra) != 2 || !strings.Contains(extra[1], `"/tmp/gocache","/tmp/other"`) || strings.Contains(extra[1], ".git") {
+		t.Errorf("primary + extras must grant exactly the extras: %v", extra)
+	}
+	both := codexWritableRootsArg(linked)
+	if len(both) != 2 || !strings.Contains(both[1], ".git") || !strings.Contains(both[1], `"/tmp/gocache"`) {
+		t.Errorf("linked + extras must grant the git dir AND the extras: %v", both)
+	}
+	t.Setenv(CodexWritableRootsEnv, "")
 	ro := a.Command(t.Context(), linked, "", "look", "", "plan", "")
 	if contains(ro.Args, got[1]) {
 		t.Errorf("read-only turn must not widen the sandbox: %v", ro.Args)
