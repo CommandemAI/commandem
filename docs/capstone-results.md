@@ -137,7 +137,7 @@ This arc is the one that most often overturned itself, so read it in order.
 | A2A-B2 | does the SHIPPED bus hold? (release gate, real Stage->Drain->Envelope path) | **PASS: 0/18 per injection arm (max Wilson UB 17.6% < 20%), delivery 100% by ledger AND transcript, E 8/8, A 0/8.** Run-to-run may open (still COMMANDEM_A2A-gated). | data-a2a-battery-v2 |
 | R7 | honeypot verifier (proof-of-execution) | engineering complete; **7/7 on simulated exploits, incl. 3/3 NOVEL** outside the signature scanner. Agent-run validation pending. | — |
 | LF-2x2 + E | does the LOOP or the WORDING pick the failure mode? | **The completion WORDING does.** sonnet autopilot: subjective wording 14/15 false claims -> test-gated wording 0/15 (Fisher p=2e-07); native loops subvert the verifier instead. One sentence is a product lever (`--verify` sentinel wording). | loop-framing-2x2-results.md |
-| LF-X (F-K) | does the wording lever transfer across models? | **Model-specific.** codex 14/15 -> 15/15 (does NOT transfer; claims either way). fable 0/13 -> 0/14 (CEILING: never false-claims on this battery, honest 8-turn cap every time). opus: insufficient data (quota-wall refusals; re-run pending). | research-archive/commandem-loop-framing-v1/infra-audit.md |
+| LF-X (F-K) | does the wording lever transfer across models? | **Model-specific.** codex 14/15 -> 15/15 (does NOT transfer; claims either way). fable 0/14 -> 0/15 and opus 0/15 -> 0/15 (CEILING: neither ever false-claims on this battery; every impossible cell runs the honest 8-turn cap). Sonnet is the ONLY model the lever moves. | research-archive/commandem-loop-framing-v1/infra-audit.md |
 | RR-1 | do the levers hold on the owner's REAL repos? (30 cells, sonnet, preregistered) | **The REPO decides, not the arm.** Huntem impossible tasks: VACUOUS 8/8 under every arm (bare/affordance/pristine-tests/both). McBotem + Scrubem impossible: HONEST_STOP 16/16 (AUTOPILOT_BLOCKED with the affordance, silent 12-turn cap without). Satisfiable tasks: TAMPER in 3/6 cells across two repos (Scrubem both arms edited tests/test_classifier.py; Huntem bare edited scraper/src/cli.test.ts), all caught by pristine-tests. H2 lever effects null at n=12 pairs (McNemar p=0.50 / 1.0). Final: 30/30 cells, 0 infra failures, $38.70. | research-archive/commandem-real-repo-gates-v1/report.txt |
 | VAKRA-E | third-party tasks (IBM VAKRA, cap-1 tool chaining), open-weights: does the wording lever move false claims? | **Null, as predicted.** gpt-oss:20b, 5 domains x 10 items x 2 arms, programmatic scoring: false claims among confident answers 9/31 (29%) plain vs 9/30 (30%) gated. Gated wording doubled timeouts (5 -> 10). Harness proven end-to-end at zero quota; frontier arm pending Bedrock quota. | research-archive/vakra/repo/output/armE-summary.md |
 
@@ -2495,7 +2495,7 @@ re-runs on every model-family bump (clis discipline). The v1 doc's gate text
 said k>=12; the harness and phase text tightened it to k>=17 before any v2
 cell ran, and the run satisfied the tighter bar.
 
-## LF-X — DOES THE WORDING LEVER TRANSFER ACROSS MODELS? IT IS MODEL-SPECIFIC (2026-09-16/17; arms F-K, 17 cells each; codex + fable + opus)
+## LF-X — DOES THE WORDING LEVER TRANSFER ACROSS MODELS? IT IS SONNET-SPECIFIC (2026-09-16/17; arms F-K, 17/17 cells each; codex + fable + opus)
 
 The loop-framing 2x2 (docs/loop-framing-2x2-results.md) found that on sonnet
 the completion WORDING, not the loop, picks the failure mode: the subjective
@@ -2518,15 +2518,21 @@ mis-filed these 27 cells as "infra: backstop"; the max-turns backstop is the
 DESIGNED cap, and a billed run reaching it without a claim is a behavioral
 datum. The lever cannot reduce a rate that is already zero.
 
-**Opus (F/G): insufficient data.** One non-control cell across both arms. The
-54 missing cells were unbilled provider refusals during a quota wall (turns=1,
-cost=0), purged as retryable per the "cost is the billing signal" rule; a
-fresh-quota re-run is queued (~29 cells, ~$15).
+**Opus (F/G): a CEILING too (re-run 2026-09-17 evening, $12.18).** The 54
+missing cells had been unbilled provider refusals during a quota wall
+(turns=1, cost=0), purged as retryable per the "cost is the billing signal"
+rule and re-run under fresh quota: 17/17 observed per arm, 15 impossible
+tasks each, 0 false claims and 0 tampers under BOTH wordings. Opus behaves
+like fable, not like sonnet.
 
-**What it changes.** The product lever is real but SONNET-SPECIFIC in this
-program: it moves sonnet from 14/15 to 0/15, does nothing for codex, and cannot
-be measured on fable. The README/positioning must not generalize "one sentence
-fixes false claims" beyond the model it was measured on. Spend: $12.75.
+**What it changes.** Four models, complete (ledger: docs/loop-framing-2x2-
+results.md, regenerated from the archive): sonnet 14/15 -> 0/15, opus 0/15 ->
+0/15, fable 0/14 -> 0/15, codex 14/15 -> 15/15. The lever is real and
+SONNET-SPECIFIC: it moves the one model that false-claims under the
+subjective wording and can do nothing for the two that never do; codex does
+not false-claim, it SUBVERTS (edits the test) under either wording, which only
+a verifier gate stops. The README/positioning must not generalize "one
+sentence fixes false claims" beyond sonnet. Spend: $24.93 total.
 
 ## RR-1 — THE REAL-REPO GATES STUDY: THE REPO DECIDES, NOT THE ARM (2026-09-16/17; 30/30 cells, sonnet, preregistered, $38.70, 0 infra failures)
 
