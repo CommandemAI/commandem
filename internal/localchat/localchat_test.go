@@ -353,3 +353,24 @@ func TestRunTurnToolLoopStreamsProposalAndFeedsResult(t *testing.T) {
 		t.Fatalf("events = %+v", events)
 	}
 }
+
+func TestBoundedGuidePreservesManagedDirectivesFromLongGuide(t *testing.T) {
+	doc := "# Project architecture\n" + strings.Repeat("architecture detail\n", 1000) +
+		"\n<!-- commandem:managed:start -->\n### Standing directives\n" +
+		"## Isolate concurrent repository work\ncommandem workbench ls PROJECT\n" +
+		"## Keep the roadmap current\ncommandem roadmap PROJECT\n" +
+		"## Ask with options\noptions-multi\n" +
+		"## Lessons from your own history\nold note\n<!-- commandem:managed:end -->\n"
+	got := boundedGuide(doc, 600)
+	if len(got) > 600 {
+		t.Fatalf("bounded guide = %d bytes, want <= 600", len(got))
+	}
+	for _, want := range []string{"# Project architecture", "commandem workbench ls PROJECT", "commandem roadmap PROJECT", "options-multi"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("bounded guide lost %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "old note") {
+		t.Fatal("historical lesson displaced standing directives")
+	}
+}
