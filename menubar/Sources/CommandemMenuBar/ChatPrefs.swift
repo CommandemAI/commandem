@@ -630,13 +630,13 @@ enum ChatAutoContinuePrefs {
 // global default fallback, "default" = let claude decide.
 enum ChatModelPrefs {
     // Stored values are passed verbatim as `claude --model`. "default"
-    // lets claude decide; opus/sonnet/haiku are claude's built-in short
-    // aliases. Fable 5 (the new top tier, GA 2026-06-09) has NO short
-    // alias in the bundled claude yet -- `--model fable` errors, only the
-    // full id `claude-fable-5` resolves -- so it's stored by full id and
-    // shown via label(). Re-verify the alias on a claude upgrade; if a
-    // `fable` alias lands, this can switch to it.
-    static let all = ["default", "claude-fable-5", "opus", "sonnet", "haiku"]
+    // lets claude decide; fable/opus/sonnet/haiku are claude's short aliases
+    // (the `fable` alias landed by claude 2.1.269; the bare full id
+    // "claude-fable-5" is kept as a compat entry for prefs written before it,
+    // and pins the older Fable 5 build rather than following the alias).
+    // RE-VERIFY on a claude upgrade: `claude -p ok --model <alias>
+    // --output-format json` reports the resolved id under modelUsage.
+    static let all = ["default", "fable", "opus", "sonnet", "haiku", "claude-fable-5"]
     static let defaultKey = "commandem.defaultChatModel"
     private static func key(_ p: String) -> String { "commandem.chatModel.\(p)" }
     // Friendly dropdown label for a stored --model value; the value
@@ -645,20 +645,21 @@ enum ChatModelPrefs {
     // showing a bare "default" the user can't interpret.
     // The exact version each short alias currently resolves to in the bundled
     // claude. Shown in the menu so a user can tell WHICH opus/sonnet/haiku they
-    // are on -- several are live at once ("opus" alone is ambiguous across 4.6 /
-    // 4.7 / 4.8). Display ONLY: the stored value stays the alias, so claude keeps
-    // resolving the latest. RE-VERIFY on a claude upgrade (the same maintenance
-    // the fable-5 note carries); source: the model IDs in CLAUDE.md.
+    // are on -- several are live at once. Display ONLY: the stored value stays
+    // the alias, so claude keeps resolving the latest. Verified 2026-09-17
+    // against claude 2.1.269 via modelUsage (fable->claude-fable-5-1,
+    // opus->claude-opus-5, sonnet->claude-sonnet-5, haiku->claude-haiku-4-5).
     static let aliasVersion: [String: String] = [
-        "opus": "Opus 4.8",
-        "sonnet": "Sonnet 4.6",
+        "fable": "Fable 5.1",
+        "opus": "Opus 5",
+        "sonnet": "Sonnet 5",
         "haiku": "Haiku 4.5",
     ]
 
     static func label(_ m: String) -> String {
         switch m {
         case "default": return "Claude's default"
-        case "claude-fable-5": return "Fable 5"
+        case "claude-fable-5": return "Fable 5 (pinned)"
         default:
             if let v = aliasVersion[m] { return v }
             return m

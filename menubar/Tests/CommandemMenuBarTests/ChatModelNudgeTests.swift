@@ -183,8 +183,8 @@ final class ChatModelNudgeTests: XCTestCase {
 
     func testSuggestionMessageAndButtonForModelOnly() {
         let s = ChatModelNudge.Suggestion(model: "sonnet", effort: nil, tier: "moderate")
-        XCTAssertEqual(s.message, "This looks routine — Sonnet 4.6 would be faster")
-        XCTAssertEqual(s.buttonTitle, "Use Sonnet 4.6")
+        XCTAssertEqual(s.message, "This looks routine — Sonnet 5 would be faster")
+        XCTAssertEqual(s.buttonTitle, "Use Sonnet 5")
     }
 
     func testSuggestionMessageAndButtonForEffortOnly() {
