@@ -94,20 +94,25 @@ final class CommandemChatPaneTests: XCTestCase {
         }
     }
 
-    func testChatModelPrefsFableIsSelectableByFullID() {
-        // Fable 5 has no short `--model fable` alias in the bundled claude;
-        // only the full id resolves, so that's what must be stored/passed.
+    func testChatModelPrefsFableAliasAndPinnedID() {
+        // claude 2.1.269 resolves the bare `fable` alias (to Fable 5.1), so it is
+        // offered like opus/sonnet/haiku; the full id stays as a compat entry
+        // (prefs written before the alias existed) that pins the older build.
+        XCTAssertTrue(ChatModelPrefs.all.contains("fable"),
+                      "the `fable` alias resolves in current claude -- offer it")
         XCTAssertTrue(ChatModelPrefs.all.contains("claude-fable-5"),
-                      "fable must be offered by its full model id, not a bare alias")
-        XCTAssertFalse(ChatModelPrefs.all.contains("fable"),
-                       "bare `fable` alias does not resolve in claude — don't offer it")
+                      "the pinned full id must survive for prefs that stored it")
+        XCTAssertLessThan(ChatModelPrefs.all.firstIndex(of: "fable")!,
+                          ChatModelPrefs.all.firstIndex(of: "claude-fable-5")!,
+                          "the live alias is offered ahead of the pinned build")
     }
 
     func testChatModelPrefsLabel() {
         // The picker shows a friendly name; the tag (passed to claude)
         // stays the raw value.
-        XCTAssertEqual(ChatModelPrefs.label("claude-fable-5"), "Fable 5")
-        XCTAssertEqual(ChatModelPrefs.label("opus"), "Opus 4.8")  // alias shows its exact version
+        XCTAssertEqual(ChatModelPrefs.label("claude-fable-5"), "Fable 5 (pinned)")
+        XCTAssertEqual(ChatModelPrefs.label("fable"), "Fable 5.1")
+        XCTAssertEqual(ChatModelPrefs.label("opus"), "Opus 5")  // alias shows its exact version
         // "default" (no --model flag) is shown spelled-out, never a bare "default".
         XCTAssertEqual(ChatModelPrefs.label("default"), "Claude's default")
     }
