@@ -112,6 +112,7 @@ struct FleetView: View {
         }
         .listStyle(.insetGrouped)
         .mobileThemedScrollableBackground()
+        .accessibilityIdentifier("fleet.list")
         .overlay { if inFlight.isEmpty && receipts.isEmpty { emptyState } }
     }
 

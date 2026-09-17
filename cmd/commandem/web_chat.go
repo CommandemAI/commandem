@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,11 +15,15 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
+	codexsrc "github.com/Scarcrux/commandem/internal/sources/codex"
+	geminisrc "github.com/Scarcrux/commandem/internal/sources/gemini"
 )
 
-// The remote chat surface: retrieve + resume Claude chats over the same
+// The remote chat surface: retrieve + resume provider-qualified chats over the same
 // bearer-auth'd, Tailscale-frontable HTTP server as the rest of /api. Every
 // session stays ON THIS MACHINE (~/.claude transcripts); these endpoints only
 // read them and stream a resumed turn -- nothing syncs to a cloud, so the
@@ -41,12 +46,71 @@ func (s *webServer) handleSessions(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
 		return
 	}
-	sessions, err := claude.Sessions(p.WorkingDir)
+	provider := normalizedWebChatProvider(r.URL.Query().Get("provider"))
+	sessions, err := webSessionsFor(provider, p.WorkingDir)
 	if err != nil {
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, map[string]any{"project": p.Name, "sessions": sessions})
+	writeJSON(w, map[string]any{"project": p.Name, "provider": provider, "sessions": sessions})
+}
+
+type webChatSession struct {
+	ID           string     `json:"id"`
+	Provider     string     `json:"provider"`
+	Title        string     `json:"title,omitempty"`
+	LastActivity *time.Time `json:"last_activity,omitempty"`
+	Messages     int        `json:"messages"`
+}
+
+func normalizedWebChatProvider(raw string) string {
+	p := strings.ToLower(strings.TrimSpace(raw))
+	if p == "" {
+		return "claude"
+	}
+	return p
+}
+
+func webSessionsFor(provider, workingDir string) ([]webChatSession, error) {
+	out := []webChatSession{}
+	switch provider {
+	case "claude":
+		rows, err := claude.Sessions(workingDir)
+		for _, row := range rows {
+			t := row.LastActivity
+			out = append(out, webChatSession{ID: row.ID, Provider: provider, Title: row.Title, LastActivity: &t, Messages: row.Messages})
+		}
+		return out, err
+	case "codex":
+		rows, err := codexsrc.ListSessions(workingDir)
+		for _, row := range rows {
+			t := row.LastActivity
+			out = append(out, webChatSession{ID: row.ID, Provider: provider, Title: row.Title, LastActivity: &t, Messages: row.Messages})
+		}
+		return out, err
+	case "gemini":
+		rows, err := geminisrc.ListSessions(workingDir)
+		for _, row := range rows {
+			var activity *time.Time
+			if t, parseErr := time.Parse(time.RFC3339, row.LastActivity); parseErr == nil {
+				activity = &t
+			}
+			out = append(out, webChatSession{ID: row.ID, Provider: provider, Title: row.Title, LastActivity: activity, Messages: row.Messages})
+		}
+		return out, err
+	case "local":
+		rows, err := localchat.ListSessionInfo(workingDir)
+		for _, row := range rows {
+			t := row.LastActivity
+			out = append(out, webChatSession{ID: row.ID, Provider: provider, Title: row.Title, LastActivity: &t, Messages: row.Messages})
+		}
+		return out, err
+	case "antigravity":
+		// The vendor exposes resume IDs but no verified local session index.
+		return out, nil
+	default:
+		return nil, fmt.Errorf("unsupported chat provider %q", provider)
+	}
 }
 
 // --- GET /api/session: one session's messages (read-only transcript) ---
@@ -68,17 +132,82 @@ func (s *webServer) handleSessionMessages(w http.ResponseWriter, r *http.Request
 		http.Error(w, `{"error":"missing id"}`, http.StatusBadRequest)
 		return
 	}
-	path, ok := claude.SessionPath(p.WorkingDir, id)
-	if !ok {
-		http.Error(w, `{"error":"session not found"}`, http.StatusNotFound)
-		return
-	}
-	msgs, err := readTranscriptMessages(path)
+	provider := normalizedWebChatProvider(r.URL.Query().Get("provider"))
+	msgs, err := webMessagesFor(provider, p.WorkingDir, id)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
+		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusNotFound)
 		return
 	}
-	writeJSON(w, map[string]any{"project": p.Name, "id": id, "messages": msgs})
+	writeJSON(w, map[string]any{"project": p.Name, "provider": provider, "id": id, "messages": msgs})
+}
+
+func webMessagesFor(provider, workingDir, id string) ([]webChatMessage, error) {
+	out := []webChatMessage{}
+	switch provider {
+	case "claude":
+		path, ok := claude.SessionPath(workingDir, id)
+		if !ok {
+			return nil, os.ErrNotExist
+		}
+		return readTranscriptMessages(path)
+	case "codex":
+		h, err := codexsrc.ReadHistory(workingDir, id)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range h.Messages {
+			out = append(out, webChatMessage{Role: m.Role, Text: m.Text})
+		}
+	case "gemini":
+		h, err := geminisrc.ReadHistory(workingDir, id)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range h.Messages {
+			out = append(out, webChatMessage{Role: m.Role, Text: m.Text})
+		}
+	case "local":
+		h, err := localchat.ReadHistory(workingDir, id)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range h.Messages {
+			var ts time.Time
+			if m.TS != "" {
+				ts, _ = time.Parse(time.RFC3339, m.TS)
+			}
+			out = append(out, webChatMessage{Role: m.Role, Text: m.Text, TS: ts})
+		}
+	default:
+		return nil, fmt.Errorf("provider %q does not expose readable local transcripts", provider)
+	}
+	return out, nil
+}
+
+type webChatProviderOption struct {
+	ID             string              `json:"id"`
+	Label          string              `json:"label"`
+	Models         []string            `json:"models"`
+	Efforts        []string            `json:"efforts"`
+	EffortsByModel map[string][]string `json:"efforts_by_model,omitempty"`
+}
+
+func (s *webServer) handleChatOptions(w http.ResponseWriter, r *http.Request) {
+	codexCatalog, _ := codexsrc.Models()
+	localModels := []string{}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+	defer cancel()
+	if base, err := localchat.ResolveServer(ctx); err == nil {
+		localModels, _ = llm.ListLocalModels(ctx, base)
+	}
+	withDefault := func(values []string) []string { return append([]string{"default"}, values...) }
+	writeJSON(w, map[string]any{"providers": []webChatProviderOption{
+		{ID: "claude", Label: "Claude", Models: []string{"default", "sonnet", "opus", "haiku"}, Efforts: []string{"default", "low", "medium", "high"}},
+		{ID: "codex", Label: "Codex", Models: withDefault(codexCatalog.Models), Efforts: []string{"default", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}, EffortsByModel: codexCatalog.Efforts},
+		{ID: "gemini", Label: "Gemini", Models: []string{"default"}, Efforts: []string{"default"}},
+		{ID: "antigravity", Label: "Antigravity", Models: []string{"default"}, Efforts: []string{"default", "low", "medium", "high"}},
+		{ID: "local", Label: "Local", Models: withDefault(localModels), Efforts: []string{"default"}},
+	}})
 }
 
 // webApproval is the paired-device projection of the shared approval registry.
@@ -236,6 +365,7 @@ func extractText(raw json.RawMessage) string {
 
 type webChatRequest struct {
 	Project        string `json:"project"`
+	Agent          string `json:"agent"`
 	Resume         string `json:"resume"` // session id to continue; "" starts fresh
 	Message        string `json:"message"`
 	Mode           string `json:"mode"`  // "" -> default
@@ -314,6 +444,29 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"approve requires idempotency_key (the decision channel key)"}`, http.StatusBadRequest)
 		return
 	}
+	agentName := normalizedWebChatProvider(req.Agent)
+	if agentName != "claude" {
+		if _, ok := agents.LookupTurnAgent(agentName); !ok {
+			http.Error(w, `{"error":"unsupported chat provider"}`, http.StatusBadRequest)
+			return
+		}
+	}
+	if req.Mode != "" && !agents.ValidModes[req.Mode] {
+		http.Error(w, `{"error":"unsupported permission mode"}`, http.StatusBadRequest)
+		return
+	}
+	effort := strings.TrimSpace(req.Effort)
+	if effort != "" && effort != "default" {
+		allowed := map[string]map[string]bool{
+			"claude":      {"low": true, "medium": true, "high": true},
+			"codex":       {"minimal": true, "low": true, "medium": true, "high": true, "xhigh": true, "max": true, "ultra": true},
+			"antigravity": {"low": true, "medium": true, "high": true},
+		}
+		if !allowed[agentName][effort] {
+			http.Error(w, `{"error":"selected provider does not support that effort"}`, http.StatusBadRequest)
+			return
+		}
+	}
 	p, code := resolveProject(req.Project)
 	if code != 0 {
 		http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
@@ -360,7 +513,12 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 		defer pw.Close()
 		go func() { _, _ = io.WriteString(pw, req.Message+"\n") }()
 	}
-	err := agents.Chat(ctx, opts, in, out)
+	var err error
+	if agentName == "claude" {
+		err = agents.Chat(ctx, opts, in, out)
+	} else if agent, ok := agents.LookupTurnAgent(agentName); ok {
+		err = agents.ChatViaAgent(ctx, agent, opts, in, out)
+	}
 	if err != nil && ctx.Err() == nil {
 		// The stream already started (status 200 sent), so surface the error as
 		// a final NDJSON error event rather than an HTTP code.
@@ -438,6 +596,27 @@ func (s *webServer) handlePair(w http.ResponseWriter, r *http.Request) {
 		"token": token, "name": finalName,
 		"allow_dispatch": s.cfg.AllowDispatch,
 	})
+}
+
+// --- DELETE /api/pair/current: revoke the calling paired device -----------
+
+func (s *webServer) handleUnpairCurrent(w http.ResponseWriter, r *http.Request) {
+	name, found, err := revokeDeviceToken(bearerToken(r))
+	if err != nil {
+		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
+		return
+	}
+	if !found {
+		// A static --token-file bearer is authenticated but does not represent a
+		// revocable device. Keep that distinction explicit for the client.
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"error": "this connection uses a static server token; remove it locally or revoke it on the Mac",
+		})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "name": name})
 }
 
 // --- GET /api/run/diff: review an agent-run's branch from the phone ---

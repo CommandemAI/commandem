@@ -41,6 +41,7 @@ struct ApprovalsView: View {
                     }
                     .listStyle(.insetGrouped)
                     .mobileThemedScrollableBackground()
+                    .accessibilityIdentifier("approvals.list")
                 }
             }
             .navigationTitle("Approvals")
@@ -154,5 +155,6 @@ private struct ApprovalInboxRow: View {
         }
         .padding(.vertical, 6)
         .overlay { if resolving { ProgressView() } }
+        .accessibilityIdentifier("approval.\(approval.id)")
     }
 }

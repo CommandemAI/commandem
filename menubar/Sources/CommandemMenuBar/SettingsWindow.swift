@@ -49,7 +49,7 @@ struct SettingsWindowView: View {
     @AppStorage(CustomMessages.thinkingWordsKey) private var thinkingWords = ""
     @AppStorage(CustomMessages.replyingLabelKey) private var replyingLabel = ""
     // Chat behavior (previously reachable only from the composer bar).
-    // The fleet agent's display name (default "Em"). Product surface only:
+    // The fleet agent's display name (default "Commander"). Product surface only:
     // substituted into chat + notification copy, never a model persona prompt,
     // never renames engine attribution. Two-way synced with settings.toml
     // `agent_name` (adopt at launch via PrefsSync; write-through on commit).
@@ -120,7 +120,7 @@ struct SettingsWindowView: View {
                           "color", "size", "message", "render", "markdown", "suggestion",
                           "reply", "nudge", "speed", "resume", "name", "identity", "em"],
         "audio": ["audio", "voice", "microphone", "mic", "input", "dictation", "speech",
-                  "recording"],
+                  "playback", "text to speech", "tts", "read aloud", "siri", "volume", "rate"],
         "agents": ["agent", "security", "autonomy", "elevated", "override", "power",
                    "directive", "brief", "floor", "guardrail", "approve"],
         "appearance": ["appearance", "theme", "color", "accent", "dark", "light",
@@ -136,7 +136,7 @@ struct SettingsWindowView: View {
 
     private let settingsSections: [(id: String, title: String, icon: String)] = [
         ("chat-defaults", "Chat", "bubble.left.and.bubble.right"),
-        ("audio", "Audio", "waveform"),
+        ("audio", "Audio", "speaker.wave.2"),
         ("agents", "Agents", "shield.lefthalf.filled"),
         ("appearance", "Appearance", "paintbrush"),
         ("layout", "Layout", "rectangle.split.3x1"),
@@ -433,6 +433,10 @@ struct SettingsWindowView: View {
                 DictationSettingsSection()
             }
             }
+            if showsTab("audio") { Section("Speech playback") {
+                SpeechPlaybackSettingsSection()
+            }
+            }
             if showsTab("layout") { Section("Layout") {
                 Picker("Project sidebar", selection: $sidebarCollapsed) {
                     Text("Current sidebar (names and status)").tag(false)
@@ -710,6 +714,7 @@ struct SettingsWindowView: View {
         "commandem.paneSplit", "commandem.roadmapAlwaysExpandDone",
         "commandem.sidebarStatus", "commandem.simpleLayout",
         "commandem.isolateComposer",
+        SpeechPlaybackPrefs.voiceKey, SpeechPlaybackPrefs.rateKey, SpeechPlaybackPrefs.volumeKey,
     ]
 
     /// Keys reset deliberately KEEPS: the user's curation (pins/hidden/home),

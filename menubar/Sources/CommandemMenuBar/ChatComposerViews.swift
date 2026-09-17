@@ -373,11 +373,10 @@ extension ChatPaneView {
             themeGeneration: composerThemeGeneration)
     }
 
-    // rewindBar sits atop the composer. In edit-rewind mode it shows which
-    // message will be branched, with a Cancel. Otherwise, when the last turn
-    // is a finished assistant reply, it shows a hint that Up edits your last
-    // message. It also carried a Regenerate button until 2026-09-06; see the
-    // note at the branch itself for why that was removed.
+    // rewindBar appears only while edit-rewind is active. It shows which
+    // message will be branched, with a Cancel; the idle keyboard hint was
+    // removed because it permanently consumed composer space for a shortcut
+    // already listed in Keyboard Shortcuts.
     @ViewBuilder
     private var rewindBar: some View {
         if let n = rewindBeforeIndex {
@@ -396,25 +395,6 @@ extension ChatPaneView {
             .foregroundStyle(.orange)
             .padding(.horizontal, Space.md)
             .padding(.vertical, 5)
-        } else if !chat.busy, chat.lastVisibleRole == "assistant" {
-            // Regenerate REMOVED (owner, 2026-09-06: "what is the point of that
-            // stupid feature? i've never used it"). It fails the power-user test
-            // -- plain claude re-rolls a turn, so it was a pure convenience
-            // import from mass-market chat UX, where conversations are short and
-            // throwaway. Here a session runs for weeks (28k lines), so
-            // re-rolling the last turn is almost never wanted, and the control
-            // sat one position from Copy: a mis-click forked a month-long
-            // session into a near-empty branch that rendered blank, which read
-            // as total data loss. The rewind ENGINE stays -- Edit still uses
-            // editAndRewind, deliberately, because that one is chosen.
-            HStack(spacing: 10) {
-                Text("↑ to edit your last message")
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 4)
-            }
-            .font(.caption)
-            .padding(.horizontal, Space.md)
-            .padding(.vertical, Space.xs)
         }
     }
 
@@ -570,8 +550,8 @@ extension ChatPaneView {
                 Text("Weekly by model: Opus \(Int(o.rounded()))% · Sonnet \(Int((usage?.real?.sevenDaySonnet?.usedPercentage ?? 0).rounded()))%")
                     .font(.caption2).foregroundStyle(.secondary)
             }
-            if let r = usage?.real, r.isStale {
-                Text("Exact % captured \(r.ageShort) — may be stale; run a chat/terminal to refresh.")
+            if let r = usage?.real, r.isStale || r.isSessionStale {
+                Text("Exact % captured \(r.ageShort) — commandem only sees turns it drives, so work in a terminal or another Claude session is not counted here.")
                     .font(.caption2).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             } else if usage?.real == nil {
                 Text("Exact % needs an interactive terminal (statusLine). Showing live status only.")

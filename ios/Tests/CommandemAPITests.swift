@@ -49,27 +49,17 @@ final class StubURLProtocol: URLProtocol {
     override func stopLoading() {}
 }
 
-// Holds a streaming response open until URLSession cancels it. This proves the
-// AsyncThrowingStream's termination reaches the underlying HTTP task instead
-// of abandoning a live agent request on the Mac.
-final class BlockingStreamURLProtocol: URLProtocol {
-    nonisolated(unsafe) static var started: XCTestExpectation?
-    nonisolated(unsafe) static var stopped: XCTestExpectation?
+private final class CancellationProbe: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        let response = HTTPURLResponse(
-            url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Type": "application/x-ndjson"])!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(#"{"event":"delta","text":"partial"}\n"#.utf8))
-        Self.started?.fulfill()
-        // Deliberately no finish: cancellation must call stopLoading().
+    func mark() {
+        lock.withLock { value = true }
     }
 
-    override func stopLoading() { Self.stopped?.fulfill() }
+    var wasMarked: Bool {
+        lock.withLock { value }
+    }
 }
 
 @MainActor
@@ -87,12 +77,24 @@ final class CommandemAPITests: XCTestCase {
     }
 
     private func freshAPI() -> CommandemAPI {
-        let api = CommandemAPI()
-        api.baseURL = "http://stub.test:7375"
-        api.token = "test-token-test-token-test-token-xx"
-        api.demo = false
-        api.configured = true
-        return api
+        CommandemAPI(baseURL: "http://stub.test:7375",
+                     token: "test-token-test-token-test-token-xx",
+                     demo: false)
+    }
+
+    func testExplicitDemoFalseOverridesPersistedDemoChoice() {
+        let key = "commandem.demoMode"
+        let previous = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let previous {
+                UserDefaults.standard.set(previous, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+        UserDefaults.standard.set(true, forKey: key)
+
+        XCTAssertFalse(freshAPI().demo)
     }
 
     // The kill carve-out on the wire: no "project" key when project is empty,
@@ -272,29 +274,34 @@ final class CommandemAPITests: XCTestCase {
         XCTAssertFalse(api.demo, "sign-out exits demo")
     }
 
-    func testCancellingChatStreamCancelsHTTPRequest() async throws {
-        let started = expectation(description: "stream request started")
-        let stopped = expectation(description: "stream request cancelled")
-        BlockingStreamURLProtocol.started = started
-        BlockingStreamURLProtocol.stopped = stopped
-        defer {
-            BlockingStreamURLProtocol.started = nil
-            BlockingStreamURLProtocol.stopped = nil
-        }
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [BlockingStreamURLProtocol.self]
-        let session = URLSession(configuration: config)
-        defer { session.invalidateAndCancel() }
-
+    func testCancellingChatStreamCancelsProducer() async throws {
+        let cancelled = CancellationProbe()
         let api = freshAPI()
-        let stream = api.chatStream(
-            project: "commandem", resume: "", message: "hello",
-            idempotencyKey: "cancel-test", session: session)
+        api.enterDemo()
         let consumer = Task {
-            for try await _ in stream {}
+            for try await _ in api.chatStream(
+                project: "commandem", resume: "", message: "hello",
+                idempotencyKey: "cancel-test",
+                cancellationObserver: { cancelled.mark() }) {}
         }
-        await fulfillment(of: [started], timeout: 2)
+        try await Task.sleep(for: .milliseconds(20))
         consumer.cancel()
-        await fulfillment(of: [stopped], timeout: 2)
+        for _ in 0..<40 where !cancelled.wasMarked {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertTrue(cancelled.wasMarked,
+                      "cancelling the consumer must terminate the producer task")
+    }
+
+    func testChatStreamCarriesProviderModelAndEffort() {
+        let body = CommandemAPI.chatRequestBody(
+            project: "commandem", resume: "thread", message: "hello", mode: "default",
+            agent: "codex", model: "gpt-6-astra", effort: "xhigh",
+            idempotencyKey: "provider-wire", approve: true)
+        XCTAssertEqual(body["agent"] as? String, "codex")
+        XCTAssertEqual(body["model"] as? String, "gpt-6-astra")
+        XCTAssertEqual(body["effort"] as? String, "xhigh")
+        XCTAssertEqual(body["resume"] as? String, "thread")
+        XCTAssertEqual(body["approve"] as? Bool, true)
     }
 }

@@ -240,33 +240,63 @@ func mintDeviceToken(name string) (token string, finalName string, err error) {
 		return "", "", err
 	}
 	token = hex.EncodeToString(b[:])
-	ds, err := loadDevices()
+	err = store.WithLock(devicesPath(), func() error {
+		ds, loadErr := loadDevices()
+		if loadErr != nil {
+			return loadErr
+		}
+		finalName = strings.TrimSpace(name)
+		if finalName == "" {
+			finalName = "device"
+		}
+		base := finalName
+		for i := 2; ; i++ {
+			clash := false
+			for _, d := range ds.Devices {
+				if d.Name == finalName {
+					clash = true
+					break
+				}
+			}
+			if !clash {
+				break
+			}
+			finalName = fmt.Sprintf("%s-%d", base, i)
+		}
+		ds.Devices = append(ds.Devices, Device{
+			Name: finalName, TokenHash: hashToken(token), Created: time.Now(),
+		})
+		return saveDevices(ds)
+	})
 	if err != nil {
 		return "", "", err
 	}
-	finalName = strings.TrimSpace(name)
-	if finalName == "" {
-		finalName = "device"
-	}
-	base := finalName
-	for i := 2; ; i++ {
-		clash := false
-		for _, d := range ds.Devices {
-			if d.Name == finalName {
-				clash = true
-				break
-			}
-		}
-		if !clash {
-			break
-		}
-		finalName = fmt.Sprintf("%s-%d", base, i)
-	}
-	ds.Devices = append(ds.Devices, Device{
-		Name: finalName, TokenHash: hashToken(token), Created: time.Now(),
-	})
-	if err := saveDevices(ds); err != nil {
-		return "", "", err
-	}
 	return token, finalName, nil
+}
+
+// revokeDeviceToken removes exactly the paired device represented by token.
+// The plaintext token is never persisted or returned. The read-modify-write is
+// locked so a concurrent pairing cannot be lost while a phone removes itself.
+func revokeDeviceToken(token string) (name string, found bool, err error) {
+	tokenHash := hashToken(token)
+	err = store.WithLock(devicesPath(), func() error {
+		ds, loadErr := loadDevices()
+		if loadErr != nil {
+			return loadErr
+		}
+		kept := ds.Devices[:0]
+		for _, device := range ds.Devices {
+			if subtle.ConstantTimeCompare([]byte(device.TokenHash), []byte(tokenHash)) == 1 {
+				name, found = device.Name, true
+				continue
+			}
+			kept = append(kept, device)
+		}
+		if !found {
+			return nil
+		}
+		ds.Devices = kept
+		return saveDevices(ds)
+	})
+	return
 }

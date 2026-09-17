@@ -1103,7 +1103,9 @@ struct ActionsPaneView: View {
                 ModeMenu(mode: $agentMode)
                     .fixedSize()
                 Picker("", selection: $agentModel) {
-                    ForEach(ChatModelPrefs.all, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
+                    ForEach(ChatProviderModels.models(for: "claude", selected: agentModel), id: \.self) {
+                        Text(ChatProviderModels.label($0, agent: "claude")).tag($0)
+                    }
                 }
                 .pickerStyle(.menu).fixedSize().labelsHidden().help("claude --model")
                 Picker("", selection: $agentEffort) {

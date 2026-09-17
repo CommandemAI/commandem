@@ -369,6 +369,7 @@ struct CommandemWindowView: View {
     @State private var initialReviewID: String?
     @State private var showRoadmapBoard = false
     @State private var showReceipts = false
+    @State private var receiptsInitialFilter = ""
     @State private var showCreateGroup = false
     // Bulk "Select" mode: rows become checkable, a bulk action bar acts
     // on the set. Kept separate from the single navigation selection so
@@ -787,51 +788,22 @@ struct CommandemWindowView: View {
             // conventional quick-open shortcut for jump-to-project.
             Button("") { showPalette = true }
                 .keyboardShortcut(paletteB.keyEquivalent, modifiers: paletteB.modifiers)
-            // ⌃⌘1/2/3: switch the sidebar filter. Moved off plain ⌘1-3 so it no
-            // longer collides with the detail-tab ⌘1-9 accelerators (which win
-            // the digit chord -- one chord, one meaning).
-            Button("") { filter = .all }.keyboardShortcut("1", modifiers: [.command, .control])
-            Button("") { filter = .attention }.keyboardShortcut("2", modifiers: [.command, .control])
-            Button("") { filter = .active }.keyboardShortcut("3", modifiers: [.command, .control])
             // ⌘[ / ⌘]: move the sidebar selection to the prev/next project.
             Button("") { moveSelection(-1) }.keyboardShortcut(prevB.keyEquivalent, modifiers: prevB.modifiers)
             Button("") { moveSelection(1) }.keyboardShortcut(nextB.keyEquivalent, modifiers: nextB.modifiers)
-            // ⌘⇧[ / ⌘⇧]: prev/next detail tab (reaches all 13 tabs, incl. the
-            // ones past ⌘9, and gives keyboard tab navigation like Cursor).
-            // Cmd+Opt+[ / ] (was Cmd+Shift+[ / ]): the shift chord is macOS's
-            // native window-tab cycling (Show Previous/Next Tab), which the
-            // WindowGroup migration enables -- keeping both on one chord made
-            // detail-tab cycling fight project-tab cycling.
-            Button("") { cycleTab(-1) }.keyboardShortcut("[", modifiers: [.command, .option])
-            Button("") { cycleTab(1) }.keyboardShortcut("]", modifiers: [.command, .option])
-            // ⌘B: toggle the sidebar. ⌘\: toggle the second pane. Both were
-            // title-bar-button-only before (a Cursor user reaches for these).
-            Button("") {
-                withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
-                    sidebarCollapsed.toggle()
-                }
-            }
-            .keyboardShortcut("b", modifiers: .command)
-            Button("") { toggleSecondPane() }
-                .keyboardShortcut("\\", modifiers: .command)
-            // ⌘/ : the keyboard-shortcut cheatsheet. ⌘? (⌘⇧/): the concept guide.
-            Button("") { showShortcuts = true }
-                .keyboardShortcut("/", modifiers: .command)
-            Button("") { showHelp = true }
-                .keyboardShortcut("/", modifiers: [.command, .shift])
-            // Quick-open (minor-edit parity). PRIMARY is Cmd-Shift-O --
-            // Xcode's "Open Quickly", the Mac-native binding for exactly
-            // this feature; Cmd-P is kept as a VS Code muscle-memory alias
-            // because Commandem has no print command for it to collide
-            // with. Project-scoped, so it needs a selection.
-            Button("") { if selection != nil { showQuickOpen = true } }
-                .keyboardShortcut("o", modifiers: [.command, .shift])
-            Button("") { if selection != nil { showQuickOpen = true } }
-                .keyboardShortcut("p", modifiers: .command)
             // Notification center (phase 138), rebindable via the keybindings
             // registry (default ⌘⇧B). Read from prefs like the other bindings.
             Button("") { openNotificationCenter() }
                 .keyboardShortcut(notifB.keyEquivalent, modifiers: notifB.modifiers)
+            // Every static palette command and detail tab is independently
+            // assignable. Unassigned commands emit no hidden Button, so they
+            // cannot steal a chord from text editing or the system.
+            ForEach(KBCommandAction.all) { action in
+                if let binding = KBCommandPrefs.binding(for: action) {
+                    Button("") { model.pendingWindowCommand = action.command }
+                        .keyboardShortcut(binding.keyEquivalent, modifiers: binding.modifiers)
+                }
+            }
         }
         .opacity(0)
         .frame(width: 0, height: 0)
@@ -895,7 +867,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Activity log") { showActivity = true },
             PaletteCommand(title: "Tool approvals") { showApprovals = true },
             PaletteCommand(title: "Review inbox") { showInbox = true },
-            PaletteCommand(title: "Run receipts") { showReceipts = true },
+            PaletteCommand(title: "Run receipts") { openReceipts() },
             PaletteCommand(title: "Add project…") { showingAdd = true },
             PaletteCommand(title: "Save workspace…") {
                 workspaceName = ""
@@ -962,14 +934,30 @@ struct CommandemWindowView: View {
         let has = !dir.isEmpty && commandemManifestExists(inDir: dir)
         chatRegistry.viewState(for: sel, secondary: true).tab = Self.pinDefaultTab(hasManifest: has)
         secondPaneFollowsSelection = true
+        // An explicit split owns the free slot. Keep the automatic companion
+        // eligible for a later launch, but never let it replace the split in
+        // the same click that closes it.
+        roadmapCompanionHidden = false
         secondaryContent = .project(sel)
     }
 
-    // toggleSecondPane mirrors the title-bar split button: close the second
-    // pane if open, else open the current project in it.
+    // Hiding is one operation for both kinds of second pane. Previously this
+    // only cleared secondaryContent; roadmapCompanionProject then filled the
+    // newly-free slot in the same render, so Close appeared to replace one
+    // pane with another.
+    private func hideSecondPane() {
+        secondaryContent = nil
+        roadmapCompanionHidden = true
+        companionExpectedRaw = ""
+        launchReserveSecondPane = false
+    }
+
+    // One show/hide contract for the title bar, Cmd-\\, and Cmd-W: any visible
+    // second pane closes completely; an empty slot opens the current project's
+    // normal detail pane, including its independent toolbar and tab memory.
     private func toggleSecondPane() {
-        if secondaryContent != nil {
-            secondaryContent = nil
+        if secondPaneShowing {
+            hideSecondPane()
         } else if let sel = selection {
             pinSecondPane(sel)
         }
@@ -979,26 +967,6 @@ struct CommandemWindowView: View {
     // anything -- an explicit pinned pane OR the auto roadmap companion.
     private var secondPaneShowing: Bool {
         secondaryContent != nil || roadmapCompanionProject != nil
-    }
-
-    // toggleRoadmapCompanion shows or hides the free second pane from the title-
-    // bar map button. Crucially, SHOWING is guaranteed to produce a visible pane:
-    // it un-hides the roadmap companion, and if this project can't show one (no
-    // commandem.toml, or the main pane is already on the Roadmap tab), it opens
-    // the project in the second pane instead. That closes the trap where the map
-    // button looked dead and did nothing on exactly the projects where you most
-    // wanted the pane back -- the "keeps disappearing, hard to bring back" report.
-    private func toggleRoadmapCompanion() {
-        if secondPaneShowing {
-            secondaryContent = nil
-            roadmapCompanionHidden = true
-        } else {
-            roadmapCompanionHidden = false
-            if roadmapCompanionProject == nil, let sel = selection {
-                secondPaneFollowsSelection = true // companion of the current project
-                secondaryContent = .project(sel)
-            }
-        }
     }
 
     // windowTopBar is the full-width bar across the top of the window (the
@@ -1025,6 +993,11 @@ struct CommandemWindowView: View {
     // key, while a genuine instance replacement still does.
     @State private var primaryChatMemo = ChatIdentityMemo()
     @State private var secondChatMemo = ChatIdentityMemo()
+    // A scene-restored selection can precede the first project snapshot. The
+    // primary host then captures the placeholder, and its churn-proof identity
+    // key cannot distinguish that launch state from a later transient omission.
+    // This one-way memo contributes exactly the missing first-resolution edge.
+    @State private var primaryResolutionMemo = PaneResolutionMemo()
 
     /// True when the fields the hosted pane DISPLAYS from the value differ --
     /// the exact set the old IsolatedHost key carried (and remounted on).
@@ -1199,12 +1172,18 @@ struct CommandemWindowView: View {
         // existingChat(for:) (chatRegistry is independent of model.projects).
         let chatID = selection.flatMap { chatRegistry.existingChat(for: $0).map(ObjectIdentifier.init) }
         let chatGen = primaryChatMemo.component(project: selection, id: chatID)
-        return [AnyHashable(selection ?? ""), AnyHashable(paneIdentityFields(selection)), AnyHashable(chatGen),
+        let currentlyResolved = selection.map { name in
+            model.projects.contains(where: { $0.name == name })
+        } ?? false
+        let resolved = primaryResolutionMemo.component(
+            project: selection, isResolved: currentlyResolved)
+        return [AnyHashable(selection ?? ""), AnyHashable(resolved),
+                AnyHashable(paneIdentityFields(selection)), AnyHashable(chatGen),
                 AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
     }
 
     /// Component names for the reassign log, index-matched to primaryPaneKey.
-    static let primaryKeyNames = ["selection", "fields", "chatgen", "accent", "themegen"]
+    static let primaryKeyNames = ["selection", "resolved", "fields", "chatgen", "accent", "themegen"]
     /// Index-matched to secondPaneKey.
     // MUST stay in lockstep with secondPaneKey's element order and COUNT: a
     // mismatch makes the attribution line report "shape" instead of naming the
@@ -1431,7 +1410,7 @@ struct CommandemWindowView: View {
                 } else {
                     let _ = CompanionRenderer.note(full: false)
                     RoadmapGlanceView(project: name, model: model,
-                                      onClose: { roadmapCompanionHidden = true },
+                                      onClose: { hideSecondPane() },
                                       onOpenFull: { chatRegistry.viewState(for: name).tab = .roadmap })
                 }
             }
@@ -1714,6 +1693,11 @@ struct CommandemWindowView: View {
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { notifCenterActive = true }
     }
 
+    private func openReceipts(filter: String = "") {
+        receiptsInitialFilter = filter
+        showReceipts = true
+    }
+
     @ViewBuilder private func secondaryPane(_ content: PaneContent) -> some View {
         switch content {
         case .project(let sName):
@@ -1731,7 +1715,7 @@ struct CommandemWindowView: View {
             }
         case .image(let url):
             ImagePaneView(url: url, commandemPath: model.commandemPath) {
-                secondaryContent = nil
+                hideSecondPane()
             }
         case .file(let proj, let path):
             if let fp = model.projects.first(where: { $0.name == proj }) {
@@ -1739,7 +1723,7 @@ struct CommandemWindowView: View {
                              relativePath: path,
                              onOpenBuffer: { b in secondaryContent = .file(b.project, b.path) },
                              commandemPath: model.commandemPath) {
-                    secondaryContent = nil
+                    hideSecondPane()
                 }
                 .id("\(proj)/\(path)")
             }
@@ -1782,7 +1766,7 @@ struct CommandemWindowView: View {
                     lastSecondaryRaw = ""
                     didDefaultPanes = false
                 }
-                Button("Hide this pane") { secondaryContent = nil }
+                Button("Hide this pane") { hideSecondPane() }
             } label: {
                 // Icon + chevron reads as a dropdown, not decoration -- so the
                 // right pane advertises "click to show a different project."
@@ -1795,7 +1779,7 @@ struct CommandemWindowView: View {
             .fixedSize()
             .help("Right pane: \(sName). Click to show a DIFFERENT project here, or \"Follow selection\" to track the sidebar. Right-click to hide.")
             .contextMenu {
-                Button("Hide this pane") { secondaryContent = nil }
+                Button("Hide this pane") { hideSecondPane() }
             }
         )
     }
@@ -1955,36 +1939,17 @@ struct CommandemWindowView: View {
             // actions remain available through Cmd-\\ and the palette; showing
             // all four here would push them under the traffic lights.
             if !sidebarCollapsed {
-                Button {
-                    if secondaryContent != nil {
-                        secondaryContent = nil
-                    } else if let sel = selection {
-                        pinSecondPane(sel) // pin-default tab, never silently Diff
-                    }
-                } label: {
-                    Image(systemName: secondaryContent != nil
+                Button { toggleSecondPane() } label: {
+                    Image(systemName: secondPaneShowing
                           ? "rectangle"
                           : (paneSplitVertical ? "rectangle.split.1x2" : "rectangle.split.2x1"))
                 }
-                .help(secondaryContent != nil
+                .help(secondPaneShowing
                       ? "Close the second pane"
-                      : "Split: open the current project in a second pane (Chat | Diff)")
-                .disabled(selection == nil && secondaryContent == nil)
+                      : "Split: open the current project with its own toolbar")
+                .disabled(selection == nil && !secondPaneShowing)
                 Button { openImageInPane() } label: { Image(systemName: "photo") }
                     .help("Open an image in the second pane (preview / analyze)")
-                // Second-pane toggle: shows/hides the free second pane. SHOWING
-                // always produces a visible pane (roadmap companion, or the project
-                // if none) so the button is never a dead no-op. The filled icon
-                // reflects the current state; accent whenever a project is selected,
-                // so it never looks disabled where you'd click it to bring it back.
-                Button { toggleRoadmapCompanion() } label: {
-                    Image(systemName: secondPaneShowing ? "map.fill" : "map")
-                }
-                .foregroundStyle(selection != nil ? Color.accentColor : .secondary)
-                .help(secondPaneShowing
-                      ? "Hide the second pane"
-                      : "Show the second pane (roadmap, or the project)")
-                .disabled(selection == nil)
             }
             Button {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
@@ -2050,7 +2015,7 @@ struct CommandemWindowView: View {
                 Button { showDiscover = true } label: { Label("Discover recipes", systemImage: "square.grid.2x2") }
                 Button { showBranchReview = true } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
                 Button { showRunMonitor = true } label: { Label("Agent runs", systemImage: "gauge.with.dots.needle.67percent") }
-                Button { showReceipts = true } label: { Label("Run receipts", systemImage: "receipt") }
+                Button { openReceipts() } label: { Label("Run receipts", systemImage: "receipt") }
                 Button { showGitRollup = true } label: { Label("Git rollup", systemImage: "point.3.connected.trianglepath.dotted") }
                 Button { showBrief = true } label: { Label("Directives", systemImage: "doc.text.magnifyingglass") }
                 Divider()
@@ -2078,19 +2043,36 @@ struct CommandemWindowView: View {
         .buttonStyle(.borderless).font(.body).foregroundStyle(.secondary)
     }
 
-    // Phase 109 P2: the activity rail remains visible at every density.
-    // Its contextual panel opens beside it; re-clicking the selected icon closes
-    // only that panel, while the project-avatar rail remains navigable.
+    // The activity/project rail IS the condensed sidebar, not permanent chrome
+    // beside the current named sidebar.  Rendering both at once duplicated every
+    // project (avatar-only and named) and spent 58 points even in the default
+    // layout.  An activity choice made from the rail opens the corresponding
+    // full panel, which replaces the rail until the sidebar is condensed again.
+    @ViewBuilder
     private var activitySidebar: some View {
+        // Keep a concrete column container even though the compact and named
+        // sidebars are mutually exclusive. The Group-only version changed the
+        // NavigationSplitView boundary into the conditional child's square
+        // edge, removing the native curved join beneath the title bar.
         HStack(spacing: 0) {
-            activityRail
-            if !sidebarCollapsed {
-                Divider()
+            if sidebarCollapsed {
+                activityRail
+            } else {
                 sidebarActivityPanel
                     .frame(minWidth: 200, maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .themedSurface(.sidebar, fallback: .bar)
+        // NavigationSplitView no longer supplies the old sidebar/title-bar
+        // corner once the title bar is custom-hosted. Draw that boundary
+        // explicitly so both the 58pt rail and the named sidebar meet the
+        // header with the same continuous top-trailing curve.
+        .clipShape(UnevenRoundedRectangle(
+            topLeadingRadius: 0,
+            bottomLeadingRadius: 0,
+            bottomTrailingRadius: 0,
+            topTrailingRadius: Radius.lg,
+            style: .continuous))
     }
 
     private var activityRail: some View {
@@ -2335,7 +2317,24 @@ struct CommandemWindowView: View {
             }
             .sheet(isPresented: $showPalette) {
                 CommandPaletteView(model: model, selection: $selection,
-                                   appCommands: paletteCommands)
+                                   appCommands: paletteCommands,
+                                   onOpenSession: { project, provider, sessionID in
+                    selection = project
+                    ChatRegistry.shared.viewState(for: project)
+                        .selectSession(sessionID, agent: provider)
+                }, onOpenRoadmapPhase: { project, phase in
+                    selection = project
+                    let state = ChatRegistry.shared.viewState(for: project)
+                    state.tab = .roadmap
+                    state.roadmapFocus = TranscriptDoc.RoadmapRef(phase: phase)
+                }, onOpenRun: { run in
+                    selection = run.project
+                    if run.isTerminal {
+                        openReceipts(filter: run.project)
+                    } else {
+                        showRunMonitor = true
+                    }
+                })
             }
             .sheet(isPresented: $showUsage) {
                 UsageView(model: model, initialProvider: preferredUsageProvider)
@@ -2389,7 +2388,8 @@ struct CommandemWindowView: View {
                 RoadmapBoardView(model: model)
             }
             .sheet(isPresented: $showReceipts) {
-                ReceiptsView(model: model)
+                ReceiptsView(model: model, initialFilter: receiptsInitialFilter)
+                    .id(receiptsInitialFilter)
             }
             .sheet(isPresented: $showShortcuts) {
                 KeyBindingsView()
@@ -2761,6 +2761,10 @@ struct CommandemWindowView: View {
         .onChange(of: secondaryContent) { content in
             updateDisplayedChats()
             if let content {
+                // Any explicit open means the second-pane feature is active
+                // again. This also prevents a dismissal from a previous run
+                // from suppressing a pane the user has just requested.
+                roadmapCompanionHidden = false
                 if case .project = content {
                     let enc = content.encoded
                     if !enc.isEmpty { lastSecondaryRaw = enc }
@@ -2813,8 +2817,8 @@ struct CommandemWindowView: View {
         .onReceive(NotificationCenter.default.publisher(for: .commandemCloseTab)) { _ in
             // Cmd-W: close the second pane first (the "tab" a user means),
             // else hide the window -- the app lives in the tray either way.
-            if secondaryContent != nil {
-                secondaryContent = nil
+            if secondPaneShowing {
+                hideSecondPane()
             } else {
                 NSApp.keyWindow?.performClose(nil)
             }
@@ -2868,7 +2872,7 @@ struct CommandemWindowView: View {
             case "agents": showAgents = true
             case "runner": showRunner = true
             case "runMonitor": showRunMonitor = true
-            case "receipts": showReceipts = true
+            case "receipts": openReceipts()
             case "commandCenter": notifCenterActive = false; homeActive = true; model.pendingInletMode = "goal"
             case "brief": showBrief = true
             case "discover": showDiscover = true
@@ -2881,6 +2885,11 @@ struct CommandemWindowView: View {
             case "settings": notifCenterActive = false; settingsActive = true
             case "notifications": openNotificationCenter()
             case "missionControl": notifCenterActive = false; homeActive = true
+            case "home": notifCenterActive = false; homeActive = true
+            case "broadcast": notifCenterActive = false; homeActive = true; model.pendingInletMode = "goal"
+            case "announce": notifCenterActive = false; homeActive = true; model.pendingInletMode = "announce"
+            case "saveWorkspace": workspaceName = ""; workspaceNamePrompt = true
+            case "palette:overview": selection = nil
             // The assembled home (the command-center super-pane over a cleared
             // selection). Used by the live-snapshot harness to capture the
             // real OverviewView in its shipped host.
@@ -2890,11 +2899,18 @@ struct CommandemWindowView: View {
             case "prevProject": moveSelection(-1)
             case "sidebar:compact": sidebarCollapsed = true
             case "sidebar:expanded": sidebarCollapsed = false
+            case "sidebar:toggle": sidebarCollapsed.toggle()
             case "sidebar:projects": openSidebarActivity(.projects)
             case "sidebar:files": openSidebarActivity(.files)
             case "sidebar:search": openSidebarActivity(.search)
             case "sidebar:changes": openSidebarActivity(.changes)
             case "sidebar:agents": openSidebarActivity(.agents)
+            case "filter:all": filter = .all
+            case "filter:attention": filter = .attention
+            case "filter:active": filter = .active
+            case "tab:cyclePrev": cycleTab(-1)
+            case "tab:cycleNext": cycleTab(1)
+            case "quickOpen": if selection != nil { showQuickOpen = true }
             // Dispatch on the selected project.
             case "openClaude": if let s = selection { CommandemDispatch.open(commandemPath: model.commandemPath, project: s) }
             case "openCode": if let s = selection { CommandemDispatch.openCode(commandemPath: model.commandemPath, project: s) }
@@ -3054,31 +3070,51 @@ struct CommandemWindowView: View {
     /// context menu, status, terminal, and unread signals while giving the
     /// detail panes back roughly 200 points of horizontal space.
     @ViewBuilder private var compactProjectList: some View {
-        List(selection: $selection) {
-            ForEach(compactSidebarProjects) { p in
-                CompactProjectRow(
-                    name: p.name,
-                    detail: rowDetail(p),
-                    dotColor: statusColor(p),
-                    statusText: statusText(p),
-                    terminalLive: TerminalRegistry.shared.isLive(p.name),
-                    boardUnread: p.boardUnread ?? 0,
-                    avatar: ProjectAvatar(p, size: 28))
-                    .equatable()
-                    .tag(p.name)
-                    .contextMenu { rowMenu(p) }
-                    .listRowInsets(EdgeInsets(top: 6, leading: 9, bottom: 6, trailing: 9))
-                    .simultaneousGesture(TapGesture(count: 1).onEnded {
+        // List delegates scrollbar policy to NSTableView/NSScrollView; with
+        // macOS "Always show scroll bars" it ignored
+        // .scrollIndicators(.hidden) and painted a thick bar over this 58pt
+        // rail. This compact surface does not need table semantics, so use the
+        // scroll container whose showsIndicators contract is authoritative.
+        ScrollView(.vertical, showsIndicators: false) {
+            LazyVStack(spacing: 0) {
+                ForEach(compactSidebarProjects) { p in
+                    Button {
                         selection = p.name
                         applySidebarClick(sidebarSingleClick, to: p.name)
-                    })
+                    } label: {
+                        CompactProjectRow(
+                            name: p.name,
+                            detail: rowDetail(p),
+                            dotColor: statusColor(p),
+                            statusText: statusText(p),
+                            terminalLive: TerminalRegistry.shared.isLive(p.name),
+                            boardUnread: p.boardUnread ?? 0,
+                            avatar: ProjectAvatar(p, size: 28))
+                            .equatable()
+                            .padding(.vertical, 6)
+                            .padding(.horizontal, 9)
+                            .background {
+                                if selection == p.name {
+                                    RoundedRectangle(cornerRadius: Radius.md)
+                                        .fill(Color.accentColor.opacity(0.13))
+                                        .padding(.horizontal, 4)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(p.name)
+                    .accessibilityValue(selection == p.name
+                                        ? "Selected, \(statusText(p))"
+                                        : statusText(p))
+                    .accessibilityAddTraits(selection == p.name ? .isSelected : [])
+                    .contextMenu { rowMenu(p) }
                     .simultaneousGesture(TapGesture(count: 2).onEnded {
                         selection = p.name
                         applySidebarClick(sidebarDoubleClick, to: p.name)
                     })
+                }
             }
         }
-        .listStyle(.sidebar)
         .themedListBackground(.sidebar)
         .background(LayoutBeaconProbe(counter: .sidebar))
         .background(LayoutBeaconProbe(counter: .sidebar, sub: .sidebar))
@@ -3460,7 +3496,7 @@ struct CommandemWindowView: View {
         // follow the selection (secondPaneShouldFollow).
         if secondaryContent == .project(p.name) {
             Button("Close second pane") {
-                secondaryContent = nil
+                hideSecondPane()
             }
         } else {
             Button("Open in second pane") {

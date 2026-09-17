@@ -17,25 +17,62 @@ struct HealthResponse: Codable {
 
 struct ChatSession: Codable, Identifiable, Hashable {
     let id: String
+    let provider: String?
     let title: String?
     let lastActivity: Date?
     let messages: Int
 
     enum CodingKeys: String, CodingKey {
-        case id, title, messages
+        case id, provider, title, messages
         case lastActivity = "last_activity"
     }
 }
 
 struct SessionsResponse: Codable {
     let project: String
+    let provider: String?
     let sessions: [ChatSession]?
+}
+
+struct ChatProviderOption: Codable, Identifiable, Equatable {
+    let id: String
+    let label: String
+    let models: [String]
+    let efforts: [String]
+    let effortsByModel: [String: [String]]?
+
+    enum CodingKeys: String, CodingKey {
+        case id, label, models, efforts
+        case effortsByModel = "efforts_by_model"
+    }
+
+    func effortChoices(model: String) -> [String] {
+        if let values = effortsByModel?[model], !values.isEmpty {
+            return ["default"] + values.filter { $0 != "default" }
+        }
+        return efforts.isEmpty ? ["default"] : efforts
+    }
+
+    static let fallbacks: [ChatProviderOption] = [
+        .init(id: "claude", label: "Claude", models: ["default", "sonnet", "opus", "haiku"], efforts: ["default", "low", "medium", "high"], effortsByModel: nil),
+        .init(id: "codex", label: "Codex", models: ["default"], efforts: ["default", "low", "medium", "high", "xhigh"], effortsByModel: nil),
+        .init(id: "gemini", label: "Gemini", models: ["default"], efforts: ["default"], effortsByModel: nil),
+        .init(id: "antigravity", label: "Antigravity", models: ["default"], efforts: ["default", "low", "medium", "high"], effortsByModel: nil),
+        .init(id: "local", label: "Local", models: ["default"], efforts: ["default"], effortsByModel: nil),
+    ]
+}
+
+struct ChatOptionsResponse: Codable {
+    let providers: [ChatProviderOption]
 }
 
 struct ChatMessage: Codable, Identifiable, Hashable {
     let role: String // user | assistant
     let text: String
     let ts: Date?
+    var provider: String? = nil
+    var details: [MobileChatDetail]? = nil
+    var usage: MobileChatUsage? = nil
     // Stable identity: role+text+ts is unique enough for a transcript; a UUID
     // is minted for streamed messages that have no server id.
     var id: String { "\(role)-\(ts?.timeIntervalSince1970 ?? 0)-\(text.hashValue)" }
@@ -43,6 +80,7 @@ struct ChatMessage: Codable, Identifiable, Hashable {
 
 struct SessionMessagesResponse: Codable {
     let project: String
+    let provider: String?
     let id: String
     let messages: [ChatMessage]?
 }
@@ -102,12 +140,30 @@ struct ChatEvent: Codable {
     var toolInput: String? = nil
     var confirmId: String? = nil
     var pattern: String? = nil
+    var provider: String? = nil
+    var role: String? = nil
+    var toolId: String? = nil
+    var filePath: String? = nil
+    var toolError: Bool? = nil
+    var usageReported: Bool? = nil
+    var promptTokens: Int? = nil
+    var outputTokens: Int? = nil
+    var contextWindow: Int? = nil
+    var costUSD: Double? = nil
 
     enum CodingKeys: String, CodingKey {
-        case event, text, message, tool, pattern
+        case event, text, message, tool, pattern, provider, role
         case sessionId = "session_id"
         case toolInput = "tool_input"
         case confirmId = "confirm_id"
+        case toolId = "tool_id"
+        case filePath = "file_path"
+        case toolError = "tool_error"
+        case usageReported = "usage_reported"
+        case promptTokens = "prompt_tokens"
+        case outputTokens = "output_tokens"
+        case contextWindow = "context_window"
+        case costUSD = "cost_usd"
     }
 }
 

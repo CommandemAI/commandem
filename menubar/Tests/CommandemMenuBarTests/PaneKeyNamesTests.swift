@@ -50,7 +50,9 @@ final class PaneKeyNamesTests: XCTestCase {
     }
 
     func testPrimaryPaneKeyNamesMatchToo() {
-        XCTAssertEqual(CommandemWindowView.primaryKeyNames.count, 5)
+        XCTAssertEqual(CommandemWindowView.primaryKeyNames.count, 6)
+        XCTAssertEqual(CommandemWindowView.primaryKeyNames[1], "resolved",
+                       "the launch placeholder needs a one-way first-resolution key edge")
     }
 
     func testAChangedComponentIsNamedAndAShapeChangeIsCalledOut() {

@@ -144,16 +144,29 @@ enum DemoData {
 extension DemoData {
     static var sessions: [ChatSession] {
         [
-            ChatSession(id: "a1b2c3d4", title: "fix the flaky ETL test", lastActivity: Date().addingTimeInterval(-1800), messages: 24),
-            ChatSession(id: "e5f6a7b8", title: "add dark mode to the settings pane", lastActivity: Date().addingTimeInterval(-7200), messages: 12),
-            ChatSession(id: "c9d0e1f2", title: "investigate the p99 latency spike", lastActivity: Date().addingTimeInterval(-86400), messages: 41),
+            ChatSession(id: "a1b2c3d4", provider: "claude", title: "fix the flaky ETL test", lastActivity: Date().addingTimeInterval(-1800), messages: 24),
+            ChatSession(id: "e5f6a7b8", provider: "claude", title: "add dark mode to the settings pane", lastActivity: Date().addingTimeInterval(-7200), messages: 12),
+            ChatSession(id: "c9d0e1f2", provider: "claude", title: "investigate the p99 latency spike", lastActivity: Date().addingTimeInterval(-86400), messages: 41),
         ]
     }
 
     static var transcript: [ChatMessage] {
         [
             ChatMessage(role: "user", text: "The ETL test fails intermittently in CI. Can you find the race?", ts: Date().addingTimeInterval(-1900)),
-            ChatMessage(role: "assistant", text: "Found it — `loadBatch` shares a buffer across goroutines without a lock. The flake is a data race on the slice header. I'll add a per-worker buffer.", ts: Date().addingTimeInterval(-1880)),
+            ChatMessage(
+                role: "assistant",
+                text: "Found the race in **`loadBatch`**. The worker now owns its buffer:\n```go\nbuf := make([]byte, batchSize)\nprocess(buf)\n```\nThe regression test passes.",
+                ts: Date().addingTimeInterval(-1880), provider: "codex",
+                details: [
+                    MobileChatDetail(kind: .thinking, correlationID: nil,
+                                     title: "Thinking", text: "Compared the shared writes with the worker lifecycle.",
+                                     output: nil, filePath: nil, failed: false),
+                    MobileChatDetail(kind: .tool, correlationID: "demo-read",
+                                     title: "Read", text: "internal/etl/batch.go",
+                                     output: "84 lines", filePath: "/code/demo/internal/etl/batch.go", failed: false),
+                ],
+                usage: MobileChatUsage(inputTokens: 1842, outputTokens: 216,
+                                       contextWindow: 200_000, costUSD: 0.012, reported: true)),
             ChatMessage(role: "user", text: "ship it, but add a regression test", ts: Date().addingTimeInterval(-1850)),
         ]
     }

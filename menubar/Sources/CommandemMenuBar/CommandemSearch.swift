@@ -12,6 +12,8 @@ final class CommandemSearch: ObservableObject {
     @Published var totalMatches = 0
     @Published var loading = false
     @Published var lastError: String?
+    @Published var replacePlan: ReplacePlan?
+    @Published var replaceLoading = false
 
     struct SearchResult: Identifiable, Hashable {
         let id = UUID()
@@ -28,6 +30,61 @@ final class CommandemSearch: ObservableObject {
         let matches: [SearchResult]
         let truncated: Bool
         var id: String { project }
+    }
+
+    struct ReplacePlan: Decodable, Identifiable, Equatable {
+        let project: String
+        let find: String
+        let replacement: String
+        let files: Int
+        let replacements: Int
+        let planHash: String
+        let diff: String
+        let diffTruncated: Bool
+        let skippedBinary: [String]
+        let skippedLarge: [String]
+        let applied: Bool
+        var id: String { planHash }
+
+        enum CodingKeys: String, CodingKey {
+            case project, find, replacement, files, replacements, diff, applied
+            case planHash = "plan_hash"
+            case diffTruncated = "diff_truncated"
+            case skippedBinary = "skipped_binary"
+            case skippedLarge = "skipped_large"
+        }
+
+        init(project: String, find: String, replacement: String, files: Int,
+             replacements: Int, planHash: String, diff: String,
+             diffTruncated: Bool = false, skippedBinary: [String] = [],
+             skippedLarge: [String] = [], applied: Bool = false) {
+            self.project = project
+            self.find = find
+            self.replacement = replacement
+            self.files = files
+            self.replacements = replacements
+            self.planHash = planHash
+            self.diff = diff
+            self.diffTruncated = diffTruncated
+            self.skippedBinary = skippedBinary
+            self.skippedLarge = skippedLarge
+            self.applied = applied
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            project = try c.decode(String.self, forKey: .project)
+            find = try c.decode(String.self, forKey: .find)
+            replacement = try c.decode(String.self, forKey: .replacement)
+            files = try c.decode(Int.self, forKey: .files)
+            replacements = try c.decode(Int.self, forKey: .replacements)
+            planHash = try c.decode(String.self, forKey: .planHash)
+            diff = try c.decode(String.self, forKey: .diff)
+            diffTruncated = try c.decodeIfPresent(Bool.self, forKey: .diffTruncated) ?? false
+            skippedBinary = try c.decodeIfPresent([String].self, forKey: .skippedBinary) ?? []
+            skippedLarge = try c.decodeIfPresent([String].self, forKey: .skippedLarge) ?? []
+            applied = try c.decode(Bool.self, forKey: .applied)
+        }
     }
 
     // Wire types matching the Go JSON output:
@@ -165,6 +222,58 @@ final class CommandemSearch: ObservableObject {
         }
     }
 
+    func previewReplace(commandemPath: String?, project: String, find: String,
+                        replacement: String, ext: String,
+                        caseInsensitive: Bool) async -> Bool {
+        replaceLoading = true
+        lastError = nil
+        replacePlan = nil
+        defer { replaceLoading = false }
+        let r = await CommandemExec.capture(
+            commandemPath: commandemPath,
+            Self.replacementArgs(project: project, find: find, replacement: replacement,
+                            ext: ext, caseInsensitive: caseInsensitive))
+        guard r.ok else {
+            lastError = r.combined.split(separator: "\n").first.map(String.init)
+                ?? "replacement preview failed (exit \(r.exitCode))"
+            return false
+        }
+        guard let data = r.output.data(using: .utf8),
+              let plan = try? JSONDecoder().decode(ReplacePlan.self, from: data) else {
+            lastError = "could not decode replacement preview."
+            return false
+        }
+        replacePlan = plan
+        return true
+    }
+
+    func applyReplace(commandemPath: String?, plan: ReplacePlan, ext: String,
+                      caseInsensitive: Bool) async -> Bool {
+        replaceLoading = true
+        lastError = nil
+        defer { replaceLoading = false }
+        var args = Self.replacementArgs(project: plan.project, find: plan.find,
+                                   replacement: plan.replacement, ext: ext,
+                                   caseInsensitive: caseInsensitive)
+        args.insert(contentsOf: ["--apply", "--expect", plan.planHash], at: args.count - 1)
+        let r = await CommandemExec.capture(commandemPath: commandemPath, args)
+        guard r.ok else {
+            lastError = r.combined.split(separator: "\n").first.map(String.init)
+                ?? "replacement failed (exit \(r.exitCode))"
+            return false
+        }
+        return true
+    }
+
+    static func replacementArgs(project: String, find: String, replacement: String,
+                                ext: String, caseInsensitive: Bool) -> [String] {
+        var args = ["search", "--json", "--in", project, "--replace=\(replacement)"]
+        if !ext.isEmpty { args += ["--ext", ext] }
+        if caseInsensitive { args.append("-i") }
+        args.append(find)
+        return args
+    }
+
     private func runGitGrep(args: [String], in wd: String) async -> String? {
         await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -193,6 +302,7 @@ final class CommandemSearch: ObservableObject {
         results = []
         totalMatches = 0
         lastError = nil
+        replacePlan = nil
     }
 }
 
@@ -210,6 +320,9 @@ struct SearchPaneView: View {
     @State private var ext = ""
     @State private var caseInsensitive = false
     @State private var projectOnly = true
+    @State private var replaceVisible = false
+    @State private var replacement = ""
+    @State private var showReplacePreview = false
 
     private let extOptions = [
         "", ".swift", ".go", ".py", ".js", ".ts", ".json", ".toml", ".md",
@@ -241,6 +354,9 @@ struct SearchPaneView: View {
                 }
 
                 searchFilters
+                if replaceVisible && projectOnly && !project.isEmpty {
+                    replaceBar
+                }
             }
             .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
 
@@ -283,6 +399,14 @@ struct SearchPaneView: View {
                     description: "No matches for \"\(query)\".")
             }
         }
+        .sheet(isPresented: $showReplacePreview) {
+            if let plan = searcher.replacePlan {
+                SearchReplacePreviewSheet(
+                    plan: plan, applying: searcher.replaceLoading,
+                    onCancel: { showReplacePreview = false },
+                    onApply: applyReplacement)
+            }
+        }
     }
 
     @ViewBuilder
@@ -309,6 +433,10 @@ struct SearchPaneView: View {
                             menuCheck("This project only", selected: projectOnly)
                         }
                     }
+                    Button { replaceVisible.toggle() } label: {
+                        menuCheck("Replace in files", selected: replaceVisible)
+                    }
+                    .disabled(project.isEmpty || !projectOnly)
                 } label: {
                     Label("Search filters", systemImage: "line.3.horizontal.decrease.circle")
                 }
@@ -335,10 +463,35 @@ struct SearchPaneView: View {
                         .toggleStyle(.checkbox)
                 }
 
+                Button {
+                    replaceVisible.toggle()
+                } label: {
+                    Label("Replace", systemImage: "character.cursor.ibeam")
+                }
+                .buttonStyle(.borderless)
+                .disabled(!projectOnly)
+                .help(projectOnly ? "Preview a literal replacement across tracked files" : "Choose This project only before replacing")
+
                 Spacer()
                 matchCount
             }
         }
+    }
+
+    private var replaceBar: some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField("Replace with…", text: $replacement)
+                .textFieldStyle(.roundedBorder)
+            Button("Preview") { previewReplacement() }
+                .disabled(query.isEmpty || project.isEmpty || !projectOnly || searcher.replaceLoading)
+            if searcher.replaceLoading {
+                ProgressView().controlSize(.small)
+            }
+        }
+        .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder
@@ -508,6 +661,28 @@ struct SearchPaneView: View {
         }
     }
 
+    private func previewReplacement() {
+        Task {
+            showReplacePreview = await searcher.previewReplace(
+                commandemPath: model.commandemPath, project: project,
+                find: query, replacement: replacement, ext: ext,
+                caseInsensitive: caseInsensitive)
+        }
+    }
+
+    private func applyReplacement() {
+        guard let plan = searcher.replacePlan else { return }
+        Task {
+            if await searcher.applyReplace(commandemPath: model.commandemPath,
+                                           plan: plan, ext: ext,
+                                           caseInsensitive: caseInsensitive) {
+                showReplacePreview = false
+                model.flash("Replaced \(plan.replacements) occurrence\(plan.replacements == 1 ? "" : "s") across \(plan.files) file\(plan.files == 1 ? "" : "s").")
+                runSearch()
+            }
+        }
+    }
+
     private func openInVSCode(file: String, line: Int, workingDir: String) {
         openFileInVSCode("\(workingDir)/\(file):\(line)") { model.flash($0) }
     }
@@ -518,5 +693,62 @@ struct SearchPaneView: View {
 
     private func fileColor(_ path: String) -> Color {
         fileColorForExtension(path)
+    }
+}
+
+struct SearchReplacePreviewSheet: View {
+    let plan: CommandemSearch.ReplacePlan
+    let applying: Bool
+    let onCancel: () -> Void
+    let onApply: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Replace in \(plan.project)").font(.headline)
+                    Text("\(plan.replacements) occurrence\(plan.replacements == 1 ? "" : "s") in \(plan.files) tracked file\(plan.files == 1 ? "" : "s")")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
+                Button {
+                    onApply()
+                } label: {
+                    if applying { ProgressView().controlSize(.small) }
+                    else { Text("Replace \(plan.replacements)") }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(applying || plan.replacements == 0)
+            }
+            .padding()
+
+            if plan.diffTruncated || !plan.skippedBinary.isEmpty || !plan.skippedLarge.isEmpty {
+                Text(notice)
+                    .font(.caption).foregroundStyle(.orange)
+                    .padding(.horizontal).padding(.bottom, Space.sm)
+            }
+            Divider()
+            if plan.diff.isEmpty {
+                ContentUnavailableCompat(
+                    title: "No replacements",
+                    systemImage: "text.magnifyingglass",
+                    description: "The literal search text was not found in matching tracked files.")
+            } else {
+                ScrollView {
+                    DiffText(raw: plan.diff)
+                        .padding(Space.sm)
+                }
+            }
+        }
+        .frame(width: 820, height: 600)
+    }
+
+    private var notice: String {
+        var parts: [String] = []
+        if plan.diffTruncated { parts.append("Preview capped at 2 MiB; counts still cover the full plan.") }
+        if !plan.skippedBinary.isEmpty { parts.append("Skipped \(plan.skippedBinary.count) binary or non-regular file(s).") }
+        if !plan.skippedLarge.isEmpty { parts.append("Skipped \(plan.skippedLarge.count) file(s) over 8 MiB.") }
+        return parts.joined(separator: " ")
     }
 }

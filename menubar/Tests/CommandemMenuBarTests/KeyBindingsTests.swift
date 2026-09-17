@@ -44,4 +44,31 @@ final class KeyBindingsTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: KeyBindingsPrefs.storeKey(.ackSelected))
         XCTAssertEqual(KeyBindingsPrefs.binding(for: .ackSelected), KBAction.ackSelected.defaultBinding)
     }
+
+    func testEveryCommandDefaultUsesAModifier() {
+        for action in KBCommandAction.all {
+            if let binding = action.defaultBinding {
+                XCTAssertTrue(binding.hasModifier, "\(action.id) default has no modifier")
+            }
+        }
+    }
+
+    func testUnassignedCommandCanBeEnabledDisabledAndReset() {
+        let action = try! XCTUnwrap(KBCommandAction.palette.first { $0.id == "usage" })
+        let key = KBCommandPrefs.storeKey(action)
+        UserDefaults.standard.removeObject(forKey: key)
+        XCTAssertNil(KBCommandPrefs.binding(for: action))
+        let assigned = KeyBinding(key: "u", cmd: true, opt: true)
+        KBCommandPrefs.set(assigned, for: action)
+        XCTAssertEqual(KBCommandPrefs.binding(for: action), assigned)
+        KBCommandPrefs.set(nil, for: action)
+        XCTAssertNil(KBCommandPrefs.binding(for: action))
+        KBCommandPrefs.reset(action)
+        XCTAssertNil(KBCommandPrefs.binding(for: action))
+    }
+
+    func testAllDetailTabsHaveShortcutEntries() {
+        XCTAssertEqual(KBCommandAction.tabs.map(\.command),
+                       ProjectDetailView.Tab.allCases.map { "tab:\($0.rawValue)" })
+    }
 }

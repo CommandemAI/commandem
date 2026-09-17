@@ -385,6 +385,8 @@ struct VoiceInputButton: View {
     let openDictationSettings: () -> Void
     @StateObject private var voice = VoiceInput()
     @AppStorage(micDeviceUIDKey) private var micDeviceUID = ""
+    @AppStorage(VoiceCommandPrefs.handsFreeConfirmationKey)
+    private var handsFreeConfirmation = true
     /// Draft text at the moment dictation started, so partials append rather
     /// than replace what you already typed.
     @State private var base = ""
@@ -425,6 +427,7 @@ struct VoiceInputButton: View {
         }
         .popover(item: $pendingCommand) { command in
             VoiceCommandPreview(command: command, commandemPath: commandemPath,
+                                handsFreeConfirmation: handsFreeConfirmation,
                                 onDismiss: { pendingCommand = nil })
         }
         .contextMenu { dictationMenu }
@@ -466,6 +469,10 @@ struct VoiceInputButton: View {
             openDictationSettings()
         } label: {
             Label("Audio Settings…", systemImage: "slider.horizontal.3")
+        }
+
+        Toggle(isOn: $handsFreeConfirmation) {
+            Label("Spoken Command Confirmation", systemImage: "ear")
         }
 
         if !voice.error.isEmpty {
@@ -524,16 +531,33 @@ struct VoiceInputButton: View {
     }
 }
 
-// Every recognized command stops here for a visible human review. Read and
-// dispatch commands use the same preview; kill is styled destructive and only
-// executes after the explicit button press.
-private struct VoiceCommandPreview: View {
+// Every recognized command stops here for a visible human review. The user can
+// press a button or answer a repeated spoken prompt; both paths execute the
+// exact argv shown here. Destructive speech requires the full command-specific
+// confirmation phrase rather than a short "yes".
+struct VoiceCommandPreview: View {
     let command: VoiceCommand
     let commandemPath: String?
+    let handsFreeConfirmation: Bool
+    let autoStartConfirmation: Bool
     let onDismiss: () -> Void
+    @StateObject private var confirmationVoice = VoiceInput()
+    @StateObject private var speaker = SpeechPlaybackController.shared
     @State private var running = false
     @State private var result = ""
     @State private var succeeded: Bool?
+    @State private var confirmationStatus = ""
+    @State private var confirmationAttempts = 0
+    @State private var active = false
+
+    init(command: VoiceCommand, commandemPath: String?, handsFreeConfirmation: Bool,
+         autoStartConfirmation: Bool = true, onDismiss: @escaping () -> Void) {
+        self.command = command
+        self.commandemPath = commandemPath
+        self.handsFreeConfirmation = handsFreeConfirmation
+        self.autoStartConfirmation = autoStartConfirmation
+        self.onDismiss = onDismiss
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -545,6 +569,27 @@ private struct VoiceCommandPreview: View {
                 .font(.system(.caption, design: .monospaced))
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
+
+            if handsFreeConfirmation, result.isEmpty, !running {
+                Divider()
+                HStack(spacing: 8) {
+                    if speaker.isSpeaking || confirmationVoice.finishing {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: confirmationVoice.listening ? "waveform" : "ear")
+                            .foregroundStyle(confirmationVoice.listening ? Color.red : Color.secondary)
+                    }
+                    Text(spokenConfirmationStatus)
+                        .font(.caption)
+                        .foregroundStyle(confirmationVoice.error.isEmpty ? Color.secondary : StatusPalette.bad)
+                    Spacer()
+                    if !speaker.isSpeaking, !confirmationVoice.listening,
+                       !confirmationVoice.finishing {
+                        Button("Listen again") { repeatAndListen() }
+                            .buttonStyle(.link)
+                    }
+                }
+            }
 
             if !result.isEmpty {
                 Divider()
@@ -559,7 +604,7 @@ private struct VoiceCommandPreview: View {
             }
 
             HStack {
-                Button(result.isEmpty ? "Cancel" : "Done", action: onDismiss)
+                Button(result.isEmpty ? "Cancel" : "Done", action: dismiss)
                 Spacer()
                 if result.isEmpty {
                     Button(role: command.destructive ? .destructive : nil) {
@@ -575,10 +620,21 @@ private struct VoiceCommandPreview: View {
         }
         .padding(16)
         .frame(width: 390)
+        .onAppear {
+            active = true
+            if handsFreeConfirmation, autoStartConfirmation { repeatAndListen() }
+        }
+        .onDisappear {
+            active = false
+            confirmationVoice.cancel()
+            speaker.stop()
+        }
     }
 
     private func run() {
         guard !running else { return }
+        confirmationVoice.cancel()
+        speaker.stop()
         running = true
         Task {
             let response = await CommandemExec.capture(commandemPath: commandemPath,
@@ -588,6 +644,70 @@ private struct VoiceCommandPreview: View {
                 ? (response.ok ? "Completed." : "Command failed with exit \(response.exitCode).")
                 : response.combined
             running = false
+            speaker.speak(response.ok ? "Command completed." : "Command failed.")
         }
+    }
+
+    private var spokenConfirmationStatus: String {
+        if !confirmationVoice.error.isEmpty { return confirmationVoice.error }
+        if speaker.isSpeaking { return "Repeating the command…" }
+        if confirmationVoice.finishing { return "Checking your answer…" }
+        if confirmationVoice.listening {
+            return confirmationVoice.partial.isEmpty
+                ? (command.destructive
+                   ? "Listening for “confirm stop everything” or “cancel”…"
+                   : "Listening for “run” or “cancel”…")
+                : confirmationVoice.partial
+        }
+        return confirmationStatus.isEmpty ? "Ready for spoken confirmation." : confirmationStatus
+    }
+
+    private func repeatAndListen() {
+        guard active, !running, result.isEmpty else { return }
+        confirmationVoice.cancel()
+        confirmationStatus = ""
+        speaker.speak(command.spokenConfirmationPrompt) {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard active, !running, result.isEmpty else { return }
+                listenForConfirmation()
+            }
+        }
+    }
+
+    private func listenForConfirmation() {
+        confirmationStatus = command.destructive
+            ? "Listening for the full confirmation phrase…"
+            : "Listening for run or cancel…"
+        confirmationVoice.start { transcript in
+            guard active, !running, result.isEmpty else { return }
+            switch VoiceCommand.confirmation(in: transcript, for: command) {
+            case .execute:
+                run()
+            case .cancel:
+                dismiss()
+            case nil:
+                confirmationAttempts += 1
+                confirmationStatus = "I heard “\(transcript)”, not run or cancel."
+                if confirmationAttempts < 2 {
+                    speaker.speak(command.destructive
+                                  ? "Please say confirm stop everything, or cancel."
+                                  : "Please say run, or cancel.") {
+                        Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 250_000_000)
+                            guard active, !running, result.isEmpty else { return }
+                            listenForConfirmation()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func dismiss() {
+        active = false
+        confirmationVoice.cancel()
+        speaker.stop()
+        onDismiss()
     }
 }

@@ -736,7 +736,11 @@ final class CommandemChat {
         if isClaude {
             args = ["chat", "--agent", "claude", "--mode", mode]
             if model != "" && model != "default" { args += ["--model", model] }
-            if ["low", "medium", "high"].contains(effort) {
+            // The accepted set is low|medium|high|xhigh|max, matching
+            // internal/agents.effortArgs. It was ["low","medium","high"], so
+            // picking Extra high or Ultracode SILENTLY passed no --effort and
+            // ran at claude's default -- a silent capability loss, not an error.
+            if ChatEffortPrefs.all.contains(effort), effort != "default" {
                 args += ["--effort", effort]
             }
             if let resume, !resume.isEmpty {
@@ -1483,8 +1487,29 @@ final class CommandemChat {
     /// half-thought from an aborted turn is noise, not record.
     private func commitThinking() {
         guard !thinkingBuf.isEmpty else { return }
-        liveBuf.append(ChatMessage(role: "thinking", text: thinkingBuf))
+        liveBuf.append(ChatMessage(role: "thinking", text: readableThinkingText(thinkingBuf)))
         thinkingBuf = ""
+    }
+
+    /// Codex emits each user-visible reasoning summary as Markdown such as
+    /// `**Inspecting the parser**`. Consecutive summary events used to be
+    /// concatenated byte-for-byte, producing `**first****second**`: invalid
+    /// Markdown and an unreadable run of labels. Repair only that exact closing
+    /// bold / opening bold boundary. Arbitrary token deltas remain byte-exact.
+    /// Applying this at display time also repairs transcripts saved before the
+    /// streaming join was fixed.
+    nonisolated static func readableThinkingText(_ text: String,
+                                                 provider: String = "codex") -> String {
+        guard provider == "codex" else { return text }
+        return text.replacingOccurrences(of: "****", with: "**\n\n**")
+    }
+
+    private func readableThinkingText(_ text: String) -> String {
+        Self.readableThinkingText(text, provider: lastStartArgs?.agent ?? "codex")
+    }
+
+    private func appendThinking(_ text: String) {
+        thinkingBuf = readableThinkingText(thinkingBuf + text)
     }
 
     private func flushRender() {
@@ -1492,7 +1517,8 @@ final class CommandemChat {
         commitLive()
         let cleanedStream = Self.cleanChatText(streamingBuf)
         if cleanedStream != streaming { streaming = cleanedStream }
-        if thinkingBuf != thinking { thinking = thinkingBuf }
+        let readableThinking = readableThinkingText(thinkingBuf)
+        if readableThinking != thinking { thinking = readableThinking }
     }
 
     // clearSmartReplies drops the last turn's tap-replies and invalidates any
@@ -2014,11 +2040,12 @@ final class CommandemChat {
                 // event per block, never a token stream): keep them in the
                 // record like any other turn content.
                 if let t = ev.text, !t.isEmpty {
-                    appendHistory(ChatMessage(role: "thinking", text: t,
+                    appendHistory(ChatMessage(role: "thinking",
+                                              text: readableThinkingText(t),
                                               timestamp: parseEventTS(ev.ts),
                                               historical: true))
                 }
-            } else if let t = ev.text { thinkingBuf += t; scheduleRender() }
+            } else if let t = ev.text { appendThinking(t); scheduleRender() }
         case "delta":
             if loading { loading = false }
             flushHistory()

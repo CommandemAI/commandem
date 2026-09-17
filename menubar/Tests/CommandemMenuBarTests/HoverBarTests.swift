@@ -71,18 +71,24 @@ final class HoverBarTests: XCTestCase {
         let long = msg("assistant", String(repeating: "long text ", count: 2000))
         let c = AppKitTranscriptView.Coordinator()
         c.messages = [user, long]
+        var spoken = ""
         c.actions = ChatRowActions(copy: { _ in }, reply: { _ in }, editRewind: { _ in },
                                    copyToComposer: { _ in }, resend: { _ in },
                                    retry: {}, toggleTool: { _ in },
-                                   openFile: { _ in })
+                                   openFile: { _ in }, readAloud: { spoken = $0 })
         c.canRetry = true
         let u = c.barSpec(for: user.id)
         XCTAssertEqual(u?.items.map(\.action), ["copy", "reply", "edit", "resend"])
         let a = c.barSpec(for: long.id)
         XCTAssertEqual(a?.items.first?.action, "copy")
+        XCTAssertTrue(a?.items.contains { $0.action == "speak" } ?? false)
         XCTAssertTrue(a?.items.contains { $0.action == "retry" } ?? false)
         XCTAssertTrue(a?.items.contains { $0.action == "fold" } ?? false,
                       "a foldable message offers fold from the bar")
+        XCTAssertTrue(c.dispatch("speak", id: long.id))
+        XCTAssertEqual(spoken, long.text)
+        XCTAssertFalse(u?.items.contains { $0.action == "speak" } ?? true,
+                       "read-aloud is an agent-response action, not a user-message action")
         c.actions = nil
         XCTAssertNil(c.barSpec(for: user.id), "no wired actions, no bar")
     }

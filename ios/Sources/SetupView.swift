@@ -7,12 +7,19 @@ import UIKit
 // fallback. Connect/pair both validate against the server before saving.
 struct SetupView: View {
     @EnvironmentObject var api: CommandemAPI
+    let addingProfile: Bool
+    var onConnected: (() -> Void)?
     @State private var url = ""
     @State private var token = ""
     @State private var testing = false
     @State private var error: String?
     @State private var scanning = false
     @State private var pairing = false
+
+    init(addingProfile: Bool = false, onConnected: (() -> Void)? = nil) {
+        self.addingProfile = addingProfile
+        self.onConnected = onConnected
+    }
 
     var body: some View {
         NavigationStack {
@@ -27,10 +34,11 @@ struct SetupView: View {
                     }
                     .disabled(pairing)
                     .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("setup.scan")
                 } header: {
                     Text("Pair this device")
                 } footer: {
-                    Text("Run `commandem pair` on your Mac and scan the QR. This device gets its own token you can revoke any time — nothing leaves your machine.")
+                    Text("On your Mac, open Commandem Home and choose Connect your phone, then scan the QR. This device gets its own token you can revoke any time — nothing leaves your machine.")
                 }
 
                 if let error {
@@ -42,9 +50,11 @@ struct SetupView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
+                        .accessibilityIdentifier("setup.url")
                     SecureField("Bearer token", text: $token)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .accessibilityIdentifier("setup.token")
                     Button {
                         Task { await connect() }
                     } label: {
@@ -55,6 +65,7 @@ struct SetupView: View {
                     }
                     .disabled(testing || url.trimmingCharacters(in: .whitespaces).isEmpty
                               || token.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .accessibilityIdentifier("setup.connect")
                 } header: {
                     Text("Advanced: manual token")
                 } footer: {
@@ -63,12 +74,14 @@ struct SetupView: View {
 
                 Section {
                     Button("Try the demo", systemImage: "sparkles") { api.enterDemo() }
+                        .accessibilityIdentifier("setup.demo")
                 } footer: {
                     Text("Explore the app with sample data. No server, nothing leaves the phone.")
                 }
             }
             .mobileThemedScrollableBackground()
-            .navigationTitle("Commandem")
+            .accessibilityIdentifier("setup.screen")
+            .navigationTitle(addingProfile ? "Add a Mac" : "Commandem")
             .sheet(isPresented: $scanning) {
                 NavigationStack {
                     QRScannerView(
@@ -89,7 +102,7 @@ struct SetupView: View {
                 }
             }
         }
-        .onAppear { url = api.baseURL }
+        .onAppear { if !addingProfile { url = api.baseURL } }
     }
 
     private func handleScan(_ scanned: String) async {
@@ -102,6 +115,7 @@ struct SetupView: View {
         do {
             try await api.pair(url: payload.url, code: payload.code, name: UIDevice.current.name)
             // api.pair sets configured = true on success -> RootView switches.
+            onConnected?()
         } catch {
             self.error = error.localizedDescription
         }
@@ -110,14 +124,11 @@ struct SetupView: View {
 
     private func connect() async {
         testing = true; error = nil
-        api.baseURL = url
-        api.token = token
         do {
-            try await api.testConnection()
-            api.configured = true
+            try await api.connect(url: url, token: token)
+            onConnected?()
         } catch {
             self.error = error.localizedDescription
-            api.configured = false
         }
         testing = false
     }

@@ -76,6 +76,40 @@ func TestWebChatValidatesMessage(t *testing.T) {
 	}
 }
 
+func TestWebChatRejectsUnsupportedProviderAndEffortBeforeDispatch(t *testing.T) {
+	s := newTestWebServer(t)
+	if w := webReq(t, s, "POST", "/api/chat", "test-web-token", `{"project":"x","agent":"bogus","message":"hi"}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("unknown provider = %d, want 400; %s", w.Code, w.Body.String())
+	}
+	if w := webReq(t, s, "POST", "/api/chat", "test-web-token", `{"project":"x","agent":"gemini","effort":"high","message":"hi"}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("unsupported effort = %d, want 400; %s", w.Code, w.Body.String())
+	}
+}
+
+func TestWebChatOptionsExposeProviderQualifiedCatalog(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	s := newTestWebServer(t)
+	w := webReq(t, s, "GET", "/api/chat/options", "test-web-token", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("chat options = %d: %s", w.Code, w.Body.String())
+	}
+	var body struct {
+		Providers []webChatProviderOption `json:"providers"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Providers) < 5 {
+		t.Fatalf("providers = %+v", body.Providers)
+	}
+	if body.Providers[0].ID != "claude" || body.Providers[1].ID != "codex" {
+		t.Fatalf("provider order = %+v", body.Providers)
+	}
+	if got := body.Providers[1].Efforts; len(got) < 2 || got[0] != "default" {
+		t.Fatalf("codex efforts = %v", got)
+	}
+}
+
 func TestWebSessionsUnknownProject(t *testing.T) {
 	s := newTestWebServer(t)
 	w := webReq(t, s, "GET", "/api/sessions?project=definitely-not-a-project", "test-web-token", "")
@@ -153,9 +187,11 @@ func TestPairingLoop(t *testing.T) {
 	if strings.Contains(string(raw), resp.Token) {
 		t.Fatal("plaintext token persisted in devices.json")
 	}
-	// revoke -> next request 401 (mtime cache invalidates)
-	if code := pairRevoke("iPhone"); code != 0 {
-		t.Fatalf("revoke exit = %d", code)
+	// A phone can revoke its own paired-device token; the next request is 401
+	// (the device-auth mtime/size cache invalidates).
+	w = webReq(t, s, "DELETE", "/api/pair/current", resp.Token, "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("self revoke = %d body=%s", w.Code, w.Body.String())
 	}
 	w = webReq(t, s, "GET", "/api/health", resp.Token, "")
 	if w.Code != http.StatusUnauthorized {

@@ -1,5 +1,14 @@
 import Foundation
 
+enum VoiceCommandConfirmation: Equatable {
+    case execute
+    case cancel
+}
+
+enum VoiceCommandPrefs {
+    static let handsFreeConfirmationKey = "commandem.audio.handsFreeVoiceConfirmation"
+}
+
 // Deterministic, zero-token routing for the high-frequency spoken commands.
 // Anything outside this narrow allowlist remains ordinary chat text. The
 // result is always previewed by VoiceInputButton before these argv are run.
@@ -36,6 +45,13 @@ struct VoiceCommand: Identifiable, Equatable {
 
     var destructive: Bool { kind == .stopEverything }
 
+    var spokenConfirmationPrompt: String {
+        if destructive {
+            return "I heard: \(title). Say confirm stop everything to run it, or say cancel."
+        }
+        return "I heard: \(title). Say run to execute it, or say cancel."
+    }
+
     /// Voice capture is dictation by default. Only an explicit wake phrase may
     /// enter command parsing (including the fuzzy local-model fallback), so an
     /// ordinary sentence can never be coerced into an unrelated CLI action.
@@ -70,6 +86,24 @@ struct VoiceCommand: Identifiable, Equatable {
             return VoiceCommand(kind: .projectStatus, project: target)
         }
         return nil
+    }
+
+    /// A second, independent utterance authorizes the command shown in the
+    /// preview. This is deliberately a closed vocabulary: no model gets to
+    /// infer that conversational speech meant "yes". Destructive commands use
+    /// a command-specific phrase rather than the short affirmative vocabulary.
+    static func confirmation(in transcript: String,
+                             for command: VoiceCommand) -> VoiceCommandConfirmation? {
+        let phrase = normalized(transcript)
+        let cancellations = ["cancel", "no", "never mind", "nevermind",
+                             "do not run", "don't run", "stop"]
+        if cancellations.contains(phrase) { return .cancel }
+        if command.destructive {
+            return ["confirm stop everything", "confirm stop all agents"]
+                .contains(phrase) ? .execute : nil
+        }
+        return ["run", "run it", "yes", "confirm", "execute", "execute it",
+                "do it", "go ahead"].contains(phrase) ? .execute : nil
     }
 
     // Rung two: ask the local Apple model to rewrite fuzzy speech into ONE of

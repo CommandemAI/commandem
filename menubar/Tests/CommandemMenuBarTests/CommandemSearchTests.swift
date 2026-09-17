@@ -58,4 +58,28 @@ final class CommandemSearchTests: XCTestCase {
         XCTAssertEqual(s.totalMatches, 0)
         XCTAssertNil(s.lastError)
     }
+
+    func testReplacementPlanDecodesAndDefaultsOptionalWarnings() throws {
+        let data = Data(#"{"project":"Commandem","find":"old","replacement":"new","files":2,"replacements":3,"plan_hash":"abc","diff":"--- a/x\n+++ b/x\n","applied":false}"#.utf8)
+        let plan = try JSONDecoder().decode(CommandemSearch.ReplacePlan.self, from: data)
+        XCTAssertEqual(plan.project, "Commandem")
+        XCTAssertEqual(plan.files, 2)
+        XCTAssertEqual(plan.replacements, 3)
+        XCTAssertEqual(plan.id, "abc")
+        XCTAssertFalse(plan.diffTruncated)
+        XCTAssertTrue(plan.skippedBinary.isEmpty)
+        XCTAssertTrue(plan.skippedLarge.isEmpty)
+    }
+
+    func testReplacementArgsPreserveEmptyReplacement() {
+        let args = CommandemSearch.replacementArgs(
+            project: "Commandem", find: "old", replacement: "",
+            ext: ".swift", caseInsensitive: true)
+        XCTAssertTrue(args.contains("--replace="), "empty replacement must still mark the flag changed")
+        XCTAssertTrue(args.contains("--in"))
+        XCTAssertTrue(args.contains("Commandem"))
+        XCTAssertTrue(args.contains(".swift"))
+        XCTAssertTrue(args.contains("-i"))
+        XCTAssertEqual(args.last, "old")
+    }
 }

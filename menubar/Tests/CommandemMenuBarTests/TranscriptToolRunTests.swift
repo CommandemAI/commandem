@@ -77,12 +77,46 @@ final class TranscriptToolRunTests: XCTestCase {
         XCTAssertEqual(chat.messages[t].text, "weigh the options")
     }
 
+    @MainActor func testAdjacentCodexSummaryBlocksGetParagraphBoundaries() {
+        let chat = CommandemChat()
+        chat.handle(Data(#"{"event":"thinking","text":"**Inspecting the parser**"}"#.utf8))
+        chat.handle(Data(#"{"event":"thinking","text":"**Designing the fix**"}"#.utf8))
+        chat.handle(Data(#"{"event":"message","role":"assistant","text":"answer"}"#.utf8))
+
+        let thought = chat.messages.first { $0.role == "thinking" }
+        XCTAssertEqual(thought?.text, "**Inspecting the parser**\n\n**Designing the fix**")
+    }
+
+    @MainActor func testThinkingTokenFragmentsRemainByteExact() {
+        let chat = CommandemChat()
+        chat.handle(Data(#"{"event":"thinking","text":"weigh"}"#.utf8))
+        chat.handle(Data(#"{"event":"thinking","text":"ing options"}"#.utf8))
+        chat.handle(Data(#"{"event":"message","role":"assistant","text":"answer"}"#.utf8))
+
+        let thought = chat.messages.first { $0.role == "thinking" }
+        XCTAssertEqual(thought?.text, "weighing options")
+    }
+
     @MainActor func testHistoricalThinkingReplaysIntoTheRecord() {
         let chat = CommandemChat()
         chat.handle(Data(#"{"event":"thinking","text":"replayed reasoning","historical":true,"ts":"2026-09-13T09:00:00Z"}"#.utf8))
         chat.flushHistory()
         XCTAssertTrue(chat.messages.contains { $0.role == "thinking" && $0.historical },
                       "a resumed session keeps its thinking rows")
+    }
+
+    @MainActor func testHistoricalCodexSummaryBoundaryIsRepaired() {
+        let chat = CommandemChat()
+        chat.handle(Data(#"{"event":"thinking","text":"**First****Second**","historical":true,"ts":"2026-09-13T09:00:00Z"}"#.utf8))
+        chat.flushHistory()
+        XCTAssertTrue(chat.messages.contains {
+            $0.role == "thinking" && $0.text == "**First**\n\n**Second**"
+        })
+    }
+
+    func testThinkingBoundaryRepairDoesNotAlterOtherProvidersMarkdown() {
+        let text = "literal **** separator"
+        XCTAssertEqual(CommandemChat.readableThinkingText(text, provider: "claude"), text)
     }
 }
 

@@ -14,13 +14,14 @@ rather than shelling a local binary, since a phone can't run the Go binary.
 ## Tests
 
 `make ios-test` (repo root) runs the logic tests -- wire-contract decode
-round-trips against JSON copied from the Go emitters, RFC3339 edges, demo
-fixture coherence, API request construction (URLProtocol stub) -- in seconds
-via the SwiftPM harness (`Package.swift`, macOS, no simulator). Once the iOS
-platform components are installed in Xcode, `make ios-test-sim` runs the SAME
-`Tests/` files under a real simulator (the xcodegen `CommandemTests` target).
-Doctrine, same as every other layer: a new view/model gets a test case
-alongside; "it typechecks" is not evidence.
+round-trips against JSON copied from the Go emitters, transcript parsing and
+event reduction, RFC3339 edges, demo fixture coherence, and API request
+construction (URLProtocol stub) -- in seconds via the SwiftPM harness
+(`Package.swift`, macOS, no simulator). Once the iOS platform components are
+installed in Xcode, `make ios-test-sim` runs those tests plus the
+`CommandemUITests` critical-flow checks in a real simulator. The UI harness
+covers first-run recovery, every primary tab, approval persistence, rich chat
+rendering, and an Accessibility XXXL layout pass.
 
 ## Demo mode
 
@@ -34,7 +35,8 @@ Assistant / Plex apps), so reviewers evaluate it via demo mode + review notes.
 - **Setup**: enter your `commandem web` URL + bearer token (token stored in the
   Keychain), or scan the one-time code from `commandem pair`. Connect validates
   the server and reports an unreachable Mac, revoked token, and dispatch-disabled
-  server as distinct states.
+  server as distinct states. Settings can save and switch among multiple Macs;
+  each profile has its own Keychain credential and live reachability state.
 - **Status**: the attention-bucketed cross-project view (Needs attention /
   Active / Idle), pull-to-refresh.
 - **Fresh detail + dispatch**: tap a project to refresh its current git state,
@@ -42,8 +44,10 @@ Assistant / Plex apps), so reviewers evaluate it via demo mode + review notes.
   Acknowledge / Snooze / Open-in-Claude-on-the-Mac (dispatch needs the server
   started with `--allow-dispatch`). A failed refresh keeps the labeled stale
   snapshot visible.
-- **Read conversations**: browse a project's Claude sessions and open their
-  transcripts from the Chat tab.
+- **Read conversations**: browse a project's provider sessions and open their
+  transcripts from the Chat tab. Assistant turns preserve Markdown and fenced
+  code, identify the provider, expose thinking and tool activity on demand,
+  make file paths tappable/copyable, and show reported token/cost usage.
 - **Continue conversations**: send a text turn into a new or resumed session
   and render the reply as NDJSON events arrive. A stable per-turn idempotency
   key prevents a flaky-link retry from spawning the same turn twice.
@@ -97,5 +101,5 @@ LAN/tailnet convenience (`NSAllowsArbitraryLoads`).
 
 - `Commandem.xcodeproj/` and `build/` are gitignored; `project.yml` is the source
   of truth (regenerate with `xcodegen generate`).
-- Roadmap: native notifications/deep links, provider controls, shared approval
-  durations, and richer chat rendering are the next remote-parity steps.
+- Roadmap: native approval notifications/deep links are the next remote-parity
+  step.

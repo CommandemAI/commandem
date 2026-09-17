@@ -9,6 +9,20 @@ struct PaletteCommand: Identifiable {
     let action: () -> Void
 }
 
+// Fleet roadmap cards are decoded once when the palette opens. Keeping this
+// transport type separate from the view makes the CLI contract testable and
+// avoids coupling Quick Open to the full roadmap-board view model.
+struct PaletteRoadmapCard: Decodable, Equatable {
+    let project: String
+    let index: Int
+    let title: String
+    let status: String
+}
+
+private struct PaletteRoadmapPayload: Decodable {
+    let cards: [PaletteRoadmapCard]
+}
+
 // CommandPaletteView is the ⌘K / ⌘P universal palette - the defining
 // "command center" interaction. Type to FUZZY-rank across: app commands (open
 // any view/dialog), every project + its dispatch verbs, and - when a project is
@@ -18,6 +32,9 @@ struct CommandPaletteView: View {
     let model: CommandemModel
     @Binding var selection: String?
     var appCommands: [PaletteCommand] = []
+    var onOpenSession: ((String, String, String) -> Void)?
+    var onOpenRoadmapPhase: ((String, Int) -> Void)?
+    var onOpenRun: ((CommandemAgentRuns.Run) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var highlight = 0
@@ -25,6 +42,8 @@ struct CommandPaletteView: View {
     @State private var convItems: [Item] = []  // conversation-search hits (? scope)
     @State private var convSearching = false
     @State private var convTask: Task<Void, Never>? = nil
+    @State private var roadmapCards: [PaletteRoadmapCard] = []
+    @State private var agentRuns: [CommandemAgentRuns.Run] = []
     @FocusState private var focused: Bool
 
     private struct Item: Identifiable {
@@ -56,6 +75,10 @@ struct CommandPaletteView: View {
             if ta != tb { return ta < tb }
             return a < b
         }
+    }
+
+    static func decodeRoadmapCards(_ data: Data) -> [PaletteRoadmapCard] {
+        (try? JSONDecoder().decode(PaletteRoadmapPayload.self, from: data).cards) ?? []
     }
 
     // approvalItems + appItems are the high-signal head shared by BOTH the
@@ -143,6 +166,24 @@ struct CommandPaletteView: View {
             out.append(Item(title: "Go to \(n)", hint: "project") { selection = n })
             out += projectVerbItems(n)
         }
+        out += roadmapCards.map { card in
+            Item(title: "Roadmap \(card.project) #\(card.index): \(card.title)",
+                 hint: "phase · \(card.status)") {
+                if let onOpenRoadmapPhase {
+                    onOpenRoadmapPhase(card.project, card.index)
+                } else {
+                    selection = card.project
+                }
+            }
+        }
+        out += agentRuns.map { run in
+            let task = run.task.isEmpty ? run.runID : run.task
+            return Item(title: "Run \(run.project): \(task)",
+                        hint: "agent · \(run.phase)") {
+                if let onOpenRun { onOpenRun(run) }
+                else { selection = run.project }
+            }
+        }
         return out
     }
 
@@ -214,8 +255,12 @@ struct CommandPaletteView: View {
                     let proj = pr.project
                     let sid = s.session_id
                     items.append(Item(title: "[\(src)] \(proj): \(snippet)", hint: "chat") {
-                        selection = proj
-                        model.flash("In \(src) session \(sid.prefix(8)) — open History to view")
+                        if let onOpenSession {
+                            onOpenSession(proj, src, sid)
+                        } else {
+                            selection = proj
+                            model.flash("Opened \(src) session \(sid.prefix(8))")
+                        }
                     })
                 }
             }
@@ -227,7 +272,7 @@ struct CommandPaletteView: View {
     var body: some View {
         let list = filtered
         VStack(spacing: 0) {
-            TextField("Run a command, jump to a project/file, or ? to search conversations…", text: $query)
+            TextField("Find commands, projects, files, phases, runs, or ? conversations…", text: $query)
                 .textFieldStyle(.plain)
                 .font(.title3)
                 .padding(14)
@@ -278,7 +323,7 @@ struct CommandPaletteView: View {
             }
             Divider()
             HStack {
-                Text("↑↓ navigate · ↩ run · ? conversations · esc close")
+                Text("↑↓ navigate · ↩ open · ? conversations · esc close")
                     .font(.caption2).foregroundStyle(.secondary)
                 Spacer()
                 Button("Close") { dismiss() }
@@ -296,6 +341,9 @@ struct CommandPaletteView: View {
         .onAppear {
             if !isSnapshotting { focused = true }
             loadFiles()
+        }
+        .task {
+            if !isSnapshotting { await loadFleetObjects() }
         }
         .background(PaletteKeyHandler(
             onUp: { highlight = max(0, highlight - 1) },
@@ -328,6 +376,22 @@ struct CommandPaletteView: View {
                 .split(separator: "\n").map(String.init) ?? []
             DispatchQueue.main.async { files = Array(list.prefix(5000)) }
         }
+    }
+
+    // The board and run queue are fleet-wide and relatively slow compared with
+    // filtering in memory, so fetch each once per palette presentation. They
+    // remain absent on failure; ordinary commands and project/file search keep
+    // working when the CLI is unavailable.
+    private func loadFleetObjects() async {
+        async let board = CommandemExec.capture(
+            commandemPath: model.commandemPath,
+            ["roadmap", "--board", "--json"])
+        async let runs = CommandemAgentRuns.list(commandemPath: model.commandemPath)
+        let (boardResult, loadedRuns) = await (board, runs)
+        if boardResult.ok, let data = boardResult.output.data(using: .utf8) {
+            roadmapCards = Self.decodeRoadmapCards(data)
+        }
+        agentRuns = loadedRuns
     }
 }
 
