@@ -553,10 +553,36 @@ func codexWritableRootsArg(workingDir string) []string {
 	if resolved, err := filepath.EvalSymlinks(common); err == nil {
 		common = resolved
 	}
-	if rel, err := filepath.Rel(abs, common); err == nil && !strings.HasPrefix(rel, "..") {
+	roots := codexExtraWritableRoots()
+	if rel, err := filepath.Rel(abs, common); err != nil || strings.HasPrefix(rel, "..") {
+		roots = append([]string{common}, roots...)
+	}
+	if len(roots) == 0 {
 		return nil
 	}
-	return []string{"-c", fmt.Sprintf("sandbox_workspace_write.writable_roots=[%q]", common)}
+	quoted := make([]string, len(roots))
+	for i, r := range roots {
+		quoted[i] = fmt.Sprintf("%q", r)
+	}
+	return []string{"-c", "sandbox_workspace_write.writable_roots=[" + strings.Join(quoted, ",") + "]"}
+}
+
+// CodexWritableRootsEnv lists EXTRA directories (path-list separated) the
+// caller grants to codex's workspace-write sandbox, for toolchain caches that
+// live outside the workspace: `go build` writes GOCACHE under ~/Library/Caches
+// and is denied otherwise (the phase-471 codex run stopped on exactly that).
+// Set by the harness that spawns the run, never by the agent; it widens only
+// where the operator says, and never touches read-only or full-access modes.
+const CodexWritableRootsEnv = "COMMANDEM_CODEX_WRITABLE_ROOTS"
+
+func codexExtraWritableRoots() []string {
+	var out []string
+	for _, p := range filepath.SplitList(os.Getenv(CodexWritableRootsEnv)) {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func codexSandbox(mode string) string {
