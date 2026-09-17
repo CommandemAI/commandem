@@ -338,6 +338,7 @@ type TurnOpts struct {
 	// NoPersist keeps those probes out of the user's resumable chat history.
 	SystemPrompt string
 	NoPersist    bool
+	MaxTokens    int // evaluation override; zero keeps the generous chat default
 }
 
 type oaFunctionCall struct {
@@ -437,7 +438,11 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 	inputTokens, outputTokens, usageReported := 0, 0, false
 	completed := false
 	for round := 0; round < 12; round++ {
-		requestBody := map[string]any{"model": model, "messages": msgs, "stream": true, "max_tokens": maxTokens}
+		outputBudget := opts.MaxTokens
+		if outputBudget <= 0 {
+			outputBudget = maxTokens
+		}
+		requestBody := map[string]any{"model": model, "messages": msgs, "stream": true, "max_tokens": outputBudget}
 		if opts.HandleTool != nil {
 			requestBody["tools"] = localToolSpecs
 			requestBody["tool_choice"] = "auto"
