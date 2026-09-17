@@ -159,6 +159,38 @@ func TestCodexCommandShape(t *testing.T) {
 	if n := len(dash.Args); dash.Args[n-2] != "--" || dash.Args[n-1] != "--- PROJECT STATE ---\ngo" {
 		t.Errorf("first turn must pass the prompt after --: %v", dash.Args)
 	}
+	// A LINKED worktree (workbench / --worktree) keeps its git metadata in the
+	// primary repo, outside codex's workspace-write sandbox: the adapter must
+	// grant that common dir as a writable root or `git commit` is denied (the
+	// AUTOPILOT_BLOCKED stop of 2026-09-17). A primary checkout gets no grant.
+	primary := t.TempDir()
+	run := func(dir string, args ...string) {
+		t.Helper()
+		c := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		c.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	run(primary, "init", "-q")
+	run(primary, "commit", "-q", "--allow-empty", "-m", "base")
+	linked := filepath.Join(t.TempDir(), "wt")
+	run(primary, "worktree", "add", "-q", "-b", "agent/x", linked)
+	if got := codexWritableRootsArg(primary); got != nil {
+		t.Errorf("primary checkout must get no writable-roots grant, got %v", got)
+	}
+	got := codexWritableRootsArg(linked)
+	if len(got) != 2 || got[0] != "-c" || !strings.HasPrefix(got[1], "sandbox_workspace_write.writable_roots=[") || !strings.Contains(got[1], ".git") {
+		t.Errorf("linked worktree must grant its git common dir, got %v", got)
+	}
+	wt := a.Command(t.Context(), linked, "", "go", "", "", "")
+	if !contains(wt.Args, got[1]) {
+		t.Errorf("workspace-write turn in a linked worktree must carry the grant: %v", wt.Args)
+	}
+	ro := a.Command(t.Context(), linked, "", "look", "", "plan", "")
+	if contains(ro.Args, got[1]) {
+		t.Errorf("read-only turn must not widen the sandbox: %v", ro.Args)
+	}
 	dres := a.Command(t.Context(), "/repo", "sess-1", "--- state ---", "", "", "")
 	if n := len(dres.Args); dres.Args[n-3] != "--" || dres.Args[n-2] != "sess-1" || dres.Args[n-1] != "--- state ---" {
 		t.Errorf("resume must pass session id + prompt after --: %v", dres.Args)
