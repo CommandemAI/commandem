@@ -68,6 +68,9 @@ final class ChatOptionsMenuTests: XCTestCase {
         XCTAssertEqual(Array(items.prefix(4).map(\.title)), ["Model & reasoning", "Permissions", "Conversation", "Tools & context"])
         XCTAssertTrue(items[0].submenu?.contains { $0.title == "Account & sign-in…" } == true)
         let permissions = try XCTUnwrap(items[1].submenu)
+        XCTAssertTrue(permissions.contains {
+            $0.disabled && $0.title == "No approval cards: tools needing confirmation are denied"
+        })
         try XCTUnwrap(permissions.first { $0.title.hasPrefix("Plan —") }?.action)()
         XCTAssertEqual(mode, "plan", "Menu and quick control must share the binding")
         XCTAssertTrue(permissions.contains { $0.disabled && $0.title.contains("unavailable") })
@@ -87,5 +90,21 @@ final class ChatOptionsMenuTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         XCTAssertLessThanOrEqual(host.fittingSize.width, 30)
         XCTAssertLessThanOrEqual(host.fittingSize.height, 30)
+    }
+
+    func testAntigravityPermissionDisclosureNamesBothNativePostures() {
+        XCTAssertEqual(
+            ProviderPermissionDisclosure.menuNotice(agent: "antigravity", mode: "default"),
+            "No approval cards: tools needing confirmation are denied")
+        XCTAssertTrue(
+            ProviderPermissionDisclosure.detail(agent: "antigravity", mode: "default")?
+                .contains("cannot return approval prompts") == true)
+        XCTAssertEqual(
+            ProviderPermissionDisclosure.menuNotice(agent: "antigravity", mode: "bypassPermissions"),
+            "Full access: every tool is auto-approved; terminal sandbox off")
+        XCTAssertTrue(
+            ProviderPermissionDisclosure.detail(agent: "antigravity", mode: "bypassPermissions")?
+                .contains("cannot show live approval cards") == true)
+        XCTAssertNil(ProviderPermissionDisclosure.detail(agent: "codex", mode: "default"))
     }
 }

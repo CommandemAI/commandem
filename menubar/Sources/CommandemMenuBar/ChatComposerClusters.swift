@@ -381,6 +381,11 @@ struct ComposerCommandMenu: View, Equatable {
                 DeferredMenu.Item(title: "\(ChatModePrefs.providerLabel(value, agent: chatAgent)) — \(ChatModePrefs.providerDescription(value, agent: chatAgent))",
                                   checked: value == ChatModePrefs.effective(mode.wrappedValue, agent: chatAgent)) { mode.wrappedValue = value }
             }
+            if let notice = ProviderPermissionDisclosure.menuNotice(
+                agent: chatAgent, mode: mode.wrappedValue) {
+                permissionItems.insert(.separator, at: 0)
+                permissionItems.insert(.init(title: notice, disabled: true) {}, at: 0)
+            }
             permissionItems.append(.separator)
             if state.supports("approvals", agent: chatAgent) {
                 permissionItems.append(.init(title: "Shared permissions…") { showPermissions = true })
@@ -536,6 +541,8 @@ struct ComposerControlsCluster: View, Equatable {
         HStack(spacing: 6) {
             ModeMenu(mode: $mode, agent: chatAgent)
                 .fixedSize()
+                .help(ProviderPermissionDisclosure.detail(agent: chatAgent, mode: mode)
+                      ?? "Execution mode for \(ChatAgentPrefs.label(chatAgent))")
             autoContinueToggle
             sessionMenu
         }

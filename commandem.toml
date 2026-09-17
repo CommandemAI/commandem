@@ -3967,6 +3967,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   note = "Consumer Gemini CLI shutdown requires a separate agy provider. Feasibility assessed against official docs and installed agy 1.2.2 help: streaming chat and explicit conversation resume supported. Approval-control messages unsupported in documented stdin protocol; headless soft denials need visible handling, not blanket bypass. docs/antigravity-adapter-assessment.md records integration sequence and limits. Live read-only probe execution request declined; no runtime authentication/resume success claimed. Preserve old Gemini history and API/enterprise adapter."
   issue = 0
 
+  [[phase.task]]
+    title = "Explain Antigravity approval limits and Full access before selection"
+    done = true
+
   [[phase.comment]]
     text = "Implementation underway: separate agy turn adapter, native mode and effort controls, provider-isolated exact resume, visible successful-exit diagnostics. Shared grants are not translated because no scoped settings override is verified; global settings stay untouched."
     at = "2026-09-13T18:44:44Z"
@@ -4022,6 +4026,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-14 coding-turn repair. Trigger: authenticated Antigravity could answer text but still did not work for project coding. Evidence: native logs recorded a sandboxed headless tool confirmation as approved=false, and a live pre-fix tool wrote into the vendor scratch directory despite Commandem setting cwd. Mechanisms: agy stream JSON has no approval-response transport; the adapter always enabled sandboxing; fresh print sessions need the native new-project flag to bind cwd. Change: expose explicit Full access backed by native dangerously-skip-permissions, isolate modes per provider and pane so Claude or Codex settings never grant it silently, and bind fresh conversations to the registered repository. Effect: full Go suite and 1,249 Swift tests pass; an isolated real proxy emitted run_command/tool-result events and wrote the exact 21-byte proof inside its registered project. The first hook Swift invocation used the incompatible global Swift 6.1 toolchain; the required XcodeDefault rerun passed. Confidence: project-bound Full access is live-proven. Sandboxed tools needing approval and scoped shared grants remain unavailable because the vendor supplies no response channel; keep the phase open for that parity gap."
     at = "2026-09-15T01:10:45Z"
+
+  [[phase.comment]]
+    text = "2026-09-17 permission-mode clarity shipped. Trigger: Antigravity's familiar Default/Accept edits/Plan/Full access labels hid a provider-specific constraint: its headless protocol cannot return an approval answer, so review-needed tools are denied unless Full access auto-approves everything and disables the terminal sandbox. Change: the composer Permissions menu now leads with the current native posture, the compact Tools control exposes the full explanation on hover, and Agents & models shows the same provider-specific disclosure beside global and project defaults. Evidence: 5 ChatOptionsMenuTests and 17 ChatProviderModelsTests pass; all 112 snapshots rendered; 58b-antigravity-permissions was visually inspected at 860x680 with the warning readable and unclipped. Confidence: high for pre-run disclosure consistency. Live vendor authentication/model validation and scoped shared-grant parity remain open because the vendor protocol still supplies no approval-response channel."
+    at = "2026-09-17T16:29:31Z"
 
 [[phase]]
   title = "Consolidate chat controls in the command menu"
