@@ -563,7 +563,10 @@ func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 		if e := codexEffort(effort); e != "" {
 			args = append(args, "-c", "model_reasoning_effort="+e)
 		}
-		args = append(args, prompt)
+		// "--" ends option parsing: a prompt is arbitrary text and the seeded
+		// autopilot prompt opens with "--- PROJECT STATE ---", which codex's
+		// parser otherwise rejects as an unexpected flag.
+		args = append(args, "--", prompt)
 	} else {
 		// Resume has no -s flag. Carry the current policy through its supported
 		// config override, so reopening a thread cannot inherit an older mode.
@@ -575,7 +578,7 @@ func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 		if e := codexEffort(effort); e != "" {
 			args = append(args, "-c", "model_reasoning_effort="+e)
 		}
-		args = append(args, resumeID, prompt)
+		args = append(args, "--", resumeID, prompt)
 	}
 	cmd := codexbin.Command(ctx, args...)
 	cmd.Dir = workingDir

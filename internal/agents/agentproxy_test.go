@@ -152,6 +152,17 @@ func TestCodexCommandShape(t *testing.T) {
 	if contains(res.Args, "-s") || contains(res.Args, "danger-full-access") {
 		t.Errorf("resume must not carry -s/sandbox (exec-only): %v", res.Args)
 	}
+	// The prompt is arbitrary text and MUST sit after a "--" terminator: the
+	// seeded autopilot prompt opens with "--- PROJECT STATE ---", which codex
+	// rejected as an unexpected flag (the first codex autopilot run, 2026-09-17).
+	dash := a.Command(t.Context(), "/repo", "", "--- PROJECT STATE ---\ngo", "", "", "")
+	if n := len(dash.Args); dash.Args[n-2] != "--" || dash.Args[n-1] != "--- PROJECT STATE ---\ngo" {
+		t.Errorf("first turn must pass the prompt after --: %v", dash.Args)
+	}
+	dres := a.Command(t.Context(), "/repo", "sess-1", "--- state ---", "", "", "")
+	if n := len(dres.Args); dres.Args[n-3] != "--" || dres.Args[n-2] != "sess-1" || dres.Args[n-1] != "--- state ---" {
+		t.Errorf("resume must pass session id + prompt after --: %v", dres.Args)
+	}
 }
 
 func TestCodexResumeCarriesCurrentSandbox(t *testing.T) {
