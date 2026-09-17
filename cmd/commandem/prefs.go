@@ -57,6 +57,11 @@ var knownPrefs = []struct {
 		Valid: []string{"true", "false"},
 	},
 	{
+		Key:   "a2a_enabled",
+		Desc:  "ARM the agent-to-agent bus: staged peer messages are delivered to running autopilot runs (owner-only; off = staged+audited but never delivered)",
+		Valid: []string{"true", "false"},
+	},
+	{
 		Key: "chat_resume_pick",
 		Desc: "which conversation `@latest` reopens: commandem (the session commandem last ran; default) " +
 			"or recent (the newest session on disk, whoever wrote it)",
@@ -252,6 +257,11 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 			return fmt.Sprintf("%d", prefs.AttentionDecayHours)
 		}
 		return ""
+	case "a2a_enabled":
+		if prefs.A2AEnabled {
+			return "true"
+		}
+		return ""
 	case "power_mode":
 		if prefs.PowerMode {
 			return "true"
@@ -334,6 +344,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 			return fmt.Errorf("invalid value %q for %s (must be a non-negative integer)", value, key)
 		}
 		prefs.AttentionDecayHours = n
+	case "a2a_enabled":
+		prefs.A2AEnabled = value == "true"
 	case "power_mode":
 		prefs.PowerMode = value == "true"
 	case "chat_resume_pick":
@@ -380,6 +392,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.WorkerMemLimitMB = 0
 	case "attention_decay_hours":
 		prefs.AttentionDecayHours = 0
+	case "a2a_enabled":
+		prefs.A2AEnabled = false
 	case "power_mode":
 		prefs.PowerMode = false
 	case "chat_resume_pick":
