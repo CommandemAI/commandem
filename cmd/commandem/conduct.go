@@ -16,14 +16,11 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/policy"
 	"os"
 	"os/signal"
 	"sort"
 	"strings"
 	"syscall"
-
-	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/board"
@@ -31,7 +28,10 @@ import (
 	"github.com/Scarcrux/commandem/internal/i18n"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/orchestrate"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/roles"
+	"github.com/spf13/cobra"
 )
 
 func cmdConduct(cmd *cobra.Command, args []string) int {
@@ -51,6 +51,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	maxBudget, _ := cmd.Flags().GetFloat64("max-budget-usd")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
 	model, _ := cmd.Flags().GetString("model")
+	agentName, _ := cmd.Flags().GetString("agent")
 	effort, _ := cmd.Flags().GetString("effort")
 	verifyGuard, _ := cmd.Flags().GetBool("verify-guard")
 	allowStr, _ := cmd.Flags().GetString("allow")
@@ -129,6 +130,11 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	// honesty note in -h is about: the plan is model output. The assignment
 	// cap is the target count (one task per project at most); --fanout caps
 	// CONCURRENCY below.
+	superCfg := registry.ProjectConfig{}
+	if len(targets) == 1 {
+		superCfg = targets[0]
+	}
+	super := resolveRunRole(superCfg, roles.Super, agentName, model)
 	var plans []conductor.SubPlan
 	var provider llm.Provider // resolved lazily on the --assign path (Integrate only)
 	if len(assigns) > 0 {
@@ -138,7 +144,8 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 	} else {
-		provider, _, err = llm.Route(llm.RoutePref{})
+		discloseRole(super)
+		provider, err = routeRoleProvider(super)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: no LLM provider available: %v\n", err)
 			return 1
@@ -175,7 +182,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 
 	if !execute {
 		if jsonOut {
-			return emitJSON(map[string]any{"plan": plans, "dry_run": true})
+			return emitJSON(map[string]any{"plan": conductRolePlan(plans, byName, agentName, model), "decompose": super, "dry_run": true})
 		}
 		if len(assigns) > 0 {
 			fmt.Println("\ncommandem: dry run (plan given via --assign; no LLM spent). Re-run with --execute to dispatch the fleet (worktree-isolated, denylist floor).")
@@ -229,7 +236,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	}
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
 		fanout: fanout, maxTurns: maxTurns, maxBudget: maxBudget,
-		model: model, effort: effort, verifyCmd: verifyCmd, verifyGuard: verifyGuard,
+		agent: agentName, model: model, effort: effort, verifyCmd: verifyCmd, verifyGuard: verifyGuard,
 		allow: allowList, kind: "conduct", branchTag: "conduct",
 	})
 	if rerr != nil {
@@ -245,13 +252,14 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	// resolve it here, and a missing provider just skips the synthesis.
 	var review string
 	if provider == nil {
-		if p, _, rerr := llm.Route(llm.RoutePref{}); rerr == nil {
+		if p, rerr := routeRoleProvider(super); rerr == nil {
 			provider = p
 		} else {
 			fmt.Fprintf(os.Stderr, "commandem: integrate skipped: no LLM provider available (%v)\n", rerr)
 		}
 	}
 	if provider != nil {
+		discloseRole(super)
 		var ierr error
 		review, ierr = conductor.Integrate(goal, outcomes, provider)
 		if ierr != nil {
@@ -385,4 +393,18 @@ func conductOutcomes(plans []conductor.SubPlan, results []orchestrate.SubResult)
 		outcomes = append(outcomes, o)
 	}
 	return outcomes
+}
+
+type conductRoleSubPlan struct {
+	conductor.SubPlan
+	roleRow
+}
+
+// Preserve the plan's existing project/task keys while exposing each dispatch.
+func conductRolePlan(plans []conductor.SubPlan, projects map[string]registry.ProjectConfig, agent, model string) []conductRoleSubPlan {
+	rows := make([]conductRoleSubPlan, 0, len(plans))
+	for _, p := range plans {
+		rows = append(rows, conductRoleSubPlan{p, resolveRunRole(projects[p.Project], roles.Worker, agent, model)})
+	}
+	return rows
 }

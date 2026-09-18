@@ -1,8 +1,6 @@
 package main
 
 import (
-	"github.com/Scarcrux/commandem/internal/continuation"
-
 	"bufio"
 	"context"
 	"fmt"
@@ -14,20 +12,20 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/policy"
-
-	"github.com/spf13/cobra"
-
 	"github.com/Scarcrux/commandem/internal/a2a"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/capbroker"
+	"github.com/Scarcrux/commandem/internal/continuation"
 	"github.com/Scarcrux/commandem/internal/orchestrate"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/reseed"
+	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/steer"
 	"github.com/Scarcrux/commandem/internal/strutil"
 	"github.com/Scarcrux/commandem/internal/verifyguard"
 	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/spf13/cobra"
 )
 
 // cmdAutopilot drives a claude session toward a goal with NO human in the
@@ -70,6 +68,22 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	capUses, _ := cmd.Flags().GetInt("cap-uses")
 	capTTL, _ := cmd.Flags().GetDuration("cap-ttl")
 
+	if len(args) < 2 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem autopilot [flags] <pattern> <goal...>")
+		return 2
+	}
+	cfg, code := resolveConfig(args[0])
+	if cfg == nil {
+		return code
+	}
+	if !cmd.Flags().Changed("agent") {
+		agentName = ""
+	}
+	binding := resolveRunRole(*cfg, roles.Worker, agentName, model)
+	if agentName == "" || model == "" {
+		discloseRole(binding)
+	}
+	agentName, model = binding.Agent, binding.Model
 	// A non-claude agent rides the SAME loop through agents.UnattendedTurn;
 	// what differs is the guardrail mechanism, so the claude-floor flags are
 	// refused up front rather than accepted and silently dropped (the class of
@@ -85,14 +99,6 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 
-	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem autopilot [flags] <pattern> <goal...>")
-		return 2
-	}
-	cfg, code := resolveConfig(args[0])
-	if cfg == nil {
-		return code
-	}
 	if err := checkHealthy(cfg.Name, force); err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
 		return 1
@@ -412,7 +418,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// first-consumer caveat closes). Best-effort: a store failure degrades
 	// to the v1 project-keyed behavior, never blocks the run.
 	rec, _ := registerFleetRun(agentStore, cfg.Name, goal,
-		acrossRunOpts{kind: "autopilot", model: model, effort: effort})
+		acrossRunOpts{kind: "autopilot", agent: agentName, model: model, effort: effort})
 	if rec != nil {
 		runIDSlot = rec.RunID
 		fmt.Printf("commandem: run id %s (steer --run / kill --run address it).\n", rec.RunID)
@@ -572,6 +578,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			"produced no changes -- a vacuous pass (the gate does not assert the deliverable).")
 	}
 	if rerr := agents.AppendReceipt(agents.Receipt{
+		Role:     string(roles.Worker),
 		MCPTools: agents.MCPToolsForSession(out.SessionID),
 		Project:  cfg.Name, Task: goal, Kind: "autopilot", Model: model,
 		Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,

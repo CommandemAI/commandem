@@ -19,6 +19,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/audit"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/spf13/cobra"
@@ -44,6 +45,15 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 	if len(args) < 1 {
 		fmt.Fprintln(os.Stderr, "usage: commandem audit <pattern> [--agents claude,codex] [--model agent=value] [--effort agent=value] [--thinking agent=value] [--question ...] [--execute]")
 		return 2
+	}
+	cfg, code := resolveConfig(args[0])
+	if cfg == nil {
+		return code
+	}
+
+	super := resolveRunRole(*cfg, roles.Super, "", "")
+	if modelRaw == "" && claudeModel == "" && !cmd.Flags().Changed("agents") && !cmd.Flags().Changed("judges") {
+		judgesCSV = super.Agent
 	}
 	if cmd.Flags().Changed("agents") {
 		if cmd.Flags().Changed("judges") {
@@ -83,10 +93,6 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 		}
 		models["claude"] = claudeModel
 	}
-	cfg, code := resolveConfig(args[0])
-	if cfg == nil {
-		return code
-	}
 
 	// The panel: label -> provider, availability honest per seat.
 	type seat struct {
@@ -122,6 +128,11 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 	for _, label := range labels {
 		resolved := auditJudgeNames[label]
 		opts := llm.QueryOptions{Model: models[label], Effort: efforts[label], Thinking: thinkings[label]}
+		if opts.Model == "" {
+			binding := resolveRunRole(*cfg, roles.Super, label, "")
+			discloseRole(binding)
+			opts.Model = binding.Model
+		}
 		p, err := llm.ResolveConfigured(resolved, opts)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %s seat: %v\n", label, err)

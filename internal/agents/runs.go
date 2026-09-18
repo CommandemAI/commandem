@@ -84,6 +84,8 @@ func reconcileStale(s *Store, alive func(int) bool, lstart func(int) string, now
 // worker process executing it (the kill switch / crash reconciler
 // target); 0 while queued.
 type AgentRun struct {
+	Agent      string `json:"agent,omitempty"`
+	Role       string `json:"role,omitempty"`
 	RunID      string `json:"run_id"`
 	Project    string `json:"project"`
 	Task       string `json:"task"`

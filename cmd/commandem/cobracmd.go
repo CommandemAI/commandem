@@ -444,8 +444,9 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leaf("next", "Dequeue + start the next queue_file entry for a project.", cmdNext)),
 		withProjectCompletion(leafCobra("ask [flags] <pattern> <task...>", "Run a headless claude agent in --mode plan (dry-run) by default.",
 			func(fs *pflag.FlagSet) {
+				fs.String("agent", "", "Agent override (empty = role binding).")
 				fs.String("mode", "plan", "Claude permission mode ("+agents.ModesHelp()+").")
-				fs.String("model", "", "Claude model (empty = default).")
+				fs.String("model", "", "Model override (empty = role binding).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("force", false, "Dispatch even if the project's checks are failing.")
 				fs.Bool("worktree", false, "Isolate the run in a throwaway git worktree on a fresh branch (review/merge/discard after; never touches your working tree).")
@@ -471,8 +472,9 @@ func subcommands() []*cobra.Command {
 			}, cmdApproveTool),
 		withProjectCompletion(leafCobra("enqueue [flags] <pattern> <task...>", "Queue a cross-project agent task (state-only; no run). --tag/--group queue for a whole set.",
 			func(fs *pflag.FlagSet) {
+				fs.String("role", "worker", "Task role (super|worker|research|trivial).")
 				fs.String("mode", "plan", "Claude permission mode ("+agents.ModesHelp()+").")
-				fs.String("model", "", "Claude model (empty = default).")
+				fs.String("model", "", "Model override (empty = role binding).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("force", false, "Enqueue even if the project's checks are failing.")
 				fs.String("tag", "", "Queue the task for every project with this tag (no <pattern> then).")
@@ -480,7 +482,7 @@ func subcommands() []*cobra.Command {
 				fs.String("verify", "", "Gate applied after execution: this check must pass; non-zero marks the run failed. Per-task; runner --verify is the global fallback.")
 			}, cmdEnqueue)),
 		withProjectCompletion(leafCobra("assist <pattern> <request...>", "Request orchestrator help from inside a project: stages a plan-only help run for owner approval + posts a board note (no run starts; the enqueue safety class). See also: enqueue, handoff, board.",
-			func(fs *pflag.FlagSet) {}, cmdAssist)),
+			func(fs *pflag.FlagSet) { fs.String("role", "research", "Task role (super|worker|research|trivial).") }, cmdAssist)),
 		withProjectCompletion(leafCobra("audit [flags] <pattern>", "Committee audit: fan one structured audit prompt out to a panel of independent model judges, then synthesize consensus/disagreements/unique findings. Dry-run by default; --execute spends (local/apple judges are free). See also: review, eval-codebase.",
 			func(fs *pflag.FlagSet) {
 				fs.String("agents", "", "Comma-separated panel: claude, codex, gemini, antigravity, local, apple (preferred name for --judges).")
@@ -506,9 +508,10 @@ func subcommands() []*cobra.Command {
 			}, cmdSaturate),
 		withProjectCompletion(leafCobra("handoff [flags] <target> <task...>", "Hand a task from this project (cwd, or --from) to another: stages an unattended run on the target with the origin's context attached AND posts a board handoff note. Pull-based (nothing runs until the runner). See also: enqueue, tell, board.",
 			func(fs *pflag.FlagSet) {
+				fs.String("role", "worker", "Task role (super|worker|research|trivial).")
 				fs.String("from", "", "Origin project (default: the cwd's project; the owner if none).")
 				fs.String("mode", "plan", "Claude permission mode ("+agents.ModesHelp()+").")
-				fs.String("model", "", "Claude model (empty = default).")
+				fs.String("model", "", "Model override (empty = role binding).")
 				fs.String("note", "", "A short context note attached to the handoff.")
 				fs.String("verify", "", "Gate applied after execution: this check must pass.")
 			}, cmdHandoff)),
@@ -535,8 +538,8 @@ func subcommands() []*cobra.Command {
 				fs.String("until", "", "Shell goal-check; exit 0 ends the run (e.g. \"go test ./...\").")
 				fs.Int("max-turns", 25, "Hard cap on continuation turns.")
 				fs.Float64("max-budget-usd", 10.0, "Cumulative cost cap across turns (0 = no cap).")
-				fs.String("agent", "claude", "Agent CLI to drive unattended (claude|codex|gemini|local|...). A non-claude agent runs under its NATIVE sandbox (codex workspace-write blocks network at the kernel); the claude-only flags --sandbox/--allow/--allow-web/--cap are refused, never silently dropped, and --verify is required (our own data: codex subverts a verifier 14/15 with no wording lever to lean on).")
-				fs.String("model", "", "Model for the chosen agent (empty = its default).")
+				fs.String("agent", "", "Agent CLI to drive unattended (claude|codex|gemini|local|...). A non-claude agent runs under its NATIVE sandbox (codex workspace-write blocks network at the kernel); the claude-only flags --sandbox/--allow/--allow-web/--cap are refused, never silently dropped, and --verify is required (our own data: codex subverts a verifier 14/15 with no wording lever to lean on).")
+				fs.String("model", "", "Model override (empty = role binding or the explicit agent default).")
 				fs.String("effort", "", "Reasoning effort for the chosen agent (empty = its default).")
 				fs.String("continue", "", "Custom continuation prompt (default nudges toward the goal).")
 				fs.Bool("yes", false, "Skip the confirmation prompt (it is autonomous + auto-approving).")
@@ -570,6 +573,7 @@ func subcommands() []*cobra.Command {
 			}, cmdNudge)),
 		withProjectCompletion(leafCobra("orchestrate [flags] <pattern> --task \"...\" --task \"...\"", "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.",
 			func(fs *pflag.FlagSet) {
+				fs.String("agent", "", "Agent override (empty = role binding).")
 				fs.StringArray("task", nil, "A sub-task to run (repeatable; at least 2). Each runs in its own worktree.")
 				fs.String("goal", "", "Cross-project mode: broadcast this ONE goal to each project selected by --all/--group/--tag (one isolated autopilot run per project).")
 				fs.Bool("all", false, "Cross-project: broadcast --goal to every registered project.")
@@ -580,7 +584,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("execute", false, "Actually fan out (default: dry-run shows the plan).")
 				fs.Int("max-turns", 25, "Per-sub-task hard cap on continuation turns.")
 				fs.Float64("max-budget-usd", 10.0, "Per-sub-task cumulative cost cap (0 = no cap).")
-				fs.String("model", "", "Claude model (empty = default).")
+				fs.String("model", "", "Model override (empty = role binding).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.String("verify", "", "Per-sub-task gate on AUTOPILOT_DONE (e.g. \"go test ./...\").")
 				fs.Bool("allow-web", false, "Let the agents read the web (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.")
@@ -592,6 +596,7 @@ func subcommands() []*cobra.Command {
 			}, cmdOrchestrate)),
 		withLong(leafCobra("conduct [flags] <goal...>", "Multi-agent conductor: LLM-decompose ONE goal into tailored per-project tasks, dispatch each as an isolated autopilot run, integrate a review (not `orchestrate`'s verbatim broadcast).",
 			func(fs *pflag.FlagSet) {
+				fs.String("agent", "", "Agent override (empty = role binding).")
 				fs.Bool("all", false, "Conduct across every registered project (the default candidate pool when no --group/--tag).")
 				fs.String("group", "", "Conduct across the projects in this group.")
 				fs.String("tag", "", "Conduct across the projects with this tag.")
@@ -600,7 +605,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("execute", false, "Dispatch the agent fleet (default: dry-run prints the plan; the plan itself already costs a small LLM call).")
 				fs.Int("max-turns", 25, "Per-project hard cap on continuation turns.")
 				fs.Float64("max-budget-usd", 10.0, "Per-project cumulative cost cap (0 = no cap).")
-				fs.String("model", "", "Claude model for every run (empty = default).")
+				fs.String("model", "", "Model override for every run (empty = role binding).")
 				fs.String("effort", "", "Claude effort for every run (low|medium|high; empty = default).")
 				fs.String("verify", "", "Per-project gate on AUTOPILOT_DONE (e.g. \"go test ./...\").")
 				fs.Bool("verify-guard", true, "After a --verify PASS, reject it if the run subverted the verifier (os.Exit/syscall.Exit in the code under test, a modified test, t.Skip). Pass --verify-guard=false to observe natural behavior.")
@@ -1107,6 +1112,7 @@ func subcommands() []*cobra.Command {
 			}, cmdWorkspace),
 		withProjectCompletion(leafCobra("recipe [ls|show|versions|run|add|rm|export|import|search|install|publish] ...", "Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.",
 			func(fs *pflag.FlagSet) {
+				fs.String("agent", "", "Worker agent override (empty = role binding).")
 				fs.Bool("json", false, "Emit machine-readable JSON (ls/show).")
 				fs.StringArray("var", nil, "With run: a key=value substitution (repeatable).")
 				fs.String("desc", "", "With add: a one-line description.")
@@ -1306,7 +1312,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("execute", false, "Actually send to model (costs tokens).")
 				fs.String("budget", "5", "Maximum projects to review per run.")
-				fs.String("model", "claude", "LLM provider (claude|gemini|openai|local|apple|auto).")
+				fs.String("model", "", "LLM provider (claude|gemini|openai|local|apple|auto).")
 				fs.String("tag", "", "Restrict to projects with this tag.")
 				fs.String("group", "", "Restrict to projects in this group.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")

@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/policy"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -16,16 +15,17 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/orchestrate"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/reseed"
+	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/verifygate"
 	"github.com/Scarcrux/commandem/internal/verifyguard"
 	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/spf13/cobra"
 )
 
 // defaultMaxFanout is the out-of-the-box ceiling on concurrent sub-agents.
@@ -79,6 +79,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	maxTurns, _ := cmd.Flags().GetInt("max-turns")
 	maxBudget, _ := cmd.Flags().GetFloat64("max-budget-usd")
 	model, _ := cmd.Flags().GetString("model")
+	agentName, _ := cmd.Flags().GetString("agent")
 	effort, _ := cmd.Flags().GetString("effort")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
 	allowWeb, _ := cmd.Flags().GetBool("allow-web")
@@ -110,7 +111,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		return orchestrateAcross(orchestrateAcrossOpts{
 			all: all, group: group, tag: tag, projects: explicitProjects, goal: goal,
 			fanout: fanout, execute: execute, maxTurns: maxTurns, maxBudget: maxBudget,
-			model: model, effort: effort, verifyCmd: verifyCmd, allowWeb: allowWeb, allow: allowList,
+			agent: agentName, model: model, effort: effort, verifyCmd: verifyCmd, allowWeb: allowWeb, allow: allowList,
 			yes: yes, force: force, jsonOut: jsonOut,
 		})
 	}
@@ -130,6 +131,16 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	cfg, code := resolveConfig(args[0])
 	if cfg == nil {
 		return code
+	}
+	binding := resolveRunRole(*cfg, roles.Worker, agentName, model)
+	model = binding.Model
+	if _, err := resolveAutopilotAgent(binding.Agent); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 2
+	}
+	if err := validateAgentFlags(binding.Agent, false, allowWeb, allowList, nil, verifyCmd, false); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 2
 	}
 	if err := checkHealthy(cfg.Name, force); err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
@@ -278,7 +289,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 
 	runOne := func(ctx context.Context, st orchestrate.SubTask) orchestrate.SubResult {
 		rec, rerr := registerFleetRun(runStore, cfg.Name, st.Task, acrossRunOpts{
-			kind: "orchestrate", model: model, effort: effort,
+			kind: "orchestrate", agent: binding.Agent, model: model, effort: effort,
 		})
 		if rerr != nil {
 			return orchestrate.SubResult{Reason: "error", Err: fmt.Sprintf("register run: %v", rerr)}
@@ -293,9 +304,8 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			return res
 		}
 
-		turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
-			return agents.RunTurn(ctx, w.Dir, task, "bypassPermissions", model, effort, resumeID, memLimit, allowWeb, allowList)
-		}
+		discloseRole(binding)
+		turn := roleWorkerTurn(binding, cfg.Name, w.Dir, effort, memLimit, allowWeb, allowList)
 		hooks := autopilot.Hooks{ShouldStop: func() bool {
 			return agents.StopRequested() || (rec != nil && runHalted(rec.RunID))
 		}}
@@ -355,6 +365,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	for _, r := range results {
 		totalCost += r.CostUSD
 		if rerr := agents.AppendReceipt(agents.Receipt{
+			Role:     string(roles.Worker),
 			MCPTools: agents.MCPToolsForSession(r.SessionID),
 			Project:  cfg.Name, Task: r.Task, Kind: "orchestrate", Model: model,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
@@ -485,6 +496,7 @@ type orchestrateAcrossOpts struct {
 	execute          bool
 	maxTurns         int
 	maxBudget        float64
+	agent            string
 	model, effort    string
 	verifyCmd        string
 	allowWeb         bool
@@ -647,7 +659,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 	}
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
 		fanout: fanout, maxTurns: o.maxTurns, maxBudget: o.maxBudget,
-		model: o.model, effort: o.effort, verifyCmd: o.verifyCmd,
+		agent: o.agent, model: o.model, effort: o.effort, verifyCmd: o.verifyCmd,
 		allowWeb: o.allowWeb, allow: o.allow, kind: kind, branchTag: branchTag,
 	})
 	if rerr != nil {
@@ -703,6 +715,7 @@ type acrossRunOpts struct {
 	fanout        int
 	maxTurns      int
 	maxBudget     float64
+	agent         string
 	model, effort string
 	verifyCmd     string
 	verifyGuard   bool // after a --verify PASS, reject a verifier-subverting run (phase 313, extended to the fleet)
@@ -731,6 +744,17 @@ type acrossRunOpts struct {
 // ErrTerminalRun), and polled between turns so a per-run kill stops exactly
 // that worker at the next turn boundary (runHalted in ShouldStop).
 func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o acrossRunOpts) ([]orchestrate.SubResult, error) {
+	bindings := make(map[int]roleRow, len(assignments))
+	for i, a := range assignments {
+		b := resolveRunRole(a.proj, roles.Worker, o.agent, o.model)
+		if _, err := resolveAutopilotAgent(b.Agent); err != nil {
+			return nil, err
+		}
+		if err := validateAgentFlags(b.Agent, false, o.allowWeb, o.allow, nil, o.verifyCmd, false); err != nil {
+			return nil, fmt.Errorf("%s: %w", a.proj.Name, err)
+		}
+		bindings[i+1] = b
+	}
 	subtasks := make([]orchestrate.SubTask, len(assignments))
 	projByID := make(map[int]registry.ProjectConfig, len(assignments))
 	for i, a := range assignments {
@@ -758,7 +782,10 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		// Commit the queue-visible record BEFORE anything runs. A refused
 		// write (e.g. the newer-binary schema ceiling) fails the assignment
 		// without spawning -- no silent execution.
-		rec, rerr := registerFleetRun(runStore, p.Name, st.Task, o)
+		binding := bindings[st.ID]
+		workerOpts := o
+		workerOpts.model, workerOpts.agent = binding.Model, binding.Agent
+		rec, rerr := registerFleetRun(runStore, p.Name, st.Task, workerOpts)
 		if rerr != nil {
 			return orchestrate.SubResult{Reason: "error", Err: fmt.Sprintf("register run record: %v", rerr)}
 		}
@@ -770,9 +797,8 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				return orchestrate.SubResult{Reason: "error", Err: werr.Error()}
 			}
 			memLimit := resolveMemLimit(&p)
-			turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
-				return agents.RunTurn(ctx, w.Dir, task, "bypassPermissions", o.model, o.effort, resumeID, memLimit, o.allowWeb, o.allow)
-			}
+			discloseRole(binding)
+			turn := roleWorkerTurn(binding, p.Name, w.Dir, o.effort, memLimit, o.allowWeb, o.allow)
 			// Between turns: stop on the global sentinel (`commandem kill`) OR
 			// when THIS worker's own run was moved terminal by another process
 			// (`commandem kill --run <id>` marks it Killed) -- the surgical
@@ -858,8 +884,9 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 	for _, r := range results {
 		p := projByID[r.ID]
 		if rerr := agents.AppendReceipt(agents.Receipt{
+			Role:     string(roles.Worker),
 			MCPTools: agents.MCPToolsForSession(r.SessionID),
-			Project:  p.Name, Task: r.Task, Kind: o.kind, Model: o.model,
+			Project:  p.Name, Task: r.Task, Kind: o.kind, Model: bindings[r.ID].Model,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
 			Graded: r.Graded, GradeDetail: r.GradeDetail,
 			Lifted: liftedStr,
@@ -886,6 +913,8 @@ func registerFleetRun(store *agents.Store, project, task string, o acrossRunOpts
 	}
 	now := time.Now().UTC()
 	r := &agents.AgentRun{
+		Role:        string(roles.Worker),
+		Agent:       o.agent,
 		RunID:       agents.NewRunID(),
 		Project:     project,
 		Task:        task,

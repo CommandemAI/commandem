@@ -314,6 +314,7 @@ func recipeBroadcast(cmd *cobra.Command, r recipe.Recipe, all bool, group, tag s
 	maxTurns, _ := cmd.Flags().GetInt("max-turns")
 	maxBudget, _ := cmd.Flags().GetFloat64("max-budget-usd")
 	model, _ := cmd.Flags().GetString("model")
+	agentName, _ := cmd.Flags().GetString("agent")
 	effort, _ := cmd.Flags().GetString("effort")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
 	allowWeb, _ := cmd.Flags().GetBool("allow-web")
@@ -332,7 +333,7 @@ func recipeBroadcast(cmd *cobra.Command, r recipe.Recipe, all bool, group, tag s
 		all: all, group: group, tag: tag, projects: explicitProjects,
 		fanout: fanout, execute: execute,
 		maxTurns: maxTurns, maxBudget: maxBudget,
-		model: model, effort: effort, verifyCmd: verifyCmd,
+		agent: agentName, model: model, effort: effort, verifyCmd: verifyCmd,
 		allowWeb: allowWeb, allow: allow,
 		yes: yes, force: force, jsonOut: jsonOut,
 		taskFor: taskFor, label: "recipe: " + r.Name,

@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/board"
+	"github.com/Scarcrux/commandem/internal/roles"
+	"github.com/spf13/cobra"
 )
 
 // cmdHandoff hands a task from the ORIGIN project (the cwd's project, or
@@ -29,6 +29,11 @@ import (
 // runner, exactly like `enqueue`. The gate premise holds -- one project's agent
 // cannot authorize another's run.
 func cmdHandoff(cmd *cobra.Command, args []string) int {
+	role, roleErr := commandRole(cmd, roles.Worker)
+	if roleErr != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", roleErr)
+		return 2
+	}
 	if len(args) < 2 {
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem handoff [flags] <target> <task...>")
 		return 2
@@ -90,6 +95,7 @@ func cmdHandoff(cmd *cobra.Command, args []string) int {
 		mode = "plan"
 	}
 	r := &agents.AgentRun{
+		Role:       string(role),
 		RunID:      agents.NewRunID(),
 		Project:    cfg.Name,
 		Task:       ctxTask,

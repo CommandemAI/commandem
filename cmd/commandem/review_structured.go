@@ -10,11 +10,9 @@ package main
 // flags -- JSON out (a NEW, stable, additive --json contract under the
 // "structured_review" key), rendered by the app as card sections.
 //
-// Spend doctrine (the suggest --reply precedent): with no --model, routing is
-// FREE-ONLY (on-device apple / local server; cost-capped Route) so the card
-// can auto-run it without silently spending cloud quota -- no free provider
-// means available:false, never a fallback to paid. An explicit --model (or
-// auto) is the deep-review opt-in and keeps review's --execute spend gate.
+// The super role selects the default judge. Paid providers still require
+// --execute, including when a role binding selects them; automatic card
+// refreshes cannot silently spend cloud quota.
 // Results are CACHED per (HEAD sha + diff hash) under the support dir, so
 // nothing re-spends until the change set actually changes; --refresh bypasses.
 
@@ -31,6 +29,8 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/spf13/cobra"
@@ -133,9 +133,7 @@ func cmdReviewStructured(cmd *cobra.Command, args []string) int {
 	asJSON, _ := cmd.Flags().GetBool("json")
 	execute, _ := cmd.Flags().GetBool("execute")
 	refresh, _ := cmd.Flags().GetBool("refresh")
-	// The review verb's --model DEFAULTS to "claude"; for --structured only
-	// an EXPLICITLY-set model is the deep-review opt-in -- the default is
-	// free-only routing (the card auto-runs this path; cloud never silently).
+	// An explicit provider overrides the super role.
 	model := ""
 	if cmd.Flags().Changed("model") {
 		model, _ = cmd.Flags().GetString("model")
@@ -206,7 +204,28 @@ func cmdReviewStructured(cmd *cobra.Command, args []string) int {
 		}
 	}
 
-	provider, providerName, err := resolveStructuredProvider(model, execute)
+	var provider llm.Provider
+	var providerName string
+	var err error
+	if model != "" {
+		provider, providerName, err = resolveStructuredProvider(model, execute)
+	} else {
+		cfg, e := registry.LoadManifest(p.WorkingDir)
+		if e != nil {
+			return emit(StructuredReview{Available: false, Reason: e.Error()})
+		}
+		binding := resolveRunRole(cfg, roles.Super, "", "")
+		discloseRole(binding)
+		provider, err = llm.ResolveConfigured(binding.Agent, llm.QueryOptions{Model: binding.Model})
+		if err == nil {
+			providerName = provider.Name()
+			if !provider.Available() {
+				err = fmt.Errorf("%s is not configured", providerName)
+			} else if provider.CostPerMillionTokens() > 0 && !execute {
+				err = fmt.Errorf("%s costs tokens; add --execute to spend (dry-run-first doctrine)", providerName)
+			}
+		}
+	}
 	if err != nil {
 		return emit(StructuredReview{Available: false, Head: head, DiffHash: key,
 			Reason: err.Error()})

@@ -37,10 +37,19 @@ const UnattendedAgentMode = "acceptEdits"
 // subscription reports none, so --max-budget-usd cannot bound such a run and
 // --max-turns is the operative cap (disclosed by the caller).
 func UnattendedTurn(ctx context.Context, agent TurnAgent, project, workingDir, model, effort, task, resumeID string) (result, sessionID string, costUSD float64, err error) {
+	return headlessAgentTurn(ctx, agent, project, workingDir, model, effort, task, resumeID, UnattendedAgentMode)
+}
+
+// PlanAgentTurn preserves read-only planning for role-selected adapters.
+func PlanAgentTurn(ctx context.Context, agent TurnAgent, project, workingDir, model, effort, task string) (string, string, float64, error) {
+	return headlessAgentTurn(ctx, agent, project, workingDir, model, effort, task, "", "plan")
+}
+
+func headlessAgentTurn(ctx context.Context, agent TurnAgent, project, workingDir, model, effort, task, resumeID, mode string) (result, sessionID string, costUSD float64, err error) {
 	opts := ChatOpts{
 		Project:    project,
 		WorkingDir: workingDir,
-		Mode:       UnattendedAgentMode,
+		Mode:       mode,
 		Model:      model,
 		Effort:     effort,
 		Unattended: true,

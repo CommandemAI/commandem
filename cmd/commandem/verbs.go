@@ -17,8 +17,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/Scarcrux/commandem/internal/actions"
 	"github.com/Scarcrux/commandem/internal/agentcli"
 	"github.com/Scarcrux/commandem/internal/agents"
@@ -28,6 +26,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/snapshot"
@@ -36,6 +35,7 @@ import (
 	notionsink "github.com/Scarcrux/commandem/internal/sync/notion"
 	"github.com/Scarcrux/commandem/internal/tui"
 	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/spf13/cobra"
 )
 
 // resolveModeCobra returns the effective --mode value using three-tier
@@ -1526,6 +1526,18 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, err.Error())
 		return 1
 	}
+	agentName, _ := cmd.Flags().GetString("agent")
+	binding := resolveRunRole(*cfg, roles.Research, agentName, model)
+	discloseRole(binding)
+	model = binding.Model
+	adapter, roleErr := resolveAutopilotAgent(binding.Agent)
+	if roleErr == nil && mode != "plan" {
+		roleErr = validateAgentFlags(binding.Agent, false, false, nil, nil, "", force)
+	}
+	if roleErr != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", roleErr)
+		return 2
+	}
 	task := strings.Join(args[1:], " ")
 
 	promptTask := task
@@ -1567,7 +1579,7 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	now := time.Now().UTC()
-	st := &agents.State{Project: cfg.Name, Task: task, Model: model, Effort: effort, CreatedAt: now}
+	st := &agents.State{Agent: binding.Agent, Project: cfg.Name, Task: task, Model: model, Effort: effort, CreatedAt: now}
 	// Record Running before the (blocking) subprocess so a concurrent
 	// `commandem status` in another terminal sees the agent in flight.
 	st.Phase = agents.Running
@@ -1582,7 +1594,15 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 	// instead of orphaning it (the old context.Background() couldn't).
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	out, _, runErr := agents.Run(ctx, runDir, promptTask, mode, model, effort, resolveMemLimit(cfg))
+	var out string
+	var runErr error
+	if adapter == nil {
+		out, _, runErr = agents.Run(ctx, runDir, promptTask, mode, model, effort, resolveMemLimit(cfg))
+	} else if mode == "plan" {
+		out, _, _, runErr = agents.PlanAgentTurn(ctx, adapter, cfg.Name, runDir, model, effort, promptTask)
+	} else {
+		out, _, _, runErr = agents.UnattendedTurn(ctx, adapter, cfg.Name, runDir, model, effort, promptTask, "")
+	}
 	if runErr != nil {
 		if wt != nil {
 			_ = wt.Discard()
@@ -1666,7 +1686,16 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 	_ = agentStore.Set(st)
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	out, _, runErr := agents.Execute(ctx, cfg.WorkingDir, st.Task, "", st.Model, st.Effort, resolveMemLimit(cfg))
+	var out string
+	var runErr error
+	adapter, runErr := resolveAutopilotAgent(st.Agent)
+	if runErr == nil {
+		if adapter == nil {
+			out, _, runErr = agents.Execute(ctx, cfg.WorkingDir, st.Task, "", st.Model, st.Effort, resolveMemLimit(cfg))
+		} else {
+			out, _, _, runErr = agents.UnattendedTurn(ctx, adapter, cfg.Name, cfg.WorkingDir, st.Model, st.Effort, st.Task, "")
+		}
+	}
 	if runErr != nil {
 		st.Phase = agents.Failed
 		st.Err = runErr.Error()

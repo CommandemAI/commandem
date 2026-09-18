@@ -124,6 +124,9 @@ func TestCodexModelOverrideOnFirstAndResumedTurns(t *testing.T) {
 }
 
 func TestCodexCommandShape(t *testing.T) {
+	// The harness may grant toolchain caches. Start with no operator extras
+	// for the primary/linked assertions; exercise explicit grants below.
+	t.Setenv(CodexWritableRootsEnv, "")
 	a := codexAgent{}
 	// Default mode => the FLOOR: workspace-write sandbox (edits+commit, network
 	// blocked), NOT danger-full-access -- the guardrail-parity default.

@@ -549,8 +549,9 @@ func capUnattendedMode(mode string) string {
 // .git as a file pointing into the primary repo's .git/worktrees/<name>, which
 // sits outside the workspace -- so the sandbox denied `git commit` and the first
 // codex product run stopped AUTOPILOT_BLOCKED (2026-09-17). Only the common git
-// dir is added, never the primary's working files. Returns nil for a primary
-// checkout (its .git already lives inside the workspace) or a non-repo.
+// dir is added, never the primary's working files. A primary checkout needs
+// no git grant, but still receives operator-configured extra roots. Returns
+// nil for a non-repo or a primary checkout with no operator extras.
 func codexWritableRootsArg(workingDir string) []string {
 	out, err := exec.Command("git", "-C", workingDir, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
 	if err != nil {

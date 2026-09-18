@@ -7,11 +7,8 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 )
 
-// resolveAutopilotAgent maps --agent to a resume-per-turn adapter, or nil for
-// claude (which keeps the persistent stream-json RunTurn path). Explicit flag
-// only, deliberately NOT the manifest's `agent =` field: `open` honors that
-// field, but silently changing WHICH agent runs unattended on a repo is not a
-// default a manifest edit should be able to flip.
+// resolveAutopilotAgent maps an explicit flag or resolved role to a turn
+// adapter. Claude retains its persistent stream-json RunTurn path.
 func resolveAutopilotAgent(name string) (agents.TurnAgent, error) {
 	n := strings.ToLower(strings.TrimSpace(name))
 	if n == "" || n == "claude" {

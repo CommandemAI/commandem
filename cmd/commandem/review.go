@@ -19,13 +19,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/spf13/cobra"
-	"golang.org/x/sync/errgroup"
-
 	"github.com/Scarcrux/commandem/internal/injectscan"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/sources"
+	"github.com/spf13/cobra"
+	"golang.org/x/sync/errgroup"
 )
 
 // reviewFinding holds one project's review result.
@@ -59,7 +59,25 @@ func cmdReview(cmd *cobra.Command, args []string) int {
 	}
 
 	// Resolve the LLM provider.
-	provider, err := llm.Resolve(model)
+	var provider llm.Provider
+	var err error
+	if model != "" {
+		provider, err = llm.Resolve(model)
+	} else {
+		cfg := registry.ProjectConfig{}
+		if len(args) > 0 {
+			p, code := resolveConfig(strings.Join(args, " "))
+			if p == nil {
+				return code
+			}
+			cfg = *p
+		}
+		binding := resolveRunRole(cfg, roles.Super, "", "")
+		if prNum > 0 || diffRange != "" {
+			discloseRole(binding)
+		}
+		provider, err = llm.ResolveConfigured(binding.Agent, llm.QueryOptions{Model: binding.Model})
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 2
@@ -73,7 +91,7 @@ func cmdReview(cmd *cobra.Command, args []string) int {
 	}
 
 	// Validate provider is available before gathering diffs.
-	if execute {
+	if execute && (model != "" || len(args) > 0) {
 		if !provider.Available() {
 			fmt.Fprintf(os.Stderr, "commandem: %s is not configured (missing credentials)\n", provider.Name())
 			return 1
@@ -148,7 +166,23 @@ func cmdReview(cmd *cobra.Command, args []string) int {
 
 	var results []reviewFinding
 	for _, d := range dirty {
-		finding := runReviewWithProvider(provider, d.name, d.diff)
+		selected := provider
+		if model == "" {
+			if cfg := projectByName(d.name); cfg != nil {
+				binding := resolveRunRole(*cfg, roles.Super, "", "")
+				discloseRole(binding)
+				selected, err = llm.ResolveConfigured(binding.Agent, llm.QueryOptions{Model: binding.Model})
+				if err != nil {
+					fmt.Fprintln(os.Stderr, "commandem:", err)
+					return 1
+				}
+			}
+		}
+		if !selected.Available() {
+			fmt.Fprintf(os.Stderr, "commandem: %s is not configured for %s\n", selected.Name(), d.name)
+			return 1
+		}
+		finding := runReviewWithProvider(selected, d.name, d.diff)
 		results = append(results, finding)
 	}
 

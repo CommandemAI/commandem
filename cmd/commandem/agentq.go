@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"sort"
 	"strings"
@@ -12,15 +13,15 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/execsurface"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/i18n"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/roles"
 	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/workspace"
+	"github.com/spf13/cobra"
 )
 
 // approveRuns is the aggregated-approval surface for runner-produced
@@ -107,7 +108,25 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 	if err := store.PutRun(r); err != nil {
 		return err
 	}
-	out, _, xerr := agents.Execute(ctx, cfg.WorkingDir, r.Task, r.Mode, r.Model, r.Effort, resolveMemLimit(cfg))
+	binding := runnerRole(*cfg, r, true)
+	discloseRole(binding)
+	r.Role, r.Model, r.Agent = string(binding.Role), binding.Model, binding.Agent
+	var out string
+	adapter, xerr := resolveAutopilotAgent(binding.Agent)
+	if xerr == nil {
+		if adapter == nil {
+			out, _, xerr = agents.Execute(ctx, cfg.WorkingDir, r.Task, r.Mode, r.Model, r.Effort, resolveMemLimit(cfg))
+		} else if xerr = validateAgentFlags(binding.Agent, false, false, nil, nil, r.VerifyCmd, false); xerr == nil {
+			out, _, _, xerr = agents.UnattendedTurn(ctx, adapter, cfg.Name, cfg.WorkingDir, r.Model, r.Effort, r.Task, "")
+		}
+	}
+	if xerr == nil && r.VerifyCmd != "" {
+		check := exec.CommandContext(ctx, "sh", "-c", r.VerifyCmd)
+		check.Dir = cfg.WorkingDir
+		if output, err := check.CombinedOutput(); err != nil {
+			xerr = fmt.Errorf("verify failed: %w: %s", err, output)
+		}
+	}
 	r.EndedAt = time.Now().UTC()
 	if xerr != nil {
 		r.Phase = agents.Failed
@@ -127,6 +146,11 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 // verb) is what actually executes queued runs; until then this is a
 // durable cross-project agent todo and nothing autonomous happens.
 func cmdEnqueue(cmd *cobra.Command, args []string) int {
+	role, roleErr := commandRole(cmd, roles.Worker)
+	if roleErr != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", roleErr)
+		return 2
+	}
 	model, _ := cmd.Flags().GetString("model")
 	effort, _ := cmd.Flags().GetString("effort")
 	force, _ := cmd.Flags().GetBool("force")
@@ -149,7 +173,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 			fmt.Fprintln(os.Stderr, "commandem: usage: commandem enqueue --group <g> <task...>")
 			return 2
 		}
-		return enqueueMany(tag, group, strings.Join(args, " "), mode, model, effort, force)
+		return enqueueMany(tag, group, strings.Join(args, " "), mode, model, effort, force, string(role), verifyCmd)
 	}
 
 	if len(args) < 2 {
@@ -199,6 +223,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: reconcile warning: %v\n", rerr)
 	}
 	r := &agents.AgentRun{
+		Role:       string(role),
 		RunID:      agents.NewRunID(),
 		Project:    cfg.Name,
 		Task:       task,
@@ -222,7 +247,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 // enqueueMany stages the same plan-only task for every project matching the
 // tag/group filter -- the "queue work for the whole group" path. Still
 // plan-only: nothing executes until the runner is started.
-func enqueueMany(tag, group, task, mode, model, effort string, force bool) int {
+func enqueueMany(tag, group, task, mode, model, effort string, force bool, role, verifyCmd string) int {
 	set, err := projectsMatchingTagGroup(tag, group)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -254,11 +279,13 @@ func enqueueMany(tag, group, task, mode, model, effort string, force bool) int {
 			continue
 		}
 		r := &agents.AgentRun{
+			Role:       string(role),
 			RunID:      agents.NewRunID(),
 			Project:    name,
 			Task:       task,
 			Mode:       mode,
 			Model:      model,
+			VerifyCmd:  verifyCmd,
 			Effort:     effort,
 			Phase:      agents.Queued,
 			Unattended: true,
@@ -720,6 +747,9 @@ func printReceipts(jsonOut, md bool) int {
 			if len(r.MCPTools) > 0 {
 				delivered += " mcp=" + strings.Join(r.MCPTools, ",")
 			}
+			if r.Role != "" {
+				delivered += " role=" + r.Role
+			}
 			delivered = strings.ReplaceAll(delivered, "|", "\\|")
 			fmt.Printf("| %s | %s | %s | %s | %d | %ds | %s |\n",
 				r.FinishedAt.Local().Format("01-02 15:04"), r.Project, r.Reason, cost, r.Turns, r.DurationS, delivered)
@@ -737,6 +767,9 @@ func printReceipts(jsonOut, md bool) int {
 		line := fmt.Sprintf("  %s · %-14s · %-9s · %d turn(s) · %s · %ds",
 			r.FinishedAt.Local().Format("01-02 15:04"), shorten(r.Project, 14),
 			r.Reason, r.Turns, costStr, r.DurationS)
+		if r.Role != "" {
+			line += " · role=" + r.Role
+		}
 		if r.VerifyFails > 0 {
 			line += fmt.Sprintf(" · %d verify-fail", r.VerifyFails)
 		}
