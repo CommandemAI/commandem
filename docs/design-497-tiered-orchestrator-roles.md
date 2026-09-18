@@ -213,6 +213,78 @@ is on, the count of delegated edits.
 5c. WHERE IT IS SOLD: one README section, "Token tiering", written from
 the receipts after a week of use (no claim without the number).
 
+### 6. The super agent is used CONSERVATIVELY (owner 2026-09-18): demotion by complexity, escalation on demand
+
+Owner: "think of the superagent as the agent that should be used
+conservatively. You wouldn't bother the superagent with remedial requests;
+those should be redirected to underlings." Section 5's gate stops the super
+agent from doing worker work; nothing yet stops worker-grade requests from
+REACHING it. Part 5 closes that in both directions.
+
+Ingredient that already exists: `llm.EstimateComplexity` (free,
+deterministic; tiers trivial / simple / moderate / hard; `commandem
+complexity` prints it; the chat pane's ChatModelNudge already SUGGESTS a
+cheaper model from it). Measured 2026-09-18: "fix the typo in README" ->
+trivial (-2); a concurrency refactor with tests -> hard (8).
+
+6a. DEMOTION (unattended seams). Pref `roles.super_floor = hard | moderate
+| off` (default `hard`): the minimum complexity tier that EARNS the super
+binding. At every seam that resolves a role from a task kind (section 3),
+when the resolved role is super and no explicit --agent/--model/--role was
+given, score the task text; below the floor, demote: trivial -> trivial
+role, simple -> research for plan-only / read-only kinds and worker for
+implement kinds, moderate -> worker (when floor=hard). Disclose it:
+`commandem: role super demoted to worker (simple: <reason>); pass --role
+super to insist`. Conduct's Decompose stays super (decomposition is the
+super job by definition) but a goal scored trivial/simple is not
+decomposed at all: it is dispatched as ONE worker task with a disclosure.
+Review/audit judges demote only for trivial diffs (a one-line change does
+not need the super judge).
+
+6b. INTERACTIVE (commandem chat). Invert the default: a session opened with
+the SUPER model while `roles.enforce_edits = delegate` or `roles.super_floor
+!= off` treats the super model as SUMMONED, not standing. Per turn, the
+existing nudge becomes a routing decision made BEFORE spend: the composer
+scores the draft (already free); below the floor the turn is sent on the
+worker binding via the existing model-switch restart (`CommandemChat`
+model-switch flow, resume-preserving), with a one-line chip "sent to
+worker (simple); tap to insist on super". At or above the floor, or when
+the draft summons (`@super`, or the existing Commander summon), the turn
+goes to super. The switch is sticky per direction only for the turn: the
+next draft is scored again. Cost: one `commandem complexity --json` per
+send (already the nudge's cost). Never switch a turn that continues an
+in-flight tool run.
+
+6c. ESCALATION ON DEMAND. A worker/research turn may ask for the super
+agent: the worker subagent definition gains the instruction "if the task
+needs architecture or a judgment call, reply ESCALATE: <question> and
+stop"; the runner/autopilot loop treats an ESCALATE line like a blocked
+note but re-runs the turn on the super binding once (disclosed, audited
+kind=escalate), then returns to the worker. Interactive chat renders the
+ESCALATE reply with a "Summon super" chip. Escalations are counted next
+to delegated_edits (`escalations`, `demotions`), so the Roles pane's spend
+readout shows: spend by role, edits delegated, requests demoted, turns
+escalated.
+
+6d. UI: the Roles pane's Enforcement group gains "Super agent floor"
+(hard / moderate / off) with the explanation; the composer chip and the
+ESCALATE chip are the only new chat surfaces. EFFORT IS EDITABLE (owner
+2026-09-18: "make sure that effort levels can be modified"): every role
+row in the Roles pane gains an Effort picker beside the model picker
+(the chat picker's effort vocabulary plus "agent default"), global or per
+project, writing the `agent/model@effort` form through `roles set`; the
+binding caption everywhere (spawn line, Command Center caption, roles
+table) prints the effort; and demotion sets effort with the tier
+(trivial -> low, simple -> the research/worker binding's own effort,
+escalation -> the super binding's effort), so "conservative" applies to
+thinking budget as well as model.
+
+Honest limits: the scorer is a heuristic (its accuracy is measured in
+internal/llm's complexity_eval_test with a labelled corpus; extend that
+corpus with the demotion cases rather than trusting vibes); a demoted
+turn that the worker cannot handle costs one worker turn before the
+escalation, which is the intended trade.
+
 ## Honest limits
 
 - A codex worker under a subscription reports no cost; `--max-turns` is
