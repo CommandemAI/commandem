@@ -233,6 +233,7 @@ type ChatEvent struct {
 	// Capabilities describes implemented adapter actions, not vendor CLI features.
 	Capabilities []string `json:"capabilities,omitempty"`
 	Provider     string   `json:"provider,omitempty"`
+	Account      string   `json:"account,omitempty"`
 	Event        string   `json:"event"` // hello|delta|thinking|message|tool|tool_result|result|error|confirm|ratelimit|queued|accepted_mid_turn|plan|sidecar_start|sidecar_result|sidecar_error
 	Ts           string   `json:"ts"`
 	Text         string   `json:"text,omitempty"`    // delta/message/tool_result text
@@ -358,6 +359,8 @@ type ChatOpts struct {
 	approvalConversation string
 	Project              string // display name (lock + hello)
 	WorkingDir           string // claude runs here
+	CodexHome            string // selected account's CODEX_HOME; empty inherits the process default
+	CodexAccount         string // non-secret profile name for attribution and slot isolation
 	Mode                 string // claude permission mode; "" -> "default"
 	ResumeID             string // optional: resume a prior claude session id
 	Fork                 bool   // with ResumeID: branch into a NEW session (--fork-session)

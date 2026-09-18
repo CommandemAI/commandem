@@ -64,22 +64,23 @@ enum CommandemSessions {
 
     // nil = the command failed (vs an empty array for "no sessions yet").
     static func cacheKey(commandemPath: String?, project: String, agent: String,
-                         workbench: Bool = false) -> String {
-        [commandemPath ?? "", project, agent, workbench ? "workbench" : "main"]
+                         account: String = "default", workbench: Bool = false) -> String {
+        [commandemPath ?? "", project, agent, agent == "codex" ? account : "",
+         workbench ? "workbench" : "main"]
             .joined(separator: "\u{0}")
     }
 
     static func invalidate(commandemPath: String?, project: String, agent: String,
-                           workbench: Bool = false) {
+                           account: String = "default", workbench: Bool = false) {
         cache.invalidate(cacheKey(commandemPath: commandemPath, project: project,
-                                  agent: agent, workbench: workbench))
+                                  agent: agent, account: account, workbench: workbench))
     }
 
     static func list(commandemPath: String?, project: String, agent: String = "claude",
-                     workbench: Bool = false) async -> [SessionInfo]? {
+                     account: String = "default", workbench: Bool = false) async -> [SessionInfo]? {
         guard agent == "claude" || agent == "codex" || agent == "gemini" || agent == "local" else { return [] }
         let key = cacheKey(commandemPath: commandemPath, project: project,
-                           agent: agent, workbench: workbench)
+                           agent: agent, account: account, workbench: workbench)
         // Under the soak harness, serve a SYNTHETIC session list instead of
         // shelling the CLI. The composer's resume menu is an eager AppKit
         // pop-up whose rebuild cost scales with ITEM COUNT (per-item AX label
@@ -100,6 +101,7 @@ enum CommandemSessions {
         }
         if let hit = cache.cached(key), hit.fresh { return hit.value }
         var args = ["sessions", "--json", "--agent", agent]
+        if agent == "codex", account != "default", !account.isEmpty { args += ["--account", account] }
         if workbench { args.append("--workbench") }
         args.append(project)
         let r = await CommandemExec.capture(commandemPath: commandemPath, args)
@@ -158,9 +160,10 @@ enum CommandemSessions {
 
     static func turns(commandemPath: String?, project: String,
                       session: String, n: Int, agent: String = "claude",
-                      workbench: Bool = false) async -> [Turn] {
+                      account: String = "default", workbench: Bool = false) async -> [Turn] {
         // --session targets the selected session, not just the most recent.
         var args = ["sessions", "--view", "--json", "--agent", agent, "--limit", String(n)]
+        if agent == "codex", account != "default", !account.isEmpty { args += ["--account", account] }
         if workbench { args.append("--workbench") }
         if !session.isEmpty { args += ["--session", session] }
         args.append(project)

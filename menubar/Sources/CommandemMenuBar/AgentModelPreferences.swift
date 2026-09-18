@@ -134,6 +134,8 @@ struct AgentModelSettingsView: View {
     @State private var localTier = ""
     @State private var localProfileStatus = ""
     @State private var localProfileBusy = false
+    @State private var codexAccounts: [CodexAccountProfiles.Account] = [.init(name: "default", managed: false)]
+    @State private var showCodexAccounts = false
 
     init(projects: [String], commandemPath: String?, initialAgent: String = "claude") {
         self.projects = projects
@@ -150,12 +152,14 @@ struct AgentModelSettingsView: View {
     private var allModels: [String] {
         ChatProviderModels.models(for: selectedAgent,
                                   selected: selectedModelValue.isEmpty ? "default" : selectedModelValue,
-                                  preferencesRaw: catalogRaw, includeHidden: true)
+                                  preferencesRaw: catalogRaw, includeHidden: true,
+                                  account: effectiveCodexAccount)
     }
     private var visibleModels: [String] {
         ChatProviderModels.models(for: selectedAgent,
                                   selected: selectedModelValue.isEmpty ? "default" : selectedModelValue,
-                                  preferencesRaw: catalogRaw)
+                                  preferencesRaw: catalogRaw,
+                                  account: effectiveCodexAccount)
     }
     private var providerConfig: AgentModelCatalogConfig.Provider {
         AgentModelPreferences.decode(catalogRaw).providers[selectedAgent] ?? .init()
@@ -192,6 +196,7 @@ struct AgentModelSettingsView: View {
                     VStack(alignment: .leading, spacing: 18) {
                         defaultsSection
                         agentSection
+                        if selectedAgent == "codex" { codexAccountsSection }
                         if selectedAgent == "local" { localServerSection }
                         modelsSection
                     }
@@ -205,11 +210,28 @@ struct AgentModelSettingsView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .task(id: selectedAgent) {
             if selectedAgent == "codex" {
-                await ChatProviderModels.refreshCodex(commandemPath: commandemPath)
+                await CodexAccountProfiles.refresh(commandemPath: commandemPath)
+                codexAccounts = CodexAccountProfiles.accounts
+                await ChatProviderModels.refreshCodex(commandemPath: commandemPath,
+                                                      account: effectiveCodexAccount)
             } else if selectedAgent == "local" {
                 await ChatProviderModels.refreshLocal(commandemPath: commandemPath)
                 await loadLocalProfile()
             }
+        }
+        .sheet(isPresented: $showCodexAccounts, onDismiss: {
+            Task {
+                await CodexAccountProfiles.refresh(commandemPath: commandemPath)
+                codexAccounts = CodexAccountProfiles.accounts
+                if !codexAccounts.contains(where: { $0.name == effectiveCodexAccount }) {
+                    if isGlobal { CodexAccountPrefs.setGlobal("default") }
+                    else { CodexAccountPrefs.clear(for: scopeProject) }
+                    preferenceRevision += 1
+                }
+            }
+        }) {
+            ProviderAccountView(provider: "codex", account: effectiveCodexAccount,
+                                commandemPath: commandemPath)
         }
     }
 
@@ -283,7 +305,8 @@ struct AgentModelSettingsView: View {
                         Text("Inherit global (\(effortLabel(ChatEffortPrefs.globalEffort(for: selectedAgent))))").tag("")
                     }
                     ForEach(ChatProviderModels.efforts(for: selectedAgent,
-                                                       model: effectiveModelForEffort), id: \.self) {
+                                                       model: effectiveModelForEffort,
+                                                       account: effectiveCodexAccount), id: \.self) {
                         Text(effortLabel($0)).tag($0)
                     }
                 }
@@ -345,6 +368,38 @@ struct AgentModelSettingsView: View {
                     }
                 }
                 Text("The URL may be Ollama, LM Studio, llama.cpp, vLLM, or another OpenAI-compatible endpoint. Saving also makes this model the all-project Local chat default.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(10)
+        }
+    }
+
+    private var effectiveCodexAccount: String {
+        if isGlobal { return CodexAccountPrefs.global }
+        return CodexAccountPrefs.account(for: scopeProject)
+    }
+
+    private var codexAccountsSection: some View {
+        GroupBox("OpenAI account") {
+            VStack(alignment: .leading, spacing: 10) {
+                Picker(isGlobal ? "Default account" : "Account for \(scopeProject)",
+                       selection: Binding(get: {
+                           if isGlobal { return CodexAccountPrefs.global }
+                           return CodexAccountPrefs.hasOverride(for: scopeProject)
+                               ? CodexAccountPrefs.account(for: scopeProject) : ""
+                       }, set: { value in
+                           if isGlobal { CodexAccountPrefs.setGlobal(value) }
+                           else if value.isEmpty { CodexAccountPrefs.clear(for: scopeProject) }
+                           else { CodexAccountPrefs.set(value, for: scopeProject) }
+                           preferenceRevision += 1
+                           Task { await ChatProviderModels.refreshCodex(
+                               commandemPath: commandemPath, account: effectiveCodexAccount, force: true) }
+                       })) {
+                    if !isGlobal { Text("Inherited (\(CodexAccountPrefs.global))").tag("") }
+                    ForEach(codexAccounts) { Text($0.name).tag($0.name) }
+                }
+                Button("Manage accounts & sign-in…") { showCodexAccounts = true }
+                Text("Each profile uses an isolated Codex home, so its authentication, conversations, model catalog, and quota cannot bleed into another account.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             .padding(10)

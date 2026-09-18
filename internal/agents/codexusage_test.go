@@ -34,12 +34,35 @@ func TestCodexQuotaFixture(t *testing.T) {
 				_ = enc.Encode(map[string]any{"id": req.ID, "error": map[string]any{"message": "sensitive detail"}})
 				continue
 			}
+			used := 25
+			if mode == "home" && strings.HasSuffix(os.Getenv("CODEX_HOME"), "second") {
+				used = 73
+			}
 			// Unsolicited notifications cannot replace the requested full snapshot.
 			_ = enc.Encode(map[string]any{"method": "account/rateLimits/updated", "params": map[string]any{}})
-			_ = enc.Encode(map[string]any{"id": req.ID, "result": map[string]any{"rateLimitsByLimitId": map[string]any{"codex": map[string]any{"primary": map[string]any{"usedPercent": 25, "windowDurationMins": 300, "resetsAt": 2000000000}}}}})
+			_ = enc.Encode(map[string]any{"id": req.ID, "result": map[string]any{"rateLimitsByLimitId": map[string]any{"codex": map[string]any{"primary": map[string]any{"usedPercent": used, "windowDurationMins": 300, "resetsAt": 2000000000}}}}})
 		default:
 			os.Exit(9) // A quota read must never start a thread or model turn.
 		}
+	}
+}
+
+func TestReadCodexQuotaAtUsesSelectedHome(t *testing.T) {
+	exe, _ := os.Executable()
+	wrapper := filepath.Join(t.TempDir(), "codex")
+	body := "#!/bin/sh\nexec '" + strings.ReplaceAll(exe, "'", "'\\''") + "' -test.run=^TestCodexQuotaFixture$\n"
+	if err := os.WriteFile(wrapper, []byte(body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CODEX_BIN", wrapper)
+	t.Setenv("COMMANDEM_QUOTA_FIXTURE", "home")
+	home := filepath.Join(t.TempDir(), "second")
+	report, err := ReadCodexQuotaAt(t.Context(), home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := report.RateLimitsByLimitID["codex"].Primary.UsedPercent; got != 73 {
+		t.Fatalf("selected CODEX_HOME was not routed to quota RPC: %v", got)
 	}
 }
 func TestReadCodexQuota(t *testing.T) {

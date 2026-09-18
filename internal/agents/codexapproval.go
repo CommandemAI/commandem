@@ -71,7 +71,7 @@ func (w *codexStderr) Write(p []byte) (int, error) {
 // stdin remains available for request responses while generation is in flight.
 func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (sid string, retErr error) {
 	sid = resume
-	cmd := codexbin.Command(ctx, "app-server", "--listen", "stdio://")
+	cmd := codexbin.CommandAt(ctx, opts.CodexHome, "app-server", "--listen", "stdio://")
 	cmd.Dir = opts.WorkingDir
 	reapProcessGroup(cmd)
 	var stderr codexStderr

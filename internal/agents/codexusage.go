@@ -24,6 +24,7 @@ type CodexQuotaSnapshot struct {
 	Secondary *CodexQuotaWindow `json:"secondary,omitempty"`
 }
 type CodexQuotaReport struct {
+	Account             string                        `json:"account,omitempty"`
 	RateLimits          *CodexQuotaSnapshot           `json:"rateLimits,omitempty"`
 	RateLimitsByLimitID map[string]CodexQuotaSnapshot `json:"rateLimitsByLimitId,omitempty"`
 	CheckedAt           time.Time                     `json:"checkedAt"`
@@ -32,9 +33,13 @@ type CodexQuotaReport struct {
 // ReadCodexQuota opens only an account RPC connection: no thread or model turn.
 // A separate read works during idle chat and in noninteractive execution modes.
 func ReadCodexQuota(ctx context.Context) (CodexQuotaReport, error) {
+	return ReadCodexQuotaAt(ctx, "")
+}
+
+func ReadCodexQuotaAt(ctx context.Context, home string) (CodexQuotaReport, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	cmd := codexbin.Command(ctx, "app-server", "--listen", "stdio://")
+	cmd := codexbin.CommandAt(ctx, home, "app-server", "--listen", "stdio://")
 	reapProcessGroup(cmd)
 	cmd.Stderr = io.Discard // account diagnostics must not leak authentication data
 	in, err := cmd.StdinPipe()
