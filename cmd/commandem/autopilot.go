@@ -279,8 +279,17 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		turn = func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
 			return agents.UnattendedTurn(ctx, turnAgent, cfg.Name, runDir, model, effort, task, resumeID)
 		}
-		fmt.Fprintf(os.Stderr, "commandem: --agent %s: running under the agent's native sandbox (mode %s); the claude tool floor does not apply here, --verify is the gate. Budget cap is advisory (the agent may report no cost); --max-turns=%d is the operative cap.\n",
-			turnAgent.Name(), agents.UnattendedAgentMode, maxTurns)
+		// The disclosure names the REAL confinement per agent: codex/gemini
+		// have a native sandbox; goose has none (live-verified 2026-09-17: it
+		// wrote outside its working dir and then claimed done), so for goose
+		// the verifier gate is the only guardrail and the line says exactly
+		// that rather than implying a sandbox that does not exist.
+		if turnAgent.Name() == "goose" {
+			fmt.Fprintf(os.Stderr, "commandem: --agent goose: NO native sandbox (goose 1.51 has none; it can write outside the working dir); the verifier gate is the only guardrail. Budget cap is advisory (goose reports tokens, not cost); --max-turns=%d is the operative cap.\n", maxTurns)
+		} else {
+			fmt.Fprintf(os.Stderr, "commandem: --agent %s: running under the agent's native sandbox (mode %s); the claude tool floor does not apply here, --verify is the gate. Budget cap is advisory (the agent may report no cost); --max-turns=%d is the operative cap.\n",
+				turnAgent.Name(), agents.UnattendedAgentMode, maxTurns)
+		}
 	}
 	hooks := autopilot.Hooks{
 		Log: func(msg string) { fmt.Printf("commandem: autopilot: %s\n", msg) },

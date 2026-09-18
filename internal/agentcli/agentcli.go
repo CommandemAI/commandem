@@ -32,6 +32,10 @@ var registry = []Agent{
 	{Name: "gemini", Bin: "gemini", Label: "Gemini CLI", Install: "npm i -g @google/gemini-cli"},
 	{Name: "copilot", Bin: "copilot", Label: "GitHub Copilot CLI", Install: "npm i -g @github/copilot"},
 	{Name: "aider", Bin: "aider", Label: "Aider", Install: "pipx install aider-chat"},
+	// Block's goose shares its binary name with pressly/goose (a database
+	// migration tool, Homebrew formula "goose"); the install hint names the
+	// right formula on purpose, and the chat adapter refuses the wrong binary.
+	{Name: "goose", Bin: "goose", Label: "Goose (Block)", Install: "brew install block-goose-cli"},
 }
 
 // DefaultAgent is the fallback when nothing else resolves.

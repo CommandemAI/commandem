@@ -2,6 +2,7 @@ package agents
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -60,7 +61,7 @@ func LookupTurnAgent(name string) (TurnAgent, bool) {
 	case "gemini":
 		return geminiAgent{}, true
 	case "goose":
-		return gooseAgent{}, true
+		return &gooseAgent{}, true
 	case "local":
 		return localAgent{}, true
 	}
@@ -859,18 +860,96 @@ func (geminiAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 // no identity check here yet (docs/design-300-goose-routed-agent.md). Re-verify
 // against a real `goose run` when goose is available: the run/resume flags, the
 // provider/key env, and the output mapping.
-type gooseAgent struct{}
+// gooseAgent carries the session name it chose at spawn: goose's stream-json
+// never states a session id, so the resume handle has to come from the side
+// that passed --name. One adapter per chat session (LookupTurnAgent returns a
+// fresh one), so the field is per-conversation state, not global.
+type gooseAgent struct {
+	mu   sync.Mutex
+	name string
+}
 
-func (gooseAgent) Name() string { return "goose" }
+func (*gooseAgent) Name() string { return "goose" }
 
-func (gooseAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode, effort string) *exec.Cmd {
-	_ = capUnattendedMode(mode) // no human -> never a floor-removing mode (goose has no native sandbox to cap, but keep the contract)
-	args := []string{"run"}
-	if resumeID != "" {
-		args = append(args, "--resume") // resume the most recent session
+// GooseVersionIsBlock reports whether a `goose --version` line came from
+// Block's agent (a bare semver such as "1.51.0") and not pressly/goose, the
+// database-migration tool that shares the binary name and prints
+// "goose version v3.28.0". Pinned 2026-09-17 against both installed binaries.
+func GooseVersionIsBlock(versionLine string) bool {
+	v := strings.TrimSpace(versionLine)
+	if v == "" || strings.HasPrefix(strings.ToLower(v), "goose version") {
+		return false
 	}
+	parts := strings.Split(v, ".")
+	if len(parts) != 3 {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" || strings.Trim(p, "0123456789") != "" {
+			return false
+		}
+	}
+	return true
+}
+
+// gooseVersionProbe runs `goose --version`; a var so tests pin the identity
+// gate without a binary. One exec per turn is cheap next to a model turn.
+var gooseVersionProbe = func() (string, error) {
+	out, err := exec.Command("goose", "--version").Output()
+	return string(out), err
+}
+
+// gooseIdentity refuses to drive anything but Block's goose, so a run can
+// never hand its prompt to the migration tool that shares the binary name.
+func gooseIdentity() error {
+	out, err := gooseVersionProbe()
+	if err != nil {
+		return fmt.Errorf("goose: not found on PATH (install Block's agent: brew install block-goose-cli, NOT the formula named goose)")
+	}
+	if !GooseVersionIsBlock(out) {
+		return fmt.Errorf("goose: the binary on PATH is not Block's agent (--version printed %q; pressly/goose, a database migration tool, shares the name). Install with: brew install block-goose-cli", strings.TrimSpace(out))
+	}
+	return nil
+}
+
+// Command builds one goose turn. Contract pinned 2026-09-17 against goose
+// 1.51.0 (fixtures in testdata/goose_1.51.0): `goose run --output-format
+// stream-json` emits one JSON object per line -- {"type":"message","message":
+// {role, content:[{type:text|toolRequest|toolResponse ...}]}} with text as
+// token deltas and a terminal {"type":"complete", ...token counts} -- after a
+// non-JSON banner. Sessions are named (--name) so turn 2+ resumes exactly
+// ours (--resume --name), never "the most recent". The provider is left to
+// goose's config unless the caller names a model of the form
+// provider/model; `claude-code/sonnet` drives the claude CLI and is a
+// SUBSCRIPTION pass-through (verified: answered with no API key on the box).
+// Goose has NO native OS sandbox and its developer extension writes anywhere
+// (the smoke wrote /tmp/impl.py, outside its working dir, then claimed done):
+// the --verify gate autopilot requires for non-claude agents is the only
+// unattended guardrail, and the spawn line says so.
+func (g *gooseAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode, effort string) *exec.Cmd {
+	_ = capUnattendedMode(mode) // goose has no native sandbox to cap; keep the contract
+	if err := gooseIdentity(); err != nil {
+		cmd := exec.CommandContext(ctx, "/bin/sh", "-c", "echo "+shellQuote(err.Error())+" >&2; exit 1")
+		cmd.Dir = workingDir
+		return cmd
+	}
+	args := []string{"run", "--output-format", "stream-json"}
+	name := resumeID
+	if name == "" {
+		name = gooseSessionName()
+	} else {
+		args = append(args, "--resume")
+	}
+	args = append(args, "--name", name)
+	g.mu.Lock()
+	g.name = name
+	g.mu.Unlock()
 	if model != "" && model != "default" {
-		args = append(args, "--model", model) // best-effort; goose may ignore
+		if provider, m, ok := strings.Cut(model, "/"); ok {
+			args = append(args, "--provider", provider, "--model", m)
+		} else {
+			args = append(args, "--model", model)
+		}
 	}
 	args = append(args, "--text", prompt)
 	cmd := exec.CommandContext(ctx, "goose", args...)
@@ -878,29 +957,87 @@ func (gooseAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 	return cmd
 }
 
-func (gooseAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
-	ts := now.UTC().Format(time.RFC3339)
-	// Try structured output first (a future goose stream-json), fall back to
-	// plain text. The "goose" sentinel session id threads --resume for turns 2+.
-	var e struct {
-		Type    string `json:"type"`
+func gooseSessionName() string {
+	return "commandem-" + time.Now().UTC().Format("20060102-150405")
+}
+
+// gooseStreamLine is the pinned stream-json line shape (goose 1.51.0).
+type gooseStreamLine struct {
+	Type    string `json:"type"`
+	Message struct {
+		ID      string `json:"id"`
 		Role    string `json:"role"`
-		Content string `json:"content"`
-		Text    string `json:"text"`
-	}
-	if json.Unmarshal(line, &e) == nil && e.Type != "" {
-		txt := e.Content
-		if txt == "" {
-			txt = e.Text
-		}
-		if strings.TrimSpace(txt) == "" {
-			return nil, "goose"
-		}
-		return []ChatEvent{{Event: "message", Role: "assistant", Text: txt, Ts: ts}}, "goose"
-	}
-	s := strings.TrimRight(string(line), "\r\n")
-	if strings.TrimSpace(s) == "" {
+		Content []struct {
+			Type     string `json:"type"`
+			Text     string `json:"text"`
+			ID       string `json:"id"`
+			ToolCall struct {
+				Value struct {
+					Name      string          `json:"name"`
+					Arguments json.RawMessage `json:"arguments"`
+				} `json:"value"`
+			} `json:"toolCall"`
+			ToolResult struct {
+				Value struct {
+					Content []struct {
+						Type string `json:"type"`
+						Text string `json:"text"`
+					} `json:"content"`
+					IsError bool `json:"isError"`
+				} `json:"value"`
+			} `json:"toolResult"`
+		} `json:"content"`
+	} `json:"message"`
+	TotalTokens  int `json:"total_tokens"`
+	InputTokens  int `json:"input_tokens"`
+	OutputTokens int `json:"output_tokens"`
+}
+
+// MapEvent maps one goose stream-json line to ChatEvents. Text content on an
+// assistant message is a token DELTA (goose streams one fragment per line);
+// toolRequest/toolResponse blocks become tool/tool_result; "complete" is the
+// turn's result (no cost: goose reports tokens, not dollars). Lines that are
+// not JSON (the startup banner) are ignored. The session id returned is the
+// --name this process chose, threaded by the proxy into --resume.
+func (g *gooseAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
+	ts := now.UTC().Format(time.RFC3339)
+	trimmed := bytes.TrimSpace(line)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
 		return nil, ""
 	}
-	return []ChatEvent{{Event: "message", Role: "assistant", Text: s, Ts: ts}}, "goose"
+	var e gooseStreamLine
+	if err := json.Unmarshal(trimmed, &e); err != nil {
+		return nil, ""
+	}
+	switch e.Type {
+	case "complete":
+		g.mu.Lock()
+		name := g.name
+		g.mu.Unlock()
+		return []ChatEvent{{Event: "result", Ts: ts, PromptTokens: e.InputTokens, OutputTokens: e.OutputTokens}}, name
+	case "message":
+		var out []ChatEvent
+		for _, c := range e.Message.Content {
+			switch c.Type {
+			case "text":
+				if e.Message.Role == "assistant" && c.Text != "" {
+					out = append(out, ChatEvent{Event: "delta", Ts: ts, Text: c.Text})
+				}
+			case "toolRequest":
+				out = append(out, ChatEvent{Event: "tool", Ts: ts, Tool: c.ToolCall.Value.Name, ToolID: c.ID,
+					ToolInput: previewToolInput(c.ToolCall.Value.Name, c.ToolCall.Value.Arguments)})
+			case "toolResponse":
+				var b strings.Builder
+				for _, r := range c.ToolResult.Value.Content {
+					if r.Type == "text" {
+						b.WriteString(r.Text)
+					}
+				}
+				txt, _ := capText(b.String())
+				out = append(out, ChatEvent{Event: "tool_result", Ts: ts, ToolID: c.ID, ToolError: c.ToolResult.Value.IsError, Text: txt})
+			}
+		}
+		return out, ""
+	}
+	return nil, ""
 }
