@@ -74,3 +74,43 @@ func TestRoadmapDesignDistinctLinksSurviveWriter(t *testing.T) {
 		t.Fatalf("lost distinct designs: %+v %v", cfg, err)
 	}
 }
+
+// Phase N and milestone N must never resolve to each other's convention doc,
+// and the list view must not inline bodies (the app decodes ~500 phases per
+// tab open; bodies ride on the per-item read only).
+func TestDesignConventionsAreDisjointAndListHasNoBody(t *testing.T) {
+	wd := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(wd, "docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pl, err := ScaffoldDesign(wd, "phase", 7, "Seven the phase")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ml, err := ScaffoldDesign(wd, "milestone", 7, "Seven the milestone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pl == ml || !strings.Contains(ml, "design-milestone-7-") || strings.Contains(pl, "milestone") {
+		t.Fatalf("convention names collide: phase=%s milestone=%s", pl, ml)
+	}
+	p, err := ReadDesignKind(wd, "phase", "", 7)
+	if err != nil || filepath.Base(p.Resolved) != filepath.Base(pl) {
+		t.Fatalf("phase 7 resolved %q (%v), want %s", p.Resolved, err, pl)
+	}
+	m, err := ReadDesignKind(wd, "milestone", "", 7)
+	if err != nil || filepath.Base(m.Resolved) != filepath.Base(ml) {
+		t.Fatalf("milestone 7 resolved %q (%v), want %s", m.Resolved, err, ml)
+	}
+	views := PhaseViews(wd, make([]registry.Phase, 7))
+	if views[6].DesignBody != "" || views[6].DesignStatus != "draft" || views[6].DesignResolved == "" {
+		t.Fatalf("list view must carry status+path and no body: %+v", views[6].DesignInfo)
+	}
+	if views[0].DesignStatus != "none" {
+		t.Fatalf("an unlinked phase with no convention doc reads none, got %q", views[0].DesignStatus)
+	}
+	info, err := DesignInfoWithBody(wd, "phase", "", 7)
+	if err != nil || !strings.Contains(info.DesignBody, "# Seven the phase") {
+		t.Fatalf("per-item read must carry the body: %+v %v", info, err)
+	}
+}

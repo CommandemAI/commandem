@@ -3,6 +3,7 @@ package main
 // Fleet reads local evidence only: no probe, quota RPC, credential lookup over
 // the network, or auto-refresh. Missing evidence is null, never zero headroom.
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/tokens"
 )
@@ -41,6 +43,8 @@ type fleetUsageInputs struct {
 	Receipts                       []agents.Receipt
 	ReceiptsError                  bool
 	TokenCost                      *float64
+	TokenCostAt                    time.Time
+	AnthropicAPIKey, OpenAIAPIKey  bool
 	AWSConfigured                  bool
 }
 
@@ -118,26 +122,32 @@ func foldFleetUsage(in fleetUsageInputs) []fleetUsageRow {
 		g.Source += "; observed 429 exhaustion (may be transient; no daily limit or reset reported)"
 	}
 	rows = append(rows, g)
-	for _, p := range []string{"anthropic", "openai"} {
-		r := fleetUsageRow{Provider: p, Kind: "api", Window: "7d", AsOf: fleetStamp(in.ReceiptsWritten), Freshness: fleetAge(in.Now, in.ReceiptsWritten), Source: "spent (ours); no balance endpoint; receipt costs, billing mode unknown (may include subscription equivalents)"}
-		if observed[p] {
-			amount := spend[p]
+	// The transcript-derived figure is what the SUBSCRIPTION activity would
+	// cost at list price. On a Max plan it is not a bill, so it is its own
+	// row, never presented as API spend (the 2026-09-18 audit found it
+	// labeled "anthropic api $2480 spent").
+	if in.TokenCost != nil {
+		rows = append(rows, fleetUsageRow{Provider: "claude", Kind: "estimate", Window: "7d", AmountUSD: in.TokenCost, AsOf: fleetStamp(in.TokenCostAt), Freshness: fleetAge(in.Now, in.TokenCostAt), Source: "list-price value of the last 7 days of claude transcripts (commandem tokens); NOT a bill on a subscription plan; cached up to 30 min"})
+	}
+	// API rows only where an API key is configured: on a subscription-only
+	// machine an empty "anthropic api" row is noise, not honesty.
+	if in.AnthropicAPIKey {
+		r := fleetUsageRow{Provider: "anthropic", Kind: "api", Window: "7d", AsOf: fleetStamp(in.ReceiptsWritten), Freshness: fleetAge(in.Now, in.ReceiptsWritten), Source: "spent (ours, receipt-metered); no balance endpoint", ConsoleURL: "https://console.anthropic.com/settings/billing"}
+		if observed["anthropic"] {
+			amount := spend["anthropic"]
 			r.AmountUSD = &amount
-		}
-		if p == "anthropic" {
-			r.ConsoleURL = "https://console.anthropic.com/settings/billing"
-			if in.TokenCost != nil {
-				// Transcript totals already include receipted sessions. Never add both.
-				r.AsOf = fleetStamp(in.Now)
-				r.Freshness = nil
-				r.AmountUSD = in.TokenCost
-				r.Source = "spent (ours); no balance endpoint; tokens list-price estimate, includes subscription activity; not added to overlapping receipts"
-			}
 		} else {
-			r.ConsoleURL = "https://platform.openai.com/usage"
+			r.Source += "; no metered cost in the last 7 days"
 		}
-		if r.AmountUSD == nil {
-			r.Source += "; no metered cost available"
+		rows = append(rows, r)
+	}
+	if in.OpenAIAPIKey {
+		r := fleetUsageRow{Provider: "openai", Kind: "api", Window: "7d", AsOf: fleetStamp(in.ReceiptsWritten), Freshness: fleetAge(in.Now, in.ReceiptsWritten), Source: "spent (ours, receipt-metered); no balance endpoint", ConsoleURL: "https://platform.openai.com/usage"}
+		if observed["openai"] {
+			amount := spend["openai"]
+			r.AmountUSD = &amount
+		} else {
+			r.Source += "; no metered cost in the last 7 days"
 		}
 		rows = append(rows, r)
 	}
@@ -179,17 +189,62 @@ func readFleetUsage(now time.Time) fleetUsageReport {
 	}
 	exhausted, at := agents.GeminiQuotaObservation()
 	in := fleetUsageInputs{Now: now, Claude: loadClaudeRealUsage(), ClaudeWritten: fleetModTime(claudeUsageCachePath()), ReceiptsWritten: fleetModTime(support.Path("receipts.jsonl")), Receipts: receipts, ReceiptsError: err != nil, CodexAuth: codexAuth, GeminiAuth: geminiAuth, GeminiExhausted: exhausted, GeminiObserved: at, AWSConfigured: fleetAWSConfigured()}
-	if configs, e := registry.Load(); e == nil {
-		var projects []tokens.Project
-		for _, c := range configs {
-			projects = append(projects, tokens.Project{Name: c.Name, WorkingDir: c.WorkingDir})
-		}
-		rep := tokens.Build(projects, now.AddDate(0, 0, -7))
-		if rep.Total.Turns > 0 {
-			in.TokenCost = &rep.Total.CostUSD
+	in.TokenCost, in.TokenCostAt = fleetTokenEstimate(now)
+	in.AnthropicAPIKey = os.Getenv("ANTHROPIC_API_KEY") != ""
+	in.OpenAIAPIKey = os.Getenv("OPENAI_API_KEY") != ""
+	return fleetUsageReport{SchemaVersion: 1, Rows: foldFleetUsage(in)}
+}
+
+// fleetTokenEstimate is the 7-day list-price estimate from every project's
+// claude transcripts. tokens.Build parses every transcript across every
+// registered repo and measured 5.2 s on the owner's machine (2026-09-18
+// audit); the Home widget shells `usage --fleet` on its slow tick (every
+// 20-80 s), so an uncached call would spend more CPU than the agents it
+// reports on. Cached under the support dir for fleetTokenCacheTTL; the row's
+// as_of stamp is the cache time, so the number is never presented as fresher
+// than it is. `usage --fleet --refresh-estimate` bypasses the cache.
+const fleetTokenCacheTTL = 30 * time.Minute
+
+type fleetTokenCache struct {
+	ComputedAt time.Time `json:"computed_at"`
+	CostUSD    float64   `json:"cost_usd"`
+	Turns      int       `json:"turns"`
+}
+
+var fleetTokenCacheRefresh = false
+
+func fleetTokenEstimate(now time.Time) (*float64, time.Time) {
+	path := support.Path("usage_fleet_tokens.json")
+	if !fleetTokenCacheRefresh {
+		if b, err := os.ReadFile(path); err == nil {
+			var c fleetTokenCache
+			if json.Unmarshal(b, &c) == nil && now.Sub(c.ComputedAt) < fleetTokenCacheTTL {
+				if c.Turns == 0 {
+					return nil, c.ComputedAt
+				}
+				v := c.CostUSD
+				return &v, c.ComputedAt
+			}
 		}
 	}
-	return fleetUsageReport{SchemaVersion: 1, Rows: foldFleetUsage(in)}
+	configs, err := registry.Load()
+	if err != nil {
+		return nil, time.Time{}
+	}
+	var projects []tokens.Project
+	for _, c := range configs {
+		projects = append(projects, tokens.Project{Name: c.Name, WorkingDir: c.WorkingDir})
+	}
+	rep := tokens.Build(projects, now.AddDate(0, 0, -7))
+	c := fleetTokenCache{ComputedAt: now, CostUSD: rep.Total.CostUSD, Turns: rep.Total.Turns}
+	if b, err := json.Marshal(c); err == nil {
+		_ = store.WriteAtomic(path, b, 0o600)
+	}
+	if rep.Total.Turns == 0 {
+		return nil, now
+	}
+	v := rep.Total.CostUSD
+	return &v, now
 }
 func printFleetUsage(rep fleetUsageReport, now time.Time) {
 	for _, r := range rep.Rows {

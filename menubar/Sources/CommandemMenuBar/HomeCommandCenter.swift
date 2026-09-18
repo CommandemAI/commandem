@@ -722,6 +722,11 @@ struct HomeFleetFeed: View {
         return out
     }
 
+    // The widget REGISTRY (HomeWidget.swift) owns the ids; the layout pref
+    // "commandem.homeWidgets" (mirrored by the home_widgets setting) owns
+    // order/visibility/size, migrated once from the legacy homeOrder +
+    // homeHidden prefs. atAGlance is deliberately NOT a widget: an empty
+    // command center reads as broken.
     static let sectionIDs = HomeWidgetRegistry.all.map(\.id)
     @AppStorage("commandem.homeWidgets") private var homeWidgetsRaw = ""
     @State private var editingLayout = false
@@ -832,6 +837,31 @@ struct HomeFleetFeed: View {
                 HomeFleetNodesSection(items: nodes, commandemPath: model.commandemPath,
                                       onFlash: { model.flash($0) })
             }
+            // COLUMNS, not full-width rows (owner: "so much wasted space with
+            // those rows extending across the whole pane").
+            //
+            // Every home section was a full-width row, so on a wide window a
+            // two-word status like "1 running" sat alone in 1200pt with its
+            // action stranded at the far right -- the eye travels the whole
+            // pane to pair a label with its button, and the fold arrives much
+            // sooner than it needs to. A measured masonry layout flows them
+            // into two independent columns and collapses to one when narrow.
+            //
+            // A custom Layout rather than GeometryReader keeps the width
+            // decision inside one layout pass (the detail pane's split has
+            // already demonstrated GeometryReader recursion). Unlike
+            // LazyVGrid, it does not give a short cell the height of the tall
+            // cell beside it: each next section goes below the currently
+            // shorter column, using measured heights rather than row-count
+            // guesses. There are at most nine widget children, so laziness
+            // would add machinery without bounding meaningful work.
+            //
+            // WIDGETS (phase 490): the children are the layout's VISIBLE
+            // widgets in order (HomeLayout.mounted); a hidden widget is not
+            // mounted, so it loads no data. A `wide` widget spans both
+            // columns (HomeWidgetWideKey); `compact` drops the min height.
+            // The edit-layout List is the sidebar exception: per-row identity
+            // IS the affordance for drag-to-reorder, and it is nine rows.
             if editingLayout || fixtureEditLayout {
                 layoutEditor
             } else {

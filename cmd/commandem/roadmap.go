@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -178,12 +179,25 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		if err != nil || n < 1 || n > len(phases) {
 			return failDesign(fmt.Errorf("--design wants a phase number, or a path with --set N/--set-milestone N"))
 		}
+		if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
+			info, err := roadmap.DesignInfoWithBody(wd, "phase", phases[n-1].Design, n)
+			if err != nil && info.DesignResolved == "" {
+				return failDesign(err)
+			}
+			return emitJSON(map[string]any{"phase": n, "design": info})
+		}
 		d, err := roadmap.ReadDesign(wd, phases[n-1].Design, n)
 		if err != nil {
 			return failDesign(err)
 		}
 		fmt.Printf("%s\n%s", d.Resolved, d.Body)
 		return 0
+	}
+	if approveDesign && agents.IsUnattendedChild() {
+		// Owner-only by construction: an unattended run may draft or edit a
+		// design, never stamp its own approval (the agentSelfGate refuses the
+		// verb too; this is the belt for a caller that reaches the function).
+		return failDesign(fmt.Errorf("--approve-design is refused inside an unattended agent run; only the owner may approve a design"))
 	}
 	mutated := false
 
@@ -216,7 +230,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			milestones[i].Design = design
 		}
 		if approveDesign {
-			if err := roadmap.ApproveDesign(wd, milestones[i].Design, mi); err != nil {
+			if err := roadmap.ApproveDesignKind(wd, "milestone", milestones[i].Design, mi); err != nil {
 				return failDesign(err)
 			}
 		}

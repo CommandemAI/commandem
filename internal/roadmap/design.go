@@ -9,7 +9,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -40,14 +39,66 @@ func DesignPreference(cfg registry.ProjectConfig) (string, error) {
 // surfaced without network I/O; approval requires a local, hashable document.
 type DesignDocument struct{ Resolved, Status, Body string }
 
+// ConventionLink is the fallback filename prefix when an item carries no
+// explicit link: docs/design-<N>-*.md for phase N and
+// docs/design-milestone-<N>-*.md for milestone N. The two are disjoint by
+// construction (a phase prefix "design-7-" cannot match "design-milestone-7-",
+// and a phase doc never starts with "design-milestone-"), so phase 7 and
+// milestone 7 can both scaffold without either resolving to the other's doc.
+func ConventionPrefix(kind string, index int) string {
+	if kind == "milestone" {
+		return fmt.Sprintf("design-milestone-%d-", index)
+	}
+	return fmt.Sprintf("design-%d-", index)
+}
+
+// conventionMatch finds the first docs/ entry (sorted) with the prefix and a
+// .md suffix; names is the listing of docs/ (nil = list it now).
+func conventionMatch(wd, kind string, index int, names []string) string {
+	if names == nil {
+		names = listDesignDocs(wd)
+	}
+	prefix := ConventionPrefix(kind, index)
+	for _, n := range names {
+		if strings.HasPrefix(n, prefix) && strings.HasSuffix(n, ".md") {
+			if kind == "phase" && strings.HasPrefix(n, "design-milestone-") {
+				continue
+			}
+			return filepath.Join(wd, "docs", n)
+		}
+	}
+	return ""
+}
+
+func listDesignDocs(wd string) []string {
+	entries, err := os.ReadDir(filepath.Join(wd, "docs"))
+	if err != nil {
+		return []string{}
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasPrefix(e.Name(), "design-") {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
 func ReadDesign(wd, link string, index int) (DesignDocument, error) {
+	return ReadDesignKind(wd, "phase", link, index)
+}
+
+func ReadDesignKind(wd, kind, link string, index int) (DesignDocument, error) {
+	return readDesign(wd, kind, link, index, nil)
+}
+
+func readDesign(wd, kind, link string, index int, docs []string) (DesignDocument, error) {
 	d := DesignDocument{Status: "draft"}
 	if link == "" {
-		matches, _ := filepath.Glob(filepath.Join(wd, "docs", fmt.Sprintf("design-%d-*.md", index)))
-		if len(matches) == 0 {
-			return d, fmt.Errorf("no design document for item %d", index)
+		link = conventionMatch(wd, kind, index, docs)
+		if link == "" {
+			return d, fmt.Errorf("no design document for %s %d", kind, index)
 		}
-		link = matches[0]
 	}
 	if strings.HasPrefix(link, "https://") || strings.HasPrefix(link, "http://") {
 		d.Resolved = link
@@ -91,11 +142,16 @@ func designParts(raw string) (map[string]string, string) {
 	return map[string]string{}, raw
 }
 func designHash(body string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(body))) }
+
+// ApproveDesign stamps the CURRENT body: approval is of a specific text, never
+// of a file. The owner-only refusal (no unattended agent may approve) is
+// enforced at the CLI boundary, which knows whether it is an agent child.
 func ApproveDesign(wd, link string, index int) error {
-	if agents.IsUnattendedChild() {
-		return fmt.Errorf("--approve-design is refused inside an unattended agent run; only the owner may approve a design")
-	}
-	d, err := ReadDesign(wd, link, index)
+	return ApproveDesignKind(wd, "phase", link, index)
+}
+
+func ApproveDesignKind(wd, kind, link string, index int) error {
+	d, err := ReadDesignKind(wd, kind, link, index)
 	if err != nil {
 		return err
 	}
@@ -124,6 +180,7 @@ func CapDesignBody(body string) (string, bool) {
 // the registry's persisted phase/milestone schema, and cannot be written back
 // to commandem.toml by the roadmap writer.
 type DesignInfo struct {
+	// DesignStatus is none (no doc linked or found), draft, or approved.
 	DesignStatus    string `json:"design_status"`
 	DesignResolved  string `json:"design_resolved,omitempty"`
 	DesignBody      string `json:"design_body,omitempty"`
@@ -140,27 +197,47 @@ type MilestoneView struct {
 	DesignInfo
 }
 
-func designInfo(wd, link string, index int) DesignInfo {
-	d, _ := ReadDesign(wd, link, index)
+// designInfo is the LIST-view slice: status + resolved path, no body. The
+// whole-roadmap --json is read by the app on every tab open across ~500
+// phases; inlining every design body there would make it megabytes under the
+// auto preference. The body rides only on `roadmap --design N --json`
+// (DesignInfoWithBody), one item at a time.
+func designInfo(wd, kind, link string, index int, docs []string) DesignInfo {
+	d, err := readDesign(wd, kind, link, index, docs)
+	if err != nil && d.Resolved == "" {
+		return DesignInfo{DesignStatus: "none"}
+	}
+	return DesignInfo{DesignStatus: d.Status, DesignResolved: d.Resolved}
+}
+
+// DesignInfoWithBody is the per-item read: the capped body plus the list slice.
+func DesignInfoWithBody(wd, kind, link string, index int) (DesignInfo, error) {
+	d, err := ReadDesignKind(wd, kind, link, index)
+	if err != nil {
+		return DesignInfo{DesignStatus: "none", DesignResolved: d.Resolved}, err
+	}
 	body, truncated := CapDesignBody(d.Body)
 	return DesignInfo{DesignStatus: d.Status, DesignResolved: d.Resolved,
-		DesignBody: body, DesignTruncated: truncated}
+		DesignBody: body, DesignTruncated: truncated}, nil
 }
 
 // Resolve before display sorting/merging so convention filenames always use
 // authored indices and shared designs resolve in their source repository.
+// docs/ is listed ONCE per view, not once per phase.
 func PhaseViews(wd string, phases []registry.Phase) []PhaseView {
+	docs := listDesignDocs(wd)
 	out := make([]PhaseView, 0, len(phases))
 	for i, p := range phases {
-		out = append(out, PhaseView{p, designInfo(wd, p.Design, i+1)})
+		out = append(out, PhaseView{p, designInfo(wd, "phase", p.Design, i+1, docs)})
 	}
 	return out
 }
 
 func MilestoneViews(wd string, milestones []registry.Milestone) []MilestoneView {
+	docs := listDesignDocs(wd)
 	out := make([]MilestoneView, 0, len(milestones))
 	for i, m := range milestones {
-		out = append(out, MilestoneView{m, designInfo(wd, m.Design, i+1)})
+		out = append(out, MilestoneView{m, designInfo(wd, "milestone", m.Design, i+1, docs)})
 	}
 	return out
 }
@@ -186,11 +263,7 @@ func ScaffoldDesign(wd, kind string, index int, title string) (string, error) {
 	if slug.Len() == 0 {
 		slug.WriteString("untitled")
 	}
-	prefix := ""
-	if kind == "milestone" {
-		prefix = "milestone-"
-	}
-	link := filepath.Join("docs", fmt.Sprintf("design-%d-%s%s.md", index, prefix, slug.String()))
+	link := filepath.Join("docs", ConventionPrefix(kind, index)+slug.String()+".md")
 	path := filepath.Join(wd, link)
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return "", err
