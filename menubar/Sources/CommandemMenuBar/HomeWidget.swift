@@ -70,7 +70,7 @@ struct HomeLayout: Equatable {
             raw.split { $0 == "," || $0 == "\n" }.map { $0.trimmingCharacters(in: .whitespaces) }
         }
         let hidden = Set(list(legacyHidden))
-        var layout = HomeLayout(items: list(legacyOrder).map { Item(id: $0) }).normalized(registry: registry)
+        var layout = HomeLayout(items: (["inbox", "nextaction"] + list(legacyOrder)).map { Item(id: $0) }).normalized(registry: registry)
         for i in layout.items.indices where hidden.contains(layout.items[i].id) {
             layout.items[i].visible = false
         }
