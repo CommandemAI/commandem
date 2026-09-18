@@ -66,3 +66,42 @@ func TestRolesParseEffort(t *testing.T) {
 		t.Fatal("accepted bad effort")
 	}
 }
+
+func TestRolesResolveTask(t *testing.T) {
+	defaults := map[string]Role{"plan": Super, "review": Super, "implement": Worker, "research": Research, "trivial": Trivial}
+	for kind, fallback := range defaults {
+		for _, tc := range []struct {
+			name, manifest, global string
+			want                   Role
+			source                 string
+		}{
+			{"default", "", "", fallback, "default"},
+			{"global", "", "worker", Worker, "global"},
+			{"manifest", "super", "worker", Super, "manifest"},
+			{"invalid manifest", "nonesuch", "research", Research, "global"},
+			{"invalid global", "", "nonesuch", fallback, "default"},
+			{"both invalid", "nonesuch", "nonesuch", fallback, "default"},
+			{"manifest over invalid global", "trivial", "nonesuch", Trivial, "manifest"},
+		} {
+			t.Run(kind+"/"+tc.name, func(t *testing.T) {
+				cfg := registry.ProjectConfig{RolesTasks: map[string]string{kind: tc.manifest}}
+				prefs := support.Preferences{RolesTasks: map[string]string{kind: tc.global}}
+				got, source := ResolveTaskSource(cfg, prefs, kind)
+				if got != tc.want || source != tc.source {
+					t.Fatalf("got %q/%s, want %q/%s", got, source, tc.want, tc.source)
+				}
+				if got := ResolveTask(cfg, prefs, kind); got != tc.want {
+					t.Fatalf("ResolveTask = %q, want %q", got, tc.want)
+				}
+			})
+		}
+	}
+	cfg := registry.ProjectConfig{RolesTasks: map[string]string{"unknown": "super"}}
+	prefs := support.Preferences{RolesTasks: map[string]string{"unknown": "worker"}}
+	if got, source := ResolveTaskSource(cfg, prefs, "unknown"); got != "" || source != "default" {
+		t.Fatalf("unknown: %q/%s", got, source)
+	}
+	if got := ResolveTask(cfg, prefs, "unknown"); got != "" {
+		t.Fatalf("unknown: %q", got)
+	}
+}

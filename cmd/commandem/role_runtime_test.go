@@ -266,3 +266,89 @@ func TestRoleHelpContracts(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveRunRoleExplicitSource(t *testing.T) {
+	roleFixture(t, "")
+	for _, cfg := range []registry.ProjectConfig{{}, {Roles: map[string]string{"worker": "claude/sonnet"}}} {
+		source := "default"
+		if cfg.Roles != nil {
+			source = "manifest"
+		}
+		for _, tc := range []struct{ agent, model, source string }{
+			{"", "custom", "explicit"}, {"claude", "", "explicit"}, {"", "", source},
+		} {
+			if got := resolveRunRole(cfg, roles.Worker, tc.agent, tc.model); got.Source != tc.source {
+				t.Fatalf("%+v: %+v", tc, got)
+			}
+		}
+	}
+	if code, out := execVerb(t, "roles", "set", "worker", "claude/sonnet"); code != 0 {
+		t.Fatal(code, out)
+	}
+	if got := resolveRunRole(registry.ProjectConfig{}, roles.Worker, "", ""); got.Source != "global" {
+		t.Fatal(got)
+	}
+}
+
+func TestRunnerRoleUsesTaskPreferences(t *testing.T) {
+	roleFixture(t, "")
+	for _, args := range [][]string{{"roles", "set-task", "implement", "research"}, {"roles", "set-task", "research", "super"}} {
+		if code, out := execVerb(t, args...); code != 0 {
+			t.Fatal(code, out)
+		}
+	}
+	for _, tc := range []struct {
+		auto  bool
+		want  roles.Role
+		model string
+	}{{true, roles.Research, "haiku"}, {false, roles.Super, "opus"}} {
+		got := runnerRole(registry.ProjectConfig{}, &agents.AgentRun{}, tc.auto)
+		if got.Role != tc.want || got.Model != tc.model {
+			t.Fatalf("auto=%t: %+v", tc.auto, got)
+		}
+	}
+}
+
+func TestDiscloseRoleLabelsTurns(t *testing.T) {
+	roleFixture(t, "")
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	diag, err := os.CreateTemp(t.TempDir(), "stderr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer diag.Close()
+	old := os.Stderr
+	os.Stderr = diag
+	defer func() { os.Stderr = old }()
+	run := &agents.AgentRun{RunID: "disclosure", Project: "role-fixture", Task: "inspect", Phase: agents.Planning}
+	plans, executions := 0, 0
+	plan := func(context.Context, string, string, string, string, int) (string, float64, error) {
+		plans++
+		return "fixture plan", 0, nil
+	}
+	execute := func(context.Context, string, string, string, string, string, int) (string, string, float64, error) {
+		executions++
+		return "fixture result", "", 0, nil
+	}
+	if !runnerExecuteClaimedWithTurns(context.Background(), store, run, t.Logf, true, false, "", plan, execute) {
+		t.Fatal("not accounted")
+	}
+	if plans != 1 || executions != 1 {
+		t.Fatalf("turns: plan=%d execute=%d", plans, executions)
+	}
+	raw, err := os.ReadFile(diag.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, label := range []string{" (plan)\n", " (execute)\n"} {
+		if strings.Count(string(raw), label) != 1 {
+			t.Fatalf("expected one %q: %s", label, raw)
+		}
+	}
+	if strings.Count(string(raw), "commandem: role ") != 2 {
+		t.Fatalf("unexpected disclosure count: %s", raw)
+	}
+}
