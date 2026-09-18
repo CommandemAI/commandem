@@ -39,10 +39,12 @@ final class ChatOptionsMenuTests: XCTestCase {
         XCTAssertTrue(registry.ids(for: key).isEmpty)
     }
 
-    func testClaudeAndCodexAccountControls() {
-        for provider in ["claude", "codex"] {
+    func testClaudeCodexAndGeminiAccountControls() {
+        for provider in ["claude", "codex", "gemini"] {
             XCTAssertEqual(ProviderAccountView.launchArguments(provider), ["model", "--agent", provider, "--sign-in", "--embedded"])
-            XCTAssertEqual(ProviderAccountView.checkArguments(provider), ["model", "--agent", provider, "--check-account"])
+            if provider != "gemini" {
+                XCTAssertEqual(ProviderAccountView.checkArguments(provider), ["model", "--agent", provider, "--check-account"])
+            }
             let host = NSHostingView(rootView: ProviderAccountView(provider: provider, commandemPath: nil))
             host.layoutSubtreeIfNeeded()
             XCTAssertLessThanOrEqual(host.fittingSize.width, 610)

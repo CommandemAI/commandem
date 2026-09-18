@@ -155,6 +155,35 @@ func TestEncodePath(t *testing.T) {
 	}
 }
 
+func TestSessionsAtKeepsAccountRootsSeparate(t *testing.T) {
+	workingDir := "/fake/account-project"
+	write := func(root, id, text string) {
+		t.Helper()
+		dir := filepath.Join(root, "projects", EncodePath(workingDir))
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		body := fmt.Sprintf(`{"type":"user","message":{"role":"user","content":%q},"timestamp":"2026-09-18T12:00:00Z"}`, text)
+		if err := os.WriteFile(filepath.Join(dir, id+".jsonl"), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, second := t.TempDir(), t.TempDir()
+	write(first, "first", "first account")
+	write(second, "second", "second account")
+	rows, err := SessionsAt(first, workingDir)
+	if err != nil || len(rows) != 1 || rows[0].ID != "first" {
+		t.Fatalf("first: %+v %v", rows, err)
+	}
+	rows, err = SessionsAt(second, workingDir)
+	if err != nil || len(rows) != 1 || rows[0].ID != "second" {
+		t.Fatalf("second: %+v %v", rows, err)
+	}
+	if _, ok := SessionPathAt(first, workingDir, "second"); ok {
+		t.Fatal("second account transcript leaked")
+	}
+}
+
 // TestSessionsFiltersEmptyAndPrune covers the abandoned-proxy-spawn
 // fix: Sessions() must hide a transcript with zero user/assistant
 // turns (it shows as "0001-01-01T00:00:00 · 0 msgs" in the picker),

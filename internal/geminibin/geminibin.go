@@ -51,20 +51,33 @@ func find(dirs []string) string {
 }
 
 // Env also exposes sibling executables (notably node for npm installations).
-func Env(bin string) []string {
+func Env(bin string) []string { return EnvAt(bin, "") }
+
+// EnvAt selects Gemini's documented user-level state root. Gemini appends
+// .gemini inside this directory; separate children can therefore use separate
+// OAuth identities, sessions, and settings without changing the parent env.
+func EnvAt(bin, home string) []string {
 	d := append([]string{filepath.Dir(bin)}, dirs()...)
 	d = append(d, "/usr/bin", "/bin", "/usr/sbin", "/sbin")
 	env := []string{}
 	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "PATH=") {
+		if strings.HasPrefix(kv, "PATH=") || (home != "" && strings.HasPrefix(kv, "GEMINI_CLI_HOME=")) {
 			continue
 		}
 		env = append(env, kv)
 	}
-	return append(env, "PATH="+strings.Join(d, string(os.PathListSeparator))+string(os.PathListSeparator)+os.Getenv("PATH"))
+	env = append(env, "PATH="+strings.Join(d, string(os.PathListSeparator))+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if home != "" {
+		env = append(env, "GEMINI_CLI_HOME="+home)
+	}
+	return env
 }
 
 func Command(ctx context.Context, args ...string) *exec.Cmd {
+	return CommandAt(ctx, "", args...)
+}
+
+func CommandAt(ctx context.Context, home string, args ...string) *exec.Cmd {
 	bin := Path()
 	if bin == "" {
 		cmd := exec.CommandContext(ctx, "gemini", args...)
@@ -72,6 +85,6 @@ func Command(ctx context.Context, args ...string) *exec.Cmd {
 		return cmd
 	}
 	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Env = Env(bin)
+	cmd.Env = EnvAt(bin, home)
 	return cmd
 }

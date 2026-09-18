@@ -65,7 +65,7 @@ enum CommandemSessions {
     // nil = the command failed (vs an empty array for "no sessions yet").
     static func cacheKey(commandemPath: String?, project: String, agent: String,
                          account: String = "default", workbench: Bool = false) -> String {
-        [commandemPath ?? "", project, agent, agent == "codex" ? account : "",
+        [commandemPath ?? "", project, agent, AgentAccountPrefs.supports(agent) ? account : "",
          workbench ? "workbench" : "main"]
             .joined(separator: "\u{0}")
     }
@@ -101,7 +101,9 @@ enum CommandemSessions {
         }
         if let hit = cache.cached(key), hit.fresh { return hit.value }
         var args = ["sessions", "--json", "--agent", agent]
-        if agent == "codex", account != "default", !account.isEmpty { args += ["--account", account] }
+        if AgentAccountPrefs.supports(agent), account != "default", !account.isEmpty {
+            args += ["--account", account]
+        }
         if workbench { args.append("--workbench") }
         args.append(project)
         let r = await CommandemExec.capture(commandemPath: commandemPath, args)
@@ -163,7 +165,9 @@ enum CommandemSessions {
                       account: String = "default", workbench: Bool = false) async -> [Turn] {
         // --session targets the selected session, not just the most recent.
         var args = ["sessions", "--view", "--json", "--agent", agent, "--limit", String(n)]
-        if agent == "codex", account != "default", !account.isEmpty { args += ["--account", account] }
+        if AgentAccountPrefs.supports(agent), account != "default", !account.isEmpty {
+            args += ["--account", account]
+        }
         if workbench { args.append("--workbench") }
         if !session.isEmpty { args += ["--session", session] }
         args.append(project)

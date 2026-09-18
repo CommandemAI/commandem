@@ -161,8 +161,10 @@ func displayMessage(m diskMessage) (HistoryMessage, bool) {
 	}
 	return HistoryMessage{role, text}, strings.TrimSpace(text) != ""
 }
-func transcriptPaths(workingDir string) ([]string, error) {
-	root, ok := geminiHome()
+func transcriptPaths(workingDir string) ([]string, error) { return transcriptPathsAt("", workingDir) }
+
+func transcriptPathsAt(profileHome, workingDir string) ([]string, error) {
+	root, ok := geminiHomeAt(profileHome)
 	if !ok {
 		return nil, nil
 	}
@@ -186,8 +188,10 @@ func transcriptPaths(workingDir string) ([]string, error) {
 	}
 	return paths, nil
 }
-func ListSessions(workingDir string) ([]ListedSession, error) {
-	paths, err := transcriptPaths(workingDir)
+func ListSessions(workingDir string) ([]ListedSession, error) { return ListSessionsAt("", workingDir) }
+
+func ListSessionsAt(profileHome, workingDir string) ([]ListedSession, error) {
+	paths, err := transcriptPathsAt(profileHome, workingDir)
 	if err != nil {
 		return nil, err
 	}
@@ -234,11 +238,13 @@ func ListSessions(workingDir string) ([]ListedSession, error) {
 	})
 	return out, nil
 }
-func ReadHistory(workingDir, id string) (History, error) {
+func ReadHistory(workingDir, id string) (History, error) { return ReadHistoryAt("", workingDir, id) }
+
+func ReadHistoryAt(profileHome, workingDir, id string) (History, error) {
 	if id == "" {
 		return History{}, os.ErrNotExist
 	}
-	sessions, err := ListSessions(workingDir)
+	sessions, err := ListSessionsAt(profileHome, workingDir)
 	if err != nil {
 		return History{}, err
 	}
