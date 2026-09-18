@@ -325,6 +325,12 @@ type ChatEvent struct {
 	// turns on stdout, so without this the window would look empty on
 	// resume even though the model remembers everything.
 	Historical bool `json:"historical,omitempty"`
+	// thinkingBlock marks a "thinking" event lifted whole from a completed
+	// assistant message (the persisted block), as opposed to a streamed
+	// thinking_delta. Wire-invisible: it exists so the live loop can drop the
+	// block when the same reasoning already streamed as deltas. See
+	// liveThinkingFilter.
+	thinkingBlock bool
 	// queued / accepted_mid_turn: this user turn was accepted while an
 	// in-flight turn was running; Pending is how many turns are ahead of
 	// it. `queued` was the hold-back world (the turn WAITED); since the
@@ -919,6 +925,36 @@ func compactBoundaryNote(pre, post int, trigger string) string {
 	}
 }
 
+// liveThinkingFilter drops the DUPLICATE reasoning a live claude turn puts on
+// the wire. Extended thinking arrives twice: streamed as thinking_delta events
+// while the model reasons, then again whole, as a "thinking" content block of
+// the completed assistant message (which mapClaudeEvent emits so a RESUMED
+// session, whose transcript holds only the blocks, can replay reasoning). On
+// a live turn the app appended both to the same buffer, so the active
+// thinking indicator showed the reasoning, then showed it again (owner,
+// 2026-09-17: "repeats in the active thinking prompts"; introduced with the
+// history replay of thinking, 492078c1). The block is dropped ONLY when deltas
+// streamed for the current turn; a turn that streams no deltas (summarized
+// thinking, older CLIs) keeps its block so nothing is lost. Replay never sees
+// deltas and is unaffected. Pure; unit-tested.
+type liveThinkingFilter struct{ streamed bool }
+
+func (f *liveThinkingFilter) apply(events []ChatEvent) []ChatEvent {
+	out := events[:0:0]
+	for _, e := range events {
+		switch {
+		case e.Event == "thinking" && !e.thinkingBlock:
+			f.streamed = true
+		case e.Event == "thinking" && e.thinkingBlock && f.streamed:
+			continue // already delivered token by token
+		case e.Event == "message" || e.Event == "result" || e.Event == "error":
+			f.streamed = false // next turn starts clean
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
 func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 	ts := now.UTC().Format(time.RFC3339)
 	var head struct {
@@ -1054,7 +1090,7 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 					// full text lives in the session file.
 					if c.Thinking != "" {
 						capped, _ := capText(c.Thinking)
-						out = append(out, ChatEvent{Event: "thinking", Ts: ts, Text: capped})
+						out = append(out, ChatEvent{Event: "thinking", Ts: ts, Text: capped, thinkingBlock: true})
 					}
 				case "tool_use":
 					if c.Name == "ExitPlanMode" {
@@ -2052,6 +2088,7 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, e
 // claude's completed messages into the sidecar context tail. Returns the
 // live session id and any scanner error.
 func pumpOutput(stdout io.Reader, workingDir, project string, emit func(ChatEvent), pending *atomic.Int32, agentStore *Store, tail *convTail, rs *reseedHolder, rec *refusalRecorder) (string, error) {
+	var thinkFilter liveThinkingFilter // per proxy session: live turns only (replay never runs through here)
 	var liveSessionID string
 	unknownReported := false // emit the drift warning at most once per session
 	sc := bufio.NewScanner(stdout)
@@ -2081,7 +2118,7 @@ func pumpOutput(stdout io.Reader, workingDir, project string, emit func(ChatEven
 				})
 			}
 		}
-		for _, e := range mapClaudeEvent(raw, time.Now()) {
+		for _, e := range thinkFilter.apply(mapClaudeEvent(raw, time.Now())) {
 			if e.Event == "session" && e.Session != "" {
 				liveSessionID = e.Session
 				rec.noteSession(e.Session)
