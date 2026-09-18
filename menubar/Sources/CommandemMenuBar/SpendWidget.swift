@@ -14,6 +14,8 @@ struct SpendWidgetEnvelope: Decodable, Equatable {
     var by_model: [SpendWidgetRow]?
     var by_role: [SpendWidgetRow]? = nil
     var delegated_edits: Int? = nil
+    var demotions: Int? = nil
+    var escalations: Int? = nil
 }
 enum SpendWidgetDocument {
     // One initial capture, then every fourth slow tick; never on a fast tick.
@@ -31,6 +33,8 @@ enum SpendWidgetDocument {
             }
         }
         if let delegated = rows.delegated_edits { doc.append(AttributedString("Delegated edits · \(delegated) (7d)\n")) }
+        if let count = rows.demotions { doc.append(AttributedString("Requests demoted · \(count) (7d)\n")) }
+        if let count = rows.escalations { doc.append(AttributedString("Turns escalated · \(count) (7d)\n")) }
         if (rows.by_model ?? []).isEmpty && (rows.by_role ?? []).isEmpty {
             doc.append(AttributedString("No recorded spend.\n"))
         }
@@ -62,4 +66,6 @@ struct SpendFleetEnvelope: Decodable {
     struct Role: Decodable { let role: String; let cost_usd: Double }
     var by_role: [Role]?
     var delegated_edits: Int?
+    var demotions: Int?
+    var escalations: Int?
 }

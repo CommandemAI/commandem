@@ -153,3 +153,41 @@ func ModelFamily(model string) string {
 	}
 	return m
 }
+
+// SuperFloor selects the project override, then the global minimum. Unknown
+// hand-edited values retain the conservative default.
+func SuperFloor(cfg registry.ProjectConfig, prefs support.Preferences) string {
+	for _, value := range []string{cfg.RolesSuperFloor, prefs.RolesSuperFloor} {
+		switch value {
+		case "hard", "moderate", "off":
+			return value
+		}
+	}
+	return "hard"
+}
+
+// Demote is pure. An omitted floor means hard. Empty effort means retain the
+// destination binding's effort; only trivial work overrides it to low.
+func Demote(role Role, tier, kind string, floor ...string) (Role, string, string) {
+	minimum := "hard"
+	if len(floor) > 0 {
+		minimum = floor[0]
+	}
+	if role != Super || minimum == "off" {
+		return role, "", ""
+	}
+	switch tier {
+	case "trivial":
+		return Trivial, "low", "mechanical request below the super floor"
+	case "simple":
+		if kind == "implement" {
+			return Worker, "", "implementation fits the worker role"
+		}
+		return Research, "", "read-only work fits the research role"
+	case "moderate":
+		if minimum == "hard" {
+			return Worker, "", "routine work below the hard floor"
+		}
+	}
+	return role, "", ""
+}

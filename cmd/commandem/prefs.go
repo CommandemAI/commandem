@@ -39,6 +39,8 @@ var knownPrefs = []struct {
 	Desc  string
 	Valid []string // empty = any string accepted
 }{
+	{Key: "roles.super_floor", Desc: "Minimum complexity for the super agent", Valid: []string{"hard", "moderate", "off"}},
+	{Key: "roles_super_floor", Desc: "Minimum complexity for the super agent", Valid: []string{"hard", "moderate", "off"}},
 	{Key: "roles_enforce_edits", Desc: "Super agent edit delegation", Valid: []string{"off", "delegate"}},
 	{Key: "roles_read_cap_lines", Desc: "Read warning line cap (0 disables)"},
 	{Key: "roles.enforce_edits", Desc: "Super agent edit delegation", Valid: []string{"off", "delegate"}},
@@ -215,7 +217,7 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 	}
 
 	// Enforcement project overrides share the Roles pane's scope picker.
-	if len(rest) == 3 && (key == "roles.enforce_edits" || key == "roles.read_cap_lines") {
+	if len(rest) == 3 && (key == "roles.super_floor" || key == "roles.enforce_edits" || key == "roles.read_cap_lines") {
 		cfg, code := resolveProject(rest[2])
 		if cfg == nil {
 			return code
@@ -225,7 +227,9 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 			err = validateTierPref(key, rest[1])
 		}
 		if err == nil {
-			if key == "roles.enforce_edits" {
+			if key == "roles.super_floor" {
+				fields.RolesSuperFloor = rest[1]
+			} else if key == "roles.enforce_edits" {
 				fields.RolesEnforceEdits = rest[1]
 			} else {
 				n, _ := strconv.Atoi(rest[1])
@@ -298,6 +302,12 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		}
 		value, _ := json.Marshal(prefs.RolesTasks)
 		return string(value)
+	}
+	if key == "roles.super_floor" || key == "roles_super_floor" {
+		if prefs.RolesSuperFloor == "" {
+			return "hard"
+		}
+		return prefs.RolesSuperFloor
 	}
 	if key == "roles.enforce_edits" || key == "roles_enforce_edits" {
 		if prefs.RolesEnforceEdits == "" {
@@ -384,6 +394,13 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 }
 
 func prefsSet(prefs *support.Preferences, key, value string) error {
+	if key == "roles.super_floor" || key == "roles_super_floor" {
+		if err := validateTierPref(key, value); err != nil {
+			return err
+		}
+		prefs.RolesSuperFloor = value
+		return support.SavePreferences(*prefs)
+	}
 	if key == "roles.enforce_edits" || key == "roles_enforce_edits" || key == "roles.read_cap_lines" || key == "roles_read_cap_lines" {
 		if err := validateTierPref(key, value); err != nil {
 			return err
@@ -513,6 +530,10 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 }
 
 func prefsClear(prefs *support.Preferences, key string) error {
+	if key == "roles.super_floor" || key == "roles_super_floor" {
+		prefs.RolesSuperFloor = ""
+		return support.SavePreferences(*prefs)
+	}
 	if key == "roles.enforce_edits" || key == "roles_enforce_edits" {
 		prefs.RolesEnforceEdits = ""
 		return support.SavePreferences(*prefs)
@@ -691,6 +712,12 @@ func lookupPref(key string) *struct {
 }
 
 func validateTierPref(key, value string) error {
+	if strings.HasSuffix(key, "super_floor") {
+		if value != "hard" && value != "moderate" && value != "off" {
+			return fmt.Errorf("roles.super_floor must be hard|moderate|off")
+		}
+		return nil
+	}
 	if strings.HasSuffix(key, "enforce_edits") {
 		if value != "off" && value != "delegate" {
 			return fmt.Errorf("roles.enforce_edits must be off|delegate")

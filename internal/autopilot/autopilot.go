@@ -143,6 +143,10 @@ type TurnFunc func(ctx context.Context, task, resumeID string) (result, sessionI
 // Hooks are the injected side-effects, kept out of the loop so it stays
 // pure. All are optional (a nil hook is a no-op / never-true).
 type Hooks struct {
+	// Escalate runs at most once per loop, counted against the same turn and
+	// budget caps. Its provider session never replaces the worker session.
+	Escalate TurnFunc
+
 	Log        func(string) // progress line per turn
 	GoalMet    func() bool  // external goal-check (--until); nil = never
 	ShouldStop func() bool  // kill-switch poll (agents.StopRequested); nil = never
@@ -215,6 +219,7 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 	}
 
 	session := ""
+	escalationPending, escalated := false, false
 	// When a Verify gate rejects a premature "done", the failure detail
 	// becomes the next turn's prompt (overriding the normal continuation).
 	verifyFailPrompt := ""
@@ -306,7 +311,13 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 			}
 		}
 
-		result, sid, cost, err := turn(ctx, task, session)
+		isEscalation := escalationPending
+		escalationPending = false
+		activeTurn, resume := turn, session
+		if isEscalation {
+			activeTurn, resume = h.Escalate, ""
+		}
+		result, sid, cost, err := activeTurn(ctx, task, resume)
 		out.Turns++
 		out.CostUSD += cost
 		if err != nil {
@@ -314,13 +325,28 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 			out.Reason = "error"
 			return out
 		}
-		if sid != "" {
+		if sid != "" && !isEscalation {
 			session = sid
 		}
 		out.LastText = result
 		out.SessionID = session
 		if h.Log != nil {
 			h.Log(fmt.Sprintf("turn %d complete (cumulative $%.2f)", out.Turns, out.CostUSD))
+		}
+
+		if isEscalation {
+			// A super answer is advice for the worker, never a completion
+			// claim for a different provider's implementation session.
+			verifyFailPrompt = "Continue the original goal using this super-agent guidance:\n" + result
+			continue
+		}
+		if question := EscalationQuestion(result); question != "" && h.Escalate != nil && !escalated {
+			escalated, escalationPending = true, true
+			verifyFailPrompt = cfg.Goal + "\n\nThe worker needs a judgment call: " + question
+			if h.Log != nil {
+				h.Log("worker requested super; escalating one turn, then returning to worker")
+			}
+			continue
 		}
 
 		// Post-turn stop checks. The ABORT channel is checked FIRST, on
@@ -509,4 +535,14 @@ func reviewerFailContinue(feedback string) string {
 	return "A reviewer agent examined your work and found it incomplete:\n\n" +
 		quarantine.Wrap("reviewer feedback", feedback, 2000) +
 		"\n\nAddress this feedback, then output exactly the line " + Sentinel + " on its own when done."
+}
+
+// EscalationQuestion recognizes the control line, not an inline mention.
+func EscalationQuestion(text string) string {
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(line, "ESCALATE:") {
+			return strings.TrimSpace(strings.TrimPrefix(line, "ESCALATE:"))
+		}
+	}
+	return ""
 }

@@ -66,12 +66,35 @@ func commandRole(cmd *cobra.Command, fallback roles.Role) (roles.Role, error) {
 
 // A seam for fake providers; production routes first, then configures the
 // selected provider's model instead of silently using its ambient default.
+func configuredRoleProvider(r roleRow) (llm.Provider, error) {
+	if r.Role == roles.Trivial && r.Agent == "apple" {
+		for _, agent := range []string{"apple", "local", "claude"} {
+			opts := llm.QueryOptions{}
+			if agent == "claude" {
+				opts.Model, opts.Effort = "haiku", "low"
+			}
+			p, err := llm.ResolveConfigured(agent, opts)
+			if err == nil && (agent == "claude" || p.Available()) {
+				if agent != "apple" {
+					fmt.Fprintf(os.Stderr, "commandem: trivial provider unavailable; using %s/%s\n", agent, opts.Model)
+				}
+				return p, nil
+			}
+		}
+		return nil, fmt.Errorf("no trivial provider available (apple, local, claude/haiku)")
+	}
+	return llm.ResolveConfigured(r.Agent, llm.QueryOptions{Model: r.Model, Effort: r.Effort})
+}
+
 var routeRoleProvider = func(r roleRow) (llm.Provider, error) {
-	_, _, err := llm.Route(llm.RoutePref{Prefer: r.Agent})
+	p, err := configuredRoleProvider(r)
 	if err != nil {
 		return nil, err
 	}
-	return llm.ResolveConfigured(r.Agent, llm.QueryOptions{Model: r.Model, Effort: r.Effort})
+	if !p.Available() {
+		return nil, fmt.Errorf("role %s provider %s unavailable", r.Role, p.Name())
+	}
+	return p, nil
 }
 
 func runnerRole(cfg registry.ProjectConfig, run *agents.AgentRun, autoExec bool) roleRow {
@@ -82,7 +105,18 @@ func runnerRole(cfg registry.ProjectConfig, run *agents.AgentRun, autoExec bool)
 			role = resolveTaskRole(cfg, "research")
 		}
 	}
-	return resolveRunRole(cfg, role, run.Agent, run.Model)
+	kind := "implement"
+	if !autoExec {
+		kind = "research"
+	}
+	if run.Role != "" {
+		row := resolveRunRole(cfg, role, run.Agent, run.Model)
+		if role == roles.Trivial && row.Effort == "" {
+			row.Effort = "low"
+		}
+		return row
+	}
+	return resolveTaskRunRole(cfg, kind, run.Task, run.Agent, run.Model, "")
 }
 func roleWorkerTurn(r roleRow, project, dir, effort string, mem int, allowWeb bool, allow []string) func(context.Context, string, string) (string, string, float64, error) {
 	if effort == "" {
@@ -111,4 +145,85 @@ func resolveTaskRole(cfg registry.ProjectConfig, kind string) roles.Role {
 		fmt.Fprintf(os.Stderr, "commandem: task preferences unavailable: %v\n", err)
 	}
 	return roles.ResolveTask(cfg, prefs, kind)
+}
+
+// resolveTaskRunRole keeps explicit invocations intact and scores only the
+// task itself, before runtime envelopes add instructions and context.
+func resolveTaskRunRole(cfg registry.ProjectConfig, kind, task, agent, model, explicitRole string) roleRow {
+	role := resolveTaskRole(cfg, kind)
+	if explicitRole != "" {
+		role = roles.Role(explicitRole)
+	}
+	if role != roles.Super || agent != "" || model != "" || explicitRole != "" || strings.TrimSpace(task) == "" {
+		return resolveRunRole(cfg, role, agent, model)
+	}
+	if cfg.WorkingDir != "" {
+		if live, err := registry.LoadManifest(cfg.WorkingDir); err == nil {
+			cfg.RolesSuperFloor = live.RolesSuperFloor
+		}
+	}
+	prefs, _ := support.LoadPreferences()
+	estimate := llm.EstimateComplexity(task)
+	next, effort, reason := roles.Demote(role, estimate.Tier, kind, roles.SuperFloor(cfg, prefs))
+	row := resolveRunRole(cfg, next, "", "")
+	if next != role {
+		if effort != "" {
+			row.Effort = effort
+		}
+		fmt.Fprintf(os.Stderr, "commandem: role super demoted to %s (%s: %s); pass --role super to insist\n", next, estimate.Tier, reason)
+		agents.AuditRoleRouting(cfg.Name, "demote", fmt.Sprintf("super -> %s (%s: %s)", next, estimate.Tier, reason))
+	}
+	return row
+}
+
+// Review judges only qualify for demotion when the actual patch has fewer
+// than 20 changed lines. Context and file headers are not changed lines.
+func reviewRole(cfg registry.ProjectConfig, diff, explicitRole string) roleRow {
+	if explicitRole != "" {
+		return resolveRunRole(cfg, roles.Role(explicitRole), "", "")
+	}
+	changed := 0
+	for _, line := range strings.Split(diff, "\n") {
+		if (strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++")) ||
+			(strings.HasPrefix(line, "-") && !strings.HasPrefix(line, "---")) {
+			changed++
+		}
+	}
+	if changed == 0 || changed >= 20 {
+		return resolveRunRole(cfg, resolveTaskRole(cfg, "review"), "", "")
+	}
+	return resolveTaskRunRole(cfg, "review", "review this small change\n"+diff, "", "", explicitRole)
+}
+
+func explicitCommandRole(cmd *cobra.Command) string {
+	if cmd.Flags().Changed("role") {
+		value, _ := cmd.Flags().GetString("role")
+		return value
+	}
+	return ""
+}
+
+// Escalation inherits the run's permission floor and verifies a non-Claude
+// destination before spending. Each call creates a fresh super turn.
+func roleEscalation(cfg registry.ProjectConfig, dir, verify string, mem int, allowWeb bool, allow []string) func(context.Context, string, string) (string, string, float64, error) {
+	return func(ctx context.Context, task, resume string) (string, string, float64, error) {
+		r := resolveRunRole(cfg, roles.Super, "", "")
+		if err := validateAgentFlags(r.Agent, false, allowWeb, allow, nil, verify, false); err != nil {
+			return "", "", 0, err
+		}
+		fmt.Fprintln(os.Stderr, "commandem: worker requested escalation; running one super turn, then returning to worker")
+		discloseRole(r, "escalate")
+		agents.AuditRoleRouting(cfg.Name, "escalate", "worker requested one super turn")
+		return roleWorkerTurn(r, cfg.Name, dir, r.Effort, mem, allowWeb, allow)(ctx, task, "")
+	}
+}
+
+// The on-device provider has no file-editing turn adapter. Preserve the
+// trivial role while falling back to its documented capable runtime tier.
+func executionRole(r roleRow) roleRow {
+	if r.Role == roles.Trivial && r.Agent == "apple" && r.Source != "explicit" {
+		fmt.Fprintln(os.Stderr, "commandem: trivial on-device binding has no tool adapter; using claude/haiku@low for this agent turn")
+		r.Agent, r.Model, r.Effort = "claude", "haiku", "low"
+	}
+	return r
 }

@@ -476,7 +476,7 @@ surface). The detailed sections above are selective; the index is complete.
 
 ### Verb index (complete)
 
-- `commandem roles [<pattern>]` shows agent/model bindings and sources (`--json`); `roles set <role> <agent/model> [<pattern>]` writes global or project overrides.
+- `commandem roles [<pattern>]` shows agent/model@effort bindings and sources (`--json`); `roles set <role> <agent/model@effort> [<pattern>]` writes global or project overrides. `prefs --set roles.super_floor hard|moderate|off [<pattern>]` controls complexity demotion (default hard); explicit agent/model/role flags keep their binding. Review judges demote only below 20 changed lines. Simple conduct goals skip decomposition and need one unambiguous target. Worker ESCALATE lines summon one super turn within the existing run caps; chat exposes Summon super and @super. Seven-day demotion/escalation counts appear in fleet usage and the Roles pane. On-device trivial bindings fall back to claude/haiku@low for tool execution because Apple has no tool adapter.
 
 Terse, authoritative enumeration. Detailed behavior lives in the relevant
 section above or in `commandem <verb> -h`.

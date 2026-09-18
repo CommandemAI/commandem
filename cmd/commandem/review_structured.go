@@ -213,9 +213,9 @@ func cmdReviewStructured(cmd *cobra.Command, args []string) int {
 		if e != nil {
 			return emit(StructuredReview{Available: false, Reason: e.Error()})
 		}
-		binding := resolveRunRole(cfg, resolveTaskRole(cfg, "review"), "", "")
+		binding := reviewRole(cfg, diff, explicitCommandRole(cmd))
 		discloseRole(binding)
-		provider, err = llm.ResolveConfigured(binding.Agent, llm.QueryOptions{Model: binding.Model, Effort: binding.Effort})
+		provider, err = configuredRoleProvider(binding)
 		if err == nil {
 			providerName = provider.Name()
 			if !provider.Available() {

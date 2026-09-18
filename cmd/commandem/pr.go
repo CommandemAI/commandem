@@ -126,6 +126,21 @@ func reviewTarget(cmd *cobra.Command, args []string, provider llm.Provider,
 		}
 	}
 
+	if model, _ := cmd.Flags().GetString("model"); model == "" {
+		cfg := projectByName(p.Name)
+		if cfg == nil {
+			fmt.Fprintln(os.Stderr, "commandem: project configuration unavailable")
+			return 1
+		}
+		binding := reviewRole(*cfg, diff, explicitCommandRole(cmd))
+		discloseRole(binding)
+		var err error
+		provider, err = configuredRoleProvider(binding)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 1
+		}
+	}
 	// Dry-run gate (same as the working-tree path): show size + est cost.
 	if !execute {
 		tokens := estimateTokens(reviewPromptTemplate) + estimateTokens(diff)

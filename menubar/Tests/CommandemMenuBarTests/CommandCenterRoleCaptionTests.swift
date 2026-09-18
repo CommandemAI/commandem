@@ -4,7 +4,7 @@ import XCTest
 final class CommandCenterRoleCaptionTests: XCTestCase {
     func testCaptionFollowsTaskMapping() {
         let fixture = RolesSettingsPayload.fixture
-        XCTAssertEqual(fixture.commandCenterCaption, "plan: claude/opus · workers: codex/gpt-5-codex")
+        XCTAssertEqual(fixture.commandCenterCaption, "plan: claude/opus@medium · workers: codex/gpt-5-codex")
         let remapped = RolesSettingsPayload(roles: fixture.roles, tasks: [
             .init(kind: "plan", role: "worker", source: "manifest"),
             .init(kind: "implement", role: "trivial", source: "global")

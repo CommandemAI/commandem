@@ -3,6 +3,32 @@ import SwiftUI
 @testable import CommandemMenuBar
 
 final class RolesSettingsTests: XCTestCase {
+    @MainActor func testEffortBindingAndPicker() {
+        let row = RolesSettingsPayload.RoleBinding(role: "super", agent: "claude", model: "opus", source: "global", effort: "medium")
+        XCTAssertEqual(row.binding, "claude/opus@medium")
+        XCTAssertEqual(row.withEffort("high"), "claude/opus@high")
+        XCTAssertEqual(row.withEffort(""), "claude/opus")
+        XCTAssertTrue(RolesSettingsPayload.RoleBinding.efforts(agent: "codex").contains("ultra"))
+        XCTAssertFalse(RolesSettingsPayload.RoleBinding.efforts(agent: "claude").contains("ultra"))
+        let host = NSHostingView(rootView: RolesSettingsPane(project: "", commandemPath: nil,
+            shownAgents: ["claude"], catalogRaw: "", fixture: .init(roles: [row], tasks: [])))
+        host.frame = NSRect(x: 0, y: 0, width: 860, height: 900)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(host.fittingSize.height, 150)
+        XCTAssertLessThanOrEqual(host.fittingSize.height, 900)
+    }
+
+    @MainActor func testFloorAndRoutingCounts() throws {
+        let data = Data(#"{"roles":[],"tasks":[],"super_floor":"moderate","demotions":3,"escalations":2,"delegated_edits":5,"by_role":[{"role":"worker","cost_usd":0.5}]}"#.utf8)
+        let payload = try JSONDecoder().decode(RolesSettingsPayload.self, from: data)
+        XCTAssertEqual(payload.super_floor, "moderate")
+        for text in ["worker $0.50", "edits delegated 5", "requests demoted 3", "turns escalated 2"] {
+            XCTAssertTrue(payload.spendCaption.contains(text), text)
+        }
+        XCTAssertEqual(RolesSettingsModel.enforcementArguments(project: "Fixture", key: "super_floor", value: "off"),
+                       ["prefs", "--set", "roles.super_floor", "off", "Fixture"])
+    }
+
     func testFixturePayloadAndReadOnlyTrivial() throws {
         let data = Data("""
         {"roles":[

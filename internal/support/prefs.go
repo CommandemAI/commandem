@@ -25,6 +25,7 @@ import (
 // `omitzero` omits 0 but NOT empty strings. So strings use omitempty and ints
 // use omitzero -- each with the option that actually drops its zero value.
 type Preferences struct {
+	RolesSuperFloor   string            `json:"roles_super_floor,omitempty" toml:"roles_super_floor,omitempty"`
 	RolesEnforceEdits string            `json:"roles_enforce_edits,omitempty" toml:"roles_enforce_edits,omitempty"`
 	RolesReadCapLines int               `json:"roles_read_cap_lines,omitempty" toml:"roles_read_cap_lines,omitempty"`
 	RolesTasks        map[string]string `json:"roles_tasks,omitempty" toml:"roles_tasks,omitempty"`
@@ -330,6 +331,9 @@ var ErrPrefsFromNewerBinary = errors.New("settings.toml was written by a newer c
 // we never touch the lines we didn't mean to change. The schema ceiling is the
 // belt-and-braces guard for a genuinely breaking future change.
 func SavePreferences(p Preferences) error {
+	if p.RolesSuperFloor != "" && p.RolesSuperFloor != "hard" && p.RolesSuperFloor != "moderate" && p.RolesSuperFloor != "off" {
+		return fmt.Errorf("roles.super_floor must be hard|moderate|off")
+	}
 	if p.RolesEnforceEdits != "" && p.RolesEnforceEdits != "off" && p.RolesEnforceEdits != "delegate" {
 		return fmt.Errorf("roles.enforce_edits must be off|delegate")
 	}
@@ -466,6 +470,13 @@ func SavePreferences(p Preferences) error {
 	setStr("local_llm_model", p.LocalLLMModel, cur.LocalLLMModel)
 	setStr("local_llm_tier", p.LocalLLMTier, cur.LocalLLMTier)
 
+	if p.RolesSuperFloor != cur.RolesSuperFloor {
+		if p.RolesSuperFloor == "" {
+			lines = tomledit.RemoveKeyInSection(lines, "roles", "super_floor", "")
+		} else {
+			lines = tomledit.SetKeyInSection(lines, "roles", "super_floor", strconv.Quote(p.RolesSuperFloor), "")
+		}
+	}
 	if p.RolesEnforceEdits != cur.RolesEnforceEdits {
 		if p.RolesEnforceEdits == "" {
 			lines = tomledit.RemoveKeyInSection(lines, "roles", "enforce_edits", "")
