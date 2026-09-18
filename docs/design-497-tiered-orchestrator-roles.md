@@ -111,16 +111,69 @@ disclosure line on stderr at spawn:
 - `queue --receipts` prints `role=<r>`; `usage --fleet --json` rows gain an
   optional `by_role` breakdown from receipts (spend per role, last 7 days).
 
-### 5. App
+### 5. App: token tiering as a KEY FEATURE (owner 2026-09-18)
 
-- Settings, the agent-and-model manager (shipped 2026-09-17): a "Roles"
-  section with three rows (super / worker / research; trivial stays a
-  doctrine constant) each an agent picker + model field, writing through
-  `commandem roles set`.
-- Command Center Broadcast/Queue forms: a caption under the goal field
-  naming the resolved binding ("workers: codex/gpt-5-codex, plan:
-  claude/opus") read from `roles --json`, so the spend is visible before
-  dispatch.
+Owner: "where's the UI to handle the superagent, agent representative and
+task preferences? make this a key feature; people on reddit are trying to
+optimize tokens" (r/Anthropic 1wjgk8k, "hook blocking fable edits, forcing
+sonnet to edit": a PreToolUse hook that refuses Edit/Write for the
+frontier model so it must delegate edits to a cheaper one; the thread body
+could not be fetched from this machine, the title states the pattern).
+Commandem already owns every piece of that pattern (the PreToolUse gate in
+`cmd/commandem/chathook.go`, subagents, `handoff`, receipts with cost) and
+the roles table from parts 1-2; the feature is making it one surface.
+
+5a. WHERE IT LIVES: the Agents & models manager
+(`menubar/Sources/CommandemMenuBar/AgentModelPreferences.swift`,
+`AgentModelSettingsView`, snapshot `58-agent-model-manager.png`). The left
+rail lists agents; add a first rail entry **"Roles"** above them (pinned,
+not hideable). Its detail pane has three groups, all scoped by the
+existing "Defaults: All projects / <project>" picker (global pref vs the
+project's manifest `[roles]`):
+
+- **Role bindings**: super / worker / research rows, each an agent Picker
+  (the shown agents from this same manager) + a model Picker fed by that
+  agent's model catalog (`ChatProviderModels`), + the source caption
+  (default / global / manifest). Trivial is shown read-only with the
+  doctrine note. Writes go through `commandem roles set`.
+- **Task preferences**: a table mapping TASK KINDS to roles, editable
+  Pickers over the four roles. Kinds are the seams from section 3, named
+  for a human: Plan & decompose (super), Review & audit (super),
+  Implement (worker), Research & plan-only runs (research), Commit
+  messages & chips (trivial). Persisted as `[roles.tasks]` (settings +
+  manifest; keys `plan`, `review`, `implement`, `research`, `trivial`),
+  validated in knownPrefs; the resolver's seam table reads the kind's
+  role from here instead of the hard-coded default, so the owner can send
+  Review to worker or Implement to super without touching code. `roles
+  --json` gains `tasks: [{kind, role}]`.
+- **Enforcement**: a toggle "Super agent delegates edits" with the
+  explanation: when the live chat's model is the super binding, the
+  PreToolUse gate refuses Edit / Write / MultiEdit / NotebookEdit with a
+  deny reason that tells the model to delegate ("edits are reserved for
+  the worker role (<agent>/<model>); hand the change to it: use the
+  worker subagent or `commandem handoff --role worker`"), so the frontier
+  model plans, reads and reviews while the worker writes. Pref
+  `roles.enforce_edits = off | delegate` (default off; disclosed at
+  spawn like every posture). Implemented in the existing gate
+  (`cmdChatPermissionHook`, `chathook.go:31`): the hook already knows the
+  tool name; it needs the session's model, which the chat proxy passes in
+  the hook env (`COMMANDEM_CHAT_MODEL`) at spawn. Refusals are audited
+  (`policy_audit.jsonl`, kind="tier"). The worker subagent is a claude
+  subagent definition the enforcement writes into the project's
+  `.claude/agents/worker.md` when missing (model = the worker binding),
+  so a delegation is one native subagent call away; for a non-claude
+  worker the reason names `handoff --role worker`. Honest scope: this
+  governs commandem-driven chats and autopilot (the gate is ours); a raw
+  `claude` session outside commandem is not gated.
+
+5b. WHERE IT SHOWS: the Command Center Broadcast/Queue forms get the
+binding caption (unchanged from the earlier draft), and the spend widget
+(phase 496, `by_role`) shows the split so the saving is a number, not a
+feeling: "super $x · worker $y · research $z (7d)" plus, when enforcement
+is on, the count of delegated edits.
+
+5c. WHERE IT IS SOLD: one README section, "Token tiering", written from
+the receipts after a week of use (no claim without the number).
 
 ## Honest limits
 
@@ -143,8 +196,11 @@ disclosure line on stderr at spawn:
   (a fake agent binary, `COMMANDEM_CLAUDE_BIN` pattern), a receipt carries
   `role`.
 - `roles` refused under `COMMANDEM_AGENT_RUN=1` (agentSelfGate test).
-- Swift: `RolesSettingsTests` asserts the three rows render the bindings
-  from a fixture `roles --json` payload.
+- Swift: `RolesSettingsTests` asserts the Roles rail entry renders the three
+  binding rows and the task-preference table from a fixture `roles --json`
+  payload; `TierGateTests` (Go) pins that with `roles.enforce_edits=delegate`
+  and `COMMANDEM_CHAT_MODEL` equal to the super binding, Edit/Write are
+  denied with a reason naming the worker binding, and allowed otherwise.
 
 ## Confidence
 
