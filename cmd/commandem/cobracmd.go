@@ -791,6 +791,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("clear", false, "Reset the named preference to its built-in default.")
 				fs.Bool("edit", false, "Open settings.toml in $EDITOR (seeds a documented template if absent).")
+				fs.Bool("set", false, "Set the supplied preference key and value (also accepted without --set).")
 				fs.Bool("json", false, "Emit the effective settings as JSON (the wire form the app reads).")
 			}, cmdPrefs),
 		withProjectCompletion(leafCobra("stats [flags] <pattern>", "Per-project stats: messages, tokens, git commits/files.",
