@@ -146,25 +146,63 @@ project's manifest `[roles]`):
   role from here instead of the hard-coded default, so the owner can send
   Review to worker or Implement to super without touching code. `roles
   --json` gains `tasks: [{kind, role}]`.
-- **Enforcement**: a toggle "Super agent delegates edits" with the
-  explanation: when the live chat's model is the super binding, the
-  PreToolUse gate refuses Edit / Write / MultiEdit / NotebookEdit with a
-  deny reason that tells the model to delegate ("edits are reserved for
-  the worker role (<agent>/<model>); hand the change to it: use the
-  worker subagent or `commandem handoff --role worker`"), so the frontier
-  model plans, reads and reviews while the worker writes. Pref
-  `roles.enforce_edits = off | delegate` (default off; disclosed at
-  spawn like every posture). Implemented in the existing gate
-  (`cmdChatPermissionHook`, `chathook.go:31`): the hook already knows the
-  tool name; it needs the session's model, which the chat proxy passes in
-  the hook env (`COMMANDEM_CHAT_MODEL`) at spawn. Refusals are audited
-  (`policy_audit.jsonl`, kind="tier"). The worker subagent is a claude
-  subagent definition the enforcement writes into the project's
-  `.claude/agents/worker.md` when missing (model = the worker binding),
-  so a delegation is one native subagent call away; for a non-claude
-  worker the reason names `handoff --role worker`. Honest scope: this
-  governs commandem-driven chats and autopilot (the gate is ours); a raw
-  `claude` session outside commandem is not gated.
+- **Enforcement** ("Super agent delegates edits"). Ground truth: the
+  r/Anthropic thread (owner pasted it 2026-09-18) and its gist
+  (matkatmusic/d1fa777f23894c0eb199404aa2377cc7, `block-parent-edits.ts` +
+  `hooks.json`): a PreToolUse hook on `Edit|Write|NotebookEdit|Bash` that
+  (a) detects the PARENT session's model from the transcript's last
+  assistant `message.model` (claude-fable-*), (b) exempts plan mode,
+  (c) treats hook input with `agent_id`/`agent_type` as a SUBAGENT, which
+  may edit, (d) refuses the subagent too when
+  `CLAUDE_CODE_SUBAGENT_MODEL` is itself a Fable model and tells the user
+  to change it, (e) for Bash, denies only MUTATING commands after
+  stripping quoted strings: `>`/`>>` redirects to a real file (not
+  /dev/null, not fd dups), heredocs, `cp|mv|rm|mkdir|touch|chmod` at a
+  command boundary, a `-o <path>` output flag (except after rg/grep),
+  `sd` / `sed -i`, `tee`; (f) the deny reason instructs: delegate to a
+  subagent, and RESUME an existing one with SendMessage rather than
+  spawning another. OP's evidence: statusline in/out tokens for the main
+  session drop "significantly" when Fable directs Sonnet (fable medium vs
+  sonnet high); a commenter's objection ("prompting costs as many tokens
+  as editing") is exactly what our by_role receipts settle with numbers.
+  OP also runs a second hook that refuses reading files over 250 lines
+  to keep context small.
+
+  Commandem's version, as a switch not a script:
+  - Pref `roles.enforce_edits = off | delegate` (default off; manifest
+    override under `[roles]`); disclosed at spawn.
+  - Model signal: the chat proxy / autopilot export `COMMANDEM_CHAT_MODEL`
+    (resolved alias or id) into the hook env; fallback to the gist's
+    transcript read (last assistant `message.model`) when the env is
+    absent, so an adopted session is covered too; fail OPEN when neither
+    is known (log once).
+  - Scope: parent session only; hook input carrying `agent_id` or
+    `agent_type` is a subagent and may edit. Plan mode is exempt.
+  - Delegate guard: if the WORKER binding resolves to the same model
+    family as the super binding, refuse the subagent as well and flash
+    "worker binding is the super model; change it in Agents & models >
+    Roles" (the gist's CLAUDE_CODE_SUBAGENT_MODEL check, expressed in our
+    table). Commandem sets `CLAUDE_CODE_SUBAGENT_MODEL` from the worker
+    binding at spawn, so native subagents inherit the tier.
+  - Bash: the gist's mutation classes, ported to Go with the quoted-string
+    strip, unit-tested with the gist's own examples plus `git commit`
+    (allowed: not a file mutation by these rules) and `sed -i` (denied).
+  - Reason text names the worker binding and the two routes (resume the
+    worker subagent via SendMessage if one edited this session, else
+    spawn it; `commandem handoff --role worker` for a non-claude worker).
+  - Bindings gain EFFORT: `agent/model@effort` (e.g. `claude/opus@medium`,
+    `claude/sonnet@high`), applied wherever the seam passes effort.
+  - Optional context hygiene, off by default: `roles.read_cap_lines = N`
+    makes the gate WARN (not deny) on a Read of a file over N lines with
+    no offset/limit, suggesting a ranged read; a separate toggle in the
+    Roles pane.
+  - Every refusal is audited (policy_audit.jsonl kind=tier);
+    `usage --fleet --json` reports `delegated_edits` next to `by_role`, and
+    the spend widget shows both, so the saving is a number.
+  - Honest scope: governs commandem-driven chats and autopilot (the gate
+    is ours); a raw `claude` session outside commandem is not gated, and
+    `commandem hooks --install` is the escape hatch that writes the same
+    rule into `~/.claude/settings.json` for those.
 
 5b. WHERE IT SHOWS: the Command Center Broadcast/Queue forms get the
 binding caption (unchanged from the earlier draft), and the spend widget
