@@ -899,6 +899,11 @@ func setupEgressSandbox(name string, args []string, workingDir ...string) (strin
 			return name, args, nil, func() {}, fmt.Errorf("sandbox transcript directory: %w", err)
 		}
 		writable = append(writable, transcripts)
+		scratch, err := sandboxClaudeScratchDir()
+		if err != nil {
+			return name, args, nil, func() {}, fmt.Errorf("sandbox claude scratch directory: %w", err)
+		}
+		writable = append(writable, scratch)
 	}
 	proxy, perr := egressproxy.New(egressAllowedHosts())
 	if perr != nil {
