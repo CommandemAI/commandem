@@ -9,8 +9,8 @@ import (
 	"github.com/Scarcrux/commandem/internal/sources/codex"
 )
 
-func cmdCodexSessions(cfg registry.ProjectConfig, view bool, sessionID string, n int, jsonOut bool) int {
-	sessions, err := codex.ListSessions(cfg.WorkingDir)
+func cmdCodexSessions(cfg registry.ProjectConfig, view bool, sessionID string, n int, jsonOut bool, home string) int {
+	sessions, err := codex.ListSessionsAt(home, cfg.WorkingDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: reading Codex sessions: %v\n", err)
 		return 1
@@ -19,7 +19,7 @@ func cmdCodexSessions(cfg registry.ProjectConfig, view bool, sessionID string, n
 		if sessionID == "" && len(sessions) > 0 {
 			sessionID = sessions[0].ID
 		}
-		h, err := codex.ReadHistory(cfg.WorkingDir, sessionID)
+		h, err := codex.ReadHistoryAt(home, cfg.WorkingDir, sessionID)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: reading Codex session: %v\n", err)
 			return 1

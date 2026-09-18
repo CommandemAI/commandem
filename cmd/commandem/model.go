@@ -33,6 +33,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/actions"
 	"github.com/Scarcrux/commandem/internal/antigravitybin"
 	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/codexaccount"
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/localchat"
@@ -44,7 +45,7 @@ import (
 // JSON shape (frozen once shipped, object-not-array): {"agent","models",
 // "fetched_at"} -- fetched_at is the VENDOR's own stamp, passed through so a
 // consumer can show how old the list is instead of implying it is live.
-func cmdModelAgent(agent string, jsonOut bool) int {
+func cmdModelAgent(agent string, jsonOut bool, account codexaccount.Profile) int {
 	switch agent {
 	case "antigravity":
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -62,7 +63,7 @@ func cmdModelAgent(agent string, jsonOut bool) int {
 		fmt.Print(string(output))
 		return 0
 	case "codex":
-		cat, err := codexsrc.Models()
+		cat, err := codexsrc.ModelsAt(account.Home)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
@@ -73,7 +74,8 @@ func cmdModelAgent(agent string, jsonOut bool) int {
 				Efforts   map[string][]string `json:"efforts,omitempty"`
 				Models    []string            `json:"models"`
 				FetchedAt string              `json:"fetched_at,omitempty"`
-			}{Agent: agent, Models: cat.Models, FetchedAt: cat.FetchedAt, Efforts: cat.Efforts}
+				Account   string              `json:"account,omitempty"`
+			}{Agent: agent, Models: cat.Models, FetchedAt: cat.FetchedAt, Efforts: cat.Efforts, Account: account.Name}
 			if out.Models == nil {
 				out.Models = []string{} // an empty catalog is [], never null
 			}
@@ -135,17 +137,30 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	urlFlag, _ := cmd.Flags().GetString("url")
 	tierFlag, _ := cmd.Flags().GetString("tier")
 	agentFlag, _ := cmd.Flags().GetString("agent")
+	accountName, _ := cmd.Flags().GetString("account")
+	var account codexaccount.Profile
+	if agentFlag == "codex" {
+		var err error
+		account, err = codexaccount.Resolve(accountName)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 1
+		}
+	} else if accountName != "" && accountName != codexaccount.DefaultName {
+		fmt.Fprintln(os.Stderr, "commandem: --account is only supported with --agent codex")
+		return 2
+	}
 	signIn, _ := cmd.Flags().GetBool("sign-in")
 	if signIn {
 		embedded, _ := cmd.Flags().GetBool("embedded")
 		if embedded {
-			return actions.RunProviderSignIn(agentFlag)
+			return actions.RunProviderSignInAt(agentFlag, account.Home)
 		}
-		return actions.OpenProviderSignIn(agentFlag)
+		return actions.OpenProviderSignInAt(agentFlag, account.Home)
 	}
 	checkAccount, _ := cmd.Flags().GetBool("check-account")
 	if checkAccount {
-		return cmdCheckProviderAccount(cmd.Context(), agentFlag)
+		return cmdCheckProviderAccountAt(cmd.Context(), agentFlag, account.Home, account.Name)
 	}
 
 	// --agent: list a coding agent's CHAT models through the Go-owned
@@ -155,7 +170,7 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	// once per launch, Swift-side only). Codex is the one provider with a
 	// local catalog today; gemini/claude are named so the error teaches.
 	if agentFlag != "" {
-		return cmdModelAgent(agentFlag, jsonOut)
+		return cmdModelAgent(agentFlag, jsonOut, account)
 	}
 
 	grade, _ := cmd.Flags().GetBool("grade")
@@ -435,12 +450,16 @@ func modelInfo(models []string) []map[string]any {
 // Account checks never return credential files or native output that may contain
 // API-key fragments. Only selected non-secret metadata crosses this boundary.
 func cmdCheckProviderAccount(ctx context.Context, agent string) int {
+	return cmdCheckProviderAccountAt(ctx, agent, "", "")
+}
+
+func cmdCheckProviderAccountAt(ctx context.Context, agent, codexHome, accountName string) int {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	var command *exec.Cmd
 	switch agent {
 	case "codex":
-		command = codexbin.Command(ctx, "login", "status")
+		command = codexbin.CommandAt(ctx, codexHome, "login", "status")
 	case "claude":
 		bin := claudebin.Path()
 		if bin == "" {
@@ -459,6 +478,9 @@ func cmdCheckProviderAccount(ctx context.Context, agent string) int {
 		return 1
 	}
 	report := map[string]any{"agent": agent, "logged_in": true}
+	if agent == "codex" && accountName != "" {
+		report["account"] = accountName
+	}
 	if agent == "claude" {
 		var status struct {
 			LoggedIn         bool   `json:"loggedIn"`

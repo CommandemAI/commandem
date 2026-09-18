@@ -204,7 +204,8 @@ extension ChatPaneView {
                         || chat.pendingConfirm != nil)
         return VStack(spacing: 0) {
             ChatProviderPicker(agent: $chatAgent, model: $chatModel,
-                               commandemPath: model.commandemPath, effort: $chatEffort)
+                               commandemPath: model.commandemPath, effort: $chatEffort,
+                               account: codexAccount)
             rewindBar
             // Not "Message <project>" -- a project isn't a person, and the
             // composer takes TASKS as much as questions. "What's next" is the
@@ -284,7 +285,8 @@ extension ChatPaneView {
             ComposerCommandMenu(project: project, chat: chat,
                                 state: ComposerChatState(chat), model: model,
                                 chatAgent: $chatAgent, chatModel: $chatModel,
-                                chatEffort: $chatEffort, switchOnFlag: $switchOnFlag,
+                                chatEffort: $chatEffort, codexAccount: codexAccount,
+                                switchOnFlag: $switchOnFlag,
                                 flagFallbackModel: $flagFallbackModel, pick: $pick,
                                 models: models, efforts: efforts,
                                 attachImage: attachImage,
@@ -296,7 +298,8 @@ extension ChatPaneView {
             } else if chatAgent == "codex" {
                 CodexQuotaIndicator(commandemPath: model.commandemPath,
                                     inputTokens: chat.promptTokens, outputTokens: chat.outputTokens,
-                                    tokensReported: chat.tokenUsageReported)
+                                    tokensReported: chat.tokenUsageReported,
+                                    account: codexAccount)
             } else {
                 Text("\(ChatAgentPrefs.label(chatAgent)): \(chat.promptTokens) in · \(chat.outputTokens) out")
                     .font(.caption2).foregroundStyle(.secondary)

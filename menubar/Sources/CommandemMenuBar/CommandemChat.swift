@@ -477,12 +477,18 @@ final class CommandemChat {
         let model: String
         let effort: String
         let agent: String
+        let account: String
         let workbench: Bool
         let noSeed: Bool
     }
     var permissionCommandemPath: String? { lastStartArgs?.commandemPath }
     private var approvalConversationID = UUID().uuidString
     private var lastStartArgs: StartArgs?
+    private var sessionPreferenceKey: String {
+        let base = registryPreferenceKey.isEmpty ? startedProject : registryPreferenceKey
+        guard let args = lastStartArgs else { return base }
+        return CodexAccountPrefs.sessionPreferenceKey(base, agent: args.agent, account: args.account)
+    }
     // Mention children use the normal proxy and approval protocol, but never
     // arm continuations or replace the primary provider's session preferences.
     var mentionTurns: [String: CommandemChat] = [:]
@@ -741,7 +747,7 @@ final class CommandemChat {
     /// reach the CLI unchanged on both first and resumed turns.
     static func launchArguments(project: String, mode: String, resume: String?,
                                 fork: Bool, model: String, effort: String, agent: String,
-                                workbench: Bool = false) -> [String] {
+                                account: String = "default", workbench: Bool = false) -> [String] {
         // Stdlib `flag` quirk: flags MUST precede the positional.
         let isClaude = agent.isEmpty || agent == "claude"
         var args: [String]
@@ -765,6 +771,9 @@ final class CommandemChat {
             // provider-isolated pref -- never the Claude tiers); gemini has
             // no verified effort control and passes none (395.1).
             args = ["chat", "--agent", agent, "--mode", ChatModePrefs.effective(mode, agent: agent)]
+            if agent == "codex", !account.isEmpty, account != "default" {
+                args += ["--account", account]
+            }
             if model != "" && model != "default" { args += ["--model", model] }
             if (agent == "codex" || agent == "antigravity"), effort != "default", ChatEffortPrefs.all(for: agent).contains(effort) {
                 args += ["--effort", effort]
@@ -785,7 +794,8 @@ final class CommandemChat {
     // it cannot otherwise be ruled out as the trigger.
     func start(commandemPath: String?, project: String, mode: String,
                resume: String?, fork: Bool = false, model: String = "", effort: String = "",
-               agent: String = "claude", workbench: Bool = false, noSeed: Bool = false) {
+               agent: String = "claude", account: String = "default",
+               workbench: Bool = false, noSeed: Bool = false) {
         thinkingProvider = agent
         // The soak harness NEVER spawns sessions: it stresses layout with
         // typing + synthesized churn, and a real claude/codex spawn would
@@ -817,7 +827,8 @@ final class CommandemChat {
         }
         lastStartArgs = StartArgs(commandemPath: commandemPath, project: project,
                                   mode: mode, model: model, effort: effort,
-                                  agent: agent, workbench: workbench, noSeed: noSeed)
+                                  agent: agent, account: account,
+                                  workbench: workbench, noSeed: noSeed)
         // Restore full-auto ACROSS RELAUNCH/REBOOT: if this project's chat had
         // auto-continue armed, re-arm it. Only a genuine RESUME (not a fresh /
         // forked session) may also fire ONE continuation once the session
@@ -874,7 +885,7 @@ final class CommandemChat {
         let isClaude = agent.isEmpty || agent == "claude"
         p.arguments = Self.launchArguments(project: project, mode: mode, resume: resume,
                                            fork: fork, model: model, effort: effort, agent: agent,
-                                           workbench: workbench)
+                                           account: account, workbench: workbench)
         // Opt into interactive per-tool approval via the environment,
         // NOT a --flag: an older commandem binary errors on an unknown
         // flag but ignores an unknown env var, so a new-app/old-binary
@@ -1178,11 +1189,14 @@ final class CommandemChat {
 
     // A live ID belongs to the provider that launched it, not the newly
     // selected preference. Explicit New/History choices take precedence.
-    func restartResume(agent: String, pick: SessionPick, project: String) -> String? {
-        let pref = registryPreferenceKey.isEmpty ? project : registryPreferenceKey
+    func restartResume(agent: String, pick: SessionPick, project: String,
+                       account: String = "default") -> String? {
+        let base = registryPreferenceKey.isEmpty ? project : registryPreferenceKey
+        let pref = CodexAccountPrefs.sessionPreferenceKey(base, agent: agent, account: account)
         let consumedFresh = pick == .fresh
             && ChatPickPrefs.pick(for: pref, agent: agent) == .auto
         if (pick == .auto || consumedFresh), lastStartArgs?.agent == agent,
+           (agent != "codex" || lastStartArgs?.account == account),
            startedProject == project, let sid = sessionID, !sid.isEmpty { return sid }
         return Self.resumeID(agent: agent, pick: pick, project: project,
                              preferenceKey: pref)
@@ -1405,7 +1419,8 @@ final class CommandemChat {
                                                    preferenceKey: child.registryPreferenceKey),
                     model: ChatModelPrefs.model(for: pref, agent: agent),
                     effort: ChatEffortPrefs.effort(for: pref, agent: agent),
-                    agent: agent, workbench: args.workbench, noSeed: args.noSeed)
+                    agent: agent, account: args.account,
+                    workbench: args.workbench, noSeed: args.noSeed)
         return true
     }
 
@@ -1832,7 +1847,8 @@ final class CommandemChat {
             pendingHeldDispatch = true
             start(commandemPath: args.commandemPath, project: args.project, mode: args.mode,
                   resume: sessionID, model: args.model, effort: args.effort,
-                  agent: args.agent, workbench: args.workbench, noSeed: args.noSeed)
+                  agent: args.agent, account: args.account,
+                  workbench: args.workbench, noSeed: args.noSeed)
         } else {
             notice = "Held messages are ready; reopen the chat to send them."
         }
@@ -1996,7 +2012,7 @@ final class CommandemChat {
                         guard let self else { return }
                         self.start(commandemPath: args.commandemPath, project: args.project,
                                    mode: args.mode, resume: req, model: args.model,
-                                   effort: args.effort, agent: args.agent,
+                                   effort: args.effort, agent: args.agent, account: args.account,
                                    workbench: args.workbench, noSeed: args.noSeed)
                     }
                 }
@@ -2011,14 +2027,14 @@ final class CommandemChat {
                 // the dead session once per open.
                 if ChatLiveSessionPrefs.id(for: startedProject,
                     agent: lastStartArgs?.agent ?? "claude",
-                    preferenceKey: registryPreferenceKey) == req {
+                    preferenceKey: sessionPreferenceKey) == req {
                     ChatLiveSessionPrefs.clear(for: startedProject,
                         agent: lastStartArgs?.agent ?? "claude",
-                        preferenceKey: registryPreferenceKey)
+                        preferenceKey: sessionPreferenceKey)
                 }
                 ChatTrace.note("RESUME-DEGRADED \(startedProject) id=\(req.prefix(8))")
                 ChatPickPrefs.setPick(.auto,
-                    for: registryPreferenceKey.isEmpty ? startedProject : registryPreferenceKey,
+                    for: sessionPreferenceKey,
                     agent: lastStartArgs?.agent ?? "claude")
                 // The pick didn't resume anything -- there's nothing to "continue
                 // where you left off," so cancel the restart continuation.
@@ -2057,7 +2073,7 @@ final class CommandemChat {
             timingLogger?("received hello")
         case "session":
             if let s = ev.sessionID, !s.isEmpty {
-                let prefKey = registryPreferenceKey.isEmpty ? startedProject : registryPreferenceKey
+                let prefKey = sessionPreferenceKey
                 let provider = lastStartArgs?.agent ?? "claude"
                 let wasAutoPick = ChatPickPrefs.pick(for: prefKey, agent: provider) == .auto
                 sessionID = s
@@ -2078,7 +2094,7 @@ final class CommandemChat {
                 // ownership only at its successful result boundary below.
                 if provider == "claude" || provider == "codex" || provider == "antigravity" || provider == "local" {
                     ChatLiveSessionPrefs.set(s, for: startedProject, agent: provider,
-                                             preferenceKey: registryPreferenceKey)
+                                             preferenceKey: sessionPreferenceKey)
                 }
                 // Auto now resolves to this newly saved ID. Rebase the live
                 // pane's matching key at the same time, or its next render
@@ -2333,7 +2349,7 @@ final class CommandemChat {
             if lastStartArgs?.agent == "gemini",
                let sid = ev.sessionID ?? sessionID, !sid.isEmpty {
                 ChatLiveSessionPrefs.set(sid, for: startedProject, agent: "gemini",
-                                         preferenceKey: registryPreferenceKey)
+                                         preferenceKey: sessionPreferenceKey)
             }
             streamingBuf = ""; thinkingBuf = ""; flushRender()
             busy = false
@@ -2734,6 +2750,7 @@ func parseEventTS(_ s: String?) -> Date {
 struct ChatEvent: Decodable {
     let capabilities: [String]?
     let provider: String?
+    let account: String?
     let event: String
     let ts: String?
     let text: String?
@@ -2791,7 +2808,7 @@ struct ChatEvent: Decodable {
         case contextWindow = "context_window"
         case costUSD = "cost_usd"
         case sessionID = "session_id"
-        case capabilities, provider
+        case capabilities, provider, account
         case schemaVersion = "schema_version"
         case confirmID = "confirm_id"
         case toolInput = "tool_input"
@@ -3181,18 +3198,22 @@ final class ChatRegistry: ObservableObject {
                 let agent = ChatAgentPrefs.agent(for: project)
                 let mode = ChatModePrefs.mode(for: project, agent: agent)
                 let modelName = ChatModelPrefs.model(for: project, agent: agent)
-                let effort = ChatEffortPrefs.effort(for: project)
+                let effort = ChatEffortPrefs.effort(for: project, agent: agent)
+                let account = agent == "codex" ? CodexAccountPrefs.account(for: project) : "default"
+                let sessionPref = CodexAccountPrefs.sessionPreferenceKey(project, agent: agent,
+                                                                          account: account)
                 let resume = CommandemChat.resumeID(
-                    agent: agent, pick: ChatPickPrefs.pick(for: project, agent: agent),
-                    project: project)
+                    agent: agent, pick: ChatPickPrefs.pick(for: sessionPref, agent: agent),
+                    project: project, preferenceKey: sessionPref)
                 let autonomy = UserDefaults.standard.string(forKey: "commandem.chatAutonomy") ?? "guarded"
                 let allowElev = UserDefaults.standard.bool(forKey: "commandem.chatAllowElevated")
                 let allowOver = UserDefaults.standard.bool(forKey: "commandem.chatAllowOverride")
                 c.controlKey = CommandemChat.controlKey(
                     project: project, resume: resume, mode: mode, agent: agent, autonomy: autonomy,
                     allowElevated: allowElev, allowOverride: allowOver)
+                    + (agent == "codex" ? "|account:\(account)" : "")
                 c.start(commandemPath: model.commandemPath, project: project, mode: mode,
-                        resume: resume, model: modelName, effort: effort, agent: agent,
+                        resume: resume, model: modelName, effort: effort, agent: agent, account: account,
                         workbench: ChatWorkbenchPrefs.enabled(
                             for: project, prefKey: project, agent: agent))
             }

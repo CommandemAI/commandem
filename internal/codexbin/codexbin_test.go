@@ -47,3 +47,21 @@ func TestFallbackSkipsNonExecutables(t *testing.T) {
 		t.Fatalf("resolved %q", got)
 	}
 }
+
+func TestEnvAtReplacesInheritedCodexHomeWithoutMutatingParent(t *testing.T) {
+	t.Setenv("CODEX_HOME", "/tmp/inherited-codex-home")
+	want := filepath.Join(t.TempDir(), "second")
+	env := EnvAt("/usr/bin/true", want)
+	var homes []string
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "CODEX_HOME=") {
+			homes = append(homes, strings.TrimPrefix(kv, "CODEX_HOME="))
+		}
+	}
+	if len(homes) != 1 || homes[0] != want {
+		t.Fatalf("CODEX_HOME entries=%q", homes)
+	}
+	if got := os.Getenv("CODEX_HOME"); got != "/tmp/inherited-codex-home" {
+		t.Fatalf("parent environment mutated: %q", got)
+	}
+}

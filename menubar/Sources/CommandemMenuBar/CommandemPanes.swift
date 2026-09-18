@@ -722,8 +722,9 @@ struct HistoryPaneView: View {
                         .accessibilityLabel("Clear search")
                     }
                     Button("Refresh") {
-                        Self.cache.invalidate(CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, workbench: workbench))
-                        CommandemSessions.invalidate(commandemPath: model.commandemPath, project: project, agent: agent, workbench: workbench)
+                        let account = agent == "codex" ? CodexAccountPrefs.account(for: project) : "default"
+                        Self.cache.invalidate(CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, account: account, workbench: workbench))
+                        CommandemSessions.invalidate(commandemPath: model.commandemPath, project: project, agent: agent, account: account, workbench: workbench)
                         reload += 1
                     }
                 }
@@ -840,8 +841,9 @@ struct HistoryPaneView: View {
                 }
             }
         }
-        .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, workbench: workbench) + "|\(reload)") {
-            let cacheKey = CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, workbench: workbench)
+        .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, account: agent == "codex" ? CodexAccountPrefs.account(for: project) : "default", workbench: workbench) + "|\(reload)") {
+            let account = agent == "codex" ? CodexAccountPrefs.account(for: project) : "default"
+            let cacheKey = CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, account: account, workbench: workbench)
             if let hit = Self.cache.cached(cacheKey) {
                 sessions = hit.value
                 sessionsFailed = false
@@ -852,7 +854,7 @@ struct HistoryPaneView: View {
             }
             let fetched = await CommandemSessions.list(
                 commandemPath: model.commandemPath, project: project, agent: agent,
-                workbench: workbench)
+                account: account, workbench: workbench)
             guard !Task.isCancelled else { return }
             if let fetched {
                 sessions = fetched
@@ -869,7 +871,9 @@ struct HistoryPaneView: View {
             Task {
                 let t = await CommandemSessions.turns(
                     commandemPath: model.commandemPath, project: project,
-                    session: sel.id, n: 200, agent: agent, workbench: workbench)
+                    session: sel.id, n: 200, agent: agent,
+                    account: agent == "codex" ? CodexAccountPrefs.account(for: project) : "default",
+                    workbench: workbench)
                 guard selected?.id == sel.id else { return }
                 turns = t
                 turnsLoading = false

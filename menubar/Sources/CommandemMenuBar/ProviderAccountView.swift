@@ -3,8 +3,9 @@ import SwiftUI
 /// Credentials and authorization codes stay in the native interactive process.
 /// Commandem only opens that process and reads the subsequent model catalog.
 struct ProviderAccountView: View {
-    var provider: String = "antigravity"
-    var model: CommandemModel? = nil
+    var provider: String
+    var account: String
+    var model: CommandemModel?
     let commandemPath: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -14,11 +15,30 @@ struct ProviderAccountView: View {
     @State private var connected = false
     @State private var showUsage = false
     @State private var terminalID: Int?
-    private var terminalKey: String { "commandem-account:" + provider }
+    @State private var selectedAccount: String
+    @State private var accounts: [CodexAccountProfiles.Account] = [.init(name: "default", managed: false)]
+    @State private var newAccount = ""
+    @State private var accountError = ""
+    private var terminalKey: String { "commandem-account:" + provider + ":" + selectedAccount }
 
-    static func launchArguments(_ provider: String) -> [String] { ["model", "--agent", provider, "--sign-in", "--embedded"] }
-    static func checkArguments(_ provider: String) -> [String] {
-        ["model", "--agent", provider] + (provider == "antigravity" ? ["--json"] : ["--check-account"])
+    init(provider: String = "antigravity", account: String = "default",
+         model: CommandemModel? = nil, commandemPath: String?) {
+        self.provider = provider
+        self.account = account
+        self.model = model
+        self.commandemPath = commandemPath
+        _selectedAccount = State(initialValue: account)
+    }
+
+    static func launchArguments(_ provider: String, account: String = "default") -> [String] {
+        var args = ["model", "--agent", provider, "--sign-in", "--embedded"]
+        if provider == "codex", account != "default", !account.isEmpty { args += ["--account", account] }
+        return args
+    }
+    static func checkArguments(_ provider: String, account: String = "default") -> [String] {
+        var args = ["model", "--agent", provider] + (provider == "antigravity" ? ["--json"] : ["--check-account"])
+        if provider == "codex", account != "default", !account.isEmpty { args += ["--account", account] }
+        return args
     }
     static func instructions(_ provider: String) -> String {
         if provider == "antigravity" {
@@ -50,6 +70,32 @@ struct ProviderAccountView: View {
             Text(Self.instructions(provider))
             Text("After signing in, check the connection to fetch model information. This terminal stays available if you close and reopen the dialog. Codes never belong in the chat composer.")
                 .font(.caption).foregroundStyle(.secondary)
+            if provider == "codex" {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Account profiles").font(.headline)
+                    HStack {
+                        ForEach(accounts) { profile in
+                            Button(profile.name) { selectAccount(profile.name) }
+                                .buttonStyle(.bordered)
+                                .tint(profile.name == selectedAccount ? .accentColor : .secondary)
+                        }
+                    }
+                    HStack {
+                        TextField("New account name", text: $newAccount)
+                            .textFieldStyle(.roundedBorder)
+                        Button("Add") { Task { await addAccount() } }
+                            .disabled(newAccount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        if selectedAccount != "default" {
+                            Button("Forget \(selectedAccount)", role: .destructive) {
+                                Task { await removeAccount() }
+                            }
+                        }
+                    }
+                    Text("Selected: \(selectedAccount). Authentication, sessions, models, and quota stay isolated. Forgetting a profile preserves its credential directory.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if !accountError.isEmpty { Text(accountError).font(.caption).foregroundStyle(.red) }
+                }
+            }
             HStack {
                 Button(terminalID == nil ? "Start sign-in" : "Start new sign-in") { launch() }
                 Button("Check connection & refresh models") { Task { await check() } }
@@ -76,7 +122,9 @@ struct ProviderAccountView: View {
             }
             if connected, let model {
                 if provider == "codex" {
-                    CodexQuotaIndicator(commandemPath: commandemPath, inputTokens: 0, outputTokens: 0, tokensReported: false)
+                    CodexQuotaIndicator(commandemPath: commandemPath, inputTokens: 0,
+                                        outputTokens: 0, tokensReported: false,
+                                        account: selectedAccount)
                 } else if provider == "claude" {
                     Button("View Claude usage…") { showUsage = true }
                         .sheet(isPresented: $showUsage) { UsageView(model: model) }
@@ -84,6 +132,11 @@ struct ProviderAccountView: View {
             }
         }.padding(20).frame(width: terminalID == nil ? 560 : (provider == "antigravity" ? 900 : 760))
         .onAppear { terminalID = TerminalRegistry.shared.selectedSession(for: terminalKey) }
+        .task {
+            guard provider == "codex" else { return }
+            await CodexAccountProfiles.refresh(commandemPath: commandemPath)
+            accounts = CodexAccountProfiles.accounts
+        }
     }
 
     private func launch() {
@@ -93,12 +146,13 @@ struct ProviderAccountView: View {
         // This registry key is separate from project terminals and chat PTYs.
         if let terminalID { TerminalRegistry.shared.close(project: terminalKey, session: terminalID) }
         terminalID = TerminalRegistry.shared.newSession(for: terminalKey, workingDir: "",
-            executable: commandemPath, arguments: Self.launchArguments(provider))
+            executable: commandemPath, arguments: Self.launchArguments(provider, account: selectedAccount))
         status = "Follow the native sign-in instructions below and in your browser."
     }
     private func check() async {
         busy = true; defer { busy = false }
-        let result = await CommandemExec.capture(commandemPath: commandemPath, Self.checkArguments(provider))
+        let result = await CommandemExec.capture(commandemPath: commandemPath,
+                                                 Self.checkArguments(provider, account: selectedAccount))
         connected = false
         catalog = ""
         guard result.ok else {
@@ -117,13 +171,42 @@ struct ProviderAccountView: View {
             }
             status = summary
             if provider == "codex" {
-                await ChatProviderModels.refreshCodex(commandemPath: commandemPath, force: true)
-                catalog = ChatProviderModels.codexModels.joined(separator: "\n")
+                await ChatProviderModels.refreshCodex(commandemPath: commandemPath,
+                                                      account: selectedAccount, force: true)
+                catalog = ChatProviderModels.codexModels(for: selectedAccount).joined(separator: "\n")
                 if catalog.isEmpty { status += ". Model catalog unavailable; open Codex once to fetch it." }
             } else {
                 catalog = ChatModelPrefs.all.map { ChatModelPrefs.label($0) }.joined(separator: "\n")
             }
         }
         connected = true
+    }
+
+    private func selectAccount(_ name: String) {
+        guard name != selectedAccount else { return }
+        if let terminalID { TerminalRegistry.shared.close(project: terminalKey, session: terminalID) }
+        terminalID = nil
+        selectedAccount = name
+        connected = false
+        catalog = ""
+        status = "Selected \(name). Sign in or check its connection."
+        accountError = ""
+    }
+
+    @MainActor private func addAccount() async {
+        let name = newAccount.trimmingCharacters(in: .whitespacesAndNewlines)
+        accountError = await CodexAccountProfiles.add(name, commandemPath: commandemPath) ?? ""
+        guard accountError.isEmpty else { return }
+        accounts = CodexAccountProfiles.accounts
+        newAccount = ""
+        selectAccount(name)
+    }
+
+    @MainActor private func removeAccount() async {
+        let old = selectedAccount
+        accountError = await CodexAccountProfiles.remove(old, commandemPath: commandemPath) ?? ""
+        guard accountError.isEmpty else { return }
+        accounts = CodexAccountProfiles.accounts
+        selectAccount("default")
     }
 }

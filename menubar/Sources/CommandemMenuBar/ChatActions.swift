@@ -35,6 +35,7 @@ extension ChatPaneView {
             chat.start(commandemPath: model.commandemPath, project: project,
                        mode: mode, resume: nil,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
+                       account: codexAccount,
                        workbench: chatWorkbench, noSeed: true)
         }
     }
@@ -51,6 +52,7 @@ extension ChatPaneView {
             chat.start(commandemPath: model.commandemPath, project: project,
                        mode: mode, resume: nil,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
+                       account: codexAccount,
                        workbench: chatWorkbench, noSeed: true)
         }
     }
@@ -76,13 +78,15 @@ extension ChatPaneView {
     // resuming this same conversation. The brief delay lets the stopped
     // process flush its session file so the resume finds the latest state.
     func restartOnCurrentSettings() {
-        let sid = chat.restartResume(agent: chatAgent, pick: pick, project: project)
+        let sid = chat.restartResume(agent: chatAgent, pick: pick, project: project,
+                                     account: codexAccount)
         chat.stop()
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 300_000_000)
             chat.start(commandemPath: model.commandemPath, project: project,
                        mode: mode, resume: sid ?? effectiveResume,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
+                       account: codexAccount,
                        workbench: chatWorkbench)
         }
     }
@@ -104,6 +108,7 @@ extension ChatPaneView {
         chat.start(commandemPath: model.commandemPath, project: project,
                    mode: mode, resume: effectiveResume,
                    model: chatModel, effort: chatEffort, agent: chatAgent,
+                   account: codexAccount,
                    workbench: chatWorkbench)
     }
 
@@ -125,6 +130,7 @@ extension ChatPaneView {
             chat.start(commandemPath: model.commandemPath, project: project,
                        mode: mode, resume: effectiveResume,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
+                       account: codexAccount,
                        workbench: chatWorkbench)
         }
     }
@@ -144,6 +150,7 @@ extension ChatPaneView {
             chat.start(commandemPath: model.commandemPath, project: project,
                        mode: mode, resume: sid, fork: true,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
+                       account: codexAccount,
                        workbench: chatWorkbench)
             model.flash("Forked conversation; original kept")
         }
@@ -177,6 +184,7 @@ extension ChatPaneView {
             chat.start(commandemPath: commandemPath, project: project,
                        mode: mode, resume: newID,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
+                       account: codexAccount,
                        workbench: chatWorkbench)
             model.flash("Rewound to message \(beforeUserIndex); original kept")
         }

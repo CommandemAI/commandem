@@ -51,20 +51,33 @@ func find(dirs []string) string {
 }
 
 // Env also exposes sibling executables (notably node for npm installations).
-func Env(bin string) []string {
+func Env(bin string) []string { return EnvAt(bin, "") }
+
+// EnvAt selects one isolated Codex state root without mutating the parent
+// process environment. Multiple account-backed children may therefore run at
+// the same time without racing over os.Setenv.
+func EnvAt(bin, home string) []string {
 	d := append([]string{filepath.Dir(bin)}, dirs()...)
 	d = append(d, "/usr/bin", "/bin", "/usr/sbin", "/sbin")
 	env := []string{}
 	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "PATH=") {
+		if strings.HasPrefix(kv, "PATH=") || (home != "" && strings.HasPrefix(kv, "CODEX_HOME=")) {
 			continue
 		}
 		env = append(env, kv)
 	}
-	return append(env, "PATH="+strings.Join(d, string(os.PathListSeparator))+string(os.PathListSeparator)+os.Getenv("PATH"))
+	env = append(env, "PATH="+strings.Join(d, string(os.PathListSeparator))+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if home != "" {
+		env = append(env, "CODEX_HOME="+home)
+	}
+	return env
 }
 
 func Command(ctx context.Context, args ...string) *exec.Cmd {
+	return CommandAt(ctx, "", args...)
+}
+
+func CommandAt(ctx context.Context, home string, args ...string) *exec.Cmd {
 	bin := Path()
 	if bin == "" {
 		cmd := exec.CommandContext(ctx, "codex", args...)
@@ -72,6 +85,6 @@ func Command(ctx context.Context, args ...string) *exec.Cmd {
 		return cmd
 	}
 	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Env = Env(bin)
+	cmd.Env = EnvAt(bin, home)
 	return cmd
 }

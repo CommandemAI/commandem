@@ -1071,10 +1071,14 @@ final class ProjectViewState: ObservableObject {
             chatEffort = ChatEffortPrefs.effort(for: project, agent: chatAgent)
             chatWorkbench = ChatWorkbenchPrefs.enabled(
                 for: project, prefKey: prefKey, agent: chatAgent)
+            let account = chatAgent == "codex"
+                ? CodexAccountPrefs.account(for: project, preferenceKey: prefKey) : "default"
+            let sessionPref = CodexAccountPrefs.sessionPreferenceKey(
+                prefKey, agent: chatAgent, account: account)
             let hasPaneSession = ChatLiveSessionPrefs.id(
-                for: project, agent: chatAgent, preferenceKey: prefKey) != nil
+                for: project, agent: chatAgent, preferenceKey: sessionPref) != nil
             chatPick = ChatPickPrefs.pick(
-                for: prefKey, agent: chatAgent,
+                for: sessionPref, agent: chatAgent,
                 fallback: prefKey != project && !hasPaneSession ? .fresh : .auto)
         }
     }
@@ -1085,7 +1089,13 @@ final class ProjectViewState: ObservableObject {
         }
     }
     @Published var chatPick: SessionPick {
-        didSet { ChatPickPrefs.setPick(chatPick, for: prefKey, agent: chatAgent) }
+        didSet {
+            let account = chatAgent == "codex"
+                ? CodexAccountPrefs.account(for: project, preferenceKey: prefKey) : "default"
+            let sessionPref = CodexAccountPrefs.sessionPreferenceKey(
+                prefKey, agent: chatAgent, account: account)
+            ChatPickPrefs.setPick(chatPick, for: sessionPref, agent: chatAgent)
+        }
     }
     // Bumped whenever the user EXPLICITLY asks for a session (History, the
     // session graph, the composer's session menu). It rides chatKey, so the
@@ -1145,7 +1155,11 @@ final class ProjectViewState: ObservableObject {
         // A second pane with no prior selection starts a new conversation.
         // Falling back to @latest here can attach both panes to the same
         // provider transcript before either has a pane-owned session pointer.
-        self.chatPick = ChatPickPrefs.pick(for: pk, agent: agent,
+        let account = agent == "codex"
+            ? CodexAccountPrefs.account(for: project, preferenceKey: pk) : "default"
+        let sessionPref = CodexAccountPrefs.sessionPreferenceKey(
+            pk, agent: agent, account: account)
+        self.chatPick = ChatPickPrefs.pick(for: sessionPref, agent: agent,
                                            fallback: pk == project ? .auto : .fresh)
     }
 }

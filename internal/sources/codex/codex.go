@@ -25,12 +25,19 @@ import (
 const parseCapLines = 2000 // bound per-file scanning on a long transcript
 
 func sessionsRoot() (string, bool) {
+	return sessionsRootAt("")
+}
+
+func sessionsRootAt(configured string) (string, bool) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", false
 	}
 	root := filepath.Join(home, ".codex", "sessions")
-	if configured := os.Getenv("CODEX_HOME"); configured != "" {
+	if configured == "" {
+		configured = os.Getenv("CODEX_HOME")
+	}
+	if configured != "" {
 		root = filepath.Join(configured, "sessions")
 	}
 	if info, err := os.Stat(root); err != nil || !info.IsDir() {
@@ -112,7 +119,11 @@ func discoveredFrom(counts map[string]int) []Discovered {
 // Sessions returns the codex sessions whose cwd matches workingDir, as
 // graph-ready SessionData (Source="codex"). Missing codex install -> nil.
 func Sessions(workingDir string) ([]sessiongraph.SessionData, error) {
-	root, ok := sessionsRoot()
+	return SessionsAt("", workingDir)
+}
+
+func SessionsAt(home, workingDir string) ([]sessiongraph.SessionData, error) {
+	root, ok := sessionsRootAt(home)
 	if !ok {
 		return nil, nil
 	}

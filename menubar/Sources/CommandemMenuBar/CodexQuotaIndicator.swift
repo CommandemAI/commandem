@@ -23,6 +23,7 @@ struct CodexQuotaReport: Decodable {
     let rateLimits: Snapshot?
     let rateLimitsByLimitId: [String: Snapshot]?
     let checkedAt: String
+    let account: String?
 
     // Prefer the Codex bucket. Never substitute an unrelated model's allowance.
     var main: Snapshot? {
@@ -54,21 +55,26 @@ struct CodexQuotaReport: Decodable {
 // Failures also get a short TTL so missing login doesn't spawn a request storm.
 actor CodexQuotaReader {
     static let shared = CodexQuotaReader()
-    private var cached: (path: String, date: Date, report: CodexQuotaReport?)?
-    private var pending: (path: String, task: Task<CodexQuotaReport?, Never>)?
-    func fetch(path: String?, force: Bool = false) async -> CodexQuotaReport? {
+    private var cached: [String: (date: Date, report: CodexQuotaReport?)] = [:]
+    private var pending: [String: Task<CodexQuotaReport?, Never>] = [:]
+    func fetch(path: String?, account: String = "default", force: Bool = false) async -> CodexQuotaReport? {
         guard let path else { return nil }
-        if !force, let cached, cached.path == path, Date().timeIntervalSince(cached.date) < 25 { return cached.report }
-        if let pending, pending.path == path { return await pending.task.value }
+        let key = path + "\u{0}" + account
+        if !force, let hit = cached[key], Date().timeIntervalSince(hit.date) < 25 {
+            return hit.report
+        }
+        if let task = pending[key] { return await task.value }
         let task = Task<CodexQuotaReport?, Never> {
-            let result = await CommandemExec.capture(commandemPath: path, ["usage", "--agent", "codex", "--json"])
+            var args = ["usage", "--agent", "codex", "--json"]
+            if account != "default", !account.isEmpty { args += ["--account", account] }
+            let result = await CommandemExec.capture(commandemPath: path, args)
             guard result.exitCode == 0, let data = result.output.data(using: .utf8) else { return nil }
             return try? JSONDecoder().decode(CodexQuotaReport.self, from: data)
         }
-        pending = (path, task)
+        pending[key] = task
         let report = await task.value
-        cached = (path, Date(), report)
-        if pending?.path == path { pending = nil }
+        cached[key] = (Date(), report)
+        pending.removeValue(forKey: key)
         return report
     }
 }
@@ -78,6 +84,7 @@ struct CodexQuotaIndicator: View {
     let inputTokens: Int
     let outputTokens: Int
     let tokensReported: Bool
+    var account: String = "default"
     @State private var report: CodexQuotaReport?
     @State private var checked = false
     @State private var showDetail = false
@@ -110,10 +117,10 @@ struct CodexQuotaIndicator: View {
         .popover(isPresented: $showDetail, arrowEdge: .bottom) {
             detailPopover(windows: windows, now: now)
         }
-            .task(id: commandemPath) {
+            .task(id: (commandemPath ?? "") + "|" + account) {
                 report = nil; checked = false
                 while !Task.isCancelled {
-                    let next = await CodexQuotaReader.shared.fetch(path: commandemPath)
+                    let next = await CodexQuotaReader.shared.fetch(path: commandemPath, account: account)
                     guard !Task.isCancelled else { return }
                     report = next; checked = true
                     do { try await Task.sleep(nanoseconds: 30_000_000_000) } catch { return }
@@ -136,7 +143,7 @@ struct CodexQuotaIndicator: View {
 
     private func detailPopover(windows: [ProviderQuotaWindow], now: Date) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Codex subscription quota").font(.headline)
+            Text(account == "default" ? "Codex subscription quota" : "Codex quota · \(account)").font(.headline)
             Text("Not the conversation context (that's the token meter, top-right).")
                 .font(.caption2).foregroundStyle(.secondary)
             Divider()

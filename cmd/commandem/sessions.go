@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/checks"
+	"github.com/Scarcrux/commandem/internal/codexaccount"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/memory"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -265,12 +266,25 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	useWorkbench, _ := cmd.Flags().GetBool("workbench")
 
 	agent, _ := cmd.Flags().GetString("agent")
+	accountName, _ := cmd.Flags().GetString("account")
 	if agent == "" {
 		agent = "claude"
 	}
 	ledger, _ := cmd.Flags().GetBool("ledger")
 	if agent != "claude" && agent != "codex" && agent != "gemini" && agent != "local" {
 		fmt.Fprintln(os.Stderr, "commandem: sessions --agent must be claude, codex, gemini, or local")
+		return 2
+	}
+	var codexHome string
+	if agent == "codex" {
+		account, err := codexaccount.Resolve(accountName)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 1
+		}
+		codexHome = account.Home
+	} else if accountName != "" && accountName != codexaccount.DefaultName {
+		fmt.Fprintln(os.Stderr, "commandem: --account is only supported with --agent codex")
 		return 2
 	}
 	if agent != "claude" && (graph || ledger || all || analyze || dot) {
@@ -327,7 +341,7 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		return cmdGeminiSessions(*cfg, view, sessionID, n, jsonOut)
 	}
 	if agent == "codex" {
-		return cmdCodexSessions(*cfg, view, sessionID, n, jsonOut)
+		return cmdCodexSessions(*cfg, view, sessionID, n, jsonOut, codexHome)
 	}
 	if agent == "local" {
 		return cmdLocalSessions(*cfg, view, sessionID, n, jsonOut)

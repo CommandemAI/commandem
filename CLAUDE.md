@@ -97,6 +97,9 @@ commandem chat <pat>            # live bidirectional Claude proxy (NDJSON)
 commandem chat <pat> --agent antigravity --mode default # agy native headless permissions; docs/antigravity-adapter-assessment.md
 commandem model --agent antigravity --sign-in # native Terminal sign-in; also supports claude/codex
 commandem model --agent codex --check-account # native login status, selected non-secret metadata; also claude
+commandem account --agent codex add work # isolated CODEX_HOME; sign in without logging out another account
+commandem account --agent codex login work # native Codex browser sign-in for that profile
+commandem chat <pat> --agent codex --account work # chat/resume/history/models/quota use the same profile
 commandem chat <pat> [--resume <id>]  # continue a prior session (History->Chat)
 commandem sessions <pat>        # list Claude sessions; --view [--session ID] tails one
 commandem config <pat>          # list/--show a project's Claude config files

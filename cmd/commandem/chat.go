@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/codexaccount"
 )
 
 // cmdChat is the thin CLI wrapper around agents.Chat — the live,
@@ -85,6 +86,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	// claude so a stale pref never wedges chat; an EXPLICIT --agent naming an
 	// unknown still errors inside the block below.
 	flagAgent, _ := cmd.Flags().GetString("agent")
+	accountName, _ := cmd.Flags().GetString("account")
 	agentName := flagAgent
 	if agentName == "" {
 		if cfg.Agent != "" {
@@ -97,6 +99,18 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		if _, ok := agents.LookupTurnAgent(agentName); !ok {
 			agentName = "claude"
 		}
+	}
+	var codexHome string
+	if agentName == "codex" {
+		account, err := codexaccount.Resolve(accountName)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 1
+		}
+		accountName, codexHome = account.Name, account.Home
+	} else if accountName != "" && accountName != codexaccount.DefaultName {
+		fmt.Fprintln(os.Stderr, "commandem: --account is only supported with --agent codex")
+		return 2
 	}
 	if useWorkbench {
 		// Resolve only supported agents here so an explicit typo retains the
@@ -185,6 +199,8 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		err := agents.ChatViaAgent(ctx, ta, agents.ChatOpts{
 			Project:             cfg.Name,
 			WorkingDir:          cfg.WorkingDir,
+			CodexHome:           codexHome,
+			CodexAccount:        accountName,
 			Mode:                mode,
 			ResumeID:            resume,
 			Model:               model,

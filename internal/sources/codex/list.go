@@ -27,7 +27,11 @@ type ListedSession struct {
 }
 
 func ListSessions(workingDir string) ([]ListedSession, error) {
-	root, ok := sessionsRoot()
+	return ListSessionsAt("", workingDir)
+}
+
+func ListSessionsAt(home, workingDir string) ([]ListedSession, error) {
+	root, ok := sessionsRootAt(home)
 	if !ok {
 		return []ListedSession{}, nil
 	}

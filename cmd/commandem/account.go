@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/actions"
 	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/codexaccount"
+	"github.com/Scarcrux/commandem/internal/codexbin"
 )
 
 // cmdAccount wraps the `claude auth` flow so the desktop shell can
@@ -24,6 +27,14 @@ import (
 //	commandem account login      # opens Terminal: claude auth login
 func cmdAccount(cmd *cobra.Command, args []string) int {
 	asJSON, _ := cmd.Flags().GetBool("json")
+	agent, _ := cmd.Flags().GetString("agent")
+	if agent == "codex" {
+		return cmdCodexAccount(cmd.Context(), args, asJSON)
+	}
+	if agent != "" && agent != "claude" {
+		fmt.Fprintln(os.Stderr, "commandem: account --agent supports claude or codex")
+		return 2
+	}
 	sub := "status"
 	if len(args) > 0 {
 		sub = args[0]
@@ -39,6 +50,95 @@ func cmdAccount(cmd *cobra.Command, args []string) int {
 	default:
 		fmt.Fprintln(os.Stderr,
 			"commandem: usage: commandem account [--json] [status|login|logout]")
+		return 2
+	}
+}
+
+func cmdCodexAccount(ctx context.Context, args []string, asJSON bool) int {
+	sub := "list"
+	if len(args) > 0 {
+		sub = args[0]
+	}
+	name := codexaccount.DefaultName
+	if len(args) > 1 {
+		name = args[1]
+	}
+	switch sub {
+	case "list":
+		profiles, err := codexaccount.List()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 1
+		}
+		type safeProfile struct {
+			Name    string `json:"name"`
+			Managed bool   `json:"managed"`
+		}
+		out := make([]safeProfile, 0, len(profiles))
+		for _, p := range profiles {
+			out = append(out, safeProfile{Name: p.Name, Managed: p.Managed})
+		}
+		if asJSON {
+			return emitJSON(map[string]any{"agent": "codex", "accounts": out})
+		}
+		for _, p := range out {
+			label := "inherited"
+			if p.Managed {
+				label = "isolated"
+			}
+			fmt.Printf("%s\t%s\n", p.Name, label)
+		}
+		return 0
+	case "add":
+		if len(args) != 2 {
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem account --agent codex add <name>")
+			return 2
+		}
+		p, err := codexaccount.Add(name)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 1
+		}
+		if asJSON {
+			return emitJSON(map[string]any{"agent": "codex", "name": p.Name, "managed": true})
+		}
+		fmt.Printf("commandem: created isolated Codex account %q; sign in with `commandem account --agent codex login %s`.\n", p.Name, p.Name)
+		return 0
+	case "remove":
+		if len(args) != 2 {
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem account --agent codex remove <name>")
+			return 2
+		}
+		if err := codexaccount.Remove(name); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 1
+		}
+		fmt.Printf("commandem: forgot Codex account %q; its credential directory was preserved.\n", name)
+		return 0
+	case "status", "login", "logout":
+		if len(args) > 2 {
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem account --agent codex "+sub+" [name]")
+			return 2
+		}
+		p, err := codexaccount.Resolve(name)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 1
+		}
+		if sub == "login" {
+			return actions.OpenProviderSignInAt("codex", p.Home)
+		}
+		if sub == "status" {
+			return cmdCheckProviderAccountAt(ctx, "codex", p.Home, p.Name)
+		}
+		command := codexbin.CommandAt(ctx, p.Home, "logout")
+		command.Stdout, command.Stderr = os.Stdout, os.Stderr
+		if err := command.Run(); err != nil {
+			return 1
+		}
+		return 0
+	default:
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem account --agent codex [list|add|remove|status|login|logout] [name]")
 		return 2
 	}
 }

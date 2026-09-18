@@ -719,6 +719,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("view", false, "Show recent conversation turns of a session.")
 				fs.String("agent", "claude", "Session provider: claude, codex, gemini, or local (listing/view only).")
+				fs.String("account", "", "With --agent codex: named Codex account profile (empty = default).")
 				fs.Bool("ledger", false, "Show the compaction re-seed ledger (facts recovered across auto-compacts) for a session.")
 				fs.String("session", "", "With --view/--ledger: target this session id (default: most recent).")
 				fs.StringP("limit", "n", "0", "Limit: sessions listed, or turns shown with --view (0 = sensible default).")
@@ -741,6 +742,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|antigravity|goose for a resume-per-turn session).",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "claude", "Agent to proxy: claude (default), codex, gemini, antigravity, goose, or local. Antigravity uses agy with native headless permissions.")
+				fs.String("account", "", "With --agent codex: named Codex account profile (empty = default).")
 				fs.String("mode", "default", "Claude permission mode ("+agents.ModesHelp()+").")
 				fs.String("resume", "", "Resume a session ID owned by the selected agent.")
 				fs.Bool("fork", false, "With --resume: branch into a NEW session (leaves the original).")
@@ -803,6 +805,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("fleet", false, "Read local subscription windows and observed spend across providers (no probes).")
 				fs.Bool("refresh-estimate", false, "With --fleet: recompute the 7-day transcript estimate now instead of the 30-minute cache.")
 				fs.String("agent", "claude", "Usage provider: claude or codex (read-only live account quota).")
+				fs.String("account", "", "With --agent codex: named Codex account profile (empty = default).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("analysis", false, "Show the weekly claude activity breakdown (from stats-cache.json).")
 				fs.Bool("refresh", false, "Harvest EXACT usage % now: run one brief interactive claude turn (Haiku) in a probe dir so its statusLine reports rate_limits (the only way to get exact % -- statusLine is terminal-only). Spends a tiny turn.")
@@ -833,9 +836,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("force", false, "Replace an existing .vscode/tasks.json (default: print, don't clobber).")
 				fs.Bool("print", false, "Print the tasks.json to stdout; do not write any file.")
 			}, cmdVSCode),
-		leafCobra("account [status|login|logout]", "Show the active claude account / login state.",
+		leafCobra("account [action] [name]", "Manage native Claude login or named, isolated Codex accounts.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (status only).")
+				fs.String("agent", "claude", "Account provider: claude or codex.")
 			}, cmdAccount),
 		leaf("statusline", "Claude Code statusLine provider: caches REAL subscription usage (rate_limits) + prints a status line. Set in ~/.claude/settings.json.", cmdStatusline),
 		leafCobra("claude-check", "Check the claude CLI version vs latest; --install an hourly notifier.",
@@ -1388,6 +1392,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("embedded", false, "With --sign-in: run native login in the current terminal instead of opening Terminal.app.")
 				fs.Bool("check-account", false, "With --agent claude|codex: check native sign-in without exposing credentials.")
 				fs.String("agent", "", "List a coding AGENT's chat models instead (codex today; the vendor CLI owns the catalog). Distinct from the local-server model this verb otherwise manages.")
+				fs.String("account", "", "With --agent codex: named Codex account profile (empty = default).")
 				fs.String("url", "", "The OpenAI-compatible server URL (default: auto-discover).")
 				fs.String("tier", "", "Override the inferred capability tier: low|medium|high.")
 				fs.Bool("clear", false, "Stop using a local model.")

@@ -17,6 +17,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/anthropicusage"
+	"github.com/Scarcrux/commandem/internal/codexaccount"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sources"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
@@ -487,15 +488,22 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 
 	agent, _ := cmd.Flags().GetString("agent")
 	if agent == "codex" {
+		accountName, _ := cmd.Flags().GetString("account")
+		account, accountErr := codexaccount.Resolve(accountName)
+		if accountErr != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", accountErr)
+			return 1
+		}
 		if analysis || refresh {
 			fmt.Fprintln(os.Stderr, "commandem: --analysis and --refresh are Claude-only; Codex quota reads are always fresh and spend no model turn")
 			return 1
 		}
-		report, err := agents.ReadCodexQuota(cmd.Context())
+		report, err := agents.ReadCodexQuotaAt(cmd.Context(), account.Home)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 1
 		}
+		report.Account = account.Name
 		if jsonOut {
 			_ = json.NewEncoder(os.Stdout).Encode(report)
 		} else {
@@ -507,6 +515,10 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	if agent != "" && agent != "claude" {
 		fmt.Fprintln(os.Stderr, "commandem: usage --agent must be claude or codex")
 		return 1
+	}
+	if accountName, _ := cmd.Flags().GetString("account"); accountName != "" && accountName != codexaccount.DefaultName {
+		fmt.Fprintln(os.Stderr, "commandem: --account is only supported with --agent codex")
+		return 2
 	}
 
 	// --refresh harvests the EXACT usage % first (statusLine is terminal-only,

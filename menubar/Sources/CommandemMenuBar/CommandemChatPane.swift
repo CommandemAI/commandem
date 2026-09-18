@@ -148,6 +148,8 @@ struct ChatPaneView: View {
     // outlives this view) so an async drop/paste completion can't be
     // lost on a tab switch. Accessed as chat.pendingImages below.
     @State var sessions: [CommandemSessions.SessionInfo] = []
+    @State var codexAccount = "default"
+    @State var codexAccounts: [CodexAccountProfiles.Account] = [.init(name: "default", managed: false)]
     @State private var workbenchInfo: CommandemWorkbench.Info?
     @State private var workbenchBusy = false
     // GLOBAL Claude usage (commandem usage --json sums across all registered
@@ -195,18 +197,28 @@ struct ChatPaneView: View {
     }
 
     var models: [String] {
-        ChatProviderModels.models(for: chatAgent, selected: chatModel)
+        ChatProviderModels.models(for: chatAgent, selected: chatModel,
+                                  account: codexAccount)
     }
     // Provider-aware: codex offers the vendor's model_reasoning_effort
     // vocabulary, gemini only "default" (no verified effort control). Rides
     // composerIsolationKey, so an agent switch reassigns the menu (395.1).
-    var efforts: [String] { ChatEffortPrefs.all(for: chatAgent) }
+    var efforts: [String] {
+        ChatProviderModels.efforts(for: chatAgent, model: chatModel,
+                                   account: codexAccount)
+    }
+
+    var activeSessionPreferenceKey: String {
+        let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+        return CodexAccountPrefs.sessionPreferenceKey(base, agent: chatAgent,
+                                                       account: codexAccount)
+    }
 
     // internal (not private): ChatActions' restartOnCurrentSettings resumes by it.
     var effectiveResume: String? {
         // Shared with the launch pass; saved live sessions are provider-owned.
         return CommandemChat.resumeID(agent: chatAgent, pick: pick, project: project,
-                                      preferenceKey: chat.registryPreferenceKey)
+                                      preferenceKey: activeSessionPreferenceKey)
     }
 
     var sessionLabel: String {
@@ -245,7 +257,9 @@ struct ChatPaneView: View {
                                             allowElevated: chatAllowElevated,
                                             allowOverride: chatAllowOverride)
         let checkout = base + (chatWorkbench ? "|workbench" : "|main")
-        return reloadNonce == 0 ? checkout : checkout + "|r\(reloadNonce)"
+        let account = chatAgent == "codex" ? "|account:\(codexAccount)" : ""
+        let identity = checkout + account
+        return reloadNonce == 0 ? identity : identity + "|r\(reloadNonce)"
     }
 
     // Quick appearance controls, offered inline (right-click the transcript)
@@ -309,6 +323,41 @@ struct ChatPaneView: View {
                         .padding(.horizontal, 6).padding(.vertical, 1)
                         .background(Color.accentColor.opacity(0.18), in: Capsule())
                         .help("This chat is proxying \(ChatAgentPrefs.label(chatAgent)). Change it in the composer's ⋯ menu → Agent.")
+                }
+                if chatAgent == "codex" {
+                    DeferredMenu(title: "Account: \(codexAccount)", accessibilityLabel: "Codex account") {
+                        var items = codexAccounts.map { account in
+                            DeferredMenu.Item(title: account.name,
+                                              checked: account.name == codexAccount,
+                                              disabled: chat.busy) {
+                                let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+                                CodexAccountPrefs.set(account.name, for: project, preferenceKey: base)
+                                codexAccount = account.name
+                                pick = ChatPickPrefs.pick(
+                                    for: CodexAccountPrefs.sessionPreferenceKey(base, agent: "codex", account: account.name),
+                                    agent: "codex")
+                            }
+                        }
+                        items.append(.separator)
+                        items.append(.init(title: "Use \(codexAccount) as global default") {
+                            CodexAccountPrefs.setGlobal(codexAccount)
+                        })
+                        if CodexAccountPrefs.hasOverride(for: project,
+                            preferenceKey: chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey) {
+                            let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+                            let inherited = base == project ? CodexAccountPrefs.global
+                                : CodexAccountPrefs.account(for: project, preferenceKey: project)
+                            items.append(.init(title: "Use inherited account (\(inherited))",
+                                               disabled: chat.busy) {
+                                CodexAccountPrefs.clear(for: project, preferenceKey: base)
+                                codexAccount = inherited
+                            })
+                        }
+                        return items
+                    }
+                    .font(.caption2)
+                    .fixedSize()
+                    .help("Each Codex account has isolated authentication, sessions, models, and quota.")
                 }
                 workbenchControls
                 Text(sessionLabel)
@@ -826,12 +875,14 @@ struct ChatPaneView: View {
             // spawned a brand-new session and the current one "disappeared"
             // (field report 2026-08-22). Captured BEFORE stop() in case teardown
             // clears it; a fresh chat with no turn yet has no id and falls back.
-            let resumeTarget = chat.restartResume(agent: chatAgent, pick: pick, project: project)
+            let resumeTarget = chat.restartResume(agent: chatAgent, pick: pick, project: project,
+                                                  account: codexAccount)
             chat.stop()
             chat.controlKey = chatKey
             chat.start(commandemPath: model.commandemPath, project: project,
                        mode: mode, resume: resumeTarget,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
+                       account: codexAccount,
                        workbench: chatWorkbench)
         }
         // COLD-START RESUME RETRY: at app launch the chat pane can appear
@@ -848,22 +899,23 @@ struct ChatPaneView: View {
             chat.start(commandemPath: path, project: project,
                        mode: mode, resume: effectiveResume,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
+                       account: codexAccount,
                        workbench: chatWorkbench)
         }
-        .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: chatAgent, workbench: chatWorkbench)) {
+        .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: chatAgent, account: codexAccount, workbench: chatWorkbench)) {
             sessions = []
             // Picker menu only - no longer on the chat-start path, so
             // a slow full session scan never delays opening a chat.
             let loaded = await CommandemSessions.list(
                 commandemPath: model.commandemPath, project: project, agent: chatAgent,
-                workbench: chatWorkbench)
+                account: codexAccount, workbench: chatWorkbench)
             guard !Task.isCancelled else { return }
             sessions = loaded ?? []   // picker convenience; nil (failure) -> empty
             // Phase 417 repair: older provider switches could cross-save an ID,
             // and Gemini init IDs were persisted before a turn succeeded.
             if let loaded, chatAgent != "claude",
                let saved = ChatLiveSessionPrefs.id(for: project, agent: chatAgent,
-                                                   preferenceKey: chat.registryPreferenceKey),
+                                                   preferenceKey: activeSessionPreferenceKey),
                !loaded.contains(where: { $0.id == saved }) {
                 let foreignOwner = await CommandemSessions.conflictingProvider(
                     commandemPath: model.commandemPath, project: project,
@@ -873,7 +925,7 @@ struct ChatPaneView: View {
                 // cannot be erased by stale work.
                 guard !Task.isCancelled,
                       ChatLiveSessionPrefs.id(for: project, agent: chatAgent,
-                                              preferenceKey: chat.registryPreferenceKey) == saved,
+                                              preferenceKey: activeSessionPreferenceKey) == saved,
                       chat.sessionID != saved else { return }
                 // Gemini exact resume is backed by its local transcript. A
                 // successful Gemini archive scan that cannot find this UUID is
@@ -883,14 +935,26 @@ struct ChatPaneView: View {
                 guard !reason.isEmpty else { return }
                 if let newest = loaded.first?.id, !newest.isEmpty {
                     ChatLiveSessionPrefs.set(newest, for: project, agent: chatAgent,
-                                             preferenceKey: chat.registryPreferenceKey)
+                                             preferenceKey: activeSessionPreferenceKey)
                     ChatTrace.note("PROVIDER-POINTER-REPAIRED \(project) selected=\(chatAgent) reason=\(reason) id=\(saved.prefix(8)) replacement=\(newest.prefix(8))")
                 } else {
                     ChatLiveSessionPrefs.clear(for: project, agent: chatAgent,
-                                               preferenceKey: chat.registryPreferenceKey)
+                                               preferenceKey: activeSessionPreferenceKey)
                     ChatTrace.note("PROVIDER-POINTER-REPAIRED \(project) selected=\(chatAgent) reason=\(reason) id=\(saved.prefix(8)) replacement=<fresh>")
                 }
             }
+        }
+        .task(id: "codex-account-catalog|\(model.commandemPath ?? "")|\(codexAccount)") {
+            guard chatAgent == "codex" else { return }
+            await CodexAccountProfiles.refresh(commandemPath: model.commandemPath)
+            codexAccounts = CodexAccountProfiles.accounts
+            if !codexAccounts.contains(where: { $0.name == codexAccount }) {
+                codexAccount = "default"
+                CodexAccountPrefs.set("default", for: project,
+                    preferenceKey: chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey)
+            }
+            await ChatProviderModels.refreshCodex(commandemPath: model.commandemPath,
+                                                  account: codexAccount)
         }
         .task(id: "workbench|\(project)|\(chatAgent)") {
             await refreshWorkbench()
@@ -931,6 +995,25 @@ struct ChatPaneView: View {
         .environment(\.chatAgentName, ChatAgentPrefs.label(chatAgent))
         .onChange(of: chatModel) { _ in queueModelSwitch() }
         .onChange(of: chatEffort) { _ in queueModelSwitch() }
+        .onChange(of: chatAgent) { newAgent in
+            guard newAgent == "codex" else { return }
+            let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+            codexAccount = CodexAccountPrefs.account(for: project, preferenceKey: base)
+            pick = ChatPickPrefs.pick(
+                for: CodexAccountPrefs.sessionPreferenceKey(base, agent: "codex",
+                                                             account: codexAccount),
+                agent: "codex",
+                fallback: base == project ? .auto : .fresh)
+        }
+        .onChange(of: codexAccount) { newAccount in
+            guard chatAgent == "codex" else { return }
+            let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+            pick = ChatPickPrefs.pick(
+                for: CodexAccountPrefs.sessionPreferenceKey(base, agent: "codex",
+                                                             account: newAccount),
+                agent: "codex",
+                fallback: base == project ? .auto : .fresh)
+        }
         // Persistence of mode/chatModel/chatEffort/chatPick to
         // UserDefaults now lives in ProjectViewState's didSet
         // observers (set there because it co-locates per-project view
@@ -950,6 +1033,11 @@ struct ChatPaneView: View {
                 draft = ChatDraftPrefs.draft(for: key)
                 loadedDraftKey = key
             }
+            codexAccount = CodexAccountPrefs.account(for: project, preferenceKey: key)
+            Task {
+                await CodexAccountProfiles.refresh(commandemPath: model.commandemPath)
+                codexAccounts = CodexAccountProfiles.accounts
+            }
         }
         .onChange(of: project) { newProject in
             // Flush the OLD project's debounced draft synchronously
@@ -968,6 +1056,12 @@ struct ChatPaneView: View {
             showAllHistory = false
             expandedTools.removeAll()
             loadedDraftKey = key
+            codexAccount = CodexAccountPrefs.account(for: newProject, preferenceKey: key)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .commandemCodexAccountChanged)) { _ in
+            guard chatAgent == "codex" else { return }
+            let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+            codexAccount = CodexAccountPrefs.account(for: project, preferenceKey: key)
         }
         .onChange(of: draft) { v in
             draftSaveTask?.cancel()

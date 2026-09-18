@@ -90,6 +90,7 @@ struct ComposerCommandMenu: View, Equatable {
     @Binding var chatAgent: String
     @Binding var chatModel: String
     @Binding var chatEffort: String
+    var codexAccount: String = "default"
     @Binding var switchOnFlag: Bool
     @Binding var flagFallbackModel: String
     @Binding var pick: SessionPick
@@ -109,6 +110,7 @@ struct ComposerCommandMenu: View, Equatable {
             && a.chatAgent == b.chatAgent
             && a.chatModel == b.chatModel
             && a.chatEffort == b.chatEffort
+            && a.codexAccount == b.codexAccount
             && a.switchOnFlag == b.switchOnFlag
             && a.flagFallbackModel == b.flagFallbackModel
             && a.pick == b.pick
@@ -205,7 +207,10 @@ struct ComposerCommandMenu: View, Equatable {
         .help("Commands: chat actions + project commands (commandem CLI)")
         .accessibilityLabel("Command menu")
         .sheet(isPresented: $showPermissions) { SharedPermissionsView(commandemPath: model.commandemPath) }
-        .sheet(isPresented: $showProviderAccount) { ProviderAccountView(provider: chatAgent, model: model, commandemPath: model.commandemPath) }
+        .sheet(isPresented: $showProviderAccount) {
+            ProviderAccountView(provider: chatAgent, account: codexAccount,
+                                model: model, commandemPath: model.commandemPath)
+        }
     }
 
     /// One submenu per CLI group, each entry drafting its command line.
@@ -326,7 +331,8 @@ struct ComposerCommandMenu: View, Equatable {
             if chatAgent == "codex" || chatAgent == "antigravity" {
                 items.append(.separator)
                 items.append(.init(title: "Reasoning effort", isHeader: true))
-                for e in ChatProviderModels.efforts(for: chatAgent, model: chatModel) {
+                for e in ChatProviderModels.efforts(for: chatAgent, model: chatModel,
+                                                     account: codexAccount) {
                     items.append(.init(title: e == "default" ? "Provider default" : e.capitalized,
                                        checked: e == chatEffort) { chatEffort = e })
                 }

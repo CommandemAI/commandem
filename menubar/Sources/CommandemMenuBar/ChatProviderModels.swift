@@ -40,7 +40,7 @@ enum ChatProviderModels {
     // whatever the file held at process start (provider-audit finding 7),
     // and every client shares the CLI's catalog read. Main-actor: readers
     // are SwiftUI bodies; never perform file IO at token-render rate.
-    @MainActor private(set) static var codexModels: [String] = {
+    private static let inheritedCodexModels: [String] = {
         let home = ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
         guard let data = try? Data(contentsOf: home.appendingPathComponent("models_cache.json")) else { return [] }
@@ -55,16 +55,25 @@ enum ChatProviderModels {
         }
         return result
     }
-    @MainActor private(set) static var codexEfforts: [String: [String]] = {
+    private static let inheritedCodexEfforts: [String: [String]] = {
         let home = ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
         guard let data = try? Data(contentsOf: home.appendingPathComponent("models_cache.json")) else { return [:] }
         return decodeEfforts(data)
     }()
-    @MainActor static func efforts(for agent: String, model: String) -> [String] {
+    @MainActor private static var codexCatalogs: [String: [String]] = ["default": inheritedCodexModels]
+    @MainActor private static var codexEffortCatalogs: [String: [String: [String]]] = ["default": inheritedCodexEfforts]
+
+    @MainActor static func codexModels(for account: String = "default") -> [String] {
+        codexCatalogs[account] ?? []
+    }
+
+    @MainActor static func efforts(for agent: String, model: String,
+                                   account: String = "default") -> [String] {
         guard agent == "codex" else { return ChatEffortPrefs.all(for: agent) }
-        guard let values = codexEfforts[model], !values.isEmpty else {
-            let common = codexEfforts.values.reduce(Set(ChatEffortPrefs.codexAll)) { $0.intersection($1) }
+        let catalog = codexEffortCatalogs[account] ?? [:]
+        guard let values = catalog[model], !values.isEmpty else {
+            let common = catalog.values.reduce(Set(ChatEffortPrefs.codexAll)) { $0.intersection($1) }
             return ["default"] + ChatEffortPrefs.codexAll.filter { $0 != "default" && common.contains($0) }
         }
         return ["default"] + values
@@ -81,8 +90,8 @@ enum ChatProviderModels {
     /// the picker shows the agent.
     @MainActor private(set) static var localModels: [String] = []
 
-    @MainActor private static var lastCodexRefresh: Date?
-    @MainActor private static var codexRefreshInFlight = false
+    @MainActor private static var lastCodexRefresh: [String: Date] = [:]
+    @MainActor private static var codexRefreshInFlight: Set<String> = []
     @MainActor private static var lastLocalRefresh: Date?
     @MainActor private static var localRefreshInFlight = false
 
@@ -106,25 +115,30 @@ enum ChatProviderModels {
     /// in flight; at most one per minute (the vendor cache itself changes
     /// rarely -- this exists so a list fetched after launch is SEEN without
     /// an app restart, not to poll). A failed shell keeps the current list.
-    @MainActor static func refreshCodex(commandemPath: String?, force: Bool = false) async {
-        guard let commandemPath, !codexRefreshInFlight else { return }
-        if !force, let last = lastCodexRefresh, Date().timeIntervalSince(last) < 60 { return }
-        codexRefreshInFlight = true
-        defer { codexRefreshInFlight = false }
-        lastCodexRefresh = Date()
-        let result = await CommandemExec.capture(commandemPath: commandemPath,
-                                                 ["model", "--agent", "codex", "--json"])
-        guard result.ok, let fresh = decodeWire(Data(result.output.utf8)), !fresh.isEmpty else { return }
+    @MainActor static func refreshCodex(commandemPath: String?, account: String = "default",
+                                        force: Bool = false) async {
+        guard let commandemPath, !codexRefreshInFlight.contains(account) else { return }
+        if !force, let last = lastCodexRefresh[account],
+           Date().timeIntervalSince(last) < 60 { return }
+        codexRefreshInFlight.insert(account)
+        defer { codexRefreshInFlight.remove(account) }
+        lastCodexRefresh[account] = Date()
+        var args = ["model", "--agent", "codex", "--json"]
+        if account != "default", !account.isEmpty { args += ["--account", account] }
+        let result = await CommandemExec.capture(commandemPath: commandemPath, args)
+        guard result.ok, let fresh = decodeWire(Data(result.output.utf8)) else { return }
         struct Wire: Decodable { let efforts: [String: [String]]? }
-        if let wire = try? JSONDecoder().decode(Wire.self, from: Data(result.output.utf8)), let efforts = wire.efforts { codexEfforts = efforts }
-        codexModels = fresh
+        if let wire = try? JSONDecoder().decode(Wire.self, from: Data(result.output.utf8)) {
+            codexEffortCatalogs[account] = wire.efforts ?? [:]
+        }
+        codexCatalogs[account] = fresh
     }
 
     @MainActor
-    static func baseModels(for agent: String) -> [String] {
+    static func baseModels(for agent: String, account: String = "default") -> [String] {
         switch agent {
         case "claude": return ChatModelPrefs.all
-        case "codex": return ["default"] + codexModels
+        case "codex": return ["default"] + codexModels(for: account)
         case "local": return ["default"] + localModels
         default: return ["default"]
         }
@@ -132,8 +146,9 @@ enum ChatProviderModels {
 
     @MainActor
     static func models(for agent: String, selected: String = "default",
-                       preferencesRaw: String? = nil, includeHidden: Bool = false) -> [String] {
-        AgentModelPreferences.models(agent: agent, base: baseModels(for: agent),
+                       preferencesRaw: String? = nil, includeHidden: Bool = false,
+                       account: String = "default") -> [String] {
+        AgentModelPreferences.models(agent: agent, base: baseModels(for: agent, account: account),
                                      selected: selected, raw: preferencesRaw,
                                      includeHidden: includeHidden)
     }
@@ -155,6 +170,7 @@ struct ChatProviderPicker: View {
     // (CommandemExec.capture refuses a nil path cleanly).
     var commandemPath: String? = nil
     var effort: Binding<String>? = nil
+    var account: String = "default"
     @State private var editingModel = false
     @State private var customModel = ""
     @AppStorage(AgentModelPreferences.key) private var preferencesRaw = ""
@@ -175,7 +191,8 @@ struct ChatProviderPicker: View {
                                   foreground: pickerForeground)
             ProviderSelectionMenu(title: "Model", selection: $model,
                                   choices: ChatProviderModels.models(for: agent, selected: model,
-                                                                    preferencesRaw: preferencesRaw),
+                                                                    preferencesRaw: preferencesRaw,
+                                                                    account: account),
                                   label: { ChatProviderModels.label($0, agent: agent,
                                                                     preferencesRaw: preferencesRaw) },
                                   maxWidth: 190, foreground: pickerForeground,
@@ -203,7 +220,8 @@ struct ChatProviderPicker: View {
             if let effort, agent == "codex" || agent == "antigravity" || agent == "claude" || agent.isEmpty {
                 ProviderSelectionMenu(
                     title: "Effort", selection: effort,
-                    choices: ChatProviderModels.efforts(for: agent, model: model),
+                    choices: ChatProviderModels.efforts(for: agent, model: model,
+                                                        account: account),
                     label: { value in
                         value == "default" ? "Provider default" : ChatEffortPrefs.label(value)
                     },
@@ -216,9 +234,10 @@ struct ChatProviderPicker: View {
         // Refresh the codex catalog when the picker shows codex (appear or a
         // provider change) -- an event path, not a render path; .task dies
         // with the view and refreshCodex self-limits to one shell per minute.
-        .task(id: agent) {
+        .task(id: agent + "|" + account) {
             if agent == "codex" {
-                await ChatProviderModels.refreshCodex(commandemPath: commandemPath)
+                await ChatProviderModels.refreshCodex(commandemPath: commandemPath,
+                                                      account: account)
             } else if agent == "local" {
                 await ChatProviderModels.refreshLocal(commandemPath: commandemPath)
             }

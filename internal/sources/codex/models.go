@@ -28,7 +28,13 @@ type ModelCatalog struct {
 
 // modelsCachePath resolves CODEX_HOME the same way sessionsRoot does.
 func modelsCachePath() (string, error) {
-	root := os.Getenv("CODEX_HOME")
+	return modelsCachePathAt("")
+}
+
+func modelsCachePathAt(root string) (string, error) {
+	if root == "" {
+		root = os.Getenv("CODEX_HOME")
+	}
 	if root == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -46,7 +52,11 @@ func modelsCachePath() (string, error) {
 // Filtering mirrors the previous Swift reader byte-for-byte: visibility
 // "hide" dropped, empty slugs dropped, duplicates dropped order-preserving.
 func Models() (ModelCatalog, error) {
-	path, err := modelsCachePath()
+	return ModelsAt("")
+}
+
+func ModelsAt(home string) (ModelCatalog, error) {
+	path, err := modelsCachePathAt(home)
 	if err != nil {
 		return ModelCatalog{}, err
 	}
