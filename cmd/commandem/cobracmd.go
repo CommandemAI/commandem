@@ -795,7 +795,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("show", "", "Print the named file's contents instead of listing.")
 			}, cmdConfig)),
-		leafCobra("roles [<pattern>] | set <role> <agent/model> [<pattern>]", "Show or set role bindings (manifest > global > default).",
+		leafCobra("roles [<pattern>] | set <role> <agent/model> [<pattern>] | set-task <kind> <role> [<pattern>]", "Show or set role bindings and task preferences (manifest > global > default).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit resolved role bindings and their sources as JSON.")
 			}, cmdRoles),

@@ -24,6 +24,7 @@ import (
 // `omitzero` omits 0 but NOT empty strings. So strings use omitempty and ints
 // use omitzero -- each with the option that actually drops its zero value.
 type Preferences struct {
+	RolesTasks    map[string]string `json:"roles_tasks,omitempty" toml:"roles_tasks,omitempty"`
 	Roles         map[string]string `json:"roles,omitempty" toml:"roles,omitempty"`
 	RoadmapDesign string            `json:"roadmap_design,omitempty" toml:"roadmap_design,omitempty"`
 	// SchemaVersion is the on-disk schema stamp. Reads TOLERATE a future version
@@ -457,6 +458,7 @@ func SavePreferences(p Preferences) error {
 	setStr("local_llm_tier", p.LocalLLMTier, cur.LocalLLMTier)
 
 	lines = tomledit.SetStringMapInSection(lines, "roles", p.Roles, cur.Roles, "")
+	lines = tomledit.SetStringMapInSection(lines, "roles.tasks", p.RolesTasks, cur.RolesTasks, "")
 
 	out := strings.Join(lines, "\n")
 
@@ -554,4 +556,14 @@ func ValidateHomeWidgets(raw string) error {
 		seen[fields[0]] = true
 	}
 	return nil
+}
+
+// UnmarshalTOML separates nested task preferences from the binding string map.
+func (p *Preferences) UnmarshalTOML(value interface{}) error {
+	type plain Preferences
+	tasks, err := tomledit.DecodeRoleTables(value, (*plain)(p))
+	if tasks != nil {
+		p.RolesTasks = tasks
+	}
+	return err
 }

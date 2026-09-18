@@ -132,7 +132,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	if cfg == nil {
 		return code
 	}
-	binding := resolveRunRole(*cfg, roles.Worker, agentName, model)
+	binding := resolveRunRole(*cfg, resolveTaskRole(*cfg, "implement"), agentName, model)
 	model = binding.Model
 	if _, err := resolveAutopilotAgent(binding.Agent); err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
@@ -746,7 +746,7 @@ type acrossRunOpts struct {
 func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o acrossRunOpts) ([]orchestrate.SubResult, error) {
 	bindings := make(map[int]roleRow, len(assignments))
 	for i, a := range assignments {
-		b := resolveRunRole(a.proj, roles.Worker, o.agent, o.model)
+		b := resolveRunRole(a.proj, resolveTaskRole(a.proj, "implement"), o.agent, o.model)
 		if _, err := resolveAutopilotAgent(b.Agent); err != nil {
 			return nil, err
 		}

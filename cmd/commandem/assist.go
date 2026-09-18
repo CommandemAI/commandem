@@ -35,6 +35,9 @@ func cmdAssist(cmd *cobra.Command, args []string) int {
 	if cfg == nil {
 		return code
 	}
+	if !cmd.Flags().Changed("role") {
+		role = resolveTaskRole(*cfg, "research")
+	}
 	ask := strings.TrimSpace(strings.Join(args[1:], " "))
 	if ask == "" {
 		fmt.Fprintln(os.Stderr, "commandem: assist needs a non-empty request")
