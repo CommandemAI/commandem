@@ -717,6 +717,9 @@ func printReceipts(jsonOut, md bool) int {
 			if r.Branch != "" && delivered != "" {
 				delivered = r.Branch + " (" + delivered + ")"
 			}
+			if len(r.MCPTools) > 0 {
+				delivered += " mcp=" + strings.Join(r.MCPTools, ",")
+			}
 			delivered = strings.ReplaceAll(delivered, "|", "\\|")
 			fmt.Printf("| %s | %s | %s | %s | %d | %ds | %s |\n",
 				r.FinishedAt.Local().Format("01-02 15:04"), r.Project, r.Reason, cost, r.Turns, r.DurationS, delivered)
@@ -746,6 +749,9 @@ func printReceipts(jsonOut, md bool) int {
 				badge = " ✗check-FAILED"
 			}
 			line += fmt.Sprintf(" · %s (%s)%s", r.Branch, r.DiffStat, badge)
+		}
+		if len(r.MCPTools) > 0 {
+			line += " · mcp=" + strings.Join(r.MCPTools, ",")
 		}
 		if r.Lifted != "" {
 			line += fmt.Sprintf(" · --allow:%s", r.Lifted)

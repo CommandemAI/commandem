@@ -462,7 +462,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		_ = store.PutRun(run) // best-effort; execute error already logged below
 		logf("run %s: execute failed: %v", run.RunID, xerr)
 		_ = agents.AppendReceipt(agents.Receipt{
-			Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
+			MCPTools: agents.MCPToolsForSession(sessionID),
+			Project:  cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 			Reason: "error", DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
 		})
 		return true
@@ -486,7 +487,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			_ = store.PutRun(run)
 			logf("run %s: verify gate failed (%v) - marking failed", run.RunID, verr)
 			_ = agents.AppendReceipt(agents.Receipt{
-				Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
+				MCPTools: agents.MCPToolsForSession(sessionID),
+				Project:  cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 				Reason: "verify-failed", DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
 			})
 			return true
@@ -511,7 +513,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		logf("run %s: WARNING could not persist done (%v); a restart may record it failed", run.RunID, perr)
 	}
 	_ = agents.AppendReceipt(agents.Receipt{
-		Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
+		MCPTools: agents.MCPToolsForSession(sessionID),
+		Project:  cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 		Reason: "done", DurationS: durS, CostUSD: execCost,
 		Branch: run.WorktreeBranch, DiffStat: runDiffStat, RunID: run.RunID, SessionID: sessionID,
 	})

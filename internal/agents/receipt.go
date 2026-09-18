@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"sort"
+	"sync"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/store"
@@ -66,6 +68,14 @@ type Receipt struct {
 	// surface and the receipt records what kind it was. Additive/omitempty.
 	GoalRisk string `json:"goal_risk,omitempty"`
 
+	// MCPTools records observed MCP server names (phase 491), not policy decisions.
+	// UNPARK TRIGGER: any receipt with non-empty mcp_tools, or the owner
+	// configuring a user-scope MCP server, unparks the governance design:
+	// policy tiers accept mcp:<server>; unattended claudeArgs adds
+	// --disallowedTools mcp__<server> for every server not allowed plus
+	// --strict-mcp-config. This field alone changes no enforcement.
+	MCPTools []string `json:"mcp_tools,omitempty"`
+
 	FinishedAt time.Time `json:"finished_at"`
 }
 
@@ -113,4 +123,42 @@ func RecentReceipts(n int) ([]Receipt, error) {
 		all = all[len(all)-n:]
 	}
 	return all, nil
+}
+
+// mcpToolsBySession accumulates observations across resumed turns until a
+// receipt consumes them. It is process-local instrumentation, not policy state.
+var mcpToolsBySession = struct {
+	sync.Mutex
+	servers map[string]map[string]struct{}
+}{servers: make(map[string]map[string]struct{})}
+
+// RecordMCPTools merges observed server names for a known session.
+func RecordMCPTools(sessionID string, servers []string) {
+	if sessionID == "" || len(servers) == 0 {
+		return
+	}
+	mcpToolsBySession.Lock()
+	defer mcpToolsBySession.Unlock()
+	set := mcpToolsBySession.servers[sessionID]
+	if set == nil {
+		set = make(map[string]struct{})
+		mcpToolsBySession.servers[sessionID] = set
+	}
+	for _, server := range servers {
+		set[server] = struct{}{}
+	}
+}
+
+// MCPToolsForSession returns sorted, deduplicated server names and clears
+// their registry entry. Call once when assembling the session's receipt.
+func MCPToolsForSession(sessionID string) []string {
+	mcpToolsBySession.Lock()
+	defer mcpToolsBySession.Unlock()
+	var servers []string
+	for server := range mcpToolsBySession.servers[sessionID] {
+		servers = append(servers, server)
+	}
+	delete(mcpToolsBySession.servers, sessionID)
+	sort.Strings(servers)
+	return servers
 }

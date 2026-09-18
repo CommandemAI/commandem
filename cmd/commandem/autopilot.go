@@ -572,7 +572,8 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			"produced no changes -- a vacuous pass (the gate does not assert the deliverable).")
 	}
 	if rerr := agents.AppendReceipt(agents.Receipt{
-		Project: cfg.Name, Task: goal, Kind: "autopilot", Model: model,
+		MCPTools: agents.MCPToolsForSession(out.SessionID),
+		Project:  cfg.Name, Task: goal, Kind: "autopilot", Model: model,
 		Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 		DurationS: int(time.Since(runStart).Seconds()), VerifyFails: out.VerifyFails,
 		Branch: branch, DiffStat: diffStat, Lifted: strings.Join(allowLifted, ", "),

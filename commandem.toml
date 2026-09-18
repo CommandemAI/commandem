@@ -4876,10 +4876,18 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "MCP tools under the floor: instrument first"
-  status = "next"
+  status = "done"
   note = "Trigger: the phase-157 design audit (docs/design-157-agent-interop-remainder.md, 2026-09-17). Evidence: internal/policy/policy.go's floor vocabulary is Bash prefixes plus WebFetch (lines 86, 213-222); no mcp__<server>__<tool> matching exists anywhere, so an MCP tool reaching an unattended bypassPermissions run is invisible to the floor. But no MCP server is active on this machine (0 user-scope, 0 approved project-scope across 2157 claude projects), so the hole is a hypothesis. Mechanism: capabilities that arrive through MCP bypass the deny-by-name matcher by construction. Change (zero behavior change): in the claude stream-json reader feeding receipts (internal/agents RunTurn path), record every tool_use name with the mcp__ prefix; additive receipt field mcp_tools []string, printed by queue --receipts. UNPARK TRIGGER for a governance design: any receipt with non-empty mcp_tools, or the owner configuring a user-scope server; the design then = policy tiers accept mcp:<server> entries, unattended claudeArgs adds --disallowedTools mcp__<server> for every server not allowed (deny-by-default under the floor) plus --strict-mcp-config; probe first whether --disallowedTools accepts an mcp__<server> wildcard on claude 2.1.269. Verify gate: TestReceiptRecordsMCPToolNames (a fixture with tool_use mcp__figma__get_file yields MCPTools == [figma]); grep -q mcp_tools internal/agents/receipt*.go."
   milestone = "Make unattended execution provably safe"
   issue = 0
+
+  [[phase.comment]]
+    text = "Implemented phase 491 instrumentation: parseAgentRun extracts sorted unique MCP server names from mapped tool events; a mutex-guarded session registry merges resumed turns and each of the six receipt writers consumes it. Receipts carry additive mcp_tools and queue receipt text/Markdown show mcp=<servers>. No policy or permission behavior changed. Verified locally: TestReceiptRecordsMCPToolNames passed (mixed Bash/MCP, duplicate/sorted servers, missing second separator, error result, JSON omission/round-trip, resumed-turn merge and session isolation); go build ./... and go vet ./... passed. Full suites deferred to the external harness as requested. Live MCP governance gap remains a hypothesis; the existing unpark trigger remains applicable."
+    at = "2026-09-18T04:06:26Z"
+
+  [[phase.comment]]
+    text = "Receipt display verified with an isolated synthetic receipts.jsonl and the source-built CLI: queue --receipts text and Markdown both include mcp=figma,zeta; --json carries mcp_tools as [figma,zeta]. No live MCP server was invoked."
+    at = "2026-09-18T04:06:51Z"
 
 [[phase]]
   title = "Thinking indicator repeats a live turn's reasoning"
