@@ -1,10 +1,10 @@
 import SwiftUI
 import UIKit
 
-// SetupView is first-run config. The PRIMARY path is scan-to-pair: run
-// `commandem pair` on the Mac, scan the QR, and the phone gets its OWN revocable
-// token in one step (no 64-char paste). Manual URL+token stays as the advanced
-// fallback. Connect/pair both validate against the server before saving.
+// SetupView is first-run config. The PRIMARY path is scan-to-pair: open Home >
+// Connect your phone on the Mac, scan its QR, and the phone gets its OWN
+// revocable token in one step (no 64-char paste). Manual URL+token stays as the
+// advanced fallback. Connect/pair both validate before saving.
 struct SetupView: View {
     @EnvironmentObject var api: CommandemAPI
     let addingProfile: Bool
