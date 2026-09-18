@@ -28,6 +28,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
@@ -664,6 +665,8 @@ func withStreamJSON(args []string) []string {
 // resultText is the assistant's final answer (mirrors the prior plain-
 // text runClaude return). errMsg is non-empty iff claude reported an
 // error event (which the caller surfaces as a runClaude error).
+// mcpServers is the sorted, deduplicated set of observed MCP server names;
+// the caller records it once the session ID is known (phase 491).
 // maxStreamLineBytes caps a single claude stream-json line. One event (a
 // result with a large file-context dump) can be big, so the cap is
 // generous; a line past it stops the scan and is surfaced as a loud error
@@ -672,10 +675,11 @@ const maxStreamLineBytes = 64 * 1024 * 1024
 
 func parseAgentRun(r io.Reader, projectName string,
 	record func(project, session string, ev ChatEvent),
-) (resultText, sessionID, errMsg string, costUSD float64, scanErr error) {
+) (resultText, sessionID, errMsg string, costUSD float64, mcpServers []string, scanErr error) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), maxStreamLineBytes)
 	now := time.Now()
+	servers := make(map[string]struct{})
 	for sc.Scan() {
 		line := sc.Bytes()
 
@@ -690,6 +694,11 @@ func parseAgentRun(r io.Reader, projectName string,
 			case "session":
 				if ev.Session != "" {
 					sessionID = ev.Session
+				}
+			case "tool":
+				if rest, ok := strings.CutPrefix(ev.Tool, "mcp__"); ok {
+					server, _, _ := strings.Cut(rest, "__")
+					servers[server] = struct{}{}
 				}
 			case "ratelimit":
 				if record != nil {
@@ -735,7 +744,11 @@ func parseAgentRun(r io.Reader, projectName string,
 		// the single-flight lock until `commandem kill`).
 		_, _ = io.Copy(io.Discard, r)
 	}
-	return resultText, sessionID, errMsg, costUSD, scanErr
+	for server := range servers {
+		mcpServers = append(mcpServers, server)
+	}
+	sort.Strings(mcpServers)
+	return resultText, sessionID, errMsg, costUSD, mcpServers, scanErr
 }
 
 func runClaude(ctx context.Context, workingDir, task, mode, model, effort string, memLimitMB int) (string, float64, error) {
@@ -987,7 +1000,9 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 		go WatchMemory(ctx, cmd.Process.Pid, memLimitMB, nil)
 	}
 
-	resultText, sessionID, errMsg, cost, scanErr := parseAgentRun(stdout, filepath.Base(workingDir), recordRateLimitEvent)
+	resultText, sessionID, errMsg, cost, mcpServers, scanErr := parseAgentRun(stdout, filepath.Base(workingDir), recordRateLimitEvent)
+
+	RecordMCPTools(sessionID, mcpServers)
 
 	waitErr := cmd.Wait()
 	if waitErr != nil {
