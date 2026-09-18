@@ -31,9 +31,10 @@ type fleetUsageRow struct {
 	ConsoleURL string   `json:"console_url,omitempty"`
 }
 type fleetUsageReport struct {
-	ByRole        []roleSpend     `json:"by_role,omitempty"`
-	SchemaVersion int             `json:"schema_version"`
-	Rows          []fleetUsageRow `json:"rows"`
+	DelegatedEdits *int            `json:"delegated_edits,omitempty"`
+	ByRole         []roleSpend     `json:"by_role,omitempty"`
+	SchemaVersion  int             `json:"schema_version"`
+	Rows           []fleetUsageRow `json:"rows"`
 }
 type fleetUsageInputs struct {
 	Now                            time.Time
@@ -194,7 +195,8 @@ func readFleetUsage(now time.Time) fleetUsageReport {
 	in.TokenCost, in.TokenCostAt = fleetTokenEstimate(now)
 	in.AnthropicAPIKey = os.Getenv("ANTHROPIC_API_KEY") != ""
 	in.OpenAIAPIKey = os.Getenv("OPENAI_API_KEY") != ""
-	return fleetUsageReport{SchemaVersion: 1, Rows: foldFleetUsage(in), ByRole: foldRoleSpend(receipts, now)}
+	delegatedEdits := agents.DelegatedEdits(now)
+	return fleetUsageReport{SchemaVersion: 1, Rows: foldFleetUsage(in), ByRole: foldRoleSpend(receipts, now), DelegatedEdits: &delegatedEdits}
 }
 
 // fleetTokenEstimate is the 7-day list-price estimate from every project's

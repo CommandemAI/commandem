@@ -33,6 +33,7 @@ func resolveRunRole(cfg registry.ProjectConfig, role roles.Role, agent, model st
 	if agent != "" {
 		if agent != b.Agent {
 			b.Model = ""
+			b.Effort = ""
 		}
 		b.Agent = agent
 	}
@@ -42,14 +43,14 @@ func resolveRunRole(cfg registry.ProjectConfig, role roles.Role, agent, model st
 	if agent != "" || model != "" {
 		source = "explicit"
 	}
-	return roleRow{Role: role, Agent: b.Agent, Model: b.Model, Source: source}
+	return roleRow{Role: role, Agent: b.Agent, Model: b.Model, Effort: b.Effort, Source: source}
 }
 func discloseRole(r roleRow, turn ...string) {
 	label := ""
 	if len(turn) > 0 {
 		label = " (" + turn[0] + ")"
 	}
-	fmt.Fprintf(os.Stderr, "commandem: role %s -> %s/%s (%s)%s\n", r.Role, r.Agent, r.Model, r.Source, label)
+	fmt.Fprintf(os.Stderr, "commandem: role %s -> %s (%s)%s\n", r.Role, (roles.Binding{Agent: r.Agent, Model: r.Model, Effort: r.Effort}).String(), r.Source, label)
 }
 func commandRole(cmd *cobra.Command, fallback roles.Role) (roles.Role, error) {
 	value, _ := cmd.Flags().GetString("role")
@@ -70,7 +71,7 @@ var routeRoleProvider = func(r roleRow) (llm.Provider, error) {
 	if err != nil {
 		return nil, err
 	}
-	return llm.ResolveConfigured(r.Agent, llm.QueryOptions{Model: r.Model})
+	return llm.ResolveConfigured(r.Agent, llm.QueryOptions{Model: r.Model, Effort: r.Effort})
 }
 
 func runnerRole(cfg registry.ProjectConfig, run *agents.AgentRun, autoExec bool) roleRow {
@@ -84,6 +85,9 @@ func runnerRole(cfg registry.ProjectConfig, run *agents.AgentRun, autoExec bool)
 	return resolveRunRole(cfg, role, run.Agent, run.Model)
 }
 func roleWorkerTurn(r roleRow, project, dir, effort string, mem int, allowWeb bool, allow []string) func(context.Context, string, string) (string, string, float64, error) {
+	if effort == "" {
+		effort = r.Effort
+	}
 	return func(ctx context.Context, task, resume string) (string, string, float64, error) {
 		if r.Agent == "claude" {
 			return agents.RunTurn(ctx, dir, task, "bypassPermissions", r.Model, effort, resume, mem, allowWeb, allow)

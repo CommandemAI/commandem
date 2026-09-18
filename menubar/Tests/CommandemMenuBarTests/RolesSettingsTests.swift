@@ -42,6 +42,28 @@ final class RolesSettingsTests: XCTestCase {
         XCTAssertTrue(manager.contains(".id(scopeProject)"))
     }
 
+    @MainActor func testEnforcementControlsAndScope() throws {
+        let data = Data(#"{"roles":[],"tasks":[],"enforce_edits":"delegate","read_cap_lines":250}"#.utf8)
+        let payload = try JSONDecoder().decode(RolesSettingsPayload.self, from: data)
+        XCTAssertTrue(payload.delegatesEdits)
+        XCTAssertEqual(payload.read_cap_lines, 250)
+        XCTAssertEqual(RolesSettingsModel.enforcementArguments(project: "Fixture", key: "enforce_edits", value: "delegate"),
+                       ["prefs", "--set", "roles.enforce_edits", "delegate", "Fixture"])
+        XCTAssertEqual(RolesSettingsModel.enforcementArguments(project: "", key: "read_cap_lines", value: "250"),
+                       ["prefs", "--set", "roles.read_cap_lines", "250"])
+        let host = NSHostingView(rootView: RolesSettingsPane(project: "", commandemPath: nil,
+            shownAgents: ["claude"], catalogRaw: "", fixture: payload))
+        host.frame = NSRect(x: 0, y: 0, width: 640, height: 800)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(host.fittingSize.height, 150)
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/CommandemMenuBar/RolesSettings.swift")
+        let pane = try String(contentsOf: source, encoding: .utf8)
+        XCTAssertTrue(pane.contains("Toggle(\"Super agent delegates edits\""))
+        XCTAssertTrue(pane.contains("TextField(\"0\", text: $readCapText)"))
+        XCTAssertTrue(RolesSettingsPayload.readCapExplanation.contains("Reads remain allowed"))
+    }
+
     @MainActor func testFixturePaneLaysOut() {
         let host = NSHostingView(rootView: RolesSettingsPane(
             project: "", commandemPath: nil, shownAgents: ["claude", "codex"],

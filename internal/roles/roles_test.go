@@ -19,7 +19,7 @@ func TestRolesParseAndResolve(t *testing.T) {
 			}
 		}
 	}
-	if got, err := Parse(" CLAUDE/opus "); err != nil || got != (Binding{"claude", "opus"}) {
+	if got, err := Parse(" CLAUDE/opus "); err != nil || got != (Binding{Agent: "claude", Model: "opus"}) {
 		t.Fatalf("normalized: %+v %v", got, err)
 	}
 	for _, value := range []string{"", "unknown/opus", "/opus"} {
@@ -27,7 +27,7 @@ func TestRolesParseAndResolve(t *testing.T) {
 			t.Errorf("accepted invalid binding %q", value)
 		}
 	}
-	defaults := []Binding{{"claude", "opus"}, {"claude", "sonnet"}, {"claude", "haiku"}, {"apple", ""}}
+	defaults := []Binding{{Agent: "claude", Model: "opus"}, {Agent: "claude", Model: "sonnet"}, {Agent: "claude", Model: "haiku"}, {Agent: "apple", Model: ""}}
 	for i, role := range All() {
 		got, source := Resolve(registry.ProjectConfig{}, support.Preferences{}, role)
 		if got != defaults[i] || source != "default" {
@@ -36,10 +36,10 @@ func TestRolesParseAndResolve(t *testing.T) {
 	}
 	prefs := support.Preferences{Roles: map[string]string{"worker": "codex/gpt-5-codex"}}
 	cfg := registry.ProjectConfig{Roles: map[string]string{"worker": "gemini/flash"}}
-	if got, source := Resolve(registry.ProjectConfig{}, prefs, Worker); got != (Binding{"codex", "gpt-5-codex"}) || source != "global" {
+	if got, source := Resolve(registry.ProjectConfig{}, prefs, Worker); got != (Binding{Agent: "codex", Model: "gpt-5-codex"}) || source != "global" {
 		t.Fatalf("global: %+v %s", got, source)
 	}
-	if got, source := Resolve(cfg, prefs, Worker); got != (Binding{"gemini", "flash"}) || source != "manifest" {
+	if got, source := Resolve(cfg, prefs, Worker); got != (Binding{Agent: "gemini", Model: "flash"}) || source != "manifest" {
 		t.Fatalf("manifest: %+v %s", got, source)
 	}
 	cfg.Roles["worker"] = "invalid/model"
@@ -49,5 +49,20 @@ func TestRolesParseAndResolve(t *testing.T) {
 	prefs.Roles["worker"] = "invalid/model"
 	if got, source := Resolve(cfg, prefs, Worker); got != defaults[1] || source != "default" {
 		t.Fatalf("invalid global: %+v %s", got, source)
+	}
+}
+
+func TestRolesParseEffort(t *testing.T) {
+	for _, value := range []string{"claude/opus@medium", "claude/sonnet@high", "codex/gpt-5-codex@xhigh", "claude/opus"} {
+		got, err := Parse(value)
+		if err != nil || got.String() != value {
+			t.Fatalf("Parse(%q) = %+v, %v", value, got, err)
+		}
+		if value == "claude/opus" && got.Effort != "" {
+			t.Fatal("omitted effort must stay empty")
+		}
+	}
+	if _, err := Parse("claude/opus@bogus"); err == nil {
+		t.Fatal("accepted bad effort")
 	}
 }

@@ -20,7 +20,7 @@ const (
 	Trivial  Role = "trivial"
 )
 
-type Binding struct{ Agent, Model string }
+type Binding struct{ Agent, Model, Effort string }
 
 // All returns the built-in roles in display order.
 func All() []Role { return []Role{Super, Worker, Research, Trivial} }
@@ -37,14 +37,18 @@ func (r Role) Valid() bool {
 // Parse accepts an agent with an optional model. Split only once because model
 // identifiers may themselves contain slashes (for example local model paths).
 func Parse(value string) (Binding, error) {
-	agent, model, _ := strings.Cut(strings.TrimSpace(value), "/")
+	value, effort, hasEffort := strings.Cut(strings.TrimSpace(value), "@")
+	agent, model, _ := strings.Cut(value, "/")
 	agent = strings.ToLower(strings.TrimSpace(agent))
 	if agent != "local" && agent != "apple" {
 		if _, ok := agentcli.Lookup(agent); !ok {
 			return Binding{}, fmt.Errorf("unknown role agent %q (known: %s, local, apple)", agent, strings.Join(agentcli.Names(), ", "))
 		}
 	}
-	return Binding{Agent: agent, Model: strings.TrimSpace(model)}, nil
+	if hasEffort && !ValidEffort(agent, effort) {
+		return Binding{}, fmt.Errorf("invalid effort %q for %s", effort, agent)
+	}
+	return Binding{Agent: agent, Model: strings.TrimSpace(model), Effort: effort}, nil
 }
 
 // Resolve selects manifest > global > default. Invalid hand-edited bindings
@@ -91,4 +95,61 @@ func ResolveTaskSource(cfg registry.ProjectConfig, prefs support.Preferences, ki
 		}
 	}
 	return map[string]Role{"plan": Super, "review": Super, "implement": Worker, "research": Research, "trivial": Trivial}[kind], "default"
+}
+
+// ValidEffort mirrors ChatEffortPrefs' provider-specific picker vocabulary.
+func ValidEffort(agent, effort string) bool {
+	values := []string{"default"}
+	switch agent {
+	case "claude":
+		values = append(values, "low", "medium", "high", "xhigh", "max")
+	case "codex":
+		values = append(values, "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+	case "antigravity":
+		values = append(values, "low", "medium", "high")
+	}
+	for _, v := range values {
+		if v == effort {
+			return true
+		}
+	}
+	return false
+}
+func (b Binding) String() string {
+	s := b.Agent
+	if b.Model != "" {
+		s += "/" + b.Model
+	}
+	if b.Effort != "" {
+		s += "@" + b.Effort
+	}
+	return s
+}
+func Enforcement(cfg registry.ProjectConfig, prefs support.Preferences) (string, int) {
+	mode, cap := prefs.RolesEnforceEdits, prefs.RolesReadCapLines
+	if cfg.RolesEnforceEdits != "" {
+		mode = cfg.RolesEnforceEdits
+	}
+	if cfg.RolesReadCapLines != nil {
+		cap = *cfg.RolesReadCapLines
+	}
+	if mode != "delegate" {
+		mode = "off"
+	}
+	return mode, cap
+}
+
+// ModelFamily uses the same short aliases as ChatModelPrefs; full pinned Claude
+// IDs belong to their alias family. Other provider IDs compare exactly.
+func ModelFamily(model string) string {
+	m := strings.ToLower(strings.TrimSpace(model))
+	if m == "default" {
+		return ""
+	}
+	for _, family := range []string{"fable", "opus", "sonnet", "haiku"} {
+		if m == family || strings.HasPrefix(m, "claude-"+family+"-") {
+			return family
+		}
+	}
+	return m
 }

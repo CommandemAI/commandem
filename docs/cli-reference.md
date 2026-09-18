@@ -996,6 +996,29 @@ AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by def
 ### `commandem roles [<pattern>] | set <role> <agent/model> [<pattern>] | set-task <kind> <role> [<pattern>]`
 
 Show or set role bindings and task preferences (manifest > global > default).
+Bindings accept an optional provider-specific effort, for example
+`claude/opus@medium` or `claude/sonnet@high`; explicit effort flags win.
+
+`prefs --set roles.enforce_edits delegate` enables edit delegation for the
+super model in commandem-driven Claude chats and unattended turns; `off` is
+the default. `prefs --set roles.read_cap_lines 250` warns on whole-file reads
+above 250 lines; `0` disables warnings. Append a project pattern to either
+write to override the global value in its manifest's `[roles]` table.
+The flat preference aliases `roles_enforce_edits` and `roles_read_cap_lines`
+also read/write/reset the global values exposed by `prefs --json`.
+
+The Agents & models manager's Roles pane exposes both controls. Plan mode
+is exempt; unknown session models fail open with a once-per-session notice.
+Claude worker subagents inherit the worker model; an absent
+`.claude/agents/worker.md` is created without replacing an existing file.
+Bash detection covers the documented mutation patterns, not arbitrary shell
+program semantics. Raw Claude sessions outside commandem are unaffected.
+
+`roles --json` includes each binding's optional `effort`, plus effective
+`enforce_edits` and `read_cap_lines`. `usage --fleet --json` reports the
+seven-day `delegated_edits` count from tier refusals in `policy_audit.jsonl`,
+alongside receipt spend in `by_role`. A refusal count measures hook decisions,
+not completed worker edits or proven token savings.
 
 | flag | meaning |
 |---|---|
