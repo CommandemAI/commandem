@@ -4880,10 +4880,18 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Home center as modular widgets: registry, persisted layout, show/hide, drag, size"
-  status = "next"
+  status = "done"
   note = "Trigger: owner 2026-09-17, 'maybe we should make the home center modular with widgets that can be customized and moved'. Evidence: Home already has ordered sections (HomeCommandCenter.moveHomeSection, homeOrderRaw pref, Self.sectionIDs) moved via Move up/down menu items, i.e. a widget system in embryo with no show/hide, no drag, no sizing, and the order lives only in UserDefaults (invisible to the CLI). Mechanism: sections are hardcoded views composed in one body; adding one (the usage widget) means editing the body, and the user cannot hide the ones they never use.\n\nDESIGN: (1) a widget REGISTRY: each Home section becomes a Widget {id, title, minSize, view builder, dataDependency} registered in one table (command bar, feed, roadmap summary, fleet nodes, reminders, stuck sessions, approvals, usage); (2) a persisted LAYOUT in settings.toml (`[home] widgets = [{id, visible, size: compact|regular|wide}]`, order = array order) so the CLI, prefs --json and the app agree, migrated once from homeOrderRaw; (3) customization UI: an Edit-layout mode with drag-to-reorder (native List move, the sidebar exception: per-row identity IS the affordance so this stays a List, not a document), show/hide toggles, and a size picker; `commandem prefs --set home.widgets` for the scriptable path; (4) render doctrine holds per widget: each widget's scrolled content is a document, no shared hover state, poll loops in .task and assign on change only, and a widget that is hidden is NOT mounted (no data churn for invisible widgets, which also cuts the home's subprocess load). Out of scope: third-party/plugin widgets (a plugin widget is a marketplace question, later). Verify gate: a Swift test round-trips a layout (hide one, move one, resize one) through the pref and asserts the home body mounts exactly the visible widgets in order; `make live-snapshots` gains a home-layout state; RenderWatch stays quiet in a 90 s soak with all widgets visible."
   milestone = "Reach native parity across every surface"
   issue = 0
+
+  [[phase.comment]]
+    text = "Phase 490 implementation in progress: stable widget registry, normalized compact layout with legacy migration, edit List and wide-column sizing, home_widgets CLI validation and launch adoption. Initial focused Swift tests and Go preference test passed; go build and go vet passed. Final wide-placement check and Swift build pending."
+    at = "2026-09-18T04:30:20Z"
+
+  [[phase.comment]]
+    text = "Implemented the requested phase 490 scope. Evidence: existing show/hide and order were split across two local keys, and hiding every section remounted all sections. HomeWidgetRegistry now preserves all eight ids; HomeLayout round-trips id:true|false:compact|regular|wide, normalizes unknown/duplicate/missing ids, migrates legacy order and hidden state once, and mounts only visible entries. Native List edit controls reorder, toggle and resize; regular uses minimum height, compact natural height, wide spans columns. Widget-specific memory/board polls skip hidden widgets; shared header data remains live. home_widgets is validated, saved, cleared and exposed through prefs JSON, and overrides the local mirror at launch when set. CLI --set alias and home-edit-layout snapshot case added. Verified locally: four HomeWidgetLayoutTests pass, TestPrefsHomeWidgetsValidation passes, Swift wrapper build passes, go build ./... and go vet ./... pass. Full suites, live snapshots and soak were not run under the explicitly scoped sandbox instructions; no visual or performance claim. Changes staged for the external harness; no commit or install."
+    at = "2026-09-18T04:31:33Z"
 
 [[phase]]
   title = "MCP tools under the floor: instrument first"

@@ -36,6 +36,7 @@ var knownPrefs = []struct {
 	Desc  string
 	Valid []string // empty = any string accepted
 }{
+	{Key: "home_widgets", Desc: "Home layout: ordered id:true|false:compact|regular|wide entries, comma-separated"},
 	{
 		Key:  "default_mode",
 		Desc: "claude permission mode used when --mode is not explicitly set",
@@ -274,6 +275,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return ""
 	case "chat_resume_pick":
 		return prefs.ChatResumePick
+	case "home_widgets":
+		return prefs.HomeWidgets
 	case "focus_window":
 		return prefs.FocusWindow
 	case "chat_allow_override":
@@ -357,6 +360,11 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.PowerMode = value == "true"
 	case "chat_resume_pick":
 		prefs.ChatResumePick = value // SavePreferences validates the value
+	case "home_widgets":
+		if err := support.ValidateHomeWidgets(value); err != nil {
+			return err
+		}
+		prefs.HomeWidgets = value
 	case "focus_window":
 		prefs.FocusWindow = value // SavePreferences validates the duration
 	case "chat_allow_override":
@@ -407,6 +415,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.PowerMode = false
 	case "chat_resume_pick":
 		prefs.ChatResumePick = ""
+	case "home_widgets":
+		prefs.HomeWidgets = ""
 	case "focus_window":
 		prefs.FocusWindow = ""
 	case "chat_allow_override":

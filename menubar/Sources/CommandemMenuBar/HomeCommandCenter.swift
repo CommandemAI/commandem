@@ -559,6 +559,10 @@ struct PersonaEnvelopeJSON: Decodable {
 /// placement order, preserving the user's customized section priority and the
 /// accessibility traversal. Below two minimum-width columns it becomes one
 /// ordinary vertical stack.
+struct HomeWidgetWideKey: LayoutValueKey {
+    static let defaultValue = false
+}
+
 struct BalancedHomeColumns: Layout {
     let minimumColumnWidth: CGFloat
     let maximumColumnWidth: CGFloat
@@ -599,7 +603,8 @@ struct BalancedHomeColumns: Layout {
             let point = cache.placements[index]
             let x = bounds.minX + CGFloat(point.column) * (cache.columnWidth + spacing)
             subview.place(at: CGPoint(x: x, y: bounds.minY + point.y), anchor: .topLeading,
-                          proposal: ProposedViewSize(width: cache.columnWidth, height: nil))
+                          proposal: ProposedViewSize(width: subview[HomeWidgetWideKey.self] ?
+                            cache.columnWidth * CGFloat(cache.columns) + spacing * CGFloat(cache.columns - 1) : cache.columnWidth, height: nil))
         }
     }
 
@@ -611,27 +616,34 @@ struct BalancedHomeColumns: Layout {
         cache.columnWidth = min(maximumColumnWidth,
                                 max(0, (available - spacing * CGFloat(cache.columns - 1))
                                     / CGFloat(cache.columns)))
+        let fullWidth = cache.columnWidth * CGFloat(cache.columns) + spacing * CGFloat(cache.columns - 1)
         cache.sizes = subviews.map {
-            $0.sizeThatFits(ProposedViewSize(width: cache.columnWidth, height: nil))
+            $0.sizeThatFits(ProposedViewSize(width: $0[HomeWidgetWideKey.self] ? fullWidth : cache.columnWidth, height: nil))
         }
         let plan = Self.assignment(heights: cache.sizes.map(\.height),
-                                   columns: cache.columns, spacing: spacing)
+                                   columns: cache.columns, spacing: spacing,
+                                   wide: subviews.map { $0[HomeWidgetWideKey.self] })
         cache.placements = plan.placements
         cache.height = plan.heights.max() ?? 0
     }
 
-    static func assignment(heights: [CGFloat], columns: Int, spacing: CGFloat)
+    static func assignment(heights: [CGFloat], columns: Int, spacing: CGFloat, wide: [Bool] = [])
         -> (placements: [(column: Int, y: CGFloat)], heights: [CGFloat]) {
         let count = max(1, columns)
         var totals = Array(repeating: CGFloat.zero, count: count)
         var placements: [(column: Int, y: CGFloat)] = []
         placements.reserveCapacity(heights.count)
-        for height in heights {
-            let column = totals.indices.min { totals[$0] < totals[$1] } ?? 0
-            let gap = height > 0 && totals[column] > 0 ? spacing : 0
-            let y = totals[column] + gap
+        for (index, height) in heights.enumerated() {
+            let spans = wide.indices.contains(index) && wide[index]
+            let column = spans ? 0 : (totals.indices.min { totals[$0] < totals[$1] } ?? 0)
+            let top = spans ? (totals.max() ?? 0) : totals[column]
+            let gap = height > 0 && top > 0 ? spacing : 0
+            let y = top + gap
             placements.append((column, y))
-            if height > 0 { totals[column] = y + height }
+            if height > 0 {
+                if spans { totals = Array(repeating: y + height, count: count) }
+                else { totals[column] = y + height }
+            }
         }
         return (placements, totals)
     }
@@ -680,13 +692,7 @@ struct HomeFleetFeed: View {
     // at ~9,000 spawns, nearly half the home's total subprocess churn, for data
     // already in hand. ApprovalItem is a superset of ApprovalEntryJSON.
     private func moveHomeSection(_ id: String, by delta: Int) {
-        var order = TabLayoutPrefs.list(homeOrderRaw)
-        if order.isEmpty { order = Self.sectionIDs }
-        guard let idx = order.firstIndex(of: id) else { return }
-        let to = idx + delta
-        guard to >= 0, to < order.count else { return }
-        order.swapAt(idx, to)
-        homeOrderRaw = order.joined(separator: "\n")
+        updateLayout { $0.move(id, by: delta) }
     }
 
     private var approvals: [ApprovalEntryJSON] {
@@ -711,16 +717,51 @@ struct HomeFleetFeed: View {
         return out
     }
 
-    // The customizable section registry (owner phase 2026-07-27): each Home
-    // section has a stable id; HomeLayoutPrefs (the TabLayoutPrefs pattern)
-    // stores hidden ids + order. atAGlance is deliberately NOT hideable --
-    // an empty command center reads as broken.
-    // "git" is no longer a section -- it folded into the at-a-glance bar
-    // (home overhaul #283). An older homeOrder/homeHidden pref naming it is
-    // ignored gracefully.
-    static let sectionIDs = ["fleet", "committee", "approvals", "chats", "messages", "memory", "flow", "branches"]
-    @AppStorage("commandem.homeHidden") private var homeHiddenRaw = ""
-    @AppStorage("commandem.homeOrder") private var homeOrderRaw = ""
+    static let sectionIDs = HomeWidgetRegistry.all.map(\.id)
+    @AppStorage("commandem.homeWidgets") private var homeWidgetsRaw = ""
+    @State private var editingLayout = false
+    var fixtureEditLayout = false
+
+    private var layout: HomeLayout {
+        if homeWidgetsRaw.isEmpty {
+            return HomeLayout.migrate(
+                legacyOrder: UserDefaults.standard.string(forKey: "commandem.homeOrder") ?? "",
+                legacyHidden: UserDefaults.standard.string(forKey: "commandem.homeHidden") ?? "")
+        }
+        return HomeLayout(encoded: homeWidgetsRaw).normalized()
+    }
+
+    private func updateLayout(_ edit: (inout HomeLayout) -> Void) {
+        var next = layout
+        edit(&next)
+        if homeWidgetsRaw != next.encoded { homeWidgetsRaw = next.encoded }
+    }
+
+    private var layoutEditor: some View {
+        List {
+            ForEach(layout.items) { item in
+                if let widget = HomeWidgetRegistry.all.first(where: { $0.id == item.id }) {
+                    HStack {
+                        Image(systemName: "line.3.horizontal").foregroundStyle(.secondary)
+                            .accessibilityLabel("Drag to reorder \(widget.title)")
+                        Text(widget.title)
+                        Spacer()
+                        Toggle("Visible", isOn: Binding(get: { item.visible },
+                            set: { _ in updateLayout { $0.toggle(item.id) } }))
+                        Picker("Size", selection: Binding(get: { item.size },
+                            set: { size in updateLayout { $0.resize(item.id, to: size) } })) {
+                            ForEach(widget.sizes, id: \.self) { size in
+                                Text(size.rawValue.capitalized).tag(size)
+                            }
+                        }.pickerStyle(.segmented).frame(width: 230)
+                    }
+                }
+            }.onMove { offsets, destination in
+                updateLayout { $0.move(from: offsets, to: destination) }
+            }
+        }
+        .frame(height: CGFloat(layout.items.count) * 48 + 20)
+    }
 
     // Control density (Settings > Appearance): read ONCE at the pane level and
     // handed DOWN into the rows (never @AppStorage in a row body -- that
@@ -741,23 +782,17 @@ struct HomeFleetFeed: View {
     // and the visible "Customize" affordance (C5). One source so the two entry
     // points can never drift.
     @ViewBuilder private var homeCustomizeMenu: some View {
-        ForEach(Self.sectionIDs, id: \.self) { id in
-            Menu(id.capitalized) {
-                Button {
-                    var hidden = Set(TabLayoutPrefs.list(homeHiddenRaw))
-                    if hidden.contains(id) { hidden.remove(id) } else { hidden.insert(id) }
-                    homeHiddenRaw = hidden.sorted().joined(separator: "\n")
-                } label: {
-                    if !Set(TabLayoutPrefs.list(homeHiddenRaw)).contains(id) {
-                        menuCheck("Shown", selected: true)
-                    } else { Text("Shown") }
+        ForEach(HomeWidgetRegistry.all) { widget in
+            Menu(widget.title) {
+                Button { updateLayout { $0.toggle(widget.id) } } label: {
+                    menuCheck("Shown", selected: layout.mounted().contains { $0.id == widget.id })
                 }
-                Button("Move up") { moveHomeSection(id, by: -1) }
-                Button("Move down") { moveHomeSection(id, by: 1) }
+                Button("Move up") { moveHomeSection(widget.id, by: -1) }
+                Button("Move down") { moveHomeSection(widget.id, by: 1) }
             }
         }
         Divider()
-        Button("Reset Home layout") { homeHiddenRaw = ""; homeOrderRaw = "" }
+        Button("Reset Home layout") { homeWidgetsRaw = HomeLayout().normalized().encoded }
     }
 
     @ViewBuilder
@@ -778,14 +813,6 @@ struct HomeFleetFeed: View {
         }
     }
 
-    private var orderedVisibleSections: [String] {
-        let hidden = Set(TabLayoutPrefs.list(homeHiddenRaw))
-        let ordered = TabLayoutPrefs.ordered(Self.sectionIDs, titles: { $0 },
-                                             orderRaw: homeOrderRaw)
-        let vis = ordered.filter { !hidden.contains($0) }
-        return vis.isEmpty ? Self.sectionIDs : vis
-    }
-
     var body: some View {
         let _ = RenderWatch.tick("HomeFleetFeed")
         VStack(alignment: .leading, spacing: dim(Space.md)) {
@@ -799,29 +826,19 @@ struct HomeFleetFeed: View {
                 HomeFleetNodesSection(items: nodes, commandemPath: model.commandemPath,
                                       onFlash: { model.flash($0) })
             }
-            // COLUMNS, not full-width rows (owner: "so much wasted space with
-            // those rows extending across the whole pane").
-            //
-            // Every home section was a full-width row, so on a wide window a
-            // two-word status like "1 running" sat alone in 1200pt with its
-            // action stranded at the far right -- the eye travels the whole
-            // pane to pair a label with its button, and the fold arrives much
-            // sooner than it needs to. A measured masonry layout flows them
-            // into two independent columns and collapses to one when narrow.
-            //
-            // A custom Layout rather than GeometryReader keeps the width
-            // decision inside one layout pass (the detail pane's split has
-            // already demonstrated GeometryReader recursion). Unlike
-            // LazyVGrid, it does not give a short cell the height of the tall
-            // cell beside it: each next section goes below the currently
-            // shorter column, using measured heights rather than row-count
-            // guesses. There are at most eight section children, so laziness
-            // would add machinery without bounding meaningful work.
-            BalancedHomeColumns(minimumColumnWidth: 420, maximumColumnWidth: 700,
-                                spacing: dim(Space.md)) {
-                ForEach(orderedVisibleSections, id: \.self) { id in
-                    homeSection(id)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+            if editingLayout || fixtureEditLayout {
+                layoutEditor
+            } else {
+                BalancedHomeColumns(minimumColumnWidth: 420, maximumColumnWidth: 700,
+                                    spacing: dim(Space.md)) {
+                    ForEach(layout.mounted()) { item in
+                        homeSection(item.id)
+                            .frame(minHeight: item.size == .compact ? 0 :
+                                HomeWidgetRegistry.all.first { $0.id == item.id }?.minHeight ?? 0,
+                                   alignment: .topLeading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .layoutValue(key: HomeWidgetWideKey.self, value: item.size == .wide)
+                    }
                 }
             }
         }
@@ -845,7 +862,8 @@ struct HomeFleetFeed: View {
         // flows two-plus columns above ~1000pt, but past the cap it left-aligns
         // instead of sprawling into unreadably wide cards.
         .frame(maxWidth: Self.homeContentMaxWidth, alignment: .leading)
-        .task {
+        .task(id: layout.mounted().map(\.id)) {
+            if homeWidgetsRaw.isEmpty { homeWidgetsRaw = layout.encoded }
             if let f = fixture {
                 runs = f.runs; fixtureApprovals = f.approvals; receipts = f.receipts; git = f.git
                 posture = f.posture; lessons = f.lessons
@@ -853,7 +871,7 @@ struct HomeFleetFeed: View {
             }
             await refreshGit() // expensive (git across every repo): once on open
             await refreshReceipts() // once on open; then only on the slow tick
-            await refreshPosture() // static per session: once on open
+            if layout.mounted().contains(where: { $0.id == "fleet" }) { await refreshPosture() }
             await refreshBoard() // cheap; on open + the slow tick
             await refreshLessons() // memory changes rarely; on open + the slow tick
             var tick = 0
@@ -930,6 +948,7 @@ struct HomeFleetFeed: View {
                 Text("\(g.git)/\(g.total) repos")
                     .font(.caption2).foregroundStyle(.secondary)
             }
+            Toggle("Edit layout", isOn: $editingLayout).toggleStyle(.button)
             // A VISIBLE customize entry point (C5): the show/hide/reorder was
             // reachable only by right-click, which no affordance advertised.
             Menu {
@@ -1262,6 +1281,7 @@ struct HomeFleetFeed: View {
         if let g = await fetchGit(), g != git { git = g }
     }
     private func refreshBoard() async {
+        guard !editingLayout, layout.mounted().contains(where: { $0.id == "messages" }) else { return }
         if let msgs = await CommandemBoard.fleet(commandemPath: model.commandemPath),
            msgs != boardMessages {
             boardMessages = msgs
@@ -1272,6 +1292,7 @@ struct HomeFleetFeed: View {
     // section shows 6; the extra couple absorb a churny store without a re-fetch
     // widening the request).
     private func refreshLessons() async {
+        guard !editingLayout, layout.mounted().contains(where: { $0.id == "memory" }) else { return }
         if let env = await fetch(["recall", "--recent", "-n", "8", "--json"],
                                  as: RecentLessonEnvelope.self),
            env.lessons != lessons {

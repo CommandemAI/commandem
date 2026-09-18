@@ -96,6 +96,7 @@ final class PrefsSync {
         struct Settings: Decodable {
             let defaultMode: String?
             let focusWindow: String?
+            let homeWidgets: String?
             let agentName: String?
             let snoozeDuration: String?
             let agent: String?
@@ -149,6 +150,12 @@ final class PrefsSync {
             let dec = JSONDecoder()
             dec.keyDecodingStrategy = .convertFromSnakeCase
             guard let env = try? dec.decode(Envelope.self, from: d) else { return }
+            if let widgets = env.settings.homeWidgets, !widgets.isEmpty {
+                let encoded = HomeLayout(encoded: widgets).normalized().encoded
+                if UserDefaults.standard.string(forKey: HomeLayout.key) != encoded {
+                    UserDefaults.standard.set(encoded, forKey: HomeLayout.key)
+                }
+            }
             if let fw = env.settings.focusWindow, let secs = Self.parseGoDuration(fw) {
                 Self.focusWindowSeconds = secs
             }

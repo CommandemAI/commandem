@@ -34,6 +34,9 @@ type Preferences struct {
 	WorkerMemLimitMB    int    `json:"worker_mem_limit_mb,omitempty" toml:"worker_mem_limit_mb,omitzero"`
 	AttentionDecayHours int    `json:"attention_decay_hours,omitempty" toml:"attention_decay_hours,omitzero"`
 
+	// HomeWidgets is the ordered id:visible:size layout adopted by the app at launch.
+	HomeWidgets string `json:"home_widgets,omitempty" toml:"home_widgets,omitempty"`
+
 	// FocusWindow is how recently a project must have had Claude activity to
 	// count as "working on it now" (rules.Focus). A Go duration ("45m", "2h");
 	// empty means the built-in 30m. Seeds COMMANDEM_FOCUS_WINDOW via ApplyEnv
@@ -322,6 +325,9 @@ var ErrPrefsFromNewerBinary = errors.New("settings.toml was written by a newer c
 // we never touch the lines we didn't mean to change. The schema ceiling is the
 // belt-and-braces guard for a genuinely breaking future change.
 func SavePreferences(p Preferences) error {
+	if err := ValidateHomeWidgets(p.HomeWidgets); err != nil {
+		return err
+	}
 	switch p.RoadmapDesign {
 	case "", "off", "auto", "approve":
 	default:
@@ -414,6 +420,7 @@ func SavePreferences(p Preferences) error {
 	setInt("worker_mem_limit_mb", p.WorkerMemLimitMB, cur.WorkerMemLimitMB)
 	setInt("attention_decay_hours", p.AttentionDecayHours, cur.AttentionDecayHours)
 	setStr("focus_window", p.FocusWindow, cur.FocusWindow)
+	setStr("home_widgets", p.HomeWidgets, cur.HomeWidgets)
 	setStr("chat_resume_pick", p.ChatResumePick, cur.ChatResumePick)
 	setStr("ntfy_topic", p.NtfyTopic, cur.NtfyTopic)
 	setStr("lang", p.Lang, cur.Lang)
@@ -518,4 +525,30 @@ func (p Preferences) ApplyEnv() {
 	if p.ChatAllowOverride {
 		setIfUnset("COMMANDEM_CHAT_ALLOW_OVERRIDE", "1")
 	}
+}
+
+// ValidateHomeWidgets keeps the CLI wire contract aligned with HomeLayout.
+// Partial layouts are allowed: the app appends missing registry entries.
+func ValidateHomeWidgets(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	known := map[string]bool{"fleet": true, "committee": true, "approvals": true, "chats": true, "messages": true, "memory": true, "flow": true, "branches": true}
+	seen := map[string]bool{}
+	for _, entry := range strings.Split(raw, ",") {
+		fields := strings.Split(entry, ":")
+		if len(fields) != 3 || !known[fields[0]] || seen[fields[0]] {
+			return fmt.Errorf("invalid home_widgets entry %q (want unique known id:visible:size)", entry)
+		}
+		if fields[1] != "true" && fields[1] != "false" {
+			return fmt.Errorf("invalid home_widgets visibility %q (want true|false)", fields[1])
+		}
+		switch fields[2] {
+		case "compact", "regular", "wide":
+		default:
+			return fmt.Errorf("invalid home_widgets size %q (want compact|regular|wide)", fields[2])
+		}
+		seen[fields[0]] = true
+	}
+	return nil
 }

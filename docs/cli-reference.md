@@ -1632,6 +1632,7 @@ Get or set global commandem preferences (e.g. default_mode).
 | `--clear` | Reset the named preference to its built-in default. |
 | `--edit` | Open settings.toml in $EDITOR (seeds a documented template if absent). |
 | `--json` | Emit the effective settings as JSON (the wire form the app reads). |
+| `--set` | Set the supplied preference key and value (also accepted without --set). |
 
 ### `commandem reminders`
 

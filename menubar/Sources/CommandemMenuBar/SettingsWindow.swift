@@ -704,7 +704,7 @@ struct SettingsWindowView: View {
         "commandem.sidebarSingleClick", "commandem.sidebarDoubleClick",
         "openFilesIn", "commandem.trayIconSize", "commandem.shellMode",
         "commandem.newProjectParentDir", ChatAgentPrefs.defaultKey,
-        "commandem.rowTemplate", "commandem.homeHidden", "commandem.homeOrder",
+        "commandem.rowTemplate", "commandem.homeHidden", "commandem.homeOrder", "commandem.homeWidgets",
         TabLayoutPrefs.hiddenKey, TabLayoutPrefs.orderKey,
         // Classified by ResetCompletenessTests' first honest run (2026-09-11):
         // view/behavior prefs reset should clear.
