@@ -88,7 +88,7 @@ func TestConductDryRunNamesRoles(t *testing.T) {
 		}
 		return roleQuerier{t, &calls}, nil
 	}
-	code, out, diag := roleVerb(t, "conduct", "implement bounded change", "--projects", "role-fixture", "--force", "--json")
+	code, out, diag := roleVerb(t, "conduct", "refactor the concurrency architecture", "--projects", "role-fixture", "--force", "--json")
 	if code != 0 {
 		t.Fatalf("exit %d: %s %s", code, out, diag)
 	}
@@ -350,5 +350,180 @@ func TestDiscloseRoleLabelsTurns(t *testing.T) {
 	}
 	if strings.Count(string(raw), "commandem: role ") != 2 {
 		t.Fatalf("unexpected disclosure count: %s", raw)
+	}
+}
+
+func TestRoleRuntimeDemotes(t *testing.T) {
+	dir := roleFixture(t, "[roles.tasks]\nimplement = \"super\"\n")
+	cfg := registry.ProjectConfig{Name: "role-fixture", WorkingDir: dir}
+	diag, err := os.CreateTemp(t.TempDir(), "diagnostic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer diag.Close()
+	old := os.Stderr
+	os.Stderr = diag
+	defer func() { os.Stderr = old }()
+	row := resolveTaskRunRole(cfg, "implement", "fix the typo in README", "", "", "")
+	if row.Role != roles.Trivial || row.Effort != "low" {
+		t.Fatal(row)
+	}
+	b, _ := os.ReadFile(diag.Name())
+	if !strings.Contains(string(b), "role super demoted to trivial (trivial:") || !strings.Contains(string(b), "pass --role super to insist") {
+		t.Fatal(string(b))
+	}
+	for _, flags := range [][3]string{{"codex", "", ""}, {"", "opus", ""}, {"", "", "super"}} {
+		r := resolveTaskRunRole(cfg, "implement", "fix the typo in README", flags[0], flags[1], flags[2])
+		if r.Role != roles.Super {
+			t.Fatal(r)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, registry.ManifestName), []byte("name = \"role-fixture\"\n[roles]\nsuper_floor = \"off\"\n[roles.tasks]\nimplement = \"super\"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if r := resolveTaskRunRole(cfg, "implement", "fix the typo in README", "", "", ""); r.Role != roles.Super {
+		t.Fatal(r)
+	}
+}
+
+func TestConductSkipsDecomposeForSimpleGoal(t *testing.T) {
+	roleFixture(t, "")
+	old := routeRoleProvider
+	defer func() { routeRoleProvider = old }()
+	routeRoleProvider = func(roleRow) (llm.Provider, error) { t.Fatal("simple goal called decomposer"); return nil, nil }
+	code, out, diag := roleVerb(t, "conduct", "add a label", "--projects", "role-fixture", "--force", "--json")
+	if code != 0 || !strings.Contains(diag, "skips decomposition") {
+		t.Fatalf("%d %s %s", code, out, diag)
+	}
+	var payload struct {
+		Plan []struct{ Project, Task, Role string }
+	}
+	if err := json.Unmarshal([]byte(out), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if len(payload.Plan) != 1 || payload.Plan[0].Role != "worker" || payload.Plan[0].Task != "add a label" {
+		t.Fatal(out)
+	}
+}
+
+func TestRoleSuperFloorRoundTrip(t *testing.T) {
+	roleFixture(t, "")
+	if code, _, _ := roleVerb(t, "prefs", "--set", "roles.super_floor", "easy"); code == 0 {
+		t.Fatal("invalid floor accepted")
+	}
+	for _, args := range [][]string{
+		{"prefs", "--set", "roles.super_floor", "moderate"},
+		{"prefs", "--set", "roles.super_floor", "off", "role-fixture"},
+	} {
+		if code, out, diag := roleVerb(t, args...); code != 0 {
+			t.Fatalf("%d %s %s", code, out, diag)
+		}
+	}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"roles", "--json"}, `"super_floor": "moderate"`},
+		{[]string{"roles", "--json", "role-fixture"}, `"super_floor": "off"`},
+	} {
+		code, out, diag := roleVerb(t, tc.args...)
+		if code != 0 || !strings.Contains(out, tc.want) {
+			t.Fatalf("%d %s %s", code, out, diag)
+		}
+	}
+}
+
+func TestRoleSuperFloorClear(t *testing.T) {
+	roleFixture(t, "")
+	for _, key := range []string{"roles.super_floor", "roles_super_floor"} {
+		if code, out, diag := roleVerb(t, "prefs", "--set", key, "off"); code != 0 {
+			t.Fatal(code, out, diag)
+		}
+		if code, out, diag := roleVerb(t, "prefs", "--clear", key); code != 0 {
+			t.Fatal(code, out, diag)
+		}
+		code, out, diag := roleVerb(t, "roles", "--json")
+		if code != 0 || !strings.Contains(out, `"super_floor": "hard"`) {
+			t.Fatal(code, out, diag)
+		}
+	}
+}
+
+func TestReviewRoleChangedLineBoundary(t *testing.T) {
+	roleFixture(t, "")
+	cfg := registry.ProjectConfig{}
+	small := "--- a/f\n+++ b/f\n@@ -1 +1 @@\n-old\n+new\n"
+	if got := reviewRole(cfg, small, ""); got.Role == roles.Super {
+		t.Fatal("tiny diff retained super", got)
+	}
+	if got := reviewRole(cfg, small, "super"); got.Role != roles.Super {
+		t.Fatal("explicit role demoted", got)
+	}
+	if got := reviewRole(cfg, "--- a/f\n+++ b/f\n"+strings.Repeat("+line\n", 20), ""); got.Role != roles.Super {
+		t.Fatal("20-line diff demoted", got)
+	}
+	if got := reviewRole(cfg, "context only", ""); got.Role != roles.Super {
+		t.Fatal("unknown patch shape demoted", got)
+	}
+}
+
+func TestRoleRuntimeTrivialToolFallback(t *testing.T) {
+	row := executionRole(roleRow{Role: roles.Trivial, Agent: "apple", Effort: "low", Source: "default"})
+	if row.Role != roles.Trivial || row.Agent != "claude" || row.Model != "haiku" || row.Effort != "low" {
+		t.Fatal(row)
+	}
+	explicit := roleRow{Role: roles.Trivial, Agent: "codex", Model: "custom", Effort: "high"}
+	if got := executionRole(explicit); got != explicit {
+		t.Fatalf("explicit binding changed: %+v", got)
+	}
+}
+
+func TestRunnerEscalatesPlanOnce(t *testing.T) {
+	roleFixture(t, "[roles]\nworker = \"claude/sonnet@high\"\nsuper = \"claude/opus@medium\"\n")
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := &agents.AgentRun{RunID: "escalate-plan", Project: "role-fixture", Task: "plan the change", Role: "worker", Phase: agents.Planning}
+	if err := store.PutRun(run); err != nil {
+		t.Fatal(err)
+	}
+	var models []string
+	plan := func(_ context.Context, dir, task, model, effort string, mem int) (string, float64, error) {
+		models = append(models, model)
+		switch len(models) {
+		case 1:
+			if effort != "high" {
+				t.Fatal(effort)
+			}
+			return "ESCALATE: choose a boundary", 0, nil
+		case 2:
+			if model != "opus" || effort != "medium" || !strings.Contains(task, "choose a boundary") {
+				t.Fatal(model, effort, task)
+			}
+			return "use the existing interface", 0, nil
+		case 3:
+			if !strings.Contains(task, "use the existing interface") {
+				t.Fatal(task)
+			}
+			return "bounded worker plan", 0, nil
+		default:
+			t.Fatal("repeated escalation")
+			return "", 0, nil
+		}
+	}
+	execute := func(context.Context, string, string, string, string, string, int) (string, string, float64, error) {
+		t.Fatal("plan-only run executed")
+		return "", "", 0, nil
+	}
+	if !runnerExecuteClaimedWithTurns(context.Background(), store, run, func(string, ...any) {}, false, false, "", plan, execute) {
+		t.Fatal("runner did not account for plan")
+	}
+	if strings.Join(models, ",") != "sonnet,opus,sonnet" || run.Phase != agents.AwaitingApproval {
+		t.Fatal(models, run.Phase)
+	}
+	_, escalations := agents.RoleRoutingCounts(time.Now(), "role-fixture")
+	if escalations != 1 {
+		t.Fatal(escalations)
 	}
 }

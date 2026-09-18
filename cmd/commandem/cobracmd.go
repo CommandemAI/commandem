@@ -90,6 +90,20 @@ func newRootCmd() *cobra.Command {
 	// Verbs are added in the same order printRootHelp listed them so
 	// `commandem --help`'s auto-generated section reads consistently.
 	for _, c := range subcommands() {
+		switch c.Name() {
+		case "autopilot", "ask", "orchestrate", "conduct", "review", "audit":
+			c.PreRunE = func(cmd *cobra.Command, _ []string) error {
+				value, _ := cmd.Flags().GetString("role")
+				if value != "" && value != "super" && value != "worker" && value != "research" && value != "trivial" {
+					fmt.Fprintln(os.Stderr, "commandem: unknown role", value)
+					return &exitErr{code: 2}
+				}
+				return nil
+			}
+			if c.Flags().Lookup("role") == nil {
+				c.Flags().String("role", "", "Task role (super|worker|research|trivial); overrides complexity demotion.")
+			}
+		}
 		root.AddCommand(c)
 	}
 	// Shell completion (hidden -- plumbing, not a user-browsed verb).

@@ -27,6 +27,9 @@ func tierRank(t string) int {
 // The corpus. Sources: real messages from this project's own sessions (bug
 // reports, feature asks) plus canonical simple/mechanical asks.
 var evalCorpus = []evalCase{
+	{"fix the typo in README", "trivial", "trivial"},
+	{"add a label", "simple", "simple"},
+	{"refactor concurrency with tests", "hard", "hard"},
 	// --- genuinely cheap: mechanical transforms, lookups, one-liners ---
 	{"fix the typo in the readme", "trivial", "simple"},
 	{"rename foo to bar", "trivial", "simple"},

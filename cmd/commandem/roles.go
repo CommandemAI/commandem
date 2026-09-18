@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/agents"
 	"os"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roles"
@@ -19,6 +21,17 @@ type roleRow struct {
 }
 
 func cmdRoles(cmd *cobra.Command, args []string) int {
+	if len(args) > 0 && args[0] == "record-routing" {
+		if len(args) != 3 || (args[1] != "demote" && args[1] != "escalate") {
+			return 2
+		}
+		cfg, code := resolveConfig(args[2])
+		if cfg == nil {
+			return code
+		}
+		agents.AuditRoleRouting(cfg.Name, args[1], "interactive turn routing")
+		return 0
+	}
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	task := len(args) > 0 && args[0] == "set-task"
 	set := len(args) > 0 && (args[0] == "set" || task)
@@ -118,12 +131,29 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 	}
 	mode, cap := roles.Enforcement(cfg, prefs)
 	if jsonOut {
+		now := time.Now()
+		receipts, _ := agents.RecentReceipts(0)
+		if cfg.Name != "" {
+			filtered := receipts[:0]
+			for _, r := range receipts {
+				if r.Project == cfg.Name {
+					filtered = append(filtered, r)
+				}
+			}
+			receipts = filtered
+		}
+		demotions, escalations := agents.RoleRoutingCounts(now, cfg.Name)
 		return emitJSON(struct {
-			EnforceEdits string        `json:"enforce_edits"`
-			ReadCapLines int           `json:"read_cap_lines"`
-			Roles        []roleRow     `json:"roles"`
-			Tasks        []taskRoleRow `json:"tasks"`
-		}{mode, cap, rows, tasks})
+			ByRole         []roleSpend   `json:"by_role"`
+			DelegatedEdits int           `json:"delegated_edits"`
+			Demotions      int           `json:"demotions"`
+			Escalations    int           `json:"escalations"`
+			SuperFloor     string        `json:"super_floor"`
+			EnforceEdits   string        `json:"enforce_edits"`
+			ReadCapLines   int           `json:"read_cap_lines"`
+			Roles          []roleRow     `json:"roles"`
+			Tasks          []taskRoleRow `json:"tasks"`
+		}{foldRoleSpend(receipts, now), agents.ProjectDelegatedEdits(now, cfg.Name), demotions, escalations, roles.SuperFloor(cfg, prefs), mode, cap, rows, tasks})
 	}
 	fmt.Printf("%-10s %-30s %s\n", "ROLE", "AGENT/MODEL", "SOURCE")
 	for _, row := range rows {

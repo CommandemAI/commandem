@@ -8,6 +8,17 @@ struct RolesSettingsPayload: Decodable, Equatable {
         let source: String
         var effort: String? = nil
         var id: String { role }
+        func withEffort(_ value: String) -> String {
+            (model.isEmpty ? agent : "\(agent)/\(model)") + (value.isEmpty ? "" : "@" + value)
+        }
+        static func efforts(agent: String) -> [String] {
+            switch agent {
+            case "claude": return ["", "default", "low", "medium", "high", "xhigh", "max"]
+            case "codex": return ["", "default", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]
+            case "antigravity": return ["", "default", "low", "medium", "high"]
+            default: return ["", "default"]
+            }
+        }
         var editable: Bool { role != "trivial" }
         var binding: String { (model.isEmpty ? agent : "\(agent)/\(model)") + (effort.map { "@" + $0 } ?? "") }
     }
@@ -28,6 +39,17 @@ struct RolesSettingsPayload: Decodable, Equatable {
     }
     let roles: [RoleBinding]
     let tasks: [TaskPreference]
+    struct RoleSpend: Decodable, Equatable { let role: String; let cost_usd: Double }
+    var by_role: [RoleSpend]? = nil
+    var delegated_edits: Int? = nil
+    var demotions: Int? = nil
+    var escalations: Int? = nil
+    var spendCaption: String {
+        let spend = (by_role ?? []).map { String(format: "%@ $%.2f", $0.role, $0.cost_usd) }.joined(separator: " · ")
+        return "Spend by role (7d): " + (spend.isEmpty ? "no recorded spend" : spend)
+            + " · edits delegated \(delegated_edits ?? 0) · requests demoted \(demotions ?? 0) · turns escalated \(escalations ?? 0)"
+    }
+    var super_floor: String? = nil
     var enforce_edits: String? = nil
     var read_cap_lines: Int? = nil
     var delegatesEdits: Bool { enforce_edits == "delegate" }
@@ -47,7 +69,7 @@ struct RolesSettingsPayload: Decodable, Equatable {
     }
     static let fixture = RolesSettingsPayload(
         roles: [
-            .init(role: "super", agent: "claude", model: "opus", source: "default"),
+            .init(role: "super", agent: "claude", model: "opus", source: "default", effort: "medium"),
             .init(role: "worker", agent: "codex", model: "gpt-5-codex", source: "global"),
             .init(role: "research", agent: "claude", model: "haiku", source: "default"),
             .init(role: "trivial", agent: "apple", model: "", source: "default")
@@ -156,6 +178,14 @@ struct RolesSettingsPane: View {
                 }
                 GroupBox("Enforcement") {
                     VStack(alignment: .leading, spacing: 10) {
+                        Picker("Super agent floor", selection: Binding(
+                            get: { payload.super_floor ?? "hard" },
+                            set: { saveEnforcement(key: "super_floor", value: $0) })) {
+                            ForEach(["hard", "moderate", "off"], id: \.self) { Text($0).tag($0) }
+                        }
+                        Text("Requests below this complexity use a cheaper role. Summon @super to insist.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text(payload.spendCaption).font(.caption).foregroundStyle(.secondary)
                         Toggle("Super agent delegates edits", isOn: Binding(
                             get: { payload.delegatesEdits },
                             set: { saveEnforcement(key: "enforce_edits", value: $0 ? "delegate" : "off") }))
@@ -201,8 +231,15 @@ struct RolesSettingsPane: View {
                         Text(ChatProviderModels.label($0, agent: row.agent, preferencesRaw: catalogRaw)).tag($0)
                     }
                 }.labelsHidden()
+                Picker("Effort", selection: Binding(get: { row.effort ?? "" }, set: {
+                    save(task: false, key: row.role, value: row.withEffort($0))
+                })) {
+                    ForEach(RolesSettingsPayload.RoleBinding.efforts(agent: row.agent), id: \.self) {
+                        Text($0.isEmpty ? "agent default" : $0).tag($0)
+                    }
+                }
             }
-            Text(row.source).font(.caption).foregroundStyle(.secondary)
+            Text("\(row.binding) (\(row.source))").font(.caption).foregroundStyle(.secondary)
         }
     }
 

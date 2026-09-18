@@ -20,7 +20,7 @@ func DecodeRoleTables(value interface{}, target interface{}) (map[string]string,
 	if table, ok := raw["roles"].(map[string]interface{}); ok {
 		bindings := make(map[string]interface{})
 		for k, v := range table {
-			if k == "enforce_edits" || k == "read_cap_lines" {
+			if k == "super_floor" || k == "enforce_edits" || k == "read_cap_lines" {
 				copy["roles_"+k] = v
 			} else if k == "tasks" {
 				entries, ok := v.(map[string]interface{})

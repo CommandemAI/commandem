@@ -45,7 +45,10 @@ extension ChatPaneView {
         // The cheaper-model nudge takes over the single chip row when it's
         // showing, so we never stack two competing rows (point 4): a live
         // nudge > smart-replies > draft-aware suggestions.
-        if modelNudgeEnabled, let nudge = modelNudge, rewindBeforeIndex == nil {
+        if let label = chat.tierDemotionText, let text = chat.tierDemotionDraft {
+            Button(label) { chat.send("@super " + text) }
+                .buttonStyle(.borderless).font(.caption).disabled(chat.busy)
+        } else if modelNudgeEnabled, let nudge = modelNudge, rewindBeforeIndex == nil {
             ChatModelNudgeChip(suggestion: nudge,
                                onUse: { applyNudge(nudge) },
                                onDismiss: dismissNudge)
@@ -145,6 +148,7 @@ extension ChatPaneView {
             // changed it), so we never nudge stale.
             let live = draft.trimmingCharacters(in: .whitespacesAndNewlines)
             guard live == trimmed, live != nudgeDismissedDraft else { return }
+            chat.cacheComplexity(est, draft: trimmed)
             modelNudge = ChatModelNudge.decide(estimate: est,
                                                currentModel: chatModel,
                                                currentEffort: chatEffort)
@@ -757,6 +761,7 @@ extension ChatPaneView {
     }
 
     private func submit() {
+        guard !chat.tierRoutingPending else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !chat.pendingImages.isEmpty else { return }
         let summon = CommanderSummon.parse(text, agentName: AgentIdentityPrefs.name)
@@ -799,7 +804,7 @@ extension ChatPaneView {
             rewindBeforeIndex = nil
             editAndRewind(text: text, beforeUserIndex: n)
             chat.pendingImages.removeAll()
-        } else if chat.pendingModelSwitch {
+        } else if chat.pendingModelSwitch && !chat.busy {
             // A deferred model/effort switch is pending: restart the proxy on
             // the new settings (resuming this session) and deliver the message
             // once ready. pendingImages ride along -- the ready-drain attaches

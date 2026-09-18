@@ -19,6 +19,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/audit"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/spf13/cobra"
@@ -50,7 +51,17 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 		return code
 	}
 
+	// Material: the uncommitted diff, else the last commit (the analysis-verb
+	// convention). A question alone is not enough to audit against nothing.
+	material, materialKind := auditMaterial(cfg.WorkingDir)
+	if material == "" {
+		fmt.Fprintf(os.Stderr, "commandem: nothing to audit in %s (no uncommitted diff and no last commit).\n", cfg.Name)
+		return 1
+	}
 	super := resolveRunRole(*cfg, resolveTaskRole(*cfg, "review"), "", "")
+	if modelRaw == "" && claudeModel == "" && !cmd.Flags().Changed("agents") && !cmd.Flags().Changed("judges") {
+		super = reviewRole(*cfg, material, explicitCommandRole(cmd))
+	}
 	if modelRaw == "" && claudeModel == "" && !cmd.Flags().Changed("agents") && !cmd.Flags().Changed("judges") {
 		judgesCSV = super.Agent
 	}
@@ -129,6 +140,9 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 		opts := llm.QueryOptions{Model: models[label], Effort: efforts[label], Thinking: thinkings[label]}
 		if opts.Model == "" || opts.Effort == "" {
 			binding := resolveRunRole(*cfg, resolveTaskRole(*cfg, "review"), label, opts.Model)
+			if modelRaw == "" && claudeModel == "" && !cmd.Flags().Changed("agents") && !cmd.Flags().Changed("judges") {
+				binding = super
+			}
 			discloseRole(binding)
 			opts.Model = binding.Model
 			if opts.Effort == "" {
@@ -136,6 +150,12 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 			}
 		}
 		p, err := llm.ResolveConfigured(resolved, opts)
+		if super.Role == roles.Trivial && modelRaw == "" && claudeModel == "" && !cmd.Flags().Changed("agents") && !cmd.Flags().Changed("judges") {
+			p, err = configuredRoleProvider(super)
+			if err == nil {
+				resolved = p.Name()
+			}
+		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %s seat: %v\n", label, err)
 			return 2
@@ -143,13 +163,6 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 		panel = append(panel, seat{label: label, resolved: resolved, options: opts, p: p, available: p.Available()})
 	}
 
-	// Material: the uncommitted diff, else the last commit (the analysis-verb
-	// convention). A question alone is not enough to audit against nothing.
-	material, materialKind := auditMaterial(cfg.WorkingDir)
-	if material == "" {
-		fmt.Fprintf(os.Stderr, "commandem: nothing to audit in %s (no uncommitted diff and no last commit).\n", cfg.Name)
-		return 1
-	}
 	subject := fmt.Sprintf("%s of project %s", materialKind, cfg.Name)
 
 	// Budget the material to the SMALLEST window on the panel (a 4k-window

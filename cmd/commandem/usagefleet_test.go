@@ -99,6 +99,9 @@ func TestUsageFleetJSONAdditive(t *testing.T) {
 	if err := json.Unmarshal([]byte(fleetCommand), &wire); err != nil || wire.SchemaVersion != 1 || len(wire.Rows) != 4 {
 		t.Fatal(fleetCommand, err)
 	}
+	if wire.Demotions != 0 || wire.Escalations != 0 {
+		t.Fatalf("empty audit history invented routing counts: %+v", wire)
+	}
 	code, afterCommand := execVerb(t, "usage", "--json")
 	if code != 0 || beforeCommand != afterCommand {
 		t.Fatalf("legacy command changed: before=%s after=%s", beforeCommand, afterCommand)
@@ -129,7 +132,7 @@ func TestUsageFleetJSONAdditive(t *testing.T) {
 		t.Fatalf("legacy keys %v", before)
 	}
 	fleet := fleetUsageReport{SchemaVersion: 1, Rows: foldFleetUsage(fleetUsageInputs{Now: time.Now()})}
-	if got := keys(fleet); !reflect.DeepEqual(got, []string{"rows", "schema_version"}) {
+	if got := keys(fleet); !reflect.DeepEqual(got, []string{"demotions", "escalations", "rows", "schema_version"}) {
 		t.Fatal(got)
 	}
 	if after := keys(old); !reflect.DeepEqual(before, after) {
@@ -183,5 +186,50 @@ func TestUsageFleetDelegatedEdits(t *testing.T) {
 	b, err = json.Marshal(fleetUsageReport{DelegatedEdits: &count})
 	if err != nil || !strings.Contains(string(b), `"delegated_edits":0`) {
 		t.Fatalf("%s %v", b, err)
+	}
+}
+
+func TestUsageFleetDemotionCounts(t *testing.T) {
+	roleFixture(t, "")
+	now := time.Now().UTC()
+	var log strings.Builder
+	for _, row := range []struct {
+		kind, decision, project string
+		age                     time.Duration
+	}{
+		{"demote", "route", "role-fixture", 0}, {"escalate", "route", "role-fixture", 0},
+		{"demote", "route", "role-fixture", 7 * 24 * time.Hour}, {"demote", "route", "role-fixture", 8 * 24 * time.Hour},
+		{"escalate", "route", "role-fixture", -time.Hour}, {"demote", "deny", "role-fixture", 0},
+		{"tier", "deny", "role-fixture", 0}, {"demote", "route", "another", 0},
+	} {
+		b, _ := json.Marshal(map[string]any{"ts": now.Add(-row.age).Format(time.RFC3339), "kind": row.kind, "decision": row.decision, "project": row.project})
+		log.Write(b)
+		log.WriteByte('\n')
+	}
+	log.WriteString("broken\n")
+	// Use a second-aligned clock so the inclusive seven-day boundary is exact.
+	now = now.Truncate(time.Second)
+	d, e := agents.CountRoleRouting(strings.NewReader(log.String()), now, "")
+	if d != 3 || e != 1 {
+		t.Fatalf("counts %d %d", d, e)
+	}
+	d, e = agents.CountRoleRouting(strings.NewReader(log.String()), now, "role-fixture")
+	if d != 2 || e != 1 {
+		t.Fatalf("project counts %d %d", d, e)
+	}
+	if err := os.WriteFile(support.Path("policy_audit.jsonl"), []byte(log.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, diag := roleVerb(t, "usage", "--fleet", "--json")
+	if code != 0 {
+		t.Fatalf("%d %s %s", code, out, diag)
+	}
+	var payload struct{ Demotions, Escalations int }
+	if err := json.Unmarshal([]byte(out), &payload); err != nil {
+		t.Fatal(err)
+	}
+	// The exact seven-day entry has aged out by the live invocation.
+	if payload.Demotions != 2 || payload.Escalations != 1 {
+		t.Fatal(out)
 	}
 }

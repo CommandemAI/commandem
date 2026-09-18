@@ -1526,7 +1526,8 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	agentName, _ := cmd.Flags().GetString("agent")
-	binding := resolveRunRole(*cfg, resolveTaskRole(*cfg, "research"), agentName, model)
+	binding := resolveTaskRunRole(*cfg, "research", strings.Join(args[1:], " "), agentName, model, explicitCommandRole(cmd))
+	binding = executionRole(binding)
 	if effort == "" {
 		effort = binding.Effort
 	}

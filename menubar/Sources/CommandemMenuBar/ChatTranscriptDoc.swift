@@ -577,6 +577,9 @@ enum TranscriptDoc {
             // stay outside the bubble, like the old row).
             let bodyBuf = NSMutableAttributedString()
             appendMarkdown(shown, into: bodyBuf, style: style, message: m.id)
+            if m.role == "assistant", ChatTierRouting.escalationQuestion(m.text) != nil {
+                bodyBuf.append(optionChips("Summon super", style: style, multi: false))
+            }
             // Exclude trailing newlines so the bubble hugs its last line
             // instead of stretching into the next fragment.
             let bodyRange = trimmedTrailingNewlines(

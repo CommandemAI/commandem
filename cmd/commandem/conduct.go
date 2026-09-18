@@ -30,6 +30,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/orchestrate"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/spf13/cobra"
 )
 
@@ -133,7 +134,21 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	if len(targets) == 1 {
 		superCfg = targets[0]
 	}
-	super := resolveRunRole(superCfg, resolveTaskRole(superCfg, "plan"), agentName, model)
+	planRole := resolveTaskRole(superCfg, "plan")
+	if explicit := explicitCommandRole(cmd); explicit != "" {
+		planRole = roles.Role(explicit)
+	}
+	super := resolveRunRole(superCfg, planRole, agentName, model)
+	single, skipDecompose := conductSimplePlan(goal, targets)
+	tier := llm.EstimateComplexity(goal).Tier
+	if len(assigns) == 0 && (tier == "trivial" || tier == "simple") && !skipDecompose {
+		fmt.Fprintln(os.Stderr, "commandem: simple goal skips decomposition; select one target with --projects or name the project in the goal")
+		return 2
+	}
+	workerRole := ""
+	if skipDecompose {
+		workerRole = "worker"
+	}
 	var plans []conductor.SubPlan
 	var provider llm.Provider // resolved lazily on the --assign path (Integrate only)
 	if len(assigns) > 0 {
@@ -142,6 +157,9 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 2
 		}
+	} else if skipDecompose {
+		plans = []conductor.SubPlan{single}
+		fmt.Fprintln(os.Stderr, "commandem: trivial/simple goal skips decomposition; dispatching one worker task.")
 	} else {
 		discloseRole(super)
 		provider, err = routeRoleProvider(super)
@@ -181,9 +199,9 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 
 	if !execute {
 		if jsonOut {
-			return emitJSON(map[string]any{"plan": conductRolePlan(plans, byName, agentName, model), "decompose": super, "dry_run": true})
+			return emitJSON(map[string]any{"plan": conductRolePlanWithOverride(plans, byName, agentName, model, workerRole), "decompose": super, "dry_run": true})
 		}
-		if len(assigns) > 0 {
+		if len(assigns) > 0 || skipDecompose {
 			fmt.Println("\ncommandem: dry run (plan given via --assign; no LLM spent). Re-run with --execute to dispatch the fleet (worktree-isolated, denylist floor).")
 		} else {
 			fmt.Println("\ncommandem: dry run (the plan above already spent a small LLM call). Re-run with --execute to dispatch the fleet (worktree-isolated, denylist floor).")
@@ -236,7 +254,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
 		fanout: fanout, maxTurns: maxTurns, maxBudget: maxBudget,
 		agent: agentName, model: model, effort: effort, verifyCmd: verifyCmd, verifyGuard: verifyGuard,
-		allow: allowList, kind: "conduct", branchTag: "conduct",
+		allow: allowList, kind: "conduct", branchTag: "conduct", role: workerRole,
 	})
 	if rerr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", rerr)
@@ -249,8 +267,15 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	// (receipts + branches), so report them with an empty review. On the
 	// --assign path the provider was never routed (zero decompose calls);
 	// resolve it here, and a missing provider just skips the synthesis.
+	if !skipDecompose {
+		integration := resolveTaskRunRole(superCfg, "plan", goal, agentName, model, explicitCommandRole(cmd))
+		if integration != super {
+			provider = nil
+			super = integration
+		}
+	}
 	var review string
-	if provider == nil {
+	if provider == nil && !skipDecompose {
 		if p, rerr := routeRoleProvider(super); rerr == nil {
 			provider = p
 		} else {
@@ -401,9 +426,35 @@ type conductRoleSubPlan struct {
 
 // Preserve the plan's existing project/task keys while exposing each dispatch.
 func conductRolePlan(plans []conductor.SubPlan, projects map[string]registry.ProjectConfig, agent, model string) []conductRoleSubPlan {
+	return conductRolePlanWithOverride(plans, projects, agent, model, "")
+}
+func conductRolePlanWithOverride(plans []conductor.SubPlan, projects map[string]registry.ProjectConfig, agent, model, role string) []conductRoleSubPlan {
 	rows := make([]conductRoleSubPlan, 0, len(plans))
 	for _, p := range plans {
-		rows = append(rows, conductRoleSubPlan{p, resolveRunRole(projects[p.Project], resolveTaskRole(projects[p.Project], "implement"), agent, model)})
+		rows = append(rows, conductRoleSubPlan{p, resolveTaskRunRole(projects[p.Project], "implement", p.Task, agent, model, role)})
 	}
 	return rows
+}
+
+func conductSimplePlan(goal string, targets []registry.ProjectConfig) (conductor.SubPlan, bool) {
+	tier := llm.EstimateComplexity(goal).Tier
+	if tier != "trivial" && tier != "simple" {
+		return conductor.SubPlan{}, false
+	}
+	if len(targets) == 1 {
+		return conductor.SubPlan{Project: targets[0].Name, Task: goal}, true
+	}
+	var match *registry.ProjectConfig
+	for i := range targets {
+		if strings.Contains(strings.ToLower(goal), strings.ToLower(targets[i].Name)) {
+			if match != nil {
+				return conductor.SubPlan{}, false
+			}
+			match = &targets[i]
+		}
+	}
+	if match != nil {
+		return conductor.SubPlan{Project: match.Name, Task: goal}, true
+	}
+	return conductor.SubPlan{}, false
 }

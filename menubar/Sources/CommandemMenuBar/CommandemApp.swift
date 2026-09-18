@@ -468,6 +468,7 @@ struct CommandemApp: App {
         // hygiene against an accidental double-launch; the 15-min focus-steal
         // itself was the snapshot harness activating, fixed separately.)
         InstanceGuard.quitIfDuplicate()
+        LiveSoak.prepareHomeWidgets()
 
         // Carry saved prefs across the Commandem->Commandem key rename BEFORE any
         // @AppStorage("commandem.*") reads, so settings survive the rebrand.

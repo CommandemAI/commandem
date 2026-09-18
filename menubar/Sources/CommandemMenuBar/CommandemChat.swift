@@ -421,6 +421,20 @@ final class CommandemChat {
     // proxy on the fallback model and then re-asks. Internal (not
     // @Published): only the ready handler reads it.
     var pendingResend: String? = nil
+    private var pendingTierResend = false
+    private var pendingTierWire: String?
+    private(set) var tierRoutingPending = false
+    private var tierSuperSession = false
+    private var tierSessions: [String: String] = [:]
+    @ObservationIgnored private var tierEstimateDraft = ""
+    @ObservationIgnored private var tierEstimate: ComplexityEstimate?
+    func cacheComplexity(_ estimate: ComplexityEstimate, draft: String) {
+        tierEstimateDraft = draft
+        tierEstimate = estimate
+    }
+    var tierDemotionText: String?
+    var tierDemotionDraft: String?
+
 
     // QUOTA HOLD (owner report 2026-09-14: "you've hit your session limit"
     // repeated ~10x, plus three red lines saying the same thing). One
@@ -810,6 +824,7 @@ final class CommandemChat {
         guard process == nil else { return }
         generation &+= 1
         everStarted = true
+        if !pendingTierResend { tierSuperSession = false; tierDemotionText = nil; tierDemotionDraft = nil }
         pendingModelSwitch = false // any (re)start applies the current settings
         requestedResume = resume
         startedProject = project
@@ -1298,13 +1313,104 @@ final class CommandemChat {
         return true
     }
 
+    // Resolve before writing to stdin. A live tool run bypasses this path;
+    // asynchronous results are generation-checked so a stopped/replaced chat
+    // cannot be restarted by a stale estimate.
+    private func routeTierTurn(_ text: String, images: [String], wire: String?, force: Bool) {
+        guard !tierRoutingPending, let args = lastStartArgs, let path = args.commandemPath else { return }
+        tierRoutingPending = true
+        let gen = generation
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.tierRoutingPending = false }
+            let settings = await CommandemExec.capture(commandemPath: path, ["roles", "--json", args.project])
+            guard self.generation == gen else { return }
+            guard settings.ok, let data = settings.output.data(using: .utf8),
+                  let roles = try? JSONDecoder().decode(RolesSettingsPayload.self, from: data),
+                  let superRow = roles.roles.first(where: { $0.role == "super" }),
+                  let worker = roles.roles.first(where: { $0.role == "worker" }) else {
+                self.send(text, images: images, wire: wire, force: force, tierRouted: true)
+                return
+            }
+            let isSuper = args.agent == superRow.agent && (ChatTierRouting.sameModel(args.model, superRow.model) || ChatTierRouting.sameModel(self.sessionModel, superRow.model))
+            self.tierSuperSession = self.tierSuperSession || isSuper
+            var draft = text
+            if text == "Summon super", let last = self.messages.last(where: { $0.role == "assistant" }),
+               let question = ChatTierRouting.escalationQuestion(last.text) {
+                draft = "@super " + question
+            }
+            let floor = roles.super_floor ?? "hard"
+            var tier = "hard"
+            if self.tierSuperSession && floor != "off", self.tierEstimateDraft == draft,
+               let estimate = self.tierEstimate {
+                tier = estimate.tier
+            } else if self.tierSuperSession && floor != "off" {
+                let estimate = await CommandemExec.capture(commandemPath: path, ["complexity", "--json", "--", draft])
+                guard self.generation == gen else { return }
+                if estimate.ok, let bytes = estimate.output.data(using: .utf8),
+                   let parsed = try? JSONDecoder().decode(ComplexityEstimate.self, from: bytes) { tier = parsed.tier }
+            }
+            let targetRole = ChatTierRouting.decide(model: self.tierSuperSession ? "super" : "current", tier: tier, floor: floor, draft: draft)
+            guard !self.busy, targetRole == "super" || targetRole == "worker" else {
+                self.send(draft, images: images, wire: wire, force: force, tierRouted: true)
+                return
+            }
+            if text == "Summon super", targetRole == "super" {
+                _ = await CommandemExec.capture(commandemPath: path, ["roles", "record-routing", "escalate", args.project])
+                guard self.generation == gen else { return }
+            }
+            let target = targetRole == "super" ? superRow : worker
+            if targetRole == "worker" {
+                _ = await CommandemExec.capture(commandemPath: path, ["roles", "record-routing", "demote", args.project])
+                guard self.generation == gen else { return }
+                self.tierDemotionText = "sent to worker (\(tier)); tap to insist on super"
+                self.tierDemotionDraft = draft
+            } else {
+                self.tierDemotionText = nil
+                self.tierDemotionDraft = nil
+            }
+            if args.agent == target.agent && args.model == target.model && args.effort == (target.effort ?? "") {
+                self.send(draft, images: images, wire: wire, force: force, tierRouted: true)
+                return
+            }
+            // Audit writes above suspend the main actor. Recheck immediately
+            // before stop so a tool that started meanwhile is never interrupted.
+            guard !self.busy else {
+                self.tierDemotionText = nil
+                self.tierDemotionDraft = nil
+                self.send(draft, images: images, wire: wire, force: force, tierRouted: true)
+                return
+            }
+            // Provider session IDs are never passed across providers. Remember
+            // each provider's own session when returning after a worker turn.
+            if let sid = self.sessionID { self.tierSessions[args.agent] = sid }
+            let resume = args.agent == target.agent ? self.sessionID : self.tierSessions[target.agent]
+            self.pendingResend = draft
+            self.pendingTierResend = true
+            self.pendingTierWire = wire
+            self.pendingImages = images
+            self.stop()
+            let restartGeneration = self.generation
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard self.generation == restartGeneration else { return }
+            self.start(commandemPath: path, project: args.project, mode: args.mode,
+                       resume: resume, model: target.model, effort: target.effort ?? "",
+                       agent: target.agent, account: args.agent == target.agent ? args.account : "default",
+                       workbench: args.workbench, noSeed: args.noSeed)
+        }
+    }
+
     // `wire`, when set, is the text actually sent to claude while the transcript
     // bubble still shows `text` -- the display-vs-wire split the auto-continue
     // marker already uses. The Commander summon uses it: the bubble shows what
     // the human typed ("@Commander do X"), the wire carries the subagent
     // delegation prompt (CommanderSummon.delegationPrompt).
     func send(_ text: String, images: [String] = [], auto: Bool = false, wire: String? = nil,
-              force: Bool = false) {
+              force: Bool = false, tierRouted: Bool = false) {
+        if !tierRouted && !auto && !busy && quotaHold == nil && lastStartArgs != nil {
+            routeTierTurn(text, images: images, wire: wire, force: force)
+            return
+        }
         commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
         // Any send starts a turn, so cancel a pending idle nudge (the session is
         // no longer stale). A MANUAL send also means the human is participating:
@@ -2136,7 +2242,11 @@ final class CommandemChat {
                 pendingResend = nil
                 let imgs = pendingImages
                 pendingImages = []
-                send(resend, images: imgs)
+                let routed = pendingTierResend
+                pendingTierResend = false
+                let routedWire = pendingTierWire
+                pendingTierWire = nil
+                send(resend, images: imgs, wire: routedWire, tierRouted: routed)
             }
             if pendingHeldDispatch {
                 pendingHeldDispatch = false

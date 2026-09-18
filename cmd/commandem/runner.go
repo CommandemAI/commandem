@@ -14,10 +14,12 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/launchd"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/worktree"
 )
 
@@ -378,6 +380,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	}
 
 	binding := runnerRole(*cfg, run, autoExec)
+	binding = executionRole(binding)
 	if !binding.Role.Valid() {
 		run.Phase = agents.Failed
 		run.Err = "invalid role: " + string(binding.Role)
@@ -434,6 +437,27 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 
 	discloseRole(binding, "plan")
 	out, _, perr := plan(ctx, runDir, run.Task, run.Model, run.Effort, resolveMemLimit(cfg))
+	escalated := false
+	if question := autopilot.EscalationQuestion(out); question != "" && perr == nil && binding.Role != roles.Super {
+		escalated = true
+		super := resolveRunRole(*cfg, roles.Super, "", "")
+		discloseRole(super, "escalate plan")
+		agents.AuditRoleRouting(cfg.Name, "escalate", "runner planning turn requested super judgment")
+		var guidance string
+		if super.Agent == "claude" {
+			guidance, _, perr = plan(ctx, runDir, run.Task+"\n\nESCALATE: "+question, super.Model, super.Effort, resolveMemLimit(cfg))
+		} else {
+			var a agents.TurnAgent
+			a, perr = resolveAutopilotAgent(super.Agent)
+			if perr == nil {
+				guidance, _, _, perr = agents.PlanAgentTurn(ctx, a, cfg.Name, runDir, super.Model, super.Effort, run.Task+"\n\n"+question)
+			}
+		}
+		if perr == nil {
+			discloseRole(binding, "resume worker plan")
+			out, _, perr = plan(ctx, runDir, run.Task+"\n\nSuper guidance:\n"+guidance, run.Model, run.Effort, resolveMemLimit(cfg))
+		}
+	}
 	run.EndedAt = time.Now().UTC()
 	if perr != nil {
 		if wt != nil {
@@ -488,6 +512,17 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	logf("run %s: auto-executing (denylist-confined)", run.RunID)
 	discloseRole(binding, "execute")
 	xout, sessionID, execCost, xerr := execute(ctx, runDir, run.Task, run.Mode, run.Model, run.Effort, resolveMemLimit(cfg))
+	if question := autopilot.EscalationQuestion(xout); question != "" && xerr == nil && !escalated && binding.Role != roles.Super && !agents.StopRequested() {
+		guidance, _, cost, err := roleEscalation(*cfg, runDir, effectiveVerify, resolveMemLimit(cfg), false, nil)(ctx, run.Task+"\n\n"+question, "")
+		execCost += cost
+		xerr = err
+		if xerr == nil && !agents.StopRequested() {
+			discloseRole(binding, "resume worker execute")
+			var workerCost float64
+			xout, sessionID, workerCost, xerr = roleWorkerTurn(binding, cfg.Name, runDir, run.Effort, resolveMemLimit(cfg), false, nil)(ctx, "Super guidance:\n"+guidance, sessionID)
+			execCost += workerCost
+		}
+	}
 	run.EndedAt = time.Now().UTC()
 	durS := int(run.EndedAt.Sub(run.StartedAt).Seconds())
 	if xerr != nil {

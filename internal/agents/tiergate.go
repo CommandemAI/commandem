@@ -149,7 +149,7 @@ func EnsureWorkerSubagent(dir string, worker roles.Binding) (bool, error) {
 		return false, err
 	}
 	model, _ := json.Marshal(worker.Model)
-	_, err = fmt.Fprintf(f, "---\nname: worker\nmodel: %s\ndescription: implements a change handed to it by the planning session; edits files, runs the focused tests, reports the diff\ntools: Read, Edit, Write, Bash, Grep, Glob\n---\n", model)
+	_, err = fmt.Fprintf(f, "---\nname: worker\nmodel: %s\ndescription: implements a change handed to it by the planning session; edits files, runs the focused tests, reports the diff\ntools: Read, Edit, Write, Bash, Grep, Glob\n---\nIf the task needs architecture or a judgment call, reply ESCALATE: <question> and stop.\n", model)
 	closeErr := f.Close()
 	if err != nil {
 		return true, err
@@ -300,7 +300,8 @@ func LogUnknownTierModelOnce(session string) {
 }
 
 // CountDelegatedEdits folds only tier refusals in the rolling seven-day window.
-func CountDelegatedEdits(r io.Reader, now time.Time) int {
+func CountDelegatedEdits(r io.Reader, now time.Time) int { return countDelegatedEdits(r, now, "") }
+func countDelegatedEdits(r io.Reader, now time.Time, project string) int {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 4096), 1<<20)
 	count := 0
@@ -310,17 +311,54 @@ func CountDelegatedEdits(r io.Reader, now time.Time) int {
 			continue
 		}
 		ts, err := time.Parse(time.RFC3339, e.TS)
-		if err == nil && e.Kind == "tier" && e.Decision == "deny" && !ts.Before(now.Add(-7*24*time.Hour)) && !ts.After(now) {
+		if (project == "" || e.Project == project) && err == nil && e.Kind == "tier" && e.Decision == "deny" && !ts.Before(now.Add(-7*24*time.Hour)) && !ts.After(now) {
 			count++
 		}
 	}
 	return count
 }
-func DelegatedEdits(now time.Time) int {
+func DelegatedEdits(now time.Time) int { return ProjectDelegatedEdits(now, "") }
+func ProjectDelegatedEdits(now time.Time, project string) int {
 	f, err := os.Open(support.Path("policy_audit.jsonl"))
 	if err != nil {
 		return 0
 	}
 	defer f.Close()
-	return CountDelegatedEdits(f, now)
+	return countDelegatedEdits(f, now, project)
+}
+
+// AuditRoleRouting records routing decisions alongside edit delegation.
+func AuditRoleRouting(project, kind, reason string) {
+	appendAudit(auditEntry{Project: project, Tool: "role", Kind: kind, Decision: "route", Reason: reason})
+}
+
+// CountRoleRouting ignores malformed, stale and future audit entries.
+func CountRoleRouting(r io.Reader, now time.Time, project string) (demotions, escalations int) {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 4096), 1<<20)
+	for scanner.Scan() {
+		var e auditEntry
+		if json.Unmarshal(scanner.Bytes(), &e) != nil || (project != "" && e.Project != project) {
+			continue
+		}
+		ts, err := time.Parse(time.RFC3339, e.TS)
+		if err != nil || ts.Before(now.Add(-7*24*time.Hour)) || ts.After(now) || e.Decision != "route" {
+			continue
+		}
+		switch e.Kind {
+		case "demote":
+			demotions++
+		case "escalate":
+			escalations++
+		}
+	}
+	return
+}
+func RoleRoutingCounts(now time.Time, project string) (int, int) {
+	f, err := os.Open(support.Path("policy_audit.jsonl"))
+	if err != nil {
+		return 0, 0
+	}
+	defer f.Close()
+	return CountRoleRouting(f, now, project)
 }

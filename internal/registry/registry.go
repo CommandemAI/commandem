@@ -275,6 +275,7 @@ func PhaseStatusRank(status string) int {
 // Combines the static config with the file's on-disk path so callers
 // can show "edit this" hints.
 type ProjectConfig struct {
+	RolesSuperFloor   string            `json:"roles_super_floor,omitempty" toml:"roles_super_floor,omitempty"`
 	RolesEnforceEdits string            `json:"roles_enforce_edits,omitempty" toml:"roles_enforce_edits,omitempty"`
 	RolesReadCapLines *int              `json:"roles_read_cap_lines,omitempty" toml:"roles_read_cap_lines,omitempty"`
 	RolesTasks        map[string]string `json:"roles_tasks,omitempty" toml:"roles_tasks,omitempty"`
@@ -333,6 +334,7 @@ func (c ProjectConfig) IsLongRunning() bool { return c.ProcessPattern != "" }
 // beacon's TOML schema verbatim so the same TOML files load in either
 // tool.
 type tomlProject struct {
+	RolesSuperFloor   string            `json:"roles_super_floor,omitempty" toml:"roles_super_floor,omitempty"`
 	RolesEnforceEdits string            `json:"roles_enforce_edits,omitempty" toml:"roles_enforce_edits,omitempty"`
 	RolesReadCapLines *int              `json:"roles_read_cap_lines,omitempty" toml:"roles_read_cap_lines,omitempty"`
 	RolesTasks        map[string]string `toml:"roles_tasks"`
@@ -474,6 +476,7 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 			RoadmapDoc:           tp.RoadmapDoc,
 			Roadmap:              tp.Roadmap,
 			Roles:                tp.Roles,
+			RolesSuperFloor:      tp.RolesSuperFloor,
 			RolesEnforceEdits:    tp.RolesEnforceEdits,
 			RolesReadCapLines:    tp.RolesReadCapLines,
 			RolesTasks:           tp.RolesTasks,

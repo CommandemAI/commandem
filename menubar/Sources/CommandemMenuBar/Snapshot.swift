@@ -2207,7 +2207,7 @@ enum Snapshot {
         // Phase 455: one manager owns provider/model curation and makes the
         // global -> per-project inheritance boundary explicit.
         trace("58b-agent-model-manager-roles")
-        shot("58b-agent-model-manager-roles", into: dir, size: CGSize(width: 860, height: 680)) {
+        shot("58b-agent-model-manager-roles", into: dir, size: CGSize(width: 860, height: 900)) {
             AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
                                    initialAgent: "roles", rolesFixture: .fixture)
         }

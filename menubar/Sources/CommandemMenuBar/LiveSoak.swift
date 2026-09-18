@@ -51,6 +51,32 @@ import SwiftUI
 // so liveBuf/scheduleRender/flushRender, the derived-state sync, and every
 // @Observable mutation run for real. Only the pipe itself is simulated.
 enum LiveSoak {
+    // Called during app initialization, before any model reads home_widgets.
+    static func prepareHomeWidgets() {
+        guard enabled,
+              let support = ProcessInfo.processInfo.environment["COMMANDEM_SUPPORT_DIR"],
+              let widgets = ProcessInfo.processInfo.environment["COMMANDEM_SOAK_HOME_WIDGETS"] else { return }
+        do {
+            try writeHomeWidgets(widgets, support: URL(fileURLWithPath: support))
+        } catch {
+            NSLog("commandem-soak: failed writing home_widgets: %@", error.localizedDescription)
+            exit(2)
+        }
+    }
+
+    static func writeHomeWidgets(_ widgets: String, support: URL) throws {
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        let path = support.appendingPathComponent("settings.toml")
+        let current = (try? String(contentsOf: path, encoding: .utf8)) ?? ""
+        // JSON string quoting is valid for these TOML basic-string values.
+        let quoted = String(data: try JSONEncoder().encode(widgets), encoding: .utf8)!
+        let lines = current.components(separatedBy: "\n").filter {
+            !$0.trimmingCharacters(in: .whitespaces).hasPrefix("home_widgets =")
+        }
+        try ("home_widgets = " + quoted + "\n" + lines.joined(separator: "\n"))
+            .write(to: path, atomically: true, encoding: .utf8)
+    }
+
     static var enabled: Bool {
         ProcessInfo.processInfo.commandemEnv("SOAK").map { !$0.isEmpty } ?? false
     }

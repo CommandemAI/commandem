@@ -8,6 +8,13 @@ final class SpendWidgetTests: XCTestCase {
         for key in ["sonnet", "24 turns", "$1.25", "Role worker", "18 turns", "$0.85"] { XCTAssertTrue(text.contains(key), key) }
         XCTAssertEqual(doc.runs.compactMap(\.link), [HomeWidgetLink.url("spend", 0, "usage")])
     }
+    func testRoutingCounts() throws {
+        let rows = try JSONDecoder().decode(SpendWidgetEnvelope.self,
+            from: Data(#"{"demotions":4,"escalations":2}"#.utf8))
+        let text = String(SpendWidgetDocument.render(rows).characters)
+        XCTAssertTrue(text.contains("Requests demoted · 4 (7d)"))
+        XCTAssertTrue(text.contains("Turns escalated · 2 (7d)"))
+    }
     func testDelegatedEdits() throws {
         let data = Data(#"{"delegated_edits":12}"#.utf8)
         let rows = try JSONDecoder().decode(SpendWidgetEnvelope.self, from: data)

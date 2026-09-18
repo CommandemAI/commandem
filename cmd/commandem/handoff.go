@@ -56,7 +56,7 @@ func cmdHandoff(cmd *cobra.Command, args []string) int {
 		return code
 	}
 	if !cmd.Flags().Changed("role") {
-		role = resolveTaskRole(*cfg, "implement")
+		role = resolveTaskRunRole(*cfg, "implement", task, "", model, "").Role
 	}
 
 	// Origin: --from (a project pattern) else the cwd's project else the owner ("").
