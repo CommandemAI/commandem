@@ -19,6 +19,7 @@ import (
 )
 
 type Receipt struct {
+	Role        string  `json:"role,omitempty"`
 	Project     string  `json:"project"`
 	Task        string  `json:"task"`
 	Kind        string  `json:"kind"` // autopilot | runner | ask

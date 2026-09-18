@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -30,6 +31,7 @@ type fleetUsageRow struct {
 	ConsoleURL string   `json:"console_url,omitempty"`
 }
 type fleetUsageReport struct {
+	ByRole        []roleSpend     `json:"by_role,omitempty"`
 	SchemaVersion int             `json:"schema_version"`
 	Rows          []fleetUsageRow `json:"rows"`
 }
@@ -192,7 +194,7 @@ func readFleetUsage(now time.Time) fleetUsageReport {
 	in.TokenCost, in.TokenCostAt = fleetTokenEstimate(now)
 	in.AnthropicAPIKey = os.Getenv("ANTHROPIC_API_KEY") != ""
 	in.OpenAIAPIKey = os.Getenv("OPENAI_API_KEY") != ""
-	return fleetUsageReport{SchemaVersion: 1, Rows: foldFleetUsage(in)}
+	return fleetUsageReport{SchemaVersion: 1, Rows: foldFleetUsage(in), ByRole: foldRoleSpend(receipts, now)}
 }
 
 // fleetTokenEstimate is the 7-day list-price estimate from every project's
@@ -247,6 +249,9 @@ func fleetTokenEstimate(now time.Time) (*float64, time.Time) {
 	return &v, now
 }
 func printFleetUsage(rep fleetUsageReport, now time.Time) {
+	for _, r := range rep.ByRole {
+		fmt.Printf("role=%s 7d $%.2f (reported receipts)\n", r.Role, r.CostUSD)
+	}
 	for _, r := range rep.Rows {
 		value := "unknown"
 		if r.UsedPct != nil {
@@ -270,4 +275,26 @@ func printFleetUsage(rep fleetUsageReport, now time.Time) {
 		}
 		fmt.Printf("%-12s %-12s %-7s %-19s %-23s %s | %s\n", r.Provider, r.Kind, r.Window, value, reset, freshness, r.Source)
 	}
+}
+
+type roleSpend struct {
+	Role    string  `json:"role"`
+	CostUSD float64 `json:"cost_usd"`
+}
+
+// Legacy unlabeled receipts remain unassigned; no invented role attribution.
+func foldRoleSpend(receipts []agents.Receipt, now time.Time) []roleSpend {
+	sums := map[string]float64{}
+	for _, r := range receipts {
+		if r.Role == "" || r.FinishedAt.Before(now.AddDate(0, 0, -7)) || r.FinishedAt.After(now) {
+			continue
+		}
+		sums[r.Role] += r.CostUSD
+	}
+	rows := make([]roleSpend, 0, len(sums))
+	for role, cost := range sums {
+		rows = append(rows, roleSpend{role, cost})
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Role < rows[j].Role })
+	return rows
 }

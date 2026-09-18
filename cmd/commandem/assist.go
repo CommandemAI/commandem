@@ -17,10 +17,16 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/board"
+	"github.com/CommandemAI/commandem/internal/roles"
 	"github.com/spf13/cobra"
 )
 
 func cmdAssist(cmd *cobra.Command, args []string) int {
+	role, roleErr := commandRole(cmd, roles.Research)
+	if roleErr != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", roleErr)
+		return 2
+	}
 	if len(args) < 2 {
 		fmt.Fprintln(os.Stderr, "usage: commandem assist <project> \"<what you need help with>\"")
 		return 2
@@ -43,6 +49,7 @@ func cmdAssist(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: reconcile warning: %v\n", rerr)
 	}
 	r := &agents.AgentRun{
+		Role:       string(role),
 		RunID:      agents.NewRunID(),
 		Project:    cfg.Name,
 		Task:       "HELP REQUEST: " + ask,

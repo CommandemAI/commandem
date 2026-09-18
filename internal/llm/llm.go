@@ -269,6 +269,7 @@ func Resolve(model string) (Provider, error) {
 // provider (no cloud egress). MaxCost (USD per 1M input tokens; 0 = no cap)
 // filters out anything pricier.
 type RoutePref struct {
+	Prefer  string  // explicit role provider; unavailable bindings fail closed
 	Quality string  // "high" | "low" | "" (default high)
 	Local   bool    // require a local provider
 	MaxCost float64 // USD per 1M input tokens; 0 = unlimited
@@ -310,6 +311,19 @@ func Route(pref RoutePref) (Provider, string, error) {
 		return p
 	}
 
+	if pref.Prefer != "" {
+		name := strings.ToLower(strings.TrimSpace(pref.Prefer))
+		if name == "codex" {
+			name = "openai"
+		}
+		if pref.Local && name != "local" && name != "apple" {
+			return nil, "", fmt.Errorf("preferred provider %s conflicts with local requirement", name)
+		}
+		if p := avail(name); p != nil {
+			return p, "preferred: " + name, nil
+		}
+		return nil, "", fmt.Errorf("preferred provider %s unavailable within constraints", name)
+	}
 	if pref.Local {
 		if p := avail("local"); p != nil {
 			return p, "local required: no cloud egress", nil
