@@ -107,7 +107,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 1
 		}
-		accountName, agentHome = account.Name, account.Home
+		accountName, agentHome = account.Name, account.RuntimeHome(agentName)
 	} else if accountName != "" && accountName != agentaccount.DefaultName {
 		fmt.Fprintf(os.Stderr, "commandem: --account is unavailable with --agent %s\n", agentName)
 		return 2

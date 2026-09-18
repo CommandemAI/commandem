@@ -154,13 +154,13 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	if signIn {
 		embedded, _ := cmd.Flags().GetBool("embedded")
 		if embedded {
-			return actions.RunProviderSignInAt(agentFlag, account.Home)
+			return actions.RunProviderSignInAt(agentFlag, account.RuntimeHome(agentFlag))
 		}
-		return actions.OpenProviderSignInAt(agentFlag, account.Home)
+		return actions.OpenProviderSignInAt(agentFlag, account.RuntimeHome(agentFlag))
 	}
 	checkAccount, _ := cmd.Flags().GetBool("check-account")
 	if checkAccount {
-		return cmdCheckProviderAccountAt(cmd.Context(), agentFlag, account.Home, account.Name)
+		return cmdCheckProviderAccountAt(cmd.Context(), agentFlag, account.RuntimeHome(agentFlag), account.Name)
 	}
 
 	// --agent: list a coding agent's CHAT models through the Go-owned

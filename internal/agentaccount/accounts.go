@@ -34,6 +34,23 @@ type Profile struct {
 	CreatedAt time.Time `json:"created_at,omitempty"`
 }
 
+// RuntimeHome is the state root to export when spawning the provider CLI.
+// The inherited default is represented by an empty value unless the parent
+// already selected a root through the provider's environment variable. This
+// distinction is observable for Claude: exporting CLAUDE_CONFIG_DIR=$HOME/.claude
+// selects a different credential namespace than leaving the variable unset,
+// even though `claude auth status` prints the same config directory for both.
+func (p Profile) RuntimeHome(agent string) string {
+	if !strings.EqualFold(p.Name, DefaultName) {
+		return p.Home
+	}
+	provider, err := ProviderFor(agent)
+	if err != nil || strings.TrimSpace(os.Getenv(provider.Environment)) == "" {
+		return ""
+	}
+	return p.Home
+}
+
 type registry struct {
 	Profiles []Profile `json:"profiles"`
 }

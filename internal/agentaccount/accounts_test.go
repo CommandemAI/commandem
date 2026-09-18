@@ -68,3 +68,35 @@ func TestRemovePreservesProfileDirectory(t *testing.T) {
 		t.Fatalf("credential directory was removed: %v", err)
 	}
 }
+
+func TestRuntimeHomeLeavesNativeDefaultEnvironmentUnset(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	defaultProfile, err := Resolve("claude", DefaultName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := defaultProfile.RuntimeHome("claude"); got != "" {
+		t.Fatalf("default runtime home = %q, want inherited environment", got)
+	}
+
+	named, err := Add("claude", "second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := named.RuntimeHome("claude"); got != named.Home {
+		t.Fatalf("named runtime home = %q, want %q", got, named.Home)
+	}
+}
+
+func TestRuntimeHomePreservesExplicitDefaultOverride(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "claude-root")
+	t.Setenv("CLAUDE_CONFIG_DIR", root)
+	profile, err := Resolve("claude", DefaultName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := profile.RuntimeHome("claude"); got != root {
+		t.Fatalf("runtime home = %q, want explicit inherited root %q", got, root)
+	}
+}

@@ -498,7 +498,7 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 			fmt.Fprintln(os.Stderr, "commandem: --analysis and --refresh are Claude-only; Codex quota reads are always fresh and spend no model turn")
 			return 1
 		}
-		report, err := agents.ReadCodexQuotaAt(cmd.Context(), account.Home)
+		report, err := agents.ReadCodexQuotaAt(cmd.Context(), account.RuntimeHome("codex"))
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 1
