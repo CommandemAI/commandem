@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -31,7 +32,7 @@ func TestSaveLoadTOMLRoundTrip(t *testing.T) {
 	// A save stamps the current schema version (the write-back ceiling needs
 	// something to compare against), so the round-tripped value carries it.
 	orig.SchemaVersion = CurrentPrefsSchemaVersion
-	if got != orig {
+	if !reflect.DeepEqual(got, orig) {
 		t.Errorf("round-trip mismatch: got %+v want %+v", got, orig)
 	}
 }
