@@ -1388,7 +1388,14 @@ First state persistence. Both commands write to `~/Library/Application Support/p
 
 Pattern resolution is shared between `ack`, `snooze`, and `open` via `resolveProject` (in `cmd/commandem/verbs.go`).
 
-`stateDir()` returns `~/Library/Application Support/polaris/`; cross-platform support (Linux XDG paths, Windows AppData) waits until anyone actually runs commandem off macOS.
+`stateDir()` uses `internal/support.Dir()`: `COMMANDEM_HOME` (or legacy
+`POLARIS_HOME`) overrides the base; otherwise macOS uses
+`~/Library/Application Support/commandem/`, and Linux/other platforms use
+`$XDG_DATA_HOME/commandem` or `~/.local/share/commandem`. The old `polaris`
+macOS directory is migrated when the current directory is absent.
+`commandem measure --history` reads `measurements.jsonl` under that base.
+The phase-342 snapshot is `docs/data-measure-history.jsonl`; regenerate its
+audit with `python3 scripts/context_audit.py`.
 
 Migration trigger: when state grows beyond ack+snooze (history, configuration, multiple registries, claude session tracking), extract into `internal/store/` with a small Store interface. **(Trigger fired and was honored: `internal/store/` shipped as two narrow primitives -- WriteAtomic + AppendLine -- not a Store interface. See "Migration trigger status" for the rationale on rejecting the interface.)**
 

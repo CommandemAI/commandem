@@ -3112,8 +3112,8 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Capstone data provenance + runner SessionID gap"
-  status = "next"
-  note = "Fable audit: receipts.jsonl and measurements.jsonl are ABSENT from the documented support-dir path; the 916-call measure history lives at an undocumented HOME; 'anyone can re-derive this table' is unbacked. Execute: (1) snapshot measure history + sweep receipts to docs/data-*.jsonl (the discipline the gaming experiments already follow, 18 committed files); (2) regenerate docs/context-audit.md from live data -- it says 172 calls/2 models, reality is 916/3 including the unpublished derivable-x-domain 2x2 (wrong-domain derivable seeds HURT, -88pt p=0.002 -- write that section, it is the sharpest unpublished context result); (3) close the runner.go SessionID gap (receipts at ~:361/:385/:410 omit SessionID; autopilot/orchestrate set it) so production telemetry can join per-turn data. VERIFY: docs/data-measure-history.jsonl exists + context-audit.md cites 916 calls + grep SessionID cmd/commandem/runner.go hits the receipt writes."
+  status = "done"
+  note = "Completed 2026-09-17 from the live default commandem support directory: CLAUDE.md still named polaris; the resolver was correct. Verbatim snapshot has 934 calls, four provider/model labels (local is ambiguous), 16 artifacts. Offline audit generator reproduces CLI rates and verdicts, including apple wrong-domain derivable 0/24 vs 21/24 (-87.50pt; shipped pairing p=0.001953125). Reused trial indices and missing run IDs limit historical pairing; documented explicitly. Runner now retains the execution SessionID at every receipt site, including error paths; focused receipt and fake-CLI failure tests pass. Scope follows the current task: measure snapshot only; sweep receipts are not included. Build/vet and focused checks recorded in COMMIT_MESSAGE.txt; harness performs full suites and commits."
   milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 

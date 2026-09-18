@@ -449,6 +449,12 @@ func Execute(ctx context.Context, workingDir, task, mode, model, effort string, 
 	return runClaude(ctx, workingDir, task, executeMode(mode), model, effort, memLimitMB)
 }
 
+// ExecuteTurn is Execute with the session join key retained, including when
+// a turn emits a session before failing. Permissions are identical to Execute.
+func ExecuteTurn(ctx context.Context, workingDir, task, mode, model, effort string, memLimitMB int) (string, string, float64, error) {
+	return runClaudeTurn(ctx, workingDir, task, executeMode(mode), model, effort, "", memLimitMB, false, nil)
+}
+
 // executeMode resolves a stored mode to the permission mode used for
 // EXECUTION: plan / "" -> acceptEdits (the safe write default); any other mode
 // is forwarded verbatim (the user's explicit choice, still floored by the
@@ -990,19 +996,19 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 		// reports the failure; fall back to stderr for OS-level or
 		// claude-startup failures.
 		if errMsg != "" {
-			return "", "", 0, fmt.Errorf("claude (%s) failed: %s", mode, errMsg)
+			return "", sessionID, cost, fmt.Errorf("claude (%s) failed: %s", mode, errMsg)
 		}
-		return "", "", 0, fmt.Errorf("claude (%s) failed: %s",
+		return "", sessionID, cost, fmt.Errorf("claude (%s) failed: %s",
 			mode, strings.TrimSpace(stderr.String()))
 	}
 	if errMsg != "" {
-		return "", "", 0, fmt.Errorf("claude (%s) failed: %s", mode, errMsg)
+		return "", sessionID, cost, fmt.Errorf("claude (%s) failed: %s", mode, errMsg)
 	}
 	// claude exited cleanly but we couldn't read its whole stream (e.g. a
 	// line past the 8MB cap): the result is incomplete, so fail loudly
 	// rather than returning a silently-truncated plan/output.
 	if scanErr != nil {
-		return "", "", 0, fmt.Errorf("claude (%s) output unreadable: %w", mode, scanErr)
+		return "", sessionID, cost, fmt.Errorf("claude (%s) output unreadable: %w", mode, scanErr)
 	}
 	return strings.TrimSpace(resultText), sessionID, cost, nil
 }
