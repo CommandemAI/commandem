@@ -28,7 +28,8 @@ import (
 // It round-trips through `commandem manifest <pattern> --json` (read) and
 // `--write` (apply a patch from stdin), and backs the app's structured editor.
 type ManifestFields struct {
-	Roles map[string]string `json:"roles,omitempty"` // nil leaves existing bindings untouched
+	RolesTasks map[string]string `json:"roles_tasks,omitempty" toml:"roles_tasks,omitempty"`
+	Roles      map[string]string `json:"roles,omitempty"` // nil leaves existing bindings untouched
 
 	Name                 string   `json:"name"`        // read-only (rename is separate)
 	WorkingDir           string   `json:"working_dir"` // read-only
@@ -59,6 +60,7 @@ func ReadManifestFields(repoPath string) (ManifestFields, error) {
 	}
 	return ManifestFields{
 		Roles:                tp.Roles,
+		RolesTasks:           tp.RolesTasks,
 		Name:                 tp.Name,
 		WorkingDir:           tp.WorkingDir,
 		IconEmoji:            tp.IconEmoji,
@@ -146,6 +148,9 @@ func WriteManifestFields(repoPath string, f ManifestFields) error {
 		}
 	}
 
+	if f.RolesTasks != nil {
+		lines = tomledit.SetStringMapInSection(lines, "roles.tasks", f.RolesTasks, cur.RolesTasks, phaseBlockStartPrefix)
+	}
 	if f.Roles != nil {
 		lines = tomledit.SetStringMapInSection(lines, "roles", f.Roles, cur.Roles, phaseBlockStartPrefix)
 	}
@@ -252,4 +257,13 @@ func equalStrings(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+func (p *tomlProject) UnmarshalTOML(value interface{}) error {
+	type plain tomlProject
+	tasks, err := tomledit.DecodeRoleTables(value, (*plain)(p))
+	if tasks != nil {
+		p.RolesTasks = tasks
+	}
+	return err
 }

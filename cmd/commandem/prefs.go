@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -37,6 +38,12 @@ var knownPrefs = []struct {
 	Desc  string
 	Valid []string // empty = any string accepted
 }{
+	{Key: "roles_tasks", Desc: "Replace all task-role preferences with a JSON object (kind: role); --clear resets all tasks"},
+	{Key: "roles.tasks.plan", Desc: "Role for plan tasks"},
+	{Key: "roles.tasks.review", Desc: "Role for review tasks"},
+	{Key: "roles.tasks.implement", Desc: "Role for implement tasks"},
+	{Key: "roles.tasks.research", Desc: "Role for research tasks"},
+	{Key: "roles.tasks.trivial", Desc: "Role for trivial tasks"},
 	{Key: "roles.super", Desc: "Planning and review agent/model binding"},
 	{Key: "roles.worker", Desc: "Implementation agent/model binding"},
 	{Key: "roles.research", Desc: "Research agent/model binding"},
@@ -255,7 +262,17 @@ func prefsGet(prefs support.Preferences, key string) int {
 }
 
 func prefsGetValue(prefs support.Preferences, key string) string {
+	if key == "roles_tasks" {
+		if len(prefs.RolesTasks) == 0 {
+			return ""
+		}
+		value, _ := json.Marshal(prefs.RolesTasks)
+		return string(value)
+	}
 	if strings.HasPrefix(key, "roles.") {
+		if strings.HasPrefix(key, "roles.tasks.") {
+			return prefs.RolesTasks[strings.TrimPrefix(key, "roles.tasks.")]
+		}
 		return prefs.Roles[strings.TrimPrefix(key, "roles.")]
 	}
 	switch key {
@@ -332,7 +349,33 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 	if kp == nil {
 		return fmt.Errorf("unknown preference %q", key)
 	}
+	if key == "roles_tasks" {
+		var tasks map[string]string
+		if err := json.Unmarshal([]byte(value), &tasks); err != nil || tasks == nil {
+			return fmt.Errorf("roles_tasks must be a JSON object mapping task kinds to roles")
+		}
+		for kind, role := range tasks {
+			if !roles.ValidTask(kind) {
+				return fmt.Errorf("unknown task kind %q", kind)
+			}
+			if !roles.Role(role).Valid() {
+				return fmt.Errorf("unknown role %q for task %s", role, kind)
+			}
+		}
+		prefs.RolesTasks = tasks
+		return support.SavePreferences(*prefs)
+	}
 	if strings.HasPrefix(key, "roles.") {
+		if strings.HasPrefix(key, "roles.tasks.") {
+			if !roles.Role(value).Valid() {
+				return fmt.Errorf("unknown role %q", value)
+			}
+			if prefs.RolesTasks == nil {
+				prefs.RolesTasks = make(map[string]string)
+			}
+			prefs.RolesTasks[strings.TrimPrefix(key, "roles.tasks.")] = value
+			return support.SavePreferences(*prefs)
+		}
 		if _, err := roles.Parse(value); err != nil {
 			return err
 		}
@@ -420,8 +463,16 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 }
 
 func prefsClear(prefs *support.Preferences, key string) error {
+	if key == "roles_tasks" {
+		prefs.RolesTasks = nil
+		return support.SavePreferences(*prefs)
+	}
 	if strings.HasPrefix(key, "roles.") {
-		delete(prefs.Roles, strings.TrimPrefix(key, "roles."))
+		if strings.HasPrefix(key, "roles.tasks.") {
+			delete(prefs.RolesTasks, strings.TrimPrefix(key, "roles.tasks."))
+		} else {
+			delete(prefs.Roles, strings.TrimPrefix(key, "roles."))
+		}
 		return support.SavePreferences(*prefs)
 	}
 	switch key {

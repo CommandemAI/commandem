@@ -993,9 +993,9 @@ AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by def
 | `--tag` | Restrict to projects with this tag. |
 | `--yes` | Skip the confirmation before --post. |
 
-### `commandem roles [<pattern>] | set <role> <agent/model> [<pattern>]`
+### `commandem roles [<pattern>] | set <role> <agent/model> [<pattern>] | set-task <kind> <role> [<pattern>]`
 
-Show or set role bindings (manifest > global > default).
+Show or set role bindings and task preferences (manifest > global > default).
 
 | flag | meaning |
 |---|---|

@@ -122,6 +122,7 @@ enum AgentModelPreferences {
 struct AgentModelSettingsView: View {
     let projects: [String]
     let commandemPath: String?
+    let rolesFixture: RolesSettingsPayload?
 
     @Environment(\.dismiss) private var dismiss
     @AppStorage(AgentModelPreferences.key) private var catalogRaw = ""
@@ -137,7 +138,8 @@ struct AgentModelSettingsView: View {
     @State private var agentAccounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
     @State private var showAgentAccounts = false
 
-    init(projects: [String], commandemPath: String?, initialAgent: String = "claude") {
+    init(projects: [String], commandemPath: String?, initialAgent: String = "claude", rolesFixture: RolesSettingsPayload? = nil) {
+        self.rolesFixture = rolesFixture
         self.projects = projects
         self.commandemPath = commandemPath
         _selectedAgent = State(initialValue: initialAgent)
@@ -194,11 +196,18 @@ struct AgentModelSettingsView: View {
                     .frame(minWidth: 190, idealWidth: 220, maxWidth: 250)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
+                        if selectedAgent == "roles" {
+                            RolesSettingsPane(project: scopeProject, commandemPath: commandemPath,
+                                              shownAgents: visibleAgents, catalogRaw: catalogRaw,
+                                              fixture: rolesFixture)
+                                .id(scopeProject)
+                        } else {
                         defaultsSection
                         agentSection
                         if AgentAccountProfiles.supports(selectedAgent) { agentAccountsSection }
                         if selectedAgent == "local" { localServerSection }
                         modelsSection
+                        }
                     }
                     .padding(18)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -244,6 +253,14 @@ struct AgentModelSettingsView: View {
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(spacing: 4) {
+                    Button { selectedAgent = "roles" } label: {
+                        Label(RolesSettingsPayload.railEntry, systemImage: "person.3.sequence")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(9)
+                            .background(selectedAgent == "roles" ? Color.accentColor.opacity(0.13) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 7))
+                    }.buttonStyle(.plain)
+                    Divider()
                     ForEach(orderedAgents, id: \.self) { agent in
                         Button { selectedAgent = agent } label: {
                             HStack(spacing: 8) {
@@ -273,10 +290,10 @@ struct AgentModelSettingsView: View {
             Divider()
             HStack {
                 Button { moveAgent(-1) } label: { Image(systemName: "arrow.up") }
-                    .disabled(orderedAgents.first == selectedAgent)
+                    .disabled(selectedAgent == "roles" || orderedAgents.first == selectedAgent)
                     .help("Move earlier")
                 Button { moveAgent(1) } label: { Image(systemName: "arrow.down") }
-                    .disabled(orderedAgents.last == selectedAgent)
+                    .disabled(selectedAgent == "roles" || orderedAgents.last == selectedAgent)
                     .help("Move later")
                 Spacer()
                 Text("\(visibleAgents.count) shown")
