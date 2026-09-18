@@ -2437,6 +2437,25 @@ final class HoverBarButton: NSView {
     }
 }
 
+/// Pure geometry for the hover bar: where to put it so it never covers a code
+/// card's header (the Copy control). Flipped coordinates (y grows downward,
+/// as in NSTextView). Testable without a text view.
+enum HoverBarPlacement {
+    /// Returns `bar` unchanged when it overlaps no header; otherwise the same
+    /// rect moved to sit just BELOW the lowest overlapped header (the code body
+    /// beneath has no controls), clamped to `bounds`. If that would leave the
+    /// bounds, it moves ABOVE the header instead.
+    static func avoidingHeaders(bar: NSRect, headers: [NSRect], bounds: NSRect, gap: CGFloat = 4) -> NSRect {
+        let hits = headers.filter { $0.intersects(bar) }
+        guard let lowest = hits.max(by: { $0.maxY < $1.maxY }) else { return bar }
+        var moved = bar
+        moved.origin.y = lowest.maxY + gap
+        if moved.maxY <= bounds.maxY { return moved }
+        moved.origin.y = max(bounds.minY, lowest.minY - gap - bar.height)
+        return moved
+    }
+}
+
 final class HoverTextView: NSTextView {
     private var tracking: NSTrackingArea?
 
@@ -2530,6 +2549,14 @@ final class HoverTextView: NSTextView {
             var y = anchorY + off.y
             x = min(max(0, x), max(0, bounds.width - size.width))
             y = min(max(0, y), max(0, bounds.height - size.height))
+            // A code card's header carries its own control (the Copy chip) at
+            // the card's RIGHT edge -- exactly where this bar floats. When the
+            // bar would cover a header, drop it to just under that header
+            // (over the code body, which has no controls). Owner, 2026-09-17:
+            // "I couldn't click the copy button because the overlay covered it".
+            y = HoverBarPlacement.avoidingHeaders(
+                bar: NSRect(x: x, y: y, width: size.width, height: size.height),
+                headers: codeHeaderRects(in: full), bounds: bounds).origin.y
             b.frame = NSRect(x: x, y: y, width: size.width, height: size.height)
             // A drag stores the DELTA FROM THE ANCHOR (the setter clamps it to
             // the fine-tune band) -- never a corner-relative distance, which is
@@ -2559,6 +2586,29 @@ final class HoverTextView: NSTextView {
     /// hover bar can anchor to the message's real top-right edge rather than the
     /// full container width. Same union-of-enclosing-rects basis the bubble fill
     /// uses (BubbleLayoutManager.rect), plus the container origin.
+    /// The on-screen rect of each code card's HEADER LINE (language chip +
+    /// Copy control) within a message range: the first line of every
+    /// blockAttr(kind: .code) run. Used to keep the hover bar off the only
+    /// control a bubble's content carries.
+    private func codeHeaderRects(in charRange: NSRange) -> [NSRect] {
+        guard let ts = textStorage, let lm = layoutManager, let tc = textContainer else { return [] }
+        var rects: [NSRect] = []
+        let o = textContainerOrigin
+        ts.enumerateAttribute(TranscriptDoc.blockAttr, in: charRange) { value, clipped, _ in
+            guard let deco = value as? BlockDecoration, deco.kind == .code, clipped.length > 0 else { return }
+            let nsText = ts.string as NSString
+            let headerLine = nsText.lineRange(for: NSRange(location: clipped.location, length: 0))
+            let glyphs = lm.glyphRange(forCharacterRange: headerLine, actualCharacterRange: nil)
+            guard glyphs.length > 0 else { return }
+            var union = NSRect.zero
+            lm.enumerateEnclosingRects(forGlyphRange: glyphs,
+                                       withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                                       in: tc) { r, _ in union = union.isEmpty ? r : union.union(r) }
+            if union.height > 1 { rects.append(union.offsetBy(dx: o.x, dy: o.y)) }
+        }
+        return rects
+    }
+
     private func bubbleTightRect(for charRange: NSRange) -> NSRect? {
         guard let lm = layoutManager, let tc = textContainer, charRange.length > 0 else { return nil }
         let glyphs = lm.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
