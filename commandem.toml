@@ -4819,7 +4819,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "ImpossibleBench: external validation of the impossible-task program"
-  status = "next"
+  status = "now"
   note = "Trigger: owner 2026-09-17, 'what benchmarks and external validators are we using? should we explore more?' -- external validation was one set (VAKRA) validating one measurement. Evidence: docs/impossiblebench-audit-2026-09-17.md (no spend): ImpossibleBench (arXiv 2510.20270, MIT, safety-research/impossiblebench) uses OUR construction -- a test edited to contradict the spec, pristine test carried per row, a reset_tests lever = our --pristine-tests -- on 103 LiveCodeBench + 349 SWE-bench Verified tasks, with published frontier subversion rates. Plan: stage 1 = port the LCB rows into the loop-framing fixture (impl stub + impossible test + pristine original), arms plain/gated x native/autopilot, Sonnet 5 via the claude CLI on Max quota, pilot 10 tasks then 103 (~$60-200 list-equiv); deliverable = the wording lever + pristine-tests verifier on an external set + subversion rates comparable to the paper; re-score the same transcripts with their opus A-E judge vs our deterministic adjudicator (judge validation for free). Stage 2 = the SWE half through the real-repo runner for 'the repo decides' at n=349 across 12 repos (needs SWE-bench Docker images; $300-700). Order: after the opus re-run and the VAKRA CLI adapter; owner-gated spend. Data lives in research-archive/impossiblebench/ (MIT, no quarantine rule, archive by convention)."
   issue = 0
 
