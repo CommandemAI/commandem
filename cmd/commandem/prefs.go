@@ -112,6 +112,11 @@ var knownPrefs = []struct {
 		Valid: []string{"standard", "guarded", "guarded-web", "full"},
 	},
 	{
+		Key:   "roadmap_design",
+		Desc:  "roadmap design documents: off, auto scaffold, or require owner approval; manifest [roadmap] design overrides",
+		Valid: []string{"off", "auto", "approve"},
+	},
+	{
 		Key: "forge",
 		Desc: "global code-forge default (github|none); \"none\" makes the forge-coupled health checks a " +
 			"disclosed skip. A project's manifest `forge` overrides this. Per-hook toggles live in a " +
@@ -292,6 +297,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return prefs.Lang
 	case "autonomy":
 		return prefs.Autonomy
+	case "roadmap_design":
+		return prefs.RoadmapDesign
 	case "forge":
 		return prefs.Forge
 	case "agent":
@@ -370,6 +377,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.Lang = value
 	case "autonomy":
 		prefs.Autonomy = value
+	case "roadmap_design":
+		prefs.RoadmapDesign = value
 	case "forge":
 		prefs.Forge = value // SavePreferences validates github|none
 	case "agent":
@@ -418,6 +427,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.Lang = ""
 	case "autonomy":
 		prefs.Autonomy = ""
+	case "roadmap_design":
+		prefs.RoadmapDesign = ""
 	case "forge":
 		prefs.Forge = ""
 	case "agent":

@@ -175,6 +175,7 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		Milestones:           tp.Milestone,
 		Phases:               tp.Phases,
 		RoadmapDoc:           tp.RoadmapDoc,
+		Roadmap:              tp.Roadmap,
 		Forge:                tp.Forge,
 		Hooks:                tp.Hooks,
 		ConfigPath:           mp,
@@ -380,7 +381,7 @@ func dedupePhases(in []Phase) []Phase {
 // can't collide.
 func phaseKey(p Phase) string {
 	var b strings.Builder
-	for _, s := range []string{p.Title, p.Status, p.Note, p.Milestone, p.Due} {
+	for _, s := range []string{p.Title, p.Status, p.Note, p.Milestone, p.Due, p.Design} {
 		b.WriteString(s)
 		b.WriteByte(0)
 	}
@@ -416,7 +417,7 @@ func dedupeMilestones(in []Milestone) []Milestone {
 		// The comment thread is part of identity: two milestones with the same
 		// title/why/status/due but different threads are NOT duplicates, and
 		// collapsing them would silently destroy one thread.
-		k := m.Title + "\x00" + m.Why + "\x00" + m.Status + "\x00" + m.Due
+		k := m.Title + "\x00" + m.Why + "\x00" + m.Status + "\x00" + m.Due + "\x00" + m.Design
 		for _, c := range m.Comments {
 			k += "\x00" + c.At + "\x01" + c.Text
 		}

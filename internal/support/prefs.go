@@ -24,6 +24,7 @@ import (
 // `omitzero` omits 0 but NOT empty strings. So strings use omitempty and ints
 // use omitzero -- each with the option that actually drops its zero value.
 type Preferences struct {
+	RoadmapDesign string `json:"roadmap_design,omitempty" toml:"roadmap_design,omitempty"`
 	// SchemaVersion is the on-disk schema stamp. Reads TOLERATE a future version
 	// (unknown keys are ignored); only WRITE-BACK enforces the ceiling, refusing
 	// to rewrite -- and thus downgrade -- a file a newer binary wrote.
@@ -321,6 +322,12 @@ var ErrPrefsFromNewerBinary = errors.New("settings.toml was written by a newer c
 // we never touch the lines we didn't mean to change. The schema ceiling is the
 // belt-and-braces guard for a genuinely breaking future change.
 func SavePreferences(p Preferences) error {
+	switch p.RoadmapDesign {
+	case "", "off", "auto", "approve":
+	default:
+		return fmt.Errorf("invalid roadmap_design %q (want off|auto|approve)", p.RoadmapDesign)
+	}
+
 	if p.DefaultMode != "" && !ValidModeNames[p.DefaultMode] {
 		return fmt.Errorf("invalid default_mode %q", p.DefaultMode)
 	}
@@ -414,6 +421,7 @@ func SavePreferences(p Preferences) error {
 	setStr("statusline_format", p.StatuslineFormat, cur.StatuslineFormat)
 	setStr("agent_name", strings.TrimSpace(p.AgentName), strings.TrimSpace(cur.AgentName))
 	setStr("forge", p.Forge, cur.Forge)
+	setStr("roadmap_design", p.RoadmapDesign, cur.RoadmapDesign)
 	setStr("agent", p.Agent, cur.Agent)
 	setStr("snooze_duration", p.SnoozeDuration, cur.SnoozeDuration)
 	setStr("usage_refresh_interval", p.UsageRefreshInterval, cur.UsageRefreshInterval)

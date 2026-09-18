@@ -1,0 +1,224 @@
+package roadmap
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
+)
+
+// DesignPreference applies manifest > global > off. Unknown settings fail closed
+// at the CLI boundary instead of silently disabling an approval requirement.
+func DesignPreference(cfg registry.ProjectConfig) (string, error) {
+	v := cfg.Roadmap.Design
+	if v == "" {
+		p, err := support.LoadPreferences()
+		if err != nil {
+			return "", err
+		}
+		v = p.RoadmapDesign
+	}
+	if v == "" {
+		v = "off"
+	}
+	switch v {
+	case "off", "auto", "approve":
+		return v, nil
+	}
+	return "", fmt.Errorf("invalid roadmap design preference %q (want off|auto|approve)", v)
+}
+
+// DesignDocument is derived, never persisted in the manifest. Remote links are
+// surfaced without network I/O; approval requires a local, hashable document.
+type DesignDocument struct{ Resolved, Status, Body string }
+
+func ReadDesign(wd, link string, index int) (DesignDocument, error) {
+	d := DesignDocument{Status: "draft"}
+	if link == "" {
+		matches, _ := filepath.Glob(filepath.Join(wd, "docs", fmt.Sprintf("design-%d-*.md", index)))
+		if len(matches) == 0 {
+			return d, fmt.Errorf("no design document for item %d", index)
+		}
+		link = matches[0]
+	}
+	if strings.HasPrefix(link, "https://") || strings.HasPrefix(link, "http://") {
+		d.Resolved = link
+		return d, fmt.Errorf("remote design %s: open the URL; approval requires a local document", link)
+	}
+	if !filepath.IsAbs(link) {
+		link = filepath.Join(wd, link)
+	}
+	d.Resolved = filepath.Clean(link)
+	raw, err := os.ReadFile(d.Resolved)
+	if err != nil {
+		return d, err
+	}
+	meta, body := designParts(string(raw))
+	d.Body = body
+	if meta["status"] == "approved" && meta["approved_hash"] == designHash(body) {
+		d.Status = "approved"
+	}
+	return d, nil
+}
+
+// Split on complete delimiter lines, preserving every byte of the body (also
+// CRLF) so approval means the exact text following the frontmatter.
+func designParts(raw string) (map[string]string, string) {
+	meta := map[string]string{}
+	lines := strings.SplitAfter(raw, "\n")
+	if len(lines) == 0 || strings.TrimRight(lines[0], "\r\n") != "---" {
+		return meta, raw
+	}
+	offset := len(lines[0])
+	for _, line := range lines[1:] {
+		offset += len(line)
+		if strings.TrimRight(line, "\r\n") == "---" {
+			return meta, raw[offset:]
+		}
+		key, value, ok := strings.Cut(strings.TrimSpace(line), ":")
+		if ok {
+			meta[key] = strings.Trim(strings.TrimSpace(value), "\"'")
+		}
+	}
+	return map[string]string{}, raw
+}
+func designHash(body string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(body))) }
+func ApproveDesign(wd, link string, index int) error {
+	if agents.IsUnattendedChild() {
+		return fmt.Errorf("--approve-design is refused inside an unattended agent run; only the owner may approve a design")
+	}
+	d, err := ReadDesign(wd, link, index)
+	if err != nil {
+		return err
+	}
+	raw := fmt.Sprintf("---\nstatus: approved\napproved_at: %s\napproved_hash: %s\n---\n%s", time.Now().UTC().Format(time.RFC3339), designHash(d.Body), d.Body)
+	info, err := os.Stat(d.Resolved)
+	if err != nil {
+		return err
+	}
+	return store.WriteAtomic(d.Resolved, []byte(raw), info.Mode().Perm())
+}
+
+// CapDesignBody caps bytes on a line boundary, never inside a UTF-8 scalar.
+func CapDesignBody(body string) (string, bool) {
+	const limit = 48 * 1024
+	if len(body) <= limit {
+		return body, false
+	}
+	end := strings.LastIndexByte(body[:limit], '\n')
+	if end < 0 {
+		return "", true
+	}
+	return body[:end+1], true
+}
+
+// DesignInfo is the computed JSON contract. It belongs to the read view, not
+// the registry's persisted phase/milestone schema, and cannot be written back
+// to commandem.toml by the roadmap writer.
+type DesignInfo struct {
+	DesignStatus    string `json:"design_status"`
+	DesignResolved  string `json:"design_resolved,omitempty"`
+	DesignBody      string `json:"design_body,omitempty"`
+	DesignTruncated bool   `json:"design_truncated,omitempty"`
+}
+
+type PhaseView struct {
+	registry.Phase
+	DesignInfo
+}
+
+type MilestoneView struct {
+	registry.Milestone
+	DesignInfo
+}
+
+func designInfo(wd, link string, index int) DesignInfo {
+	d, _ := ReadDesign(wd, link, index)
+	body, truncated := CapDesignBody(d.Body)
+	return DesignInfo{DesignStatus: d.Status, DesignResolved: d.Resolved,
+		DesignBody: body, DesignTruncated: truncated}
+}
+
+// Resolve before display sorting/merging so convention filenames always use
+// authored indices and shared designs resolve in their source repository.
+func PhaseViews(wd string, phases []registry.Phase) []PhaseView {
+	out := make([]PhaseView, 0, len(phases))
+	for i, p := range phases {
+		out = append(out, PhaseView{p, designInfo(wd, p.Design, i+1)})
+	}
+	return out
+}
+
+func MilestoneViews(wd string, milestones []registry.Milestone) []MilestoneView {
+	out := make([]MilestoneView, 0, len(milestones))
+	for i, m := range milestones {
+		out = append(out, MilestoneView{m, designInfo(wd, m.Design, i+1)})
+	}
+	return out
+}
+
+// ScaffoldDesign never overwrites an existing draft or approved document.
+func ScaffoldDesign(wd, kind string, index int, title string) (string, error) {
+	var slug strings.Builder
+	separator := false
+	for _, r := range strings.ToLower(title) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			if separator && slug.Len() > 0 {
+				slug.WriteByte('-')
+			}
+			slug.WriteRune(r)
+			separator = false
+		} else {
+			separator = true
+		}
+		if slug.Len() >= 80 {
+			break
+		}
+	}
+	if slug.Len() == 0 {
+		slug.WriteString("untitled")
+	}
+	prefix := ""
+	if kind == "milestone" {
+		prefix = "milestone-"
+	}
+	link := filepath.Join("docs", fmt.Sprintf("design-%d-%s%s.md", index, prefix, slug.String()))
+	path := filepath.Join(wd, link)
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return "", err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	if err != nil {
+		if os.IsExist(err) {
+			return link, nil
+		}
+		return "", err
+	}
+	body := fmt.Sprintf("---\nstatus: draft\n---\n# %s\n\n## Trigger\n\n## Evidence\n\n## Mechanism\n\n## Change\n\n## Verify gate\n\n## Confidence\n", strings.Join(strings.Fields(title), " "))
+	_, err = f.WriteString(body)
+	closeErr := f.Close()
+	if err != nil {
+		return "", err
+	}
+	return link, closeErr
+}
+
+func GateDesign(wd string, phase *registry.Phase, index int, force bool) error {
+	d, err := ReadDesign(wd, phase.Design, index)
+	if err == nil && d.Status == "approved" {
+		return nil
+	}
+	if !force {
+		return fmt.Errorf("phase %d design is missing or draft; review it and run --set %d --approve-design before --status now (or use --force)", index, index)
+	}
+	phase.Comments = append(phase.Comments, registry.PhaseComment{Text: "moved to now with an unapproved design (--force)", At: time.Now().UTC().Format(time.RFC3339)})
+	return nil
+}

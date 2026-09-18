@@ -29,6 +29,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/brief"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -1092,6 +1093,17 @@ func checkRoadmapCurrency(workingDir string) Result {
 	if active > 0 {
 		r.Status = StatusPass
 		r.Message = fmt.Sprintf("roadmap current (%d phase(s) marked now/next)", active)
+		if pref, err := roadmap.DesignPreference(m); err == nil && pref == "approve" {
+			for i, p := range m.Phases {
+				if p.Status != "now" {
+					continue
+				}
+				d, err := roadmap.ReadDesign(workingDir, p.Design, i+1)
+				if err != nil || d.Status != "approved" {
+					r.Message += fmt.Sprintf("; phase %d design unapproved", i+1)
+				}
+			}
+		}
 		return r
 	}
 	r.Status = StatusFail

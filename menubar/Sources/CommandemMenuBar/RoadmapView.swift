@@ -564,6 +564,17 @@ extension RoadmapView {
             }
         }
 
+        if let path = p.design_resolved, !path.isEmpty {
+            out.append(line("Design\n", .systemFont(ofSize: 12, weight: .semibold), .labelColor, before: 12))
+            out.append(DocDecor.pill(RoadmapDesignDocument.statusLabel(p),
+                                      fill: p.design_status == "approved" ? .systemGreen : .systemOrange,
+                                      textColor: .white))
+            out.append(line("\n" + RoadmapDesignDocument.body(p) + "\n", body, .labelColor))
+            if RoadmapDesignDocument.isTruncated(p) {
+                out.append(line("Preview limited to 48 KB. Open in editor for the full design.\n", small, .secondaryLabelColor))
+            }
+        }
+
         if (p.note ?? "").isEmpty && tasks.isEmpty && comments.isEmpty {
             out.append(line("No note, tasks or comments on this phase yet.",
                             body, .tertiaryLabelColor, before: 10))
@@ -2632,6 +2643,9 @@ struct RoadmapView: View {
             phaseHeader(idx)
             taskList(idx)
             commentList(idx)
+            if selectedOpen == idx {
+                designSection(idx)
+            }
         }
         .padding(Space.sm)
         .padding(.leading, 3)
@@ -2654,6 +2668,25 @@ struct RoadmapView: View {
         // background the comment above depends on: still ONE ZStack, one
         // .background, no new layout container.
         .background { PhaseCardBackground(color: sc) }
+    }
+
+    @ViewBuilder private func designSection(_ idx: Int) -> some View {
+        let phase = phases[idx]
+        if let path = phase.design_resolved, !path.isEmpty {
+            RoadmapDesignSection(phase: phase, approve: {
+                Task {
+                    let result = await run(["roadmap", project, "--set", "\(idx + 1)", "--approve-design"])
+                    if result.ok { await reload() }
+                    else { model.flash(result.combined) }
+                }
+            }, open: {
+                if path.hasPrefix("https://") || path.hasPrefix("http://") {
+                    if let url = URL(string: path) { NSWorkspace.shared.open(url) }
+                } else {
+                    openFileInVSCode(path) { model.flash($0) }
+                }
+            })
+        }
     }
 
     private func phaseHeader(_ idx: Int) -> some View {
@@ -3209,8 +3242,9 @@ struct RoadmapView: View {
     private func setStatus(_ idx: Int, _ s: String) async {
         guard idx < phases.count else { return }
         busy = true
-        _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--status", s])
+        let result = await run(["roadmap", project, "--set", "\(idx + 1)", "--status", s])
         busy = false
+        if !result.ok { model.flash(result.combined); return }
         await reload()
     }
 
@@ -3394,6 +3428,12 @@ struct RoadmapView: View {
 // shells out. milestone is the title of the goal this phase supports ("" = not
 // aligned to one).
 struct RoadmapPhase: Codable, Hashable {
+    var design: String?
+    var design_resolved: String?
+    var design_status: String?
+    var design_body: String?
+    var design_truncated: Bool?
+
     var title: String
     var status: String
     var note: String?
@@ -3462,6 +3502,12 @@ struct MilestoneRef: Identifiable, Hashable {
 }
 
 struct RoadmapMilestone: Codable, Hashable {
+    var design: String?
+    var design_resolved: String?
+    var design_status: String?
+    var design_body: String?
+    var design_truncated: Bool?
+
     var title: String
     var why: String?
     var status: String?
