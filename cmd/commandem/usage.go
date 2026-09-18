@@ -469,6 +469,21 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	analysis, _ := cmd.Flags().GetBool("analysis")
 	refresh, _ := cmd.Flags().GetBool("refresh")
 
+	fleet, _ := cmd.Flags().GetBool("fleet")
+	if fleet {
+		if refresh || analysis || cmd.Flags().Changed("agent") {
+			fmt.Fprintln(os.Stderr, "commandem: --fleet cannot be combined with --agent, --refresh or --analysis")
+			return 2
+		}
+		now := time.Now()
+		report := readFleetUsage(now)
+		if jsonOut {
+			return emitJSON(report)
+		}
+		printFleetUsage(report, now)
+		return 0
+	}
+
 	agent, _ := cmd.Flags().GetString("agent")
 	if agent == "codex" {
 		if analysis || refresh {

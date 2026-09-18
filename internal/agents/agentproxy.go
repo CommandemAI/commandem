@@ -818,6 +818,7 @@ func (geminiAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 		// in the session file.
 		return []ChatEvent{{Event: "tool_result", ToolID: e.ToolID, Text: cappedToolText(e.Output), ToolError: e.Status != "" && e.Status != "success", Ts: ts}}, ""
 	case "error":
+		RecordGeminiQuotaObservation(e.Message, false, now)
 		if e.Severity == "warning" {
 			return []ChatEvent{{Event: "notice", Text: e.Message, Ts: ts}}, ""
 		}
@@ -828,8 +829,10 @@ func (geminiAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 			if message == "" {
 				message = "Gemini turn ended with status " + e.Status
 			}
+			RecordGeminiQuotaObservation(message, false, now)
 			return []ChatEvent{{Event: "error", Message: message, Ts: ts}}, ""
 		}
+		RecordGeminiQuotaObservation("", true, now)
 		return []ChatEvent{{Event: "result", Ts: ts, PromptTokens: e.Stats.InputTokens, OutputTokens: e.Stats.OutputTokens}}, ""
 	}
 	return nil, ""

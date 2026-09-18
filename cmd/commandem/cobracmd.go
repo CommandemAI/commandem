@@ -800,6 +800,7 @@ func subcommands() []*cobra.Command {
 			}, cmdStats)),
 		leafCobra("usage", "Aggregate Claude usage across projects. Set ANTHROPIC_ADMIN_KEY to also report ground-truth API tokens + billed cost from a Console org.",
 			func(fs *pflag.FlagSet) {
+				fs.Bool("fleet", false, "Read local subscription windows and observed spend across providers (no probes).")
 				fs.String("agent", "claude", "Usage provider: claude or codex (read-only live account quota).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("analysis", false, "Show the weekly claude activity breakdown (from stats-cache.json).")

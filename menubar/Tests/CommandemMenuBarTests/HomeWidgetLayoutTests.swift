@@ -22,7 +22,7 @@ final class HomeWidgetLayoutTests: XCTestCase {
         XCTAssertEqual(decoded, layout)
         XCTAssertEqual(decoded.items.first?.id, "flow")
         XCTAssertEqual(decoded.items.first { $0.id == "fleet" }?.size, .wide)
-        XCTAssertEqual(decoded.mounted().map(\.id), ["flow", "fleet", "approvals", "chats", "messages", "memory", "branches"])
+        XCTAssertEqual(decoded.mounted().map(\.id), ["flow", "fleet", "approvals", "chats", "messages", "memory", "branches", "usage"])
         for item in layout.items where item.visible { layout.toggle(item.id) }
         XCTAssertTrue(layout.mounted().isEmpty)
     }
@@ -36,15 +36,15 @@ final class HomeWidgetLayoutTests: XCTestCase {
         XCTAssertEqual(layout.normalized(), layout)
         let migrated = HomeLayout.migrate(legacyOrder: "branches\nfleet\ngit\nfleet", legacyHidden: "memory,branches")
         XCTAssertEqual(Array(migrated.items.prefix(2).map(\.id)), ["branches", "fleet"])
-        XCTAssertEqual(migrated.mounted().map(\.id), ["fleet", "committee", "approvals", "chats", "messages", "flow"])
+        XCTAssertEqual(migrated.mounted().map(\.id), ["fleet", "committee", "approvals", "chats", "messages", "flow", "usage"])
         XCTAssertEqual(HomeLayout.migrate(legacyOrder: ""), HomeLayout().normalized())
     }
 
     func testNativeMoveOffsetsAndMalformedEncoding() {
         var layout = HomeLayout().normalized()
-        layout.move(from: IndexSet([0, 2]), to: 8)
+        layout.move(from: IndexSet([0, 2]), to: layout.items.count)
         XCTAssertEqual(layout.items.suffix(2).map(\.id), ["fleet", "approvals"])
-        layout.move(from: IndexSet([6, 7]), to: 0)
+        layout.move(from: IndexSet([7, 8]), to: 0)
         XCTAssertEqual(layout.items.prefix(2).map(\.id), ["fleet", "approvals"])
         XCTAssertEqual(HomeLayout(encoded: "fleet:yes:wide,chats:true:huge,bad").normalized(), HomeLayout().normalized())
     }
