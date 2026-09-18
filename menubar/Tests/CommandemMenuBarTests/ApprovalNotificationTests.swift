@@ -1,0 +1,37 @@
+import XCTest
+@testable import CommandemMenuBar
+
+final class ApprovalNotificationTests: XCTestCase {
+    private func item(_ id: String, project: String = "Commandem") -> ApprovalItem {
+        ApprovalItem(id: id, project: project, tool: "Bash", preview: "go test ./...")
+    }
+
+    func testOnlyNewApprovalIDsProduceNotifications() {
+        let incoming = [item("seen"), item("fresh"), item("other", project: "Pathem")]
+        XCTAssertEqual(
+            approvalNotificationCandidates(notified: ["seen"], incoming: incoming).map(\.id),
+            ["fresh", "other"])
+    }
+
+    func testClickRouteRequiresFreshExactApproval() throws {
+        let data = try JSONEncoder().encode([item("a1"), item("a2", project: "Pathem")])
+        XCTAssertTrue(ApprovalNotificationRoute.contains(
+            data, reference: "a1", project: "Commandem"))
+        XCTAssertFalse(ApprovalNotificationRoute.contains(
+            data, reference: "a1", project: "Pathem"))
+        XCTAssertFalse(ApprovalNotificationRoute.contains(
+            data, reference: "stale", project: "Commandem"))
+        XCTAssertFalse(ApprovalNotificationRoute.contains(
+            Data("not json".utf8), reference: "a1", project: "Commandem"))
+    }
+
+    func testNativeContentCarriesOnlyTheApprovalRoute() {
+        let content = NotificationManager.content(
+            title: "Approval needed", body: "Bash is waiting.",
+            destination: "approval", reference: "a1", project: "Commandem")
+        XCTAssertEqual(content.userInfo["destination"] as? String, "approval")
+        XCTAssertEqual(content.userInfo["reference"] as? String, "a1")
+        XCTAssertEqual(content.userInfo["project"] as? String, "Commandem")
+        XCTAssertFalse(content.userInfo.values.contains { String(describing: $0).contains("go test") })
+    }
+}

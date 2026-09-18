@@ -56,16 +56,16 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
     /// Post a notification. Uses UNUserNotificationCenter when available +
     /// authorized (click -> Commandem); otherwise falls back to osascript.
-    func post(title: String, body: String) {
+    func post(title: String, body: String, identifier: String? = nil,
+              destination: String? = nil, reference: String? = nil,
+              project: String? = nil) {
         guard Self.usable, authorized else {
             Self.osascriptFallback(title: title, body: body)
             return
         }
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = .default
-        let req = UNNotificationRequest(identifier: UUID().uuidString,
+        let content = Self.content(title: title, body: body, destination: destination,
+                                   reference: reference, project: project)
+        let req = UNNotificationRequest(identifier: identifier ?? UUID().uuidString,
                                         content: content, trigger: nil)
         UNUserNotificationCenter.current().add(req) { err in
             if err != nil { Self.osascriptFallback(title: title, body: body) }
@@ -85,8 +85,30 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 didReceive response: UNNotificationResponse,
                                 withCompletionHandler handler: @escaping () -> Void) {
+        let info = response.notification.request.content.userInfo
+        if info["destination"] as? String == "approval" {
+            NotificationCenter.default.post(
+                name: .commandemOpenApproval, object: nil,
+                userInfo: ["reference": info["reference"] as? String ?? "",
+                           "project": info["project"] as? String ?? ""])
+        }
         NSApp.activate(ignoringOtherApps: true)
         handler()
+    }
+
+    static func content(title: String, body: String, destination: String? = nil,
+                        reference: String? = nil, project: String? = nil)
+        -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        var info: [String: String] = [:]
+        if let destination { info["destination"] = destination }
+        if let reference { info["reference"] = reference }
+        if let project { info["project"] = project }
+        content.userInfo = info
+        return content
     }
 
     /// The legacy path: `osascript display notification`. Attributed to Script
@@ -106,4 +128,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         p.terminationHandler = { _ in }
         try? p.run()
     }
+}
+
+extension Notification.Name {
+    static let commandemOpenApproval = Notification.Name("CommandemOpenApproval")
 }
