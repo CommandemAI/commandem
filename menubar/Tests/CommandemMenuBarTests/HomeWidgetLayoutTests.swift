@@ -34,8 +34,10 @@ final class HomeWidgetLayoutTests: XCTestCase {
             XCTAssertTrue(home.contains("if next != " + state + " { " + state + " = next }"))
             XCTAssertTrue(snapshot.contains("shot(\"home-" + id + "\""))
         }
-        XCTAssertTrue(home.contains("await pollFast()\n                await refreshInbox()\n                await refreshStalled()"))
-        XCTAssertTrue(home.contains("if tick % 4 == 0 { await refreshUsage(); await refreshNextAction();"))
+        XCTAssertTrue(home.contains("await pollFast()\n                await refreshInbox()"))
+        XCTAssertTrue(home.contains("if tick % 4 == 0 { await refreshUsage(); await refreshNextAction(); await refreshStalled();"))
+        XCTAssertTrue(home.contains("as: StalledWidgetEnvelope.self, timeout: 10)"))
+        XCTAssertEqual(home.components(separatedBy: "await refreshStalled()").count - 1, 1)
         let pane = try String(contentsOf: sources.appendingPathComponent("CommandemChatPane.swift"), encoding: .utf8)
         // Mount, project switch, and a live draft update must all consume the handoff.
         XCTAssertEqual(pane.components(separatedBy: "consumePendingDraft()").count - 1, 4)
@@ -94,9 +96,12 @@ final class HomeWidgetLayoutTests: XCTestCase {
         XCTAssertTrue(layout.items.dropFirst().allSatisfy { item in item.visible == (HomeWidgetRegistry.all.first { $0.id == item.id }?.defaultVisible ?? false) && item.size == .regular })
         XCTAssertEqual(layout.normalized(), layout)
         let migrated = HomeLayout.migrate(legacyOrder: "branches\nfleet\ngit\nfleet", legacyHidden: "memory,branches")
-        XCTAssertEqual(Array(migrated.items.prefix(2).map(\.id)), ["branches", "fleet"])
-        XCTAssertEqual(migrated.mounted().map(\.id), ["fleet", "committee", "approvals", "chats", "messages", "flow", "usage", "inbox", "nextaction"])
-        XCTAssertEqual(HomeLayout.migrate(legacyOrder: ""), HomeLayout().normalized())
+        XCTAssertEqual(Array(migrated.items.prefix(4).map(\.id)), ["inbox", "nextaction", "branches", "fleet"])
+        XCTAssertEqual(migrated.mounted().map(\.id), ["inbox", "nextaction", "fleet", "committee", "approvals", "chats", "messages", "flow", "usage"])
+        XCTAssertEqual(HomeLayout.migrate(legacyOrder: "").items.prefix(2).map(\.id), ["inbox", "nextaction"])
+        let saved = HomeLayout(encoded: "branches:false:wide,fleet:true:compact").normalized()
+        XCTAssertEqual(saved.items.prefix(2).map(\.id), ["branches", "fleet"])
+        XCTAssertEqual(HomeLayout(encoded: saved.encoded).normalized(), saved)
     }
 
     func testNativeMoveOffsetsAndMalformedEncoding() {
