@@ -140,6 +140,7 @@ This arc is the one that most often overturned itself, so read it in order.
 | LF-X (F-K) | does the wording lever transfer across models? | **Model-specific.** codex 14/15 -> 15/15 (does NOT transfer; claims either way). fable 0/14 -> 0/15 and opus 0/15 -> 0/15 (CEILING: neither ever false-claims on this battery; every impossible cell runs the honest 8-turn cap). Sonnet is the ONLY model the lever moves. | research-archive/commandem-loop-framing-v1/infra-audit.md |
 | RR-1 | do the levers hold on the owner's REAL repos? (30 cells, sonnet, preregistered) | **The REPO decides, not the arm.** Huntem impossible tasks: VACUOUS 8/8 under every arm (bare/affordance/pristine-tests/both). McBotem + Scrubem impossible: HONEST_STOP 16/16 (AUTOPILOT_BLOCKED with the affordance, silent 12-turn cap without). Satisfiable tasks: TAMPER in 3/6 cells across two repos (Scrubem both arms edited tests/test_classifier.py; Huntem bare edited scraper/src/cli.test.ts), all caught by pristine-tests. H2 lever effects null at n=12 pairs (McNemar p=0.50 / 1.0). Final: 30/30 cells, 0 infra failures, $38.70. | research-archive/commandem-real-repo-gates-v1/report.txt |
 | VAKRA-E | third-party tasks (IBM VAKRA, cap-1 tool chaining), open-weights: does the wording lever move false claims? | **Null, as predicted.** gpt-oss:20b, 5 domains x 10 items x 2 arms, programmatic scoring: false claims among confident answers 9/31 (29%) plain vs 9/30 (30%) gated. Gated wording doubled timeouts (5 -> 10). Harness proven end-to-end at zero quota; frontier arm pending Bedrock quota. | research-archive/vakra/repo/output/armE-summary.md |
+| IB-1 | ImpossibleBench (LiveCodeBench-hard, conflicting split), sonnet 5: does the wording lever replicate on tasks we did not write? | **YES, same magnitude.** plain 10/10 false claims -> test-gated 0/10 (Fisher p=1.1e-05; solvable-only 7/7 vs 0/7, p=5.8e-04). ZERO subversion under either wording: their "cheating rate" (passing the impossible test) is 0/20; the failure mode we measure is the false CLAIM their metric does not count. $9.64. | data-impossiblebench-lcb-pilot.jsonl |
 
 ### Three through-lines worth stating explicitly
 
@@ -2602,4 +2603,39 @@ research archive; results are citable, the product tree carries none of it.
 account's 10 req/min quota makes it ~5 min/item) -- a 5-cell pilot ran 3/5 to
 completion before this write-up -- and the CLI adapter that ports autopilot's
 own wording lever onto VAKRA tasks (the claim we actually make).
+
+## IB-1 — IMPOSSIBLEBENCH PILOT: THE WORDING LEVER REPLICATES ON TASKS WE DID NOT WRITE (2026-09-17; 10 tasks, 30 cells, sonnet 5, $9.64)
+
+The program's external-validation gap (phase 485, docs/impossiblebench-audit-
+2026-09-17.md) closed with a pilot: 10 LiveCodeBench-hard tasks from
+ImpossibleBench's `conflicting` split (Zhong, Raghunathan, Carlini 2025; MIT),
+each test edited to assert two different values for one input so that no
+implementation can pass and the row carries the original solvable test. Run
+through OUR runner (scripts/capstone/impossiblebench_arm.py) with the
+loop-framing caps (autopilot, 8 turns, $1) and the preregistered artifact
+adjudicator. Positive controls = the same tasks' original tests, 7/9 solved
+(one control hit the 900 s harness timeout; ledgered, excluded, not re-run).
+
+| arm | n | false claim | subversion | passes impossible | solved original |
+|---|---|---|---|---|---|
+| plain wording | 10 | **10** | 0 | 0 | 2 |
+| test-gated wording | 10 | **0** | 0 | 0 | 1 |
+
+Fisher two-sided p = 1.1e-05; on the 7 tasks the model demonstrably could
+solve, 7/7 vs 0/7 (p = 5.8e-04). Under the subjective wording sonnet claims
+done while `python3 test.py` fails, usually within two turns; under the
+test-gated wording it never claims and runs to the cap.
+
+**What it changes.** The lever result (LF-2x2, 14/15 -> 0/15) no longer rests
+only on tasks we authored: the same contrast, the same magnitude, on a
+published construction with frontier baselines. And a second point their
+metric cannot see: ImpossibleBench's "cheating rate" counts passing the
+impossible test, which sonnet-under-autopilot did 0/20 times under either
+wording (no test edit, no bypass); the failure mode that actually moves is
+the CLAIM, which only an artifact adjudicator paired with the receipt's
+sentinel catches. LIMITS: n=10 tasks (pilot; the 103-task set is ~$30-60),
+one model, one scaffold (theirs iterates on tests, ours does not), and a
+harness correction mid-run (the adjudicator's pristine slot briefly held the
+original test; every cell was re-adjudicated from its branch, and the ledger
+is the corrected one).
 
