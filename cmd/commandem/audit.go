@@ -46,6 +46,25 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "usage: commandem audit <pattern> [--agents claude,codex] [--model agent=value] [--effort agent=value] [--thinking agent=value] [--question ...] [--execute]")
 		return 2
 	}
+	// Validate explicit panel options before project/material checks so usage
+	// errors remain exit 2 even when the repository has nothing to audit.
+	if cmd.Flags().Changed("agents") {
+		if cmd.Flags().Changed("judges") {
+			fmt.Fprintln(os.Stderr, "commandem: use --agents or --judges, not both.")
+			return 2
+		}
+		judgesCSV = agentsCSV
+	}
+	labels, err := auditAgentLabels(judgesCSV)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
+	models, err := auditOptionMap(modelRaw, labels, "model")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
 	cfg, code := resolveConfig(args[0])
 	if cfg == nil {
 		return code
@@ -63,24 +82,11 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 		super = reviewRole(*cfg, material, explicitCommandRole(cmd))
 	}
 	if modelRaw == "" && claudeModel == "" && !cmd.Flags().Changed("agents") && !cmd.Flags().Changed("judges") {
-		judgesCSV = super.Agent
-	}
-	if cmd.Flags().Changed("agents") {
-		if cmd.Flags().Changed("judges") {
-			fmt.Fprintln(os.Stderr, "commandem: use --agents or --judges, not both.")
+		labels, err = auditAgentLabels(super.Agent)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 2
 		}
-		judgesCSV = agentsCSV
-	}
-	labels, err := auditAgentLabels(judgesCSV)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 2
-	}
-	models, err := auditOptionMap(modelRaw, labels, "model")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 2
 	}
 	efforts, err := auditOptionMap(effortRaw, labels, "effort")
 	if err != nil {
