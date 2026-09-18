@@ -355,7 +355,8 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	for _, r := range results {
 		totalCost += r.CostUSD
 		if rerr := agents.AppendReceipt(agents.Receipt{
-			Project: cfg.Name, Task: r.Task, Kind: "orchestrate", Model: model,
+			MCPTools: agents.MCPToolsForSession(r.SessionID),
+			Project:  cfg.Name, Task: r.Task, Kind: "orchestrate", Model: model,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
 			Graded: r.Graded, GradeDetail: r.GradeDetail,
 			Lifted: strings.Join(allowLifted, ", "),
@@ -857,7 +858,8 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 	for _, r := range results {
 		p := projByID[r.ID]
 		if rerr := agents.AppendReceipt(agents.Receipt{
-			Project: p.Name, Task: r.Task, Kind: o.kind, Model: o.model,
+			MCPTools: agents.MCPToolsForSession(r.SessionID),
+			Project:  p.Name, Task: r.Task, Kind: o.kind, Model: o.model,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
 			Graded: r.Graded, GradeDetail: r.GradeDetail,
 			Lifted: liftedStr,
