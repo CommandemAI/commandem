@@ -56,6 +56,9 @@ struct PhaseDetailSheet: View {
         }
         .frame(width: 620, height: 560)
         .task(id: index) {
+            // Reset first: a sheet re-pointed at a phase WITHOUT a design must
+            // not keep the previous phase's body (the guard below returns early).
+            if design != nil { design = nil }
             guard !project.isEmpty, let path = phase.design_resolved, !path.isEmpty else { return }
             let r = await CommandemExec.capture(commandemPath: commandemPath,
                                                 ["roadmap", project, "--design", "\(index + 1)", "--json"])
