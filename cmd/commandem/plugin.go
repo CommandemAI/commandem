@@ -137,7 +137,8 @@ var pluginExecutionVerbs = map[string]bool{
 // Best-effort, in the COMMANDEM_AGENT_RUN honesty class (env is strippable);
 // it raises the floor, it is not a sandbox.
 var agentSelfVerbs = map[string]bool{
-	"exec": true, "autopilot": true, "nudge": true, "runner": true,
+	"roles": true, // An unattended run must never rebind its own tier.
+	"exec":  true, "autopilot": true, "nudge": true, "runner": true,
 	"web": true, "control": true, "node": true, "deploy": true,
 	// announce spends quota by injecting a turn into live chat sessions; an
 	// unattended run must not steer live human conversations mid-flight.

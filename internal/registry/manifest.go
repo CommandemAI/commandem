@@ -176,6 +176,7 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		Phases:               tp.Phases,
 		RoadmapDoc:           tp.RoadmapDoc,
 		Roadmap:              tp.Roadmap,
+		Roles:                tp.Roles,
 		Forge:                tp.Forge,
 		Hooks:                tp.Hooks,
 		ConfigPath:           mp,

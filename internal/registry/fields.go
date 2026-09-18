@@ -6,8 +6,8 @@ package registry
 // the file or dropping the user's comments and unmodeled keys. Same doctrine
 // as WritePhases: a targeted line rewrite, not a marshal-and-overwrite.
 //
-// Only top-level scalar fields + tags are handled here (the fields a form
-// exposes). name/working_dir are intentionally NOT rewritten -- changing a
+// Top-level scalar fields, tags, and the [roles] bindings are handled here.
+// name/working_dir are intentionally NOT rewritten -- changing a
 // project's name is a rename that needs a registry re-sync, out of scope for
 // an in-place field edit. The [[check]] array and [attention] table are left
 // to the raw-TOML escape hatch for now.
@@ -21,12 +21,15 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/tomledit"
 )
 
 // ManifestFields is the JSON-friendly view of the editable convention fields.
 // It round-trips through `commandem manifest <pattern> --json` (read) and
 // `--write` (apply a patch from stdin), and backs the app's structured editor.
 type ManifestFields struct {
+	Roles map[string]string `json:"roles,omitempty"` // nil leaves existing bindings untouched
+
 	Name                 string   `json:"name"`        // read-only (rename is separate)
 	WorkingDir           string   `json:"working_dir"` // read-only
 	IconEmoji            string   `json:"icon_emoji"`
@@ -55,6 +58,7 @@ func ReadManifestFields(repoPath string) (ManifestFields, error) {
 		return ManifestFields{}, fmt.Errorf("read %s: %w", mp, err)
 	}
 	return ManifestFields{
+		Roles:                tp.Roles,
 		Name:                 tp.Name,
 		WorkingDir:           tp.WorkingDir,
 		IconEmoji:            tp.IconEmoji,
@@ -140,6 +144,10 @@ func WriteManifestFields(repoPath string, f ManifestFields) error {
 		} else {
 			lines = setTopLevelKey(lines, "pinned_links", encTOMLStringArray(f.PinnedLinks))
 		}
+	}
+
+	if f.Roles != nil {
+		lines = tomledit.SetStringMapInSection(lines, "roles", f.Roles, cur.Roles, phaseBlockStartPrefix)
 	}
 
 	out := strings.Join(lines, "\n")

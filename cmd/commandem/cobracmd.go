@@ -178,6 +178,7 @@ var verbGroupID = map[string]string{
 	"eval-codebase": "agent", "route": "agent", "measure": "agent", "experiment": "agent",
 	"model":    "agent",
 	"policy":   "agent",
+	"roles":    "agent",
 	"analyze":  "agent",
 	"remember": "agent", "recall": "agent", "suggest": "agent", "post-commit": "agent", "issue": "agent",
 	"tell":   "agent",
@@ -789,6 +790,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("show", "", "Print the named file's contents instead of listing.")
 			}, cmdConfig)),
+		leafCobra("roles [<pattern>] | set <role> <agent/model> [<pattern>]", "Show or set role bindings (manifest > global > default).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit resolved role bindings and their sources as JSON.")
+			}, cmdRoles),
 		leafCobra("prefs [<key> [<value>]]", "Get or set global commandem preferences (e.g. default_mode).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("clear", false, "Reset the named preference to its built-in default.")

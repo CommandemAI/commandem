@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
@@ -38,6 +39,14 @@ func TestKnownPrefsCoversEveryScalarField(t *testing.T) {
 		tag := f.Tag.Get("toml")
 		name := strings.SplitN(tag, ",", 2)[0]
 		if name == "" || name == "-" {
+			continue
+		}
+		if name == "roles" {
+			for _, role := range roles.All() {
+				if !known["roles."+string(role)] {
+					t.Errorf("missing preference roles.%s", role)
+				}
+			}
 			continue
 		}
 		if excluded[name] {

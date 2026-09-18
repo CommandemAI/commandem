@@ -13,6 +13,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agentcli"
 	"github.com/Scarcrux/commandem/internal/i18n"
+	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
@@ -36,6 +37,10 @@ var knownPrefs = []struct {
 	Desc  string
 	Valid []string // empty = any string accepted
 }{
+	{Key: "roles.super", Desc: "Planning and review agent/model binding"},
+	{Key: "roles.worker", Desc: "Implementation agent/model binding"},
+	{Key: "roles.research", Desc: "Research agent/model binding"},
+	{Key: "roles.trivial", Desc: "Trivial task agent/model binding"},
 	{Key: "home_widgets", Desc: "Home layout: ordered id:true|false:compact|regular|wide entries, comma-separated"},
 	{
 		Key:  "default_mode",
@@ -250,6 +255,9 @@ func prefsGet(prefs support.Preferences, key string) int {
 }
 
 func prefsGetValue(prefs support.Preferences, key string) string {
+	if strings.HasPrefix(key, "roles.") {
+		return prefs.Roles[strings.TrimPrefix(key, "roles.")]
+	}
 	switch key {
 	case "default_mode":
 		return prefs.DefaultMode
@@ -323,6 +331,16 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 	kp := lookupPref(key)
 	if kp == nil {
 		return fmt.Errorf("unknown preference %q", key)
+	}
+	if strings.HasPrefix(key, "roles.") {
+		if _, err := roles.Parse(value); err != nil {
+			return err
+		}
+		if prefs.Roles == nil {
+			prefs.Roles = make(map[string]string)
+		}
+		prefs.Roles[strings.TrimPrefix(key, "roles.")] = value
+		return support.SavePreferences(*prefs)
 	}
 	if len(kp.Valid) > 0 {
 		valid := false
@@ -402,6 +420,10 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 }
 
 func prefsClear(prefs *support.Preferences, key string) error {
+	if strings.HasPrefix(key, "roles.") {
+		delete(prefs.Roles, strings.TrimPrefix(key, "roles."))
+		return support.SavePreferences(*prefs)
+	}
 	switch key {
 	case "default_mode":
 		prefs.DefaultMode = ""

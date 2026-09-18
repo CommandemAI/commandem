@@ -24,7 +24,8 @@ import (
 // `omitzero` omits 0 but NOT empty strings. So strings use omitempty and ints
 // use omitzero -- each with the option that actually drops its zero value.
 type Preferences struct {
-	RoadmapDesign string `json:"roadmap_design,omitempty" toml:"roadmap_design,omitempty"`
+	Roles         map[string]string `json:"roles,omitempty" toml:"roles,omitempty"`
+	RoadmapDesign string            `json:"roadmap_design,omitempty" toml:"roadmap_design,omitempty"`
 	// SchemaVersion is the on-disk schema stamp. Reads TOLERATE a future version
 	// (unknown keys are ignored); only WRITE-BACK enforces the ceiling, refusing
 	// to rewrite -- and thus downgrade -- a file a newer binary wrote.
@@ -454,6 +455,8 @@ func SavePreferences(p Preferences) error {
 	setStr("local_llm_url", p.LocalLLMURL, cur.LocalLLMURL)
 	setStr("local_llm_model", p.LocalLLMModel, cur.LocalLLMModel)
 	setStr("local_llm_tier", p.LocalLLMTier, cur.LocalLLMTier)
+
+	lines = tomledit.SetStringMapInSection(lines, "roles", p.Roles, cur.Roles, "")
 
 	out := strings.Join(lines, "\n")
 

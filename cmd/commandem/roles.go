@@ -1,0 +1,109 @@
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/roles"
+	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/spf13/cobra"
+)
+
+type roleRow struct {
+	Role   roles.Role `json:"role"`
+	Agent  string     `json:"agent"`
+	Model  string     `json:"model"`
+	Source string     `json:"source"`
+}
+
+func cmdRoles(cmd *cobra.Command, args []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	set := len(args) > 0 && args[0] == "set"
+	pattern := ""
+	var role roles.Role
+	value := ""
+	if set {
+		if len(args) < 3 || len(args) > 4 {
+			fmt.Fprintln(os.Stderr, "commandem: usage: roles set <role> <agent/model> [<pattern>]")
+			return 2
+		}
+		role, value = roles.Role(args[1]), args[2]
+		if !role.Valid() {
+			fmt.Fprintf(os.Stderr, "commandem: unknown role %q (known: super, worker, research, trivial)\n", role)
+			return 2
+		}
+		if _, err := roles.Parse(value); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 2
+		}
+		if len(args) == 4 {
+			pattern = args[3]
+		}
+	} else {
+		if len(args) > 1 {
+			fmt.Fprintln(os.Stderr, "commandem: usage: roles [<pattern>]")
+			return 2
+		}
+		if len(args) == 1 {
+			pattern = args[0]
+		}
+	}
+	prefs, err := support.LoadPreferences()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	var cfg registry.ProjectConfig
+	if pattern != "" {
+		p, code := resolveProject(pattern)
+		if p == nil {
+			return code
+		}
+		cfg, err = registry.LoadManifest(p.WorkingDir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		if set {
+			fields, err := registry.ReadManifestFields(p.WorkingDir)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+				return 1
+			}
+			if fields.Roles == nil {
+				fields.Roles = make(map[string]string)
+			}
+			fields.Roles[string(role)] = value
+			if err := registry.WriteManifestFields(p.WorkingDir, fields); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+				return 1
+			}
+			cfg.Roles = fields.Roles
+		}
+	} else if set {
+		if err := prefsSet(&prefs, "roles."+string(role), value); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+	}
+	rows := make([]roleRow, 0, len(roles.All()))
+	for _, role := range roles.All() {
+		binding, source := roles.Resolve(cfg, prefs, role)
+		rows = append(rows, roleRow{role, binding.Agent, binding.Model, source})
+	}
+	if jsonOut {
+		return emitJSON(struct {
+			Roles []roleRow `json:"roles"`
+		}{rows})
+	}
+	fmt.Printf("%-10s %-30s %s\n", "ROLE", "AGENT/MODEL", "SOURCE")
+	for _, row := range rows {
+		binding := row.Agent
+		if row.Model != "" {
+			binding += "/" + row.Model
+		}
+		fmt.Printf("%-10s %-30s %s\n", row.Role, binding, row.Source)
+	}
+	return 0
+}

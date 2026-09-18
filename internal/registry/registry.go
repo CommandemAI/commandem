@@ -275,6 +275,8 @@ func PhaseStatusRank(status string) int {
 // Combines the static config with the file's on-disk path so callers
 // can show "edit this" hints.
 type ProjectConfig struct {
+	Roles map[string]string `toml:"roles" json:"roles,omitempty"`
+
 	Name                 string
 	WorkingDir           string
 	IconEmoji            string
@@ -328,6 +330,8 @@ func (c ProjectConfig) IsLongRunning() bool { return c.ProcessPattern != "" }
 // beacon's TOML schema verbatim so the same TOML files load in either
 // tool.
 type tomlProject struct {
+	Roles map[string]string `toml:"roles"`
+
 	Name                 string          `toml:"name"`
 	WorkingDir           string          `toml:"working_dir"`
 	IconEmoji            string          `toml:"icon_emoji"`
@@ -463,6 +467,7 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 			Agent:                tp.Agent,
 			RoadmapDoc:           tp.RoadmapDoc,
 			Roadmap:              tp.Roadmap,
+			Roles:                tp.Roles,
 			ConfigPath:           path,
 		})
 	}

@@ -476,6 +476,8 @@ surface). The detailed sections above are selective; the index is complete.
 
 ### Verb index (complete)
 
+- `commandem roles [<pattern>]` shows agent/model bindings and sources (`--json`); `roles set <role> <agent/model> [<pattern>]` writes global or project overrides.
+
 Terse, authoritative enumeration. Detailed behavior lives in the relevant
 section above or in `commandem <verb> -h`.
 
