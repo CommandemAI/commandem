@@ -763,7 +763,7 @@ struct HomeFleetFeed: View {
                             ForEach(widget.sizes, id: \.self) { size in
                                 Text(size.rawValue.capitalized).tag(size)
                             }
-                        }.pickerStyle(.segmented).frame(width: 230)
+                        }.pickerStyle(.segmented).labelsHidden().frame(width: 230)
                     }
                 }
             }.onMove { offsets, destination in
@@ -868,10 +868,13 @@ struct HomeFleetFeed: View {
                 BalancedHomeColumns(minimumColumnWidth: 420, maximumColumnWidth: 700,
                                     spacing: dim(Space.md)) {
                     ForEach(layout.mounted()) { item in
+                        // No min height: an EMPTY section must keep collapsing
+                        // to zero so the masonry skips it (a 120pt floor left
+                        // three blank blocks in the fleet column, snapshot
+                        // 32-home-fleet, 2026-09-18). compact = small controls
+                        // and tighter type; wide = spans both columns.
                         homeSection(item.id)
-                            .frame(minHeight: item.size == .compact ? 0 :
-                                HomeWidgetRegistry.all.first { $0.id == item.id }?.minHeight ?? 0,
-                                   alignment: .topLeading)
+                            .controlSize(item.size == .compact ? .small : .regular)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .layoutValue(key: HomeWidgetWideKey.self, value: item.size == .wide)
                     }

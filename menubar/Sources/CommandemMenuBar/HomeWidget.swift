@@ -1,9 +1,13 @@
 import Foundation
 
 struct HomeWidget: Identifiable, Equatable {
+    /// compact = small controls; regular = natural; wide = spans both Home
+    /// columns. None sets a minimum height: an empty section collapses so
+    /// the masonry skips it.
     enum Size: String, CaseIterable { case compact, regular, wide }
     let id: String
     let title: String
+    /// Retained for the layout tests' registry fixtures; not a layout floor.
     let minHeight: Double
     var sizes: [Size] = Size.allCases
 }

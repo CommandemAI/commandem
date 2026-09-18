@@ -889,15 +889,36 @@ enum Snapshot {
         // adjacent document's note. Narrow (companion width) on purpose.
         trace("21g-roadmap-selected-splice")
         shot("21g-roadmap-selected-splice", into: dir, size: CGSize(width: 360, height: 1150)) {
-            let phases = (0..<6).map { i in
+            var phases = (0..<6).map { i in
                 RoadmapPhase(title: "Open phase \(i): voice commands (transcript to verb, cost-first routing) with a title long enough to wrap",
                              status: i < 3 ? "now" : "next",
                              note: "decision \(i): a paragraph of decision history, roots, and incident references long enough to wrap across several lines and stress the document segment's measured height, which is exactly where the note overlap appeared in the field.",
                              milestone: nil)
             }
+            // The selected phase carries a linked design (phase 488): the live
+            // row shows the STRIP only (pill + Read/Approve/Open), never the
+            // body -- the body is the detail sheet's document.
+            phases[2].design = "docs/design-3-voice-commands.md"
+            phases[2].design_resolved = "/Users/dev/commandem/docs/design-3-voice-commands.md"
+            phases[2].design_status = "draft"
             let preview = RoadmapPreview(phases: phases, passed: 8, total: 9, failing: [],
                                          next: "Finish \"Open phase 0\".")
             return RoadmapView(project: "Commandem", model: m, preview: preview, previewSelect: 2)
+        }
+
+        // The phase DETAIL sheet with a design body (phase 488): one document,
+        // the design rendered after the comment thread with its status pill.
+        trace("21h-roadmap-phase-detail-design")
+        shot("21h-roadmap-phase-detail-design", into: dir, size: CGSize(width: 620, height: 560)) {
+            var p = RoadmapPhase(title: "Voice commands: transcript to verb, cost-first routing",
+                                 status: "now",
+                                 note: "Trigger: owner ask. Evidence: the composer already carries the transcript.",
+                                 milestone: nil)
+            p.design = "docs/design-3-voice-commands.md"
+            p.design_resolved = "/Users/dev/commandem/docs/design-3-voice-commands.md"
+            p.design_status = "approved"
+            p.design_body = "# Voice commands\n\n## Trigger\nOwner ask 2026-09-17.\n\n## Mechanism\nThe transcript is routed through the same verb resolver as typed input.\n\n## Verify gate\nA fixture transcript resolves to `commandem open`.\n"
+            return PhaseDetailSheet(phase: p, index: 2, milestones: [], onWorkOnIt: {}, onClose: {})
         }
 
         // The OPEN-phase overflow banner (phase 170). phaseRowCap bounds the

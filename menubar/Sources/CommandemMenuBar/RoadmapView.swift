@@ -569,7 +569,12 @@ extension RoadmapView {
             out.append(DocDecor.pill(RoadmapDesignDocument.statusLabel(p),
                                       fill: p.design_status == "approved" ? .systemGreen : .systemOrange,
                                       textColor: .white))
-            out.append(line("\n" + RoadmapDesignDocument.body(p) + "\n", body, .labelColor))
+            out.append(NSAttributedString(string: "\n"))
+            // The design is markdown; render it the way the transcript
+            // document renders an assistant body (headings, code, lists,
+            // tables), not as raw # and backticks. Same document, same caps.
+            TranscriptDoc.appendMarkdown(RoadmapDesignDocument.body(p), into: out,
+                                         style: TranscriptDoc.Style(bodySize: 12, designName: "default"))
             if RoadmapDesignDocument.isTruncated(p) {
                 out.append(line("Preview limited to 48 KB. Open in editor for the full design.\n", small, .secondaryLabelColor))
             }
