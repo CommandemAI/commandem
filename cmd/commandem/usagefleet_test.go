@@ -151,3 +151,37 @@ func TestUsageFleetJSONAdditive(t *testing.T) {
 		t.Fatal("fleet allowed a spending refresh", code)
 	}
 }
+
+func TestUsageFleetDelegatedEdits(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	now := time.Date(2026, 9, 18, 12, 0, 0, 0, time.UTC)
+	var log strings.Builder
+	for _, row := range []struct {
+		age            time.Duration
+		kind, decision string
+	}{
+		{0, "tier", "deny"}, {7 * 24 * time.Hour, "tier", "deny"}, {8 * 24 * time.Hour, "tier", "deny"},
+		{-time.Hour, "tier", "deny"}, {0, "tier", "allow"}, {0, "policy", "deny"},
+	} {
+		b, _ := json.Marshal(map[string]any{"ts": now.Add(-row.age).Format(time.RFC3339), "kind": row.kind, "decision": row.decision})
+		log.Write(b)
+		log.WriteByte('\n')
+	}
+	log.WriteString("malformed\n")
+	if err := os.WriteFile(support.Path("policy_audit.jsonl"), []byte(log.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	count := agents.DelegatedEdits(now)
+	if count != 2 {
+		t.Fatalf("delegated_edits=%d want 2", count)
+	}
+	b, err := json.Marshal(fleetUsageReport{DelegatedEdits: &count})
+	if err != nil || !strings.Contains(string(b), `"delegated_edits":2`) {
+		t.Fatalf("%s %v", b, err)
+	}
+	count = 0
+	b, err = json.Marshal(fleetUsageReport{DelegatedEdits: &count})
+	if err != nil || !strings.Contains(string(b), `"delegated_edits":0`) {
+		t.Fatalf("%s %v", b, err)
+	}
+}

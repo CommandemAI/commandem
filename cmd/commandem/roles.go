@@ -11,6 +11,7 @@ import (
 )
 
 type roleRow struct {
+	Effort string     `json:"effort,omitempty"`
 	Role   roles.Role `json:"role"`
 	Agent  string     `json:"agent"`
 	Model  string     `json:"model"`
@@ -108,24 +109,30 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 	rows := make([]roleRow, 0, len(roles.All()))
 	for _, role := range roles.All() {
 		binding, source := roles.Resolve(cfg, prefs, role)
-		rows = append(rows, roleRow{role, binding.Agent, binding.Model, source})
+		rows = append(rows, roleRow{Role: role, Agent: binding.Agent, Model: binding.Model, Effort: binding.Effort, Source: source})
 	}
 	tasks := []taskRoleRow{}
 	for _, kind := range roles.TaskKinds() {
 		r, source := roles.ResolveTaskSource(cfg, prefs, kind)
 		tasks = append(tasks, taskRoleRow{kind, r, source})
 	}
+	mode, cap := roles.Enforcement(cfg, prefs)
 	if jsonOut {
 		return emitJSON(struct {
-			Roles []roleRow     `json:"roles"`
-			Tasks []taskRoleRow `json:"tasks"`
-		}{rows, tasks})
+			EnforceEdits string        `json:"enforce_edits"`
+			ReadCapLines int           `json:"read_cap_lines"`
+			Roles        []roleRow     `json:"roles"`
+			Tasks        []taskRoleRow `json:"tasks"`
+		}{mode, cap, rows, tasks})
 	}
 	fmt.Printf("%-10s %-30s %s\n", "ROLE", "AGENT/MODEL", "SOURCE")
 	for _, row := range rows {
 		binding := row.Agent
 		if row.Model != "" {
 			binding += "/" + row.Model
+		}
+		if row.Effort != "" {
+			binding += "@" + row.Effort
 		}
 		fmt.Printf("%-10s %-30s %s\n", row.Role, binding, row.Source)
 	}

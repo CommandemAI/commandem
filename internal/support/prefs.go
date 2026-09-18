@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,9 +25,11 @@ import (
 // `omitzero` omits 0 but NOT empty strings. So strings use omitempty and ints
 // use omitzero -- each with the option that actually drops its zero value.
 type Preferences struct {
-	RolesTasks    map[string]string `json:"roles_tasks,omitempty" toml:"roles_tasks,omitempty"`
-	Roles         map[string]string `json:"roles,omitempty" toml:"roles,omitempty"`
-	RoadmapDesign string            `json:"roadmap_design,omitempty" toml:"roadmap_design,omitempty"`
+	RolesEnforceEdits string            `json:"roles_enforce_edits,omitempty" toml:"roles_enforce_edits,omitempty"`
+	RolesReadCapLines int               `json:"roles_read_cap_lines,omitempty" toml:"roles_read_cap_lines,omitempty"`
+	RolesTasks        map[string]string `json:"roles_tasks,omitempty" toml:"roles_tasks,omitempty"`
+	Roles             map[string]string `json:"roles,omitempty" toml:"roles,omitempty"`
+	RoadmapDesign     string            `json:"roadmap_design,omitempty" toml:"roadmap_design,omitempty"`
 	// SchemaVersion is the on-disk schema stamp. Reads TOLERATE a future version
 	// (unknown keys are ignored); only WRITE-BACK enforces the ceiling, refusing
 	// to rewrite -- and thus downgrade -- a file a newer binary wrote.
@@ -327,6 +330,12 @@ var ErrPrefsFromNewerBinary = errors.New("settings.toml was written by a newer c
 // we never touch the lines we didn't mean to change. The schema ceiling is the
 // belt-and-braces guard for a genuinely breaking future change.
 func SavePreferences(p Preferences) error {
+	if p.RolesEnforceEdits != "" && p.RolesEnforceEdits != "off" && p.RolesEnforceEdits != "delegate" {
+		return fmt.Errorf("roles.enforce_edits must be off|delegate")
+	}
+	if p.RolesReadCapLines < 0 {
+		return fmt.Errorf("roles.read_cap_lines must be non-negative")
+	}
 	if err := ValidateHomeWidgets(p.HomeWidgets); err != nil {
 		return err
 	}
@@ -457,6 +466,16 @@ func SavePreferences(p Preferences) error {
 	setStr("local_llm_model", p.LocalLLMModel, cur.LocalLLMModel)
 	setStr("local_llm_tier", p.LocalLLMTier, cur.LocalLLMTier)
 
+	if p.RolesEnforceEdits != cur.RolesEnforceEdits {
+		if p.RolesEnforceEdits == "" {
+			lines = tomledit.RemoveKeyInSection(lines, "roles", "enforce_edits", "")
+		} else {
+			lines = tomledit.SetKeyInSection(lines, "roles", "enforce_edits", strconv.Quote(p.RolesEnforceEdits), "")
+		}
+	}
+	if p.RolesReadCapLines != cur.RolesReadCapLines {
+		lines = tomledit.SetKeyInSection(lines, "roles", "read_cap_lines", strconv.Itoa(p.RolesReadCapLines), "")
+	}
 	lines = tomledit.SetStringMapInSection(lines, "roles", p.Roles, cur.Roles, "")
 	lines = tomledit.SetStringMapInSection(lines, "roles.tasks", p.RolesTasks, cur.RolesTasks, "")
 

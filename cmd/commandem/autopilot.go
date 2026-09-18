@@ -80,6 +80,9 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		agentName = ""
 	}
 	binding := resolveRunRole(*cfg, resolveTaskRole(*cfg, "implement"), agentName, model)
+	if effort == "" {
+		effort = binding.Effort
+	}
 	if agentName == "" || model == "" {
 		discloseRole(binding)
 	}

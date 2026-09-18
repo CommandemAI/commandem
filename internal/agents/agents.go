@@ -952,7 +952,12 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 	for _, line := range policy.EffectiveFor(workingDir).DisclosureLines() {
 		fmt.Fprintln(os.Stderr, line)
 	}
+	tierEnv, tierCommand, tierErr := TierSpawn(workingDir, model)
+	if tierErr != nil {
+		return "", "", 0, tierErr
+	}
 	base := claudeArgs(workingDir, task, mode, model, effort, allowWeb, allow)
+	base = append(TierHookArgs(base[:len(base)-1], tierCommand), task)
 	n := len(base)
 	withResume := make([]string, 0, n+2)
 	withResume = append(withResume, base[:n-1]...)
@@ -988,7 +993,7 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 	// interactive chat MAIN turn spawns separately (chat.go) and is NOT marked
 	// -- a human gates every tool call there. Best-effort floor (an agent with
 	// Bash can strip the env), documented as such in docs/plugin-security.md.
-	cmd.Env = append(append(claudeEnv(), "COMMANDEM_AGENT_RUN=1"), egressEnv...)
+	cmd.Env = append(append(append(claudeEnv(), "COMMANDEM_AGENT_RUN=1"), egressEnv...), tierEnv...)
 	reapProcessGroup(cmd)
 	stdout, perr := cmd.StdoutPipe()
 	if perr != nil {

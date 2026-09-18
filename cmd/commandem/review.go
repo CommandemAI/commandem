@@ -75,7 +75,7 @@ func cmdReview(cmd *cobra.Command, args []string) int {
 		if prNum > 0 || diffRange != "" {
 			discloseRole(binding)
 		}
-		provider, err = llm.ResolveConfigured(binding.Agent, llm.QueryOptions{Model: binding.Model})
+		provider, err = llm.ResolveConfigured(binding.Agent, llm.QueryOptions{Model: binding.Model, Effort: binding.Effort})
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -170,7 +170,7 @@ func cmdReview(cmd *cobra.Command, args []string) int {
 			if cfg := projectByName(d.name); cfg != nil {
 				binding := resolveRunRole(*cfg, resolveTaskRole(*cfg, "review"), "", "")
 				discloseRole(binding)
-				selected, err = llm.ResolveConfigured(binding.Agent, llm.QueryOptions{Model: binding.Model})
+				selected, err = llm.ResolveConfigured(binding.Agent, llm.QueryOptions{Model: binding.Model, Effort: binding.Effort})
 				if err != nil {
 					fmt.Fprintln(os.Stderr, "commandem:", err)
 					return 1

@@ -1527,6 +1527,9 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 	}
 	agentName, _ := cmd.Flags().GetString("agent")
 	binding := resolveRunRole(*cfg, resolveTaskRole(*cfg, "research"), agentName, model)
+	if effort == "" {
+		effort = binding.Effort
+	}
 	discloseRole(binding)
 	model = binding.Model
 	adapter, roleErr := resolveAutopilotAgent(binding.Agent)
