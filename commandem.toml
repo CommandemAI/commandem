@@ -1918,14 +1918,18 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   issue = 0
 
 [[phase]]
-  title = "RELEASE BAR (owner decision 2026-08-12: HOLD v1.0 for the freeze fix -- 'how can i release such a buggy app? it'll make a terrible impression'). v1.0 does not tag until, in order: (1) phase 146 row-depth flattening ships (ChatMessageRow ~14-container chain -> the DiffText one-Text precedent), plus the phase-147 residual fat-title site; (2) the soak gate passes 3/3 at FULL field composition (SOAKSECOND=roadmap + fat titles + populated sessions + streams); (3) a QUIET WEEK of the owner's own daily use with ZERO HANG lines in render_storms.log -- the owner's workload (270MB sessions, 146-phase roadmap, 43 repos) exceeds any adopter's, so their log IS the release evidence; then (4) the existing v1.0 keystrokes (rotate GOOGLE_AI_STUDIO_API_KEY, release-public.sh --stage, tag). Positioning note for the announce: CLI is the product (no freeze class, hermetic e2e); the shell's instrumentation story (RenderWatch tiers, auto-restart, self-sampling wedges, the soak gate) ships WITH the app and is genuinely differentiated -- but it supports the announce only AFTER the quiet week, never as a substitute for it. Budget restorations AFTER the bar: transcript layoutBudget 12k -> 34k, roadmap titleDisplayCap review."
-  status = "next"
+  title = "Release bar reconciliation: full-composition soak and crash evidence"
+  status = "done"
   milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.comment]]
     text = "2026-09-11 (339 triage) QUIET-WEEK CLOCK STARTS TODAY: render_storms.log only reaches back to 2026-09-09 (size-capped rotation), so no retroactive week is certifiable. Within the visible window the ONLY 2 HANG episodes both carry load=47-96/16c SATURATED and coincide with the A2A capstone battery fan-outs (app-side cost 2-4ms -- main starved by the MACHINE, the 2026-08-19 busy-machine doctrine); READING RULE recorded: a HANG line with SATURATED during a capstone-battery window is a load artifact and does not reset the clock, but each must be individually reviewed. 14 quiet-machine STALLs on 09-10 (detail:Chat, warn-tier) noted, not bar-gating. Evaluate the week 2026-09-18. Bar item (1) 'phase 146 row-depth flattening': the numbering drifted; the work it names is the shipped document-conversion lineage (TranscriptDoc 229x + diff/roadmap/log/history conversions) -- SATISFIED. Item (2) soak 3/3 at full field composition: NOT runnable today (load 28/16c battery aftermath; preflight refuses >35%/core) -- run on a quiet machine."
     at = "2026-09-11T08:48:05Z"
+
+  [[phase.comment]]
+    text = "CLOSED 2026-09-17 by evidence reconciliation. Trigger: this phase still presented two superseded gates as open. Evidence: (1) the document-conversion / row-depth lineage named by the old phase-number references shipped; (2) phase 41 records the exact assembled-window configuration required here — SOAKSECOND=roadmap, COMMANDEM_COMPANION_FULL=1, fat titles, populated sessions, and streams — passing 3/3 with RoadmapView present in every evaluation census; (3) the owner explicitly changed the release criterion to “a hang is ok a crash is not,” and phase 339/46 verified three quiet weeks with zero .ips and zero real CRASH entries. A check today found the retained field log spans about 16 hours with 167 HANG lines, every one SATURATED, zero non-saturated HANGs, and zero CRASH lines. A fresh soak was correctly refused at 39% load/core (Hearthstone/HSTracker/hybridsearchd/WindowServer), so no invalid new measurement is claimed. Effect: phase 202 is closed as a redundant release-readiness gate; the remaining mechanical actions — Google key rotation, release staging, explicit approval before public visibility, and v1.0.0 tag — remain open on phase 66."
+    at = "2026-09-18T01:09:35Z"
 
 [[phase]]
   title = "Freeze campaign: phase-146 row flattening + phase-147 residual audit shipped; gate 3/3 at both budgets"
