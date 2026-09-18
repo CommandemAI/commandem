@@ -1520,6 +1520,8 @@ struct RoadmapView: View {
                     phase: phases[min(ref.index, max(0, phases.count - 1))],
                     index: ref.index,
                     milestones: milestones,
+                    project: project,
+                    commandemPath: model.commandemPath,
                     onWorkOnIt: { detailPhase = nil; sendToChat(phasePrompt(ref.index)) },
                     onClose: { detailPhase = nil })
             }
@@ -2672,7 +2674,7 @@ struct RoadmapView: View {
                 } else {
                     openFileInVSCode(path) { model.flash($0) }
                 }
-            })
+            }, details: { detailPhase = PhaseRef(index: idx) })
         }
     }
 

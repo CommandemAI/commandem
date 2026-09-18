@@ -475,6 +475,7 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 			fmt.Fprintln(os.Stderr, "commandem: --fleet cannot be combined with --agent, --refresh or --analysis")
 			return 2
 		}
+		fleetTokenCacheRefresh, _ = cmd.Flags().GetBool("refresh-estimate")
 		now := time.Now()
 		report := readFleetUsage(now)
 		if jsonOut {

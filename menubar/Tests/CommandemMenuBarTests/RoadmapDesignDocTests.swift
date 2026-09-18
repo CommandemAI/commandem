@@ -47,4 +47,17 @@ final class RoadmapDesignDocTests: XCTestCase {
         XCTAssertEqual(RoadmapDesignDocument.body(phase), "")
         XCTAssertFalse(RoadmapDesignDocument.isTruncated(phase))
     }
+
+    // The roadmap list carries status + path only; the body arrives through
+    // the per-phase `--design N --json` payload the detail sheet fetches.
+    func testBodyRidesOnThePerPhasePayloadNotTheList() throws {
+        let list = try JSONDecoder().decode(RoadmapPhase.self, from: Data(#"{"title":"P","status":"next","design_resolved":"/tmp/d.md","design_status":"draft"}"#.utf8))
+        XCTAssertNil(list.design_body)
+        XCTAssertEqual(RoadmapDesignDocument.body(list), "")
+        let json = "{\"phase\":3,\"design\":{\"design_status\":\"approved\",\"design_resolved\":\"/tmp/d.md\",\"design_body\":\"# Title\\nbody\\n\",\"design_truncated\":false}}"
+        let payload = try JSONDecoder().decode(RoadmapDesignPayload.self, from: Data(json.utf8))
+        XCTAssertEqual(payload.phase, 3)
+        XCTAssertEqual(payload.design.design_body, "# Title\nbody\n")
+        XCTAssertEqual(payload.design.design_status, "approved")
+    }
 }
