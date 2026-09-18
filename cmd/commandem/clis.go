@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/launchd"
 )
@@ -81,6 +82,9 @@ func cliCanary(name string) string {
 			return "not logged in (codex login)"
 		}
 	case "gemini":
+		if exhausted, at := agents.GeminiQuotaObservation(); exhausted {
+			return "observed 429 exhaustion at " + at.UTC().Format(time.RFC3339) + " (may be transient; retry to refresh)"
+		}
 		if os.Getenv("GEMINI_API_KEY") == "" &&
 			os.Getenv("GOOGLE_AI_STUDIO_API_KEY") == "" &&
 			os.Getenv("GEMINI_ENTERPRISE_AGENT_PLATFORM_API_KEY") == "" {

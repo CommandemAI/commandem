@@ -18,6 +18,7 @@ enum HomeWidgetRegistry {
         HomeWidget(id: "memory", title: "Recent lessons", minHeight: 120),
         HomeWidget(id: "flow", title: "Live flow", minHeight: 120),
         HomeWidget(id: "branches", title: "Branches", minHeight: 120),
+        HomeWidget(id: "usage", title: "Usage", minHeight: 120),
     ]
 }
 

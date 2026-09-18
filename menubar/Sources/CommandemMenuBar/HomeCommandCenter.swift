@@ -486,6 +486,10 @@ struct HomeCommandBar: View {
 // unchanged tick is a render no-op; the poll dies with the view (home closed).
 // HomeFleetFixture pre-seeds the feed for the snapshot harness (no polling).
 struct HomeFleetFixture {
+    var usage: [FleetUsageRow] = [
+        FleetUsageRow(provider: "claude", kind: "subscription", window: "5h", used_pct: 37, freshness: 60, source: "Fixture: live per-turn capture"),
+        FleetUsageRow(provider: "codex", kind: "subscription", window: "plan", source: "not reported by codex")
+    ]
     var runs: [AgentRunJSON] = []
     var approvals: [ApprovalEntryJSON] = []
     var receipts: [AgentReceipt] = []
@@ -657,6 +661,7 @@ struct HomeFleetFeed: View {
 
     @State private var runs: [AgentRunJSON] = []
     @State private var receipts: [AgentReceipt] = []
+    @State private var usageRows: [FleetUsageRow]? = nil
     @State private var git: ReposSummary? = nil
     // Fleet-wide message board (recent notes flowing between projects). Refreshed
     // on open + on the slow tick (board changes rarely -- no per-tick spawn).
@@ -798,6 +803,7 @@ struct HomeFleetFeed: View {
     @ViewBuilder
     private func homeSection(_ id: String) -> some View {
         switch id {
+        case "usage": UsageWidget(rows: usageRows) { model.pendingWindowCommand = "usage" }
         case "fleet": fleetSection
         case "committee": CommitteeAuditPanel(model: model)
         case "approvals": if !approvals.isEmpty { approvalsSection }
@@ -866,10 +872,11 @@ struct HomeFleetFeed: View {
             if homeWidgetsRaw.isEmpty { homeWidgetsRaw = layout.encoded }
             if let f = fixture {
                 runs = f.runs; fixtureApprovals = f.approvals; receipts = f.receipts; git = f.git
-                posture = f.posture; lessons = f.lessons
+                posture = f.posture; lessons = f.lessons; usageRows = f.usage
                 loaded = true; return
             }
             await refreshGit() // expensive (git across every repo): once on open
+            await refreshUsage()
             await refreshReceipts() // once on open; then only on the slow tick
             if layout.mounted().contains(where: { $0.id == "fleet" }) { await refreshPosture() }
             await refreshBoard() // cheap; on open + the slow tick
@@ -884,7 +891,7 @@ struct HomeFleetFeed: View {
                 // exception, so this alone cuts the queue poll ~75% at idle. The
                 // receipts (finished-run history) refresh on the slow multiple.
                 let live = !running.isEmpty || !queued.isEmpty
-                if tick % 4 == 0 { await refreshReceipts(); await refreshBoard(); await refreshLessons() }
+                if tick % 4 == 0 { await refreshUsage(); await refreshReceipts(); await refreshBoard(); await refreshLessons() }
                 // PRESSURE-AWARE: when the machine is CPU-saturated (the "laggy
                 // with multiple agents" case), a live poll every 5s just steals
                 // cores from the agents AND each spawn is slow under load. Back
@@ -1274,6 +1281,12 @@ struct HomeFleetFeed: View {
     }
     // Receipts on the slow tick (see the poll loop): near-static data, so it
     // doesn't ride the fast queue/approvals cadence.
+    private func refreshUsage() async {
+        guard !editingLayout, layout.mounted().contains(where: { $0.id == "usage" }) else { return }
+        let env = await fetch(["usage", "--fleet", "--json"], as: FleetUsageEnvelope.self)
+        let next = env?.schema_version == 1 ? env?.rows : nil
+        if next != usageRows { usageRows = next }
+    }
     private func refreshReceipts() async {
         if let nrec = await fetchReceipts(), nrec != receipts { receipts = nrec }
     }
