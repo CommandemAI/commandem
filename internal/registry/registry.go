@@ -88,6 +88,8 @@ type CheckSpec struct {
 // milestone (Milestone = the goal's title): milestones are the backbone the
 // phases roll up to; a phase supporting no milestone is flagged unaligned.
 type Phase struct {
+	Design string `toml:"design,omitempty" json:"design,omitempty"`
+
 	Title  string `toml:"title" json:"title"`
 	Status string `toml:"status" json:"status"`
 	Note   string `toml:"note,omitempty" json:"note,omitempty"`
@@ -153,6 +155,8 @@ type MilestoneComment struct {
 // date) so it can later map to a GitHub milestone without a schema change --
 // single-user roadmap-PM, never a multi-user system of record.
 type Milestone struct {
+	Design string `toml:"design,omitempty" json:"design,omitempty"`
+
 	Title string `toml:"title" json:"title"`
 	// Why states what "done" means for this goal / why it matters.
 	Why    string `toml:"why,omitempty" json:"why,omitempty"`
@@ -163,6 +167,11 @@ type Milestone struct {
 	// means, comments record how the goal EVOLVED. Additive + omitempty, so a
 	// manifest written before this field round-trips unchanged.
 	Comments []MilestoneComment `toml:"comment,omitempty" json:"comments,omitempty"`
+}
+
+// RoadmapConfig is the per-project [roadmap] preference override.
+type RoadmapConfig struct {
+	Design string `toml:"design,omitempty" json:"design,omitempty"`
 }
 
 // Roadmap is a project's full managed roadmap: the Milestones (goals) and the
@@ -288,6 +297,7 @@ type ProjectConfig struct {
 	PinnedLinks          []string // per-project pinned URLs (docs/dashboards/tickets)
 	Milestones           []Milestone
 	Phases               []Phase
+	Roadmap              RoadmapConfig
 	RoadmapDoc           string // optional ROADMAP.md companion path (relative to WorkingDir)
 	Attention            AttentionConfig
 	// Forge is the code-forge the project couples to ("github" default,
@@ -338,9 +348,10 @@ type tomlProject struct {
 	Tags                 []string        `toml:"tags"`
 	PinnedLinks          []string        `toml:"pinned_links"`
 	Attention            AttentionConfig `toml:"attention"`
-	Agent                string          `toml:"agent"`       // preferred agent CLI for `open` (P1)
-	Milestone            []Milestone     `toml:"milestone"`   // [[milestone]] goals array
-	Phases               []Phase         `toml:"phase"`       // [[phase]] roadmap array
+	Agent                string          `toml:"agent"`     // preferred agent CLI for `open` (P1)
+	Milestone            []Milestone     `toml:"milestone"` // [[milestone]] goals array
+	Phases               []Phase         `toml:"phase"`     // [[phase]] roadmap array
+	Roadmap              RoadmapConfig   `toml:"roadmap"`
 	RoadmapDoc           string          `toml:"roadmap_doc"` // markdown roadmap companion (path)
 	Forge                string          `toml:"forge"`       // "github" (default) | "none"
 	Hooks                HooksConfig     `toml:"hooks"`       // [hooks] per-hook standing posture
@@ -451,6 +462,7 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 			Attention:            tp.Attention,
 			Agent:                tp.Agent,
 			RoadmapDoc:           tp.RoadmapDoc,
+			Roadmap:              tp.Roadmap,
 			ConfigPath:           path,
 		})
 	}
