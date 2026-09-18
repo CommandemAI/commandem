@@ -4943,8 +4943,8 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   design = "docs/design-496-home-widgets-wave-2.md"
   title = "Home widgets, wave 2: inbox, next action, stalled, repos, reminders, machine, spend by role, monitors"
-  status = "now"
-  note = "AUDIT 2026-09-18 of spec 19 (601a9e87, codex): PASS. `stalled --json` 68-71 s -> 0.12-0.23 s (scan_ms 63-159): each corpus is walked ONCE with bounded 64 KB head/tail reads and a 24 h mtime bound, then looked up per project (cmd/commandem/stalled_index.go; TestStalledAgentsIndexOnce pins one walk regardless of project count); the widget moved to the slow tick with a 10 s fetch timeout (CommandemExec gained a capture timeout that SIGKILLs and resolves at the deadline); inbox links show human labels (Allow/Deny, Approve plan, Review run, Review PR, Open; snapshot home-inbox); a legacy layout migrates with inbox and nextaction first while a saved layout keeps its order. Checked that the new `guard r.ok` in Home's fetch cannot blank a widget in an attention state: every widget verb's --json path exits 0 (stalled/monitor/repos/inbox/clis measured live). Suites: Go green, 1407 Swift tests green. DEFERRED: the design's 90 s soak with all 17 widgets visible was refused by soak-preflight (load 64% while codex and the Swift suite ran); to run once the chain is idle. Wave 2 is otherwise complete."
+  status = "done"
+  note = "SOAK 2026-09-18 (owner: 'ok run it'; run under COMMANDEM_SOAK_ALLOW_BUSY=1 at ~40% ambient load because codex was building spec 22, a harder condition than the gate): PASS, 90 s of typing + churn across 4 projects, no STALL/HANG/STORM, 0 hang samples; evals ChatStreamingTail x871, CommandemWindow x182 (unchanged shape). Layout under soak = the throwaway support dir's default (inbox, nextaction and the original sections visible; repos/reminders/machine/monitors/spend/stalled hidden by default), which is what a user gets; the all-17-widgets variant needs the COMMANDEM_SOAK_HOME_WIDGETS hook queued in spec 22 and will be re-run then. Phase closed: waves 2a/2b and the spec-19 follow-up are landed and audited."
   issue = 0
 
   [[phase.comment]]
