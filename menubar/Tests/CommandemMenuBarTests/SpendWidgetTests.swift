@@ -1,0 +1,20 @@
+import XCTest
+@testable import CommandemMenuBar
+
+final class SpendWidgetTests: XCTestCase {
+    func testFixtureRolesAndUsageLink() {
+        let doc = SpendWidgetDocument.render(HomeFleetFixture().spend)
+        let text = String(doc.characters)
+        for key in ["sonnet", "24 turns", "$1.25", "Role worker", "18 turns", "$0.85"] { XCTAssertTrue(text.contains(key), key) }
+        XCTAssertEqual(doc.runs.compactMap(\.link), [HomeWidgetLink.url("spend", 0, "usage")])
+    }
+    func testOptionalRolesAndCadence() throws {
+        let raw = #"{"by_model":[{"model":"sonnet","turns":3,"est_cost_usd":0.2}]}"#
+        let rows = try JSONDecoder().decode(SpendWidgetEnvelope.self, from: Data(raw.utf8))
+        XCTAssertNil(rows.by_role)
+        XCTAssertTrue(String(SpendWidgetDocument.render(rows).characters).contains("sonnet"))
+        XCTAssertEqual((0...12).filter { SpendWidgetDocument.shouldRefresh(slowTick: $0) }, [0, 4, 8, 12])
+        let roles = try JSONDecoder().decode(SpendWidgetEnvelope.self, from: Data(#"{"by_model":null,"by_role":[{"key":"research","turns":2,"est_cost_usd":0}]}"#.utf8))
+        XCTAssertTrue(String(SpendWidgetDocument.render(roles).characters).contains("Role research"))
+    }
+}

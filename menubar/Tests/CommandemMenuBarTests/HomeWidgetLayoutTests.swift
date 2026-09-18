@@ -6,8 +6,10 @@ final class HomeWidgetLayoutTests: XCTestCase {
         let legacy = HomeLayout(items: HomeWidgetRegistry.all.prefix(9).map { .init(id: $0.id) })
         let migrated = legacy.normalized()
         XCTAssertTrue(HomeWidgetRegistry.all.prefix(9).allSatisfy(\.defaultVisible))
-        XCTAssertEqual(Array(migrated.items.suffix(3)), [
-            .init(id: "inbox"), .init(id: "nextaction"), .init(id: "stalled", visible: false)
+        XCTAssertEqual(Array(migrated.items.dropFirst(9)), [
+            .init(id: "inbox"), .init(id: "nextaction"), .init(id: "stalled", visible: false),
+            .init(id: "repos", visible: false), .init(id: "reminders", visible: false),
+            .init(id: "machine", visible: false), .init(id: "monitors", visible: false), .init(id: "spend", visible: false)
         ])
         var chosen = migrated
         chosen.toggle("stalled")
@@ -37,6 +39,26 @@ final class HomeWidgetLayoutTests: XCTestCase {
         let pane = try String(contentsOf: sources.appendingPathComponent("CommandemChatPane.swift"), encoding: .utf8)
         // Mount, project switch, and a live draft update must all consume the handoff.
         XCTAssertEqual(pane.components(separatedBy: "consumePendingDraft()").count - 1, 4)
+    }
+
+    func testWaveTwoBMountAndDocumentContract() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let sources = root.appendingPathComponent("Sources/CommandemMenuBar")
+        let home = try String(contentsOf: sources.appendingPathComponent("HomeCommandCenter.swift"), encoding: .utf8)
+        let snapshot = try String(contentsOf: sources.appendingPathComponent("Snapshot.swift"), encoding: .utf8)
+        for name in ["Repos", "Reminders", "Machine", "Monitors", "Spend"] {
+            let id = name.lowercased()
+            let source = try String(contentsOf: sources.appendingPathComponent(name + "Widget.swift"), encoding: .utf8)
+            XCTAssertFalse(source.contains("ForEach("))
+            XCTAssertFalse(source.contains("LazyVStack"))
+            XCTAssertEqual(source.components(separatedBy: "Text(rows.map").count - 1, 1)
+            XCTAssertTrue(home.contains("layout.mounted().contains(where: { $0.id == \"" + id + "\" }) else { return }"))
+            XCTAssertTrue(home.contains("if next != " + id + "Rows { " + id + "Rows = next }"))
+            XCTAssertTrue(snapshot.contains("shot(\"home-" + id + "\""))
+            XCTAssertFalse(HomeLayout().mounted().contains { $0.id == id })
+        }
+        XCTAssertTrue(home.contains("await refreshWaveTwoSlow(slowTick: tick / 4)"))
+        XCTAssertTrue(home.contains("if SpendWidgetDocument.shouldRefresh(slowTick: slowTick) { await refreshSpend() }"))
     }
 
     func testWideWidgetsReserveBothColumns() {
@@ -69,7 +91,7 @@ final class HomeWidgetLayoutTests: XCTestCase {
         XCTAssertEqual(layout.items.count, HomeWidgetRegistry.all.count)
         XCTAssertEqual(layout.items.first, HomeLayout.Item(id: "flow", visible: false, size: .compact))
         XCTAssertEqual(layout.items.dropFirst().map(\.id), HomeWidgetRegistry.all.map(\.id).filter { $0 != "flow" })
-        XCTAssertTrue(layout.items.dropFirst().allSatisfy { $0.visible == ($0.id != "stalled") && $0.size == .regular })
+        XCTAssertTrue(layout.items.dropFirst().allSatisfy { item in item.visible == (HomeWidgetRegistry.all.first { $0.id == item.id }?.defaultVisible ?? false) && item.size == .regular })
         XCTAssertEqual(layout.normalized(), layout)
         let migrated = HomeLayout.migrate(legacyOrder: "branches\nfleet\ngit\nfleet", legacyHidden: "memory,branches")
         XCTAssertEqual(Array(migrated.items.prefix(2).map(\.id)), ["branches", "fleet"])

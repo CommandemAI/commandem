@@ -486,6 +486,27 @@ struct HomeCommandBar: View {
 // unchanged tick is a render no-op; the poll dies with the view (home closed).
 // HomeFleetFixture pre-seeds the feed for the snapshot harness (no polling).
 struct HomeFleetFixture {
+    var repos = ReposWidgetEnvelope(repos: [
+        ReposWidgetRow(project: "API Server", dirty: 3, ahead: 2, behind: 0),
+        ReposWidgetRow(project: "Mobile App", dirty: 0, ahead: 0, behind: 1)
+    ], summary: ReposWidgetSummary(total: 8, git: 8, dirty: 1, ahead: 1, behind: 1, extra_branches: 4))
+    var reminders = [
+        RemindersWidgetRow(id: "focus", label: "Focus session", project: "API Server", fires_at: "2026-09-18T22:00:00Z", remaining: "12m"),
+        RemindersWidgetRow(id: "snooze:Mobile App", label: "Snoozed", project: "Mobile App", fires_at: "2026-09-18T23:00:00Z", remaining: "1h 12m")
+    ]
+    var machine = MachineWidgetData(pressure: MachineWidgetPressure(load_per_core: 0.72, mem_used_pct: 68, saturated: false, top: [
+        MachineWidgetProcess(pid: 101, cpu_pct: 82, rss_mb: 512, command: "swift-frontend", ours: true),
+        MachineWidgetProcess(pid: 102, cpu_pct: 45, rss_mb: 320, command: "codex", ours: true),
+        MachineWidgetProcess(pid: 103, cpu_pct: 12, rss_mb: 128, command: "WindowServer", ours: false)
+    ]), clis: [
+        MachineWidgetRow(name: "codex", installed: "1.2", latest: "1.3", behind: true, status: "behind"),
+        MachineWidgetRow(name: "claude", installed: "2.1", latest: "2.1", behind: false, status: "degraded", note: "authentication required")
+    ])
+    var monitors = MonitorsWidgetData(checks: [
+        MonitorsWidgetRow(project: "API Server", url: "https://api.example.test/health", status: "up", latency_ms: 42)
+    ], deploys: [MonitorsWidgetDeploy(ts: "2026-09-18T21:00:00Z", project: "API Server", version: "v1.4", ok: true, duration_s: 12.5)])
+    var spend = SpendWidgetEnvelope(by_model: [SpendWidgetRow(model: "sonnet", turns: 24, est_cost_usd: 1.25)],
+        by_role: [SpendWidgetRow(role: "worker", turns: 18, est_cost_usd: 0.85)])
     var inbox: [InboxWidgetRow] = [
         InboxWidgetRow(kind: "approval", urgency: 100, project: "API Server", title: "Run focused tests",
             detail: "Tool approval needed", ref: "approval-1", action: "approve-tool approval-1", url: nil, age: nil, node: nil),
@@ -677,6 +698,11 @@ struct HomeFleetFeed: View {
     @State private var receipts: [AgentReceipt] = []
     @State private var inboxRows: [InboxWidgetRow]? = nil
     @State private var nextActionRows: [NextActionWidgetRow]? = nil
+    @State private var reposRows: ReposWidgetEnvelope? = nil
+    @State private var remindersRows: [RemindersWidgetRow]? = nil
+    @State private var machineRows: MachineWidgetData? = nil
+    @State private var monitorsRows: MonitorsWidgetData? = nil
+    @State private var spendRows: SpendWidgetEnvelope? = nil
     @State private var stalledRows: [StalledWidgetRow]? = nil
     @State private var usageRows: [FleetUsageRow]? = nil
     @State private var git: ReposSummary? = nil
@@ -846,6 +872,15 @@ struct HomeFleetFeed: View {
                     CommandemDispatch.homeWidgetAction(commandemPath: model.commandemPath, arguments: row.nudgeArguments)
                 } else { openWidgetChat(row.project) }
             })
+        case "repos": ReposWidget(rows: reposRows,
+            onOpen: { model.pendingWindowCommand = "gitRollup" }, onAction: { model.navigate(to: $0) })
+        case "reminders": RemindersWidget(rows: remindersRows,
+            onOpen: { Task { await refreshReminders() } },
+            onAction: { CommandemDispatch.homeWidgetAction(commandemPath: model.commandemPath, arguments: $0) })
+        case "machine": MachineWidget(rows: machineRows, onOpen: { Task { await refreshMachine() } })
+        case "monitors": MonitorsWidget(rows: monitorsRows,
+            onOpen: { model.pendingWindowCommand = "monitor" }, onAction: { model.navigate(to: $0) })
+        case "spend": SpendWidget(rows: spendRows, onOpen: { model.pendingWindowCommand = "usage" })
         case "usage": UsageWidget(rows: usageRows) { model.pendingWindowCommand = "usage" }
         case "fleet": fleetSection
         case "committee": CommitteeAuditPanel(model: model)
@@ -945,11 +980,14 @@ struct HomeFleetFeed: View {
                 runs = f.runs; fixtureApprovals = f.approvals; receipts = f.receipts; git = f.git
                 posture = f.posture; lessons = f.lessons; usageRows = f.usage
                 inboxRows = f.inbox; nextActionRows = f.nextaction; stalledRows = f.stalled
+                reposRows = f.repos; remindersRows = f.reminders; machineRows = f.machine
+                monitorsRows = f.monitors; spendRows = f.spend
                 loaded = true; return
             }
             await refreshGit() // expensive (git across every repo): once on open
             await refreshUsage()
             await refreshNextAction()
+            await refreshWaveTwoSlow(slowTick: 0)
             await refreshReceipts() // once on open; then only on the slow tick
             if layout.mounted().contains(where: { $0.id == "fleet" }) { await refreshPosture() }
             await refreshBoard() // cheap; on open + the slow tick
@@ -966,7 +1004,7 @@ struct HomeFleetFeed: View {
                 // exception, so this alone cuts the queue poll ~75% at idle. The
                 // receipts (finished-run history) refresh on the slow multiple.
                 let live = !running.isEmpty || !queued.isEmpty
-                if tick % 4 == 0 { await refreshUsage(); await refreshNextAction(); await refreshReceipts(); await refreshBoard(); await refreshLessons() }
+                if tick % 4 == 0 { await refreshUsage(); await refreshNextAction(); await refreshReceipts(); await refreshBoard(); await refreshLessons(); await refreshWaveTwoSlow(slowTick: tick / 4) }
                 // PRESSURE-AWARE: when the machine is CPU-saturated (the "laggy
                 // with multiple agents" case), a live poll every 5s just steals
                 // cores from the agents AND each spawn is slow under load. Back
@@ -1376,6 +1414,59 @@ struct HomeFleetFeed: View {
         let next = env.map { $0.stalled ?? [] }
         guard !Task.isCancelled else { return }
         if next != stalledRows { stalledRows = next }
+    }
+    private func refreshWaveTwoSlow(slowTick: Int) async {
+        await refreshRepos()
+        await refreshReminders()
+        await refreshMachine()
+        await refreshMonitors()
+        if SpendWidgetDocument.shouldRefresh(slowTick: slowTick) { await refreshSpend() }
+    }
+    private func refreshRepos() async {
+        guard !editingLayout, layout.mounted().contains(where: { $0.id == "repos" }) else { return }
+        let next = await fetch(["repos", "--json"], as: ReposWidgetEnvelope.self)
+        guard !Task.isCancelled else { return }
+        if next != reposRows { reposRows = next }
+    }
+    private func refreshReminders() async {
+        guard !editingLayout, layout.mounted().contains(where: { $0.id == "reminders" }) else { return }
+        let env = await fetch(["reminders", "--json"], as: RemindersWidgetEnvelope.self)
+        let next = env.map { RemindersWidgetDocument.ordered($0.reminders ?? []) }
+        guard !Task.isCancelled else { return }
+        if next != remindersRows { remindersRows = next }
+    }
+    private func refreshMachine() async {
+        guard !editingLayout, layout.mounted().contains(where: { $0.id == "machine" }) else { return }
+        let pressure = await fetch(["pressure", "--json"], as: MachinePressureEnvelope.self)
+        guard !Task.isCancelled else { return }
+        let clis = await fetch(["clis", "--json"], as: MachineCLIsEnvelope.self)
+        let next = MachineWidgetData(pressure: pressure?.pressure, clis: clis.map { $0.clis ?? [] })
+        guard !Task.isCancelled else { return }
+        if next != machineRows { machineRows = next }
+    }
+    private func refreshMonitors() async {
+        guard !editingLayout, layout.mounted().contains(where: { $0.id == "monitors" }) else { return }
+        let checks = await fetch(["monitor", "--json"], as: MonitorsWidgetEnvelope.self)
+        guard !Task.isCancelled else { return }
+        let projects = await fetch(["projects", "--json"], as: MonitorsProjectsEnvelope.self)
+        var deploys: [MonitorsWidgetDeploy] = []
+        var unavailable: [String] = []
+        for project in projects?.deployProjects ?? [] {
+            guard !Task.isCancelled else { return }
+            if let history = await fetch(["deploy", project, "--history", "--json"], as: MonitorsDeployEnvelope.self) {
+                if let latest = history.latest { deploys.append(latest) }
+            } else { unavailable.append(project) }
+        }
+        let next = MonitorsWidgetData(checks: checks.map { $0.results ?? [] }, deploys: deploys,
+            unavailableDeploys: unavailable, projectsUnavailable: projects == nil)
+        guard !Task.isCancelled else { return }
+        if next != monitorsRows { monitorsRows = next }
+    }
+    private func refreshSpend() async {
+        guard !editingLayout, layout.mounted().contains(where: { $0.id == "spend" }) else { return }
+        let next = await fetch(["tokens", "--by-model", "--json", "--period", "7d"], as: SpendWidgetEnvelope.self)
+        guard !Task.isCancelled else { return }
+        if next != spendRows { spendRows = next }
     }
     private func refreshUsage() async {
         guard !editingLayout, layout.mounted().contains(where: { $0.id == "usage" }) else { return }
