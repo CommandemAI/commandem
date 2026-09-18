@@ -27,6 +27,11 @@ enum HomeWidgetRegistry {
         HomeWidget(id: "inbox", title: "Inbox", minHeight: 120),
         HomeWidget(id: "nextaction", title: "Next action", minHeight: 120),
         HomeWidget(id: "stalled", title: "Stalled", minHeight: 120, defaultVisible: false),
+        HomeWidget(id: "repos", title: "Repositories", minHeight: 120, defaultVisible: false),
+        HomeWidget(id: "reminders", title: "Reminders", minHeight: 120, defaultVisible: false),
+        HomeWidget(id: "machine", title: "Machine and CLIs", minHeight: 120, defaultVisible: false),
+        HomeWidget(id: "monitors", title: "Monitors and deploys", minHeight: 120, defaultVisible: false),
+        HomeWidget(id: "spend", title: "Spend", minHeight: 120, defaultVisible: false),
     ]
 }
 

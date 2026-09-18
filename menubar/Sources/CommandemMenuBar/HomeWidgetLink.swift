@@ -18,3 +18,14 @@ enum HomeWidgetLink {
         document.append(link)
     }
 }
+
+/// Go timestamps can include fractional seconds and numeric time-zone offsets.
+enum HomeWidgetTimestamp {
+    static func date(_ raw: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: raw) { return date }
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: raw)
+    }
+}

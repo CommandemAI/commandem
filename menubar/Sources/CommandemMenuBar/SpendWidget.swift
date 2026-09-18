@@ -1,0 +1,52 @@
+import Foundation
+import SwiftUI
+
+struct SpendWidgetRow: Decodable, Equatable {
+    var model: String? = nil
+    var role: String? = nil
+    var key: String? = nil
+    var label: String? = nil
+    let turns: Int
+    let est_cost_usd: Double
+    var name: String { role ?? model ?? label ?? key ?? "Unknown" }
+}
+struct SpendWidgetEnvelope: Decodable, Equatable {
+    var by_model: [SpendWidgetRow]?
+    var by_role: [SpendWidgetRow]? = nil
+}
+enum SpendWidgetDocument {
+    // One initial capture, then every fourth slow tick; never on a fast tick.
+    static func shouldRefresh(slowTick: Int) -> Bool { slowTick % 4 == 0 }
+    static func render(_ rows: SpendWidgetEnvelope) -> AttributedString {
+        var doc = AttributedString("Estimated spend · past 7 days\n")
+        for row in rows.by_model ?? [] {
+            doc.append(AttributedString(String(format: "%@ · %d turns · est $%.2f\n", row.name, row.turns, row.est_cost_usd)))
+        }
+        for row in rows.by_role ?? [] {
+            doc.append(AttributedString(String(format: "Role %@ · %d turns · est $%.2f\n", row.name, row.turns, row.est_cost_usd)))
+        }
+        if (rows.by_model ?? []).isEmpty && (rows.by_role ?? []).isEmpty {
+            doc.append(AttributedString("No recorded spend.\n"))
+        }
+        HomeWidgetLink.append("Open Usage", url: HomeWidgetLink.url("spend", 0, "usage"), to: &doc)
+        return doc
+    }
+}
+
+struct SpendWidget: View {
+    let rows: SpendWidgetEnvelope?
+    let onOpen: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button(action: onOpen) { Label("Spend", systemImage: "dollarsign.circle") }.buttonStyle(.plain)
+            Text(rows.map { SpendWidgetDocument.render($0) } ?? AttributedString("Spend unavailable. Waiting for local data."))
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .environment(\.openURL, OpenURLAction { url in
+                    guard HomeWidgetLink.index(url, widget: "spend", action: "usage", count: 1) != nil else { return .discarded }
+                    onOpen()
+                    return .handled
+                })
+        }.padding(12)
+    }
+}
