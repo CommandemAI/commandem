@@ -20,7 +20,7 @@ enum InboxWidgetDocument {
                 doc.append(text)
             }
             if !row.action.isEmpty {
-                HomeWidgetLink.append(row.kind == "approval" ? "Allow" : row.action,
+                HomeWidgetLink.append(actionLabel(row.kind),
                     url: HomeWidgetLink.url("inbox", index, "act"), to: &doc)
                 if row.kind == "approval" {
                     doc.append(AttributedString(" · "))
@@ -30,6 +30,16 @@ enum InboxWidgetDocument {
             doc.append(AttributedString("\n\n"))
         }
         return doc
+    }
+
+    static func actionLabel(_ kind: String) -> String {
+        switch kind {
+        case "approval": return "Allow"
+        case "plan": return "Approve plan"
+        case "killed", "failed", "finished", "run": return "Review run"
+        case "review": return "Review PR"
+        default: return "Open"
+        }
     }
 
     static func arguments(_ row: InboxWidgetRow, deny: Bool = false) -> [String] {

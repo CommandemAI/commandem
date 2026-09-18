@@ -3,16 +3,15 @@ package main
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/rules"
-	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/snapshot"
-	"github.com/Scarcrux/commandem/internal/sources/codex"
-	"github.com/Scarcrux/commandem/internal/sources/gemini"
 )
 
 // StalledSession is one stuck Claude session surfaced by `commandem stalled`: a
@@ -71,23 +70,28 @@ func collectStalled(snap *snapshot.Snapshot, st *State, now time.Time) []Stalled
 
 // collectStalledAgents folds NON-CLAUDE agent sessions (codex, gemini) into the
 // stalled view -- the "one attention view across agents" step of absorbing the
-// vendor surfaces. It reads each registered project's codex/gemini session
-// history directly (the readers return empty cheaply for a project with none),
-// finds the project's NEWEST such session, and flags it when it has gone quiet
+// vendor surfaces. Each corpus is indexed once with bounded reads, then each
+// project's newest activity is looked up and flagged when it has gone quiet
 // within the stall band. Always external (Owned=false): commandem can OPEN
 // (adopt) it via `commandem chat --agent`, never nudge it. Best-effort: a read
 // error or an unparseable session is skipped, never fatal.
 func collectStalledAgents(snap *snapshot.Snapshot, st *State, now time.Time) []StalledSession {
+	codexRoot, geminiRoot := stalledRoots()
+	return collectStalledAgentsAt(snap, st, now, codexRoot, geminiRoot, filepath.WalkDir)
+}
+
+func collectStalledAgentsAt(snap *snapshot.Snapshot, st *State, now time.Time, codexRoot, geminiRoot string, walk func(string, fs.WalkDirFunc) error) []StalledSession {
+	return collectStalledAgentsIndexed(snap, st, now, rules.MinStallWindow(),
+		indexStalledCorpus(codexRoot, "codex", now, walk),
+		indexStalledCorpus(geminiRoot, "gemini", now, walk))
+}
+
+func collectStalledAgentsIndexed(snap *snapshot.Snapshot, st *State, now time.Time, minIdle time.Duration, codexIndex, geminiIndex stalledIndex) []StalledSession {
 	out := []StalledSession{}
-	minIdle := rules.MinStallWindow()
-	const maxAge = 24 * time.Hour // don't resurface an ancient session as "stalled"
 	readers := []struct {
-		name string
-		fn   func(string) ([]sessiongraph.SessionData, error)
-	}{
-		{"codex", codex.Sessions},
-		{"gemini", gemini.Sessions},
-	}
+		name  string
+		index stalledIndex
+	}{{"codex", codexIndex}, {"gemini", geminiIndex}}
 	for _, p := range snap.Projects {
 		if p.WorkingDir == "" {
 			continue
@@ -96,27 +100,13 @@ func collectStalledAgents(snap *snapshot.Snapshot, st *State, now time.Time) []S
 			continue
 		}
 		for _, r := range readers {
-			sess, err := r.fn(p.WorkingDir)
-			if err != nil || len(sess) == 0 {
+			latest, ok := r.index[filepath.Clean(p.WorkingDir)]
+			if !ok {
 				continue
 			}
-			// The project's newest session by last-message time IS its current
-			// one; only that one can be "stalled" (older ones are just history).
-			var newest time.Time
-			var id string
-			for _, s := range sess {
-				for _, tm := range s.Times {
-					if tm.After(newest) {
-						newest = tm
-						id = s.ID
-					}
-				}
-			}
-			if newest.IsZero() {
-				continue
-			}
+			newest, id := latest.Last, latest.ID
 			idle := now.Sub(newest)
-			if idle < minIdle || idle > maxAge {
+			if idle < minIdle || idle > stalledAgentMaxAge {
 				continue
 			}
 			out = append(out, StalledSession{
@@ -135,6 +125,7 @@ func collectStalledAgents(snap *snapshot.Snapshot, st *State, now time.Time) []S
 }
 
 func cmdStalled(cmd *cobra.Command, args []string) int {
+	scanStart := time.Now()
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	snap, err := snapshot.Fetch(context.Background())
 	if err != nil {
@@ -167,7 +158,7 @@ func cmdStalled(cmd *cobra.Command, args []string) int {
 	}
 
 	if jsonOut {
-		return emitJSON(map[string]any{"stalled": sessions, "count": len(sessions)})
+		return emitJSON(map[string]any{"stalled": sessions, "count": len(sessions), "scan_ms": time.Since(scanStart).Milliseconds()})
 	}
 	if len(sessions) == 0 {
 		fmt.Println("No stalled sessions.")

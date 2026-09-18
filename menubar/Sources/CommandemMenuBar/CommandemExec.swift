@@ -70,6 +70,21 @@ enum CommandemExec {
         }
     }
 
+    // Pipe EOF can lag process exit if a descendant inherited stdout. Resolve
+    // the caller at the deadline even in that case; late drain completion loses.
+    private final class CaptureCompletion: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<Result, Never>?
+        init(_ continuation: CheckedContinuation<Result, Never>) { self.continuation = continuation }
+        func finish(_ result: Result) {
+            lock.lock()
+            let pending = continuation
+            continuation = nil
+            lock.unlock()
+            pending?.resume(returning: result)
+        }
+    }
+
     // captureRaw runs `binary <args>` in cwd off the main actor and
     // returns when it exits. Generic over the binary so the Diff
     // pane can call git directly and the Shell pane can call
@@ -115,13 +130,14 @@ enum CommandemExec {
     }
 
     static func captureRaw(binary: String, args: [String], cwd: String?,
-                           stdin: String? = nil) async -> Result {
+                           stdin: String? = nil, timeout: TimeInterval? = nil) async -> Result {
         let perfT0 = perfEnabled ? Date() : nil
         let perfLabel = perfEnabled
             ? "\((binary as NSString).lastPathComponent) \(args.prefix(3).joined(separator: " "))"
             : ""
         let onMain = perfEnabled && Thread.isMainThread
         return await withCheckedContinuation { cont in
+            let completion = CaptureCompletion(cont)
             DispatchQueue.global(qos: .userInitiated).async {
                 if let perfT0 {
                     // spawn latency: time from call to just-before p.run()
@@ -149,13 +165,24 @@ enum CommandemExec {
                 do {
                     try p.run()
                 } catch {
-                    cont.resume(returning: Result(
+                    completion.finish(Result(
                         ok: false,
                         output: "spawn failed: \(error.localizedDescription)",
                         stderr: "",
                         exitCode: -1))
                     return
                 }
+                // A timed capture owns this process until exit. Cancel the
+                // watchdog before returning so it cannot target a reused PID.
+                let watchdog = DispatchWorkItem {
+                    if p.isRunning { kill(p.processIdentifier, SIGKILL) }
+                    completion.finish(Result(ok: false, output: "",
+                        stderr: "Subprocess exceeded its capture timeout.", exitCode: -1))
+                }
+                if let timeout {
+                    DispatchQueue.global().asyncAfter(deadline: .now() + max(0, timeout), execute: watchdog)
+                }
+                defer { watchdog.cancel() }
                 if let stdin, let inPipe {
                     let h = inPipe.fileHandleForWriting
                     h.write(Data(stdin.utf8))
@@ -182,7 +209,7 @@ enum CommandemExec {
                 }
                 let out = CommandemExec.nativeText(outData)
                 let err = CommandemExec.nativeText(errData)
-                cont.resume(returning: Result(
+                completion.finish(Result(
                     ok: p.terminationStatus == 0,
                     output: out,
                     stderr: err,
@@ -195,13 +222,13 @@ enum CommandemExec {
     // window resolves once via `which commandem`, refuses cleanly if
     // it's missing. Most window features call this one.
     static func capture(commandemPath: String?, _ args: [String],
-                        stdin: String? = nil) async -> Result {
+                        stdin: String? = nil, timeout: TimeInterval? = nil) async -> Result {
         guard let commandemPath else {
             return Result(ok: false,
                           output: "commandem path not resolved yet.",
                           stderr: "",
                           exitCode: -1)
         }
-        return await captureRaw(binary: commandemPath, args: args, cwd: nil, stdin: stdin)
+        return await captureRaw(binary: commandemPath, args: args, cwd: nil, stdin: stdin, timeout: timeout)
     }
 }

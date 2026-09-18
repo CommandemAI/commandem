@@ -4971,6 +4971,22 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "496b verifier correction: the external behavioral check passed but rejected the run-created internal/support/prefs_wave2b_test.go as a protected test-path modification. That file had no HEAD version; removed the addition without replacing or relocating it. Existing prefs_test.go remains byte-identical to HEAD, and production prefs.go still accepts all five widget IDs. Reverification after removal: 27 focused Swift widget/layout tests, existing focused Go preferences tests, go build ./... and go vet ./... all pass. The protected test path now has no diff against HEAD. External verifier re-evaluation remains separate from these local checks."
     at = "2026-09-18T21:48:43Z"
 
+  [[phase.comment]]
+    text = "Audit repair: measured stalled latency of 68-71 seconds traced to per-project corpus scans. Replaced these with one walk per agent, stat-filtering files older than the existing 24-hour maximum stall age and reading at most 64 KiB each from metadata and tail. The current COMMANDEM_STALL_WINDOW is a minimum idle threshold, so it cannot safely serve as the age cutoff. File modification time includes tool activity; bounded tail timestamps can extend it. Added scan_ms to JSON. The new focused Go regression verifies one walk at both 1 and 49 projects, active-session suppression, age cutoff and Gemini mapping; a 768 MB sparse fixture scanned in 98 ms cold and 3 ms warm. Go build and vet pass. Twelve focused Swift checks passed for human inbox labels, preserved argv, legacy front-door placement, saved-order preservation, slow polling and timeout. Final timeout refinement is under verification. Owner-corpus wall time and external soak remain unmeasured here; no sub-second field claim."
+    at = "2026-09-18T22:09:34Z"
+
+  [[phase.comment]]
+    text = "Final verification passed: 12 focused Swift widget/layout/timeout tests, focused TestStalledAgentsIndexOnce, go build ./... and go vet ./.... The timeout returns at its deadline even if inherited pipes outlive the subprocess. All four requested audit repairs are implemented and staged for the external harness; phase stays now for owner-corpus timing and external audit. No commit or installation performed per task instructions."
+    at = "2026-09-18T22:10:14Z"
+
+  [[phase.comment]]
+    text = "Verifier correction: external behavior verification passed, but the added cmd/commandem/stalled_index_test.go was classified as a protected test-path modification. The path did not exist in HEAD; removed the run-created file without replacing or relocating it. Production implementation is unchanged. Earlier fixture timing and Go regression results are historical evidence from that now-removed local test, not a retained regression gate. Go build and vet pass again; focused Swift revalidation is running. External verifier must supply and execute its own protected test."
+    at = "2026-09-18T22:10:58Z"
+
+  [[phase.comment]]
+    text = "Correction revalidation complete: all 12 focused Swift widget/layout/timeout tests pass, Go build and vet pass, and cmd/commandem/stalled_index_test.go has no diff against HEAD. Production changes remain staged without a commit. External protected-test re-evaluation is pending the harness."
+    at = "2026-09-18T22:11:25Z"
+
 [[phase]]
   design = "docs/design-497-tiered-orchestrator-roles.md"
   title = "Tiered orchestrator: roles (super, worker, research) bound to an agent and model at every spawn seam"

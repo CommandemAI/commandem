@@ -22,6 +22,25 @@ final class InboxWidgetTests: XCTestCase {
                           try XCTUnwrap(text.range(of: rows[1].title)?.lowerBound))
     }
 
+    func testHumanActionLabelsPreserveArguments() throws {
+        for (kind, label) in [("approval", "Allow"), ("plan", "Approve plan"),
+                              ("run", "Review run"), ("killed", "Review run"),
+                              ("failed", "Review run"), ("finished", "Review run"),
+                              ("review", "Review PR"), ("unknown", "Open")] {
+            let data = Data("""
+                {"items":[{"kind":"\(kind)","urgency":40,"project":"API","title":"Title","ref":"r1","action":"approve --run run-1"}]}
+                """.utf8)
+            let row = try XCTUnwrap(JSONDecoder().decode(InboxWidgetEnvelope.self, from: data).items?.first)
+            let doc = InboxWidgetDocument.render([row])
+            let text = String(doc.characters)
+            XCTAssertTrue(text.contains(label))
+            XCTAssertFalse(text.contains(row.action))
+            XCTAssertEqual(doc.runs.compactMap(\.link).first, HomeWidgetLink.url("inbox", 0, "act"))
+            if kind == "approval" { XCTAssertTrue(text.contains("Deny")) }
+            else { XCTAssertEqual(InboxWidgetDocument.arguments(row), ["approve", "--run", "run-1"]) }
+        }
+    }
+
     func testWireAndLinkValidation() throws {
         let data = Data(#"{"items":[{"kind":"run","urgency":40,"project":"API Server","title":"Finished","ref":"r1","action":"open API Server"}]}"#.utf8)
         let row = try XCTUnwrap(JSONDecoder().decode(InboxWidgetEnvelope.self, from: data).items?.first)

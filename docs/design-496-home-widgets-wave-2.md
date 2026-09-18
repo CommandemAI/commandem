@@ -63,7 +63,7 @@ precedent, `TranscriptDoc.linkURL`), never per-row views.
 |---|---|---|---|---|
 | inbox | `inbox --json --no-prs` | fast | urgency badge, project, title, detail; sorted as delivered (already urgency-ranked) | `action` per item (approve/deny/open/review), dispatched via the existing `run([...])` |
 | nextaction | `roadmap --json` rollup | slow | project, its `now` phase, done/total | "work on it" -> `chat.pendingDraft` for that project (memory: reference_chat_pending_draft) |
-| stalled | `stalled --json` | fast | project, idle, model, suggestion; owned vs external | Nudge (owned) -> `nudge <project> --yes`; Adopt (external) -> open chat |
+| stalled | `stalled --json` | slow, 10 s timeout | project, idle, model, suggestion; owned vs external | Nudge (owned) -> `nudge <project> --yes`; Adopt (external) -> open chat |
 | repos | `repos --json` | slow | one line per repo with dirty/ahead/behind counts, only repos with any non-zero count, cap 20, summary line first | open project |
 | reminders | `reminders --json` | slow | soonest first | cancel -> `reminders --disable <id>` |
 | machine | `pressure --json` + `clis --json` | slow | one saturation line (load/core, mem, saturated flag) + top 3 processes marked ours; one line per CLI with drift/auth status | none |
@@ -97,3 +97,29 @@ Split for the chain (each a separate codex run):
 
 High on data (shapes captured from the live CLI); the only open question
 is the spend widget's cost, resolved by caching (phase 489 precedent).
+
+
+## 496a audit repair (2026-09-18)
+
+The owner measured 68–71 seconds for stalled across 48 projects. The
+collector invoked corpus readers per project. It now builds one cwd index
+per agent, skips files older than the classifier's 24-hour maximum age,
+and reads bounded 64 KiB metadata/tail regions. Modification time includes
+tool activity; a newer tail timestamp extends that activity time. The
+existing COMMANDEM_STALL_WINDOW controls minimum idle, not retention;
+using that minimum as the age cutoff would hide valid stalled sessions.
+JSON includes additive scan_ms covering snapshot and session collection.
+
+Stalled polling moves to the slow tick and has a 10-second capture deadline.
+Inbox actions use human labels while retaining their argv. Only legacy
+layout migration promotes Inbox and Next action to the front; saved widget
+layouts retain their order and append new widgets.
+
+The initial local regression used a 768 MB sparse corpus and checked one
+walk per agent independent of project count, with active and expired
+sessions excluded. Its first scan took 98 ms and the next 3 ms. The external
+verifier passed behavior checks but rejected that added test as a protected
+path modification, so the run-created test was removed without relocation.
+Those timings remain historical evidence, not a retained regression gate. This proves bounded fixture
+behavior, not sub-second performance on the owner's corpus; the external
+audit should measure scan_ms on that machine.

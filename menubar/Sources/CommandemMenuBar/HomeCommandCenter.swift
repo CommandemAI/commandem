@@ -999,7 +999,6 @@ struct HomeFleetFeed: View {
             while !Task.isCancelled {
                 await pollFast()
                 await refreshInbox()
-                await refreshStalled()
                 tick += 1
                 // ADAPTIVE cadence: a fast 5s poll only while the fleet is LIVE
                 // (something running or queued). At rest -- the common case, no
@@ -1007,7 +1006,7 @@ struct HomeFleetFeed: View {
                 // exception, so this alone cuts the queue poll ~75% at idle. The
                 // receipts (finished-run history) refresh on the slow multiple.
                 let live = !running.isEmpty || !queued.isEmpty
-                if tick % 4 == 0 { await refreshUsage(); await refreshNextAction(); await refreshReceipts(); await refreshBoard(); await refreshLessons(); await refreshWaveTwoSlow(slowTick: tick / 4) }
+                if tick % 4 == 0 { await refreshUsage(); await refreshNextAction(); await refreshStalled(); await refreshReceipts(); await refreshBoard(); await refreshLessons(); await refreshWaveTwoSlow(slowTick: tick / 4) }
                 // PRESSURE-AWARE: when the machine is CPU-saturated (the "laggy
                 // with multiple agents" case), a live poll every 5s just steals
                 // cores from the agents AND each spawn is slow under load. Back
@@ -1413,7 +1412,7 @@ struct HomeFleetFeed: View {
     }
     private func refreshStalled() async {
         guard !editingLayout, layout.mounted().contains(where: { $0.id == "stalled" }) else { return }
-        let env = await fetch(["stalled", "--json"], as: StalledWidgetEnvelope.self)
+        let env = await fetch(["stalled", "--json"], as: StalledWidgetEnvelope.self, timeout: 10)
         let next = env.map { $0.stalled ?? [] }
         guard !Task.isCancelled else { return }
         if next != stalledRows { stalledRows = next }
@@ -1514,9 +1513,9 @@ struct HomeFleetFeed: View {
                                lifts: pol?.effective.lifts?.count ?? 0)
         if next != posture { posture = next }
     }
-    private func fetch<T: Decodable>(_ args: [String], as: T.Type) async -> T? {
-        let r = await CommandemExec.capture(commandemPath: model.commandemPath, args)
-        guard let d = r.output.data(using: .utf8) else { return nil }
+    private func fetch<T: Decodable>(_ args: [String], as: T.Type, timeout: TimeInterval? = nil) async -> T? {
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath, args, timeout: timeout)
+        guard r.ok, let d = r.output.data(using: .utf8) else { return nil }
         return try? JSONDecoder().decode(T.self, from: d)
     }
     private func fetchReceipts() async -> [AgentReceipt]? {
