@@ -17,6 +17,7 @@
 package tomledit
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -118,7 +119,7 @@ func EncInt(n int) string { return strconv.Itoa(n) }
 func SectionBounds(lines []string, name, managedPrefix string) (start, end int, found bool) {
 	header := "[" + name + "]"
 	for i, l := range lines {
-		if strings.TrimSpace(l) == header {
+		if trimmed := strings.TrimSpace(l); trimmed == header || (strings.HasPrefix(trimmed, header) && strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(trimmed, header)), "#")) {
 			start = i + 1
 			end = len(lines)
 			for j := start; j < len(lines); j++ {
@@ -202,4 +203,79 @@ func RemoveKeyInSection(lines []string, section, key, managedPrefix string) []st
 		lines = append(lines[:start-1:start-1], lines[end:]...)
 	}
 	return lines
+}
+
+// SetStringMapInSection updates only changed string entries in a table.
+// Sorting makes new entries deterministic; keys outside the maps are untouched.
+func SetStringMapInSection(lines []string, section string, want, have map[string]string, managedPrefix string) []string {
+	keys := make(map[string]bool)
+	for key := range want {
+		keys[key] = true
+	}
+	for key := range have {
+		keys[key] = true
+	}
+	ordered := make([]string, 0, len(keys))
+	for key := range keys {
+		ordered = append(ordered, key)
+	}
+	sort.Strings(ordered)
+	for _, key := range ordered {
+		value, present := want[key]
+		previous, existed := have[key]
+		if present == existed && value == previous {
+			continue
+		}
+		if !present {
+			lines = RemoveKeyInSection(lines, section, key, managedPrefix)
+		} else {
+			encoded := EncString(value)
+			start, end, found := SectionBounds(lines, section, managedPrefix)
+			if found {
+				for _, line := range lines[start:end] {
+					if isActiveKeyLine(line, key) {
+						encoded += stringValueComment(line)
+						break
+					}
+				}
+			}
+			lines = SetKeyInSection(lines, section, key, encoded, managedPrefix)
+		}
+	}
+	return lines
+}
+
+// stringValueComment keeps an inline comment when replacing a string binding.
+// Hashes inside basic/literal strings are part of the model, not comments.
+func stringValueComment(line string) string {
+	var quote rune
+	escaped := false
+	for i, c := range line {
+		if escaped {
+			escaped = false
+			continue
+		}
+		if quote == '"' && c == '\\' {
+			escaped = true
+			continue
+		}
+		if quote != 0 {
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		if c == '"' || c == '\'' {
+			quote = c
+			continue
+		}
+		if c == '#' {
+			start := i
+			for start > 0 && (line[start-1] == ' ' || line[start-1] == '\t') {
+				start--
+			}
+			return line[start:]
+		}
+	}
+	return ""
 }
