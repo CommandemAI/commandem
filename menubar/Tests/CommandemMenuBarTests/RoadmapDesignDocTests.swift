@@ -17,13 +17,13 @@ final class RoadmapDesignDocTests: XCTestCase {
         ]
         var phase = try JSONDecoder().decode(RoadmapPhase.self, from: JSONSerialization.data(withJSONObject: payload))
         let draft = RoadmapView.phaseDetailDoc(phase, index: 0, milestones: []).string
-        XCTAssertTrue(draft.contains("# Linked phase design"))
+        XCTAssertTrue(draft.contains("Linked phase design"))  // rendered as a heading, not raw "#"
         XCTAssertTrue(draft.contains(RoadmapDesignDocument.statusLabel(phase)))
         XCTAssertEqual(RoadmapDesignDocument.statusLabel(phase), "draft")
         phase.design_status = "approved"
         let approved = RoadmapView.phaseDetailDoc(phase, index: 0, milestones: []).string
         XCTAssertTrue(approved.contains("approved"))
-        XCTAssertTrue(approved.contains("# Linked phase design"))
+        XCTAssertTrue(approved.contains("Linked phase design"))
     }
 
     func testByteCapEndsOnLineBoundaryAndOffersEditor() {
