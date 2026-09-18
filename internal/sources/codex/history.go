@@ -26,7 +26,11 @@ const historyTextRunes = 8000
 // ReadHistory opens only the requested rollout and verifies its metadata before
 // displaying it. Never choose another session by mtime or trust a filename alone.
 func ReadHistory(workingDir, id string) (History, error) {
-	root, ok := sessionsRoot()
+	return ReadHistoryAt("", workingDir, id)
+}
+
+func ReadHistoryAt(home, workingDir, id string) (History, error) {
+	root, ok := sessionsRootAt(home)
 	if !ok {
 		return History{}, os.ErrNotExist
 	}

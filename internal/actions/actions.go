@@ -272,6 +272,10 @@ func providerSignInExecutable(provider string) (string, []string, error) {
 // RunProviderSignIn replaces this CLI process inside the caller-owned PTY.
 // The terminal retains ownership; closing it cannot orphan a wrapper process.
 func RunProviderSignIn(provider string) int {
+	return RunProviderSignInAt(provider, "")
+}
+
+func RunProviderSignInAt(provider, profileHome string) int {
 	bin, args, err := providerSignInExecutable(provider)
 	if err == nil {
 		env := os.Environ()
@@ -279,7 +283,7 @@ func RunProviderSignIn(provider string) int {
 		case "claude":
 			env = claudebin.CleanEnv()
 		case "codex":
-			env = codexbin.Env(bin)
+			env = codexbin.EnvAt(bin, profileHome)
 		case "antigravity":
 			env = antigravitybin.Env(bin)
 		}
@@ -290,6 +294,10 @@ func RunProviderSignIn(provider string) int {
 }
 
 func ProviderSignInCommand(provider string) (string, error) {
+	return ProviderSignInCommandAt(provider, "")
+}
+
+func ProviderSignInCommandAt(provider, profileHome string) (string, error) {
 	bin, args, err := providerSignInExecutable(provider)
 	if err != nil {
 		return "", err
@@ -304,8 +312,12 @@ func ProviderSignInCommand(provider string) (string, error) {
 	if provider == "claude" {
 		profileKey = "CLAUDE_CONFIG_DIR"
 	}
-	if profileKey != "" && os.Getenv(profileKey) != "" {
-		parts = append(parts, "env", shellQuote(profileKey+"="+os.Getenv(profileKey)))
+	profileValue := os.Getenv(profileKey)
+	if provider == "codex" && profileHome != "" {
+		profileValue = profileHome
+	}
+	if profileKey != "" && profileValue != "" {
+		parts = append(parts, "env", shellQuote(profileKey+"="+profileValue))
 	}
 	parts = append(parts, shellQuote(bin))
 	for _, arg := range args {
@@ -316,7 +328,11 @@ func ProviderSignInCommand(provider string) (string, error) {
 
 // OpenProviderSignIn leaves OAuth/code entry entirely in the native CLI.
 func OpenProviderSignIn(provider string) int {
-	command, err := ProviderSignInCommand(provider)
+	return OpenProviderSignInAt(provider, "")
+}
+
+func OpenProviderSignInAt(provider, profileHome string) int {
+	command, err := ProviderSignInCommandAt(provider, profileHome)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1

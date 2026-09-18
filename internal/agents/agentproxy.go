@@ -105,7 +105,8 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		resumeID = ""
 	}
 	emit(ChatEvent{Event: "hello", Ts: nowRFC(), Schema: ChatSchemaVersion,
-		Mode: agent.Name(), Provider: agent.Name(), Capabilities: capabilities, Project: opts.Project, Resumed: resumeID})
+		Mode: agent.Name(), Provider: agent.Name(), Account: opts.CodexAccount,
+		Capabilities: capabilities, Project: opts.Project, Resumed: resumeID})
 	if agent.Name() == "antigravity" && resumeID != "" {
 		emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: resumeID})
 	}
@@ -113,7 +114,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		// This identifies the requested thread; the first vendor turn verifies
 		// resumability. A missing display file must not silently start fresh.
 		emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: resumeID})
-		history, err := codex.ReadHistory(opts.WorkingDir, resumeID)
+		history, err := codex.ReadHistoryAt(opts.CodexHome, opts.WorkingDir, resumeID)
 		if err != nil {
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex transcript could not be loaded locally. Your next message will still resume the saved thread; any resume failure will be reported."})
 		} else {
@@ -341,11 +342,18 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 
 	mode := capUnattendedModeFor(opts.Mode, opts.Unattended)
 	cmd := agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, mode, opts.Effort)
+	if agent.Name() == "codex" && opts.CodexHome != "" {
+		cmd.Env = codexbin.EnvAt(cmd.Path, opts.CodexHome)
+	}
 	if opts.Unattended {
 		// The child inherits the unattended marker exactly as a claude child
 		// spawned by RunTurn does (agentSelfGate, the plugin gate, and the
 		// adapters' own capUnattendedMode all key on it).
-		cmd.Env = append(os.Environ(), "COMMANDEM_AGENT_RUN=1")
+		base := cmd.Env
+		if base == nil {
+			base = os.Environ()
+		}
+		cmd.Env = append(base, "COMMANDEM_AGENT_RUN=1")
 	}
 	reapProcessGroup(cmd)
 	stdout, err := cmd.StdoutPipe()
@@ -421,9 +429,13 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 // A genuinely occupied slot still fails after the bounded wait and retains the
 // complete ErrBusy explanation.
 func acquireAgentTurnSlot(ctx context.Context, agentName string, opts ChatOpts, emit func(ChatEvent)) (func(), error) {
+	slot := "chat:" + agentName
+	if agentName == "codex" && opts.CodexAccount != "" {
+		slot += ":" + opts.CodexAccount
+	}
 	return acquireAgentTurnSlotWith(ctx, agentName,
 		func() (func(), error) {
-			return Acquire(opts.WorkingDir, opts.Project, "chat:"+agentName)
+			return Acquire(opts.WorkingDir, opts.Project, slot)
 		},
 		func(ctx context.Context) bool {
 			select {
@@ -645,7 +657,7 @@ func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 		}
 		args = append(args, "--", resumeID, prompt)
 	}
-	cmd := codexbin.Command(ctx, args...)
+	cmd := codexbin.CommandAt(ctx, "", args...)
 	cmd.Dir = workingDir
 	return cmd
 }
