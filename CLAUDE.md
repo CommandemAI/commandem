@@ -98,8 +98,9 @@ commandem chat <pat> --agent antigravity --mode default # agy native headless pe
 commandem model --agent antigravity --sign-in # native Terminal sign-in; also supports claude/codex
 commandem model --agent codex --check-account # native login status, selected non-secret metadata; also claude
 commandem account --agent codex add work # isolated CODEX_HOME; sign in without logging out another account
-commandem account --agent codex login work # native Codex browser sign-in for that profile
-commandem chat <pat> --agent codex --account work # chat/resume/history/models/quota use the same profile
+commandem account --agent claude add work # isolated CLAUDE_CONFIG_DIR; Gemini profiles are supported too
+commandem account --agent gemini login work # native sign-in inside that profile's isolated GEMINI_CLI_HOME
+commandem chat <pat> --agent codex --account work # account selection also applies to Claude and Gemini chat/history
 commandem chat <pat> [--resume <id>]  # continue a prior session (History->Chat)
 commandem sessions <pat>        # list Claude sessions; --view [--session ID] tails one
 commandem config <pat>          # list/--show a project's Claude config files

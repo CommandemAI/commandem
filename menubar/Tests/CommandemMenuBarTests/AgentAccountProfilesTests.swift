@@ -2,7 +2,7 @@ import XCTest
 @testable import CommandemMenuBar
 
 @MainActor
-final class CodexAccountProfilesTests: XCTestCase {
+final class AgentAccountProfilesTests: XCTestCase {
     func testModelAndEffortCatalogsRemainAccountIsolated() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -49,6 +49,18 @@ final class CodexAccountProfilesTests: XCTestCase {
         XCTAssertEqual(args, ["chat", "--agent", "codex", "--mode", "default",
                               "--account", "second", "--effort", "high",
                               "--resume", "thread-2", "Commandem"])
+
+        for provider in ["claude", "gemini"] {
+            XCTAssertEqual(
+                ProviderAccountView.launchArguments(provider, account: "second"),
+                ["model", "--agent", provider, "--sign-in", "--embedded", "--account", "second"])
+            let providerArgs = CommandemChat.launchArguments(
+                project: "Commandem", mode: "default", resume: "thread-2",
+                fork: false, model: "", effort: "default", agent: provider,
+                account: "second")
+            XCTAssertTrue(providerArgs.contains("--account"))
+            XCTAssertEqual(providerArgs[providerArgs.firstIndex(of: "--account")! + 1], "second")
+        }
     }
 
     func testDefaultAccountPreservesExistingCommandContract() {
@@ -61,7 +73,7 @@ final class CodexAccountProfilesTests: XCTestCase {
 
     func testAccountNamespacesSessionAndPickState() {
         let project = "codex-account-pref-" + UUID().uuidString
-        let second = CodexAccountPrefs.sessionPreferenceKey(
+        let second = AgentAccountPrefs.sessionPreferenceKey(
             project, agent: "codex", account: "second")
         defer {
             for key in UserDefaults.standard.dictionaryRepresentation().keys
@@ -70,7 +82,7 @@ final class CodexAccountProfilesTests: XCTestCase {
             }
         }
 
-        XCTAssertEqual(CodexAccountPrefs.sessionPreferenceKey(
+        XCTAssertEqual(AgentAccountPrefs.sessionPreferenceKey(
             project, agent: "codex", account: "default"), project)
         XCTAssertNotEqual(second, project)
         ChatPickPrefs.setPick(.providerResume("codex", "second-thread"),
@@ -90,48 +102,87 @@ final class CodexAccountProfilesTests: XCTestCase {
     func testAccountPreferenceSupportsGlobalAndPaneOverride() {
         let project = "codex-account-scope-" + UUID().uuidString
         let pane = project + "\u{1}secondary"
-        let oldGlobal = CodexAccountPrefs.global
+        let oldGlobal = AgentAccountPrefs.global(agent: "codex")
         defer {
-            CodexAccountPrefs.setGlobal(oldGlobal)
-            CodexAccountPrefs.clear(for: project)
-            CodexAccountPrefs.clear(for: project, preferenceKey: pane)
+            AgentAccountPrefs.setGlobal(oldGlobal, agent: "codex")
+            AgentAccountPrefs.clear(agent: "codex", for: project)
+            AgentAccountPrefs.clear(agent: "codex", for: project, preferenceKey: pane)
         }
-        CodexAccountPrefs.setGlobal("work")
-        XCTAssertEqual(CodexAccountPrefs.account(for: project, preferenceKey: pane), "work")
-        CodexAccountPrefs.set("project-account", for: project)
-        XCTAssertEqual(CodexAccountPrefs.account(for: project, preferenceKey: pane), "project-account")
-        CodexAccountPrefs.set("personal", for: project, preferenceKey: pane)
-        XCTAssertEqual(CodexAccountPrefs.account(for: project, preferenceKey: pane), "personal")
-        CodexAccountPrefs.clear(for: project, preferenceKey: pane)
-        XCTAssertEqual(CodexAccountPrefs.account(for: project, preferenceKey: pane), "project-account")
-        CodexAccountPrefs.clear(for: project)
-        XCTAssertEqual(CodexAccountPrefs.account(for: project, preferenceKey: pane), "work")
+        AgentAccountPrefs.setGlobal("work", agent: "codex")
+        XCTAssertEqual(AgentAccountPrefs.account(agent: "codex", for: project, preferenceKey: pane), "work")
+        AgentAccountPrefs.set("project-account", agent: "codex", for: project)
+        XCTAssertEqual(AgentAccountPrefs.account(agent: "codex", for: project, preferenceKey: pane), "project-account")
+        AgentAccountPrefs.set("personal", agent: "codex", for: project, preferenceKey: pane)
+        XCTAssertEqual(AgentAccountPrefs.account(agent: "codex", for: project, preferenceKey: pane), "personal")
+        AgentAccountPrefs.clear(agent: "codex", for: project, preferenceKey: pane)
+        XCTAssertEqual(AgentAccountPrefs.account(agent: "codex", for: project, preferenceKey: pane), "project-account")
+        AgentAccountPrefs.clear(agent: "codex", for: project)
+        XCTAssertEqual(AgentAccountPrefs.account(agent: "codex", for: project, preferenceKey: pane), "work")
     }
 
     func testRemovingProfileClearsGlobalProjectAndPaneReferences() {
         let project = "codex-account-remove-" + UUID().uuidString
         let pane = project + "\u{1}secondary"
-        let oldGlobal = CodexAccountPrefs.global
+        let oldGlobal = AgentAccountPrefs.global(agent: "codex")
         defer {
-            CodexAccountPrefs.setGlobal(oldGlobal)
-            CodexAccountPrefs.clear(for: project)
-            CodexAccountPrefs.clear(for: project, preferenceKey: pane)
+            AgentAccountPrefs.setGlobal(oldGlobal, agent: "codex")
+            AgentAccountPrefs.clear(agent: "codex", for: project)
+            AgentAccountPrefs.clear(agent: "codex", for: project, preferenceKey: pane)
         }
-        CodexAccountPrefs.setGlobal("retired")
-        CodexAccountPrefs.set("retired", for: project)
-        CodexAccountPrefs.set("retired", for: project, preferenceKey: pane)
-        CodexAccountPrefs.removeReferences(to: "retired")
-        XCTAssertEqual(CodexAccountPrefs.global, "default")
-        XCTAssertFalse(CodexAccountPrefs.hasOverride(for: project))
-        XCTAssertFalse(CodexAccountPrefs.hasOverride(for: project, preferenceKey: pane))
-        XCTAssertEqual(CodexAccountPrefs.account(for: project, preferenceKey: pane), "default")
+        AgentAccountPrefs.setGlobal("retired", agent: "codex")
+        AgentAccountPrefs.set("retired", agent: "codex", for: project)
+        AgentAccountPrefs.set("retired", agent: "codex", for: project, preferenceKey: pane)
+        AgentAccountPrefs.removeReferences(to: "retired", agent: "codex")
+        XCTAssertEqual(AgentAccountPrefs.global(agent: "codex"), "default")
+        XCTAssertFalse(AgentAccountPrefs.hasOverride(agent: "codex", for: project))
+        XCTAssertFalse(AgentAccountPrefs.hasOverride(agent: "codex", for: project, preferenceKey: pane))
+        XCTAssertEqual(AgentAccountPrefs.account(agent: "codex", for: project, preferenceKey: pane), "default")
     }
 
-    func testSessionCacheSeparatesCodexAccounts() {
+    func testSessionCacheSeparatesProviderAccounts() {
         let first = CommandemSessions.cacheKey(
             commandemPath: "/cli", project: "p", agent: "codex", account: "default")
         let second = CommandemSessions.cacheKey(
             commandemPath: "/cli", project: "p", agent: "codex", account: "second")
         XCTAssertNotEqual(first, second)
+    }
+
+    func testProvidersKeepIndependentDefaultsAndSessionNamespaces() {
+        let project = "agent-account-isolation-" + UUID().uuidString
+        defer {
+            for agent in ["claude", "codex", "gemini"] {
+                AgentAccountPrefs.clear(agent: agent, for: project)
+            }
+        }
+        AgentAccountPrefs.set("max", agent: "claude", for: project)
+        AgentAccountPrefs.set("pro", agent: "codex", for: project)
+        AgentAccountPrefs.set("google", agent: "gemini", for: project)
+        XCTAssertEqual(AgentAccountPrefs.account(agent: "claude", for: project), "max")
+        XCTAssertEqual(AgentAccountPrefs.account(agent: "codex", for: project), "pro")
+        XCTAssertEqual(AgentAccountPrefs.account(agent: "gemini", for: project), "google")
+        XCTAssertNotEqual(
+            AgentAccountPrefs.sessionPreferenceKey(project, agent: "claude", account: "second"),
+            AgentAccountPrefs.sessionPreferenceKey(project, agent: "gemini", account: "second"))
+        XCTAssertFalse(AgentAccountProfiles.supports("antigravity"))
+    }
+
+    func testSelectingDefaultRetiresLegacyCodexGlobal() {
+        let defaults = UserDefaults.standard
+        let legacy = "commandem.codexAccount.default"
+        let generic = "commandem.agentAccount.codex.default"
+        let oldLegacy = defaults.object(forKey: legacy)
+        let oldGeneric = defaults.object(forKey: generic)
+        defer {
+            if let oldLegacy { defaults.set(oldLegacy, forKey: legacy) }
+            else { defaults.removeObject(forKey: legacy) }
+            if let oldGeneric { defaults.set(oldGeneric, forKey: generic) }
+            else { defaults.removeObject(forKey: generic) }
+        }
+        defaults.set("old-account", forKey: legacy)
+        defaults.removeObject(forKey: generic)
+        XCTAssertEqual(AgentAccountPrefs.global(agent: "codex"), "old-account")
+        AgentAccountPrefs.setGlobal("default", agent: "codex")
+        XCTAssertEqual(AgentAccountPrefs.global(agent: "codex"), "default")
+        XCTAssertNil(defaults.object(forKey: legacy))
     }
 }

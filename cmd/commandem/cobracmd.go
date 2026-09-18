@@ -719,7 +719,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("view", false, "Show recent conversation turns of a session.")
 				fs.String("agent", "claude", "Session provider: claude, codex, gemini, or local (listing/view only).")
-				fs.String("account", "", "With --agent codex: named Codex account profile (empty = default).")
+				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
 				fs.Bool("ledger", false, "Show the compaction re-seed ledger (facts recovered across auto-compacts) for a session.")
 				fs.String("session", "", "With --view/--ledger: target this session id (default: most recent).")
 				fs.StringP("limit", "n", "0", "Limit: sessions listed, or turns shown with --view (0 = sensible default).")
@@ -742,7 +742,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|antigravity|goose for a resume-per-turn session).",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "claude", "Agent to proxy: claude (default), codex, gemini, antigravity, goose, or local. Antigravity uses agy with native headless permissions.")
-				fs.String("account", "", "With --agent codex: named Codex account profile (empty = default).")
+				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
 				fs.String("mode", "default", "Claude permission mode ("+agents.ModesHelp()+").")
 				fs.String("resume", "", "Resume a session ID owned by the selected agent.")
 				fs.Bool("fork", false, "With --resume: branch into a NEW session (leaves the original).")
@@ -836,10 +836,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("force", false, "Replace an existing .vscode/tasks.json (default: print, don't clobber).")
 				fs.Bool("print", false, "Print the tasks.json to stdout; do not write any file.")
 			}, cmdVSCode),
-		leafCobra("account [action] [name]", "Manage native Claude login or named, isolated Codex accounts.",
+		leafCobra("account [action] [name]", "Manage native login and isolated account profiles for supported agents.",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("json", false, "Emit machine-readable JSON (status only).")
-				fs.String("agent", "claude", "Account provider: claude or codex.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.String("agent", "claude", "Account provider: claude, codex, or gemini.")
 			}, cmdAccount),
 		leaf("statusline", "Claude Code statusLine provider: caches REAL subscription usage (rate_limits) + prints a status line. Set in ~/.claude/settings.json.", cmdStatusline),
 		leafCobra("claude-check", "Check the claude CLI version vs latest; --install an hourly notifier.",
@@ -1392,7 +1392,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("embedded", false, "With --sign-in: run native login in the current terminal instead of opening Terminal.app.")
 				fs.Bool("check-account", false, "With --agent claude|codex: check native sign-in without exposing credentials.")
 				fs.String("agent", "", "List a coding AGENT's chat models instead (codex today; the vendor CLI owns the catalog). Distinct from the local-server model this verb otherwise manages.")
-				fs.String("account", "", "With --agent codex: named Codex account profile (empty = default).")
+				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
 				fs.String("url", "", "The OpenAI-compatible server URL (default: auto-discover).")
 				fs.String("tier", "", "Override the inferred capability tier: low|medium|high.")
 				fs.Bool("clear", false, "Stop using a local model.")

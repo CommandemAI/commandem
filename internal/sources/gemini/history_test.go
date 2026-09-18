@@ -53,3 +53,35 @@ func TestHistoryCurrentRecordsAndLegacyJSON(t *testing.T) {
 		t.Fatalf("bounded snapshot %+v %v", len(h.Messages), err)
 	}
 }
+
+func TestHistoryAtKeepsAccountRootsSeparate(t *testing.T) {
+	cwd := t.TempDir()
+	write := func(home, project, id, text string) {
+		t.Helper()
+		dir := filepath.Join(home, ".gemini", "tmp", project)
+		if err := os.MkdirAll(filepath.Join(dir, "chats"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, ".project_root"), []byte(cwd), 0600); err != nil {
+			t.Fatal(err)
+		}
+		body := `{"sessionId":"` + id + `","messages":[{"id":"u","type":"user","content":"` + text + `"}]}`
+		if err := os.WriteFile(filepath.Join(dir, "chats", "session-"+id+".json"), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, second := t.TempDir(), t.TempDir()
+	write(first, "one", "first", "first account")
+	write(second, "two", "second", "second account")
+	rows, err := ListSessionsAt(first, cwd)
+	if err != nil || len(rows) != 1 || rows[0].ID != "first" {
+		t.Fatalf("first: %+v %v", rows, err)
+	}
+	rows, err = ListSessionsAt(second, cwd)
+	if err != nil || len(rows) != 1 || rows[0].ID != "second" {
+		t.Fatalf("second: %+v %v", rows, err)
+	}
+	if _, err := ReadHistoryAt(first, cwd, "second"); err == nil {
+		t.Fatal("second account history leaked")
+	}
+}

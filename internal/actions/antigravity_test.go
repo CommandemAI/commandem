@@ -39,6 +39,7 @@ func TestAntigravitySignInUsesNativeTerminal(t *testing.T) {
 func TestProviderSignInNativeCommands(t *testing.T) {
 	t.Setenv("CODEX_HOME", "")
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("GEMINI_CLI_HOME", "")
 	bin := filepath.Join(t.TempDir(), "provider ' cli")
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
 		t.Fatal(err)
@@ -46,6 +47,7 @@ func TestProviderSignInNativeCommands(t *testing.T) {
 	for _, tc := range []struct{ provider, env, suffix string }{
 		{"claude", "COMMANDEM_CLAUDE_BIN", " 'auth' 'login'"},
 		{"codex", "COMMANDEM_CODEX_BIN", " 'login'"},
+		{"gemini", "COMMANDEM_GEMINI_BIN", ""},
 		{"antigravity", "COMMANDEM_ANTIGRAVITY_BIN", ""},
 	} {
 		t.Setenv(tc.env, bin)
