@@ -71,6 +71,7 @@ const (
 // One in-flight task per project keeps the model and the status
 // surface simple; a new `commandem ask` overwrites the previous record.
 type State struct {
+	Agent     string    `json:"agent,omitempty"`
 	Project   string    `json:"project"`
 	Task      string    `json:"task"`
 	Plan      string    `json:"plan"`

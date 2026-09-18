@@ -377,6 +377,39 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		return false
 	}
 
+	binding := runnerRole(*cfg, run, autoExec)
+	if !binding.Role.Valid() {
+		run.Phase = agents.Failed
+		run.Err = "invalid role: " + string(binding.Role)
+		_ = store.PutRun(run)
+		return false
+	}
+	discloseRole(binding)
+	run.Role, run.Model, run.Agent = string(binding.Role), binding.Model, binding.Agent
+	adapter, roleErr := resolveAutopilotAgent(binding.Agent)
+	effectiveVerify := run.VerifyCmd
+	if effectiveVerify == "" {
+		effectiveVerify = globalVerify
+	}
+	if roleErr == nil && autoExec {
+		roleErr = validateAgentFlags(binding.Agent, false, false, nil, nil, effectiveVerify, false)
+	}
+	if roleErr != nil {
+		run.Phase = agents.Failed
+		run.Err = roleErr.Error()
+		_ = store.PutRun(run)
+		logf("run %s: %v", run.RunID, roleErr)
+		return false
+	}
+	if adapter != nil {
+		plan = func(ctx context.Context, dir, task, model, effort string, mem int) (string, float64, error) {
+			out, _, cost, err := agents.PlanAgentTurn(ctx, adapter, cfg.Name, dir, model, effort, task)
+			return out, cost, err
+		}
+		execute = func(ctx context.Context, dir, task, mode, model, effort string, mem int) (string, string, float64, error) {
+			return agents.UnattendedTurn(ctx, adapter, cfg.Name, dir, model, effort, task, "")
+		}
+	}
 	// --worktree: isolate the run in a throwaway git worktree so the agent
 	// never touches the live working tree. Same isolation as autopilot --worktree.
 	var wt *worktree.Worktree
@@ -450,6 +483,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		return false
 	}
 	logf("run %s: auto-executing (denylist-confined)", run.RunID)
+	discloseRole(binding)
 	xout, sessionID, execCost, xerr := execute(ctx, runDir, run.Task, run.Mode, run.Model, run.Effort, resolveMemLimit(cfg))
 	run.EndedAt = time.Now().UTC()
 	durS := int(run.EndedAt.Sub(run.StartedAt).Seconds())
@@ -462,6 +496,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		_ = store.PutRun(run) // best-effort; execute error already logged below
 		logf("run %s: execute failed: %v", run.RunID, xerr)
 		_ = agents.AppendReceipt(agents.Receipt{
+			Role:     run.Role,
 			MCPTools: agents.MCPToolsForSession(sessionID),
 			Project:  cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 			Reason: "error", DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
@@ -469,10 +504,6 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		return true
 	}
 	// Verify gate: per-task VerifyCmd takes precedence over the global flag.
-	effectiveVerify := run.VerifyCmd
-	if effectiveVerify == "" {
-		effectiveVerify = globalVerify
-	}
 	if effectiveVerify != "" {
 		vc := exec.CommandContext(ctx, "sh", "-c", effectiveVerify)
 		vc.Dir = runDir
@@ -487,6 +518,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			_ = store.PutRun(run)
 			logf("run %s: verify gate failed (%v) - marking failed", run.RunID, verr)
 			_ = agents.AppendReceipt(agents.Receipt{
+				Role:     run.Role,
 				MCPTools: agents.MCPToolsForSession(sessionID),
 				Project:  cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 				Reason: "verify-failed", DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
@@ -513,6 +545,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		logf("run %s: WARNING could not persist done (%v); a restart may record it failed", run.RunID, perr)
 	}
 	_ = agents.AppendReceipt(agents.Receipt{
+		Role:     run.Role,
 		MCPTools: agents.MCPToolsForSession(sessionID),
 		Project:  cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 		Reason: "done", DurationS: durS, CostUSD: execCost,
