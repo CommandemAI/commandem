@@ -6,9 +6,10 @@ struct RolesSettingsPayload: Decodable, Equatable {
         let agent: String
         let model: String
         let source: String
+        var effort: String? = nil
         var id: String { role }
         var editable: Bool { role != "trivial" }
-        var binding: String { model.isEmpty ? agent : "\(agent)/\(model)" }
+        var binding: String { (model.isEmpty ? agent : "\(agent)/\(model)") + (effort.map { "@" + $0 } ?? "") }
     }
     struct TaskPreference: Decodable, Equatable, Identifiable {
         let kind: String
@@ -27,6 +28,11 @@ struct RolesSettingsPayload: Decodable, Equatable {
     }
     let roles: [RoleBinding]
     let tasks: [TaskPreference]
+    var enforce_edits: String? = nil
+    var read_cap_lines: Int? = nil
+    var delegatesEdits: Bool { enforce_edits == "delegate" }
+    static let enforcementExplanation = "In commandem chats and autopilot, the super agent delegates file edits to the worker role. Plan mode is exempt. Existing worker subagents are resumed when possible."
+    static let readCapExplanation = "Warn on whole-file reads above this line count and suggest a ranged read. Reads remain allowed; 0 disables the warning."
     static let roleNames = ["super", "worker", "research", "trivial"]
     static let trivialNote = "commit messages and chips use the free on-device tier"
     static let railEntry = "Roles"
@@ -77,6 +83,19 @@ final class RolesSettingsModel {
         if !error.isEmpty { error = "" }
     }
 
+    static func enforcementArguments(project: String, key: String, value: String) -> [String] {
+        ["prefs", "--set", "roles." + key, value] + (project.isEmpty ? [] : [project])
+    }
+    func writeEnforcement(path: String?, project: String, key: String, value: String) async {
+        guard let path, !saving else { return }
+        saving = true
+        defer { saving = false }
+        let result = await CommandemExec.capture(commandemPath: path,
+            Self.enforcementArguments(project: project, key: key, value: value))
+        guard result.ok else { error = result.output; return }
+        await reload(path: path, project: project)
+    }
+
     func write(path: String?, project: String, task: Bool, key: String, value: String) async {
         guard let path, !saving else { return }
         saving = true
@@ -94,6 +113,7 @@ struct RolesSettingsPane: View {
     let shownAgents: [String]
     let catalogRaw: String
     @State private var model: RolesSettingsModel
+    @State private var readCapText = "0"
 
     init(project: String, commandemPath: String?, shownAgents: [String],
          catalogRaw: String, fixture: RolesSettingsPayload? = nil) {
@@ -131,6 +151,24 @@ struct RolesSettingsPane: View {
                         }
                     }.padding(10)
                 }
+                GroupBox("Enforcement") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Toggle("Super agent delegates edits", isOn: Binding(
+                            get: { payload.delegatesEdits },
+                            set: { saveEnforcement(key: "enforce_edits", value: $0 ? "delegate" : "off") }))
+                        Text(RolesSettingsPayload.enforcementExplanation).font(.caption).foregroundStyle(.secondary)
+                        HStack {
+                            Text("Read cap (lines)")
+                            TextField("0", text: $readCapText).frame(width: 90)
+                                .onSubmit { saveReadCap() }
+                            Button("Apply") { saveReadCap() }
+                                .disabled(Int(readCapText).map { $0 < 0 } ?? true)
+                        }
+                        Text(RolesSettingsPayload.readCapExplanation).font(.caption).foregroundStyle(.secondary)
+                    }.padding(10)
+                }
+                .onAppear { readCapText = String(payload.read_cap_lines ?? 0) }
+                .onChange(of: payload.read_cap_lines) { _, value in readCapText = String(value ?? 0) }
             } else if model.error.isEmpty {
                 ProgressView("Loading roles…")
             }
@@ -152,7 +190,7 @@ struct RolesSettingsPane: View {
                     }
                 }.labelsHidden()
                 Picker("Model", selection: Binding(get: { row.model.isEmpty ? "default" : row.model }, set: {
-                    save(task: false, key: row.role, value: row.agent + ($0 == "default" ? "" : "/" + $0))
+                    save(task: false, key: row.role, value: row.agent + ($0 == "default" ? "" : "/" + $0) + (row.effort.map { "@" + $0 } ?? ""))
                 })) {
                     ForEach(ChatProviderModels.models(for: row.agent,
                         selected: row.model.isEmpty ? "default" : row.model,
@@ -163,6 +201,14 @@ struct RolesSettingsPane: View {
             }
             Text(row.source).font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    private func saveReadCap() {
+        guard let n = Int(readCapText), n >= 0 else { return }
+        saveEnforcement(key: "read_cap_lines", value: String(n))
+    }
+    private func saveEnforcement(key: String, value: String) {
+        Task { await model.writeEnforcement(path: commandemPath, project: project, key: key, value: value) }
     }
 
     private func save(task: Bool, key: String, value: String) {

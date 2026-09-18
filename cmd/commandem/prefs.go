@@ -14,6 +14,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agentcli"
 	"github.com/Scarcrux/commandem/internal/i18n"
+	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -38,6 +39,10 @@ var knownPrefs = []struct {
 	Desc  string
 	Valid []string // empty = any string accepted
 }{
+	{Key: "roles_enforce_edits", Desc: "Super agent edit delegation", Valid: []string{"off", "delegate"}},
+	{Key: "roles_read_cap_lines", Desc: "Read warning line cap (0 disables)"},
+	{Key: "roles.enforce_edits", Desc: "Super agent edit delegation", Valid: []string{"off", "delegate"}},
+	{Key: "roles.read_cap_lines", Desc: "Read warning line cap (0 disables)"},
 	{Key: "roles_tasks", Desc: "Replace all task-role preferences with a JSON object (kind: role); --clear resets all tasks"},
 	{Key: "roles.tasks.plan", Desc: "Role for plan tasks"},
 	{Key: "roles.tasks.review", Desc: "Role for review tasks"},
@@ -209,6 +214,31 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 
+	// Enforcement project overrides share the Roles pane's scope picker.
+	if len(rest) == 3 && (key == "roles.enforce_edits" || key == "roles.read_cap_lines") {
+		cfg, code := resolveProject(rest[2])
+		if cfg == nil {
+			return code
+		}
+		fields, err := registry.ReadManifestFields(cfg.WorkingDir)
+		if err == nil {
+			err = validateTierPref(key, rest[1])
+		}
+		if err == nil {
+			if key == "roles.enforce_edits" {
+				fields.RolesEnforceEdits = rest[1]
+			} else {
+				n, _ := strconv.Atoi(rest[1])
+				fields.RolesReadCapLines = &n
+			}
+			err = registry.WriteManifestFields(cfg.WorkingDir, fields)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 1
+		}
+		return 0
+	}
 	// Clear: reset to built-in default.
 	if clear {
 		if err := prefsClear(&prefs, key); err != nil {
@@ -268,6 +298,15 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		}
 		value, _ := json.Marshal(prefs.RolesTasks)
 		return string(value)
+	}
+	if key == "roles.enforce_edits" || key == "roles_enforce_edits" {
+		if prefs.RolesEnforceEdits == "" {
+			return "off"
+		}
+		return prefs.RolesEnforceEdits
+	}
+	if key == "roles.read_cap_lines" || key == "roles_read_cap_lines" {
+		return strconv.Itoa(prefs.RolesReadCapLines)
 	}
 	if strings.HasPrefix(key, "roles.") {
 		if strings.HasPrefix(key, "roles.tasks.") {
@@ -345,6 +384,17 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 }
 
 func prefsSet(prefs *support.Preferences, key, value string) error {
+	if key == "roles.enforce_edits" || key == "roles_enforce_edits" || key == "roles.read_cap_lines" || key == "roles_read_cap_lines" {
+		if err := validateTierPref(key, value); err != nil {
+			return err
+		}
+		if strings.HasSuffix(key, "enforce_edits") {
+			prefs.RolesEnforceEdits = value
+		} else {
+			prefs.RolesReadCapLines, _ = strconv.Atoi(value)
+		}
+		return support.SavePreferences(*prefs)
+	}
 	kp := lookupPref(key)
 	if kp == nil {
 		return fmt.Errorf("unknown preference %q", key)
@@ -463,6 +513,14 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 }
 
 func prefsClear(prefs *support.Preferences, key string) error {
+	if key == "roles.enforce_edits" || key == "roles_enforce_edits" {
+		prefs.RolesEnforceEdits = ""
+		return support.SavePreferences(*prefs)
+	}
+	if key == "roles.read_cap_lines" || key == "roles_read_cap_lines" {
+		prefs.RolesReadCapLines = 0
+		return support.SavePreferences(*prefs)
+	}
 	if key == "roles_tasks" {
 		prefs.RolesTasks = nil
 		return support.SavePreferences(*prefs)
@@ -627,6 +685,20 @@ func lookupPref(key string) *struct {
 	for i := range knownPrefs {
 		if knownPrefs[i].Key == key {
 			return &knownPrefs[i]
+		}
+	}
+	return nil
+}
+
+func validateTierPref(key, value string) error {
+	if strings.HasSuffix(key, "enforce_edits") {
+		if value != "off" && value != "delegate" {
+			return fmt.Errorf("roles.enforce_edits must be off|delegate")
+		}
+	} else {
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 0 {
+			return fmt.Errorf("roles.read_cap_lines must be a non-negative integer")
 		}
 	}
 	return nil

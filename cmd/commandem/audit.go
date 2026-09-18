@@ -127,10 +127,13 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 	for _, label := range labels {
 		resolved := auditJudgeNames[label]
 		opts := llm.QueryOptions{Model: models[label], Effort: efforts[label], Thinking: thinkings[label]}
-		if opts.Model == "" {
-			binding := resolveRunRole(*cfg, resolveTaskRole(*cfg, "review"), label, "")
+		if opts.Model == "" || opts.Effort == "" {
+			binding := resolveRunRole(*cfg, resolveTaskRole(*cfg, "review"), label, opts.Model)
 			discloseRole(binding)
 			opts.Model = binding.Model
+			if opts.Effort == "" {
+				opts.Effort = binding.Effort
+			}
 		}
 		p, err := llm.ResolveConfigured(resolved, opts)
 		if err != nil {

@@ -1635,10 +1635,15 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	var stderr strings.Builder
 	resumeFellBack := false
 	for attempt := 0; ; attempt++ {
-		c := exec.CommandContext(ctx, claudeBin, chatArgs(eff, opts.Mode, opts.ResumeID, opts.Fork, opts.Model, opts.Effort, settingsJSON, allowElevated, allowOverride, opts.Autonomy)...)
+		tierEnv, tierCommand, tierErr := TierSpawn(opts.WorkingDir, opts.Model)
+		if tierErr != nil {
+			return tierErr
+		}
+		argv := chatArgs(eff, opts.Mode, opts.ResumeID, opts.Fork, opts.Model, opts.Effort, settingsJSON, allowElevated, allowOverride, opts.Autonomy)
+		c := exec.CommandContext(ctx, claudeBin, TierHookArgs(argv, tierCommand)...)
 		c.Dir = opts.WorkingDir
-		c.Env = claudebin.CleanEnvAt(opts.AgentHome) // strip nested-session markers and select account
-		reapProcessGroup(c)                          // group-reap claude + MCP grandchildren on teardown
+		c.Env = append(claudebin.CleanEnvAt(opts.AgentHome), tierEnv...) // strip nested-session markers and select account
+		reapProcessGroup(c)                                              // group-reap claude + MCP grandchildren on teardown
 		stderr.Reset()
 		c.Stderr = &stderr
 		si, serr := c.StdinPipe()

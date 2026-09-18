@@ -28,8 +28,10 @@ import (
 // It round-trips through `commandem manifest <pattern> --json` (read) and
 // `--write` (apply a patch from stdin), and backs the app's structured editor.
 type ManifestFields struct {
-	RolesTasks map[string]string `json:"roles_tasks,omitempty" toml:"roles_tasks,omitempty"`
-	Roles      map[string]string `json:"roles,omitempty"` // nil leaves existing bindings untouched
+	RolesEnforceEdits string            `json:"roles_enforce_edits,omitempty"`
+	RolesReadCapLines *int              `json:"roles_read_cap_lines,omitempty"`
+	RolesTasks        map[string]string `json:"roles_tasks,omitempty" toml:"roles_tasks,omitempty"`
+	Roles             map[string]string `json:"roles,omitempty"` // nil leaves existing bindings untouched
 
 	Name                 string   `json:"name"`        // read-only (rename is separate)
 	WorkingDir           string   `json:"working_dir"` // read-only
@@ -60,6 +62,8 @@ func ReadManifestFields(repoPath string) (ManifestFields, error) {
 	}
 	return ManifestFields{
 		Roles:                tp.Roles,
+		RolesEnforceEdits:    tp.RolesEnforceEdits,
+		RolesReadCapLines:    tp.RolesReadCapLines,
 		RolesTasks:           tp.RolesTasks,
 		Name:                 tp.Name,
 		WorkingDir:           tp.WorkingDir,
@@ -148,6 +152,12 @@ func WriteManifestFields(repoPath string, f ManifestFields) error {
 		}
 	}
 
+	if f.RolesEnforceEdits != "" {
+		lines = tomledit.SetKeyInSection(lines, "roles", "enforce_edits", encTOMLString(f.RolesEnforceEdits), phaseBlockStartPrefix)
+	}
+	if f.RolesReadCapLines != nil {
+		lines = tomledit.SetKeyInSection(lines, "roles", "read_cap_lines", fmt.Sprint(*f.RolesReadCapLines), phaseBlockStartPrefix)
+	}
 	if f.RolesTasks != nil {
 		lines = tomledit.SetStringMapInSection(lines, "roles.tasks", f.RolesTasks, cur.RolesTasks, phaseBlockStartPrefix)
 	}

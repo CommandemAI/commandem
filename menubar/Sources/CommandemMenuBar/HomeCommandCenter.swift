@@ -1466,7 +1466,13 @@ struct HomeFleetFeed: View {
     }
     private func refreshSpend() async {
         guard !editingLayout, layout.mounted().contains(where: { $0.id == "spend" }) else { return }
-        let next = await fetch(["tokens", "--by-model", "--json", "--period", "7d"], as: SpendWidgetEnvelope.self)
+        var next = await fetch(["tokens", "--by-model", "--json", "--period", "7d"], as: SpendWidgetEnvelope.self)
+        let fleet = await fetch(["usage", "--fleet", "--json"], as: SpendFleetEnvelope.self)
+        if let fleet {
+            if next == nil { next = SpendWidgetEnvelope() }
+            next?.by_role = fleet.by_role?.map { SpendWidgetRow(role: $0.role, turns: -1, est_cost_usd: $0.cost_usd) }
+            next?.delegated_edits = fleet.delegated_edits
+        }
         guard !Task.isCancelled else { return }
         if next != spendRows { spendRows = next }
     }

@@ -1187,7 +1187,7 @@ func appendAudit(e auditEntry) {
 	if err != nil {
 		return
 	}
-	_ = store.AppendLine(support.Path("policy_audit.jsonl"), b, 0o644)
+	_ = store.AppendLine(support.Path("policy_audit.jsonl"), b, 0o600)
 }
 
 // randomNonce returns a short unguessable token for gate authentication.

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/roles"
 	"io"
 	"net"
 	"os"
@@ -31,6 +33,7 @@ import (
 func cmdChatPermissionHook(args []string) int {
 	fs := flag.NewFlagSet("__chat-permission-hook", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	tierOnly := fs.Bool("tier-only", false, "apply token tiering without overriding native permissions")
 	sock := fs.String("sock", "", "proxy permission socket path")
 	if err := fs.Parse(args); err != nil {
 		emitHookDecision("deny", "commandem: bad hook invocation")
@@ -39,6 +42,47 @@ func cmdChatPermissionHook(args []string) int {
 
 	payload, _ := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
 
+	if *tierOnly {
+		var in struct {
+			ToolName       string          `json:"tool_name"`
+			ToolInput      map[string]any  `json:"tool_input"`
+			PermissionMode string          `json:"permission_mode"`
+			AgentID        json.RawMessage `json:"agent_id"`
+			AgentType      json.RawMessage `json:"agent_type"`
+			TranscriptPath string          `json:"transcript_path"`
+			SessionID      string          `json:"session_id"`
+			Cwd            string          `json:"cwd"`
+		}
+		if json.Unmarshal(payload, &in) != nil {
+			emitHookDecision("deny", "commandem: invalid tier hook payload")
+			return 0
+		}
+		dir := os.Getenv("COMMANDEM_TIER_PROJECT")
+		if dir == "" {
+			dir = in.Cwd
+		}
+		if dir == "" {
+			dir, _ = os.Getwd()
+		}
+		cfg := agents.LoadTierConfig(dir)
+		model := os.Getenv("COMMANDEM_CHAT_MODEL")
+		if roles.ModelFamily(model) == "" {
+			model = agents.TranscriptModel(in.TranscriptPath)
+		}
+		if cfg.Mode == "delegate" && roles.ModelFamily(model) == "" {
+			agents.LogUnknownTierModelOnce(in.SessionID)
+		}
+		deny, reason := agents.TierDecision(agents.TierInput{Pref: cfg.Mode, Super: cfg.Super, Worker: cfg.Worker, SessionModel: model, Subagent: len(in.AgentID) > 0 || len(in.AgentType) > 0, PermissionMode: in.PermissionMode, ToolName: in.ToolName, ToolInput: in.ToolInput})
+		if deny {
+			agents.AuditTierDeny(dir, in.ToolName, reason)
+			emitHookDecision("deny", reason)
+			return 0
+		}
+		if warning := agents.TierReadWarning(dir, in.ToolName, in.ToolInput, cfg.ReadCap); warning != "" {
+			_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"systemMessage": warning, "hookSpecificOutput": map[string]any{"hookEventName": "PreToolUse", "additionalContext": warning}})
+		}
+		return 0
+	}
 	decision, reason := askProxy(*sock, payload)
 	emitHookDecision(decision, reason)
 	return 0

@@ -133,6 +133,9 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		return code
 	}
 	binding := resolveRunRole(*cfg, resolveTaskRole(*cfg, "implement"), agentName, model)
+	if effort == "" {
+		effort = binding.Effort
+	}
 	model = binding.Model
 	if _, err := resolveAutopilotAgent(binding.Agent); err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)

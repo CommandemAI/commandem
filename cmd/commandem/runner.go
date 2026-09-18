@@ -384,6 +384,9 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		_ = store.PutRun(run)
 		return false
 	}
+	if run.Effort == "" {
+		run.Effort = binding.Effort
+	}
 	run.Role, run.Model, run.Agent = string(binding.Role), binding.Model, binding.Agent
 	adapter, roleErr := resolveAutopilotAgent(binding.Agent)
 	effectiveVerify := run.VerifyCmd
