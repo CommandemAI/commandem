@@ -125,25 +125,25 @@ func cmdAgentAccount(ctx context.Context, agent string, args []string, asJSON bo
 			return 1
 		}
 		if sub == "login" {
-			return actions.OpenProviderSignInAt(agent, p.Home)
+			return actions.OpenProviderSignInAt(agent, p.RuntimeHome(agent))
 		}
 		if sub == "status" {
 			if agent == "gemini" {
 				fmt.Fprintln(os.Stderr, "commandem: Gemini CLI exposes no noninteractive account-status command; start sign-in to inspect or change this profile")
 				return 2
 			}
-			return cmdCheckProviderAccountAt(ctx, agent, p.Home, p.Name)
+			return cmdCheckProviderAccountAt(ctx, agent, p.RuntimeHome(agent), p.Name)
 		}
 		switch agent {
 		case "codex":
-			command := codexbin.CommandAt(ctx, p.Home, "logout")
+			command := codexbin.CommandAt(ctx, p.RuntimeHome(agent), "logout")
 			command.Stdout, command.Stderr = os.Stdout, os.Stderr
 			if command.Run() != nil {
 				return 1
 			}
 			return 0
 		case "claude":
-			return claudeAuthAt("logout", false, p.Home)
+			return claudeAuthAt("logout", false, p.RuntimeHome(agent))
 		default:
 			fmt.Fprintln(os.Stderr, "commandem: Gemini logout is interactive; launch this profile and use its /auth or /logout command")
 			return 2
