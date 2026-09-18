@@ -101,26 +101,37 @@ func TestSandboxTranscriptRejectsSymlink(t *testing.T) {
 	}
 }
 
-// The write-confined profile must include claude's Bash scratch dir
-// (/tmp/claude-<uid>): without it every Bash call dies at its mkdir, which is
-// exactly what happened to all 30 cells of the real-repo gates study.
+// The write-confined profile must include claude's per-cwd Bash scratch dir
+// (/tmp/claude-<uid>/<encoded cwd>): without it every Bash call dies at its
+// mkdir, which is exactly what happened to all 30 cells of the real-repo
+// gates study. It must NOT include the uid dir itself (other sessions' shell
+// snapshots live there).
 func TestSandboxClaudeScratchDirIsWritable(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("claude's scratch dir layout is pinned on macOS")
 	}
-	dir, err := sandboxClaudeScratchDir()
+	wt := t.TempDir()
+	dirs, err := sandboxClaudeScratchDirs(wt)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := filepath.Join("/private/tmp", "claude-"+strconv.Itoa(os.Getuid()))
-	if dir != want {
-		t.Fatalf("scratch dir = %q, want %q", dir, want)
+	base := filepath.Join("/private/tmp", "claude-"+strconv.Itoa(os.Getuid()))
+	if len(dirs) == 0 {
+		t.Fatal("no scratch dir")
 	}
-	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		t.Fatalf("scratch dir must exist: %v", err)
+	for _, d := range dirs {
+		if filepath.Dir(d) != base || d == base {
+			t.Fatalf("scratch dir %q must be one level under %q, never the uid dir", d, base)
+		}
+		if info, err := os.Stat(d); err != nil || !info.IsDir() {
+			t.Fatalf("scratch dir must exist: %v", err)
+		}
 	}
-	prof := sandbox.WriteConfinedProfile([]string{t.TempDir(), dir})
-	if !strings.Contains(prof, `(allow file-write* (subpath "`+dir+`"))`) {
-		t.Fatalf("profile lacks the scratch allowance: %s", prof)
+	prof := sandbox.WriteConfinedProfile(append([]string{wt}, dirs...))
+	if strings.Contains(prof, `(subpath "`+base+`")`) {
+		t.Fatalf("profile must not allow the whole uid dir: %s", prof)
+	}
+	if !strings.Contains(prof, `(subpath "`+dirs[0]+`")`) {
+		t.Fatalf("profile lacks the per-cwd allowance: %s", prof)
 	}
 }
