@@ -536,7 +536,7 @@ func ValidateHomeWidgets(raw string) error {
 	if raw == "" {
 		return nil
 	}
-	known := map[string]bool{"fleet": true, "committee": true, "approvals": true, "chats": true, "messages": true, "memory": true, "flow": true, "branches": true, "usage": true}
+	known := map[string]bool{"fleet": true, "committee": true, "approvals": true, "chats": true, "messages": true, "memory": true, "flow": true, "branches": true, "usage": true, "inbox": true, "nextaction": true, "stalled": true}
 	seen := map[string]bool{}
 	for _, entry := range strings.Split(raw, ",") {
 		fields := strings.Split(entry, ":")
