@@ -596,7 +596,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   title = "v1.0 public release"
   status = "next"
-  note = "PUBLIC open-source v1.0 (owner 2026-09-11, reversing the friends-and-family call). To do: a secrets/PII hygiene sweep of the tree, LICENSE present, a docs/screenshot accuracy pass, tag v1.0.0. RELEASE GATES back ON: rotate GOOGLE_AI_STUDIO_API_KEY before any public announce, and the public-repo visibility flip needs the owner's EXPLICIT go-ahead (never on inference). The repo stays PRIVATE until then; readiness work (LICENSE/CONTRIBUTING/SECURITY/etc.) is already largely in place -- see the OSS-release-prep memory."
+  note = "PUBLIC open-source v1.0. Readiness tasks 66.1-66.3 are complete. Remaining: rotate GOOGLE_AI_STUDIO_API_KEY; run release-public.sh --stage; obtain the owner’s explicit approval before changing repository visibility; then tag v1.0.0 and announce. The repository stays PRIVATE until that approval."
   milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
@@ -631,6 +631,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-11 (339 triage) DEMOTED now->next with the EXACT unblocking evidence named: (a) make soak passes 3/3 at FULL field composition on a quiet machine (<35% load/core; today blocked by battery-aftermath load 28/16c); (b) the quiet week that STARTED 2026-09-11 completes clean on 2026-09-18 (zero non-saturated HANG lines; reading rules on #202); then (c) the mechanical keystrokes: screenshot accuracy pass, GOOGLE_AI_STUDIO_API_KEY rotation, release-public.sh --stage, tag v1.0.0. Nothing else gates it."
     at = "2026-09-11T08:48:06Z"
+
+  [[phase.comment]]
+    text = "2026-09-17 RELEASE-GATE UPDATE: phase 202 is reconciled and closed. Its implementation work shipped, phase 41 records the exact full-composition soak passing 3/3, and the owner-approved zero-real-crash criterion passed in phases 339/46. This supersedes this phase’s 2026-09-11 comment that still listed a new soak and quiet week as blockers. The only remaining work is mechanical and operator-controlled: task 66.4 key rotation, release-public.sh --stage, explicit approval before the visibility flip, and task 66.5 tag/announce."
+    at = "2026-09-18T01:10:47Z"
 
 [[phase]]
   title = "Post-release intelligence"
