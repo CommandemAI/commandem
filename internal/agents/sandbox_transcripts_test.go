@@ -6,9 +6,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/sandbox"
 )
 
 // Explicit opt-in: two real provider calls, never part of the normal suite.
@@ -95,5 +98,29 @@ func TestSandboxTranscriptRejectsSymlink(t *testing.T) {
 	}
 	if _, err := sandboxTranscriptDir(wt); err == nil {
 		t.Fatal("symlink accepted")
+	}
+}
+
+// The write-confined profile must include claude's Bash scratch dir
+// (/tmp/claude-<uid>): without it every Bash call dies at its mkdir, which is
+// exactly what happened to all 30 cells of the real-repo gates study.
+func TestSandboxClaudeScratchDirIsWritable(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("claude's scratch dir layout is pinned on macOS")
+	}
+	dir, err := sandboxClaudeScratchDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join("/private/tmp", "claude-"+strconv.Itoa(os.Getuid()))
+	if dir != want {
+		t.Fatalf("scratch dir = %q, want %q", dir, want)
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		t.Fatalf("scratch dir must exist: %v", err)
+	}
+	prof := sandbox.WriteConfinedProfile([]string{t.TempDir(), dir})
+	if !strings.Contains(prof, `(allow file-write* (subpath "`+dir+`"))`) {
+		t.Fatalf("profile lacks the scratch allowance: %s", prof)
 	}
 }
