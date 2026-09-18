@@ -24,8 +24,14 @@ func TestUsageFleetFold(t *testing.T) {
 	}
 	now := time.Date(2026, 9, 18, 12, 1, 0, 0, time.UTC)
 	in := fleetUsageInputs{Now: now, Claude: loadClaudeRealUsage(), ClaudeWritten: now.Add(-time.Minute), CodexAuth: "not logged in", GeminiExhausted: true, GeminiObserved: now.Add(-time.Minute), Receipts: []agents.Receipt{{Model: "gemini", Turns: 3, FinishedAt: now}, {Model: "gpt-5", CostUSD: 1.5, FinishedAt: now}, {Model: "gpt-5", CostUSD: 99, FinishedAt: now.AddDate(0, 0, -8)}}}
+	// API rows appear only with a configured key (a subscription-only
+	// machine gets no empty "api" rows); the transcript figure is its own
+	// "estimate" row, never labeled as API spend (2026-09-18 audit).
+	in.AnthropicAPIKey, in.OpenAIAPIKey = true, true
+	est := 12.5
+	in.TokenCost, in.TokenCostAt = &est, now.Add(-10*time.Minute)
 	rows := foldFleetUsage(in)
-	if len(rows) != 6 {
+	if len(rows) != 7 {
 		t.Fatalf("rows = %+v", rows)
 	}
 	if *rows[0].UsedPct != 37 || *rows[1].UsedPct != 62 || *rows[0].Freshness != 60 {
@@ -37,13 +43,20 @@ func TestUsageFleetFold(t *testing.T) {
 	if *rows[3].UsedPct != 100 || !strings.Contains(rows[3].Source, "3 requests") {
 		t.Fatal(rows[3])
 	}
-	if rows[4].AmountUSD != nil || *rows[5].AmountUSD != 1.5 {
-		t.Fatal(rows[4:])
+	if rows[4].Provider != "claude" || rows[4].Kind != "estimate" || *rows[4].AmountUSD != 12.5 || *rows[4].Freshness != 600 || !strings.Contains(rows[4].Source, "NOT a bill") {
+		t.Fatalf("estimate row: %+v", rows[4])
+	}
+	if rows[5].Provider != "anthropic" || rows[5].Kind != "api" || rows[5].AmountUSD != nil || *rows[6].AmountUSD != 1.5 {
+		t.Fatal(rows[5:])
 	}
 	in.AWSConfigured = true
 	rows = foldFleetUsage(in)
-	if rows[6].AmountUSD != nil || rows[6].Source != "Cost Explorer lags ~24h; credits: Billing > Credits" {
-		t.Fatal(rows[6])
+	if rows[7].AmountUSD != nil || rows[7].Source != "Cost Explorer lags ~24h; credits: Billing > Credits" {
+		t.Fatal(rows[7])
+	}
+	in.AnthropicAPIKey, in.OpenAIAPIKey, in.TokenCost = false, false, nil
+	if rows = foldFleetUsage(in); len(rows) != 5 {
+		t.Fatalf("no keys, no estimate: want claude x2 + codex + gemini + aws, got %+v", rows)
 	}
 	in.Now = time.Unix(4103000000, 0)
 	rows = foldFleetUsage(in)
@@ -81,7 +94,9 @@ func TestUsageFleetJSONAdditive(t *testing.T) {
 		t.Fatal(fleetCommand)
 	}
 	var wire fleetUsageReport
-	if err := json.Unmarshal([]byte(fleetCommand), &wire); err != nil || wire.SchemaVersion != 1 || len(wire.Rows) < 6 {
+	// A hermetic HOME has no API keys, no AWS creds and no transcripts:
+	// exactly claude 5h + 7d + codex + gemini, and nothing invented.
+	if err := json.Unmarshal([]byte(fleetCommand), &wire); err != nil || wire.SchemaVersion != 1 || len(wire.Rows) != 4 {
 		t.Fatal(fleetCommand, err)
 	}
 	code, afterCommand := execVerb(t, "usage", "--json")

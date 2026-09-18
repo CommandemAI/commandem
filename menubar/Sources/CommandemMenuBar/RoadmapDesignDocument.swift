@@ -22,31 +22,45 @@ enum RoadmapDesignDocument {
     }
 }
 
+/// The per-item body payload of `roadmap <project> --design N --json`. The
+/// whole-roadmap list carries only design_status + design_resolved (~500
+/// phases are decoded per tab open); the body is fetched for ONE phase when
+/// its detail sheet opens, and rendered inside that sheet's document.
+struct RoadmapDesignPayload: Decodable {
+    struct Info: Decodable {
+        var design_status: String?
+        var design_resolved: String?
+        var design_body: String?
+        var design_truncated: Bool?
+    }
+    let phase: Int
+    let design: Info
+}
+
+/// The live row's design STRIP: status pill + actions, never the body. The
+/// selected phase is a live SwiftUI row spliced into the roadmap document,
+/// and a 48 KB markdown body laid out there is the roadmap-wedge class
+/// (RoadmapDocProbeTests, 43.7x); the body lives in the detail sheet, which
+/// is one NSTextView document.
 struct RoadmapDesignSection: View {
     let phase: RoadmapPhase
     let approve: () -> Void
     let open: () -> Void
+    let details: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Design").font(.caption.bold())
-                Text(RoadmapDesignDocument.statusLabel(phase))
-                    .font(.caption2)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(phase.design_status == "approved" ? Color.green.opacity(0.18) : Color.orange.opacity(0.18), in: Capsule())
-                Spacer()
-                Button("Approve", action: approve)
-                    .disabled(phase.design_status == "approved" || !(phase.design_resolved ?? "").hasPrefix("/"))
-                Button("Open in editor", action: open)
-            }
-            MarkdownText(text: RoadmapDesignDocument.body(phase))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if RoadmapDesignDocument.isTruncated(phase) {
-                Text("Preview limited to 48 KB. Open in editor for the full design.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+        HStack(spacing: 8) {
+            Text("Design").font(.caption.bold())
+            Text(RoadmapDesignDocument.statusLabel(phase))
+                .font(.caption2)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(phase.design_status == "approved" ? Color.green.opacity(0.18) : Color.orange.opacity(0.18), in: Capsule())
+            Button("Read", action: details).buttonStyle(.link).font(.caption)
+            Spacer()
+            Button("Approve", action: approve)
+                .disabled(phase.design_status == "approved" || !(phase.design_resolved ?? "").hasPrefix("/"))
+            Button("Open in editor", action: open)
         }
+        .controlSize(.small)
     }
 }
