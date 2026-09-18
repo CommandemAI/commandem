@@ -118,12 +118,14 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	var sharedBasePhases []registry.Phase
 	var sharedBaseMilestones []registry.Milestone
 	sharedSource := ""
+	sharedWorkingDir := ""
 	if src, shared, serr := registry.RoadmapSourceFor(p.Name); serr == nil && shared {
 		if sp, _ := resolveProject(src); sp != nil {
 			if scfg, e := registry.LoadManifest(sp.WorkingDir); e == nil {
 				sharedSource = sp.Name
 				sharedBasePhases = scfg.Phases
 				sharedBaseMilestones = scfg.Milestones
+				sharedWorkingDir = sp.WorkingDir
 			}
 		}
 	}
@@ -159,6 +161,30 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		return runRoadmapSync(wd, cfg.Name, roadmapSyncFull)
 	}
 
+	design, _ := cmd.Flags().GetString("design")
+	approveDesign, _ := cmd.Flags().GetBool("approve-design")
+	force, _ := cmd.Flags().GetBool("force")
+	mi, _ := cmd.Flags().GetInt("set-milestone")
+	failDesign := func(err error) int { fmt.Fprintf(os.Stderr, "commandem: design: %v\n", err); return 1 }
+	preference, err := roadmap.DesignPreference(cfg)
+	if err != nil {
+		return failDesign(err)
+	}
+	if approveDesign && setIdx <= 0 && mi <= 0 {
+		return failDesign(fmt.Errorf("--approve-design requires --set N or --set-milestone N"))
+	}
+	if cmd.Flags().Changed("design") && setIdx == 0 && mi == 0 && addTitle == "" {
+		n, err := strconv.Atoi(design)
+		if err != nil || n < 1 || n > len(phases) {
+			return failDesign(fmt.Errorf("--design wants a phase number, or a path with --set N/--set-milestone N"))
+		}
+		d, err := roadmap.ReadDesign(wd, phases[n-1].Design, n)
+		if err != nil {
+			return failDesign(err)
+		}
+		fmt.Printf("%s\n%s", d.Resolved, d.Body)
+		return 0
+	}
 	mutated := false
 
 	// Milestone authoring (independent of the phase edits below).
@@ -170,6 +196,14 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			Status: normStatus(status, "next"),
 			Due:    due,
 		})
+		i := len(milestones) - 1
+		if preference != "off" {
+			link, err := roadmap.ScaffoldDesign(wd, "milestone", i+1, milestones[i].Title)
+			if err != nil {
+				return failDesign(err)
+			}
+			milestones[i].Design = link
+		}
 		mutated = true
 	}
 	if mi, _ := cmd.Flags().GetInt("set-milestone"); mi > 0 {
@@ -177,6 +211,14 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		if i >= len(milestones) {
 			fmt.Fprintf(os.Stderr, "commandem: no milestone %d (have %d).\n", mi, len(milestones))
 			return 1
+		}
+		if cmd.Flags().Changed("design") {
+			milestones[i].Design = design
+		}
+		if approveDesign {
+			if err := roadmap.ApproveDesign(wd, milestones[i].Design, mi); err != nil {
+				return failDesign(err)
+			}
 		}
 		if cmd.Flags().Changed("milestone-title") {
 			nt, _ := cmd.Flags().GetString("milestone-title")
@@ -242,6 +284,19 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		if cmd.Flags().Changed("supports") {
 			ph.Milestone = resolveMilestoneRef(supports, milestones)
 		}
+		ph.Design = design
+		if preference != "off" && ph.Design == "" {
+			link, err := roadmap.ScaffoldDesign(wd, "phase", len(phases)+1, ph.Title)
+			if err != nil {
+				return failDesign(err)
+			}
+			ph.Design = link
+		}
+		if preference == "approve" && ph.Status == "now" {
+			if err := roadmap.GateDesign(wd, &ph, len(phases)+1, force); err != nil {
+				return failDesign(err)
+			}
+		}
 		phases = append(phases, ph)
 		mutated = true
 	case setIdx > 0:
@@ -249,6 +304,19 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		if i >= len(phases) {
 			fmt.Fprintf(os.Stderr, "commandem: no phase %d (have %d).\n", setIdx, len(phases))
 			return 1
+		}
+		if cmd.Flags().Changed("design") {
+			phases[i].Design = design
+		}
+		if approveDesign {
+			if err := roadmap.ApproveDesign(wd, phases[i].Design, setIdx); err != nil {
+				return failDesign(err)
+			}
+		}
+		if preference == "approve" && cmd.Flags().Changed("status") && normStatus(status, "") == "now" {
+			if err := roadmap.GateDesign(wd, &phases[i], setIdx, force); err != nil {
+				return failDesign(err)
+			}
 		}
 		if cmd.Flags().Changed("status") {
 			phases[i].Status = normStatus(status, phases[i].Status)
@@ -368,15 +436,23 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	displayRoad := registry.Roadmap{Milestones: displayMilestones, Phases: displayPhases}
 
 	if jsonOut {
-		// Emit empty ARRAYS, never null, so a bare project (that still has a
-		// ROADMAP.md doc) decodes cleanly Swift-side instead of failing.
-		ph := displayPhases
-		if ph == nil {
-			ph = []registry.Phase{}
+		// Computed design metadata is a JSON read view, separate from the
+		// registry values used by the comment-preserving writer.
+		ph := roadmap.PhaseViews(wd, phases)
+		designs := roadmap.MilestoneViews(wd, milestones)
+		if sharedSource != "" {
+			ph = mergeSharedItems(roadmap.PhaseViews(sharedWorkingDir, sharedBasePhases), ph,
+				func(p roadmap.PhaseView) string { return p.Title })
+			designs = mergeSharedItems(roadmap.MilestoneViews(sharedWorkingDir, sharedBaseMilestones), designs,
+				func(m roadmap.MilestoneView) string { return m.Title })
 		}
 		sortMode, _ := cmd.Flags().GetString("sort")
-		ph = sortPhasesForJSON(ph, sortMode)
+		ph = sortPhaseItems(ph, sortMode, func(p roadmap.PhaseView) registry.Phase { return p.Phase })
 		ms := milestoneViews(displayMilestones, displayPhases)
+		for i := range ms {
+			ms[i].DesignInfo = designs[i].DesignInfo
+		}
+
 		out := map[string]any{
 			"project":    cfg.Name,
 			"milestones": ms,
@@ -411,33 +487,26 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 // base first, then local phases whose title isn't already in the base (so an
 // initial forked copy collapses into the base rather than doubling).
 func mergeSharedPhases(base, local []registry.Phase) []registry.Phase {
-	seen := map[string]bool{}
-	for _, p := range base {
-		seen[strings.ToLower(strings.TrimSpace(p.Title))] = true
-	}
-	out := append([]registry.Phase{}, base...)
-	for _, p := range local {
-		if seen[strings.ToLower(strings.TrimSpace(p.Title))] {
-			continue
-		}
-		out = append(out, p)
-	}
-	return out
+	return mergeSharedItems(base, local, func(p registry.Phase) string { return p.Title })
 }
 
 // mergeSharedMilestones layers a project's own milestones beneath a shared
 // base, deduped by title -- the milestone analog of mergeSharedPhases.
 func mergeSharedMilestones(base, local []registry.Milestone) []registry.Milestone {
+	return mergeSharedItems(base, local, func(m registry.Milestone) string { return m.Title })
+}
+
+// Use the same merge for persisted items and their computed JSON views.
+func mergeSharedItems[T any](base, local []T, title func(T) string) []T {
 	seen := map[string]bool{}
-	for _, m := range base {
-		seen[strings.ToLower(strings.TrimSpace(m.Title))] = true
+	for _, item := range base {
+		seen[strings.ToLower(strings.TrimSpace(title(item)))] = true
 	}
-	out := append([]registry.Milestone{}, base...)
-	for _, m := range local {
-		if seen[strings.ToLower(strings.TrimSpace(m.Title))] {
-			continue
+	out := append([]T{}, base...)
+	for _, item := range local {
+		if !seen[strings.ToLower(strings.TrimSpace(title(item)))] {
+			out = append(out, item)
 		}
-		out = append(out, m)
 	}
 	return out
 }
@@ -474,6 +543,7 @@ func resolveMilestoneRef(ref string, milestones []registry.Milestone) string {
 // (title/why/status/due) flatten into the JSON object.
 type milestoneView struct {
 	registry.Milestone
+	roadmap.DesignInfo
 	PhasesDone  int `json:"phases_done"`
 	PhasesTotal int `json:"phases_total"`
 }
@@ -712,16 +782,19 @@ func phaseDisplayOrderIdx(phases []registry.Phase) []int {
 // "order". It sorts a COPY so the caller's slice (and the manifest order the
 // CLI/app edit phases by 1-indexed position) is never reordered.
 func sortPhasesForJSON(phases []registry.Phase, mode string) []registry.Phase {
-	out := append([]registry.Phase{}, phases...)
+	return sortPhaseItems(phases, mode, func(p registry.Phase) registry.Phase { return p })
+}
+
+func sortPhaseItems[T any](items []T, mode string, phase func(T) registry.Phase) []T {
+	out := append([]T{}, items...)
 	switch strings.ToLower(strings.TrimSpace(mode)) {
 	case "name":
 		sort.SliceStable(out, func(a, b int) bool {
-			return strings.ToLower(out[a].Title) < strings.ToLower(out[b].Title)
+			return strings.ToLower(phase(out[a]).Title) < strings.ToLower(phase(out[b]).Title)
 		})
 	case "status":
 		sort.SliceStable(out, func(a, b int) bool {
-			return registry.PhaseStatusRank(out[a].Status) <
-				registry.PhaseStatusRank(out[b].Status)
+			return registry.PhaseStatusRank(phase(out[a]).Status) < registry.PhaseStatusRank(phase(out[b]).Status)
 		})
 	}
 	return out

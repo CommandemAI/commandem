@@ -171,7 +171,7 @@ func agentSelfGate(args []string) (bool, int) {
 		return false, 0
 	}
 	verb := firstPositional(args)
-	if verb == "" || !agentSelfVerbs[verb] {
+	if verb == "" || (!agentSelfVerbs[verb] && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
 		return false, 0
 	}
 	fmt.Fprintf(os.Stderr, "commandem: `%s` is refused inside an unattended agent run -- an agent may not shell past its own guardrails or rewrite the policy it runs under (committee audit C1/C2). Run it yourself.\n", verb)
