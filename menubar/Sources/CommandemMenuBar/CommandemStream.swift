@@ -62,6 +62,7 @@ final class CommandemStream {
     private var inAttention: Set<String> = []
     private var notifiedEpisode: Set<String> = []
     private var rearmTasks: [String: Task<Void, Never>] = [:]
+    private var notifiedApprovalIDs: Set<String> = []
 
     // Whether the CURRENT child emitted at least one stdout line. This is
     // what "connected" means for backoff purposes: a child that spawns and
@@ -380,6 +381,17 @@ final class CommandemStream {
             }
         case "approvals":
             if let payload = try? JSONDecoder().decode(ApprovalsPayload.self, from: data) {
+                let fresh = approvalNotificationCandidates(
+                    notified: notifiedApprovalIDs, incoming: payload.items)
+                notifiedApprovalIDs.formUnion(payload.items.map(\.id))
+                for item in fresh {
+                    NotificationManager.shared.post(
+                        title: "Approval needed · \(item.project)",
+                        body: "\(item.tool) is waiting for your decision.",
+                        identifier: "commandem-approval:\(item.project):\(item.id)",
+                        destination: "approval", reference: item.id,
+                        project: item.project)
+                }
                 // Guard: the approvals event can arrive per tick unchanged; a
                 // wholesale reassign would re-render the badge + inbox each time.
                 if payload.items != model.pendingApprovals {
@@ -515,6 +527,11 @@ private struct ProjectPayload: Decodable {
 
 private struct ApprovalsPayload: Decodable {
     let items: [ApprovalItem]
+}
+
+func approvalNotificationCandidates(notified: Set<String>, incoming: [ApprovalItem])
+    -> [ApprovalItem] {
+    incoming.filter { !notified.contains($0.id) }
 }
 
 /// Fire a native macOS notification when a project enters the attention

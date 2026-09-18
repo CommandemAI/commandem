@@ -92,6 +92,7 @@ enum InstanceGuard {
 
 private struct LaunchWindowOpener: View {
     @Environment(\.openWindow) private var openWindow
+    let model: CommandemModel
     var body: some View {
         Color.clear.frame(width: 0, height: 0)
             .onAppear {
@@ -109,6 +110,25 @@ private struct LaunchWindowOpener: View {
             // wherever the user is (the callback can't touch SwiftUI directly).
             .onReceive(NotificationCenter.default.publisher(for: .commandemSummon)) { _ in
                 CommandemApp.raiseOrOpen(openWindow)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .commandemOpenApproval)) { note in
+                let id = note.userInfo?["reference"] as? String ?? ""
+                let project = note.userInfo?["project"] as? String ?? ""
+                CommandemApp.raiseOrOpen(openWindow)
+                Task { @MainActor in
+                    let result = await CommandemExec.capture(
+                        commandemPath: model.commandemPath, ["approvals", "--json"])
+                    guard result.ok else {
+                        model.flash("Could not recheck that approval; the live inbox is unchanged.")
+                        return
+                    }
+                    if ApprovalNotificationRoute.contains(
+                        Data(result.output.utf8), reference: id, project: project) {
+                        model.pendingWindowCommand = "approvals"
+                    } else {
+                        model.flash("That approval is no longer pending.")
+                    }
+                }
             }
     }
 }
@@ -658,7 +678,7 @@ struct CommandemApp: App {
                 // Open the main window once at launch. openWindow is a View
                 // environment action (not available on App / the label
                 // directly), so an invisible helper carries it.
-                .background(LaunchWindowOpener())
+                .background(LaunchWindowOpener(model: model))
         }
         .menuBarExtraStyle(.menu)
     }
@@ -771,6 +791,18 @@ struct CommandemApp: App {
         model.navigate(to: project, reason: "opened via commandem:// link")
     }
 
+}
+
+enum ApprovalNotificationRoute {
+    static func contains(_ data: Data, reference: String, project: String) -> Bool {
+        guard !reference.isEmpty,
+              let approvals = try? JSONDecoder().decode([ApprovalItem].self, from: data) else {
+            return false
+        }
+        return approvals.contains {
+            $0.id == reference && (project.isEmpty || $0.project == project)
+        }
+    }
 }
 
 // MenuBarLabel is the tray icon + "needs you" badge, split into its own
