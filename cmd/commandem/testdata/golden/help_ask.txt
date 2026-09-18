@@ -10,5 +10,6 @@ Flags:
   -h, --help            help for ask
       --mode string     Claude permission mode (plan|default|acceptEdits|dontAsk|auto|bypassPermissions). (default "plan")
       --model string    Model override (empty = role binding).
+      --role string     Task role (super|worker|research|trivial); overrides complexity demotion.
       --seed            Prepend the prompt with live project state (failing checks, open PRs) and cross-project lessons (commandem memory). Use --no-seed to disable. (default true)
       --worktree        Isolate the run in a throwaway git worktree on a fresh branch (review/merge/discard after; never touches your working tree).

@@ -1471,6 +1471,8 @@ struct HomeFleetFeed: View {
             if next == nil { next = SpendWidgetEnvelope() }
             next?.by_role = fleet.by_role?.map { SpendWidgetRow(role: $0.role, turns: -1, est_cost_usd: $0.cost_usd) }
             next?.delegated_edits = fleet.delegated_edits
+            next?.demotions = fleet.demotions
+            next?.escalations = fleet.escalations
         }
         guard !Task.isCancelled else { return }
         if next != spendRows { spendRows = next }

@@ -109,7 +109,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	}
 	if all || group != "" || tag != "" || goal != "" || len(explicitProjects) > 0 {
 		return orchestrateAcross(orchestrateAcrossOpts{
-			all: all, group: group, tag: tag, projects: explicitProjects, goal: goal,
+			all: all, group: group, tag: tag, projects: explicitProjects, goal: goal, role: explicitCommandRole(cmd),
 			fanout: fanout, execute: execute, maxTurns: maxTurns, maxBudget: maxBudget,
 			agent: agentName, model: model, effort: effort, verifyCmd: verifyCmd, allowWeb: allowWeb, allow: allowList,
 			yes: yes, force: force, jsonOut: jsonOut,
@@ -132,7 +132,8 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	if cfg == nil {
 		return code
 	}
-	binding := resolveRunRole(*cfg, resolveTaskRole(*cfg, "implement"), agentName, model)
+	requestedModel, requestedEffort := model, effort
+	binding := executionRole(resolveTaskRunRole(*cfg, "implement", "", agentName, model, explicitCommandRole(cmd)))
 	if effort == "" {
 		effort = binding.Effort
 	}
@@ -161,6 +162,19 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	if len(subtasks) < 2 {
 		fmt.Fprintln(os.Stderr, "commandem: orchestrate needs at least 2 `--task` entries (for one task, use `commandem autopilot`).")
 		return 2
+	}
+	taskBindings := make(map[int]roleRow, len(subtasks))
+	for _, st := range subtasks {
+		row := executionRole(resolveTaskRunRole(*cfg, "implement", st.Task, agentName, requestedModel, explicitCommandRole(cmd)))
+		if _, err := resolveAutopilotAgent(row.Agent); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 2
+		}
+		if err := validateAgentFlags(row.Agent, false, allowWeb, allowList, nil, verifyCmd, false); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 2
+		}
+		taskBindings[st.ID] = row
 	}
 	if fanout <= 0 {
 		fanout = 3
@@ -291,6 +305,11 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	uniq := time.Now().Format("20060102-150405")
 
 	runOne := func(ctx context.Context, st orchestrate.SubTask) orchestrate.SubResult {
+		binding := taskBindings[st.ID]
+		model, effort := binding.Model, requestedEffort
+		if effort == "" {
+			effort = binding.Effort
+		}
 		rec, rerr := registerFleetRun(runStore, cfg.Name, st.Task, acrossRunOpts{
 			kind: "orchestrate", agent: binding.Agent, model: model, effort: effort,
 		})
@@ -323,6 +342,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 				return verr == nil, string(out)
 			}
 		}
+		hooks.Escalate = roleEscalation(*cfg, w.Dir, verifyCmd, memLimit, allowWeb, allowList)
 		out := autopilot.Run(ctx, autopilot.Config{
 			Goal: st.Task, MaxTurns: maxTurns, MaxBudgetUSD: maxBudget,
 		}, turn, hooks)
@@ -492,6 +512,7 @@ func truncTask(s string, n int) string {
 
 // orchestrateAcrossOpts carries the cross-project orchestrate flags.
 type orchestrateAcrossOpts struct {
+	role             string
 	all              bool
 	group, tag, goal string
 	projects         []string // explicit name list (the app's "Pinned" set)
@@ -662,7 +683,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 	}
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
 		fanout: fanout, maxTurns: o.maxTurns, maxBudget: o.maxBudget,
-		agent: o.agent, model: o.model, effort: o.effort, verifyCmd: o.verifyCmd,
+		agent: o.agent, model: o.model, effort: o.effort, verifyCmd: o.verifyCmd, role: o.role,
 		allowWeb: o.allowWeb, allow: o.allow, kind: kind, branchTag: branchTag,
 	})
 	if rerr != nil {
@@ -715,6 +736,7 @@ type projectAssignment struct {
 // callers (orchestrateAcross's verbatim broadcast and conduct's LLM-tailored
 // plan).
 type acrossRunOpts struct {
+	role          string
 	fanout        int
 	maxTurns      int
 	maxBudget     float64
@@ -749,7 +771,7 @@ type acrossRunOpts struct {
 func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o acrossRunOpts) ([]orchestrate.SubResult, error) {
 	bindings := make(map[int]roleRow, len(assignments))
 	for i, a := range assignments {
-		b := resolveRunRole(a.proj, resolveTaskRole(a.proj, "implement"), o.agent, o.model)
+		b := executionRole(resolveTaskRunRole(a.proj, "implement", a.task, o.agent, o.model, o.role))
 		if _, err := resolveAutopilotAgent(b.Agent); err != nil {
 			return nil, err
 		}
@@ -844,6 +866,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 					return true, string(out)
 				}
 			}
+			hooks.Escalate = roleEscalation(p, w.Dir, o.verifyCmd, memLimit, o.allowWeb, o.allow)
 			out := autopilot.Run(ctx, autopilot.Config{
 				Goal: st.Task, MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget,
 			}, turn, hooks)

@@ -210,7 +210,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		return code
 	}
 	if !cmd.Flags().Changed("role") {
-		role = resolveTaskRole(*cfg, "implement")
+		role = resolveTaskRunRole(*cfg, "implement", strings.Join(args[1:], " "), "", model, "").Role
 	}
 	if err := checkHealthy(cfg.Name, force); err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
@@ -287,7 +287,7 @@ func enqueueMany(tag, group, task, mode, model, effort string, force bool, role,
 		projectRole := role
 		if projectRole == "" {
 			if cfg := projectByName(name); cfg != nil {
-				projectRole = string(resolveTaskRole(*cfg, "implement"))
+				projectRole = string(resolveTaskRunRole(*cfg, "implement", task, "", model, "").Role)
 			}
 		}
 		r := &agents.AgentRun{

@@ -79,7 +79,8 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	if !cmd.Flags().Changed("agent") {
 		agentName = ""
 	}
-	binding := resolveRunRole(*cfg, resolveTaskRole(*cfg, "implement"), agentName, model)
+	binding := resolveTaskRunRole(*cfg, "implement", strings.Join(args[1:], " "), agentName, model, explicitCommandRole(cmd))
+	binding = executionRole(binding)
 	if effort == "" {
 		effort = binding.Effort
 	}
@@ -511,6 +512,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 
 	runStart := time.Now()
 	fmt.Printf("commandem: autopilot started on %s (max %d turns)...\n", cfg.Name, maxTurns)
+	hooks.Escalate = roleEscalation(*cfg, runDir, verifyCmd, memLimit, allowWeb, allowList)
 	out := autopilot.Run(ctx, autopilot.Config{
 		Goal:           promptGoal,
 		ContinuePrompt: continuePrompt,

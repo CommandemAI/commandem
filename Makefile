@@ -265,6 +265,8 @@ soak-preflight:
 		exit 1; \
 	fi
 
+# COMMANDEM_SOAK_HOME_WIDGETS supplies a home_widgets preference string.
+# LiveSoak writes it to the throwaway support settings.toml before model launch.
 soak: soak-preflight
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
 	rm -rf $(SOAKDIR) && mkdir -p $(SOAKDIR)

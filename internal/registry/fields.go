@@ -28,6 +28,7 @@ import (
 // It round-trips through `commandem manifest <pattern> --json` (read) and
 // `--write` (apply a patch from stdin), and backs the app's structured editor.
 type ManifestFields struct {
+	RolesSuperFloor   string            `json:"roles_super_floor,omitempty"`
 	RolesEnforceEdits string            `json:"roles_enforce_edits,omitempty"`
 	RolesReadCapLines *int              `json:"roles_read_cap_lines,omitempty"`
 	RolesTasks        map[string]string `json:"roles_tasks,omitempty" toml:"roles_tasks,omitempty"`
@@ -62,6 +63,7 @@ func ReadManifestFields(repoPath string) (ManifestFields, error) {
 	}
 	return ManifestFields{
 		Roles:                tp.Roles,
+		RolesSuperFloor:      tp.RolesSuperFloor,
 		RolesEnforceEdits:    tp.RolesEnforceEdits,
 		RolesReadCapLines:    tp.RolesReadCapLines,
 		RolesTasks:           tp.RolesTasks,
@@ -152,6 +154,9 @@ func WriteManifestFields(repoPath string, f ManifestFields) error {
 		}
 	}
 
+	if f.RolesSuperFloor != "" {
+		lines = tomledit.SetKeyInSection(lines, "roles", "super_floor", encTOMLString(f.RolesSuperFloor), phaseBlockStartPrefix)
+	}
 	if f.RolesEnforceEdits != "" {
 		lines = tomledit.SetKeyInSection(lines, "roles", "enforce_edits", encTOMLString(f.RolesEnforceEdits), phaseBlockStartPrefix)
 	}

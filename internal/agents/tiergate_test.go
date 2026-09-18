@@ -84,6 +84,9 @@ func TestTierGateWritesWorkerSubagentOnce(t *testing.T) {
 	if err != nil || !strings.Contains(string(b), `model: "sonnet"`) {
 		t.Fatalf("%s %v", b, err)
 	}
+	if !strings.Contains(string(b), "reply ESCALATE: <question> and stop") {
+		t.Fatal("worker lacks escalation instruction", string(b))
+	}
 	const owned = "user-owned worker definition\n"
 	if err := os.WriteFile(path, []byte(owned), 0600); err != nil {
 		t.Fatal(err)

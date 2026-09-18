@@ -36,7 +36,7 @@ func cmdAssist(cmd *cobra.Command, args []string) int {
 		return code
 	}
 	if !cmd.Flags().Changed("role") {
-		role = resolveTaskRole(*cfg, "research")
+		role = resolveTaskRunRole(*cfg, "research", strings.Join(args[1:], " "), "", "", "").Role
 	}
 	ask := strings.TrimSpace(strings.Join(args[1:], " "))
 	if ask == "" {
