@@ -486,6 +486,20 @@ struct HomeCommandBar: View {
 // unchanged tick is a render no-op; the poll dies with the view (home closed).
 // HomeFleetFixture pre-seeds the feed for the snapshot harness (no polling).
 struct HomeFleetFixture {
+    var inbox: [InboxWidgetRow] = [
+        InboxWidgetRow(kind: "approval", urgency: 100, project: "API Server", title: "Run focused tests",
+            detail: "Tool approval needed", ref: "approval-1", action: "approve-tool approval-1", url: nil, age: nil, node: nil),
+        InboxWidgetRow(kind: "plan", urgency: 90, project: "Mobile App", title: "Review navigation plan",
+            detail: "Ready for approval", ref: "run-1", action: "approve --run run-1", url: nil, age: nil, node: nil)
+    ]
+    var nextaction: [NextActionWidgetRow] = [
+        NextActionWidgetRow(project: "API Server", now: "Add request tracing", phases_done: 4, phases_total: 7),
+        NextActionWidgetRow(project: "Mobile App", now: "Polish navigation", phases_done: 2, phases_total: 5)
+    ]
+    var stalled: [StalledWidgetRow] = [
+        StalledWidgetRow(project: "API Server", owned: true, idle: "12m", model: "claude", suggestion: "Waiting for a nudge"),
+        StalledWidgetRow(project: "Mobile App", owned: false, idle: "25m", model: "codex", suggestion: "Adopt this external session")
+    ]
     var usage: [FleetUsageRow] = [
         FleetUsageRow(provider: "claude", kind: "subscription", window: "5h", used_pct: 37, freshness: 60, source: "Fixture: live per-turn capture"),
         FleetUsageRow(provider: "codex", kind: "subscription", window: "plan", source: "not reported by codex")
@@ -661,6 +675,9 @@ struct HomeFleetFeed: View {
 
     @State private var runs: [AgentRunJSON] = []
     @State private var receipts: [AgentReceipt] = []
+    @State private var inboxRows: [InboxWidgetRow]? = nil
+    @State private var nextActionRows: [NextActionWidgetRow]? = nil
+    @State private var stalledRows: [StalledWidgetRow]? = nil
     @State private var usageRows: [FleetUsageRow]? = nil
     @State private var git: ReposSummary? = nil
     // Fleet-wide message board (recent notes flowing between projects). Refreshed
@@ -805,9 +822,30 @@ struct HomeFleetFeed: View {
         Button("Reset Home layout") { homeWidgetsRaw = HomeLayout().normalized().encoded }
     }
 
+    private func openWidgetChat(_ project: String) {
+        ChatRegistry.shared.viewState(for: project).tab = .chat
+        model.navigate(to: project)
+    }
+
     @ViewBuilder
     private func homeSection(_ id: String) -> some View {
         switch id {
+        case "inbox": InboxWidget(rows: inboxRows,
+            onOpen: { model.pendingWindowCommand = "inbox" },
+            onAction: { CommandemDispatch.homeWidgetAction(commandemPath: model.commandemPath, arguments: $0) })
+        case "nextaction": NextActionWidget(rows: nextActionRows,
+            onOpen: { model.pendingWindowCommand = "roadmapBoard" },
+            onWork: { row in
+                ChatRegistry.shared.chat(for: row.project).pendingDraft = row.draft
+                openWidgetChat(row.project)
+            })
+        case "stalled": StalledWidget(rows: stalledRows,
+            onOpen: { model.pendingWindowCommand = "runMonitor" },
+            onAction: { row in
+                if row.owned {
+                    CommandemDispatch.homeWidgetAction(commandemPath: model.commandemPath, arguments: row.nudgeArguments)
+                } else { openWidgetChat(row.project) }
+            })
         case "usage": UsageWidget(rows: usageRows) { model.pendingWindowCommand = "usage" }
         case "fleet": fleetSection
         case "committee": CommitteeAuditPanel(model: model)
@@ -906,10 +944,12 @@ struct HomeFleetFeed: View {
             if let f = fixture {
                 runs = f.runs; fixtureApprovals = f.approvals; receipts = f.receipts; git = f.git
                 posture = f.posture; lessons = f.lessons; usageRows = f.usage
+                inboxRows = f.inbox; nextActionRows = f.nextaction; stalledRows = f.stalled
                 loaded = true; return
             }
             await refreshGit() // expensive (git across every repo): once on open
             await refreshUsage()
+            await refreshNextAction()
             await refreshReceipts() // once on open; then only on the slow tick
             if layout.mounted().contains(where: { $0.id == "fleet" }) { await refreshPosture() }
             await refreshBoard() // cheap; on open + the slow tick
@@ -917,6 +957,8 @@ struct HomeFleetFeed: View {
             var tick = 0
             while !Task.isCancelled {
                 await pollFast()
+                await refreshInbox()
+                await refreshStalled()
                 tick += 1
                 // ADAPTIVE cadence: a fast 5s poll only while the fleet is LIVE
                 // (something running or queued). At rest -- the common case, no
@@ -924,7 +966,7 @@ struct HomeFleetFeed: View {
                 // exception, so this alone cuts the queue poll ~75% at idle. The
                 // receipts (finished-run history) refresh on the slow multiple.
                 let live = !running.isEmpty || !queued.isEmpty
-                if tick % 4 == 0 { await refreshUsage(); await refreshReceipts(); await refreshBoard(); await refreshLessons() }
+                if tick % 4 == 0 { await refreshUsage(); await refreshNextAction(); await refreshReceipts(); await refreshBoard(); await refreshLessons() }
                 // PRESSURE-AWARE: when the machine is CPU-saturated (the "laggy
                 // with multiple agents" case), a live poll every 5s just steals
                 // cores from the agents AND each spawn is slow under load. Back
@@ -1314,6 +1356,27 @@ struct HomeFleetFeed: View {
     }
     // Receipts on the slow tick (see the poll loop): near-static data, so it
     // doesn't ride the fast queue/approvals cadence.
+    private func refreshInbox() async {
+        guard !editingLayout, layout.mounted().contains(where: { $0.id == "inbox" }) else { return }
+        let env = await fetch(["inbox", "--json", "--no-prs"], as: InboxWidgetEnvelope.self)
+        let next = env.map { $0.items ?? [] }
+        guard !Task.isCancelled else { return }
+        if next != inboxRows { inboxRows = next }
+    }
+    private func refreshNextAction() async {
+        guard !editingLayout, layout.mounted().contains(where: { $0.id == "nextaction" }) else { return }
+        let env = await fetch(["roadmap", "--json"], as: NextActionWidgetEnvelope.self)
+        let next = env.map { $0.projects ?? [] }
+        guard !Task.isCancelled else { return }
+        if next != nextActionRows { nextActionRows = next }
+    }
+    private func refreshStalled() async {
+        guard !editingLayout, layout.mounted().contains(where: { $0.id == "stalled" }) else { return }
+        let env = await fetch(["stalled", "--json"], as: StalledWidgetEnvelope.self)
+        let next = env.map { $0.stalled ?? [] }
+        guard !Task.isCancelled else { return }
+        if next != stalledRows { stalledRows = next }
+    }
     private func refreshUsage() async {
         guard !editingLayout, layout.mounted().contains(where: { $0.id == "usage" }) else { return }
         let env = await fetch(["usage", "--fleet", "--json"], as: FleetUsageEnvelope.self)

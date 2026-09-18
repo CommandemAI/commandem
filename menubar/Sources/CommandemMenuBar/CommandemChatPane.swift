@@ -1037,6 +1037,7 @@ struct ChatPaneView: View {
                 draft = ChatDraftPrefs.draft(for: key)
                 loadedDraftKey = key
             }
+            consumePendingDraft()
             agentAccount = AgentAccountPrefs.supports(chatAgent)
                 ? AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: key) : "default"
             Task {
@@ -1062,6 +1063,7 @@ struct ChatPaneView: View {
             showAllHistory = false
             expandedTools.removeAll()
             loadedDraftKey = key
+            consumePendingDraft()
             agentAccount = AgentAccountPrefs.supports(chatAgent)
                 ? AgentAccountPrefs.account(agent: chatAgent, for: newProject, preferenceKey: key) : "default"
         }
@@ -1085,12 +1087,7 @@ struct ChatPaneView: View {
         // clobber what the user was typing), then clear the one-shot signal. It
         // is NOT auto-sent: passing an action to chat hands it over for the user
         // to edit and send, it doesn't fire an agent turn behind their back.
-        .onChange(of: chat.pendingDraft) { queued in
-            guard let queued, !queued.isEmpty else { return }
-            chat.pendingDraft = nil
-            let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-            draft = trimmed.isEmpty ? queued : trimmed + "\n" + queued
-        }
+        .onChange(of: chat.pendingDraft) { _ in consumePendingDraft() }
         // The auto-continue menu's "Edit continue text..." flips this flag; present
         // the scoped (This chat / All chats) editor. Reads one non-hot @Observable
         // property, so it costs nothing until the sheet is opened.
@@ -1118,6 +1115,12 @@ struct ChatPaneView: View {
             onEnable: { Task { await enableWorkbench() } },
             onLand: { Task { await landWorkbench() } },
             onMain: { chatWorkbench = false })
+    }
+
+    private func consumePendingDraft() {
+        guard let queued = chat.pendingDraft, !queued.isEmpty else { return }
+        chat.pendingDraft = nil
+        draft = ChatDraftPrefs.appendingDraft(queued, to: draft)
     }
 
     @MainActor private func refreshWorkbench() async {

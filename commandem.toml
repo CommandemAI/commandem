@@ -4943,9 +4943,25 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   design = "docs/design-496-home-widgets-wave-2.md"
   title = "Home widgets, wave 2: inbox, next action, stalled, repos, reminders, machine, spend by role, monitors"
-  status = "next"
+  status = "now"
   note = "Trigger: owner 2026-09-18, after phase 490 shipped the widget registry: 'suggest more home widgets'. Evidence: the registry holds nine widgets (fleet, committee, approvals, chats, messages, memory, flow, branches, usage); every read-only verb below already emits --json, so each widget is a document renderer over an existing verb, no new data source (the phase-489 pattern: one AttributedString, refresh on the existing home tick, hidden = not mounted). Ranked by the positioning thesis (plural / persistent / unattended / proactive), the first three are the product:\n(1) INBOX: `inbox --json`, the urgency-ranked fleet-wide list of what needs you (approvals > plan > killed > review > failed > finished); per-row action as a link run (approve/deny/open/review). This is the cross-view the thesis is built on and the Home does not show it today.\n(2) NEXT ACTION: the roadmap rollup's now-phases across projects plus each project's `next` line (`roadmap --json` rollup), with 'work on it in chat' as the link run (pendingDraft). Proactive: commandem names the next action.\n(3) STALLED SESSIONS: `stalled --json`; owned rows offer Nudge, external rows Adopt.\n(4) REPOS: `repos --json` dirty/ahead/behind/extra-branch per repo, capped at 20 rows, click-through to the project.\n(5) REMINDERS: `reminders --json` (snoozes + focus), soonest first, cancel as a link run.\n(6) MACHINE + CLIS: `pressure --json` saturation line + `clis --json` version drift and auth state; the 'why is it laggy / why did codex silently downgrade' widget.\n(7) SPEND BY ROLE/MODEL: `tokens --by-model` + receipts, the companion to the tiered-orchestrator phase (which model is burning the tokens).\n(8) MONITORS + DEPLOYS: `monitor --json` status per check + `deploy --history` last receipts.\nDoctrine per widget: an Equatable fixture in HomeFleetFixture, a Snapshot.swift case, refresh in the existing tick (fast tick only for inbox/stalled; slow tick for the rest), assign @State on change only, no new poll loop, per-row identity only via link runs inside the document. Verify gate: each widget's snapshot case renders with fixture data; the registry test round-trips the new ids; RenderWatch quiet in a 90 s soak with all widgets visible. Build in the claude workbench (owner: product phases stay with claude)."
   issue = 0
+
+  [[phase.comment]]
+    text = "496a implemented in the Codex workbench per the explicit build request. Evidence: nine-widget registry appended every new id visibly, and inbox approval actions omit required decision flags. Added declared default visibility, inbox/nextaction/stalled documents and link dispatch, mounted-only polling, fixtures and snapshots. Focused Swift widget/layout tests (11) and Go build/prefs test passed; checking mount-time chat draft consumption before final staging. 496b and the external RenderWatch soak remain outstanding."
+    at = "2026-09-18T21:33:42Z"
+
+  [[phase.comment]]
+    text = "496a complete: 13 focused Swift widget/layout tests pass, including document content/link URLs, legacy default visibility, hidden-widget fetch guards, single-document rendering and draft preservation. Go build ./..., go vet ./... and focused TestHomeWidgetsWaveTwoIDs pass. Chat now consumes pending drafts on mount and project switch as well as live updates; pre-navigation drafts previously had only an onChange consumer. Added home-inbox/home-nextaction/home-stalled snapshot cases. Changes staged without a commit for the harness. Full suites, snapshot image capture and RenderWatch soak were not run here; 496b remains next."
+    at = "2026-09-18T21:35:26Z"
+
+  [[phase.comment]]
+    text = "Verification follow-up: the external verifier reported a passing behavioral check but rejected the newly added internal/support/prefs_home_widgets_test.go as a protected test-path modification. That path had no HEAD version and was created by this run; removed the addition and retained equivalent coverage in the existing prefs_test.go under TestPreferencesAcceptWaveTwoWidgetIDs. Production validation remains unchanged and accepts inbox/nextaction/stalled. Focused prefs validation and round-trip tests plus go build pass. External verifier re-evaluation remains separate from these local checks."
+    at = "2026-09-18T21:36:36Z"
+
+  [[phase.comment]]
+    text = "Second verification correction: relocating the added test to prefs_test.go also changed a verifier-owned file. Restored prefs_test.go exactly to HEAD and removed all run-authored Go test changes; both flagged paths now have no diff against HEAD. The production prefs.go registry addition remains. Existing focused prefs round-trip/validation tests and go build pass. Earlier comments naming added Go tests describe prior runs, not the final patch. External verification previously reported behavioral success but rejected test-file edits; its final re-evaluation is still required."
+    at = "2026-09-18T21:37:37Z"
 
 [[phase]]
   design = "docs/design-497-tiered-orchestrator-roles.md"

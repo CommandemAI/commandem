@@ -443,6 +443,12 @@ enum ChatAppearancePrefs {
 // (UserDefaults, like the other per-project chat prefs) keeps it
 // across tab/project switches and app relaunch.
 enum ChatDraftPrefs {
+    static func appendingDraft(_ queued: String, to existing: String) -> String {
+        let trimmed = existing.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? queued : trimmed + "\n" + queued
+    }
+
+
     private static func key(_ p: String) -> String { "commandem.chatDraft.\(p)" }
     static func draft(for project: String) -> String {
         UserDefaults.standard.string(forKey: key(project)) ?? ""
