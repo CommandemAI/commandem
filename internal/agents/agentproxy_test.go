@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -470,8 +471,10 @@ func TestEgressAllowedHostsIncludesAPIAndExtras(t *testing.T) {
 }
 
 // TestGooseAgentRouting pins that --agent goose resolves to the goose adapter
-// and builds a run/resume command (docs-grounded; goose CLI not verified live).
+// and builds a run/resume command pinned to the 1.51.0 contract (live-verified
+// 2026-09-17; fixtures in testdata/goose_1.51.0).
 func TestGooseAgentRouting(t *testing.T) {
+	stubGooseVersion(t, "1.51.0\n")
 	a, ok := LookupTurnAgent("goose")
 	if !ok || a.Name() != "goose" {
 		t.Fatalf("goose not routed: ok=%v name=%q", ok, a.Name())
@@ -480,20 +483,28 @@ func TestGooseAgentRouting(t *testing.T) {
 	if fresh.Args[0] != "goose" || fresh.Args[1] != "run" {
 		t.Errorf("fresh goose cmd = %v", fresh.Args)
 	}
-	resume := a.Command(context.Background(), "/tmp", "goose", "next", "", "acceptEdits", "")
-	found := false
-	for _, x := range resume.Args {
-		if x == "--resume" {
-			found = true
+	// The stream never states a session id, so the adapter returns the --name
+	// it chose on the terminal complete record; the proxy threads that into
+	// --resume --name on the next turn (the resume handle comes from OUR side).
+	var chosen string
+	for i, x := range fresh.Args {
+		if x == "--name" {
+			chosen = fresh.Args[i+1]
 		}
 	}
-	if !found {
-		t.Errorf("resume goose cmd missing --resume: %v", resume.Args)
+	if !strings.HasPrefix(chosen, "commandem-") {
+		t.Fatalf("fresh turn must name its session: %v", fresh.Args)
 	}
-	// plain-text output maps to an assistant message + threads the resume sentinel.
-	evs, sess := gooseAgent{}.MapEvent([]byte("hello from goose\n"), time.Now())
-	if len(evs) != 1 || evs[0].Role != "assistant" || sess != "goose" {
-		t.Errorf("MapEvent plain text: evs=%v sess=%q", evs, sess)
+	evs, sess := a.MapEvent([]byte(`{"type":"complete","total_tokens":3,"input_tokens":2,"output_tokens":1}`), time.Now())
+	if len(evs) != 1 || evs[0].Event != "result" || sess != chosen {
+		t.Errorf("complete must return the chosen name: evs=%v sess=%q want %q", evs, sess, chosen)
+	}
+	resume := a.Command(context.Background(), "/tmp", sess, "next", "", "acceptEdits", "")
+	if !strings.Contains(strings.Join(resume.Args, " "), "--resume --name "+chosen) {
+		t.Errorf("resume goose cmd must target the chosen session: %v", resume.Args)
+	}
+	if _, sess2 := a.MapEvent([]byte(`{"type":"complete"}`), time.Now()); sess2 != chosen {
+		t.Errorf("resumed turn keeps the name: %q", sess2)
 	}
 }
 
@@ -758,5 +769,107 @@ func TestCodexReasoningOptionsForwardedOnFirstTurnAndResume(t *testing.T) {
 				t.Fatalf("effort %q leaked into argv: %v", invalid, c.Args)
 			}
 		}
+	}
+}
+
+func stubGooseVersion(t *testing.T, out string) {
+	t.Helper()
+	prev := gooseVersionProbe
+	gooseVersionProbe = func() (string, error) { return out, nil }
+	t.Cleanup(func() { gooseVersionProbe = prev })
+}
+
+// pressly/goose (a database migration tool) shares the binary name with
+// Block's agent and prints "goose version v3.28.0"; Block's prints a bare
+// semver. The adapter must refuse the former outright (2026-09-17: the
+// maintainer session installed the wrong one by accident).
+func TestGooseIdentityProbeRejectsPresslyGoose(t *testing.T) {
+	if !GooseVersionIsBlock("1.51.0\n") || !GooseVersionIsBlock("1.50.1") {
+		t.Fatal("Block's bare semver must pass")
+	}
+	for _, bad := range []string{"goose version v3.28.0", "", "v3.28.0", "1.51"} {
+		if GooseVersionIsBlock(bad) {
+			t.Errorf("%q must not pass as Block's goose", bad)
+		}
+	}
+	stubGooseVersion(t, "goose version v3.28.0\n")
+	a, _ := LookupTurnAgent("goose")
+	cmd := a.Command(context.Background(), "/tmp", "", "hi", "", "acceptEdits", "")
+	if cmd.Args[0] == "goose" {
+		t.Fatalf("a non-Block goose must never be exec'd; got %v", cmd.Args)
+	}
+	if !strings.Contains(strings.Join(cmd.Args, " "), "block-goose-cli") {
+		t.Errorf("the refusal must name the correct install: %v", cmd.Args)
+	}
+}
+
+// The command shape pinned against goose 1.51.0 (testdata/goose_1.51.0/help.txt):
+// stream-json output, a NAMED session so resume targets ours, provider/model
+// split on '/', and the claude-code provider as the subscription route.
+func TestGooseCommandShape(t *testing.T) {
+	stubGooseVersion(t, "1.51.0\n")
+	a, _ := LookupTurnAgent("goose")
+	fresh := a.Command(context.Background(), "/repo", "", "do it", "claude-code/sonnet", "acceptEdits", "")
+	args := strings.Join(fresh.Args, " ")
+	for _, want := range []string{"goose run", "--output-format stream-json", "--name commandem-", "--provider claude-code", "--model sonnet", "--text do it"} {
+		if !strings.Contains(args, want) {
+			t.Errorf("fresh turn missing %q: %v", want, fresh.Args)
+		}
+	}
+	if fresh.Dir != "/repo" {
+		t.Errorf("cmd.Dir = %q", fresh.Dir)
+	}
+	res := a.Command(context.Background(), "/repo", "commandem-20260917-120000", "more", "", "acceptEdits", "")
+	rargs := strings.Join(res.Args, " ")
+	if !strings.Contains(rargs, "--resume --name commandem-20260917-120000") {
+		t.Errorf("resume must target OUR named session, got %v", res.Args)
+	}
+	if strings.Contains(rargs, "--provider") {
+		t.Errorf("no model given: goose's configured provider must be left alone: %v", res.Args)
+	}
+}
+
+// The stream-json contract, replayed from the captured fixture: text deltas
+// become deltas, toolRequest/toolResponse become tool/tool_result, and the
+// terminal complete record becomes the result with token counts; the
+// non-JSON banner lines map to nothing.
+func TestGooseMapEventFixture(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "goose_1.51.0", "stream1.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &gooseAgent{}
+	counts := map[string]int{}
+	var text strings.Builder
+	var tools []string
+	var result ChatEvent
+	for _, line := range bytes.Split(raw, []byte("\n")) {
+		evs, _ := a.MapEvent(line, time.Unix(0, 0))
+		for _, e := range evs {
+			counts[e.Event]++
+			switch e.Event {
+			case "delta":
+				text.WriteString(e.Text)
+			case "tool":
+				tools = append(tools, e.Tool)
+			case "result":
+				result = e
+			}
+		}
+	}
+	if counts["delta"] == 0 || counts["tool"] == 0 || counts["tool_result"] == 0 || counts["result"] != 1 {
+		t.Fatalf("unexpected event mix from the fixture: %v", counts)
+	}
+	if !strings.Contains(text.String(), "impl.py") {
+		t.Errorf("assistant text did not reassemble from deltas: %q", text.String()[:80])
+	}
+	if tools[0] != "tree" {
+		t.Errorf("first tool call in the fixture is tree, got %v", tools)
+	}
+	if result.OutputTokens == 0 || result.PromptTokens == 0 {
+		t.Errorf("complete must carry token counts: %+v", result)
+	}
+	if evs, _ := a.MapEvent([]byte("    __( O)>  ● new session · ollama qwen3-coder:30b"), time.Unix(0, 0)); len(evs) != 0 {
+		t.Errorf("banner lines must map to nothing, got %+v", evs)
 	}
 }
