@@ -1,0 +1,68 @@
+import Foundation
+import SwiftUI
+
+struct FleetUsageEnvelope: Decodable, Equatable {
+    let schema_version: Int
+    let rows: [FleetUsageRow]
+}
+struct FleetUsageRow: Decodable, Equatable {
+    let provider: String
+    let kind: String
+    let window: String
+    var used_pct: Double? = nil
+    var amount_usd: Double? = nil
+    var resets_at: String? = nil
+    var as_of: String? = nil
+    var freshness: Int? = nil
+    let source: String
+    var console_url: String? = nil
+}
+
+enum UsageWidgetDocument {
+    static func render(_ rows: [FleetUsageRow], now: Date = Date()) -> AttributedString {
+        var doc = AttributedString()
+        let formatter = ISO8601DateFormatter()
+        for row in rows {
+            var value = "unknown"
+            if let pct = row.used_pct, pct.isFinite {
+                let bars = Int(min(10, max(0, pct / 10)))
+                value = String(repeating: "▰", count: bars) + String(repeating: "▱", count: 10 - bars)
+                    + String(format: " %.0f%%", pct)
+            }
+            if let amount = row.amount_usd { value = String(format: "$%.2f", amount) }
+            var heading = AttributedString("\(row.provider.capitalized) · \(row.window) · \(row.kind)  \(value)\n")
+            heading.font = .system(size: 12, weight: .medium, design: .monospaced)
+            doc.append(heading)
+            var detail: [String] = []
+            if let raw = row.resets_at, let reset = formatter.date(from: raw) {
+                let seconds = max(0, Int(reset.timeIntervalSince(now)))
+                detail.append(seconds > 0 ? "resets in \(seconds / 3600)h \((seconds % 3600) / 60)m" : "reset; awaiting capture")
+            }
+            detail.append(row.freshness.map { "source \($0)s old" } ?? "source age unknown")
+            if let stamp = row.as_of { detail.append("as of \(stamp)") }
+            var caveat = AttributedString(detail.joined(separator: " · ") + "\n" + row.source + "\n\n")
+            caveat.foregroundColor = .secondary
+            caveat.font = .system(size: 11)
+            doc.append(caveat)
+        }
+        return doc
+    }
+}
+
+struct UsageWidget: View {
+    let rows: [FleetUsageRow]?
+    let onOpen: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button(action: onOpen) { Label("Usage", systemImage: "chart.bar") }
+                .buttonStyle(.plain)
+                .accessibilityHint("Open the Usage dialog")
+            // One document: no per-provider view identities or lazy row layout.
+            Text(rows.map { UsageWidgetDocument.render($0) }
+                 ?? AttributedString("Usage unavailable. Waiting for local fleet data."))
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(12)
+    }
+}
