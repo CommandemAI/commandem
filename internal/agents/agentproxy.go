@@ -847,12 +847,18 @@ func (geminiAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 // per-project lock -- `--resume` continues turn 1's session). goose's base CLI
 // streams plain TEXT (no documented stream-json), so MapEvent emits each line as
 // assistant content, and also tries JSON first in case a goose version exposes
-// structured output. SAFETY NOTE: unlike codex/gemini, goose has NO native OS
-// sandbox, so its unattended floor is the name-based RiskyToolDenylist plus (if
-// enabled) the loopback egress sandbox -- weaker than codex's seatbelt; the
-// capUnattendedMode cap still applies. Re-verify against a real `goose run` when
-// goose is available: the run/resume flags, the provider/key env, and the
-// output mapping.
+// structured output. SAFETY NOTE (corrected 2026-09-17, fable audit): unlike
+// codex/gemini, goose has NO native OS sandbox, and NEITHER of commandem's
+// claude-side floors reaches it: --disallowedTools is claude argv only, and
+// autopilot --sandbox is REFUSED for every non-claude agent. The ONLY unattended
+// guardrail for goose is the --verify gate autopilot requires for non-claude
+// agents (plus the capUnattendedMode mode cap, which is a no-op here). Do not
+// describe goose runs as denylist- or sandbox-confined anywhere. Also unverified:
+// `brew install goose` is pressly/goose (a database migration tool); Block's
+// agent is block-goose-cli, and both install a binary named `goose` -- there is
+// no identity check here yet (docs/design-300-goose-routed-agent.md). Re-verify
+// against a real `goose run` when goose is available: the run/resume flags, the
+// provider/key env, and the output mapping.
 type gooseAgent struct{}
 
 func (gooseAgent) Name() string { return "goose" }
