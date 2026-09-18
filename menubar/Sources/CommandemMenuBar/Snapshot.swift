@@ -1147,6 +1147,18 @@ enum Snapshot {
         // Home fleet feed: the real-time agent-run + approval stream embedded in
         // the command-center home (conductor stage rows + inline approvals),
         // fixture-seeded so it renders without shelling commandem.
+        trace("home-inbox")
+        shot("home-inbox", into: dir, size: CGSize(width: 640, height: 320)) {
+            InboxWidget(rows: HomeFleetFixture().inbox, onOpen: {}, onAction: { _ in })
+        }
+        trace("home-nextaction")
+        shot("home-nextaction", into: dir, size: CGSize(width: 640, height: 320)) {
+            NextActionWidget(rows: HomeFleetFixture().nextaction, onOpen: {}, onWork: { _ in })
+        }
+        trace("home-stalled")
+        shot("home-stalled", into: dir, size: CGSize(width: 640, height: 320)) {
+            StalledWidget(rows: HomeFleetFixture().stalled, onOpen: {}, onAction: { _ in })
+        }
         trace("home-edit-layout")
         shot("home-edit-layout", into: dir, size: CGSize(width: 1280, height: 640)) {
             HomeFleetFeed(model: m, fixture: HomeFleetFixture(), fixtureEditLayout: true)

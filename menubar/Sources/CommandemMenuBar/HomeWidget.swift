@@ -10,6 +10,7 @@ struct HomeWidget: Identifiable, Equatable {
     /// Retained for the layout tests' registry fixtures; not a layout floor.
     let minHeight: Double
     var sizes: [Size] = Size.allCases
+    var defaultVisible: Bool = true
 }
 
 enum HomeWidgetRegistry {
@@ -23,6 +24,9 @@ enum HomeWidgetRegistry {
         HomeWidget(id: "flow", title: "Live flow", minHeight: 120),
         HomeWidget(id: "branches", title: "Branches", minHeight: 120),
         HomeWidget(id: "usage", title: "Usage", minHeight: 120),
+        HomeWidget(id: "inbox", title: "Inbox", minHeight: 120),
+        HomeWidget(id: "nextaction", title: "Next action", minHeight: 120),
+        HomeWidget(id: "stalled", title: "Stalled", minHeight: 120, defaultVisible: false),
     ]
 }
 
@@ -52,7 +56,7 @@ struct HomeLayout: Equatable {
         var seen = Set<String>()
         let known = Set(registry.map(\.id))
         var result = items.filter { known.contains($0.id) && seen.insert($0.id).inserted }
-        result += registry.filter { !seen.contains($0.id) }.map { Item(id: $0.id) }
+        result += registry.filter { !seen.contains($0.id) }.map { Item(id: $0.id, visible: $0.defaultVisible) }
         return HomeLayout(items: result)
     }
     static func migrate(legacyOrder: String, legacyHidden: String = "",
@@ -62,7 +66,9 @@ struct HomeLayout: Equatable {
         }
         let hidden = Set(list(legacyHidden))
         var layout = HomeLayout(items: list(legacyOrder).map { Item(id: $0) }).normalized(registry: registry)
-        for i in layout.items.indices { layout.items[i].visible = !hidden.contains(layout.items[i].id) }
+        for i in layout.items.indices where hidden.contains(layout.items[i].id) {
+            layout.items[i].visible = false
+        }
         return layout
     }
     func mounted(registry: [HomeWidget] = HomeWidgetRegistry.all) -> [Item] {

@@ -256,6 +256,12 @@ enum CommandemDispatch {
         run(commandemPath, ["account", "logout"])
     }
 
+    /// Home document links use the same argv-only process path as other actions.
+    static func homeWidgetAction(commandemPath: String?, arguments: [String]) {
+        guard !arguments.isEmpty else { return }
+        run(commandemPath, arguments)
+    }
+
     private static func run(_ path: String?, _ args: [String]) {
         guard let path else {
             NSLog("commandem menubar: dispatch \(args.joined(separator: " ")) skipped - commandem path not resolved yet")
