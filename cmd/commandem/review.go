@@ -22,7 +22,6 @@ import (
 	"github.com/Scarcrux/commandem/internal/injectscan"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/sources"
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
@@ -72,7 +71,7 @@ func cmdReview(cmd *cobra.Command, args []string) int {
 			}
 			cfg = *p
 		}
-		binding := resolveRunRole(cfg, roles.Super, "", "")
+		binding := resolveRunRole(cfg, resolveTaskRole(cfg, "review"), "", "")
 		if prNum > 0 || diffRange != "" {
 			discloseRole(binding)
 		}
@@ -169,7 +168,7 @@ func cmdReview(cmd *cobra.Command, args []string) int {
 		selected := provider
 		if model == "" {
 			if cfg := projectByName(d.name); cfg != nil {
-				binding := resolveRunRole(*cfg, roles.Super, "", "")
+				binding := resolveRunRole(*cfg, resolveTaskRole(*cfg, "review"), "", "")
 				discloseRole(binding)
 				selected, err = llm.ResolveConfigured(binding.Agent, llm.QueryOptions{Model: binding.Model})
 				if err != nil {

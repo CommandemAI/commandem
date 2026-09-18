@@ -30,7 +30,6 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/spf13/cobra"
@@ -214,7 +213,7 @@ func cmdReviewStructured(cmd *cobra.Command, args []string) int {
 		if e != nil {
 			return emit(StructuredReview{Available: false, Reason: e.Error()})
 		}
-		binding := resolveRunRole(cfg, roles.Super, "", "")
+		binding := resolveRunRole(cfg, resolveTaskRole(cfg, "review"), "", "")
 		discloseRole(binding)
 		provider, err = llm.ResolveConfigured(binding.Agent, llm.QueryOptions{Model: binding.Model})
 		if err == nil {

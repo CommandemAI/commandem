@@ -108,7 +108,7 @@ Agent runtime:
   recall                 Search memory across every project (the cross-project moat).
   remember               Record a cross-project lesson from a project (decision/mistake/pattern/fix).
   review                 AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default).
-  roles                  Show or set role bindings (manifest > global > default).
+  roles                  Show or set role bindings and task preferences (manifest > global > default).
   route                  Pick the best available model for a task (the inspectable side of --model auto).
   runner                 Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).
   saturate               Quota-maximizing worker: propose (and --stage plan-only) roadmap-derived agent work sized to your UNUSED weekly Claude allowance. Dry-run by default; nothing runs until `commandem runner`. See also: enqueue, runner, usage.

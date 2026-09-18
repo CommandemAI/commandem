@@ -384,7 +384,6 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		_ = store.PutRun(run)
 		return false
 	}
-	discloseRole(binding)
 	run.Role, run.Model, run.Agent = string(binding.Role), binding.Model, binding.Agent
 	adapter, roleErr := resolveAutopilotAgent(binding.Agent)
 	effectiveVerify := run.VerifyCmd
@@ -430,6 +429,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	}
 	logf("run %s: planning %q for %s", run.RunID, shorten(run.Task, 50), cfg.Name)
 
+	discloseRole(binding, "plan")
 	out, _, perr := plan(ctx, runDir, run.Task, run.Model, run.Effort, resolveMemLimit(cfg))
 	run.EndedAt = time.Now().UTC()
 	if perr != nil {
@@ -483,7 +483,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		return false
 	}
 	logf("run %s: auto-executing (denylist-confined)", run.RunID)
-	discloseRole(binding)
+	discloseRole(binding, "execute")
 	xout, sessionID, execCost, xerr := execute(ctx, runDir, run.Task, run.Mode, run.Model, run.Effort, resolveMemLimit(cfg))
 	run.EndedAt = time.Now().UTC()
 	durS := int(run.EndedAt.Sub(run.StartedAt).Seconds())

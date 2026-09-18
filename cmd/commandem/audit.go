@@ -19,7 +19,6 @@ import (
 	"github.com/Scarcrux/commandem/internal/audit"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/localchat"
-	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/spf13/cobra"
@@ -51,7 +50,7 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 		return code
 	}
 
-	super := resolveRunRole(*cfg, roles.Super, "", "")
+	super := resolveRunRole(*cfg, resolveTaskRole(*cfg, "review"), "", "")
 	if modelRaw == "" && claudeModel == "" && !cmd.Flags().Changed("agents") && !cmd.Flags().Changed("judges") {
 		judgesCSV = super.Agent
 	}
@@ -129,7 +128,7 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 		resolved := auditJudgeNames[label]
 		opts := llm.QueryOptions{Model: models[label], Effort: efforts[label], Thinking: thinkings[label]}
 		if opts.Model == "" {
-			binding := resolveRunRole(*cfg, roles.Super, label, "")
+			binding := resolveRunRole(*cfg, resolveTaskRole(*cfg, "review"), label, "")
 			discloseRole(binding)
 			opts.Model = binding.Model
 		}

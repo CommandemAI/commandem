@@ -137,6 +137,9 @@ struct HomeCommandBar: View {
                 if busy { ProgressView().controlSize(.small) }
             }
 
+            if mode == .goal || mode == .queue {
+                CommandCenterRoleCaption(commandemPath: model.commandemPath)
+            }
             Text(hint).font(.caption).foregroundStyle(.secondary)
             if !error.isEmpty {
                 Text(error).font(.caption).foregroundStyle(StatusPalette.bad)

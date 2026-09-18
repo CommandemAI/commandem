@@ -39,13 +39,17 @@ func resolveRunRole(cfg registry.ProjectConfig, role roles.Role, agent, model st
 	if model != "" {
 		b.Model = model
 	}
-	if agent != "" && model != "" {
+	if agent != "" || model != "" {
 		source = "explicit"
 	}
 	return roleRow{Role: role, Agent: b.Agent, Model: b.Model, Source: source}
 }
-func discloseRole(r roleRow) {
-	fmt.Fprintf(os.Stderr, "commandem: role %s -> %s/%s (%s)\n", r.Role, r.Agent, r.Model, r.Source)
+func discloseRole(r roleRow, turn ...string) {
+	label := ""
+	if len(turn) > 0 {
+		label = " (" + turn[0] + ")"
+	}
+	fmt.Fprintf(os.Stderr, "commandem: role %s -> %s/%s (%s)%s\n", r.Role, r.Agent, r.Model, r.Source, label)
 }
 func commandRole(cmd *cobra.Command, fallback roles.Role) (roles.Role, error) {
 	value, _ := cmd.Flags().GetString("role")
@@ -72,9 +76,9 @@ var routeRoleProvider = func(r roleRow) (llm.Provider, error) {
 func runnerRole(cfg registry.ProjectConfig, run *agents.AgentRun, autoExec bool) roleRow {
 	role := roles.Role(run.Role)
 	if role == "" {
-		role = roles.Worker
+		role = resolveTaskRole(cfg, "implement")
 		if !autoExec {
-			role = roles.Research
+			role = resolveTaskRole(cfg, "research")
 		}
 	}
 	return resolveRunRole(cfg, role, run.Agent, run.Model)
@@ -90,4 +94,17 @@ func roleWorkerTurn(r roleRow, project, dir, effort string, mem int, allowWeb bo
 		}
 		return agents.UnattendedTurn(ctx, a, project, dir, r.Model, effort, task, resume)
 	}
+}
+
+func resolveTaskRole(cfg registry.ProjectConfig, kind string) roles.Role {
+	if cfg.WorkingDir != "" {
+		if manifest, err := registry.LoadManifest(cfg.WorkingDir); err == nil {
+			cfg.RolesTasks = manifest.RolesTasks
+		}
+	}
+	prefs, err := support.LoadPreferences()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: task preferences unavailable: %v\n", err)
+	}
+	return roles.ResolveTask(cfg, prefs, kind)
 }

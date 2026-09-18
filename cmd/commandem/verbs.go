@@ -26,7 +26,6 @@ import (
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
-	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/snapshot"
@@ -1527,7 +1526,7 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	agentName, _ := cmd.Flags().GetString("agent")
-	binding := resolveRunRole(*cfg, roles.Research, agentName, model)
+	binding := resolveRunRole(*cfg, resolveTaskRole(*cfg, "research"), agentName, model)
 	discloseRole(binding)
 	model = binding.Model
 	adapter, roleErr := resolveAutopilotAgent(binding.Agent)

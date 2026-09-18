@@ -67,3 +67,28 @@ func Resolve(cfg registry.ProjectConfig, prefs support.Preferences, role Role) (
 	}
 	return defaults[role], "default"
 }
+
+func TaskKinds() []string { return []string{"plan", "review", "implement", "research", "trivial"} }
+func ValidTask(kind string) bool {
+	for _, known := range TaskKinds() {
+		if kind == known {
+			return true
+		}
+	}
+	return false
+}
+func ResolveTask(cfg registry.ProjectConfig, prefs support.Preferences, kind string) Role {
+	role, _ := ResolveTaskSource(cfg, prefs, kind)
+	return role
+}
+func ResolveTaskSource(cfg registry.ProjectConfig, prefs support.Preferences, kind string) (Role, string) {
+	if !ValidTask(kind) {
+		return "", "default"
+	}
+	for _, c := range []struct{ value, source string }{{cfg.RolesTasks[kind], "manifest"}, {prefs.RolesTasks[kind], "global"}} {
+		if Role(c.value).Valid() {
+			return Role(c.value), c.source
+		}
+	}
+	return map[string]Role{"plan": Super, "review": Super, "implement": Worker, "research": Research, "trivial": Trivial}[kind], "default"
+}

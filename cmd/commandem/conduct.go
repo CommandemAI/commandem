@@ -30,7 +30,6 @@ import (
 	"github.com/Scarcrux/commandem/internal/orchestrate"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/spf13/cobra"
 )
 
@@ -134,7 +133,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	if len(targets) == 1 {
 		superCfg = targets[0]
 	}
-	super := resolveRunRole(superCfg, roles.Super, agentName, model)
+	super := resolveRunRole(superCfg, resolveTaskRole(superCfg, "plan"), agentName, model)
 	var plans []conductor.SubPlan
 	var provider llm.Provider // resolved lazily on the --assign path (Integrate only)
 	if len(assigns) > 0 {
@@ -404,7 +403,7 @@ type conductRoleSubPlan struct {
 func conductRolePlan(plans []conductor.SubPlan, projects map[string]registry.ProjectConfig, agent, model string) []conductRoleSubPlan {
 	rows := make([]conductRoleSubPlan, 0, len(plans))
 	for _, p := range plans {
-		rows = append(rows, conductRoleSubPlan{p, resolveRunRole(projects[p.Project], roles.Worker, agent, model)})
+		rows = append(rows, conductRoleSubPlan{p, resolveRunRole(projects[p.Project], resolveTaskRole(projects[p.Project], "implement"), agent, model)})
 	}
 	return rows
 }

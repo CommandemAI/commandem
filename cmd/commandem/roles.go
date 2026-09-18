@@ -19,21 +19,27 @@ type roleRow struct {
 
 func cmdRoles(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
-	set := len(args) > 0 && args[0] == "set"
+	task := len(args) > 0 && args[0] == "set-task"
+	set := len(args) > 0 && (args[0] == "set" || task)
 	pattern := ""
 	var role roles.Role
 	value := ""
 	if set {
 		if len(args) < 3 || len(args) > 4 {
-			fmt.Fprintln(os.Stderr, "commandem: usage: roles set <role> <agent/model> [<pattern>]")
+			fmt.Fprintln(os.Stderr, "commandem: usage: roles set <role> <agent/model> [<pattern>] | roles set-task <kind> <role> [<pattern>]")
 			return 2
 		}
 		role, value = roles.Role(args[1]), args[2]
-		if !role.Valid() {
+		if task {
+			if !roles.ValidTask(args[1]) || !roles.Role(value).Valid() {
+				fmt.Fprintln(os.Stderr, "commandem: invalid task kind or role")
+				return 2
+			}
+		} else if !role.Valid() {
 			fmt.Fprintf(os.Stderr, "commandem: unknown role %q (known: super, worker, research, trivial)\n", role)
 			return 2
 		}
-		if _, err := roles.Parse(value); err != nil {
+		if _, err := roles.Parse(value); !task && err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 2
 		}
@@ -74,15 +80,27 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 			if fields.Roles == nil {
 				fields.Roles = make(map[string]string)
 			}
-			fields.Roles[string(role)] = value
+			if task {
+				if fields.RolesTasks == nil {
+					fields.RolesTasks = make(map[string]string)
+				}
+				fields.RolesTasks[string(role)] = value
+			} else {
+				fields.Roles[string(role)] = value
+			}
 			if err := registry.WriteManifestFields(p.WorkingDir, fields); err != nil {
 				fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 				return 1
 			}
 			cfg.Roles = fields.Roles
+			cfg.RolesTasks = fields.RolesTasks
 		}
 	} else if set {
-		if err := prefsSet(&prefs, "roles."+string(role), value); err != nil {
+		key := "roles." + string(role)
+		if task {
+			key = "roles.tasks." + string(role)
+		}
+		if err := prefsSet(&prefs, key, value); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
 		}
@@ -92,10 +110,16 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 		binding, source := roles.Resolve(cfg, prefs, role)
 		rows = append(rows, roleRow{role, binding.Agent, binding.Model, source})
 	}
+	tasks := []taskRoleRow{}
+	for _, kind := range roles.TaskKinds() {
+		r, source := roles.ResolveTaskSource(cfg, prefs, kind)
+		tasks = append(tasks, taskRoleRow{kind, r, source})
+	}
 	if jsonOut {
 		return emitJSON(struct {
-			Roles []roleRow `json:"roles"`
-		}{rows})
+			Roles []roleRow     `json:"roles"`
+			Tasks []taskRoleRow `json:"tasks"`
+		}{rows, tasks})
 	}
 	fmt.Printf("%-10s %-30s %s\n", "ROLE", "AGENT/MODEL", "SOURCE")
 	for _, row := range rows {
@@ -105,5 +129,14 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 		}
 		fmt.Printf("%-10s %-30s %s\n", row.Role, binding, row.Source)
 	}
+	for _, row := range tasks {
+		fmt.Printf("%-10s %-30s %s\n", row.Kind, row.Role, row.Source)
+	}
 	return 0
+}
+
+type taskRoleRow struct {
+	Kind   string     `json:"kind"`
+	Role   roles.Role `json:"role"`
+	Source string     `json:"source"`
 }
