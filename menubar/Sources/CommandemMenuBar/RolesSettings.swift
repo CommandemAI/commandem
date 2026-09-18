@@ -138,15 +138,18 @@ struct RolesSettingsPane: View {
                     }.padding(10)
                 }
                 GroupBox("Task preferences") {
-                    VStack(alignment: .leading, spacing: 12) {
+                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 12) {
                         ForEach(payload.tasks) { row in
-                            VStack(alignment: .leading, spacing: 3) {
+                            GridRow {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(row.label)
+                                    Text(row.source).font(.caption).foregroundStyle(.secondary)
+                                }
                                 Picker(row.label, selection: Binding(
                                     get: { row.role },
                                     set: { save(task: true, key: row.kind, value: $0) })) {
                                     ForEach(RolesSettingsPayload.roleNames, id: \.self) { Text($0).tag($0) }
-                                }
-                                Text(row.source).font(.caption).foregroundStyle(.secondary)
+                                }.labelsHidden()
                             }
                         }
                     }.padding(10)

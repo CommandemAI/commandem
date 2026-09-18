@@ -137,3 +137,113 @@ func TestRolesRefusedUnattended(t *testing.T) {
 		t.Fatalf("refusal wrote preferences: %v", err)
 	}
 }
+
+func TestRolesVerbTasksJSON(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	dir := roleFixture(t, "# task choices\n# >>> commandem roadmap (managed: edit phases in the Commandem app or `commandem roadmap`) >>>\n[[phase]]\ntitle = \"Next\"\nstatus = \"next\"\n# <<< commandem roadmap <<<\n")
+	path := filepath.Join(dir, registry.ManifestName)
+	original, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) string {
+		t.Helper()
+		code, out := execVerb(t, args...)
+		if code != 0 {
+			t.Fatalf("%v: exit %d: %s", args, code, out)
+		}
+		return out
+	}
+	rows := func(project ...string) map[string]taskRoleRow {
+		t.Helper()
+		out := run(append([]string{"roles", "--json"}, project...)...)
+		var payload struct {
+			Tasks []taskRoleRow `json:"tasks"`
+		}
+		if err := json.Unmarshal([]byte(out), &payload); err != nil {
+			t.Fatal(err, out)
+		}
+		if len(payload.Tasks) != 5 {
+			t.Fatalf("tasks: %+v", payload.Tasks)
+		}
+		result := map[string]taskRoleRow{}
+		for _, row := range payload.Tasks {
+			result[row.Kind] = row
+		}
+		if len(result) != 5 {
+			t.Fatal("duplicate task kinds", payload.Tasks)
+		}
+		return result
+	}
+	defaults := map[string]roles.Role{"plan": roles.Super, "review": roles.Super, "implement": roles.Worker, "research": roles.Research, "trivial": roles.Trivial}
+	for kind, want := range defaults {
+		if got := rows()[kind]; got.Role != want || got.Source != "default" {
+			t.Fatal(kind, got)
+		}
+	}
+	run("roles", "set-task", "review", "worker")
+	if got := rows()["review"]; got.Role != roles.Worker || got.Source != "global" {
+		t.Fatal(got)
+	}
+	if code, out := execVerb(t, "roles", "set-task", "plan", "nonesuch"); code != 2 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	run("roles", "set-task", "implement", "super", "role-fixture")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	table := strings.Index(string(raw), "[roles.tasks]")
+	marker := strings.Index(string(raw), "# >>> commandem roadmap")
+	if table < 0 || marker < 0 || table >= marker {
+		t.Fatalf("task table must precede roadmap: %s", raw)
+	}
+	// Removing only the inserted table must recover all authored bytes.
+	if strings.TrimSuffix(string(raw[:table]), "\n")+string(raw[marker:]) != string(original) {
+		t.Fatalf("authored content changed: %s", raw)
+	}
+	cfg, err := registry.LoadManifest(dir)
+	if err != nil || cfg.RolesTasks["implement"] != "super" {
+		t.Fatalf("manifest tasks: %+v, %v", cfg.RolesTasks, err)
+	}
+	if got := rows("role-fixture")["implement"]; got.Role != roles.Super || got.Source != "manifest" {
+		t.Fatal(got)
+	}
+	if got := rows()["implement"]; got.Role != roles.Worker || got.Source != "default" {
+		t.Fatal("project write changed global", got)
+	}
+}
+
+func TestRolesTaskPrefsCompleteness(t *testing.T) {
+	roleFixture(t, "")
+	TestKnownPrefsCoversEveryScalarField(t)
+	for _, kind := range []string{"plan", "review", "implement", "research", "trivial"} {
+		key := "roles.tasks." + kind
+		if !isKnownPref(key) {
+			t.Fatalf("missing known preference %s", key)
+		}
+		for _, args := range [][]string{{"prefs", key, "research"}, {"prefs", key}, {"prefs", key, "--clear"}, {"prefs", key}} {
+			code, out := execVerb(t, args...)
+			if code != 0 {
+				t.Fatalf("%v: %d %s", args, code, out)
+			}
+			prefs, err := support.LoadPreferences()
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := prefs.RolesTasks[kind]
+			if len(args) == 2 && want == "" && !strings.Contains(out, key+" is not set (built-in default applies)") {
+				t.Fatalf("cleared read %s: %q", key, out)
+			}
+			if len(args) == 2 && want != "" && strings.TrimSpace(out) != want {
+				t.Fatalf("read %s = %q, stored %q", key, out, want)
+			}
+			if len(args) == 3 && args[2] == "research" && want != "research" {
+				t.Fatalf("set %s = %q", key, want)
+			}
+			if len(args) == 3 && args[2] == "--clear" && want != "" {
+				t.Fatalf("clear %s = %q", key, want)
+			}
+		}
+	}
+}
