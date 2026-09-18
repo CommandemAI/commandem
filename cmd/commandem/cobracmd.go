@@ -1371,7 +1371,10 @@ func subcommands() []*cobra.Command {
 				"(no LLM judge). Distinct from `monitor` (HTTP health checks) and `model\n"+
 				"--grade` (grades a local model's capability). Dry-run is free; --execute\n"+
 				"spends provider tokens; results accumulate in measurements.jsonl\n"+
-				"(--history). Methodology + honest limits: docs/measurement.md."),
+				"(--history) under COMMANDEM_HOME (legacy POLARIS_HOME), or by default:\n"+
+				"macOS: ~/Library/Application Support/commandem/; Linux/other:\n"+
+				"$XDG_DATA_HOME/commandem or ~/.local/share/commandem.\n"+
+				"Methodology + honest limits: docs/measurement.md."),
 		leafCobra("model [flags] [<name>]",
 			"Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persists for the CLI + app).",
 			func(fs *pflag.FlagSet) {

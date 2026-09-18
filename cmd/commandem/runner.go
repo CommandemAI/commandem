@@ -347,6 +347,14 @@ func runClaimedPool(ctx context.Context, claimed []*agents.AgentRun, workers int
 // is deliberately outside this function so a pool never races N workers for
 // the same oldest queue item.
 func runnerExecuteClaimed(ctx context.Context, store *agents.Store, run *agents.AgentRun, logf func(string, ...any), autoExec bool, useWorktree bool, globalVerify string) (accounted bool) {
+	return runnerExecuteClaimedWithTurns(ctx, store, run, logf, autoExec, useWorktree, globalVerify, agents.Plan, agents.ExecuteTurn)
+}
+
+// Inject the provider boundary so receipt outcomes can be checked without paid turns.
+func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run *agents.AgentRun, logf func(string, ...any), autoExec bool, useWorktree bool, globalVerify string,
+	plan func(context.Context, string, string, string, string, int) (string, float64, error),
+	execute func(context.Context, string, string, string, string, string, int) (string, string, float64, error),
+) (accounted bool) {
 	defer func() {
 		if r := recover(); r != nil {
 			run.Phase = agents.Failed
@@ -389,7 +397,7 @@ func runnerExecuteClaimed(ctx context.Context, store *agents.Store, run *agents.
 	}
 	logf("run %s: planning %q for %s", run.RunID, shorten(run.Task, 50), cfg.Name)
 
-	out, _, perr := agents.Plan(ctx, runDir, run.Task, run.Model, run.Effort, resolveMemLimit(cfg))
+	out, _, perr := plan(ctx, runDir, run.Task, run.Model, run.Effort, resolveMemLimit(cfg))
 	run.EndedAt = time.Now().UTC()
 	if perr != nil {
 		if wt != nil {
@@ -442,7 +450,7 @@ func runnerExecuteClaimed(ctx context.Context, store *agents.Store, run *agents.
 		return false
 	}
 	logf("run %s: auto-executing (denylist-confined)", run.RunID)
-	xout, execCost, xerr := agents.Execute(ctx, runDir, run.Task, run.Mode, run.Model, run.Effort, resolveMemLimit(cfg))
+	xout, sessionID, execCost, xerr := execute(ctx, runDir, run.Task, run.Mode, run.Model, run.Effort, resolveMemLimit(cfg))
 	run.EndedAt = time.Now().UTC()
 	durS := int(run.EndedAt.Sub(run.StartedAt).Seconds())
 	if xerr != nil {
@@ -455,7 +463,7 @@ func runnerExecuteClaimed(ctx context.Context, store *agents.Store, run *agents.
 		logf("run %s: execute failed: %v", run.RunID, xerr)
 		_ = agents.AppendReceipt(agents.Receipt{
 			Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
-			Reason: "error", DurationS: durS, CostUSD: execCost, RunID: run.RunID,
+			Reason: "error", DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
 		})
 		return true
 	}
@@ -479,7 +487,7 @@ func runnerExecuteClaimed(ctx context.Context, store *agents.Store, run *agents.
 			logf("run %s: verify gate failed (%v) - marking failed", run.RunID, verr)
 			_ = agents.AppendReceipt(agents.Receipt{
 				Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
-				Reason: "verify-failed", DurationS: durS, CostUSD: execCost, RunID: run.RunID,
+				Reason: "verify-failed", DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
 			})
 			return true
 		}
@@ -505,7 +513,7 @@ func runnerExecuteClaimed(ctx context.Context, store *agents.Store, run *agents.
 	_ = agents.AppendReceipt(agents.Receipt{
 		Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 		Reason: "done", DurationS: durS, CostUSD: execCost,
-		Branch: run.WorktreeBranch, DiffStat: runDiffStat, RunID: run.RunID,
+		Branch: run.WorktreeBranch, DiffStat: runDiffStat, RunID: run.RunID, SessionID: sessionID,
 	})
 	logf("run %s: auto-executed -> done (review the diff; push is yours)", run.RunID)
 	return true
