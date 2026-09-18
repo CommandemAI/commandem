@@ -20,6 +20,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agentcli"
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/codexbin"
+	"github.com/Scarcrux/commandem/internal/geminibin"
 )
 
 // runCombined is the seam through which dispatch primitives spawn a
@@ -260,6 +261,8 @@ func providerSignInExecutable(provider string) (string, []string, error) {
 	case "claude":
 		bin = claudebin.Path()
 		args = []string{"auth", "login"}
+	case "gemini":
+		bin = geminibin.Path()
 	default:
 		return "", nil, fmt.Errorf("sign-in is unavailable for %s", provider)
 	}
@@ -281,9 +284,11 @@ func RunProviderSignInAt(provider, profileHome string) int {
 		env := os.Environ()
 		switch provider {
 		case "claude":
-			env = claudebin.CleanEnv()
+			env = claudebin.CleanEnvAt(profileHome)
 		case "codex":
 			env = codexbin.EnvAt(bin, profileHome)
+		case "gemini":
+			env = geminibin.EnvAt(bin, profileHome)
 		case "antigravity":
 			env = antigravitybin.Env(bin)
 		}
@@ -312,8 +317,11 @@ func ProviderSignInCommandAt(provider, profileHome string) (string, error) {
 	if provider == "claude" {
 		profileKey = "CLAUDE_CONFIG_DIR"
 	}
+	if provider == "gemini" {
+		profileKey = "GEMINI_CLI_HOME"
+	}
 	profileValue := os.Getenv(profileKey)
-	if provider == "codex" && profileHome != "" {
+	if profileHome != "" {
 		profileValue = profileHome
 	}
 	if profileKey != "" && profileValue != "" {

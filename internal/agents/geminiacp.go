@@ -68,9 +68,13 @@ func geminiACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), er
 	if !sandbox.Available() {
 		return nil, func() {}, fmt.Errorf("Gemini ACP approvals require the macOS sandbox; refusing to run the bidirectional process unconfined")
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil, func() {}, fmt.Errorf("Gemini ACP home: %w", err)
+	home := opts.AgentHome
+	if home == "" {
+		var err error
+		home, err = os.UserHomeDir()
+		if err != nil {
+			return nil, func() {}, fmt.Errorf("Gemini ACP home: %w", err)
+		}
 	}
 	geminiDir := filepath.Join(home, ".gemini")
 	if err := os.MkdirAll(geminiDir, 0700); err != nil {
@@ -81,7 +85,7 @@ func geminiACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), er
 		return nil, func() {}, fmt.Errorf("Gemini ACP egress proxy: %w", err)
 	}
 	var authOverrideDir string
-	env := geminiEnv()
+	env := geminiEnvAt(opts.AgentHome)
 	if GeminiKeyReady() {
 		// System settings have documented highest precedence in Gemini CLI.
 		// Point this process at a private, key-free override so an explicitly

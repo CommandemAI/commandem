@@ -47,3 +47,23 @@ func TestFallbackSkipsNonExecutables(t *testing.T) {
 		t.Fatalf("resolved %q", got)
 	}
 }
+
+func TestEnvAtReplacesProfileWithoutMutatingParent(t *testing.T) {
+	t.Setenv("GEMINI_CLI_HOME", "/inherited")
+	env := EnvAt("/bin/gemini", "/isolated")
+	if os.Getenv("GEMINI_CLI_HOME") != "/inherited" {
+		t.Fatal("parent environment mutated")
+	}
+	found := false
+	for _, kv := range env {
+		if kv == "GEMINI_CLI_HOME=/inherited" {
+			t.Fatal("inherited profile leaked")
+		}
+		if kv == "GEMINI_CLI_HOME=/isolated" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("isolated profile missing")
+	}
+}

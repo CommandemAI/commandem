@@ -1071,9 +1071,9 @@ final class ProjectViewState: ObservableObject {
             chatEffort = ChatEffortPrefs.effort(for: project, agent: chatAgent)
             chatWorkbench = ChatWorkbenchPrefs.enabled(
                 for: project, prefKey: prefKey, agent: chatAgent)
-            let account = chatAgent == "codex"
-                ? CodexAccountPrefs.account(for: project, preferenceKey: prefKey) : "default"
-            let sessionPref = CodexAccountPrefs.sessionPreferenceKey(
+            let account = AgentAccountPrefs.supports(chatAgent)
+                ? AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: prefKey) : "default"
+            let sessionPref = AgentAccountPrefs.sessionPreferenceKey(
                 prefKey, agent: chatAgent, account: account)
             let hasPaneSession = ChatLiveSessionPrefs.id(
                 for: project, agent: chatAgent, preferenceKey: sessionPref) != nil
@@ -1090,9 +1090,9 @@ final class ProjectViewState: ObservableObject {
     }
     @Published var chatPick: SessionPick {
         didSet {
-            let account = chatAgent == "codex"
-                ? CodexAccountPrefs.account(for: project, preferenceKey: prefKey) : "default"
-            let sessionPref = CodexAccountPrefs.sessionPreferenceKey(
+            let account = AgentAccountPrefs.supports(chatAgent)
+                ? AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: prefKey) : "default"
+            let sessionPref = AgentAccountPrefs.sessionPreferenceKey(
                 prefKey, agent: chatAgent, account: account)
             ChatPickPrefs.setPick(chatPick, for: sessionPref, agent: chatAgent)
         }
@@ -1155,9 +1155,9 @@ final class ProjectViewState: ObservableObject {
         // A second pane with no prior selection starts a new conversation.
         // Falling back to @latest here can attach both panes to the same
         // provider transcript before either has a pane-owned session pointer.
-        let account = agent == "codex"
-            ? CodexAccountPrefs.account(for: project, preferenceKey: pk) : "default"
-        let sessionPref = CodexAccountPrefs.sessionPreferenceKey(
+        let account = AgentAccountPrefs.supports(agent)
+            ? AgentAccountPrefs.account(agent: agent, for: project, preferenceKey: pk) : "default"
+        let sessionPref = AgentAccountPrefs.sessionPreferenceKey(
             pk, agent: agent, account: account)
         self.chatPick = ChatPickPrefs.pick(for: sessionPref, agent: agent,
                                            fallback: pk == project ? .auto : .fresh)

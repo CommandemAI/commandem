@@ -15,9 +15,9 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/anthropicusage"
-	"github.com/Scarcrux/commandem/internal/codexaccount"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sources"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
@@ -489,7 +489,7 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	agent, _ := cmd.Flags().GetString("agent")
 	if agent == "codex" {
 		accountName, _ := cmd.Flags().GetString("account")
-		account, accountErr := codexaccount.Resolve(accountName)
+		account, accountErr := agentaccount.Resolve("codex", accountName)
 		if accountErr != nil {
 			fmt.Fprintln(os.Stderr, "commandem:", accountErr)
 			return 1
@@ -516,7 +516,7 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: usage --agent must be claude or codex")
 		return 1
 	}
-	if accountName, _ := cmd.Flags().GetString("account"); accountName != "" && accountName != codexaccount.DefaultName {
+	if accountName, _ := cmd.Flags().GetString("account"); accountName != "" && accountName != agentaccount.DefaultName {
 		fmt.Fprintln(os.Stderr, "commandem: --account is only supported with --agent codex")
 		return 2
 	}

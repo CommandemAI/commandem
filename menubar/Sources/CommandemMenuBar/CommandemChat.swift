@@ -487,7 +487,7 @@ final class CommandemChat {
     private var sessionPreferenceKey: String {
         let base = registryPreferenceKey.isEmpty ? startedProject : registryPreferenceKey
         guard let args = lastStartArgs else { return base }
-        return CodexAccountPrefs.sessionPreferenceKey(base, agent: args.agent, account: args.account)
+        return AgentAccountPrefs.sessionPreferenceKey(base, agent: args.agent, account: args.account)
     }
     // Mention children use the normal proxy and approval protocol, but never
     // arm continuations or replace the primary provider's session preferences.
@@ -753,6 +753,7 @@ final class CommandemChat {
         var args: [String]
         if isClaude {
             args = ["chat", "--agent", "claude", "--mode", mode]
+            if !account.isEmpty, account != "default" { args += ["--account", account] }
             if model != "" && model != "default" { args += ["--model", model] }
             // The accepted set is low|medium|high|xhigh|max, matching
             // internal/agents.effortArgs. It was ["low","medium","high"], so
@@ -771,7 +772,7 @@ final class CommandemChat {
             // provider-isolated pref -- never the Claude tiers); gemini has
             // no verified effort control and passes none (395.1).
             args = ["chat", "--agent", agent, "--mode", ChatModePrefs.effective(mode, agent: agent)]
-            if agent == "codex", !account.isEmpty, account != "default" {
+            if AgentAccountPrefs.supports(agent), !account.isEmpty, account != "default" {
                 args += ["--account", account]
             }
             if model != "" && model != "default" { args += ["--model", model] }
@@ -1192,7 +1193,7 @@ final class CommandemChat {
     func restartResume(agent: String, pick: SessionPick, project: String,
                        account: String = "default") -> String? {
         let base = registryPreferenceKey.isEmpty ? project : registryPreferenceKey
-        let pref = CodexAccountPrefs.sessionPreferenceKey(base, agent: agent, account: account)
+        let pref = AgentAccountPrefs.sessionPreferenceKey(base, agent: agent, account: account)
         let consumedFresh = pick == .fresh
             && ChatPickPrefs.pick(for: pref, agent: agent) == .auto
         if (pick == .auto || consumedFresh), lastStartArgs?.agent == agent,
@@ -3199,8 +3200,8 @@ final class ChatRegistry: ObservableObject {
                 let mode = ChatModePrefs.mode(for: project, agent: agent)
                 let modelName = ChatModelPrefs.model(for: project, agent: agent)
                 let effort = ChatEffortPrefs.effort(for: project, agent: agent)
-                let account = agent == "codex" ? CodexAccountPrefs.account(for: project) : "default"
-                let sessionPref = CodexAccountPrefs.sessionPreferenceKey(project, agent: agent,
+                let account = AgentAccountPrefs.supports(agent) ? AgentAccountPrefs.account(agent: agent, for: project) : "default"
+                let sessionPref = AgentAccountPrefs.sessionPreferenceKey(project, agent: agent,
                                                                           account: account)
                 let resume = CommandemChat.resumeID(
                     agent: agent, pick: ChatPickPrefs.pick(for: sessionPref, agent: agent),
@@ -3211,7 +3212,7 @@ final class ChatRegistry: ObservableObject {
                 c.controlKey = CommandemChat.controlKey(
                     project: project, resume: resume, mode: mode, agent: agent, autonomy: autonomy,
                     allowElevated: allowElev, allowOverride: allowOver)
-                    + (agent == "codex" ? "|account:\(account)" : "")
+                    + (AgentAccountPrefs.supports(agent) ? "|account:\(account)" : "")
                 c.start(commandemPath: model.commandemPath, project: project, mode: mode,
                         resume: resume, model: modelName, effort: effort, agent: agent, account: account,
                         workbench: ChatWorkbenchPrefs.enabled(

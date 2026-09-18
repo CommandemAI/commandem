@@ -171,3 +171,23 @@ func TestCleanEnv(t *testing.T) {
 		t.Error("CleanEnv produced no PATH entry")
 	}
 }
+
+func TestCleanEnvAtReplacesProfileWithoutMutatingParent(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "/inherited")
+	env := CleanEnvAt("/isolated")
+	if os.Getenv("CLAUDE_CONFIG_DIR") != "/inherited" {
+		t.Fatal("parent environment mutated")
+	}
+	found := false
+	for _, kv := range env {
+		if kv == "CLAUDE_CONFIG_DIR=/inherited" {
+			t.Fatal("inherited profile leaked")
+		}
+		if kv == "CLAUDE_CONFIG_DIR=/isolated" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("isolated profile missing")
+	}
+}

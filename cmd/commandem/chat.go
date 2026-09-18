@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/codexaccount"
 )
 
 // cmdChat is the thin CLI wrapper around agents.Chat — the live,
@@ -100,16 +100,16 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			agentName = "claude"
 		}
 	}
-	var codexHome string
-	if agentName == "codex" {
-		account, err := codexaccount.Resolve(accountName)
+	var agentHome string
+	if agentaccount.Supports(agentName) {
+		account, err := agentaccount.Resolve(agentName, accountName)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 1
 		}
-		accountName, codexHome = account.Name, account.Home
-	} else if accountName != "" && accountName != codexaccount.DefaultName {
-		fmt.Fprintln(os.Stderr, "commandem: --account is only supported with --agent codex")
+		accountName, agentHome = account.Name, account.Home
+	} else if accountName != "" && accountName != agentaccount.DefaultName {
+		fmt.Fprintf(os.Stderr, "commandem: --account is unavailable with --agent %s\n", agentName)
 		return 2
 	}
 	if useWorkbench {
@@ -199,8 +199,8 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		err := agents.ChatViaAgent(ctx, ta, agents.ChatOpts{
 			Project:             cfg.Name,
 			WorkingDir:          cfg.WorkingDir,
-			CodexHome:           codexHome,
-			CodexAccount:        accountName,
+			AgentHome:           agentHome,
+			Account:             accountName,
 			Mode:                mode,
 			ResumeID:            resume,
 			Model:               model,
@@ -221,6 +221,8 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	err := agents.Chat(ctx, agents.ChatOpts{
 		Project:    cfg.Name,
 		WorkingDir: cfg.WorkingDir,
+		AgentHome:  agentHome,
+		Account:    accountName,
 		Mode:       mode,
 		ResumeID:   resume,
 		Fork:       fork,

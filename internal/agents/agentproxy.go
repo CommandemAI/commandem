@@ -105,7 +105,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		resumeID = ""
 	}
 	emit(ChatEvent{Event: "hello", Ts: nowRFC(), Schema: ChatSchemaVersion,
-		Mode: agent.Name(), Provider: agent.Name(), Account: opts.CodexAccount,
+		Mode: agent.Name(), Provider: agent.Name(), Account: opts.Account,
 		Capabilities: capabilities, Project: opts.Project, Resumed: resumeID})
 	if agent.Name() == "antigravity" && resumeID != "" {
 		emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: resumeID})
@@ -114,7 +114,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		// This identifies the requested thread; the first vendor turn verifies
 		// resumability. A missing display file must not silently start fresh.
 		emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: resumeID})
-		history, err := codex.ReadHistoryAt(opts.CodexHome, opts.WorkingDir, resumeID)
+		history, err := codex.ReadHistoryAt(opts.AgentHome, opts.WorkingDir, resumeID)
 		if err != nil {
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex transcript could not be loaded locally. Your next message will still resume the saved thread; any resume failure will be reported."})
 		} else {
@@ -128,7 +128,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	}
 	if agent.Name() == "gemini" && resumeID != "" {
 		emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: resumeID})
-		h, err := gemini.ReadHistory(opts.WorkingDir, resumeID)
+		h, err := gemini.ReadHistoryAt(opts.AgentHome, opts.WorkingDir, resumeID)
 		if err != nil {
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Gemini transcript could not be loaded locally. The next message will still request the saved session; resume failures will be reported."})
 		} else {
@@ -342,8 +342,11 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 
 	mode := capUnattendedModeFor(opts.Mode, opts.Unattended)
 	cmd := agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, mode, opts.Effort)
-	if agent.Name() == "codex" && opts.CodexHome != "" {
-		cmd.Env = codexbin.EnvAt(cmd.Path, opts.CodexHome)
+	if agent.Name() == "codex" && opts.AgentHome != "" {
+		cmd.Env = codexbin.EnvAt(cmd.Path, opts.AgentHome)
+	}
+	if agent.Name() == "gemini" && opts.AgentHome != "" {
+		cmd.Env = geminibin.EnvAt(cmd.Path, opts.AgentHome)
 	}
 	if opts.Unattended {
 		// The child inherits the unattended marker exactly as a claude child
@@ -430,8 +433,8 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 // complete ErrBusy explanation.
 func acquireAgentTurnSlot(ctx context.Context, agentName string, opts ChatOpts, emit func(ChatEvent)) (func(), error) {
 	slot := "chat:" + agentName
-	if agentName == "codex" && opts.CodexAccount != "" {
-		slot += ":" + opts.CodexAccount
+	if opts.Account != "" {
+		slot += ":" + opts.Account
 	}
 	return acquireAgentTurnSlotWith(ctx, agentName,
 		func() (func(), error) {
@@ -768,14 +771,16 @@ func (geminiAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mo
 	args = append(args, "-p", prompt)
 	cmd := geminibin.Command(ctx, args...)
 	cmd.Dir = workingDir
-	cmd.Env = geminiEnv()
+	cmd.Env = geminiEnvAt("")
 	return cmd
 }
 
 // geminiEnv maps commandem's GOOGLE_AI_STUDIO_API_KEY to the GEMINI_API_KEY that
 // gemini's headless mode needs, when only the commandem-name is set.
-func geminiEnv() []string {
-	env := geminibin.Env(geminibin.Path())
+func geminiEnv() []string { return geminiEnvAt("") }
+
+func geminiEnvAt(home string) []string {
+	env := geminibin.EnvAt(geminibin.Path(), home)
 	if os.Getenv("GEMINI_API_KEY") == "" {
 		if k := os.Getenv("GOOGLE_AI_STUDIO_API_KEY"); k != "" {
 			env = append(env, "GEMINI_API_KEY="+k)

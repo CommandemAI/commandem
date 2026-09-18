@@ -205,7 +205,7 @@ extension ChatPaneView {
         return VStack(spacing: 0) {
             ChatProviderPicker(agent: $chatAgent, model: $chatModel,
                                commandemPath: model.commandemPath, effort: $chatEffort,
-                               account: codexAccount)
+                               account: agentAccount)
             rewindBar
             // Not "Message <project>" -- a project isn't a person, and the
             // composer takes TASKS as much as questions. "What's next" is the
@@ -285,7 +285,7 @@ extension ChatPaneView {
             ComposerCommandMenu(project: project, chat: chat,
                                 state: ComposerChatState(chat), model: model,
                                 chatAgent: $chatAgent, chatModel: $chatModel,
-                                chatEffort: $chatEffort, codexAccount: codexAccount,
+                                chatEffort: $chatEffort, agentAccount: agentAccount,
                                 switchOnFlag: $switchOnFlag,
                                 flagFallbackModel: $flagFallbackModel, pick: $pick,
                                 models: models, efforts: efforts,
@@ -299,7 +299,7 @@ extension ChatPaneView {
                 CodexQuotaIndicator(commandemPath: model.commandemPath,
                                     inputTokens: chat.promptTokens, outputTokens: chat.outputTokens,
                                     tokensReported: chat.tokenUsageReported,
-                                    account: codexAccount)
+                                    account: agentAccount)
             } else {
                 Text("\(ChatAgentPrefs.label(chatAgent)): \(chat.promptTokens) in · \(chat.outputTokens) out")
                     .font(.caption2).foregroundStyle(.secondary)
@@ -473,7 +473,7 @@ extension ChatPaneView {
     // Costs a tiny Haiku turn; that's why it's an explicit action, not
     // automatic. On completion we re-fetch (force) to show the fresh numbers.
     func refreshExactUsage() {
-        guard !refreshingUsage else { return }
+        guard !refreshingUsage, agentAccount == "default" else { return }
         refreshingUsage = true
         model.flash("Harvesting exact Claude usage (a brief background session)…")
         usageFetchTask?.cancel()
@@ -517,7 +517,13 @@ extension ChatPaneView {
     }
 
     private func lightWindow(_ type: String) -> CommandemUsage.LightWindow? {
-        usage?.windows?.first { $0.type == type }
+        if let cached = usage?.windows?.first(where: { $0.type == type }) {
+            return cached
+        }
+        guard let live = chat.rateLimit, live.type == type else { return nil }
+        return .init(type: type, status: live.status, overage: live.overage,
+                     resetsAt: live.resetsAt.map { ISO8601DateFormatter().string(from: $0) } ?? "",
+                     stale: live.resetsAt.map { $0 < Date() } ?? false)
     }
 
     private func quotaWindow(tag: String, title: String, exact: Double?,
@@ -555,8 +561,11 @@ extension ChatPaneView {
             if let r = usage?.real, r.isStale || r.isSessionStale {
                 Text("Exact % captured \(r.ageShort) — commandem only sees turns it drives, so work in a terminal or another Claude session is not counted here.")
                     .font(.caption2).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-            } else if usage?.real == nil {
+            } else if usage?.real == nil, agentAccount == "default" {
                 Text("Exact % needs an interactive terminal (statusLine). Showing live status only.")
+                    .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else if agentAccount != "default" {
+                Text("Showing this profile’s live limit signal. Claude does not expose an account-addressable quota command, so cached percentages from the default profile are intentionally hidden.")
                     .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Divider()
@@ -564,8 +573,10 @@ extension ChatPaneView {
                                                        output: chat.outputTokens,
                                                        reported: chat.tokenUsageReported))
                 .font(.caption2).foregroundStyle(.secondary)
-            Button(refreshingUsage ? "Harvesting exact %…" : "Refresh exact %") { refreshExactUsage() }
-                .disabled(refreshingUsage)
+            if agentAccount == "default" {
+                Button(refreshingUsage ? "Harvesting exact %…" : "Refresh exact %") { refreshExactUsage() }
+                    .disabled(refreshingUsage)
+            }
         }
         .padding(14)
         .frame(width: 300)
@@ -580,8 +591,10 @@ extension ChatPaneView {
         } else if usage?.windows?.isEmpty ?? true, let w = usage?.window {
             let pct = w.pctUsed ?? 0
             footer.append("Activity estimate: ~\(pct)% of the current window; exact percentages need an interactive terminal.")
-        } else if usage?.real == nil {
+        } else if usage?.real == nil, agentAccount == "default" {
             footer.append("Exact percentages need an interactive terminal and `commandem statusline`.")
+        } else if agentAccount != "default" {
+            footer.append("Cached percentages are hidden for named profiles because Claude does not expose an account-addressable quota command.")
         }
         if let rl = chat.rateLimit {
             footer.append("Live limit: \(rl.status)" + (rl.overage ? " (on overage)" : ""))

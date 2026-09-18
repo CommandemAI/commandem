@@ -56,7 +56,21 @@ func EncodePath(workingDir string) string {
 	return nonAlnum.ReplaceAllString(workingDir, "-")
 }
 
-func projectsRoot() (string, error) {
+func projectsRoot() (string, error) { return projectsRootAt("") }
+
+func projectsRootAt(configDir string) (string, error) {
+	if strings.TrimSpace(configDir) != "" {
+		if !filepath.IsAbs(configDir) {
+			return "", errors.New("CLAUDE_CONFIG_DIR must be absolute")
+		}
+		return filepath.Join(filepath.Clean(configDir), "projects"), nil
+	}
+	if configured := strings.TrimSpace(os.Getenv("CLAUDE_CONFIG_DIR")); configured != "" {
+		if !filepath.IsAbs(configured) {
+			return "", errors.New("CLAUDE_CONFIG_DIR must be absolute")
+		}
+		return filepath.Join(filepath.Clean(configured), "projects"), nil
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
@@ -66,8 +80,10 @@ func projectsRoot() (string, error) {
 
 // sessionDir returns the ~/.claude/projects/<encoded> path for a
 // working_dir, and whether it exists.
-func sessionDir(workingDir string) (string, bool) {
-	root, err := projectsRoot()
+func sessionDir(workingDir string) (string, bool) { return sessionDirAt("", workingDir) }
+
+func sessionDirAt(configDir, workingDir string) (string, bool) {
+	root, err := projectsRootAt(configDir)
 	if err != nil {
 		return "", false
 	}
@@ -289,8 +305,10 @@ type Session struct {
 // Sessions lists all sessions for a project's working_dir, newest
 // first. Parses each transcript (bounded by file count, not size — we
 // only scan for title + message count + last timestamp).
-func Sessions(workingDir string) ([]Session, error) {
-	dir, ok := sessionDir(workingDir)
+func Sessions(workingDir string) ([]Session, error) { return SessionsAt("", workingDir) }
+
+func SessionsAt(configDir, workingDir string) ([]Session, error) {
+	dir, ok := sessionDirAt(configDir, workingDir)
 	if !ok {
 		return nil, nil
 	}
@@ -348,8 +366,10 @@ func validSessionID(id string) bool {
 // chat proxy uses this to prune a session it just created. The id is
 // validated (see sessionIDRe) so a caller-supplied value can't traverse
 // out of the session dir.
-func SessionPath(workingDir, id string) (string, bool) {
-	dir, ok := sessionDir(workingDir)
+func SessionPath(workingDir, id string) (string, bool) { return SessionPathAt("", workingDir, id) }
+
+func SessionPathAt(configDir, workingDir, id string) (string, bool) {
+	dir, ok := sessionDirAt(configDir, workingDir)
 	if !ok || !validSessionID(id) {
 		return "", false
 	}
@@ -370,8 +390,10 @@ func SessionPath(workingDir, id string) (string, bool) {
 // no message sent). It re-parses the file and only unlinks a
 // genuinely empty one, so it can never destroy real history even if
 // the caller's bookkeeping is wrong. Returns whether it removed it.
-func PruneIfEmpty(workingDir, id string) bool {
-	p, ok := SessionPath(workingDir, id)
+func PruneIfEmpty(workingDir, id string) bool { return PruneIfEmptyAt("", workingDir, id) }
+
+func PruneIfEmptyAt(configDir, workingDir, id string) bool {
+	p, ok := SessionPathAt(configDir, workingDir, id)
 	if !ok {
 		return false
 	}

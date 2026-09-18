@@ -54,8 +54,16 @@ var gitRepoVars = []string{
 // minimal GUI PATH. This is the SINGLE definition every claude spawn shares
 // (agent runs, the chat proxy, the llm providers, auto-triage, brief-me) so
 // the load-bearing strip cannot drift between hand-copied versions.
-func CleanEnv() []string {
+func CleanEnv() []string { return CleanEnvAt("") }
+
+// CleanEnvAt selects one Claude config root without mutating the parent.
+// CLAUDE_CONFIG_DIR is Claude's documented replacement for ~/.claude, so it
+// isolates authentication, settings, sessions, memory, and model metadata.
+func CleanEnvAt(configDir string) []string {
 	env := slices.DeleteFunc(slices.Clone(os.Environ()), func(kv string) bool {
+		if configDir != "" && strings.HasPrefix(kv, "CLAUDE_CONFIG_DIR=") {
+			return true
+		}
 		for _, v := range nestedSessionVars {
 			if strings.HasPrefix(kv, v+"=") {
 				return true
@@ -68,7 +76,11 @@ func CleanEnv() []string {
 		}
 		return false
 	})
-	return EnsurePATH(env)
+	env = EnsurePATH(env)
+	if configDir != "" {
+		env = append(env, "CLAUDE_CONFIG_DIR="+configDir)
+	}
+	return env
 }
 
 // candidates is the ordered search list, mirroring a typical login

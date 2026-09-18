@@ -31,9 +31,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/actions"
+	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/antigravitybin"
 	"github.com/Scarcrux/commandem/internal/claudebin"
-	"github.com/Scarcrux/commandem/internal/codexaccount"
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/localchat"
@@ -45,7 +45,7 @@ import (
 // JSON shape (frozen once shipped, object-not-array): {"agent","models",
 // "fetched_at"} -- fetched_at is the VENDOR's own stamp, passed through so a
 // consumer can show how old the list is instead of implying it is live.
-func cmdModelAgent(agent string, jsonOut bool, account codexaccount.Profile) int {
+func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int {
 	switch agent {
 	case "antigravity":
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -138,16 +138,16 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	tierFlag, _ := cmd.Flags().GetString("tier")
 	agentFlag, _ := cmd.Flags().GetString("agent")
 	accountName, _ := cmd.Flags().GetString("account")
-	var account codexaccount.Profile
-	if agentFlag == "codex" {
+	var account agentaccount.Profile
+	if agentaccount.Supports(agentFlag) {
 		var err error
-		account, err = codexaccount.Resolve(accountName)
+		account, err = agentaccount.Resolve(agentFlag, accountName)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 1
 		}
-	} else if accountName != "" && accountName != codexaccount.DefaultName {
-		fmt.Fprintln(os.Stderr, "commandem: --account is only supported with --agent codex")
+	} else if accountName != "" && accountName != agentaccount.DefaultName {
+		fmt.Fprintf(os.Stderr, "commandem: --account is unavailable with --agent %s\n", agentFlag)
 		return 2
 	}
 	signIn, _ := cmd.Flags().GetBool("sign-in")
@@ -453,13 +453,13 @@ func cmdCheckProviderAccount(ctx context.Context, agent string) int {
 	return cmdCheckProviderAccountAt(ctx, agent, "", "")
 }
 
-func cmdCheckProviderAccountAt(ctx context.Context, agent, codexHome, accountName string) int {
+func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountName string) int {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	var command *exec.Cmd
 	switch agent {
 	case "codex":
-		command = codexbin.CommandAt(ctx, codexHome, "login", "status")
+		command = codexbin.CommandAt(ctx, profileHome, "login", "status")
 	case "claude":
 		bin := claudebin.Path()
 		if bin == "" {
@@ -467,7 +467,7 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, codexHome, accountNam
 			return 1
 		}
 		command = exec.CommandContext(ctx, bin, "auth", "status", "--json")
-		command.Env = claudebin.CleanEnv()
+		command.Env = claudebin.CleanEnvAt(profileHome)
 	default:
 		fmt.Fprintln(os.Stderr, "Account check supports claude and codex; use the Antigravity model check for its connection.")
 		return 2
@@ -478,7 +478,7 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, codexHome, accountNam
 		return 1
 	}
 	report := map[string]any{"agent": agent, "logged_in": true}
-	if agent == "codex" && accountName != "" {
+	if accountName != "" {
 		report["account"] = accountName
 	}
 	if agent == "claude" {

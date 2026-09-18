@@ -9,8 +9,8 @@ import (
 	"github.com/Scarcrux/commandem/internal/sources/gemini"
 )
 
-func cmdGeminiSessions(cfg registry.ProjectConfig, view bool, sessionID string, n int, jsonOut bool) int {
-	sessions, err := gemini.ListSessions(cfg.WorkingDir)
+func cmdGeminiSessions(cfg registry.ProjectConfig, view bool, sessionID string, n int, jsonOut bool, home string) int {
+	sessions, err := gemini.ListSessionsAt(home, cfg.WorkingDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: reading Gemini sessions: %v\n", err)
 		return 1
@@ -19,7 +19,7 @@ func cmdGeminiSessions(cfg registry.ProjectConfig, view bool, sessionID string, 
 		if sessionID == "" && len(sessions) > 0 {
 			sessionID = sessions[0].ID
 		}
-		h, err := gemini.ReadHistory(cfg.WorkingDir, sessionID)
+		h, err := gemini.ReadHistoryAt(home, cfg.WorkingDir, sessionID)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: reading Gemini session: %v\n", err)
 			return 1

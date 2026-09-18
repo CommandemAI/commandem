@@ -722,7 +722,7 @@ struct HistoryPaneView: View {
                         .accessibilityLabel("Clear search")
                     }
                     Button("Refresh") {
-                        let account = agent == "codex" ? CodexAccountPrefs.account(for: project) : "default"
+                        let account = AgentAccountPrefs.supports(agent) ? AgentAccountPrefs.account(agent: agent, for: project) : "default"
                         Self.cache.invalidate(CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, account: account, workbench: workbench))
                         CommandemSessions.invalidate(commandemPath: model.commandemPath, project: project, agent: agent, account: account, workbench: workbench)
                         reload += 1
@@ -841,8 +841,8 @@ struct HistoryPaneView: View {
                 }
             }
         }
-        .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, account: agent == "codex" ? CodexAccountPrefs.account(for: project) : "default", workbench: workbench) + "|\(reload)") {
-            let account = agent == "codex" ? CodexAccountPrefs.account(for: project) : "default"
+        .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, account: AgentAccountPrefs.supports(agent) ? AgentAccountPrefs.account(agent: agent, for: project) : "default", workbench: workbench) + "|\(reload)") {
+            let account = AgentAccountPrefs.supports(agent) ? AgentAccountPrefs.account(agent: agent, for: project) : "default"
             let cacheKey = CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, account: account, workbench: workbench)
             if let hit = Self.cache.cached(cacheKey) {
                 sessions = hit.value
@@ -872,7 +872,7 @@ struct HistoryPaneView: View {
                 let t = await CommandemSessions.turns(
                     commandemPath: model.commandemPath, project: project,
                     session: sel.id, n: 200, agent: agent,
-                    account: agent == "codex" ? CodexAccountPrefs.account(for: project) : "default",
+                    account: AgentAccountPrefs.supports(agent) ? AgentAccountPrefs.account(agent: agent, for: project) : "default",
                     workbench: workbench)
                 guard selected?.id == sel.id else { return }
                 turns = t

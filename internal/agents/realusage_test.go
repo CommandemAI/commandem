@@ -86,3 +86,16 @@ func TestRateLimitEventWithoutUnifiedWindowsWritesNothing(t *testing.T) {
 		t.Errorf("wrote a usage cache with no windows to write (err=%v)", err)
 	}
 }
+
+func TestNamedClaudeAccountDoesNotOverwriteDefaultUsage(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	_ = mapClaudeEventForAccount([]byte(headlessRateLimitEvent), time.Now(), "second")
+	if _, err := os.Stat(realUsagePath()); !os.IsNotExist(err) {
+		t.Fatalf("named profile contaminated default usage cache: %v", err)
+	}
+
+	evs := mapClaudeEventForAccount([]byte(headlessRateLimitEvent), time.Now(), "second")
+	if len(evs) != 1 || evs[0].Event != "ratelimit" {
+		t.Fatalf("named profile lost its live rate-limit event: %+v", evs)
+	}
+}

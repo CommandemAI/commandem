@@ -359,8 +359,8 @@ type ChatOpts struct {
 	approvalConversation string
 	Project              string // display name (lock + hello)
 	WorkingDir           string // claude runs here
-	CodexHome            string // selected account's CODEX_HOME; empty inherits the process default
-	CodexAccount         string // non-secret profile name for attribution and slot isolation
+	AgentHome            string // selected account's vendor state root; empty inherits the process default
+	Account              string // non-secret profile name for attribution and slot isolation
 	Mode                 string // claude permission mode; "" -> "default"
 	ResumeID             string // optional: resume a prior claude session id
 	Fork                 bool   // with ResumeID: branch into a NEW session (--fork-session)
@@ -959,6 +959,16 @@ func (f *liveThinkingFilter) apply(events []ChatEvent) []ChatEvent {
 }
 
 func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
+	return mapClaudeEventForAccount(raw, now, "default")
+}
+
+// mapClaudeEventForAccount keeps the event mapper shared while preventing a
+// named Claude profile from overwriting the inherited account's usage cache.
+// Named profiles still emit their live ratelimit event to the client. Exact
+// percentages are intentionally not copied into the inherited account cache
+// because Claude exposes no account-addressable status command outside the
+// selected process.
+func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatEvent {
 	ts := now.UTC().Format(time.RFC3339)
 	var head struct {
 		Type    string `json:"type"`
@@ -1240,7 +1250,7 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 		// stay fresh from ordinary chat instead of depending on the user
 		// opening an interactive claude. Best-effort: a write failure must
 		// never break a turn.
-		if len(rl.Info.UnifiedWindows) > 0 {
+		if len(rl.Info.UnifiedWindows) > 0 && (account == "" || account == "default") {
 			w := make(map[string]RateWindowUsage, len(rl.Info.UnifiedWindows))
 			for k, v := range rl.Info.UnifiedWindows {
 				w[k] = RateWindowUsage{
@@ -1359,8 +1369,12 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		// newest-first and still refuses ones being written right now.
 		preferRecentSession := resumePickPrefersRecent()
 		if agentStore != nil && !preferRecentSession {
-			if id, ok := agentStore.LastChatSession(opts.Project); ok {
-				p, exists := claude.SessionPath(opts.WorkingDir, id)
+			storeProject := opts.Project
+			if opts.Account != "" && opts.Account != "default" {
+				storeProject += "#claude-account:" + opts.Account
+			}
+			if id, ok := agentStore.LastChatSession(storeProject); ok {
+				p, exists := claude.SessionPathAt(opts.AgentHome, opts.WorkingDir, id)
 				// Gate on LIVE CONTEXT, not file bytes. A transcript is
 				// append-only and keeps every tool output forever, while
 				// claude's compaction bounds the actual conversation -- so the
@@ -1393,7 +1407,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			}
 		}
 		if opts.ResumeID == "" {
-			if sessions, serr := claude.Sessions(opts.WorkingDir); serr == nil {
+			if sessions, serr := claude.SessionsAt(opts.AgentHome, opts.WorkingDir); serr == nil {
 				// LIVE CONTEXT, not file bytes -- same correction as the
 				// step-1 gate above, and this path needed it MORE: its cap is
 				// 25MB, so on-disk sessions were refused six times sooner. A
@@ -1412,7 +1426,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		// (observed live: a stale pick of a 215MB session). Honoring the pick
 		// would be fake -- the memwatch kills it anyway -- so it gets the same
 		// skip + disclosure + carried context as @latest.
-		if p, ok := claude.SessionPath(opts.WorkingDir, opts.ResumeID); ok {
+		if p, ok := claude.SessionPathAt(opts.AgentHome, opts.WorkingDir, opts.ResumeID); ok {
 			if size := statSize(p); size > resumeCeiling {
 				id := opts.ResumeID
 				opts.ResumeID = ""
@@ -1623,8 +1637,8 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	for attempt := 0; ; attempt++ {
 		c := exec.CommandContext(ctx, claudeBin, chatArgs(eff, opts.Mode, opts.ResumeID, opts.Fork, opts.Model, opts.Effort, settingsJSON, allowElevated, allowOverride, opts.Autonomy)...)
 		c.Dir = opts.WorkingDir
-		c.Env = claudeEnv() // strip nested-session markers (see agents.go)
-		reapProcessGroup(c) // group-reap claude + MCP grandchildren on teardown
+		c.Env = claudebin.CleanEnvAt(opts.AgentHome) // strip nested-session markers and select account
+		reapProcessGroup(c)                          // group-reap claude + MCP grandchildren on teardown
 		stderr.Reset()
 		c.Stderr = &stderr
 		si, serr := c.StdinPipe()
@@ -1699,8 +1713,8 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		// Provider names the engine actually launched, matching the turn
 		// proxy's hello -- so the desktop's actual-provider attribution
 		// (395.1) covers every backend, and its silence means agreement.
-		Provider: "claude",
-		Project:  opts.Project, Resumed: opts.ResumeID,
+		Provider: "claude", Account: opts.Account,
+		Project: opts.Project, Resumed: opts.ResumeID,
 	})
 	tlog("emitted hello")
 
@@ -1718,7 +1732,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// uses) and emit them as historical messages before live events.
 	histCount := 0
 	if opts.ResumeID != "" {
-		for _, e := range replayHistory(opts.WorkingDir, opts.ResumeID) {
+		for _, e := range replayHistory(opts.AgentHome, opts.WorkingDir, opts.ResumeID) {
 			emit(e)
 			if e.Event == "message" {
 				tail.add(e.Role, e.Text) // seed sidecar context from history
@@ -1749,7 +1763,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// relaunches). Honors the choice -- just surfaces WHY the reload is slow
 	// and where the escape is, instead of a silent multi-minute stall.
 	if opts.ResumeID != "" {
-		if p, ok := claude.SessionPath(opts.WorkingDir, opts.ResumeID); ok {
+		if p, ok := claude.SessionPathAt(opts.AgentHome, opts.WorkingDir, opts.ResumeID); ok {
 			if note := largeSessionNotice(statSize(p)); note != "" {
 				emit(ChatEvent{Event: "message", Role: "system",
 					Ts:   time.Now().UTC().Format(time.RFC3339),
@@ -1842,7 +1856,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 
 	go sendTurns(ctx, stdin, turns, emit, &sentUserTurn, &pending, &stdinMu, senderDone)
 
-	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, emit, &pending, agentStore, tail, rs, rec)
+	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, emit, &pending, agentStore, tail, rs, rec)
 
 	// Drain any in-flight sidecar so a late sidecar_result/error isn't
 	// written to a torn-down stdout after the main loop returns.
@@ -1864,7 +1878,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// fork to a new id on resume), so we always chase the real
 	// continuation.
 	if sentUserTurn.Load() && liveSessionID != "" && agentStore != nil {
-		_ = agentStore.SetLastChatSession(opts.Project, liveSessionID)
+		storeProject := opts.Project
+		if opts.Account != "" && opts.Account != "default" {
+			storeProject += "#claude-account:" + opts.Account
+		}
+		_ = agentStore.SetLastChatSession(storeProject, liveSessionID)
 	}
 
 	// Prune the transcript claude just created if no user turn was ever
@@ -1877,7 +1895,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// session (a fresh id, distinct from the resumed transcript), and
 	// pruning that zero-turn litter is correct cleanup.
 	if liveSessionID != "" && !sentUserTurn.Load() {
-		claude.PruneIfEmpty(opts.WorkingDir, liveSessionID)
+		claude.PruneIfEmptyAt(opts.AgentHome, opts.WorkingDir, liveSessionID)
 	}
 	if ctx.Err() == nil {
 		if scanErr != nil {
@@ -2090,9 +2108,13 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, e
 // mid-turn `pending` depth on each turn-terminal event, and records
 // claude's completed messages into the sidecar context tail. Returns the
 // live session id and any scanner error.
-func pumpOutput(stdout io.Reader, workingDir, project string, emit func(ChatEvent), pending *atomic.Int32, agentStore *Store, tail *convTail, rs *reseedHolder, rec *refusalRecorder) (string, error) {
+func pumpOutput(stdout io.Reader, workingDir, project, account string, emit func(ChatEvent), pending *atomic.Int32, agentStore *Store, tail *convTail, rs *reseedHolder, rec *refusalRecorder) (string, error) {
 	var thinkFilter liveThinkingFilter // per proxy session: live turns only (replay never runs through here)
 	var liveSessionID string
+	storeProject := project
+	if account != "" && account != "default" {
+		storeProject += "#claude-account:" + account
+	}
 	unknownReported := false // emit the drift warning at most once per session
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 0, 64*1024), maxStreamLineBytes)
@@ -2121,7 +2143,7 @@ func pumpOutput(stdout io.Reader, workingDir, project string, emit func(ChatEven
 				})
 			}
 		}
-		for _, e := range thinkFilter.apply(mapClaudeEvent(raw, time.Now())) {
+		for _, e := range thinkFilter.apply(mapClaudeEventForAccount(raw, time.Now(), account)) {
 			if e.Event == "session" && e.Session != "" {
 				liveSessionID = e.Session
 				rec.noteSession(e.Session)
@@ -2137,7 +2159,7 @@ func pumpOutput(stdout io.Reader, workingDir, project string, emit func(ChatEven
 				// that gets pruned on exit simply dangles and step 1's exists
 				// check falls through harmlessly.
 				if agentStore != nil {
-					_ = agentStore.SetLastChatSession(project, e.Session)
+					_ = agentStore.SetLastChatSession(storeProject, e.Session)
 				}
 			}
 			// Refusal diagnostics: claude DECLINED this turn, either as a
@@ -2176,7 +2198,7 @@ func pumpOutput(stdout io.Reader, workingDir, project string, emit func(ChatEven
 			// cannot freeze emitting subsequent events. rate_limit
 			// events are infrequent so an unbounded go is fine; e is
 			// a value copy, the strings are immutable.
-			if e.Event == "ratelimit" {
+			if e.Event == "ratelimit" && (account == "" || account == "default") {
 				go recordRateLimitEvent(project, liveSessionID, e)
 			}
 			// Turn-terminal: a user turn just finished (normally with
@@ -2234,8 +2256,8 @@ const replayReturnTurns = 150
 // chunks until it has enough complete raw lines, then we forward-
 // parse only that suffix. Empirically ~100x faster on the largest
 // sessions, no behavior change for small ones.
-func replayHistory(workingDir, sessionID string) []ChatEvent {
-	path, ok := claude.SessionPath(workingDir, sessionID)
+func replayHistory(configDir, workingDir, sessionID string) []ChatEvent {
+	path, ok := claude.SessionPathAt(configDir, workingDir, sessionID)
 	if !ok {
 		return nil
 	}
@@ -2281,7 +2303,8 @@ func replayHistory(workingDir, sessionID string) []ChatEvent {
 	}
 	var out []ChatEvent
 	for _, rt := range tail {
-		for _, e := range mapClaudeEvent(rt.line, rt.ts) {
+		// Replaying a historical transcript must never rewrite live quota state.
+		for _, e := range mapClaudeEventForAccount(rt.line, rt.ts, "history-replay") {
 			e.Historical = true
 			out = append(out, e)
 		}

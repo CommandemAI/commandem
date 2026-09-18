@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/checks"
-	"github.com/Scarcrux/commandem/internal/codexaccount"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/memory"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -275,16 +275,16 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: sessions --agent must be claude, codex, gemini, or local")
 		return 2
 	}
-	var codexHome string
-	if agent == "codex" {
-		account, err := codexaccount.Resolve(accountName)
+	var agentHome string
+	if agentaccount.Supports(agent) {
+		account, err := agentaccount.Resolve(agent, accountName)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 1
 		}
-		codexHome = account.Home
-	} else if accountName != "" && accountName != codexaccount.DefaultName {
-		fmt.Fprintln(os.Stderr, "commandem: --account is only supported with --agent codex")
+		agentHome = account.Home
+	} else if accountName != "" && accountName != agentaccount.DefaultName {
+		fmt.Fprintf(os.Stderr, "commandem: --account is unavailable with --agent %s\n", agent)
 		return 2
 	}
 	if agent != "claude" && (graph || ledger || all || analyze || dot) {
@@ -338,16 +338,16 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	}
 
 	if agent == "gemini" {
-		return cmdGeminiSessions(*cfg, view, sessionID, n, jsonOut)
+		return cmdGeminiSessions(*cfg, view, sessionID, n, jsonOut, agentHome)
 	}
 	if agent == "codex" {
-		return cmdCodexSessions(*cfg, view, sessionID, n, jsonOut, codexHome)
+		return cmdCodexSessions(*cfg, view, sessionID, n, jsonOut, agentHome)
 	}
 	if agent == "local" {
 		return cmdLocalSessions(*cfg, view, sessionID, n, jsonOut)
 	}
 
-	sessions, err := claude.Sessions(cfg.WorkingDir)
+	sessions, err := claude.SessionsAt(agentHome, cfg.WorkingDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: reading sessions for %s: %v\n", cfg.Name, err)
 		return 1

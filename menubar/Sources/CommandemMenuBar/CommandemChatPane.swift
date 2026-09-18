@@ -148,8 +148,8 @@ struct ChatPaneView: View {
     // outlives this view) so an async drop/paste completion can't be
     // lost on a tab switch. Accessed as chat.pendingImages below.
     @State var sessions: [CommandemSessions.SessionInfo] = []
-    @State var codexAccount = "default"
-    @State var codexAccounts: [CodexAccountProfiles.Account] = [.init(name: "default", managed: false)]
+    @State var agentAccount = "default"
+    @State var agentAccounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
     @State private var workbenchInfo: CommandemWorkbench.Info?
     @State private var workbenchBusy = false
     // GLOBAL Claude usage (commandem usage --json sums across all registered
@@ -198,20 +198,20 @@ struct ChatPaneView: View {
 
     var models: [String] {
         ChatProviderModels.models(for: chatAgent, selected: chatModel,
-                                  account: codexAccount)
+                                  account: agentAccount)
     }
     // Provider-aware: codex offers the vendor's model_reasoning_effort
     // vocabulary, gemini only "default" (no verified effort control). Rides
     // composerIsolationKey, so an agent switch reassigns the menu (395.1).
     var efforts: [String] {
         ChatProviderModels.efforts(for: chatAgent, model: chatModel,
-                                   account: codexAccount)
+                                   account: agentAccount)
     }
 
     var activeSessionPreferenceKey: String {
         let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
-        return CodexAccountPrefs.sessionPreferenceKey(base, agent: chatAgent,
-                                                       account: codexAccount)
+        return AgentAccountPrefs.sessionPreferenceKey(base, agent: chatAgent,
+                                                       account: agentAccount)
     }
 
     // internal (not private): ChatActions' restartOnCurrentSettings resumes by it.
@@ -257,7 +257,7 @@ struct ChatPaneView: View {
                                             allowElevated: chatAllowElevated,
                                             allowOverride: chatAllowOverride)
         let checkout = base + (chatWorkbench ? "|workbench" : "|main")
-        let account = chatAgent == "codex" ? "|account:\(codexAccount)" : ""
+        let account = AgentAccountPrefs.supports(chatAgent) ? "|account:\(agentAccount)" : ""
         let identity = checkout + account
         return reloadNonce == 0 ? identity : identity + "|r\(reloadNonce)"
     }
@@ -324,40 +324,41 @@ struct ChatPaneView: View {
                         .background(Color.accentColor.opacity(0.18), in: Capsule())
                         .help("This chat is proxying \(ChatAgentPrefs.label(chatAgent)). Change it in the composer's ⋯ menu → Agent.")
                 }
-                if chatAgent == "codex" {
-                    DeferredMenu(title: "Account: \(codexAccount)", accessibilityLabel: "Codex account") {
-                        var items = codexAccounts.map { account in
+                if AgentAccountProfiles.supports(chatAgent) {
+                    DeferredMenu(title: "Account: \(agentAccount)", accessibilityLabel: "Agent account") {
+                        var items = agentAccounts.map { account in
                             DeferredMenu.Item(title: account.name,
-                                              checked: account.name == codexAccount,
+                                              checked: account.name == agentAccount,
                                               disabled: chat.busy) {
                                 let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
-                                CodexAccountPrefs.set(account.name, for: project, preferenceKey: base)
-                                codexAccount = account.name
+                                AgentAccountPrefs.set(account.name, agent: chatAgent,
+                                                      for: project, preferenceKey: base)
+                                agentAccount = account.name
                                 pick = ChatPickPrefs.pick(
-                                    for: CodexAccountPrefs.sessionPreferenceKey(base, agent: "codex", account: account.name),
-                                    agent: "codex")
+                                    for: AgentAccountPrefs.sessionPreferenceKey(base, agent: chatAgent, account: account.name),
+                                    agent: chatAgent)
                             }
                         }
                         items.append(.separator)
-                        items.append(.init(title: "Use \(codexAccount) as global default") {
-                            CodexAccountPrefs.setGlobal(codexAccount)
+                        items.append(.init(title: "Use \(agentAccount) as global default") {
+                            AgentAccountPrefs.setGlobal(agentAccount, agent: chatAgent)
                         })
-                        if CodexAccountPrefs.hasOverride(for: project,
+                        if AgentAccountPrefs.hasOverride(agent: chatAgent, for: project,
                             preferenceKey: chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey) {
                             let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
-                            let inherited = base == project ? CodexAccountPrefs.global
-                                : CodexAccountPrefs.account(for: project, preferenceKey: project)
+                            let inherited = base == project ? AgentAccountPrefs.global(agent: chatAgent)
+                                : AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: project)
                             items.append(.init(title: "Use inherited account (\(inherited))",
                                                disabled: chat.busy) {
-                                CodexAccountPrefs.clear(for: project, preferenceKey: base)
-                                codexAccount = inherited
+                                AgentAccountPrefs.clear(agent: chatAgent, for: project, preferenceKey: base)
+                                agentAccount = inherited
                             })
                         }
                         return items
                     }
                     .font(.caption2)
                     .fixedSize()
-                    .help("Each Codex account has isolated authentication, sessions, models, and quota.")
+                    .help("Each account has isolated authentication, sessions, settings, and provider metadata.")
                 }
                 workbenchControls
                 Text(sessionLabel)
@@ -876,13 +877,13 @@ struct ChatPaneView: View {
             // (field report 2026-08-22). Captured BEFORE stop() in case teardown
             // clears it; a fresh chat with no turn yet has no id and falls back.
             let resumeTarget = chat.restartResume(agent: chatAgent, pick: pick, project: project,
-                                                  account: codexAccount)
+                                                  account: agentAccount)
             chat.stop()
             chat.controlKey = chatKey
             chat.start(commandemPath: model.commandemPath, project: project,
                        mode: mode, resume: resumeTarget,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
-                       account: codexAccount,
+                       account: agentAccount,
                        workbench: chatWorkbench)
         }
         // COLD-START RESUME RETRY: at app launch the chat pane can appear
@@ -899,16 +900,16 @@ struct ChatPaneView: View {
             chat.start(commandemPath: path, project: project,
                        mode: mode, resume: effectiveResume,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
-                       account: codexAccount,
+                       account: agentAccount,
                        workbench: chatWorkbench)
         }
-        .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: chatAgent, account: codexAccount, workbench: chatWorkbench)) {
+        .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: chatAgent, account: agentAccount, workbench: chatWorkbench)) {
             sessions = []
             // Picker menu only - no longer on the chat-start path, so
             // a slow full session scan never delays opening a chat.
             let loaded = await CommandemSessions.list(
                 commandemPath: model.commandemPath, project: project, agent: chatAgent,
-                account: codexAccount, workbench: chatWorkbench)
+                account: agentAccount, workbench: chatWorkbench)
             guard !Task.isCancelled else { return }
             sessions = loaded ?? []   // picker convenience; nil (failure) -> empty
             // Phase 417 repair: older provider switches could cross-save an ID,
@@ -944,23 +945,26 @@ struct ChatPaneView: View {
                 }
             }
         }
-        .task(id: "codex-account-catalog|\(model.commandemPath ?? "")|\(codexAccount)") {
-            guard chatAgent == "codex" else { return }
-            await CodexAccountProfiles.refresh(commandemPath: model.commandemPath)
-            codexAccounts = CodexAccountProfiles.accounts
-            if !codexAccounts.contains(where: { $0.name == codexAccount }) {
-                codexAccount = "default"
-                CodexAccountPrefs.set("default", for: project,
+        .task(id: "agent-account-catalog|\(chatAgent)|\(model.commandemPath ?? "")|\(agentAccount)") {
+            guard AgentAccountProfiles.supports(chatAgent) else { return }
+            await AgentAccountProfiles.refresh(chatAgent, commandemPath: model.commandemPath)
+            agentAccounts = AgentAccountProfiles.accounts(for: chatAgent)
+            if !agentAccounts.contains(where: { $0.name == agentAccount }) {
+                agentAccount = "default"
+                AgentAccountPrefs.set("default", agent: chatAgent, for: project,
                     preferenceKey: chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey)
             }
-            await ChatProviderModels.refreshCodex(commandemPath: model.commandemPath,
-                                                  account: codexAccount)
+            if chatAgent == "codex" {
+                await ChatProviderModels.refreshCodex(commandemPath: model.commandemPath,
+                                                      account: agentAccount)
+            }
         }
         .task(id: "workbench|\(project)|\(chatAgent)") {
             await refreshWorkbench()
         }
-        .task(id: "\(project)|\(chatAgent)") {
+        .task(id: "usage|\(project)|\(chatAgent)|\(agentAccount)") {
             guard chatAgent == "claude" else { usage = nil; return }
+            guard agentAccount == "default" else { usage = nil; return }
             // Seed the composer usage ring (estimate). The live color
             // escalation comes from chat.rateLimit, refreshed below.
             let report = await CommandemUsage.fetch(commandemPath: model.commandemPath)
@@ -968,7 +972,7 @@ struct ChatPaneView: View {
             usage = report
         }
         .onChange(of: chat.rateLimit) { _ in
-            guard chatAgent == "claude" else { return }
+            guard chatAgent == "claude", agentAccount == "default" else { return }
             // A real rate-limit event just arrived (mid/post-turn) - the
             // estimate has likely moved too, so re-pull it. Cancel any
             // in-flight fetch first so two rapid distinct events can't
@@ -996,22 +1000,22 @@ struct ChatPaneView: View {
         .onChange(of: chatModel) { _ in queueModelSwitch() }
         .onChange(of: chatEffort) { _ in queueModelSwitch() }
         .onChange(of: chatAgent) { newAgent in
-            guard newAgent == "codex" else { return }
             let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
-            codexAccount = CodexAccountPrefs.account(for: project, preferenceKey: base)
+            guard AgentAccountPrefs.supports(newAgent) else { agentAccount = "default"; return }
+            agentAccount = AgentAccountPrefs.account(agent: newAgent, for: project, preferenceKey: base)
             pick = ChatPickPrefs.pick(
-                for: CodexAccountPrefs.sessionPreferenceKey(base, agent: "codex",
-                                                             account: codexAccount),
-                agent: "codex",
+                for: AgentAccountPrefs.sessionPreferenceKey(base, agent: newAgent,
+                                                             account: agentAccount),
+                agent: newAgent,
                 fallback: base == project ? .auto : .fresh)
         }
-        .onChange(of: codexAccount) { newAccount in
-            guard chatAgent == "codex" else { return }
+        .onChange(of: agentAccount) { newAccount in
+            guard AgentAccountPrefs.supports(chatAgent) else { return }
             let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
             pick = ChatPickPrefs.pick(
-                for: CodexAccountPrefs.sessionPreferenceKey(base, agent: "codex",
+                for: AgentAccountPrefs.sessionPreferenceKey(base, agent: chatAgent,
                                                              account: newAccount),
-                agent: "codex",
+                agent: chatAgent,
                 fallback: base == project ? .auto : .fresh)
         }
         // Persistence of mode/chatModel/chatEffort/chatPick to
@@ -1033,10 +1037,12 @@ struct ChatPaneView: View {
                 draft = ChatDraftPrefs.draft(for: key)
                 loadedDraftKey = key
             }
-            codexAccount = CodexAccountPrefs.account(for: project, preferenceKey: key)
+            agentAccount = AgentAccountPrefs.supports(chatAgent)
+                ? AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: key) : "default"
             Task {
-                await CodexAccountProfiles.refresh(commandemPath: model.commandemPath)
-                codexAccounts = CodexAccountProfiles.accounts
+                guard AgentAccountProfiles.supports(chatAgent) else { return }
+                await AgentAccountProfiles.refresh(chatAgent, commandemPath: model.commandemPath)
+                agentAccounts = AgentAccountProfiles.accounts(for: chatAgent)
             }
         }
         .onChange(of: project) { newProject in
@@ -1056,12 +1062,13 @@ struct ChatPaneView: View {
             showAllHistory = false
             expandedTools.removeAll()
             loadedDraftKey = key
-            codexAccount = CodexAccountPrefs.account(for: newProject, preferenceKey: key)
+            agentAccount = AgentAccountPrefs.supports(chatAgent)
+                ? AgentAccountPrefs.account(agent: chatAgent, for: newProject, preferenceKey: key) : "default"
         }
-        .onReceive(NotificationCenter.default.publisher(for: .commandemCodexAccountChanged)) { _ in
-            guard chatAgent == "codex" else { return }
+        .onReceive(NotificationCenter.default.publisher(for: .commandemAgentAccountChanged)) { _ in
+            guard AgentAccountPrefs.supports(chatAgent) else { return }
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
-            codexAccount = CodexAccountPrefs.account(for: project, preferenceKey: key)
+            agentAccount = AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: key)
         }
         .onChange(of: draft) { v in
             draftSaveTask?.cancel()

@@ -21,12 +21,16 @@ import (
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
 )
 
-func geminiHome() (string, bool) {
+func geminiHome() (string, bool) { return geminiHomeAt("") }
+
+func geminiHomeAt(profileHome string) (string, bool) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", false
 	}
-	if override := os.Getenv("GEMINI_CLI_HOME"); override != "" {
+	if profileHome != "" {
+		home = profileHome
+	} else if override := os.Getenv("GEMINI_CLI_HOME"); override != "" {
 		home = override
 	}
 	g := filepath.Join(home, ".gemini")

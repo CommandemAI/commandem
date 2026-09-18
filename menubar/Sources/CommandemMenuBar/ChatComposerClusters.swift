@@ -90,7 +90,7 @@ struct ComposerCommandMenu: View, Equatable {
     @Binding var chatAgent: String
     @Binding var chatModel: String
     @Binding var chatEffort: String
-    var codexAccount: String = "default"
+    var agentAccount: String = "default"
     @Binding var switchOnFlag: Bool
     @Binding var flagFallbackModel: String
     @Binding var pick: SessionPick
@@ -110,7 +110,7 @@ struct ComposerCommandMenu: View, Equatable {
             && a.chatAgent == b.chatAgent
             && a.chatModel == b.chatModel
             && a.chatEffort == b.chatEffort
-            && a.codexAccount == b.codexAccount
+            && a.agentAccount == b.agentAccount
             && a.switchOnFlag == b.switchOnFlag
             && a.flagFallbackModel == b.flagFallbackModel
             && a.pick == b.pick
@@ -208,7 +208,7 @@ struct ComposerCommandMenu: View, Equatable {
         .accessibilityLabel("Command menu")
         .sheet(isPresented: $showPermissions) { SharedPermissionsView(commandemPath: model.commandemPath) }
         .sheet(isPresented: $showProviderAccount) {
-            ProviderAccountView(provider: chatAgent, account: codexAccount,
+            ProviderAccountView(provider: chatAgent, account: agentAccount,
                                 model: model, commandemPath: model.commandemPath)
         }
     }
@@ -332,7 +332,7 @@ struct ComposerCommandMenu: View, Equatable {
                 items.append(.separator)
                 items.append(.init(title: "Reasoning effort", isHeader: true))
                 for e in ChatProviderModels.efforts(for: chatAgent, model: chatModel,
-                                                     account: codexAccount) {
+                                                     account: agentAccount) {
                     items.append(.init(title: e == "default" ? "Provider default" : e.capitalized,
                                        checked: e == chatEffort) { chatEffort = e })
                 }
@@ -378,7 +378,7 @@ struct ComposerCommandMenu: View, Equatable {
             items.append(.init(title: "Show thinking updates", checked: ChatAppearancePrefs.showThinking) {
                 UserDefaults.standard.set(!ChatAppearancePrefs.showThinking, forKey: ChatAppearancePrefs.showThinkingKey)
             })
-            if ["claude", "codex", "antigravity"].contains(chatAgent) {
+            if AgentAccountProfiles.supports(chatAgent) || chatAgent == "antigravity" {
                 items.append(.separator)
                 items.append(.init(title: "Account & sign-in…") { showProviderAccount = true })
             }

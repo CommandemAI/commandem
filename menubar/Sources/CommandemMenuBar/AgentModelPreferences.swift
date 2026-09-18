@@ -134,8 +134,8 @@ struct AgentModelSettingsView: View {
     @State private var localTier = ""
     @State private var localProfileStatus = ""
     @State private var localProfileBusy = false
-    @State private var codexAccounts: [CodexAccountProfiles.Account] = [.init(name: "default", managed: false)]
-    @State private var showCodexAccounts = false
+    @State private var agentAccounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
+    @State private var showAgentAccounts = false
 
     init(projects: [String], commandemPath: String?, initialAgent: String = "claude") {
         self.projects = projects
@@ -153,13 +153,13 @@ struct AgentModelSettingsView: View {
         ChatProviderModels.models(for: selectedAgent,
                                   selected: selectedModelValue.isEmpty ? "default" : selectedModelValue,
                                   preferencesRaw: catalogRaw, includeHidden: true,
-                                  account: effectiveCodexAccount)
+                                  account: effectiveAgentAccount)
     }
     private var visibleModels: [String] {
         ChatProviderModels.models(for: selectedAgent,
                                   selected: selectedModelValue.isEmpty ? "default" : selectedModelValue,
                                   preferencesRaw: catalogRaw,
-                                  account: effectiveCodexAccount)
+                                  account: effectiveAgentAccount)
     }
     private var providerConfig: AgentModelCatalogConfig.Provider {
         AgentModelPreferences.decode(catalogRaw).providers[selectedAgent] ?? .init()
@@ -196,7 +196,7 @@ struct AgentModelSettingsView: View {
                     VStack(alignment: .leading, spacing: 18) {
                         defaultsSection
                         agentSection
-                        if selectedAgent == "codex" { codexAccountsSection }
+                        if AgentAccountProfiles.supports(selectedAgent) { agentAccountsSection }
                         if selectedAgent == "local" { localServerSection }
                         modelsSection
                     }
@@ -209,28 +209,33 @@ struct AgentModelSettingsView: View {
         .frame(minWidth: 760, idealWidth: 860, minHeight: 560, idealHeight: 680)
         .background(Color(nsColor: .windowBackgroundColor))
         .task(id: selectedAgent) {
-            if selectedAgent == "codex" {
-                await CodexAccountProfiles.refresh(commandemPath: commandemPath)
-                codexAccounts = CodexAccountProfiles.accounts
-                await ChatProviderModels.refreshCodex(commandemPath: commandemPath,
-                                                      account: effectiveCodexAccount)
+            if AgentAccountProfiles.supports(selectedAgent) {
+                // Swap to this provider's cached catalog before the CLI
+                // refresh finishes; never flash the previous agent's names.
+                agentAccounts = AgentAccountProfiles.accounts(for: selectedAgent)
+                await AgentAccountProfiles.refresh(selectedAgent, commandemPath: commandemPath)
+                agentAccounts = AgentAccountProfiles.accounts(for: selectedAgent)
+                if selectedAgent == "codex" {
+                    await ChatProviderModels.refreshCodex(commandemPath: commandemPath,
+                                                          account: effectiveAgentAccount)
+                }
             } else if selectedAgent == "local" {
                 await ChatProviderModels.refreshLocal(commandemPath: commandemPath)
                 await loadLocalProfile()
             }
         }
-        .sheet(isPresented: $showCodexAccounts, onDismiss: {
+        .sheet(isPresented: $showAgentAccounts, onDismiss: {
             Task {
-                await CodexAccountProfiles.refresh(commandemPath: commandemPath)
-                codexAccounts = CodexAccountProfiles.accounts
-                if !codexAccounts.contains(where: { $0.name == effectiveCodexAccount }) {
-                    if isGlobal { CodexAccountPrefs.setGlobal("default") }
-                    else { CodexAccountPrefs.clear(for: scopeProject) }
+                await AgentAccountProfiles.refresh(selectedAgent, commandemPath: commandemPath)
+                agentAccounts = AgentAccountProfiles.accounts(for: selectedAgent)
+                if !agentAccounts.contains(where: { $0.name == effectiveAgentAccount }) {
+                    if isGlobal { AgentAccountPrefs.setGlobal("default", agent: selectedAgent) }
+                    else { AgentAccountPrefs.clear(agent: selectedAgent, for: scopeProject) }
                     preferenceRevision += 1
                 }
             }
         }) {
-            ProviderAccountView(provider: "codex", account: effectiveCodexAccount,
+            ProviderAccountView(provider: selectedAgent, account: effectiveAgentAccount,
                                 commandemPath: commandemPath)
         }
     }
@@ -306,7 +311,7 @@ struct AgentModelSettingsView: View {
                     }
                     ForEach(ChatProviderModels.efforts(for: selectedAgent,
                                                        model: effectiveModelForEffort,
-                                                       account: effectiveCodexAccount), id: \.self) {
+                                                       account: effectiveAgentAccount), id: \.self) {
                         Text(effortLabel($0)).tag($0)
                     }
                 }
@@ -374,32 +379,32 @@ struct AgentModelSettingsView: View {
         }
     }
 
-    private var effectiveCodexAccount: String {
-        if isGlobal { return CodexAccountPrefs.global }
-        return CodexAccountPrefs.account(for: scopeProject)
+    private var effectiveAgentAccount: String {
+        if isGlobal { return AgentAccountPrefs.global(agent: selectedAgent) }
+        return AgentAccountPrefs.account(agent: selectedAgent, for: scopeProject)
     }
 
-    private var codexAccountsSection: some View {
-        GroupBox("OpenAI account") {
+    private var agentAccountsSection: some View {
+        GroupBox("\(ChatAgentPrefs.label(selectedAgent)) account") {
             VStack(alignment: .leading, spacing: 10) {
                 Picker(isGlobal ? "Default account" : "Account for \(scopeProject)",
                        selection: Binding(get: {
-                           if isGlobal { return CodexAccountPrefs.global }
-                           return CodexAccountPrefs.hasOverride(for: scopeProject)
-                               ? CodexAccountPrefs.account(for: scopeProject) : ""
+                           if isGlobal { return AgentAccountPrefs.global(agent: selectedAgent) }
+                           return AgentAccountPrefs.hasOverride(agent: selectedAgent, for: scopeProject)
+                               ? AgentAccountPrefs.account(agent: selectedAgent, for: scopeProject) : ""
                        }, set: { value in
-                           if isGlobal { CodexAccountPrefs.setGlobal(value) }
-                           else if value.isEmpty { CodexAccountPrefs.clear(for: scopeProject) }
-                           else { CodexAccountPrefs.set(value, for: scopeProject) }
+                           if isGlobal { AgentAccountPrefs.setGlobal(value, agent: selectedAgent) }
+                           else if value.isEmpty { AgentAccountPrefs.clear(agent: selectedAgent, for: scopeProject) }
+                           else { AgentAccountPrefs.set(value, agent: selectedAgent, for: scopeProject) }
                            preferenceRevision += 1
                            Task { await ChatProviderModels.refreshCodex(
-                               commandemPath: commandemPath, account: effectiveCodexAccount, force: true) }
+                               commandemPath: commandemPath, account: effectiveAgentAccount, force: true) }
                        })) {
-                    if !isGlobal { Text("Inherited (\(CodexAccountPrefs.global))").tag("") }
-                    ForEach(codexAccounts) { Text($0.name).tag($0.name) }
+                    if !isGlobal { Text("Inherited (\(AgentAccountPrefs.global(agent: selectedAgent)))").tag("") }
+                    ForEach(agentAccounts) { Text($0.name).tag($0.name) }
                 }
-                Button("Manage accounts & sign-in…") { showCodexAccounts = true }
-                Text("Each profile uses an isolated Codex home, so its authentication, conversations, model catalog, and quota cannot bleed into another account.")
+                Button("Manage accounts & sign-in…") { showAgentAccounts = true }
+                Text("Each profile uses the agent's documented state root, keeping authentication, conversations, settings, and provider metadata separate.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             .padding(10)

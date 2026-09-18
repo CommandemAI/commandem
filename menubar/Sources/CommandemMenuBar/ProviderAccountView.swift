@@ -16,7 +16,7 @@ struct ProviderAccountView: View {
     @State private var showUsage = false
     @State private var terminalID: Int?
     @State private var selectedAccount: String
-    @State private var accounts: [CodexAccountProfiles.Account] = [.init(name: "default", managed: false)]
+    @State private var accounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
     @State private var newAccount = ""
     @State private var accountError = ""
     private var terminalKey: String { "commandem-account:" + provider + ":" + selectedAccount }
@@ -32,12 +32,16 @@ struct ProviderAccountView: View {
 
     static func launchArguments(_ provider: String, account: String = "default") -> [String] {
         var args = ["model", "--agent", provider, "--sign-in", "--embedded"]
-        if provider == "codex", account != "default", !account.isEmpty { args += ["--account", account] }
+        if AgentAccountProfiles.supports(provider), account != "default", !account.isEmpty {
+            args += ["--account", account]
+        }
         return args
     }
     static func checkArguments(_ provider: String, account: String = "default") -> [String] {
         var args = ["model", "--agent", provider] + (provider == "antigravity" ? ["--json"] : ["--check-account"])
-        if provider == "codex", account != "default", !account.isEmpty { args += ["--account", account] }
+        if AgentAccountProfiles.supports(provider), account != "default", !account.isEmpty {
+            args += ["--account", account]
+        }
         return args
     }
     static func instructions(_ provider: String) -> String {
@@ -68,9 +72,11 @@ struct ProviderAccountView: View {
                 Button("Done") { dismiss() }
             }
             Text(Self.instructions(provider))
-            Text("After signing in, check the connection to fetch model information. This terminal stays available if you close and reopen the dialog. Codes never belong in the chat composer.")
+            Text(provider == "gemini"
+                 ? "Gemini owns sign-in inside this isolated terminal. The CLI does not expose a noninteractive account-status command. Codes never belong in the chat composer."
+                 : "After signing in, check the connection to fetch model information. This terminal stays available if you close and reopen the dialog. Codes never belong in the chat composer.")
                 .font(.caption).foregroundStyle(.secondary)
-            if provider == "codex" {
+            if AgentAccountProfiles.supports(provider) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Account profiles").font(.headline)
                     HStack {
@@ -91,14 +97,16 @@ struct ProviderAccountView: View {
                             }
                         }
                     }
-                    Text("Selected: \(selectedAccount). Authentication, sessions, models, and quota stay isolated. Forgetting a profile preserves its credential directory.")
+                    Text("Selected: \(selectedAccount). Authentication, sessions, settings, and provider metadata stay isolated. Forgetting a profile preserves its vendor-owned directory.")
                         .font(.caption).foregroundStyle(.secondary)
                     if !accountError.isEmpty { Text(accountError).font(.caption).foregroundStyle(.red) }
                 }
             }
             HStack {
                 Button(terminalID == nil ? "Start sign-in" : "Start new sign-in") { launch() }
-                Button("Check connection & refresh models") { Task { await check() } }
+                if provider != "gemini" {
+                    Button("Check connection & refresh models") { Task { await check() } }
+                }
                 if busy { ProgressView().controlSize(.small) }
             }.disabled(busy || commandemPath == nil)
             if let terminalID {
@@ -125,17 +133,20 @@ struct ProviderAccountView: View {
                     CodexQuotaIndicator(commandemPath: commandemPath, inputTokens: 0,
                                         outputTokens: 0, tokensReported: false,
                                         account: selectedAccount)
-                } else if provider == "claude" {
+                } else if provider == "claude", selectedAccount == "default" {
                     Button("View Claude usage…") { showUsage = true }
                         .sheet(isPresented: $showUsage) { UsageView(model: model) }
+                } else if provider == "claude" {
+                    Text("Claude quota percentages are unavailable per named profile; live limit status appears after that profile runs a turn.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }.padding(20).frame(width: terminalID == nil ? 560 : (provider == "antigravity" ? 900 : 760))
         .onAppear { terminalID = TerminalRegistry.shared.selectedSession(for: terminalKey) }
         .task {
-            guard provider == "codex" else { return }
-            await CodexAccountProfiles.refresh(commandemPath: commandemPath)
-            accounts = CodexAccountProfiles.accounts
+            guard AgentAccountProfiles.supports(provider) else { return }
+            await AgentAccountProfiles.refresh(provider, commandemPath: commandemPath)
+            accounts = AgentAccountProfiles.accounts(for: provider)
         }
     }
 
@@ -195,18 +206,20 @@ struct ProviderAccountView: View {
 
     @MainActor private func addAccount() async {
         let name = newAccount.trimmingCharacters(in: .whitespacesAndNewlines)
-        accountError = await CodexAccountProfiles.add(name, commandemPath: commandemPath) ?? ""
+        accountError = await AgentAccountProfiles.add(name, provider: provider,
+                                                       commandemPath: commandemPath) ?? ""
         guard accountError.isEmpty else { return }
-        accounts = CodexAccountProfiles.accounts
+        accounts = AgentAccountProfiles.accounts(for: provider)
         newAccount = ""
         selectAccount(name)
     }
 
     @MainActor private func removeAccount() async {
         let old = selectedAccount
-        accountError = await CodexAccountProfiles.remove(old, commandemPath: commandemPath) ?? ""
+        accountError = await AgentAccountProfiles.remove(old, provider: provider,
+                                                          commandemPath: commandemPath) ?? ""
         guard accountError.isEmpty else { return }
-        accounts = CodexAccountProfiles.accounts
+        accounts = AgentAccountProfiles.accounts(for: provider)
         selectAccount("default")
     }
 }

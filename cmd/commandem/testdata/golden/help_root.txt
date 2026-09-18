@@ -164,7 +164,7 @@ Channels & servers:
   webhook                Receive GitHub webhook POSTs and invalidate project cache on events.
 
 Self-management:
-  account                Manage native Claude login or named, isolated Codex accounts.
+  account                Manage native login and isolated account profiles for supported agents.
   backup                 Export all commandem state to a portable tar.gz archive (or restore from one).
   claude-check           Check the claude CLI version vs latest; --install an hourly notifier.
   clis                   Daily health checkup of the CLIs commandem drives (claude/codex/gemini/gh): version drift + auth state.

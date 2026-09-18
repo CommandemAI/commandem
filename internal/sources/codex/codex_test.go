@@ -9,6 +9,7 @@ import (
 func TestSessionsScopedByCwd(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("CODEX_HOME", "")
 	wd := filepath.Join(home, "Code", "proj")
 
 	dir := filepath.Join(home, ".codex", "sessions", "2026", "06", "20")
@@ -42,6 +43,7 @@ func TestSessionsScopedByCwd(t *testing.T) {
 func TestDiscoverProjects(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("CODEX_HOME", "")
 	wd := filepath.Join(home, "Code", "proj")
 	os.MkdirAll(wd, 0o755)
 
@@ -60,6 +62,7 @@ func TestDiscoverProjects(t *testing.T) {
 func TestSearchSessionsFullTurns(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("CODEX_HOME", "")
 	wd := filepath.Join(home, "Code", "proj")
 
 	dir := filepath.Join(home, ".codex", "sessions", "2026", "06", "20")
