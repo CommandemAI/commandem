@@ -99,6 +99,16 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	tag, _ := cmd.Flags().GetString("tag")
 	projectsCSV, _ := cmd.Flags().GetString("projects")
 	explicitProjects := splitProjectsList(projectsCSV)
+	// A standalone absolute verifier is an external dependency. Refuse a
+	// missing/non-executable path before detaching or starting any workers; a
+	// 2026-09-19 five-task run otherwise spent USD 25.85 before every worker
+	// discovered the same missing script after its first completion claim.
+	if execute {
+		if err := preflightVerifyCommand(verifyCmd); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 2
+		}
+	}
 	// Background the whole fan-out if asked (only meaningful when executing).
 	// Placed before the mode split so both cross-project and per-project runs
 	// detach uniformly; the re-exec'd child re-enters and runs its mode.
