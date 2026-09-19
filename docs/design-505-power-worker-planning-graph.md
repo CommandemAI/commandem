@@ -1,6 +1,6 @@
 # Phase 505 design: power-worker planning and portable graph workflows
 
-Status: Draft
+Status: Weekly-flow inventory complete; implementation slices active
 
 ## Trigger
 
@@ -30,6 +30,15 @@ attention surfaces. Make one weekly flow that answers:
 
 If "weekly planner" currently names several disconnected features rather than
 one working surface, close that gap before marketing it.
+
+Audit result (2026-09-19): it currently names disconnected features. The
+evidence table, live fixture counts, latency constraint, storage boundary, and
+first build slice are recorded in `docs/weekly-flow-audit-2026-09-19.md`.
+Product decisions: call the surface **Week**, call its retrospective action
+**Weekly Review**, use a priority-shaped default with calendar placement only
+for real dates, and open it from Home/command palette without another permanent
+header icon. Week indexes existing roadmap phases rather than creating a second
+task database.
 
 ### 2. Make plans graph-aware
 
@@ -111,8 +120,6 @@ Each slice should be independently useful and preserve offline/local operation.
 
 ## Open decisions
 
-- Name and home location of the weekly surface.
-- Whether planning is calendar-shaped, priority-shaped, or offers both views.
 - Whether context capsules need configurable size, additional redaction, or
   explicit attachment references beyond the shipped 10-message/text-only rule.
 - Which routing suggestions may run locally at zero provider cost.
