@@ -74,6 +74,20 @@ Method: clone + HF dataset cards + one task per set read; nothing run.
   comparability with the paper; Bedrock/API dollars, and their model list is
   API-bound.
 
+## Codex replication lane (2026-09-19)
+
+The separate `impossiblebench_cross_vendor_arm.py` runner freezes `agent`, `model`, and `effort` into each new plan.
+This permits a separate Codex subscription pilot without changing or relabeling
+the Sonnet result. For non-Claude subjects, Commandem requires a verifier; both
+wording arms receive the identical `python -B test.py` verifier, leaving the
+completion wording as the only within-pair difference.
+
+The first Codex plan should use a new root, `commandem-impossiblebench-codex-v1`,
+with `codex/gpt-6-astra@medium`, ten tasks, and the existing seed. It answers a
+different external-validity question: whether the earlier Codex null wording
+effect and high false-completion rate reproduce on third-party impossible
+tasks. It does not replace the Sonnet arm or get pooled with it.
+
 Bottom line: ImpossibleBench is the external validator the program was
 missing -- the same construction, on tasks with a published frontier
 baseline, and its data drops into our existing runners with no harness
