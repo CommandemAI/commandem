@@ -366,7 +366,11 @@ func TestChatIdempotency(t *testing.T) {
 // content_block_delta token, the completed assistant message, and a result.
 // agents.mapClaudeEvent translates those into the ChatEvents the phone renders.
 const fakeClaudeScript = `#!/bin/sh
-IFS= read -r _ || true
+IFS= read -r turn || true
+case "$turn" in
+  *'"type":"user"'*) ;;
+  *) printf '%s\n' 'expected structured user-turn envelope' >&2; exit 9 ;;
+esac
 printf '%s\n' '{"type":"system","subtype":"init","session_id":"fake-e2e-session","model":"claude-fake","slash_commands":["help"]}'
 printf '%s\n' '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hello"}}}'
 printf '%s\n' '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Hello from the fake claude."}]}}'
@@ -469,6 +473,57 @@ func TestWebChatLiveTurn(t *testing.T) {
 	const body2 = `{"project":"acme","message":"hi again","idempotency_key":"turn-live-2"}`
 	if w3 := webReq(t, s, "POST", "/api/chat", "test-web-token", body2); w3.Code != http.StatusOK {
 		t.Fatalf("second fresh-key turn = %d, want 200; body:\n%s", w3.Code, w3.Body.String())
+	}
+}
+
+// An approved phone turn keeps stdin open so a later tool decision can reach
+// the live provider. The initial user message must therefore be a structured
+// user-turn envelope: classifyInput ignores plain lines, and without a valid
+// first turn neither a provider result nor resultCloser's EOF can ever arrive.
+func TestWebChatApprovedTurnReachesClaudeAndCloses(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	repo := filepath.Join(home, "acme-approved")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.Register(registry.ProjectConfig{
+		Name: "acme-approved", WorkingDir: repo,
+	}); err != nil {
+		t.Fatalf("register: %v", err)
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", writeFakeClaude(t))
+
+	srv := httptest.NewServer(newTestWebServer(t))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, srv.URL+"/api/chat",
+		strings.NewReader(`{"project":"acme-approved","message":"hi","approve":true,"idempotency_key":"approved-live-1"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer test-web-token")
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("approved chat request did not finish: %v", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read approved chat stream: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("approved chat = %d: %s", resp.StatusCode, body)
+	}
+	var sawMessage, sawResult bool
+	for _, event := range parseNDJSONEvents(t, string(body)) {
+		sawMessage = sawMessage || event.Event == "message"
+		sawResult = sawResult || event.Event == "result"
+	}
+	if !sawMessage || !sawResult {
+		t.Fatalf("approved chat did not carry a complete turn: %s", body)
 	}
 }
 

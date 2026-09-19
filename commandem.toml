@@ -5494,4 +5494,27 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "IMPLEMENTED 2026-09-19. /api/session now emits a provider-validated file revision as ETag and returns 304 on a matching If-None-Match before transcript parsing. Existing mobile transcripts check that revision every two seconds only while foregrounded, pause during phone streams/approvals, preserve the last good view on poll failure, and show an unclipped green Live indicator in the navigation bar. Evidence: project-ownership, revision-change, ETag/304 mobile transport, full go test ./..., go vet ./..., 46/46 SwiftPM tests, 50/50 iPhone 16 simulator tests, and a scripted transcript screenshot. Claim boundary: durable desktop messages are near-live within two seconds; provider-native desktop token/thinking deltas remain outside this file contract. Physical desktop-to-phone proof remains task 3."
     at = "2026-09-19T17:04:50Z"
+
+[[phase]]
+  design = "docs/design-512-mobile-claude-turn-envelope.md"
+  title = "Deliver mobile Claude turns through the structured chat envelope"
+  status = "now"
+  note = "Trigger: the paired iPhone stayed on a literal ellipsis after sending Claude a message. Evidence: a matching authenticated live probe opened but emitted no assistant event; source tracing showed /api/chat sent a plain line that classifyInput silently rejects. Change: use the structured user-turn envelope for every provider, require an approved end-to-end fake-Claude turn to finish, and name the waiting provider in iOS."
+  milestone = "Mobile remote access"
+  issue = 0
+
+  [[phase.task]]
+    title = "Encode every mobile provider turn with the shared structured envelope"
+    done = true
+
+  [[phase.task]]
+    title = "Pin approved Claude turn delivery and completion end to end"
+    done = true
+
+  [[phase.task]]
+    title = "Install on the paired iPhone and replace the waiting state with a real reply"
+
+  [[phase.comment]]
+    text = "IMPLEMENTED 2026-09-19. Trigger: a physical iPhone Claude send remained at the empty-stream ellipsis. Evidence: the web handler supplied a plain line while agents.Chat classifyInput accepts only the structured user-turn envelope; approve=true kept the decision pipe open, producing a circular wait with no provider turn or terminal event. Change: /api/chat now emits the structured envelope for every provider, the fake Claude rejects an invalid initial turn, an approved real-HTTP regression requires message plus result within three seconds, and iOS names the provider while waiting. Verification: focused regression, go test ./..., go vet ./..., and 46/46 SwiftPM tests pass. Physical replacement build remains task 3."
+    at = "2026-09-19T17:15:08Z"
 # <<< commandem roadmap <<<
