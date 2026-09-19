@@ -25,6 +25,9 @@ type Worktree struct {
 	base   string // the commit HEAD pointed at when created (the diff base)
 }
 
+// Base is the immutable commit from which this isolated branch was created.
+func (w *Worktree) Base() string { return w.base }
+
 // Create makes a worktree on a new branch off the repo's current HEAD. repoDir
 // must be inside a git work tree with at least one commit. label seeds the
 // branch name (sanitized); uniq disambiguates concurrent runs.
