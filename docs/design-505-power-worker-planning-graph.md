@@ -1,0 +1,93 @@
+# Phase 505 design: power-worker planning and portable graph workflows
+
+Status: Draft
+
+## Trigger
+
+The roadmap emphasizes orchestration and governance, while the owner identified
+a broader reason to use Commandem every day: it is free, works above competing
+agent platforms, includes human-oriented tools such as weekly planning, and
+represents chats as a graph rather than a flat vendor-owned list.
+
+## Product principle
+
+Build features that become more useful as a person uses more projects,
+providers, and accounts. Prefer capabilities a single-provider product cannot
+offer without weakening its own lock-in. Do not become a generic task manager.
+
+## Candidate sequence
+
+### 1. Verify and unify the weekly loop
+
+Inventory the shipped planner, digest, roadmap, reminders, usage, missions, and
+attention surfaces. Make one weekly flow that answers:
+
+- What matters this week across all projects?
+- What can agents do unattended?
+- What requires the user's judgment?
+- Which provider quotas, budgets, or local capacity are available?
+- What finished, slipped, failed verification, or needs rescheduling?
+
+If "weekly planner" currently names several disconnected features rather than
+one working surface, close that gap before marketing it.
+
+### 2. Make plans graph-aware
+
+Let a weekly item point to a roadmap phase, chat node, run, receipt, and branch.
+Starting work from the plan creates or resumes the relevant node; completing a
+run updates the plan with evidence rather than a manual checkbox alone.
+
+### 3. Portable provider handoff
+
+From a chat-graph node, fork the next turn to another agent, account, model, or
+local/API profile. The handoff carries a bounded context capsule, project and
+phase identity, relevant decisions, and source-node provenance. The original
+thread remains intact.
+
+### 4. Neutral scheduling
+
+Recommend a route using task needs, configured missions/roles, current provider
+availability, subscription headroom, API budget, and local models. A free or
+local path should be visible when it can do the work; the user retains the final
+choice.
+
+### 5. Weekly evidence review
+
+Generate a review that joins planned versus completed work, human interventions,
+verification outcomes, spend or subscription usage, provider mix, and unresolved
+graph branches. Every summary item links back to its phase, chat, run, or receipt.
+
+## Differentiation hypothesis
+
+Provider neutrality creates a structural advantage: a vendor can copy an
+individual planner, graph, or dashboard, but has less incentive to make rival
+providers and user-owned local models equal participants. This must be tested
+against current official product documentation and user interviews; it is not a
+license to claim competitors cannot build the features.
+
+## Release slices
+
+1. Shipped-feature inventory and one coherent weekly-flow design.
+2. Plan-to-phase/chat/run links using existing identifiers.
+3. Graph-node provider handoff with a visible context capsule.
+4. Provider-neutral routing suggestions and weekly evidence review.
+
+Each slice should be independently useful and preserve offline/local operation.
+
+## Verification
+
+- A scripted fixture begins with three projects and two providers, creates a
+  weekly plan, resumes or forks the correct graph nodes, and links completed
+  work to receipts.
+- A user can tell which data remains local and which provider receives a handoff.
+- No summary claims completion without a successful receipt or an explicit
+  unverified label.
+- Provider-specific capability gaps remain visible rather than being hidden by
+  a generic control.
+
+## Open decisions
+
+- Name and home location of the weekly surface.
+- Whether planning is calendar-shaped, priority-shaped, or offers both views.
+- Context-capsule size, redaction, and attachment rules.
+- Which routing suggestions may run locally at zero provider cost.

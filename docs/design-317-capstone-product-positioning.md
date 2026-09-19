@@ -1,0 +1,79 @@
+# Phase 317 design: product positioning and final deliverables
+
+Status: Draft
+
+## Audience
+
+Commandem serves developers and other "vibe workers" who use agents to move
+several projects forward but do not want their working life trapped inside one
+model vendor's chat window. They need help deciding what to do this week,
+resuming the right thread, moving work between agents, and knowing whether an
+unattended result is trustworthy.
+
+## Positioning
+
+Commandem is the free, local-first command center above the coding agents a
+person already uses. It connects projects, providers, accounts, local models,
+and API models through one planning, attention, and evidence layer.
+
+"Free" describes Commandem itself. Provider subscriptions, API calls, and
+hosted models may still cost money, and public copy must say so plainly.
+
+## Product story
+
+The presentation should show three connected layers.
+
+1. **Plan the work.** Weekly planning, missions, roadmaps, reminders, and the
+   cross-project attention view turn many repositories into one workable week.
+2. **Keep continuity without lock-in.** Graph-based chats, branches, resumable
+   sessions, account profiles, and provider/model switching let a user keep the
+   work while changing the engine.
+3. **Trust the result.** Policy gates, verification, attention reasons, and
+   receipts show what ran, what changed, what was checked, and why a person is
+   needed.
+
+The short proof remains **Fleet -> Gate -> Receipt**, but the surrounding story
+must establish why someone would live in the product every day rather than use
+it only as a security console.
+
+## Differentiation claims
+
+### Supported by shipped product evidence
+
+- A provider-neutral surface spans Claude, Codex, Gemini/Antigravity, local
+  models, and named API profiles at different levels of capability.
+- The session graph and chat-branching surfaces preserve relationships between
+  conversations instead of presenting a flat recent-chat list.
+- Cross-project roadmaps, attention, missions, notifications, usage, and
+  receipts exist in the product.
+- The core is local-first and does not require a Commandem subscription.
+
+Each public claim still needs a live-build check for the exact surface and a
+scope qualifier where provider parity is incomplete.
+
+### Hypotheses to research before public comparison
+
+- A model vendor has weak incentives to make competing providers first-class.
+- A repository-centric coding tool has weak incentives to own a provider-neutral
+  weekly planning and review layer across unrelated projects.
+- A vendor chat product may expose branches or sessions without building a
+  durable cross-provider conversation graph.
+
+These are strategic hypotheses, not claims that competitors "will never" ship
+the features. The differentiation one-pager must check current official docs
+and state only observed gaps.
+
+## Deliverables
+
+- Website and iSchool summary with one stable positioning sentence.
+- A sourced comparison that separates shipped facts from incentive hypotheses.
+- A 45-60 second product proof plus still-image fallback.
+- A feature inventory that verifies weekly planning and graph workflows against
+  the release build before they enter public copy.
+- Research figures and caveats regenerated from the evidence archive.
+
+## Hold
+
+Recording and final website assembly remain scheduled for Tuesday/Wednesday so
+they show the final product state. Planning, verification, and copy structure
+may advance before then.

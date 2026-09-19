@@ -2842,9 +2842,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     at = "2026-09-15T05:51:19Z"
 
 [[phase]]
+  design = "docs/design-317-capstone-product-positioning.md"
   title = "Capstone final deliverables: web, summaries, positioning"
   status = "now"
-  note = "Required final deliverables + presentation support, grouped as tasks. CONSOLIDATED 2026-09-17 (backlog triage): phases 314 (figures/notebook), 316 (breadth) and 343 (sandbagging publishable) fold in as tasks here -- they are one deliverable, the write-up, whose graded source is docs/capstone-results.md. Sep 19 presentation update: lead with Commandem as the local-first, provider-neutral governance and evidence layer for coding-agent fleets; the memorable product sequence is Fleet -> Gate -> Receipt. Parallel agents and worktrees are now category table stakes in current Codex, Claude Code, Copilot and Antigravity documentation. The defensible moat is heterogeneous-provider policy, user-owned execution, cross-project attention, receipts, and reproducible adversarial measurements. Every public surface must incorporate the Sep 18 RR-1 transcript review and distinguish proven results from hypotheses."
+  note = "The linked phase design owns the editable product story: Commandem itself is free and local-first; its daily value joins weekly planning, missions, graph-based chat continuity, and provider/platform-neutral routing with the Fleet -> Gate -> Receipt trust loop. Competitor incentive arguments remain hypotheses until the dated official-doc comparison. Recording and final website assembly stay held for Tuesday/Wednesday."
   milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
@@ -5176,4 +5177,24 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   status = "done"
   note = "Trigger: presentation and research claims required manually correlating agents.json, capped receipts, policy audit, branch diffstat, and A2A ledger entries. Change: commandem evidence <run-id> emits one schema-versioned JSON bundle joining the durable run lifecycle, matching receipt economics/diffstat, project policy decisions inside the run window, and correlated A2A events. --output writes atomically at mode 0600; stdout supports pipelines; empty event sets serialize as arrays. Verification: pure run-window filter test, regenerated CLI golden, full cmd/commandem package green, and a real conduct-run smoke exported schema 1 with its receipt at mode 0600. Limit: the bundle can only join history still retained by the queue/receipt caps; transcript trace embedding and content hashing remain possible follow-ups."
   issue = 0
+
+[[phase]]
+  design = "docs/design-505-power-worker-planning-graph.md"
+  title = "Power-worker planning and portable graph workflows"
+  status = "next"
+  note = "Trigger: the product roadmap underweights the everyday reasons to live in Commandem—weekly planning, graph-based conversation continuity, and freedom to move across agent platforms without losing user-owned state. The linked draft will verify the existing weekly surface first, then connect plans to phases/chats/runs, add graph-node provider handoff, and explore neutral quota-aware routing and weekly evidence review."
+  milestone = "Prove the cross-project moat"
+  issue = 0
+
+  [[phase.task]]
+    title = "Verify the shipped weekly-planning experience and consolidate its disconnected surfaces"
+
+  [[phase.task]]
+    title = "Link weekly items to roadmap phases, chat graph nodes, runs, branches, and receipts"
+
+  [[phase.task]]
+    title = "Design a bounded, provenance-visible provider handoff from any chat graph node"
+
+  [[phase.task]]
+    title = "Prototype provider-neutral routing and a weekly evidence review"
 # <<< commandem roadmap <<<
