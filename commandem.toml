@@ -2885,6 +2885,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-19 competitor evidence update: Cursor's official blog confirms SpaceX ownership. Official pricing/docs: free Hobby has limited Agent requests; Cloud Agents require paid access, with Pro/Pro Plus/Ultra at USD 20/60/200 monthly, model-API-priced usage, Cursor guidance of USD 60-100 total monthly usage for daily Agent users and USD 200+ for multi-agent/automation power users. docs/cursor-competitive-note-2026-09-19.md records sources and the honest scope: Commandem has free user-owned local orchestration, while hosted VM parity remains unproven until a real Outpost exercise."
     at = "2026-09-19T07:26:29Z"
 
+  [[phase.comment]]
+    text = "OWNER PROCESS DECISION 2026-09-19: mids-capstone owns slides, speaker notes, reports, website copy, and all other course deliverables. Commandem owns product changes and evidence artifacts only. Future deliverable edits are dispatched with commandem tell mids-capstone --kind handoff; the mids-capstone project decides and applies them. A handoff recording the current visual-slide requirement was posted today."
+    at = "2026-09-19T07:36:52Z"
+
 [[phase]]
   title = "BUG: roadmap open-phase note overlaps at the selected-phase splice"
   status = "done"

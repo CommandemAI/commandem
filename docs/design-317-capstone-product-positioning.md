@@ -2,6 +2,16 @@
 
 Status: Draft
 
+## Ownership boundary
+
+Commandem owns product behavior and the evidence artifacts it produces.
+`mids-capstone` owns presentation slides, speaker notes, reports, website copy,
+and other course deliverables. When product work changes a claim or creates a
+new artifact, a Commandem session posts a `commandem tell mids-capstone --kind
+handoff` message with the requirement and evidence. The mids-capstone project
+decides and applies the deliverable edit. Do not edit capstone deliverables from
+a Commandem work session.
+
 ## Audience
 
 Commandem serves developers and other "vibe workers" who use agents to move
