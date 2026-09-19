@@ -5428,13 +5428,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   design = "docs/design-508-ios-pairing-deep-link.md"
   title = "iPhone Camera opens and completes pairing QR"
-  status = "now"
+  status = "done"
   note = "Trigger: phase 349's real-device scan produced no action and the Mac ledger recorded zero requests. Evidence: the QR uses commandem://pair while ios/project.yml registers no URL scheme. Add the missing Camera deep-link route, share pairing feedback with the in-app scanner, and return to the physical round-trip."
   milestone = "Mobile remote access"
   issue = 0
 
   [[phase.task]]
     title = "Generate the pairing QR from Settings > Mobile > Connect your iPhone and complete it from iPhone Camera"
+    done = true
 
   [[phase.comment]]
     text = "2026-09-19 implementation landed in 622efc59. Trigger reproduced: the physical QR scan generated zero server attempts because commandem:// was not registered. Change: generated Info.plist now registers the scheme; Camera-open URLs route through the same strict PairingPayload and token exchange as the in-app scanner; setup shows progress/failure. Evidence: 43/43 SwiftPM tests and 47/47 iPhone 16 simulator tests pass; generated plist reports commandem; simctl openurl presents the native Open in Commandem prompt, visually captured. Claim boundary: phase remains now until the updated app is installed on a real iPhone and phase 349 completes status, chat, and approval."
@@ -5447,6 +5448,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "ACCEPTANCE CORRECTION 2026-09-19. The physical Camera pairing pass used a manually generated field-test QR after correcting its LAN address. That proved the deep link and token exchange, but it did not exercise the QR rendered by Commandem Settings > System > Devices & pairing. Reopened for that exact product-flow test; no code defect is inferred yet."
     at = "2026-09-19T18:05:15Z"
+
+  [[phase.comment]]
+    text = "PHYSICAL SETTINGS PASS 2026-09-19. The owner opened the installed build’s dedicated Settings > Mobile destination, generated its product QR, scanned it with iPhone Camera, and confirmed paired status loaded. This exercises the previously missing Settings-originated path rather than the manual field-test QR. Phase acceptance is complete."
+    at = "2026-09-19T22:20:35Z"
 
 [[phase]]
   design = "docs/design-509-tool-image-chat-rendering.md"
@@ -5635,7 +5640,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   design = "docs/design-516-mobile-settings-destination.md"
   title = "Give mobile pairing a dedicated Settings destination"
-  status = "now"
+  status = "done"
   note = "Trigger: the owner could not readily find phone pairing because it was one section inside the broad System tab. Add a first-class Mobile destination that owns connect, QR pairing, and paired-device management without duplicating the pairing state."
   milestone = "Mobile remote access"
   issue = 0
@@ -5650,8 +5655,13 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Verify the Settings layout and complete the Settings-originated physical pairing test"
+    done = true
 
   [[phase.comment]]
     text = "IMPLEMENTED 2026-09-19. Trigger: pairing was discoverable only after naming its path inside the broad System tab. Change: Mobile is now a top-level Settings destination beside Chat and Audio, with phone/QR/pairing/remote search vocabulary; Connect your iPhone owns the single existing PairingSection and System no longer duplicates it. Snapshot mode now suppresses paired-device ledger reads so visual artifacts cannot capture personal device names. Evidence: 3/3 contextual Settings tests pass; the deterministic 129-view harness completed; inspected 640x620 Mobile fixture shows the sidebar destination, device name, Pair a device action, and paired-device controls without clipping; full menubar suite passes 1,438 tests with 31 intentional skips and zero failures. Remaining: install the desktop build and complete the Settings-generated QR on the physical iPhone, jointly closing Phase 508 and task 516.3."
     at = "2026-09-19T18:13:39Z"
+
+  [[phase.comment]]
+    text = "PHYSICAL PASS 2026-09-19. After release installation, the owner found Settings > Mobile, generated the pairing QR, scanned it from the physical iPhone, and reported “Paired and status loaded.” Combined with the inspected deterministic Mobile snapshot and the 1,438-test full suite, the dedicated destination is implemented and verified."
+    at = "2026-09-19T22:20:36Z"
 # <<< commandem roadmap <<<
