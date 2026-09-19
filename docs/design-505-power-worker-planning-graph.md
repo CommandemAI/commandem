@@ -56,6 +56,15 @@ failed/abandoned turn must not create a phantom association. Older app/CLI pairs
 ignore the additive field safely. Multiple phases may anchor to one continuing
 session; duplicate anchors collapse when the graph is built.
 
+Run-evidence join decision (2026-09-19): Week joins verified receipts back to
+roadmap phases through the receipt's durable `session_id` and the local session
+anchor ledger. It does not infer identity from natural-language task text.
+`commandem week --json` adds the matched canonical phase references while
+retaining the receipt's existing `run_id` and `branch`; the app shows the phase
+and branch beside the completion and opens the exact phase or receipt. Receipts
+without a session ID or anchor remain valid, visibly unlinked completions. This
+is an additive read-model change and creates no second relationship store.
+
 ### 3. Portable provider handoff
 
 From a chat-graph node, fork the next turn to another agent, account, model, or
