@@ -1,0 +1,51 @@
+# Tool image results in chat
+
+## Trigger and evidence
+
+During the physical iPhone pairing check, Codex generated a valid QR image with
+the image-view tool. The tool result was visible to the agent, but Commandem's
+chat transcript showed no image, so the user could not scan it. Opening the same
+PNG in Preview worked immediately.
+
+The transport explains the difference. `ChatEvent` exposes tool-result content
+only through its `Text` field, and `flattenToolResult` turns every typed image
+block into the literal `[image]` placeholder. The transcript's Markdown renderer
+can display an image URL, but no image payload or durable reference survives the
+tool-result decoder for it to render.
+
+## Desired behavior
+
+When a provider returns an image content block from a tool, Commandem shows a
+bounded image preview inside that tool row. The preview can be opened in the
+existing image pane or saved through an explicit user action. Text and error
+content in the same result remain visible.
+
+## Design constraints
+
+1. Extend Commandem's provider-neutral event model with an optional bounded
+   image reference; do not expose a provider's raw wire format to Swift.
+2. Store transient bytes outside the transcript and emit a local reference with
+   a declared media type and size. Reject unsupported types and cap decoded
+   bytes before writing them.
+3. Render a thumbnail lazily so a resumed transcript containing tool images does
+   not inflate the normal text layout or decode every image at once.
+4. Preserve `[image]` as the fallback for older clients, missing files, and
+   providers that disclose only that an image existed.
+5. Never place bearer credentials or remote authenticated URLs in Markdown or
+   persisted chat text.
+
+## Verification
+
+- A decoder test proves mixed text/image tool results retain both parts.
+- A size/type test proves oversized or unsupported payloads remain safe text
+  fallbacks.
+- A transcript test proves one valid reference renders a bounded preview and a
+  missing reference renders the fallback without crashing.
+- A scripted chat fixture returns a QR-like PNG and verifies it is visible and
+  opens in the image pane.
+
+## Current workaround and claim boundary
+
+Open the generated file in Preview or in Commandem's standalone image pane.
+This phase records a confirmed transport gap; it does not claim that every
+provider currently emits recoverable image bytes in its CLI event stream.

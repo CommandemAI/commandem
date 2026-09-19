@@ -5424,4 +5424,21 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-19 implementation landed in 622efc59. Trigger reproduced: the physical QR scan generated zero server attempts because commandem:// was not registered. Change: generated Info.plist now registers the scheme; Camera-open URLs route through the same strict PairingPayload and token exchange as the in-app scanner; setup shows progress/failure. Evidence: 43/43 SwiftPM tests and 47/47 iPhone 16 simulator tests pass; generated plist reports commandem; simctl openurl presents the native Open in Commandem prompt, visually captured. Claim boundary: phase remains now until the updated app is installed on a real iPhone and phase 349 completes status, chat, and approval."
     at = "2026-09-19T15:39:19Z"
+
+[[phase]]
+  design = "docs/design-509-tool-image-chat-rendering.md"
+  title = "Render tool-generated images inside chat transcripts"
+  status = "next"
+  note = "Trigger: the physical pairing check generated a valid QR image, but the Commandem chat showed no image while Preview displayed the same PNG. Evidence: ChatEvent carries tool-result content only as Text and flattenToolResult replaces every typed image block with [image], so the Markdown image renderer never receives a payload or reference. The linked design keeps a safe fallback while adding bounded provider-neutral image references and lazy previews."
+  milestone = "Reach native parity across every surface"
+  issue = 0
+
+  [[phase.task]]
+    title = "Preserve bounded image references in provider-neutral tool-result events"
+
+  [[phase.task]]
+    title = "Render lazy previews with fallback and open-in-image-pane actions"
+
+  [[phase.task]]
+    title = "Verify mixed content, size limits, missing files, and a scripted QR fixture"
 # <<< commandem roadmap <<<
