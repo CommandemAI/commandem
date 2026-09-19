@@ -5068,9 +5068,9 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   issue = 0
 
 [[phase]]
-  title = "Opened and dismissed notifications leave the unified list immediately"
-  status = "now"
-  note = "In progress 2026-09-18. Follow-up: the first fix made Dismiss consume an ATTENTION notification, but Open still only navigates and leaves the same row behind. Aligning Open with acknowledgement while preserving unresolved approvals, plans, and updates."
+  title = "Notification dismissals leave the unified list immediately"
+  status = "done"
+  note = "Completed 2026-09-18. Trigger: dismissing an ATTENTION notification displayed a success toast but left the row in Notifications; the first correction exposed that Open still navigated without consuming the same notification. Evidence: blocked actions had local dismissal state, while ATTENTION Dismiss launched a fire-and-forget ack and Open only called navigation. Mechanism: the stream does not watch the ack-state file, and navigation alone carried no acknowledgement semantics. Change: both Open and Dismiss now optimistically remove the exact attention snapshot and execute the same captured ack; Open also navigates immediately. Success refreshes project buckets, failure restores the row with a causal error, and changed underlying state resurfaces the project. Approvals, pending plans, and app updates remain until their required action resolves. Effect: handled informational notifications leave the list without hiding future conditions. Verification: 9 focused NotificationCenter tests and the exact staged-tree commit gate passed the complete 1,426-test menubar suite with zero failures; 31 probe-only tests were intentionally skipped."
   milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 # <<< commandem roadmap <<<
