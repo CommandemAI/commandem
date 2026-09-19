@@ -1,8 +1,8 @@
 import Foundation
 import SwiftUI
 
-/// A Mode is a task context, distinct from an account profile. Account
-/// profiles own credentials; Modes only remember a provider account's
+/// A Mission is a task context, distinct from an account profile. Account
+/// profiles own credentials; Missions only remember a provider account's
 /// non-secret name.
 struct WorkMode: Codable, Equatable, Identifiable {
     var id: String
@@ -86,7 +86,7 @@ struct WorkMode: Codable, Equatable, Identifiable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
-        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Mode"
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Mission"
         symbol = try c.decodeIfPresent(String.self, forKey: .symbol) ?? "slider.horizontal.3"
         summary = try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
         builtIn = try c.decodeIfPresent(Bool.self, forKey: .builtIn) ?? false
@@ -219,7 +219,7 @@ enum WorkModeApplier {
                 commands.append(["persona", "apply", mode.persona, "--yes"])
             }
             // Keep CLI automation and app chats on the same permission posture.
-            // Persona owns a baseline autonomy posture; the Mode's explicit
+            // Persona owns a baseline autonomy posture; the Mission's explicit
             // value follows it and therefore wins intentionally.
             commands.append(["prefs", "--set", "autonomy", mode.autonomy])
             commands.append(["prefs", "--set", "default_mode", mode.permissionMode])
@@ -292,7 +292,7 @@ struct WorkModesManagerView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Label("Modes", systemImage: "slider.horizontal.3")
+                Label("Missions", systemImage: "slider.horizontal.3")
                     .font(.headline)
                 Text("Task contexts for the app, a project, or one chat pane")
                     .font(.caption).foregroundStyle(.secondary)
@@ -395,12 +395,12 @@ struct WorkModesSettingsView: View {
     }
 
     private var editorHeader: some View {
-        GroupBox("Mode") {
+        GroupBox("Mission") {
             VStack(alignment: .leading, spacing: 8) {
                 TextField("Name", text: $draft.name).disabled(draft.builtIn)
                 TextField("What this mode is for", text: $draft.summary).disabled(draft.builtIn)
                 HStack {
-                    if draft.builtIn { Text("Built-in modes are stable templates. Duplicate one to customize it.").font(.caption).foregroundStyle(.secondary) }
+                    if draft.builtIn { Text("Built-in missions are stable templates. Duplicate one to customize it.").font(.caption).foregroundStyle(.secondary) }
                     Spacer()
                     if draft.builtIn { Button("Duplicate…") { duplicateDraft() } }
                     else { Button("Save changes") { saveDraft() } }
@@ -516,7 +516,7 @@ struct WorkModesSettingsView: View {
                 TextField("MCP servers, plugins, and recipes (comma separated)", text: Binding(
                     get: { draft.integrations.joined(separator: ", ") },
                     set: { draft.integrations = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }))
-                Text("A mode records the tool shelf you want for this context. It never installs code, copies tokens, or removes a project's .mcp.json entries when you switch modes.")
+                Text("A mission records the tool shelf you want for this context. It never installs code, copies tokens, or removes a project's .mcp.json entries when you switch missions.")
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(8)
         }
