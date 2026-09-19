@@ -5202,6 +5202,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Design a bounded, provenance-visible provider handoff from any chat graph node"
+    done = true
 
   [[phase.task]]
     title = "Prototype provider-neutral routing and a weekly evidence review"
@@ -5212,6 +5213,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-19: Cursor is the priced remote-agent benchmark. Official evidence confirms SpaceX ownership, paid Cloud Agent access, API-priced consumption, and managed cloud VMs. Added the free self-hosted remote-runner rung, but retained phase 345's honesty boundary: Commandem Outpost has design readiness and no real registered-node field exercise yet."
     at = "2026-09-19T07:26:29Z"
+
+  [[phase.comment]]
+    text = "2026-09-19 portable handoff slice shipped. Trigger: switching agents restored a separate provider-owned session with no way to carry the current conversation, even though the local graph already merged provider nodes. Evidence: ProjectViewState intentionally isolated session picks by provider and SessionGraphView made non-Claude nodes view-only. Mechanism: provider session IDs are incompatible, and no explicit bridge owned context transfer or lineage. Change: the Agent selector now offers Continue this conversation with…; it opens a distinct fresh target session and places a visible/editable capsule of the last 10 user/assistant messages in the composer (12,000-character cap; tool traces and attachments omitted). The backend records one source→destination handoff edge with provider provenance only after the first successful destination turn. Every provider graph node now reopens in its own lane, and handoff edges render separately. Verification: focused Go sessiongraph/agents/CLI packages pass; three Swift tests prove capsule boundaries/provenance and provider-aware graph navigation. Confidence: scripted contracts pass; a physical multi-provider send remains the installed-build field check."
+    at = "2026-09-19T07:58:47Z"
 
 [[phase]]
   title = "Fresh-project mobile chats show the model and effort they inherit"

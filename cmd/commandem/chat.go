@@ -33,6 +33,10 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	allowOverride, _ := cmd.Flags().GetBool("allow-override")
 	noSeed, _ := cmd.Flags().GetBool("no-seed")
 	useWorkbench, _ := cmd.Flags().GetBool("workbench")
+	// Desktop handoffs use environment fields for app/new-CLI compatibility:
+	// an older installed binary ignores them instead of rejecting unknown flags.
+	handoffFromSession := os.Getenv("COMMANDEM_CHAT_HANDOFF_FROM_SESSION")
+	handoffFromAgent := os.Getenv("COMMANDEM_CHAT_HANDOFF_FROM_AGENT")
 	// Bypass-mode autonomy contract (guarded / guarded-web / full). Skew-safe
 	// dual source like approve/allow-elevated: the desktop client sets the ENV
 	// var (an old binary ignores an unknown env var but errors on an unknown
@@ -210,6 +214,8 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			AllowElevated:       allowElevated || os.Getenv("COMMANDEM_CHAT_ALLOW_ELEVATED") == "1",
 			AllowOverride:       allowOverride || os.Getenv("COMMANDEM_CHAT_ALLOW_OVERRIDE") == "1",
 			Autonomy:            agents.ParseAutonomyTier(autonomy),
+			HandoffFromSession:  handoffFromSession,
+			HandoffFromAgent:    handoffFromAgent,
 		}, os.Stdin, os.Stdout)
 		if err != nil && ctx.Err() == nil {
 			fmt.Fprintf(os.Stderr, "commandem: chat (%s): %v\n", agentName, err)
@@ -245,7 +251,9 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		// Skew-safe dual source like the approval flags above: the desktop
 		// client sets the env var (its "retry without the carried summary"
 		// recovery action), a human bisecting at the CLI uses the flag.
-		NoSeed: noSeed || os.Getenv("COMMANDEM_CHAT_NO_SEED") == "1",
+		NoSeed:             noSeed || os.Getenv("COMMANDEM_CHAT_NO_SEED") == "1",
+		HandoffFromSession: handoffFromSession,
+		HandoffFromAgent:   handoffFromAgent,
 	}, os.Stdin, os.Stdout)
 	if err != nil && ctx.Err() == nil {
 		// The error was already emitted as an `error` ChatEvent on

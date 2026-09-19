@@ -1,10 +1,9 @@
-// Package sessiongraph records and reconstructs the BRANCH LINEAGE of claude
-// chat sessions. When commandem rewinds/forks a session (edit-and-rewind, fork,
-// regenerate), a NEW session is branched from a parent at a message point;
-// claude itself keeps no cross-session link, so commandem persists the
-// parent->child edge here. That turns a project's conversations into a graph (a
-// "Loom"): sessions as nodes, branch points as edges -- the foundation for
-// graph-based chat sessions (a tree panel / canvas reads this).
+// Package sessiongraph records and reconstructs conversation lineage. Rewinds
+// and forks create a new session from an earlier Claude turn; provider handoffs
+// create a fresh destination session from a bounded, visible context capsule.
+// Providers keep no shared cross-session link, so commandem persists those
+// parent->child edges locally. That turns a project's conversations into a
+// graph (a "Loom"): sessions as nodes, lineage and relatedness as edges.
 //
 // Append-only + best-effort, the same discipline as internal/memory and the
 // history log: a write failure never blocks the branch itself, and a torn
@@ -25,14 +24,16 @@ import (
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
-// Branch is one recorded parent->child branch (a rewind/fork).
+// Branch is one recorded parent->child lineage edge (a rewind/fork/handoff).
 type Branch struct {
-	Project     string    `json:"project"`
-	Parent      string    `json:"parent"`       // the session branched FROM
-	Child       string    `json:"child"`        // the new session created
-	BranchPoint int       `json:"branch_point"` // user-message index the child diverged before
-	Kind        string    `json:"kind,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
+	Project      string    `json:"project"`
+	Parent       string    `json:"parent"`       // the session branched FROM
+	Child        string    `json:"child"`        // the new session created
+	BranchPoint  int       `json:"branch_point"` // user-message index the child diverged before
+	Kind         string    `json:"kind,omitempty"`
+	ParentSource string    `json:"parent_source,omitempty"`
+	ChildSource  string    `json:"child_source,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 func path() string { return support.Path("session_lineage.jsonl") }
@@ -94,9 +95,10 @@ type Node struct {
 }
 
 // Edge connects two sessions. Kind is "branch" (a rewind/fork: directed
-// parent->child, BranchPoint set), "similar" (semantic/keyword relatedness), or
+// parent->child, BranchPoint set), "handoff" (fresh provider session seeded by
+// an editable capsule), "similar" (semantic/keyword relatedness), or
 // "shared-file" (touched the same files). Weight carries the relationship
-// strength (cosine, overlap count) for the non-branch kinds.
+// strength (cosine, overlap count) for the non-lineage kinds.
 type Edge struct {
 	Parent      string  `json:"parent"`
 	Child       string  `json:"child"`
@@ -119,12 +121,12 @@ func BuildGraph(project string, branches []Branch, titleOf func(id string) strin
 	hasParent := map[string]bool{}
 	seen := map[string]bool{}
 	var g Graph
-	add := func(id string) {
+	add := func(id, source string) {
 		if id == "" || seen[id] {
 			return
 		}
 		seen[id] = true
-		n := Node{ID: id, Project: project}
+		n := Node{ID: id, Project: project, Source: source}
 		if titleOf != nil {
 			n.Title = titleOf(id)
 		}
@@ -134,10 +136,10 @@ func BuildGraph(project string, branches []Branch, titleOf func(id string) strin
 		if b.Project != project {
 			continue
 		}
-		add(b.Parent)
-		add(b.Child)
+		add(b.Parent, b.ParentSource)
+		add(b.Child, b.ChildSource)
 		hasParent[b.Child] = true
-		g.Edges = append(g.Edges, Edge{Parent: b.Parent, Child: b.Child, BranchPoint: b.BranchPoint, Kind: "branch"})
+		g.Edges = append(g.Edges, Edge{Parent: b.Parent, Child: b.Child, BranchPoint: b.BranchPoint, Kind: lineageKind(b.Kind)})
 	}
 	for i := range g.Nodes {
 		g.Nodes[i].Root = !hasParent[g.Nodes[i].ID]
@@ -145,6 +147,13 @@ func BuildGraph(project string, branches []Branch, titleOf func(id string) strin
 	sort.SliceStable(g.Nodes, func(i, j int) bool { return g.Nodes[i].ID < g.Nodes[j].ID })
 	Annotate(&g)
 	return g
+}
+
+func lineageKind(kind string) string {
+	if kind == "handoff" {
+		return "handoff"
+	}
+	return "branch"
 }
 
 func short(id string) string {

@@ -835,7 +835,8 @@ final class CommandemChat {
     func start(commandemPath: String?, project: String, mode: String,
                resume: String?, fork: Bool = false, model: String = "", effort: String = "",
                agent: String = "claude", account: String = "default",
-               workbench: Bool = false, noSeed: Bool = false) {
+               workbench: Bool = false, noSeed: Bool = false,
+               handoffFromSession: String? = nil, handoffFromAgent: String? = nil) {
         thinkingProvider = agent
         // The soak harness NEVER spawns sessions: it stresses layout with
         // typing + synthesized churn, and a real claude/codex spawn would
@@ -935,11 +936,21 @@ final class CommandemChat {
         // "default" mode regardless.
         var env = ProcessInfo.processInfo.environment
         env["COMMANDEM_APPROVAL_CONVERSATION"] = approvalConversationID
+        env.removeValue(forKey: "COMMANDEM_CHAT_HANDOFF_FROM_SESSION")
+        env.removeValue(forKey: "COMMANDEM_CHAT_HANDOFF_FROM_AGENT")
         // Bisect a refusal: send only what the user typed. Passed as an ENV
         // var, not a --flag, for the same skew-safety as the approval flags --
         // an older commandem binary errors on an unknown flag but ignores an
         // unknown env var, so new-app/old-binary degrades to prior behavior.
         if noSeed { env["COMMANDEM_CHAT_NO_SEED"] = "1" }
+        if let sourceSession = handoffFromSession?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !sourceSession.isEmpty {
+            env["COMMANDEM_CHAT_HANDOFF_FROM_SESSION"] = sourceSession
+            if let sourceAgent = handoffFromAgent?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !sourceAgent.isEmpty {
+                env["COMMANDEM_CHAT_HANDOFF_FROM_AGENT"] = sourceAgent
+            }
+        }
         // Claude uses its hook gate; watched Codex/Gemini use their native
         // bidirectional protocols; local models use Commandem's own tool loop.
         if isClaude || agent == "codex" || agent == "gemini" || agent == "local" {

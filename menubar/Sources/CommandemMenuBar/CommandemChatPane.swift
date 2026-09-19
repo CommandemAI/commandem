@@ -100,6 +100,9 @@ struct ChatPaneView: View {
     @State var composerHeight: CGFloat = 132
 
     @State var draft = ""
+    // Set only by the explicit Agent-menu handoff action. A normal provider
+    // switch continues restoring that provider's isolated session lane.
+    @State var pendingAgentHandoff: CrossAgentHandoff.Pending?
     // Bumped whenever something LOADS the composer (an option chip, a
     // "copy to composer"). ComposerField focuses on any focusKey CHANGE,
     // so folding this into the key makes a tap leave the caret in the
@@ -920,7 +923,14 @@ struct ChatPaneView: View {
                        mode: mode, resume: resumeTarget,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
                        account: agentAccount,
-                       workbench: chatWorkbench)
+                       workbench: chatWorkbench,
+                       handoffFromSession: pendingAgentHandoff?.targetAgent == chatAgent
+                           ? pendingAgentHandoff?.sourceSession : nil,
+                       handoffFromAgent: pendingAgentHandoff?.targetAgent == chatAgent
+                           ? pendingAgentHandoff?.sourceAgent : nil)
+            if model.commandemPath != nil, pendingAgentHandoff?.targetAgent == chatAgent {
+                pendingAgentHandoff = nil
+            }
         }
         // COLD-START RESUME RETRY: at app launch the chat pane can appear
         // before the stream's first snapshot resolves the commandem binary, so
@@ -937,7 +947,12 @@ struct ChatPaneView: View {
                        mode: mode, resume: effectiveResume,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
                        account: agentAccount,
-                       workbench: chatWorkbench)
+                       workbench: chatWorkbench,
+                       handoffFromSession: pendingAgentHandoff?.targetAgent == chatAgent
+                           ? pendingAgentHandoff?.sourceSession : nil,
+                       handoffFromAgent: pendingAgentHandoff?.targetAgent == chatAgent
+                           ? pendingAgentHandoff?.sourceAgent : nil)
+            if pendingAgentHandoff?.targetAgent == chatAgent { pendingAgentHandoff = nil }
         }
         .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: chatAgent, account: agentAccount, workbench: chatWorkbench)) {
             sessions = []
@@ -1037,6 +1052,25 @@ struct ChatPaneView: View {
         .onChange(of: chatEffort) { _ in queueModelSwitch() }
         .onChange(of: chatAgent) { newAgent in
             let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+            if let handoff = pendingAgentHandoff, handoff.targetAgent == newAgent {
+                agentAccount = AgentAccountPrefs.supports(newAgent)
+                    ? AgentAccountPrefs.account(agent: newAgent, for: project, preferenceKey: base)
+                    : "default"
+                pick = .fresh
+                // The target provider may already have a live `.fresh` proxy in
+                // this pane's registry slot. Make the handoff a distinct chat
+                // identity so the start task cannot reattach to that old run.
+                reloadNonce &+= 1
+                draft = handoff.capsule
+                composerFocusNonce &+= 1
+                let source = ChatAgentPrefs.label(handoff.sourceAgent)
+                let target = ChatAgentPrefs.label(newAgent)
+                model.flash("Prepared a local \(source) → \(target) handoff. Review it, then Send.")
+                return
+            }
+            // A second provider choice before the handoff process starts is a
+            // cancellation; never let stale source metadata ride a later switch.
+            pendingAgentHandoff = nil
             guard AgentAccountPrefs.supports(newAgent) else { agentAccount = "default"; return }
             agentAccount = AgentAccountPrefs.account(agent: newAgent, for: project, preferenceKey: base)
             pick = ChatPickPrefs.pick(
@@ -1047,6 +1081,10 @@ struct ChatPaneView: View {
         }
         .onChange(of: agentAccount) { newAccount in
             guard AgentAccountPrefs.supports(chatAgent) else { return }
+            if pendingAgentHandoff?.targetAgent == chatAgent {
+                pick = .fresh
+                return
+            }
             let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
             pick = ChatPickPrefs.pick(
                 for: AgentAccountPrefs.sessionPreferenceKey(base, agent: chatAgent,
@@ -1092,6 +1130,7 @@ struct ChatPaneView: View {
             // — but clear it anyway to match the pre-freeze behavior
             // (each project visit starts with collapsed tools).
             draftSaveTask?.cancel()
+            pendingAgentHandoff = nil
             if !loadedDraftKey.isEmpty {
                 ChatDraftPrefs.setDraft(draft, for: loadedDraftKey)
             }

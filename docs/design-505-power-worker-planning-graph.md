@@ -44,6 +44,17 @@ local/API profile. The handoff carries a bounded context capsule, project and
 phase identity, relevant decisions, and source-node provenance. The original
 thread remains intact.
 
+Implementation status (2026-09-19): shipped for chat-agent handoffs. The Agent
+selector offers **Continue this conversation with…** separately from an ordinary
+provider switch. It opens a fresh target-provider session and places the last 10
+user/assistant messages into a visible, editable draft capped at 12,000
+characters. Tool traces and attachments are omitted. Commandem records a local
+`handoff` edge, with source and destination providers, only after the target
+finishes its first turn; abandoning the draft creates no phantom graph node.
+Claude, Codex, Gemini, Antigravity, and local graph nodes now reopen through their
+own provider lane. Account/model/local-API profile selection within the handoff
+remains a later extension of this slice.
+
 ### 4. Neutral scheduling
 
 Recommend a route using task needs, configured missions/roles, current provider
@@ -102,5 +113,6 @@ Each slice should be independently useful and preserve offline/local operation.
 
 - Name and home location of the weekly surface.
 - Whether planning is calendar-shaped, priority-shaped, or offers both views.
-- Context-capsule size, redaction, and attachment rules.
+- Whether context capsules need configurable size, additional redaction, or
+  explicit attachment references beyond the shipped 10-message/text-only rule.
 - Which routing suggestions may run locally at zero provider cost.

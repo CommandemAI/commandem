@@ -4219,8 +4219,8 @@ struct ProjectDetailView: View {
                 }
                 .id("\(project.name)|\(state.chatAgent)|\(state.chatWorkbench)")
             case .graph:
-                SessionGraphView(project: project.name, commandemPath: model.commandemPath) { sessionID in
-                    state.selectSession(sessionID)
+                SessionGraphView(project: project.name, commandemPath: model.commandemPath) { sessionID, agent in
+                    state.selectSession(sessionID, agent: agent)
                 }
                 .id(project.name)
             case .diff:

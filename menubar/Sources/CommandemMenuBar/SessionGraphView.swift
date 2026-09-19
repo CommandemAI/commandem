@@ -39,7 +39,7 @@ struct SessionGraphData: Decodable {
 struct SessionGraphView: View {
     let project: String
     var commandemPath: String?
-    var onOpenSession: (String) -> Void
+    var onOpenSession: (String, String) -> Void
 
     @State private var data: SessionGraphData?
     @State private var loading = true
@@ -86,10 +86,12 @@ struct SessionGraphView: View {
     private func graph(_ data: SessionGraphData) -> some View {
         // Index helpers.
         let title = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, displayTitle($0)) })
-        let branch = data.edges.filter { $0.kind == "branch" }
+        let branch = data.edges.filter { $0.kind == "branch" || $0.kind == "handoff" }
         let similar = data.edges.filter { $0.kind == "similar" }
         // child -> parent (branch lineage)
         let parentOf = Dictionary(branch.map { ($0.child, $0.parent) }, uniquingKeysWith: { a, _ in a })
+        let lineageKind = Dictionary(branch.map { ($0.child, $0.kind ?? "branch") },
+                                     uniquingKeysWith: { a, _ in a })
         // node -> [(otherID, weight)] strongest first (similarity)
         var relatedOf: [String: [(String, Double)]] = [:]
         for e in similar {
@@ -103,10 +105,7 @@ struct SessionGraphView: View {
             LazyVStack(alignment: .leading, spacing: Space.sm) {
                 ForEach(data.nodes) { node in
                     Button {
-                        // Only claude sessions resume in commandem's chat (the
-                        // proxy is claude); codex/gemini nodes are view-only --
-                        // they show the cross-agent topical relationship.
-                        if (node.source ?? "claude") == "claude" { onOpenSession(node.id) }
+                        onOpenSession(node.id, node.source ?? "claude")
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
@@ -121,7 +120,9 @@ struct SessionGraphView: View {
                                     .font(.caption2.monospaced()).foregroundStyle(.tertiary)
                             }
                             if let p = parentOf[node.id], let pt = title[p] {
-                                Text("↳ forked from \(pt)")
+                                Text(lineageKind[node.id] == "handoff"
+                                     ? "↳ handed off from \(pt)"
+                                     : "↳ forked from \(pt)")
                                     .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                             }
                             if let rels = relatedOf[node.id], let top = rels.first, let rt = title[top.0] {
@@ -135,9 +136,7 @@ struct SessionGraphView: View {
                                        in: RoundedRectangle(cornerRadius: Radius.md))
                     }
                     .buttonStyle(.plain)
-                    .help((node.source ?? "claude") == "claude"
-                          ? "Open this session in chat"
-                          : "\(ChatAgentPrefs.label(node.source ?? "")) session (view-only in this graph)")
+                    .help("Open this \(ChatAgentPrefs.label(node.source ?? "claude")) session in chat")
                 }
             }
             .padding(Space.sm)

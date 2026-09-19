@@ -210,6 +210,8 @@ extension ChatPaneView {
             ChatProviderPicker(agent: $chatAgent, model: $chatModel,
                                commandemPath: model.commandemPath, effort: $chatEffort,
                                account: agentAccount,
+                               canHandoff: !chat.messages.isEmpty,
+                               onHandoff: beginAgentHandoff,
                                onOpenSettings: { model.openSettings(.chat) })
             rewindBar
             // Not "Message <project>" -- a project isn't a person, and the

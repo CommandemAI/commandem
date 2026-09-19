@@ -11,7 +11,31 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 )
+
+func TestSessionHandoffRecorderWritesOnceAfterDestinationExists(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	recorder := newSessionHandoffRecorder(ChatOpts{
+		Project: "P", HandoffFromSession: "claude-parent", HandoffFromAgent: "claude",
+	}, "codex")
+	recorder.record("codex-child")
+	recorder.record("later-child")
+
+	got, err := sessiongraph.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("recorded handoffs = %d, want 1: %+v", len(got), got)
+	}
+	b := got[0]
+	if b.Project != "P" || b.Parent != "claude-parent" || b.Child != "codex-child" ||
+		b.Kind != "handoff" || b.ParentSource != "claude" || b.ChildSource != "codex" {
+		t.Fatalf("handoff = %+v", b)
+	}
+}
 
 func TestCodexFailureDiagnosticSurvivesExitOne(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())

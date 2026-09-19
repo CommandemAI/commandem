@@ -156,19 +156,28 @@ func Generate(project string, data []SessionData, recorded []Branch, embed func(
 	}
 	hasParent := map[string]bool{}
 	seenBranch := map[string]bool{}
-	addBranch := func(parent, child string, bp int) {
+	nodeIDs := map[string]bool{}
+	for _, node := range g.Nodes {
+		nodeIDs[node.ID] = true
+	}
+	addBranch := func(parent, child string, bp int, kind string) {
+		// Recorded lineage can outlive a provider's local transcript. Keep the
+		// append-only audit record, but don't draw an edge to a missing node.
+		if !nodeIDs[parent] || !nodeIDs[child] {
+			return
+		}
 		if seenBranch[parent+">"+child] || seenBranch[child+">"+parent] {
 			return
 		}
 		seenBranch[parent+">"+child] = true
 		hasParent[child] = true
-		g.Edges = append(g.Edges, Edge{Parent: parent, Child: child, BranchPoint: bp, Kind: "branch"})
+		g.Edges = append(g.Edges, Edge{Parent: parent, Child: child, BranchPoint: bp, Kind: lineageKind(kind)})
 	}
 
 	// 1. Authoritative recorded lineage.
 	for _, b := range recorded {
-		if b.Project == project {
-			addBranch(b.Parent, b.Child, b.BranchPoint)
+		if project == "" || b.Project == project {
+			addBranch(b.Parent, b.Child, b.BranchPoint, b.Kind)
 		}
 	}
 
@@ -186,7 +195,7 @@ func Generate(project string, data []SessionData, recorded []Branch, embed func(
 			if k < len(a.Times) && k < len(b.Times) && b.Times[k].Before(a.Times[k]) {
 				parent, child = b.ID, a.ID
 			}
-			addBranch(parent, child, k)
+			addBranch(parent, child, k, "branch")
 		}
 	}
 

@@ -366,6 +366,11 @@ type ChatOpts struct {
 	Fork                 bool   // with ResumeID: branch into a NEW session (--fork-session)
 	Model                string // claude --model; "" / "default" -> claude default
 	Effort               string // claude --effort low|medium|high; "" -> default
+	// HandoffFromSession records the source conversation when this fresh chat's
+	// first turn succeeds. The context itself remains an ordinary, visible user
+	// message; these fields only preserve graph provenance locally.
+	HandoffFromSession string
+	HandoffFromAgent   string
 	// InteractiveApproval opts this session into per-tool Allow/Deny
 	// prompts (the chat client proves it can render them). Claude uses its
 	// hook gate; Codex uses app-server and Gemini uses ACP in watched/default
@@ -1861,7 +1866,8 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 
 	go sendTurns(ctx, stdin, turns, emit, &sentUserTurn, &pending, &stdinMu, senderDone)
 
-	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, emit, &pending, agentStore, tail, rs, rec)
+	handoff := newSessionHandoffRecorder(opts, "claude")
+	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, emit, &pending, agentStore, tail, rs, rec, handoff)
 
 	// Drain any in-flight sidecar so a late sidecar_result/error isn't
 	// written to a torn-down stdout after the main loop returns.
@@ -2113,7 +2119,7 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, e
 // mid-turn `pending` depth on each turn-terminal event, and records
 // claude's completed messages into the sidecar context tail. Returns the
 // live session id and any scanner error.
-func pumpOutput(stdout io.Reader, workingDir, project, account string, emit func(ChatEvent), pending *atomic.Int32, agentStore *Store, tail *convTail, rs *reseedHolder, rec *refusalRecorder) (string, error) {
+func pumpOutput(stdout io.Reader, workingDir, project, account string, emit func(ChatEvent), pending *atomic.Int32, agentStore *Store, tail *convTail, rs *reseedHolder, rec *refusalRecorder, handoff *sessionHandoffRecorder) (string, error) {
 	var thinkFilter liveThinkingFilter // per proxy session: live turns only (replay never runs through here)
 	var liveSessionID string
 	storeProject := project
@@ -2197,6 +2203,13 @@ func pumpOutput(stdout io.Reader, workingDir, project, account string, emit func
 			// question sees what the main agent just said.
 			if e.Event == "message" && tail != nil {
 				tail.add(e.Role, e.Text)
+			}
+			// A handoff becomes an edge only after the destination completes its
+			// first real turn. A fresh provider process emits a session id before
+			// input; recording there would leave phantom graph nodes whenever the
+			// user previewed the capsule and backed out.
+			if e.Event == "result" && handoff != nil {
+				handoff.record(liveSessionID)
 			}
 			// Persist headroom telemetry for the future empirical
 			// model. Off the caller goroutine so a slow/stalled disk

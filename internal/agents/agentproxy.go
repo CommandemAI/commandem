@@ -18,9 +18,42 @@ import (
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/geminibin"
 	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/sources/codex"
 	"github.com/Scarcrux/commandem/internal/sources/gemini"
 )
+
+type sessionHandoffRecorder struct {
+	once        sync.Once
+	project     string
+	parent      string
+	parentAgent string
+	childAgent  string
+}
+
+func newSessionHandoffRecorder(opts ChatOpts, childAgent string) *sessionHandoffRecorder {
+	parent := strings.TrimSpace(opts.HandoffFromSession)
+	if parent == "" {
+		return nil
+	}
+	return &sessionHandoffRecorder{
+		project: opts.Project, parent: parent,
+		parentAgent: strings.TrimSpace(opts.HandoffFromAgent),
+		childAgent:  strings.TrimSpace(childAgent),
+	}
+}
+
+func (r *sessionHandoffRecorder) record(child string) {
+	if r == nil || child == "" || child == r.parent {
+		return
+	}
+	r.once.Do(func() {
+		_ = sessiongraph.Record(sessiongraph.Branch{
+			Project: r.project, Parent: r.parent, Child: child, Kind: "handoff",
+			ParentSource: r.parentAgent, ChildSource: r.childAgent,
+		})
+	})
+}
 
 // TurnAgent drives a coding-agent CLI in the RESUME-PER-TURN model: unlike
 // claude's persistent stream-json stdin process (chat.go), each user turn is a
@@ -100,6 +133,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text})
 	}
 	var decisions chan decisionLine
+	handoff := newSessionHandoffRecorder(opts, agent.Name())
 	resumeID := opts.ResumeID
 	if resumeID == ResumeLatest {
 		resumeID = ""
@@ -264,6 +298,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			if result.err != nil {
 				emit(ChatEvent{Event: "error", Ts: nowRFC(), Message: result.err.Error()})
 			} else if result.terminal != nil {
+				handoff.record(result.sid)
 				emit(*result.terminal)
 			}
 		case line, ok := <-lines:
