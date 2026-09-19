@@ -5434,7 +5434,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   issue = 0
 
   [[phase.task]]
-    title = "Generate the pairing QR from Settings > System > Devices & pairing and complete it from iPhone Camera"
+    title = "Generate the pairing QR from Settings > Mobile > Connect your iPhone and complete it from iPhone Camera"
 
   [[phase.comment]]
     text = "2026-09-19 implementation landed in 622efc59. Trigger reproduced: the physical QR scan generated zero server attempts because commandem:// was not registered. Change: generated Info.plist now registers the scheme; Camera-open URLs route through the same strict PairingPayload and token exchange as the in-app scanner; setup shows progress/failure. Evidence: 43/43 SwiftPM tests and 47/47 iPhone 16 simulator tests pass; generated plist reports commandem; simctl openurl presents the native Open in Commandem prompt, visually captured. Claim boundary: phase remains now until the updated app is installed on a real iPhone and phase 349 completes status, chat, and approval."
