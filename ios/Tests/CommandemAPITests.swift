@@ -83,6 +83,15 @@ private final class CancellationProbe: @unchecked Sendable {
 @MainActor
 final class CommandemAPITests: XCTestCase {
 
+    func testDemoSessionsSupportAllAgentsAndProviderFilters() async throws {
+        let api = CommandemAPI(baseURL: "", token: "", demo: true)
+        let all = try await api.sessions(project: "commandem", provider: "all")
+        let codex = try await api.sessions(project: "commandem", provider: "codex")
+        XCTAssertEqual(Set(all.compactMap(\.provider)), Set(["claude", "codex", "gemini"]))
+        XCTAssertEqual(codex.count, 1)
+        XCTAssertEqual(codex.first?.provider, "codex")
+    }
+
     override func setUp() {
         super.setUp()
         URLProtocol.registerClass(StubURLProtocol.self)

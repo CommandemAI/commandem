@@ -9,10 +9,12 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/agentcli"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/appprefs"
 	"github.com/Scarcrux/commandem/internal/approvals"
@@ -75,6 +77,16 @@ func normalizedWebChatProvider(raw string) string {
 func webSessionsFor(provider, workingDir string) ([]webChatSession, error) {
 	out := []webChatSession{}
 	switch provider {
+	case "all":
+		groups := make([][]webChatSession, 0, 4)
+		for _, source := range []string{"claude", "codex", "gemini", "local"} {
+			rows, err := webSessionsFor(source, workingDir)
+			if err != nil {
+				return nil, fmt.Errorf("%s sessions: %w", source, err)
+			}
+			groups = append(groups, rows)
+		}
+		return mergeWebChatSessions(groups...), nil
 	case "claude":
 		rows, err := claude.Sessions(workingDir)
 		for _, row := range rows {
@@ -112,6 +124,33 @@ func webSessionsFor(provider, workingDir string) ([]webChatSession, error) {
 	default:
 		return nil, fmt.Errorf("unsupported chat provider %q", provider)
 	}
+}
+
+// mergeWebChatSessions makes provider-qualified history read like one project
+// history. Unknown activity sorts last; deterministic provider/id ties keep the
+// list stable between refreshes instead of making rows jump around.
+func mergeWebChatSessions(groups ...[]webChatSession) []webChatSession {
+	out := []webChatSession{}
+	for _, group := range groups {
+		out = append(out, group...)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.LastActivity == nil && b.LastActivity != nil {
+			return false
+		}
+		if a.LastActivity != nil && b.LastActivity == nil {
+			return true
+		}
+		if a.LastActivity != nil && b.LastActivity != nil && !a.LastActivity.Equal(*b.LastActivity) {
+			return a.LastActivity.After(*b.LastActivity)
+		}
+		if a.Provider != b.Provider {
+			return a.Provider < b.Provider
+		}
+		return a.ID < b.ID
+	})
+	return out
 }
 
 // --- GET /api/session: one session's messages (read-only transcript) ---
@@ -193,6 +232,7 @@ type webChatProviderOption struct {
 	EffortsByModel map[string][]string `json:"efforts_by_model,omitempty"`
 	DefaultModel   string              `json:"default_model"`
 	DefaultEffort  string              `json:"default_effort"`
+	IsDefault      bool                `json:"is_default,omitempty"`
 }
 
 func menubarChatDefault(kind, provider string) string {
@@ -220,6 +260,16 @@ func includeChatDefault(values []string, selected string) []string {
 
 func (s *webServer) handleChatOptions(w http.ResponseWriter, r *http.Request) {
 	codexCatalog, _ := codexsrc.Models()
+	projectAgent := ""
+	if pattern := strings.TrimSpace(r.URL.Query().Get("project")); pattern != "" {
+		if match, code := resolveProject(pattern); code == 0 {
+			projectAgent = match.AgentCLI
+		}
+	}
+	defaultProvider := agentcli.DefaultAgent
+	if resolved, err := agentcli.ResolveWithDefault("", projectAgent, globalDefaultAgent()); err == nil {
+		defaultProvider = resolved.Name
+	}
 	localModels := []string{}
 	ctx, cancel := context.WithTimeout(r.Context(), time.Second)
 	defer cancel()
@@ -236,6 +286,7 @@ func (s *webServer) handleChatOptions(w http.ResponseWriter, r *http.Request) {
 			Efforts:        includeChatDefault(efforts, defaultEffort),
 			EffortsByModel: byModel,
 			DefaultModel:   defaultModel, DefaultEffort: defaultEffort,
+			IsDefault: id == defaultProvider,
 		}
 	}
 	writeJSON(w, map[string]any{"providers": []webChatProviderOption{

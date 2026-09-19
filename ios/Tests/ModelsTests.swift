@@ -12,11 +12,12 @@ final class ModelsTests: XCTestCase {
             id: "codex", label: "Codex", models: ["default", "gpt-x"],
             efforts: ["default", "low", "high"],
             effortsByModel: ["gpt-x": ["medium", "xhigh"]],
-            defaultModel: "gpt-x", defaultEffort: "xhigh")
+            defaultModel: "gpt-x", defaultEffort: "xhigh", isDefault: true)
         XCTAssertEqual(option.effortChoices(model: "gpt-x"), ["default", "medium", "xhigh"])
         XCTAssertEqual(option.effortChoices(model: "default"), ["default", "low", "high"])
         XCTAssertEqual(option.initialModel, "gpt-x")
         XCTAssertEqual(option.initialEffort, "xhigh")
+        XCTAssertEqual(option.isDefault, true)
         XCTAssertEqual(option.modelLabel("default"), "Codex decides")
         XCTAssertEqual(option.effortLabel("xhigh"), "Extra high")
     }

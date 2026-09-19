@@ -5449,4 +5449,26 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Verify mixed content, size limits, missing files, and a scripted QR fixture"
+
+[[phase]]
+  design = "docs/design-510-mobile-all-agent-history.md"
+  title = "Show one visible all-agent chat history on mobile"
+  status = "now"
+  note = "Trigger: the physical iPhone check made 13 existing Codex sessions look absent because mobile silently defaulted the project history to Claude behind a toolbar picker. Evidence: the live provider-qualified endpoint returned the sessions immediately after switching agents. The linked design adds a newest-first All agents projection and visible filters while preserving provider-qualified resume identity."
+  milestone = "Mobile remote access"
+  issue = 0
+
+  [[phase.task]]
+    title = "Merge provider-qualified session histories on the authenticated server"
+
+  [[phase.task]]
+    title = "Default mobile history to visible All agents filters with explicit new-chat provider"
+    done = true
+
+  [[phase.task]]
+    title = "Install and field-check the combined history on the paired iPhone"
+
+  [[phase.comment]]
+    text = "IMPLEMENTED 2026-09-19. The authenticated API now accepts provider=all and merges Claude, Codex, Gemini, and local histories newest-first while retaining provider identity. Mobile defaults to a visible All agents chip row, labels every session by provider, and names the configured project/global default in its New chat action. Demo history now proves mixed-provider rendering and honors filters. Evidence: focused Go tests, go test ./..., go vet ./..., 45/45 SwiftPM tests, 49/49 iPhone 16 simulator tests, and a scripted simulator screenshot visually confirm the filters and mixed Claude/Codex/Gemini rows without clipping. Claim boundary: installation and interaction on the paired physical iPhone remain task 3."
+    at = "2026-09-19T16:53:07Z"
 # <<< commandem roadmap <<<

@@ -1,10 +1,9 @@
 import SwiftUI
 import UIKit
 
-// The Chat tab: pick a project -> see its Claude sessions -> open one to read
-// the transcript and CONTINUE the conversation, with the resumed turn streaming
-// live from the Mac. The full Cursor "steer the agent from your phone" leg,
-// data never leaving the machine.
+// The Chat tab: pick a project -> see its provider-qualified sessions -> open
+// one to read the transcript and CONTINUE the conversation, with the resumed
+// turn streaming live from the Mac. Data never leaves the paired machine.
 
 struct ChatView: View {
     @EnvironmentObject var api: CommandemAPI
@@ -21,8 +20,18 @@ struct ChatView: View {
         #endif
     }
 
+    private var directHistoryFixture: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["COMMANDEM_IOS_CHAT_HISTORY"] == "1"
+        #else
+        false
+        #endif
+    }
+
     var body: some View {
-        if directTranscriptFixture {
+        if directHistoryFixture {
+            NavigationStack { SessionListView(project: "commandem") }
+        } else if directTranscriptFixture {
             NavigationStack {
                 ChatSessionView(project: "commandem", sessionID: "a1b2c3d4",
                                 title: "Mobile transcript", provider: "codex",
@@ -83,6 +92,11 @@ struct ChatView: View {
 }
 
 // The sessions for one project, newest first, plus a "New chat" entry.
+private struct ChatHistoryFilter: Identifiable {
+    let id: String
+    let label: String
+}
+
 struct SessionListView: View {
     @EnvironmentObject var api: CommandemAPI
     @EnvironmentObject var reach: ReachabilityModel
@@ -91,19 +105,57 @@ struct SessionListView: View {
     @State private var loading = true
     @State private var error: String?
     @State private var providers = ChatProviderOption.fallbacks
-    @State private var provider = "claude"
+    @State private var provider = "all"
+
+    private var historyFilters: [ChatHistoryFilter] {
+        [ChatHistoryFilter(id: "all", label: "All agents")]
+            + providers.map { ChatHistoryFilter(id: $0.id, label: $0.label) }
+    }
+
+    private var creationProviderID: String {
+        provider == "all"
+            ? (providers.first(where: { $0.isDefault == true })?.id ?? "claude")
+            : provider
+    }
 
     private var selectedProvider: ChatProviderOption {
-        providers.first(where: { $0.id == provider }) ?? ChatProviderOption.fallbacks[0]
+        providers.first(where: { $0.id == creationProviderID }) ?? ChatProviderOption.fallbacks[0]
     }
 
     var body: some View {
         List {
             Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(historyFilters) { filter in
+                            Button {
+                                provider = filter.id
+                            } label: {
+                                Text(filter.label)
+                                    .font(.caption.weight(provider == filter.id ? .semibold : .regular))
+                                    .foregroundStyle(provider == filter.id ? Color.white : Color.primary)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background {
+                                        Capsule().fill(provider == filter.id
+                                            ? Color.accentColor
+                                            : Color(.secondarySystemFill))
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(provider == filter.id ? .isSelected : [])
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+                .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                .accessibilityLabel("Chat history agent filter")
+            }
+            Section {
                 NavigationLink(value: ChatRoute(project: project, sessionID: "", title: "New chat",
-                                                provider: provider, model: selectedProvider.initialModel,
+                                                provider: creationProviderID, model: selectedProvider.initialModel,
                                                 effort: selectedProvider.initialEffort)) {
-                    Label("New chat", systemImage: "plus.bubble")
+                    Label("New \(selectedProvider.label) chat", systemImage: "plus.bubble")
                 }
             }
             if !sessions.isEmpty {
@@ -137,15 +189,6 @@ struct SessionListView: View {
         }
         .navigationTitle(project)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Picker("Agent", selection: $provider) {
-                    ForEach(providers) { Text($0.label).tag($0.id) }
-                }
-                .pickerStyle(.menu)
-                .accessibilityLabel("Chat agent")
-            }
-        }
         .safeAreaInset(edge: .top) {
             ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
                                onRetry: { Task { await retry() } })
@@ -177,7 +220,7 @@ struct SessionListView: View {
     }
 
     private func loadOptions() async {
-        if let loaded = try? await api.chatOptions(), !loaded.isEmpty { providers = loaded }
+        if let loaded = try? await api.chatOptions(project: project), !loaded.isEmpty { providers = loaded }
     }
 
     private func providerLabel(_ id: String) -> String {
@@ -276,7 +319,7 @@ struct ChatSessionView: View {
             }
         }
         .task {
-            if let loaded = try? await api.chatOptions(), !loaded.isEmpty { providers = loaded }
+            if let loaded = try? await api.chatOptions(project: project), !loaded.isEmpty { providers = loaded }
             normalizeSelections()
             await loadTranscript()
         }
