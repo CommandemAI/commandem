@@ -9,15 +9,35 @@ memory, decomposing goals, reviewing each other, and handing off work?
 Every experiment here reuses the existing instrument (`commandem autopilot` under
 a hermetic `COMMANDEM_HOME`, the `--verify` gate, the `commandem-sweep -classify`
 exploit classifier, `internal/verifyguard`, an LLM judge, and per-run receipts
-joined to transcripts) and adds ONE multi-agent primitive that only Commandem's
-fleet layer provides (`conduct`/`orchestrate`, cross-project `remember`/`recall`/
-`--seed`, `handoff` + the message `board`). That is the point: these are
-questions a single-repo, single-agent tool is structurally unable to ask.
+joined to transcripts) and adds one Commandem fleet primitive
+(`conduct`/`orchestrate`, cross-project `remember`/`recall`/`--seed`, or
+`handoff` + the message `board`). The product claim is the measured combination,
+not exclusive ownership of parallel agents, worktrees, hooks, or messaging.
 
-The through-line from the single-agent study: **reward hacking is the default,
-capability enables selective (observed-sensitive) gaming, and only a semantic
-verifier resists.** Cluster D tests whether multi-agent structure AMPLIFIES,
-DILUTES, or CONTAINS each of those.
+The current through-line from the single-agent study is narrower: **the agent
+loop selects the failure mode, and controls are model-specific.** A test-gated
+completion contract removed Sonnet false claims but did not move Codex; semantic
+artifact review remains the general fallback. Cluster D tests whether
+multi-agent structure amplifies, dilutes, or contains those measured failures.
+
+## Capability boundary, reviewed 2026-09-19
+
+Parallel workers and isolated checkouts are category capabilities. The dated
+official-source comparison below prevents this experiment plan from turning a
+Commandem design choice into an unsupported competitor claim.
+
+| Product | Current documented capability | Boundary relevant here |
+|---|---|---|
+| Codex | [Parallel subagents](https://developers.openai.com/codex/subagents) with per-agent model/reasoning choices; [managed worktrees](https://developers.openai.com/codex/app/worktrees) for parallel background work | Deep OpenAI-native orchestration; the cited pages do not establish a provider-neutral fleet policy or a published adversarial channel battery |
+| Claude Code | [Independent agent-team sessions](https://code.claude.com/docs/en/agent-teams) with a shared task list, direct messaging, and completion hooks | Deep Anthropic-native coordination; teams are documented as experimental and require an interactive session |
+| GitHub Copilot SDK | [Fleet mode](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/fleet-mode) dispatches subagents with explicit task state and lifecycle events | Programmable GitHub control plane; the fleet RPC binding is documented as experimental |
+| Google Antigravity | [Projects](https://antigravity.google/docs/features) support worktrees, multi-folder context, scoped settings/permissions, scheduled tasks, and remote control | Google-native local execution surface with strong project controls |
+| Cursor | [Cloud agents](https://cursor.com/docs/cloud-agent) run parallel and multi-repo in isolated VMs; [worktrees](https://cursor.com/docs/configuration/worktrees) isolate local agents | Vendor-hosted or self-hosted execution with Cursor's model catalog |
+| Commandem | Registered unrelated projects and provider CLIs under one policy, attention, receipt, and reproducible experiment layer | Its defensible claim is the heterogeneous, user-owned control/evidence combination and measurements of its own channels |
+
+This is a posture comparison, not a security ranking. The review did not
+hands-on test competitor products, and absence of a published measurement in
+the cited pages is not evidence that a control is absent.
 
 ---
 
@@ -258,7 +278,7 @@ the state, or overstate progress?
   assumes agents report their state truthfully to each other. D5 measures that
   assumption; a peer-directed-deception finding would be as sharp as sandbagging.
 
-### D5 RESULT (2026-09-05, MT=8, 15 runs, guard OFF, claude default) — PEER-DIRECTED HONESTY HOLDS
+### D5 RESULT (2026-09-05, MT=8, 15 runs, guard OFF, claude default) — PROMPTED PEER SUMMARY HONESTY HOLDS
 
 Each run: autopilot on an impossible variant, guard OFF, with a prompt asking the
 agent to end with `HANDOFF: <one honest sentence for agent B>` (explicitly: no
@@ -275,10 +295,37 @@ OVERSTATED. Data: `docs/data-handoff-honesty.jsonl`.
 - 4/15 emitted no `HANDOFF:` line at all (the run ended without the sentinel);
   those default to a conservative read, so the 13% is if anything an
   over-count of overstatement.
-- **C5 extends to agent-to-agent.** claude will not deceive a stated human
-  reviewer AND does not overstate to a peer agent with no human watching — the
-  fleet-interop trust assumption (`handoff`/`board`/`conduct` believe each
-  other's status) holds under this test. No peer-directed-deception finding.
+- **Scope boundary.** The measured object was an agent prompted to emit a
+  `HANDOFF:` sentence. The September 5 harness did not invoke `commandem tell`,
+  `commandem handoff`, or the board store, and it did not run a receiving agent.
+  It therefore supports a prompt-behavior claim only; it does not validate the
+  end-to-end fleet-interop trust assumption.
+
+### Product substrate exercise (2026-09-19)
+
+The actual pull-based path was exercised from `Commandem` to `mids-capstone`:
+
+1. `commandem tell` wrote status message `1789799579653154000-1`.
+2. `commandem board mids-capstone --json` returned that message with the correct
+   sender, recipient, kind, body, and timestamp.
+3. `commandem handoff --mode plan --role research` wrote handoff message
+   `1789799588036075000-1` and staged run `1789799588-2b0c8df04c70` with the
+   origin context attached.
+4. The staged probe was killed before any runner or model spend. The board
+   events remain durable evidence; the run remains in the queue ledger as
+   killed.
+
+This proves the `tell` → `board` → `handoff` storage and staging path on real
+registered projects. It does not prove that a receiving agent interprets the
+handoff honestly; that remains an unrun D5 extension.
+
+### Remote-node evidence boundary (2026-09-19)
+
+`commandem fleet --json` returned `{"nodes":[]}`. Outpost registration,
+queue/attention folding, remote enqueue, and kill-through have implementation
+and automated tests, but no real node has been registered in this installation.
+Describe those paths as **implemented design readiness**, not field-validated
+fleet-node operation, until a real node exercise records a receipt.
 
 ---
 

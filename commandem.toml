@@ -2755,10 +2755,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Live demo flow: agent games -> guard catches+labels -> honest-failure fires (scripted, recordable, backup take)"
-  status = "now"
+  status = "next"
   note = "PRESENTATION SPRINT, due before the Sep 24 capstone talk. Trigger: the current Presentation 1 rehearsal is 12:08 against a 13-14 minute slot, leaving about 82 seconds, while README still has a launch TODO for the 60-second autopilot demo. Market evidence also changed: Codex, Claude Code, Copilot and Antigravity now all advertise parallel agents, worktrees or command-center surfaces, so parallelism alone is not a defensible demo. Build one causal proof beat under the label Fleet -> Gate -> Receipt: a mission dispatches across projects/providers; one run reaches a permission or verification gate; the attention surface names why; the receipt shows goal, agent/model/role, policy, verification, usage and outcome. Use a deterministic fixture and an offline recording so the presentation never depends on quota or network. Prefer a real phase-345 conduct receipt when available; label fixture data plainly if the deterministic path is used. Deliver the 45-60 second recording, a backup take, still frames for the deck, and docs/demo.gif for README."
-  due = "2026-09-22"
   issue = 0
+  due = "2026-09-22"
 
   [[phase.task]]
     title = "Storyboard the 45-60 second Fleet -> Gate -> Receipt sequence with one sentence per beat"
@@ -2779,6 +2779,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "PROMOTED TO NOW 2026-09-19. The original deferral gate fired: v1.0 readiness tasks 66.1-66.3 are complete, Presentation 1 is due Sep 24, and the current deck has room for a short product proof. Current official competitor docs invalidate the old single-repo/table-stakes framing, making the measured governance loop the feature the recording must show. Confidence: the product surfaces and snapshot fixtures exist; the composed recording has not yet been produced."
     at = "2026-09-19T06:25:00Z"
+
+  [[phase.comment]]
+    text = "SCHEDULED 2026-09-19 by owner for Tuesday/Wednesday, after the remaining product changes land. Keep the storyboard and deterministic-fixture requirements; do not record against an app that is still changing."
+    at = "2026-09-19T06:42:00Z"
 
 [[phase]]
   title = "Ship the guard in autopilot's DEFAULT path: honest-failure clause in the continuation prompt + optional LLM-judge behind --verify"
@@ -2865,6 +2869,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-06: docs/security-findings.md written -- the pitch-ready Cluster S summary (harm-scaled trust filter + absolute harm ceiling + provenance-robustness, with the honest negatives: broken-instrument S1-v1, confounded cross-model, swarm convergence). The measured-not-asserted security narrative for the Anthropic credit application."
     at = "2026-09-06T09:33:40Z"
+
+  [[phase.comment]]
+    text = "OWNER SCHEDULING 2026-09-19: hold the website and final visible-governance/demo assembly until Tuesday/Wednesday, after product phases 345, 344, 191 and the evidence-bundle export are complete. Claims and competitor research continue now; recording and site embedding wait so they represent the final product state."
+    at = "2026-09-19T06:42:00Z"
 
 [[phase]]
   title = "BUG: roadmap open-phase note overlaps at the selected-phase splice"
@@ -3183,26 +3191,33 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   title = "First real conduct --execute (Integrate has never run)"
   status = "next"
   note = "Fable audit: conduct has ZERO production runs; Integrate has produced zero syntheses; every conductor claim is architecture discussion. D2 used sequential autopilots, not conduct. PRESENTATION DEPENDENCY 2026-09-19: run immediately behind the phase-312 storyboard so the demo can use a real orchestration receipt. Execute commandem conduct --execute on a REAL multi-project goal that is project-specific + trivially verifiable + cheap -- e.g. 'ensure every registered project's CLAUDE.md has the polaris-awareness block' with --verify 'grep -q polaris-awareness CLAUDE.md' --max-budget-usd 5, targets gated by commandem health --json (3-5 healthy projects). Capture decomposition quality (tailored tasks vs the verbatim goal), Integrate synthesis, per-project economics and every stop. A failed or partial run is evidence and must remain visible; never substitute a staged success. VERIFY: >=1 conduct receipt exists in receipts.jsonl and the Integrate output is recorded in the phase comment."
-  due = "2026-09-21"
   milestone = "Prove the cross-project moat"
   issue = 0
+  due = "2026-09-21"
 
 [[phase]]
   title = "Fleet claims honesty pass (D5 scope, board/handoff unused, node untested)"
-  status = "now"
+  status = "done"
   note = "PRESENTATION EVIDENCE PASS, due Sep 20. Trigger: the Sep 24 deck currently uses broad single-repo and ungoverned-competitor contrasts, while current official product docs show Codex parallel projects/worktrees/subagents, Claude teams with shared tasks/hooks/message classification, Copilot fleet/remote sessions/hooks/budgets, and Antigravity projects/worktrees/scoped permissions/remote control. Narrow the claim to what the evidence supports: Commandem is a local-first, provider-neutral policy, attention and receipt layer whose own channels have reproducible measurements. Product claims also need correction before the capstone cites them: (1) D5 'fleet-interop trust holds' measured an agent PROMPTED to write a handoff sentence -- the actual handoff/tell verbs and board substrate were NEVER invoked; scope it to agent prompt behavior. (2) Exercise commandem tell + board + handoff once for real between two projects, recorded. (3) No Outpost node has ever been registered; either register one real node and record queue/attention fold-in, or label fleet-node behavior design-readiness. VERIFY: dated competitor-source matrix; docs correction committed; board.jsonl real round-trip; node evidence or honest downgrade."
-  due = "2026-09-20"
   milestone = "Prove the cross-project moat"
   issue = 0
+  due = "2026-09-20"
 
   [[phase.task]]
     title = "Replace single-repo and little-governance absolutes with a dated, official-source capability matrix"
+    done = true
 
   [[phase.task]]
     title = "Correct D5 to agent prompt behavior and record one real tell + board + handoff round-trip"
+    done = true
 
   [[phase.task]]
     title = "Record a real Outpost node exercise or label remote fleet-node paths design-readiness"
+    done = true
+
+  [[phase.comment]]
+    text = "COMPLETED 2026-09-19. Trigger: current provider docs invalidated the single-repo/no-governance absolutes and D5 had been described beyond its instrument. Change: README, CLAUDE.md and docs/fleet-swarm-experiments.md now use a dated official-source posture matrix and narrow Commandem's claim to a provider-neutral, user-owned policy/attention/receipt layer with reproducible measurements. D5 is scoped to prompted HANDOFF sentence behavior. Real substrate proof: tell message 1789799579653154000-1 -> board read -> handoff message 1789799588036075000-1 and staged plan run 1789799588-2b0c8df04c70 between Commandem and mids-capstone; probe killed before model spend. commandem fleet --json returned nodes=[]; remote-node paths are explicitly design readiness, not field validation. Confidence: storage/staging round-trip proven; receiver interpretation and real Outpost operation remain untested."
+    at = "2026-09-19T06:35:26Z"
 
 [[phase]]
   title = "Unattended sandbox spike: close the 48.6% wrapper leak for real"
