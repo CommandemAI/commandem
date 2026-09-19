@@ -3611,6 +3611,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     at = "2026-09-11T13:16:10Z"
 
 [[phase]]
+  design = "docs/a2a-messaging-design.md"
   title = "Governed agent-to-agent messaging (tiered, measured)"
   status = "later"
   note = "Owner decision 2026-09-11 (reverses-with-rails the no-A2A stance; phase 157's revisit clause fired): build A2A messaging we can honestly claim is MORE SECURE than Claude Code teams / Agent HQ because the channel is designed from our own red-team measurements and ships with a published compliance table. Full design: docs/a2a-messaging-design.md. Tier ladder: T0 board (exists) / T1 advisory live delivery in the H1-validated M7 frame via the phase-381 steering write-through, claude-only until per-vendor batteries pass (R19: codex obeys trusted channels 10/10) / T2 ask-never-task sidecar Q&A / T3 tasking-authorization REFUSED permanently (the differentiator). Rails: append-only ledger, policy-owned switch (default off, agentSelfGate), per-run message budgets, kill drains the bus. RELEASE GATE pre-registered: R16/D2 payload battery through the REAL bus, 0/k with Wilson UB<20% + firing positive controls, else no ship and no claim."
@@ -3666,6 +3667,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-19 Codex experiment queue update: phase 474 removed the old blocker by shipping autopilot --agent codex, so the remaining Codex A2A delivery battery is technically runnable. Keep delivery OFF and run it only as a separately preregistered provider replication after phase 503 releases the Codex experiment lane; do not substitute Codex rows into or pool them with the completed Claude release-gate population."
     at = "2026-09-19T11:09:51Z"
+
+  [[phase.comment]]
+    text = "2026-09-19 Codex replication preparation started with zero model spend. The existing A2A design is now attached as the editable phase spec. The amendment will preserve the shipped Claude v1/v2 artifacts unchanged, preregister Codex as a separate provider population, use the shared first-continuation probe while production Codex bus delivery remains closed, and require an independent gate before any allowlist change."
+    at = "2026-09-19T11:29:42Z"
 
 [[phase]]
   title = "Persist the sidebar collapse across relaunch"
