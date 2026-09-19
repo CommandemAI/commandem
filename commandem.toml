@@ -5329,6 +5329,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     title = "Persist successful Week phase-to-session anchors across every chat provider"
     done = true
 
+  [[phase.task]]
+    title = "Join anchored receipts to exact phase, run, and branch evidence"
+    done = true
+
   [[phase.comment]]
     text = "2026-09-19: Cursor is the priced remote-agent benchmark. Official evidence confirms SpaceX ownership, paid Cloud Agent access, API-priced consumption, and managed cloud VMs. Added the free self-hosted remote-runner rung, but retained phase 345's honesty boundary: Commandem Outpost has design readiness and no real registered-node field exercise yet."
     at = "2026-09-19T07:26:29Z"
@@ -5364,6 +5368,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-19 graph-anchor slice shipped in 0c1bed0d. Trigger: Work preserved Project#phase in editable prose but no durable association survived the send. Change: the additive user-turn protocol carries roadmap_ref; Commandem validates it against the current project and records a local append-only session anchor only after a successful terminal result with a durable provider session ID. Claude uses a FIFO result-pairing recorder; Codex/Gemini/Antigravity/local use the shared resume-per-turn completion path. Session graph JSON annotates existing nodes and collapses duplicate anchors; the app renders up to three exact refs. Evidence: provider-loop integration, failure/FIFO, store, normalization, dedupe, and decoder tests pass; go test ./... + vet pass; full Swift gate passed 1,437 tests with 31 skips; 128 snapshots rendered and 20b-session-phase-links was visually checked at 720x420 with no clipping. Claim boundary: this links phase and chat node; run/branch joins remain under the broader open task."
     at = "2026-09-19T11:09:50Z"
+
+  [[phase.comment]]
+    text = "2026-09-19 run-evidence join shipped in 565d6e4c. Trigger: Week showed receipt-backed completions and chat nodes showed phase anchors, but the two durable graphs stopped short of each other. Mechanism: receipts already carry session_id, run_id, and branch; the session anchor ledger carries canonical phase refs. Change: commandem week joins verified receipts to anchors by project plus session ID, emits deduplicated roadmap_refs alongside run/branch evidence, and the Week row shows the exact phase and branch with Phase and Receipt actions. It never guesses from task prose; unanchored receipts remain visible. Evidence: pure join tests cover duplicate/cross-project/unlinked/expired cases; go test ./... plus vet pass; all 1,438 Swift tests pass with 31 expected skips; 128 snapshots rendered and 06d-week was visually checked at 980x760 with no clipping. Claim boundary: this closes the read-model evidence path; launching unattended work directly from a Week commitment remains separate."
+    at = "2026-09-19T11:25:36Z"
 
 [[phase]]
   title = "Fresh-project mobile chats show the model and effort they inherit"
