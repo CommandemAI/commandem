@@ -30,9 +30,47 @@ func ReadHistory(workingDir, id string) (History, error) {
 }
 
 func ReadHistoryAt(home, workingDir, id string) (History, error) {
+	found, err := sessionPathAt(home, workingDir, id)
+	if err != nil {
+		return History{}, err
+	}
+	f, err := os.Open(found)
+	if err != nil {
+		return History{}, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return History{}, err
+	}
+	start := int64(0)
+	if info.Size() > historyBytes {
+		start = info.Size() - historyBytes
+	}
+	if _, err = f.Seek(start, io.SeekStart); err != nil {
+		return History{}, err
+	}
+	r := bufio.NewReader(io.LimitReader(f, historyBytes))
+	if start > 0 {
+		_, _ = r.ReadString('\n')
+	} // discard a partial first record
+	h, err := readHistory(r)
+	h.Truncated = h.Truncated || start > 0
+	return h, err
+}
+
+// SessionPath returns the verified rollout path for an exact session/project
+// pair. It lets read-only callers compare file revisions without parsing an
+// unchanged multi-megabyte transcript.
+func SessionPath(workingDir, id string) (string, bool) {
+	path, err := sessionPathAt("", workingDir, id)
+	return path, err == nil
+}
+
+func sessionPathAt(home, workingDir, id string) (string, error) {
 	root, ok := sessionsRootAt(home)
 	if !ok {
-		return History{}, os.ErrNotExist
+		return "", os.ErrNotExist
 	}
 	var found string
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -61,34 +99,12 @@ func ReadHistoryAt(home, workingDir, id string) (History, error) {
 		return nil
 	})
 	if err != nil {
-		return History{}, err
+		return "", err
 	}
 	if found == "" {
-		return History{}, fmt.Errorf("Codex transcript missing or belongs to another project")
+		return "", fmt.Errorf("Codex transcript missing or belongs to another project")
 	}
-	f, err := os.Open(found)
-	if err != nil {
-		return History{}, err
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return History{}, err
-	}
-	start := int64(0)
-	if info.Size() > historyBytes {
-		start = info.Size() - historyBytes
-	}
-	if _, err = f.Seek(start, io.SeekStart); err != nil {
-		return History{}, err
-	}
-	r := bufio.NewReader(io.LimitReader(f, historyBytes))
-	if start > 0 {
-		_, _ = r.ReadString('\n')
-	} // discard a partial first record
-	h, err := readHistory(r)
-	h.Truncated = h.Truncated || start > 0
-	return h, err
+	return found, nil
 }
 
 func readHistory(r io.Reader) (History, error) {

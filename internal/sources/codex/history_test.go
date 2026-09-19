@@ -23,6 +23,12 @@ func TestHistoryIdentityAndCodexHome(t *testing.T) {
 	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if got, ok := SessionPath("/fixture/project", "thread-1"); !ok || got != path {
+		t.Fatalf("SessionPath = %q, %v; want %q, true", got, ok, path)
+	}
+	if _, ok := SessionPath("/another/project", "thread-1"); ok {
+		t.Fatal("SessionPath accepted a session from another project")
+	}
 	h, err := ReadHistory("/fixture/project", "thread-1")
 	if err != nil || len(h.Messages) != 1 || h.Messages[0].Text != "older" {
 		t.Fatalf("%+v %v", h, err)

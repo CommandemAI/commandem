@@ -118,6 +118,12 @@ struct SessionMessagesResponse: Codable {
     let messages: [ChatMessage]?
 }
 
+struct ChatSessionSnapshot: Equatable {
+    let messages: [ChatMessage]
+    let revision: String?
+    let notModified: Bool
+}
+
 // Redacted projection of the Mac's shared approval registry. Transport
 // details and the decision nonce remain server-only.
 struct RemoteApproval: Codable, Identifiable, Hashable {
