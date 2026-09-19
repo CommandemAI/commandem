@@ -155,9 +155,9 @@ struct ProjectRow: View {
     }
 }
 
-// SettingsView owns the phone shell's palette, native fallback appearance,
-// accent, and accessible semantic status colors. Editor, terminal, and syntax
-// tokens remain desktop-only.
+// SettingsView owns the phone shell's chat display, palette, native fallback
+// appearance, accent, and accessible semantic status colors. Editor, terminal,
+// and syntax tokens remain desktop-only.
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var api: CommandemAPI
@@ -167,6 +167,7 @@ struct SettingsView: View {
     @AppStorage(MobileAppearance.key) private var appearance = MobileAppearance.system.rawValue
     @AppStorage(MobileAccent.key) private var accent = MobileAccent.blue.rawValue
     @AppStorage(MobileThemeSelection.key) private var fullPalette = ""
+    @AppStorage(MobileChatDisplay.showActivityKey) private var showChatActivity = true
     @State private var showAddMac = false
     @State private var showRemoval = false
     @State private var pendingRemoval: MacConnectionProfile?
@@ -268,6 +269,14 @@ struct SettingsView: View {
                     } else if api.themeCatalog.themes.isEmpty {
                         ProgressView("Loading palettes…")
                     }
+                }
+                .mobileThemedRowBackground()
+                Section {
+                    Toggle("Show thinking and tools", isOn: $showChatActivity)
+                } header: {
+                    Text("Chat")
+                } footer: {
+                    Text("Show provider-exposed thinking summaries and tool activity, collapsed by default. Private model reasoning is never requested or inferred.")
                 }
                 .mobileThemedRowBackground()
                 Section {

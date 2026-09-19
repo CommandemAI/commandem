@@ -17,7 +17,14 @@ type History struct {
 	Messages  []HistoryMessage
 	Truncated bool
 }
-type HistoryMessage struct{ Role, Text string }
+type HistoryMessage struct {
+	Role, Text string
+	Details    []HistoryDetail
+}
+type HistoryDetail struct {
+	Kind, CorrelationID, Title, Text, Output, FilePath string
+	Failed                                             bool
+}
 
 const historyBytes = 8 * 1024 * 1024
 const historyRows = 120
@@ -110,8 +117,19 @@ func sessionPathAt(home, workingDir, id string) (string, error) {
 func readHistory(r io.Reader) (History, error) {
 	var h History
 	var responses, events []HistoryMessage
-	appendRow := func(rows *[]HistoryMessage, role, text string) {
-		if (role != "user" && role != "assistant") || strings.TrimSpace(text) == "" {
+	var pending []HistoryDetail
+	toolIndex := map[string]int{}
+	capDetail := func(text string) string {
+		runes := []rune(text)
+		if len(runes) > historyTextRunes {
+			h.Truncated = true
+			return string(runes[:historyTextRunes]) + "\n[Activity truncated for display]"
+		}
+		return text
+	}
+	appendRow := func(rows *[]HistoryMessage, role, text string, details []HistoryDetail) {
+		if (role != "user" && role != "assistant") ||
+			(strings.TrimSpace(text) == "" && len(details) == 0) {
 			return
 		}
 		runes := []rune(text)
@@ -119,7 +137,7 @@ func readHistory(r io.Reader) (History, error) {
 			text = string(runes[:historyTextRunes]) + "\n[Message truncated for display]"
 			h.Truncated = true
 		}
-		*rows = append(*rows, HistoryMessage{role, text})
+		*rows = append(*rows, HistoryMessage{Role: role, Text: text, Details: details})
 		if len(*rows) > historyRows {
 			copy(*rows, (*rows)[1:])
 			*rows = (*rows)[:historyRows]
@@ -133,27 +151,64 @@ func readHistory(r io.Reader) (History, error) {
 			Type    string
 			Payload struct {
 				Type, Role, Message string
+				ID                  string `json:"id"`
+				CallID              string `json:"call_id"`
+				Name, Input         string
 				Content             []struct{ Type, Text string }
+				Summary             []struct{ Type, Text string }
+				Output              json.RawMessage
 			}
 		}
 		if json.Unmarshal(sc.Bytes(), &line) != nil {
 			continue
 		}
 		p := line.Payload
-		if line.Type == "response_item" && p.Type == "message" {
+		if line.Type == "response_item" && p.Type == "reasoning" {
+			var parts []string
+			for _, item := range p.Summary {
+				if strings.TrimSpace(item.Text) != "" {
+					parts = append(parts, item.Text)
+				}
+			}
+			if text := capDetail(strings.Join(parts, "\n")); text != "" {
+				pending = append(pending, HistoryDetail{Kind: "thinking", Title: "Thinking", Text: text})
+			}
+		} else if line.Type == "response_item" && p.Type == "custom_tool_call" {
+			if len(pending) < historyRows {
+				id := p.CallID
+				if id == "" {
+					id = p.ID
+				}
+				toolIndex[id] = len(pending)
+				pending = append(pending, HistoryDetail{
+					Kind: "tool", CorrelationID: id, Title: p.Name,
+					Text: capDetail(p.Input),
+				})
+			}
+		} else if line.Type == "response_item" && p.Type == "custom_tool_call_output" {
+			if index, ok := toolIndex[p.CallID]; ok && index < len(pending) {
+				pending[index].Output = capDetail(codexOutputText(p.Output))
+			}
+		} else if line.Type == "response_item" && p.Type == "message" {
 			var parts []string
 			for _, c := range p.Content {
 				if c.Type == "input_text" || c.Type == "output_text" {
 					parts = append(parts, c.Text)
 				}
 			}
-			appendRow(&responses, p.Role, strings.Join(parts, "\n"))
+			details := []HistoryDetail(nil)
+			if p.Role == "assistant" {
+				details = append(details, pending...)
+				pending = nil
+				toolIndex = map[string]int{}
+			}
+			appendRow(&responses, p.Role, strings.Join(parts, "\n"), details)
 		} else if line.Type == "event_msg" {
 			if p.Type == "user_message" {
-				appendRow(&events, "user", p.Message)
+				appendRow(&events, "user", p.Message, nil)
 			}
 			if p.Type == "agent_message" {
-				appendRow(&events, "assistant", p.Message)
+				appendRow(&events, "assistant", p.Message, nil)
 			}
 		}
 	}
@@ -164,4 +219,25 @@ func readHistory(r io.Reader) (History, error) {
 		h.Messages = events
 	}
 	return h, sc.Err()
+}
+
+func codexOutputText(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return text
+	}
+	var blocks []struct{ Text string }
+	if json.Unmarshal(raw, &blocks) != nil {
+		return ""
+	}
+	var parts []string
+	for _, block := range blocks {
+		if strings.TrimSpace(block.Text) != "" {
+			parts = append(parts, block.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
 }

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -27,12 +28,12 @@ import (
 func TestReadTranscriptMessages(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "s.jsonl")
-	// user (string content) + assistant (array content) + a system line (skipped)
-	// + a torn line (skipped).
+	// User text + assistant text/activity + a correlated tool result, plus a
+	// system line and torn line that remain skipped.
 	lines := `{"type":"system","message":{"role":"system","content":"init"}}
 {"type":"user","timestamp":"2026-07-08T10:00:00Z","message":{"role":"user","content":"hello there"}}
-{"type":"assistant","timestamp":"2026-07-08T10:00:05Z","message":{"role":"assistant","content":[{"type":"text","text":"hi"},{"type":"tool_use","name":"bash"},{"type":"text","text":"back"}]}}
-{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"x"}]}}
+{"type":"assistant","timestamp":"2026-07-08T10:00:05Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"Checking the path."},{"type":"text","text":"hi"},{"type":"tool_use","id":"tu1","name":"Bash","input":{"command":"go test ./..."}},{"type":"text","text":"back"}]}}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tu1","content":"ok"}]}}
 {not json
 `
 	if err := os.WriteFile(path, []byte(lines), 0o644); err != nil {
@@ -42,20 +43,62 @@ func TestReadTranscriptMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// system skipped; the tool_result-only user turn is empty -> skipped;
-	// torn line skipped. Left: 1 user + 1 assistant.
+	// System and torn lines stay skipped; tool_result attaches to the assistant
+	// activity instead of becoming a fake user bubble.
 	if len(msgs) != 2 {
 		t.Fatalf("got %d messages, want 2: %+v", len(msgs), msgs)
 	}
 	if msgs[0].Role != "user" || msgs[0].Text != "hello there" {
 		t.Errorf("user msg = %+v", msgs[0])
 	}
-	// assistant text blocks concatenated, tool_use dropped.
+	// Assistant text stays concise while provider-exposed activity is retained.
 	if msgs[1].Role != "assistant" || msgs[1].Text != "hi\nback" {
 		t.Errorf("assistant msg = %+v", msgs[1])
 	}
+	if details := msgs[1].Details; len(details) != 2 ||
+		details[0].Kind != "thinking" || details[0].Text != "Checking the path." ||
+		details[1].Kind != "tool" || details[1].CorrelationID != "tu1" ||
+		details[1].Output != "ok" {
+		t.Errorf("assistant activity = %+v", details)
+	}
 	if msgs[1].TS.IsZero() {
 		t.Errorf("timestamp not parsed: %+v", msgs[1])
+	}
+}
+
+func TestBoundWebChatMessagesPrefersThinkingAndRecentTools(t *testing.T) {
+	var messages []webChatMessage
+	for i := 0; i < webTranscriptRows+5; i++ {
+		messages = append(messages, webChatMessage{Role: "user", Text: fmt.Sprintf("turn-%d", i)})
+	}
+	details := []webChatDetail{{Kind: "tool", Title: "old-tool"}}
+	for i := 0; i < webActivityPerTurn; i++ {
+		details = append(details, webChatDetail{Kind: "tool", Title: fmt.Sprintf("tool-%d", i)})
+	}
+	details = append(details, webChatDetail{Kind: "thinking", Title: "Thinking", Text: "visible summary"})
+	messages[len(messages)-1].Role = "assistant"
+	messages[len(messages)-1].Text = strings.Repeat("x", webMessageRunes+1)
+	messages[len(messages)-1].Details = details
+
+	got := boundWebChatMessages(messages)
+	if len(got) != webTranscriptRows || got[0].Text != "turn-5" {
+		t.Fatalf("message bound = %d, first=%q", len(got), got[0].Text)
+	}
+	last := got[len(got)-1]
+	if len([]rune(last.Text)) <= webMessageRunes ||
+		!strings.HasSuffix(last.Text, "[Message truncated for mobile display]") {
+		t.Fatalf("message text was not visibly bounded: %d runes", len([]rune(last.Text)))
+	}
+	if len(last.Details) != webActivityPerTurn {
+		t.Fatalf("details = %d, want %d", len(last.Details), webActivityPerTurn)
+	}
+	if !slices.ContainsFunc(last.Details, func(detail webChatDetail) bool {
+		return detail.Kind == "thinking" && detail.Text == "visible summary"
+	}) {
+		t.Fatal("thinking summary was displaced by the tool budget")
+	}
+	if slices.ContainsFunc(last.Details, func(detail webChatDetail) bool { return detail.Title == "old-tool" }) {
+		t.Fatal("oldest tool survived ahead of recent activity")
 	}
 }
 

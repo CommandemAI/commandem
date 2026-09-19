@@ -1,5 +1,9 @@
 import Foundation
 
+enum MobileChatDisplay {
+    static let showActivityKey = "commandem.mobile.showThinkingAndTools"
+}
+
 // Pure transcript models shared by the iOS renderer and its fast SwiftPM
 // tests. The Mac proxy has already redacted provider-native events into the
 // stable ChatEvent vocabulary; this layer only groups those events into one

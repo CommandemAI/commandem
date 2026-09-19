@@ -580,6 +580,7 @@ struct MessageBubble: View {
     let message: ChatMessage
     let fallbackProvider: String
     @Environment(\.mobileTheme) private var mobileTheme
+    @AppStorage(MobileChatDisplay.showActivityKey) private var showActivity = true
     private var isUser: Bool { message.role == "user" }
     private var provider: String { message.provider ?? fallbackProvider }
 
@@ -592,8 +593,10 @@ struct MessageBubble: View {
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
-                ForEach(message.details ?? []) { detail in
-                    MobileDetailRow(detail: detail)
+                if showActivity {
+                    ForEach(message.details ?? []) { detail in
+                        MobileDetailRow(detail: detail)
+                    }
                 }
                 MobileRichText(text: message.text)
                 if let usage = message.usage, usage.hasValues {

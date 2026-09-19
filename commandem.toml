@@ -5488,7 +5488,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   design = "docs/design-511-mobile-live-transcripts.md"
   title = "Keep an open mobile transcript synchronized with desktop agents"
-  status = "now"
+  status = "done"
   note = "Trigger: the physical iPhone test showed an existing Codex transcript was a one-time snapshot even while the desktop session continued. Mechanism: only phone-originated turns own an NDJSON stream; /api/session was loaded once. The linked design adds a foreground two-second conditional refresh using file-backed ETags so unchanged large sessions return 304 before parsing or transfer."
   milestone = "Mobile remote access"
   issue = 0
@@ -5503,10 +5503,15 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Install and prove one desktop-to-phone update within the bounded interval"
+    done = true
 
   [[phase.comment]]
     text = "IMPLEMENTED 2026-09-19. /api/session now emits a provider-validated file revision as ETag and returns 304 on a matching If-None-Match before transcript parsing. Existing mobile transcripts check that revision every two seconds only while foregrounded, pause during phone streams/approvals, preserve the last good view on poll failure, and show an unclipped green Live indicator in the navigation bar. Evidence: project-ownership, revision-change, ETag/304 mobile transport, full go test ./..., go vet ./..., 46/46 SwiftPM tests, 50/50 iPhone 16 simulator tests, and a scripted transcript screenshot. Claim boundary: durable desktop messages are near-live within two seconds; provider-native desktop token/thinking deltas remain outside this file contract. Physical desktop-to-phone proof remains task 3."
     at = "2026-09-19T17:04:50Z"
+
+  [[phase.comment]]
+    text = "PHYSICAL PASS 2026-09-19. The owner kept the transcript open on the paired iPhone and confirmed desktop activity appeared automatically. This closes the bounded passive-refresh claim: durable messages become visible without reopening the session. Provider-exposed thinking/tool reconstruction remains Phase 514 rather than being folded into the synchronization transport."
+    at = "2026-09-19T17:39:29Z"
 
 [[phase]]
   design = "docs/design-512-mobile-claude-turn-envelope.md"
@@ -5567,4 +5572,28 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "SHIPPED 2026-09-19. Commit 5ffa0cad is pushed and the signed replacement build is installed and launched on the paired iPhone. The exact source also rendered the inspected iPhone 16 fixture. Confidence: provider resolution, explanation, layout, build, and installation are proven; no project default was changed."
     at = "2026-09-19T17:23:35Z"
+
+[[phase]]
+  design = "docs/design-514-mobile-refreshed-agent-activity.md"
+  title = "Show provider-exposed thinking and tool activity in refreshed mobile chats"
+  status = "done"
+  note = "Trigger: physical passive refresh works, but refreshed transcripts omit thinking that phone-originated streams already render. Add a default-on, collapsed Show thinking and tools preference and reconstruct only provider-persisted summaries/tool activity; never claim or synthesize private model reasoning."
+  milestone = "Mobile remote access"
+  issue = 0
+
+  [[phase.task]]
+    title = "Reconstruct bounded Claude and Codex activity from persisted provider events"
+    done = true
+
+  [[phase.task]]
+    title = "Show activity collapsed by default with a default-on mobile preference"
+    done = true
+
+  [[phase.task]]
+    title = "Verify refreshed and streamed transcripts with tests and an iPhone fixture"
+    done = true
+
+  [[phase.comment]]
+    text = "DONE 2026-09-19. Trigger: the paired iPhone proved passive message refresh, then exposed that file-backed history discarded the provider activity already visible for phone-originated streams. Evidence/mechanism: Claude persists thinking, tool_use, and tool_result blocks; Codex persists reasoning summaries plus correlated tool calls/results, but both historical projections previously emitted text alone. Change: reconstruct and correlate those persisted events, redact/cap the projection (120 messages, 160 activity rows overall, 32 per turn), prefer thinking summaries when a cap applies, and render the existing collapsed detail cards behind a default-on Show thinking and tools mobile preference. Privacy boundary: only provider-exposed summaries and tool events are used; private chain-of-thought is neither requested nor inferred. Verification: full go test ./..., go vet ./..., and iPhone 16 simulator tests pass; inspected transcript and Settings fixtures show collapsed Thinking/Read cards, green Live state, and the enabled toggle without clipping. Live source measurements: a 732 MB Codex transcript projected 2 messages/38 details in 0.14 s (19 summaries, 19 tools, every tool output correlated); a 39 MB Claude transcript projected the bounded 120 messages/160 details in 0.43 s. Confidence: high for persisted Claude/Codex reconstruction, bounds, settings, and rendering; Gemini/local histories continue to show what those adapters expose."
+    at = "2026-09-19T17:49:36Z"
 # <<< commandem roadmap <<<
