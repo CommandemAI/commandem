@@ -3663,6 +3663,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-17 audit of Claude A2A arming. Claude added persisted a2a_enabled and the prefs verb, but the owner-requested value had not actually been set; the local setting is now true. The audit also caught that autopilot --agent made the shared A2A drain reachable by Codex and Gemini even though this phase still has the vendor battery task unchecked and explicitly says Codex delivery stays off until it passes. Restored that release boundary: only empty/claude agent selections drain staged messages; other providers leave them staged and audited. Help now states the vendor-battery gate. Tests pin the provider allowlist, A2A help contract, and a2a_enabled save/load/clear behavior; cmd/commandem, internal/agents, internal/support, internal/a2a, and internal/autopilot pass. The separate Codex battery remains open."
     at = "2026-09-17T07:46:08Z"
 
+  [[phase.comment]]
+    text = "2026-09-19 Codex experiment queue update: phase 474 removed the old blocker by shipping autopilot --agent codex, so the remaining Codex A2A delivery battery is technically runnable. Keep delivery OFF and run it only as a separately preregistered provider replication after phase 503 releases the Codex experiment lane; do not substitute Codex rows into or pool them with the completed Claude release-gate population."
+    at = "2026-09-19T11:09:51Z"
+
 [[phase]]
   title = "Persist the sidebar collapse across relaunch"
   status = "done"
@@ -5321,6 +5325,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     title = "Start a committed Week phase as an editable project-chat draft"
     done = true
 
+  [[phase.task]]
+    title = "Persist successful Week phase-to-session anchors across every chat provider"
+    done = true
+
   [[phase.comment]]
     text = "2026-09-19: Cursor is the priced remote-agent benchmark. Official evidence confirms SpaceX ownership, paid Cloud Agent access, API-priced consumption, and managed cloud VMs. Added the free self-hosted remote-runner rung, but retained phase 345's honesty boundary: Commandem Outpost has design readiness and no real registered-node field exercise yet."
     at = "2026-09-19T07:26:29Z"
@@ -5352,6 +5360,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-19 plan-to-chat slice shipped in 8e3a636c. Trigger: a committed Week phase could be opened but not started, so the weekly plan remained separate from the conversation graph. Change: Work switches to the committed project chat and inserts an editable unsent draft carrying the canonical Project#phase reference and title. Existing provider/session selection is preserved, so sending creates or resumes the relevant graph node; nothing auto-sends. Evidence: draft-identity test and full Swift hook pass; regenerated 06d-week at 980x760 shows Work/Open/Remove fitting without clipping. Confidence: draft routing and visible UI are proven; persisting an explicit phase-to-session edge after send remains open."
     at = "2026-09-19T10:42:17Z"
+
+  [[phase.comment]]
+    text = "2026-09-19 graph-anchor slice shipped in 0c1bed0d. Trigger: Work preserved Project#phase in editable prose but no durable association survived the send. Change: the additive user-turn protocol carries roadmap_ref; Commandem validates it against the current project and records a local append-only session anchor only after a successful terminal result with a durable provider session ID. Claude uses a FIFO result-pairing recorder; Codex/Gemini/Antigravity/local use the shared resume-per-turn completion path. Session graph JSON annotates existing nodes and collapses duplicate anchors; the app renders up to three exact refs. Evidence: provider-loop integration, failure/FIFO, store, normalization, dedupe, and decoder tests pass; go test ./... + vet pass; full Swift gate passed 1,437 tests with 31 skips; 128 snapshots rendered and 20b-session-phase-links was visually checked at 720x420 with no clipping. Claim boundary: this links phase and chat node; run/branch joins remain under the broader open task."
+    at = "2026-09-19T11:09:50Z"
 
 [[phase]]
   title = "Fresh-project mobile chats show the model and effort they inherit"
