@@ -155,7 +155,7 @@ extension NotificationCenterTests {
         XCTAssertEqual(blocked.first?.title, "curl x")
     }
 
-    func testDismissedAttentionClearsImmediatelyAndChangedStateResurfaces() {
+    func testHandledAttentionClearsImmediatelyAndChangedStateResurfaces() {
         let old = Self.attn("demo", urgency: 40, suggest: "checks failing")
         let items = NotificationCenterView.merge(
             inbox: [], approvals: [], attention: [old], fleet: [], denials: [],
