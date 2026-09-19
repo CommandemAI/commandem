@@ -449,6 +449,20 @@ enum Snapshot {
         } else {
             UserDefaults.standard.removeObject(forKey: "commandem.settingsTab")
         }
+        UserDefaults.standard.set("work-modes", forKey: "commandem.settingsTab")
+        trace("26c-settings-missions")
+        shot("26c-settings-missions", into: dir, size: CGSize(width: 640, height: 560)) {
+            SettingsWindowView(model: m)
+        }
+        if let priorSettingsTab {
+            UserDefaults.standard.set(priorSettingsTab, forKey: "commandem.settingsTab")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "commandem.settingsTab")
+        }
+        trace("26c-missions")
+        shot("26c-missions", into: dir, size: CGSize(width: 860, height: 720)) {
+            WorkModesManagerView(projects: m.projects.map(\.name), commandemPath: m.commandemPath)
+        }
         trace("26c-voice-capture-states")
         shot("26c-voice-capture-states", into: dir, size: CGSize(width: 420, height: 130)) {
             HStack(spacing: 22) {
