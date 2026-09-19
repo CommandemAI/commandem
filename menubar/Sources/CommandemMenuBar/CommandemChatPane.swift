@@ -325,7 +325,7 @@ struct ChatPaneView: View {
                         .background(Color.accentColor.opacity(0.18), in: Capsule())
                         .help("This chat is proxying \(ChatAgentPrefs.label(chatAgent)). Change it in the composer's ⋯ menu → Agent.")
                 }
-                DeferredMenu(title: activeWorkModeName, accessibilityLabel: "Mission") {
+                DeferredMenu(title: activeWorkModeName, accessibilityLabel: "Mode") {
                     WorkModeStore.all().map { workMode in
                         DeferredMenu.Item(
                             title: "\(workMode.name) — \(workMode.summary)",
@@ -335,7 +335,7 @@ struct ChatPaneView: View {
                 }
                 .font(.caption2)
                 .fixedSize()
-                .help("Switch this pane's mission: agent, model, effort, account, and tool permissions together")
+                .help("Switch this pane's mode: agent, model, effort, account, and tool permissions together")
                 if AgentAccountProfiles.supports(chatAgent) {
                     DeferredMenu(title: "Account: \(agentAccount)", accessibilityLabel: "Agent account") {
                         var items = agentAccounts.map { account in
@@ -1143,7 +1143,7 @@ struct ChatPaneView: View {
 
     private var activeWorkModeName: String {
         guard let selected = WorkModeStore.all().first(where: { $0.id == activeWorkModeID }) else {
-            return "Mission"
+            return "Mode"
         }
         return selected.name
     }

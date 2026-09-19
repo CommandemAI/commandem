@@ -124,7 +124,7 @@ struct SettingsWindowView: View {
                   "playback", "text to speech", "tts", "read aloud", "siri", "volume", "rate"],
         "agents": ["agent", "security", "autonomy", "elevated", "override", "power",
                    "directive", "brief", "floor", "guardrail", "approve"],
-        "work-modes": ["work", "mode", "profile", "persona", "focus", "context", "orchestrator",
+        "work-modes": ["work", "mode", "modes", "mission", "profile", "persona", "focus", "context", "orchestrator",
                        "routing", "role", "account", "bundle", "plugin", "recipe", "mcp"],
         "appearance": ["appearance", "theme", "color", "accent", "dark", "light",
                        "palette", "density", "colorblind", "control size"],
@@ -141,7 +141,7 @@ struct SettingsWindowView: View {
         ("chat-defaults", "Chat", "bubble.left.and.bubble.right"),
         ("audio", "Audio", "speaker.wave.2"),
         ("agents", "Agents", "shield.lefthalf.filled"),
-        ("work-modes", "Missions", "slider.horizontal.3"),
+        ("work-modes", "Modes", "slider.horizontal.3"),
         ("appearance", "Appearance", "paintbrush"),
         ("layout", "Layout", "rectangle.split.3x1"),
         ("projects", "Projects", "folder"),
@@ -175,7 +175,7 @@ struct SettingsWindowView: View {
             .frame(width: 168)
             Divider()
             Form {
-            if showsTab("work-modes") { Section("Missions") {
+            if showsTab("work-modes") { Section("Modes") {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Switch your whole task context")
@@ -184,9 +184,9 @@ struct SettingsWindowView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
-                    Button("Manage Missions…") { showMissions = true }
+                    Button("Manage Modes…") { showMissions = true }
                 }
-                Text("Account credentials remain in provider-owned account profiles. Missions remember only the account name.")
+                Text("Account credentials remain in provider-owned account profiles. Modes remember only the account name.")
                     .font(.caption).foregroundStyle(.secondary)
             } }
             if showsTab("chat-defaults") { Section("Agent identity") {
