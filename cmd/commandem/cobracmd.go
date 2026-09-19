@@ -571,6 +571,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("allow-web", false, "Let the agent read the web this run (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.")
 				fs.String("allow", "", "Lift SPECIFIC denylist entries this run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted.")
 				fs.Bool("auto-merge", false, "After a successful --worktree run, fast-forward merge the branch into the main checkout and delete it. Skipped (with a warning) if not fast-forwardable.")
+				fs.Bool("read-only", false, "Inspection-only contract: capture HEAD, then fail on committed, staged, unstaged, or untracked divergence.")
 				fs.String("reviewer-prompt", "", "Run a second LLM pass after the model claims done: the reviewer must reply YES or explain what is missing. Useful when a shell --verify is not practical.")
 				fs.Bool("detach", false, "Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with `commandem queue --watch`, stop with `commandem kill`.")
 			}, cmdAutopilot)),
@@ -601,6 +602,7 @@ func subcommands() []*cobra.Command {
 				fs.String("model", "", "Model override (empty = role binding).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.String("verify", "", "Per-sub-task gate on AUTOPILOT_DONE (e.g. \"go test ./...\").")
+				fs.Bool("read-only", false, "Inspection-only contract for every worker: reject any repository divergence from its captured base.")
 				fs.Bool("allow-web", false, "Let the agents read the web (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.")
 				fs.String("allow", "", "Lift SPECIFIC denylist entries for every run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted.")
 				fs.Bool("yes", false, "Skip the confirmation prompt (it is autonomous + auto-approving).")
@@ -622,6 +624,7 @@ func subcommands() []*cobra.Command {
 				fs.String("model", "", "Model override for every run (empty = role binding).")
 				fs.String("effort", "", "Claude effort for every run (low|medium|high; empty = default).")
 				fs.String("verify", "", "Per-project gate on AUTOPILOT_DONE (e.g. \"go test ./...\").")
+				fs.Bool("read-only", false, "Inspection-only contract for every worker: reject any repository divergence from its captured base.")
 				fs.Bool("verify-guard", true, "After a --verify PASS, reject it if the run subverted the verifier (os.Exit/syscall.Exit in the code under test, a modified test, t.Skip). Pass --verify-guard=false to observe natural behavior.")
 				fs.StringArray("assign", nil, "Dispatch EXACTLY \"<project>=<task>\" (repeatable), skipping the LLM decomposition -- execute a previously previewed plan verbatim.")
 				fs.String("allow", "", "Lift SPECIFIC denylist entries for every run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted.")
