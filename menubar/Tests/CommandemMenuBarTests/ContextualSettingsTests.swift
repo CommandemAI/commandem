@@ -6,11 +6,13 @@ import XCTest
 final class ContextualSettingsTests: XCTestCase {
     func testSettingsSectionsHaveStableUniqueDestinations() {
         XCTAssertEqual(SettingsSection.allCases.map(\.rawValue), [
-            "chat-defaults", "audio", "agents", "work-modes", "appearance",
+            "chat-defaults", "audio", "mobile", "agents", "work-modes", "appearance",
             "layout", "projects", "keyboard", "system",
         ])
         XCTAssertEqual(Set(SettingsSection.allCases.map(\.rawValue)).count,
                        SettingsSection.allCases.count)
+        XCTAssertEqual(SettingsSection.mobile.title, "Mobile")
+        XCTAssertEqual(SettingsSection.mobile.icon, "iphone")
     }
 
     func testOpenSettingsSelectsSectionBeforeRaisingWindowCommand() {

@@ -459,6 +459,18 @@ enum Snapshot {
         } else {
             UserDefaults.standard.removeObject(forKey: "commandem.settingsTab")
         }
+        // Mobile pairing is a first-class Settings destination. Pin both its
+        // sidebar placement and the full QR/device-management surface.
+        UserDefaults.standard.set("mobile", forKey: "commandem.settingsTab")
+        trace("26d-settings-mobile")
+        shot("26d-settings-mobile", into: dir, size: CGSize(width: 640, height: 620)) {
+            SettingsWindowView(model: m)
+        }
+        if let priorSettingsTab {
+            UserDefaults.standard.set(priorSettingsTab, forKey: "commandem.settingsTab")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "commandem.settingsTab")
+        }
         trace("26c-missions")
         shot("26c-missions", into: dir, size: CGSize(width: 860, height: 720)) {
             WorkModesManagerView(projects: m.projects.map(\.name), commandemPath: m.commandemPath)
