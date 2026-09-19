@@ -5428,10 +5428,13 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   design = "docs/design-508-ios-pairing-deep-link.md"
   title = "iPhone Camera opens and completes pairing QR"
-  status = "done"
+  status = "now"
   note = "Trigger: phase 349's real-device scan produced no action and the Mac ledger recorded zero requests. Evidence: the QR uses commandem://pair while ios/project.yml registers no URL scheme. Add the missing Camera deep-link route, share pairing feedback with the in-app scanner, and return to the physical round-trip."
   milestone = "Mobile remote access"
   issue = 0
+
+  [[phase.task]]
+    title = "Generate the pairing QR from Settings > System > Devices & pairing and complete it from iPhone Camera"
 
   [[phase.comment]]
     text = "2026-09-19 implementation landed in 622efc59. Trigger reproduced: the physical QR scan generated zero server attempts because commandem:// was not registered. Change: generated Info.plist now registers the scheme; Camera-open URLs route through the same strict PairingPayload and token exchange as the in-app scanner; setup shows progress/failure. Evidence: 43/43 SwiftPM tests and 47/47 iPhone 16 simulator tests pass; generated plist reports commandem; simctl openurl presents the native Open in Commandem prompt, visually captured. Claim boundary: phase remains now until the updated app is installed on a real iPhone and phase 349 completes status, chat, and approval."
@@ -5440,6 +5443,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "PHYSICAL PASS 2026-09-19. The signed Personal Team build opened from the iPhone Camera deep link, exchanged the one-time code, appeared in the Mac paired-device ledger, and loaded live status. The first attempt failed before reaching /api/pair because the manually generated field-test QR advertised 192.168.4.35 on an inactive interface; regenerating it with the active-route address 192.168.1.158 completed immediately. Local Network access was already enabled. Claim boundary: this closes Camera-to-pair-to-status; phase 349 owns the remaining chat and approval round-trip."
     at = "2026-09-19T16:40:00Z"
+
+  [[phase.comment]]
+    text = "ACCEPTANCE CORRECTION 2026-09-19. The physical Camera pairing pass used a manually generated field-test QR after correcting its LAN address. That proved the deep link and token exchange, but it did not exercise the QR rendered by Commandem Settings > System > Devices & pairing. Reopened for that exact product-flow test; no code defect is inferred yet."
+    at = "2026-09-19T18:05:15Z"
 
 [[phase]]
   design = "docs/design-509-tool-image-chat-rendering.md"
