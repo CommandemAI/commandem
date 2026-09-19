@@ -1,0 +1,87 @@
+import XCTest
+import SwiftUI
+@testable import CommandemMenuBar
+
+final class WorkModesTests: XCTestCase {
+    func testBuiltInMissionsAreCompleteAndUnique() {
+        let modes = WorkModeStore.builtIns
+        XCTAssertEqual(Set(modes.map(\.id)).count, modes.count)
+        XCTAssertEqual(Set(modes.map(\.name)).count, modes.count)
+        XCTAssertTrue(modes.allSatisfy { $0.builtIn && !$0.agent.isEmpty && !$0.permissionMode.isEmpty })
+        XCTAssertTrue(modes.contains { $0.id == "deep-research" && $0.taskRoles["research"] == "research" })
+        XCTAssertTrue(modes.contains { $0.id == "fast-coding" && $0.roleBindings["worker"]?.hasPrefix("codex@") == true })
+        XCTAssertTrue(modes.contains { $0.id == "private-local" && $0.persona == "regulated" })
+    }
+
+    func testOlderMissionJSONGetsSafeDefaults() throws {
+        let data = Data(#"{"id":"old","name":"Older","agent":"codex"}"#.utf8)
+        let mode = try JSONDecoder().decode(WorkMode.self, from: data)
+        XCTAssertEqual(mode.model, "default")
+        XCTAssertEqual(mode.account, "default")
+        XCTAssertEqual(mode.permissionMode, "default")
+        XCTAssertEqual(mode.persona, "balanced")
+        XCTAssertTrue(mode.showThinking)
+        XCTAssertEqual(mode.integrations, [])
+        XCTAssertEqual(mode.shortcuts, [:])
+    }
+
+    func testCustomMissionRoundTripsWithoutBecomingBuiltIn() throws {
+        let name = "WorkModesTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        var custom = WorkMode(name: "Docs", builtIn: true, agent: "claude",
+                              model: "sonnet", integrations: ["notion"],
+                              shortcuts: ["commandem.kb.command.help": "cmd+h"])
+        custom.account = "team"
+        WorkModeStore.saveCustom([custom], defaults: defaults)
+        let loaded = try XCTUnwrap(WorkModeStore.custom(defaults: defaults).first)
+        XCTAssertFalse(loaded.builtIn)
+        XCTAssertEqual(loaded.name, "Docs")
+        XCTAssertEqual(loaded.account, "team")
+        XCTAssertEqual(loaded.integrations, ["notion"])
+        XCTAssertEqual(loaded.shortcuts["commandem.kb.command.help"], "cmd+h")
+    }
+
+    func testApplyPlanScopesRoleAndPersonaCommands() {
+        let mode = WorkMode(name: "Review", roleBindings: [
+            "super": "claude/opus@high", "worker": "codex/default@medium"
+        ], taskRoles: ["review": "super"], persona: "oss")
+
+        let global = WorkModeApplier.plan(mode, scope: .app, project: "")
+        XCTAssertTrue(global.commands.contains(["roles", "set", "super", "claude/opus@high"]))
+        XCTAssertTrue(global.commands.contains(["roles", "set-task", "review", "super"]))
+        XCTAssertTrue(global.commands.contains(["persona", "apply", "oss", "--yes"]))
+        XCTAssertTrue(global.commands.contains(["prefs", "--set", "autonomy", "guarded"]))
+        XCTAssertTrue(global.commands.contains(["prefs", "--set", "default_mode", "bypassPermissions"]))
+        XCTAssertTrue(global.appliesAppPresentation)
+        XCTAssertNil(global.warning)
+
+        let project = WorkModeApplier.plan(mode, scope: .project, project: "Commandem")
+        XCTAssertTrue(project.commands.contains(["roles", "set", "super", "claude/opus@high", "Commandem"]))
+        XCTAssertTrue(project.commands.contains(["roles", "set-task", "review", "super", "Commandem"]))
+        XCTAssertFalse(project.commands.contains { $0.first == "persona" })
+        XCTAssertFalse(project.appliesAppPresentation)
+        XCTAssertNotNil(project.warning)
+    }
+
+    func testActiveMissionPrecedenceIsPaneThenProjectThenGlobal() throws {
+        let name = "WorkModesActiveTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set("global", forKey: WorkModeStore.activeGlobalKey)
+        XCTAssertEqual(WorkModeStore.activeID(project: "P", paneKey: "P-secondary", defaults: defaults), "global")
+        defaults.set("project", forKey: WorkModeStore.projectActiveKey("P"))
+        XCTAssertEqual(WorkModeStore.activeID(project: "P", paneKey: "P-secondary", defaults: defaults), "project")
+        defaults.set("pane", forKey: WorkModeStore.paneActiveKey("P-secondary"))
+        XCTAssertEqual(WorkModeStore.activeID(project: "P", paneKey: "P-secondary", defaults: defaults), "pane")
+    }
+
+    @MainActor func testMissionSettingsLaysOutInASettingsPane() {
+        let host = NSHostingView(rootView: WorkModesManagerView(
+            projects: ["Commandem", "Pathem"], commandemPath: nil))
+        host.frame = NSRect(x: 0, y: 0, width: 760, height: 700)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertFalse(host.subviews.isEmpty)
+        XCTAssertEqual(host.frame.size, NSSize(width: 760, height: 700))
+    }
+}

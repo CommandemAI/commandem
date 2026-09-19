@@ -11,6 +11,7 @@ struct SettingsWindowView: View {
     @State private var showPolicyEditor = false
     @State private var showDirectivesEditor = false
     @State private var showAgentModelManager = false
+    @State private var showMissions = false
     // A plain (non-observed) reference: Settings only needs the resolved
     // commandem path to shell `prefs --json`; it must not re-render on the
     // stream's ticks.
@@ -123,6 +124,8 @@ struct SettingsWindowView: View {
                   "playback", "text to speech", "tts", "read aloud", "siri", "volume", "rate"],
         "agents": ["agent", "security", "autonomy", "elevated", "override", "power",
                    "directive", "brief", "floor", "guardrail", "approve"],
+        "work-modes": ["work", "mode", "profile", "persona", "focus", "context", "orchestrator",
+                       "routing", "role", "account", "bundle", "plugin", "recipe", "mcp"],
         "appearance": ["appearance", "theme", "color", "accent", "dark", "light",
                        "palette", "density", "colorblind", "control size"],
         "layout": ["layout", "pane", "split", "sidebar", "tab", "icon", "double-click",
@@ -138,6 +141,7 @@ struct SettingsWindowView: View {
         ("chat-defaults", "Chat", "bubble.left.and.bubble.right"),
         ("audio", "Audio", "speaker.wave.2"),
         ("agents", "Agents", "shield.lefthalf.filled"),
+        ("work-modes", "Missions", "slider.horizontal.3"),
         ("appearance", "Appearance", "paintbrush"),
         ("layout", "Layout", "rectangle.split.3x1"),
         ("projects", "Projects", "folder"),
@@ -171,6 +175,20 @@ struct SettingsWindowView: View {
             .frame(width: 168)
             Divider()
             Form {
+            if showsTab("work-modes") { Section("Missions") {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Switch your whole task context")
+                        Text("Bundle orchestration roles, agent/model/effort, account reference, permissions, chat behavior, appearance, audio, shortcuts, and preferred tools.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    Button("Manage Missions…") { showMissions = true }
+                }
+                Text("Account credentials remain in provider-owned account profiles. Missions remember only the account name.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } }
             if showsTab("chat-defaults") { Section("Agent identity") {
                 HStack {
                     TextField("Agent name", text: $agentName,
@@ -651,6 +669,10 @@ struct SettingsWindowView: View {
         .sheet(isPresented: $showAgentModelManager) {
             AgentModelSettingsView(projects: model.projects.map(\.name),
                                    commandemPath: model.commandemPath)
+        }
+        .sheet(isPresented: $showMissions) {
+            WorkModesManagerView(projects: model.projects.map(\.name),
+                                 commandemPath: model.commandemPath)
         }
         .onAppear { refreshDesktopStatus() }
         .confirmationDialog("Reset preferences to defaults?",

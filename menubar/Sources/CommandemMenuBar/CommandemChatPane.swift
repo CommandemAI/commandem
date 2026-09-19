@@ -150,6 +150,7 @@ struct ChatPaneView: View {
     @State var sessions: [CommandemSessions.SessionInfo] = []
     @State var agentAccount = "default"
     @State var agentAccounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
+    @State private var activeWorkModeID = ""
     @State private var workbenchInfo: CommandemWorkbench.Info?
     @State private var workbenchBusy = false
     // GLOBAL Claude usage (commandem usage --json sums across all registered
@@ -324,6 +325,17 @@ struct ChatPaneView: View {
                         .background(Color.accentColor.opacity(0.18), in: Capsule())
                         .help("This chat is proxying \(ChatAgentPrefs.label(chatAgent)). Change it in the composer's ⋯ menu → Agent.")
                 }
+                DeferredMenu(title: activeWorkModeName, accessibilityLabel: "Mission") {
+                    WorkModeStore.all().map { workMode in
+                        DeferredMenu.Item(
+                            title: "\(workMode.name) — \(workMode.summary)",
+                            checked: workMode.id == activeWorkModeID,
+                            disabled: chat.busy) { applyWorkModeToPane(workMode) }
+                    }
+                }
+                .font(.caption2)
+                .fixedSize()
+                .help("Switch this pane's mission: agent, model, effort, account, and tool permissions together")
                 if AgentAccountProfiles.supports(chatAgent) {
                     DeferredMenu(title: "Account: \(agentAccount)", accessibilityLabel: "Agent account") {
                         var items = agentAccounts.map { account in
@@ -1040,6 +1052,7 @@ struct ChatPaneView: View {
             consumePendingDraft()
             agentAccount = AgentAccountPrefs.supports(chatAgent)
                 ? AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: key) : "default"
+            activeWorkModeID = WorkModeStore.activeID(project: project, paneKey: key) ?? ""
             Task {
                 guard AgentAccountProfiles.supports(chatAgent) else { return }
                 await AgentAccountProfiles.refresh(chatAgent, commandemPath: model.commandemPath)
@@ -1066,11 +1079,16 @@ struct ChatPaneView: View {
             consumePendingDraft()
             agentAccount = AgentAccountPrefs.supports(chatAgent)
                 ? AgentAccountPrefs.account(agent: chatAgent, for: newProject, preferenceKey: key) : "default"
+            activeWorkModeID = WorkModeStore.activeID(project: newProject, paneKey: key) ?? ""
         }
         .onReceive(NotificationCenter.default.publisher(for: .commandemAgentAccountChanged)) { _ in
             guard AgentAccountPrefs.supports(chatAgent) else { return }
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
             agentAccount = AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: key)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .commandemWorkModeChanged)) { _ in
+            let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+            activeWorkModeID = WorkModeStore.activeID(project: project, paneKey: key) ?? ""
         }
         .onChange(of: draft) { v in
             draftSaveTask?.cancel()
@@ -1121,6 +1139,36 @@ struct ChatPaneView: View {
         guard let queued = chat.pendingDraft, !queued.isEmpty else { return }
         chat.pendingDraft = nil
         draft = ChatDraftPrefs.appendingDraft(queued, to: draft)
+    }
+
+    private var activeWorkModeName: String {
+        guard let selected = WorkModeStore.all().first(where: { $0.id == activeWorkModeID }) else {
+            return "Mission"
+        }
+        return selected.name
+    }
+
+    /// Pane scope deliberately changes only conversation-owned settings. App
+    /// chrome, audio, shortcuts, security persona, and fleet role mappings are
+    /// left alone; those require the explicit scope control in Settings.
+    private func applyWorkModeToPane(_ workMode: WorkMode) {
+        let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+        chatAgent = workMode.agent
+        chatModel = workMode.model
+        chatEffort = workMode.effort
+        mode = ChatModePrefs.effective(workMode.permissionMode, agent: workMode.agent)
+        if AgentAccountPrefs.supports(workMode.agent) {
+            let known = AgentAccountProfiles.accounts(for: workMode.agent)
+            let account = known.contains(where: { $0.name == workMode.account }) ? workMode.account : "default"
+            AgentAccountPrefs.set(account, agent: workMode.agent, for: project, preferenceKey: key)
+            agentAccount = account
+        } else {
+            agentAccount = "default"
+        }
+        UserDefaults.standard.set(workMode.integrations, forKey: WorkModeStore.integrationPaneKey(key))
+        UserDefaults.standard.set(workMode.id, forKey: WorkModeStore.paneActiveKey(key))
+        activeWorkModeID = workMode.id
+        NotificationCenter.default.post(name: .commandemWorkModeChanged, object: workMode.id)
     }
 
     @MainActor private func refreshWorkbench() async {
