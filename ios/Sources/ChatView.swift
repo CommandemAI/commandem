@@ -287,7 +287,8 @@ struct ChatSessionView: View {
                         if streaming {
                             MessageBubble(
                                 message: ChatMessage(
-                                    role: "assistant", text: streamText.isEmpty ? "…" : streamText,
+                                    role: "assistant",
+                                    text: streamText.isEmpty ? "Waiting for \(selectedProvider.label)…" : streamText,
                                     ts: nil, provider: streamTurn.provider,
                                     details: streamTurn.details, usage: streamTurn.usage),
                                 fallbackProvider: provider)
