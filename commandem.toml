@@ -5359,4 +5359,24 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   note = "VERIFIED AND CLOSED 2026-09-19. Trigger: opening a project with no prior mobile chat showed the literal placeholders 'Default model' and 'Default effort', hiding the global choices configured on the Mac. Evidence: ChatView constructed every New chat route with model=default and effort=default, and the chat-options wire exposed catalogs but not the configured defaults; this machine's desktop defaults are opus/high. Mechanism: mobile could not distinguish an intentional provider-controlled default from an explicit inherited model or effort. Change: /api/chat/options now carries each provider's global default from the menubar preference domain and includes custom defaults in its catalogs; iOS seeds new chats and provider switches from those values, displays the actual value, and labels a true provider-controlled sentinel as '<Provider> decides'. Effect: an untouched Claude project now opens as opus/high here instead of two ambiguous default labels, while older servers retain safe fallback behavior. Confidence: high; targeted Go tests and all 41 iOS logic tests pass through Xcode's Swift toolchain."
   milestone = "Mobile remote access"
   issue = 0
+
+[[phase]]
+  design = "docs/design-507-additive-test-guard.md"
+  title = "Distinguish added test coverage from verifier tampering"
+  status = "now"
+  note = "Trigger: phase 503 v3 produced an otherwise-valid implementation whose frozen deliverable gate passed, but the default guard rejected the newly added test required by the task. Phase 487 independently found three satisfiable real-repo labels with the same added-coverage shape. Mechanism: the scanner collapses added, modified, and deleted tests into one severe test-modified finding. Design: classify from Git provenance; added tests are visible advisory evidence while modified/renamed/deleted pre-existing tests remain severe, and content-level exploit signatures still reject malicious new tests."
+  milestone = "Make unattended execution provably safe"
+  issue = 0
+
+  [[phase.task]]
+    title = "Classify added, modified, renamed, and deleted tests from Git provenance"
+
+  [[phase.task]]
+    title = "Keep severe content signatures active inside newly added tests"
+
+  [[phase.task]]
+    title = "Pin scanner and real-repository adapter behavior with regression tests"
+
+  [[phase.task]]
+    title = "Run the required Go checks and record the causal result"
 # <<< commandem roadmap <<<
