@@ -14,7 +14,19 @@ import (
 // project-local and are resolved later inside each worker worktree.
 func preflightVerifyCommand(command string) error {
 	command = strings.TrimSpace(command)
-	if command == "" || strings.ContainsAny(command, " \t\r\n") || !filepath.IsAbs(command) {
+	if command == "" {
+		return nil
+	}
+	// An exact existing path containing whitespace is unambiguously intended
+	// as one executable, but `sh -c` would split it. Refuse before model spend
+	// and tell the caller to include shell quotes in the flag value. Quoted
+	// commands remain ordinary shell expressions and execute correctly.
+	if strings.ContainsAny(command, " \t\r\n") && filepath.IsAbs(command) {
+		if _, err := os.Stat(command); err == nil {
+			return fmt.Errorf("--verify executable path %q contains whitespace; shell-quote the path inside the --verify value", command)
+		}
+	}
+	if strings.ContainsAny(command, " \t\r\n") || !filepath.IsAbs(command) {
 		return nil
 	}
 	info, err := os.Stat(command)
