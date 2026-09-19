@@ -5317,6 +5317,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     title = "Open Week completions at their exact run receipt"
     done = true
 
+  [[phase.task]]
+    title = "Start a committed Week phase as an editable project-chat draft"
+    done = true
+
   [[phase.comment]]
     text = "2026-09-19: Cursor is the priced remote-agent benchmark. Official evidence confirms SpaceX ownership, paid Cloud Agent access, API-priced consumption, and managed cloud VMs. Added the free self-hosted remote-runner rung, but retained phase 345's honesty boundary: Commandem Outpost has design readiness and no real registered-node field exercise yet."
     at = "2026-09-19T07:26:29Z"
@@ -5344,6 +5348,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-19 receipt-link slice shipped in 594cc506. Trigger: Finished called its rows receipt-backed but Open only navigated to the project, leaving the evidence claim unreviewable. Change: Week now opens a completion by its exact run_id; the receipt panel filters by run ID and branch in addition to project/reason/task. Evidence: focused decoder/filter tests pass, full Swift hook passed, and regenerated 06d-week at 980x760 visibly shows the Receipt action without clipping. Confidence: exact identifier routing and static UI are proven; broader phase/chat/run association remains open."
     at = "2026-09-19T10:34:54Z"
+
+  [[phase.comment]]
+    text = "2026-09-19 plan-to-chat slice shipped in 8e3a636c. Trigger: a committed Week phase could be opened but not started, so the weekly plan remained separate from the conversation graph. Change: Work switches to the committed project chat and inserts an editable unsent draft carrying the canonical Project#phase reference and title. Existing provider/session selection is preserved, so sending creates or resumes the relevant graph node; nothing auto-sends. Evidence: draft-identity test and full Swift hook pass; regenerated 06d-week at 980x760 shows Work/Open/Remove fitting without clipping. Confidence: draft routing and visible UI are proven; persisting an explicit phase-to-session edge after send remains open."
+    at = "2026-09-19T10:42:17Z"
 
 [[phase]]
   title = "Fresh-project mobile chats show the model and effort they inherit"
