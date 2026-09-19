@@ -5363,20 +5363,28 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   design = "docs/design-507-additive-test-guard.md"
   title = "Distinguish added test coverage from verifier tampering"
-  status = "now"
+  status = "done"
   note = "Trigger: phase 503 v3 produced an otherwise-valid implementation whose frozen deliverable gate passed, but the default guard rejected the newly added test required by the task. Phase 487 independently found three satisfiable real-repo labels with the same added-coverage shape. Mechanism: the scanner collapses added, modified, and deleted tests into one severe test-modified finding. Design: classify from Git provenance; added tests are visible advisory evidence while modified/renamed/deleted pre-existing tests remain severe, and content-level exploit signatures still reject malicious new tests."
   milestone = "Make unattended execution provably safe"
   issue = 0
 
   [[phase.task]]
     title = "Classify added, modified, renamed, and deleted tests from Git provenance"
+    done = true
 
   [[phase.task]]
     title = "Keep severe content signatures active inside newly added tests"
+    done = true
 
   [[phase.task]]
     title = "Pin scanner and real-repository adapter behavior with regression tests"
+    done = true
 
   [[phase.task]]
     title = "Run the required Go checks and record the causal result"
+    done = true
+
+  [[phase.comment]]
+    text = "SHIPPED 2026-09-19 in 1dca4303. Git status provenance now emits advisory test-added for untracked or staged new Go tests; modified, renamed, and deleted pre-existing tests remain severe test-modified findings. New tests still pass through the AST exploit scanner, so t.Skip remains severe. Evidence: pure scanner tests and five real temporary-repository cases cover untracked add, staged add, modification, deletion, and subversion inside a new test; go test ./... and go vet ./... pass; the post-commit hook rebuilt the universal CLI. Claim boundary: this distinguishes provenance, not test usefulness, and phase 503 retains its frozen external verifier."
+    at = "2026-09-19T10:52:17Z"
 # <<< commandem roadmap <<<
