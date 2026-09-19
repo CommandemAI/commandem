@@ -5271,7 +5271,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   design = "docs/design-505-power-worker-planning-graph.md"
   title = "Power-worker planning and portable graph workflows"
-  status = "next"
+  status = "now"
   note = "Trigger: the product roadmap underweights the everyday reasons to live in Commandem—weekly planning, graph-based conversation continuity, and freedom to move across agent platforms without losing user-owned state. The linked draft will verify the existing weekly surface first, then connect plans to phases/chats/runs, add graph-node provider handoff, and explore neutral quota-aware routing and weekly evidence review."
   milestone = "Prove the cross-project moat"
   issue = 0
@@ -5293,6 +5293,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.task]]
     title = "Field-verify one paired Outpost node as a free self-hosted remote-runner path"
 
+  [[phase.task]]
+    title = "Ship the concurrent commandem week JSON read model"
+    done = true
+
   [[phase.comment]]
     text = "2026-09-19: Cursor is the priced remote-agent benchmark. Official evidence confirms SpaceX ownership, paid Cloud Agent access, API-priced consumption, and managed cloud VMs. Added the free self-hosted remote-runner rung, but retained phase 345's honesty boundary: Commandem Outpost has design readiness and no real registered-node field exercise yet."
     at = "2026-09-19T07:26:29Z"
@@ -5304,6 +5308,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-19 weekly-flow audit complete. Proven: there is no unified planner today; digest, Home/notifications, roadmap, saturate, usage, reminders, and Missions are disconnected. Live read-only fixture populated every major source and exposed an ~11s sequential-fetch trap. Decisions recorded in docs/weekly-flow-audit-2026-09-19.md: Week / Weekly Review naming, priority-shaped default, Home + command-palette entry without a header icon, and an index over roadmap phases rather than a second task store. Next build slice is one concurrent commandem week --json snapshot, then the super-pane."
     at = "2026-09-19T09:44:12Z"
+
+  [[phase.comment]]
+    text = "2026-09-19 Week backend slice shipped in 475ed112: commandem week --json concurrently joins the needs-you inbox, Now/Next roadmap candidates, receipt-backed completions, reminders, provider usage, and 7-day digest. Trigger: the phase audit measured an approximately 11-second sequential subprocess waterfall. Live evidence: one snapshot returned 10 inbox items, 135 candidates, 19 verified completions, 0 reminders, and 6 usage rows; total latency followed the slowest source (inbox 9,994 ms) while digest (2,955 ms) overlapped. Race test, focused CLI contracts, full go test ./..., vet, and hooks passed. The Week app pane and commit/uncommit storage remain open."
+    at = "2026-09-19T09:52:33Z"
 
 [[phase]]
   title = "Fresh-project mobile chats show the model and effort they inherit"
