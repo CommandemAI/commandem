@@ -5,9 +5,37 @@ enum SpeechPlaybackPrefs {
     static let voiceKey = "commandem.audio.speechVoice"
     static let rateKey = "commandem.audio.speechRate"
     static let volumeKey = "commandem.audio.speechVolume"
+    static let autoReadKey = "commandem.audio.autoReadResponses"
 
     static let defaultRate = Double(AVSpeechUtteranceDefaultSpeechRate)
     static let defaultVolume = 1.0
+}
+
+/// The response boundary decides whether speech starts and whether a fresh
+/// on-device capture follows it. Keeping this decision pure prevents the
+/// spoken loop from acquiring any path to `chat.send`: recognition can only
+/// return editable composer text through `draftText` below.
+struct SpokenTurnResponsePlan: Equatable {
+    let speech: String
+    let listenAfterPlayback: Bool
+}
+
+enum SpokenTurnFlow {
+    static func responsePlan(text: String, autoRead: Bool,
+                             loopArmed: Bool) -> SpokenTurnResponsePlan? {
+        let spoken = SpeechText.plainText(from: text)
+        guard !spoken.isEmpty, autoRead || loopArmed else { return nil }
+        return SpokenTurnResponsePlan(speech: spoken,
+                                      listenAfterPlayback: loopArmed)
+    }
+
+    static func draftText(base: String, transcript: String) -> String {
+        let spoken = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !spoken.isEmpty else { return base }
+        if base.isEmpty { return spoken }
+        if base.last?.isWhitespace == true { return base + spoken }
+        return base + " " + spoken
+    }
 }
 
 enum SpeechText {
@@ -198,10 +226,76 @@ struct SpeechPlaybackControlBar: View {
     }
 }
 
+/// Invisible turn-boundary observer. The chat model publishes only terminal,
+/// live assistant responses after queues/auto-continue settle, so restored
+/// history and intermediate autonomous turns are never unexpectedly spoken.
+struct ChatSpeechTurnDriver: View {
+    let chat: CommandemChat
+    @Binding var loopArmed: Bool
+    let onListen: () -> Void
+    @AppStorage(SpeechPlaybackPrefs.autoReadKey) private var autoRead = false
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            .onChange(of: chat.completedResponseSerial) { _, _ in
+                guard let plan = SpokenTurnFlow.responsePlan(
+                    text: chat.completedResponseText,
+                    autoRead: autoRead,
+                    loopArmed: loopArmed) else { return }
+                SpeechPlaybackController.shared.speak(plan.speech) {
+                    if plan.listenAfterPlayback, loopArmed { onListen() }
+                }
+            }
+    }
+}
+
+/// Persistent, reviewable status for a pane's spoken turn loop. Captured speech
+/// still lands in the composer; "Listen now" never presses Send on the user's
+/// behalf.
+struct SpokenTurnControlBar: View {
+    @Binding var isArmed: Bool
+    let onListen: () -> Void
+    @ObservedObject private var player = SpeechPlaybackController.shared
+
+    var body: some View {
+        if isArmed {
+            HStack(spacing: Space.sm) {
+                Image(systemName: "ear")
+                    .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Spoken conversation is on")
+                        .font(.caption.weight(.semibold))
+                    Text("Responses are read aloud; your next words land in the composer for review.")
+                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: Space.sm)
+                Button("Listen now", action: onListen)
+                    .buttonStyle(.borderless)
+                    .disabled(player.isSpeaking)
+                Button("End") {
+                    isArmed = false
+                    player.stop()
+                }
+                .buttonStyle(.borderless)
+            }
+            .padding(.horizontal, Space.sm)
+            .padding(.vertical, Space.xs)
+            .background(Color.accentColor.opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: Radius.sm))
+            .overlay(RoundedRectangle(cornerRadius: Radius.sm)
+                .stroke(Color.accentColor.opacity(0.22)))
+        }
+    }
+}
+
 struct SpeechPlaybackSettingsSection: View {
     @AppStorage(SpeechPlaybackPrefs.voiceKey) private var voiceID = ""
     @AppStorage(SpeechPlaybackPrefs.rateKey) private var rate = SpeechPlaybackPrefs.defaultRate
     @AppStorage(SpeechPlaybackPrefs.volumeKey) private var volume = SpeechPlaybackPrefs.defaultVolume
+    @AppStorage(SpeechPlaybackPrefs.autoReadKey) private var autoRead = false
     @StateObject private var player = SpeechPlaybackController.shared
     @State private var previewText = "Commandem is ready."
 
@@ -236,6 +330,11 @@ struct SpeechPlaybackSettingsSection: View {
                     .frame(maxWidth: 260)
             }
 
+            Toggle("Automatically read completed responses", isOn: $autoRead)
+            Text("Spoken conversation can also enable read-aloud for one chat from the microphone's context menu. It listens again only after playback ends, and captured speech always waits in the composer for review.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
             HStack {
                 TextField("Preview text", text: $previewText)
                     .onSubmit { preview() }
@@ -245,7 +344,7 @@ struct SpeechPlaybackSettingsSection: View {
                 .disabled(previewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
 
-            Text("Preview uses the macOS system speech voice. These output settings are shared with upcoming read-aloud and spoken-agent controls.")
+            Text("Preview and agent responses use the macOS system speech voice; no model or network request is added.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
