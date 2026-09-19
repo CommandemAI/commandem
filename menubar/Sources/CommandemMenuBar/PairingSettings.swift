@@ -108,7 +108,9 @@ struct PairingSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .task { await reloadDevices() }
+        // Snapshot fixtures must stay deterministic and must never read the
+        // owner's paired-device ledger into an image artifact.
+        .task { if !isSnapshotting { await reloadDevices() } }
     }
 
     // qrImage renders the pairing payload to a crisp black/white QR (CoreImage,

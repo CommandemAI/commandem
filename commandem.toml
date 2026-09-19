@@ -5631,4 +5631,27 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "SHIPPED 2026-09-19. Commit a7cb0e69 is pushed to the private main branch, the live paired-phone server returns gpt-5.6-sol/high for the current Codex session, and the matching signed build was installed and launched on the paired iPhone."
     at = "2026-09-19T18:00:46Z"
+
+[[phase]]
+  design = "docs/design-516-mobile-settings-destination.md"
+  title = "Give mobile pairing a dedicated Settings destination"
+  status = "now"
+  note = "Trigger: the owner could not readily find phone pairing because it was one section inside the broad System tab. Add a first-class Mobile destination that owns connect, QR pairing, and paired-device management without duplicating the pairing state."
+  milestone = "Mobile remote access"
+  issue = 0
+
+  [[phase.task]]
+    title = "Add a visible Mobile sidebar destination with phone-specific search terms"
+    done = true
+
+  [[phase.task]]
+    title = "Move pairing and paired-device management out of System without duplicating controls"
+    done = true
+
+  [[phase.task]]
+    title = "Verify the Settings layout and complete the Settings-originated physical pairing test"
+
+  [[phase.comment]]
+    text = "IMPLEMENTED 2026-09-19. Trigger: pairing was discoverable only after naming its path inside the broad System tab. Change: Mobile is now a top-level Settings destination beside Chat and Audio, with phone/QR/pairing/remote search vocabulary; Connect your iPhone owns the single existing PairingSection and System no longer duplicates it. Snapshot mode now suppresses paired-device ledger reads so visual artifacts cannot capture personal device names. Evidence: 3/3 contextual Settings tests pass; the deterministic 129-view harness completed; inspected 640x620 Mobile fixture shows the sidebar destination, device name, Pair a device action, and paired-device controls without clipping; full menubar suite passes 1,438 tests with 31 intentional skips and zero failures. Remaining: install the desktop build and complete the Settings-generated QR on the physical iPhone, jointly closing Phase 508 and task 516.3."
+    at = "2026-09-19T18:13:39Z"
 # <<< commandem roadmap <<<

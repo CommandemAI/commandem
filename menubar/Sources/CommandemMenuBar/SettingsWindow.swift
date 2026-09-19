@@ -6,6 +6,7 @@ import SwiftUI
 enum SettingsSection: String, CaseIterable {
     case chat = "chat-defaults"
     case audio
+    case mobile
     case agents
     case missions = "work-modes"
     case appearance
@@ -18,6 +19,7 @@ enum SettingsSection: String, CaseIterable {
         switch self {
         case .chat: "Chat"
         case .audio: "Audio"
+        case .mobile: "Mobile"
         case .agents: "Agents"
         case .missions: "Missions"
         case .appearance: "Appearance"
@@ -32,6 +34,7 @@ enum SettingsSection: String, CaseIterable {
         switch self {
         case .chat: "bubble.left.and.bubble.right"
         case .audio: "speaker.wave.2"
+        case .mobile: "iphone"
         case .agents: "shield.lefthalf.filled"
         case .missions: "slider.horizontal.3"
         case .appearance: "paintbrush"
@@ -177,6 +180,8 @@ struct SettingsWindowView: View {
         "audio": ["audio", "voice", "microphone", "mic", "input", "dictation", "speech",
                   "playback", "text to speech", "tts", "read aloud", "auto read", "automatic",
                   "spoken conversation", "conversation", "siri", "volume", "rate"],
+        "mobile": ["mobile", "phone", "iphone", "ios", "device", "devices", "pair", "pairing",
+                   "qr", "camera", "remote", "remote access", "connect", "revoke"],
         "agents": ["agent", "security", "autonomy", "elevated", "override", "power",
                    "directive", "brief", "floor", "guardrail", "approve"],
         "work-modes": ["work", "mode", "mission", "missions", "profile", "persona", "focus", "context", "orchestrator",
@@ -651,7 +656,7 @@ struct SettingsWindowView: View {
                 BackupExportSection(model: model)
             }
             }
-            if showsTab("system") { Section("Devices & pairing") {
+            if showsTab("mobile") { Section("Connect your iPhone") {
                 PairingSection(model: model)
             }
             }
