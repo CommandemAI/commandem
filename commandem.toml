@@ -3266,10 +3266,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Mobile converse close-out: one real device round-trip"
-  status = "next"
+  status = "now"
   note = "The Go layer is tested (TestWebChatLiveTurn, fake claude); what has never been recorded is a REAL phone sending a message and receiving a streamed reply + an ApprovalSheet decision through /api/chat + /api/chat/decision against live claude. 30-minute verification task, not a build: run commandem web with dispatch on, connect the iOS app over Tailscale/LAN, drive one turn incl. a hard-floor tool to force the confirm -> Allow flow, record the result as a phase comment with the session id. Closes the mobile read+converse milestone item honestly. VERIFY: phase comment records device, date, session id, and the approval round-trip."
   milestone = "Mobile remote access"
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-19 physical-device verification started. Pairing and live status passed on a signed iPhone build; the server ledger records the device. Remaining: send one real provider turn, receive its streamed reply, force a confirm, and decide it from ApprovalSheet with the resulting session ID recorded."
+    at = "2026-09-19T16:40:00Z"
 
 [[phase]]
   title = "Chat content escape hatches: clickable file links + system share"
@@ -5416,7 +5420,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   design = "docs/design-508-ios-pairing-deep-link.md"
   title = "iPhone Camera opens and completes pairing QR"
-  status = "now"
+  status = "done"
   note = "Trigger: phase 349's real-device scan produced no action and the Mac ledger recorded zero requests. Evidence: the QR uses commandem://pair while ios/project.yml registers no URL scheme. Add the missing Camera deep-link route, share pairing feedback with the in-app scanner, and return to the physical round-trip."
   milestone = "Mobile remote access"
   issue = 0
@@ -5424,6 +5428,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-19 implementation landed in 622efc59. Trigger reproduced: the physical QR scan generated zero server attempts because commandem:// was not registered. Change: generated Info.plist now registers the scheme; Camera-open URLs route through the same strict PairingPayload and token exchange as the in-app scanner; setup shows progress/failure. Evidence: 43/43 SwiftPM tests and 47/47 iPhone 16 simulator tests pass; generated plist reports commandem; simctl openurl presents the native Open in Commandem prompt, visually captured. Claim boundary: phase remains now until the updated app is installed on a real iPhone and phase 349 completes status, chat, and approval."
     at = "2026-09-19T15:39:19Z"
+
+  [[phase.comment]]
+    text = "PHYSICAL PASS 2026-09-19. The signed Personal Team build opened from the iPhone Camera deep link, exchanged the one-time code, appeared in the Mac paired-device ledger, and loaded live status. The first attempt failed before reaching /api/pair because the manually generated field-test QR advertised 192.168.4.35 on an inactive interface; regenerating it with the active-route address 192.168.1.158 completed immediately. Local Network access was already enabled. Claim boundary: this closes Camera-to-pair-to-status; phase 349 owns the remaining chat and approval round-trip."
+    at = "2026-09-19T16:40:00Z"
 
 [[phase]]
   design = "docs/design-509-tool-image-chat-rendering.md"
