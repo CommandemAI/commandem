@@ -75,10 +75,13 @@ struct SessionGraphCanvas: View {
                     for e in displayEdges {
                         guard let a = pos[e.parent], let b = pos[e.child] else { continue }
                         let branch = (e.kind ?? "") == "branch"
+                        let handoff = (e.kind ?? "") == "handoff"
+                        let lineage = branch || handoff
                         var path = Path(); path.move(to: a); path.addLine(to: b)
-                        let op = branch ? 0.5 : 0.12 + 0.35 * (e.weight ?? 0)
-                        ctx.stroke(path, with: .color(branch ? Color.accentColor.opacity(op) : Color.secondary.opacity(op)),
-                                   lineWidth: branch ? 1.5 : 1)
+                        let op = lineage ? 0.5 : 0.12 + 0.35 * (e.weight ?? 0)
+                        let color: Color = handoff ? .purple : (branch ? .accentColor : .secondary)
+                        ctx.stroke(path, with: .color(color.opacity(op)),
+                                   lineWidth: lineage ? 1.5 : 1)
                     }
                     for n in displayNodes {
                         guard let p = pos[n.id] else { continue }

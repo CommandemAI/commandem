@@ -171,6 +171,8 @@ struct ChatProviderPicker: View {
     var commandemPath: String? = nil
     var effort: Binding<String>? = nil
     var account: String = "default"
+    var canHandoff = false
+    var onHandoff: ((String) -> Void)? = nil
     var onOpenSettings: (() -> Void)? = nil
     @State private var editingModel = false
     @State private var customModel = ""
@@ -190,6 +192,7 @@ struct ChatProviderPicker: View {
                                                                                selected: agent),
                                   label: ChatAgentPrefs.label, maxWidth: 120,
                                   foreground: pickerForeground,
+                                  handoffAction: canHandoff ? onHandoff : nil,
                                   settingsActionTitle: "Agents & Models Settings…",
                                   onSettingsAction: onOpenSettings)
             ProviderSelectionMenu(title: "Model", selection: $model,
@@ -289,6 +292,7 @@ private struct ProviderSelectionMenu: View {
     let foreground: Color
     var contextActionTitle: String? = nil
     var onContextAction: (() -> Void)? = nil
+    var handoffAction: ((String) -> Void)? = nil
     var settingsActionTitle: String? = nil
     var onSettingsAction: (() -> Void)? = nil
 
@@ -304,6 +308,14 @@ private struct ProviderSelectionMenu: View {
                             Text("✓  " + label(value))
                         } else {
                             Text(label(value))
+                        }
+                    }
+                }
+                if let handoffAction, choices.contains(where: { $0 != selection }) {
+                    Divider()
+                    Menu("Continue this conversation with…") {
+                        ForEach(choices.filter { $0 != selection }, id: \.self) { value in
+                            Button(label(value)) { handoffAction(value) }
                         }
                     }
                 }
