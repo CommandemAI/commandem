@@ -1,6 +1,6 @@
 # Phase 501 design: read-only fleet runs
 
-Status: Implemented; three-project field exercise pending
+Status: Implemented and field-verified
 
 ## Trigger and evidence
 
@@ -64,6 +64,12 @@ context seed, reject divergence with `read-only-diverged`, and persist the base
 plus category/path summaries in the receipt. Worktree teardown now checks the
 base diff even when the worker's index is clean, closing the self-committed
 change hole that triggered this phase.
+
+Field verification used the installed universal CLI with Codex
+`gpt-5.6-luna@low`. One `conduct --read-only` inspection on Pathem and one
+three-project `orchestrate --read-only` inspection over Claimem, Commandem, and
+Pathem each finished in one turn. Every result carried its captured base, no
+branch or diffstat, and no divergence entries; reported model cost was zero.
 
 ## Non-goals
 

@@ -5154,26 +5154,34 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   design = "docs/design-501-read-only-fleet-runs.md"
   title = "Read-only fleet runs: enforce zero branch divergence from the captured base"
-  status = "now"
+  status = "done"
   note = "Trigger: the first inspection-only conduct run committed a 293-line audit yet passed git diff --quiet because verification ran after commit. Evidence and mechanism are fixed; the editable contract, surface decisions, and verification plan now live in the linked phase design."
   issue = 0
   due = "2026-09-21"
 
   [[phase.task]]
     title = "Add an explicit read-only/no-change run option that captures the base commit"
+    done = true
 
   [[phase.task]]
     title = "Reject committed, staged, unstaged, and untracked divergence with a causal receipt reason"
+    done = true
 
   [[phase.task]]
     title = "Exercise the option through conduct and orchestrate, with regression tests"
+    done = true
 
   [[phase.task]]
     title = "Rerun the three-project audit and confirm zero branch diffs or an honest stop"
+    done = true
 
   [[phase.comment]]
     text = "2026-09-19 implementation: --read-only now shares one captured-base contract across autopilot, orchestrate, and conduct. It refuses a dirty start before spend, rejects committed/staged/unstaged/untracked divergence, preserves rejected branches including worker-authored commits, and records the base plus exact category/path evidence in receipts. Focused package and CLI tests, go build, and go vet pass; three-project field exercise remains before closure."
     at = "2026-09-19T09:07:50Z"
+
+  [[phase.comment]]
+    text = "2026-09-19 field closure: installed CLI conduct --read-only completed on Pathem, then orchestrate --read-only completed over Claimem, Commandem, and Pathem using codex/gpt-5.6-luna@low. All four runs finished in one turn with captured read_only_base, no branch or diffstat, and no read_only_divergence; reported receipt cost was zero. Full go test ./... including e2e, go build, go vet, Python runner tests, and the dirty-start refusal probe pass."
+    at = "2026-09-19T09:14:09Z"
 
 [[phase]]
   title = "Preflight standalone verifier paths before unattended spend"
