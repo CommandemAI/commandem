@@ -5620,4 +5620,8 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "DONE 2026-09-19. Trigger/evidence: every existing mobile session route forced model and effort to default, and the revisioned session response could only return messages; inspection of the actual provider files showed both values are persisted and can change within a session. Mechanism/change: the bounded Claude reader now retains the latest assistant model plus turn effort, the Codex reader retains the latest turn_context/thread settings, and /api/session returns both with the same ETag. iOS decodes and applies them on initial load and changed revisions, leaves unsent choices intact on 304, maps versioned Claude IDs to sonnet/opus/haiku, and preserves exact Codex catalog IDs. Live authenticated workbench probe: current Codex resolved gpt-5.6-sol/high and current Claude resolved claude-sonnet-5/low without reading message content. Verification: full go test ./..., go vet ./..., 47/47 SwiftPM tests, and 51/51 iPhone 16 simulator tests pass. Confidence: high for Claude/Codex persisted selection sync; providers that do not persist portable effort continue to leave the phone choice unchanged."
     at = "2026-09-19T17:59:21Z"
+
+  [[phase.comment]]
+    text = "SHIPPED 2026-09-19. Commit a7cb0e69 is pushed to the private main branch, the live paired-phone server returns gpt-5.6-sol/high for the current Codex session, and the matching signed build was installed and launched on the paired iPhone."
+    at = "2026-09-19T18:00:46Z"
 # <<< commandem roadmap <<<
