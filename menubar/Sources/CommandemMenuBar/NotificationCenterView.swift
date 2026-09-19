@@ -254,8 +254,9 @@ struct NotificationCenterView: View {
                 Button("Open project") { openProject(it.project) }
                 Button("Stop run", role: .destructive) { killRun(it) }.tint(StatusPalette.bad)
             case .attention:
-                Button("Dismiss") { dismissAttention(it) }
-                Button("Open") { openProject(it.project) }.buttonStyle(.borderedProminent)
+                Button("Dismiss") { acknowledgeAttention(it, open: false) }
+                Button("Open") { acknowledgeAttention(it, open: true) }
+                    .buttonStyle(.borderedProminent)
             case .killed, .run:
                 Button("Open project") { openProject(it.project) }
                 Button("Review changes") { openChangeSurface(it) }.buttonStyle(.borderedProminent)
@@ -307,7 +308,7 @@ struct NotificationCenterView: View {
         case .plan: approvePlan(it)
         case .review: openReviewWorkspace(it)
         case .fleet: openProject(it.project)
-        case .attention: openProject(it.project)
+        case .attention: acknowledgeAttention(it, open: true)
         case .killed, .run: openChangeSurface(it)
         case .blocked: policyAllow(it.pattern ?? "", project: it.project)
         }
@@ -379,18 +380,21 @@ struct NotificationCenterView: View {
         model.flash("Dismissed blocked \(it.title.prefix(30))")
     }
 
-    private func dismissAttention(_ it: NotifItem) {
+    private func acknowledgeAttention(_ it: NotifItem, open: Bool) {
         guard let snapshot = model.attentionProjects.first(where: { $0.name == it.project })
         else { return }
         dismissedAttention[it.project] = snapshot
         reindex()
+        if open { openProject(it.project) }
         let path = model.commandemPath
         Task {
             let result = await CommandemExec.capture(
                 commandemPath: path,
                 CommandemDispatch.ackArgs(project: it.project, clear: false))
             if result.ok {
-                model.flash("Dismissed \(it.project)")
+                model.flash(open
+                    ? "Opened \(it.project) and cleared its notification"
+                    : "Dismissed \(it.project)")
                 // The stream does not watch Commandem's ack-state file. Pull a
                 // fresh bucket snapshot now instead of leaving every other
                 // attention surface stale until an unrelated project event.
