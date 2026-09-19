@@ -52,8 +52,10 @@ type SubResult struct {
 	GradeDetail string `json:"grade_detail,omitempty"`
 	// Join keys carried through to the receipt (additive): the worker's
 	// queue-visible AgentRun id + the claude session id of its transcript.
-	RunID     string `json:"run_id,omitempty"`
-	SessionID string `json:"session_id,omitempty"`
+	RunID              string   `json:"run_id,omitempty"`
+	SessionID          string   `json:"session_id,omitempty"`
+	ReadOnlyBase       string   `json:"read_only_base,omitempty"`
+	ReadOnlyDivergence []string `json:"read_only_divergence,omitempty"`
 }
 
 // Config bounds the fan-out.

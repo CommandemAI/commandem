@@ -1,6 +1,6 @@
 # Phase 501 design: read-only fleet runs
 
-Status: Draft
+Status: Implemented; three-project field exercise pending
 
 ## Trigger and evidence
 
@@ -33,6 +33,10 @@ verbs. `conduct` must pass the mode through to every decomposed project run;
 `orchestrate` must apply it to every worker; `autopilot` owns the final
 repository-state check.
 
+The shared flag is `--read-only`. It is itself a completion gate for non-Claude
+agents, so Codex can run an inspection without an unrelated shell verifier.
+`--auto-merge` is refused when the flag is active.
+
 ## Verification
 
 - Pure checks cover clean state plus committed, staged, unstaged, and untracked
@@ -41,12 +45,25 @@ repository-state check.
 - A three-project inspection-only fleet run finishes with zero branch diffs or
   records an honest failure naming the divergence.
 
-## Open decisions
+## Decisions
 
-- Final flag spelling.
-- Whether a divergent branch remains attached for review or is retained only
-  through the existing run worktree lifecycle.
-- Whether submodule and ignored-file changes belong in the first release.
+- The flag spelling is `--read-only` on all three verbs.
+- A divergent isolated branch remains attached for review. This includes
+  changes the worker committed itself; pending changes are committed by the
+  harness only to preserve one complete evidence branch.
+- Git-reported submodule changes are included through the ordinary diff/index
+  checks. Ignored files are outside the first release because Git does not
+  report them as repository divergence by default.
+
+## Implementation evidence
+
+`internal/readonlyrun` captures a clean HEAD before spend and reports committed,
+staged, unstaged, and untracked paths separately. The three verbs pass the same
+mode into their worker loops, append the inspection-only instruction after any
+context seed, reject divergence with `read-only-diverged`, and persist the base
+plus category/path summaries in the receipt. Worktree teardown now checks the
+base diff even when the worker's index is clean, closing the self-committed
+change hole that triggered this phase.
 
 ## Non-goals
 

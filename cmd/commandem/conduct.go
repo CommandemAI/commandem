@@ -50,6 +50,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	maxTurns, _ := cmd.Flags().GetInt("max-turns")
 	maxBudget, _ := cmd.Flags().GetFloat64("max-budget-usd")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
+	readOnly, _ := cmd.Flags().GetBool("read-only")
 	model, _ := cmd.Flags().GetString("model")
 	agentName, _ := cmd.Flags().GetString("agent")
 	effort, _ := cmd.Flags().GetString("effort")
@@ -203,12 +204,15 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 		if verifyCmd != "" {
 			caps += fmt.Sprintf(", verify(%s)", verifyCmd)
 		}
+		if readOnly {
+			caps += ", read-only repository state"
+		}
 		fmt.Printf("  caps: %s; stops on AUTOPILOT_DONE or `commandem kill`.\n", caps)
 	}
 
 	if !execute {
 		if jsonOut {
-			return emitJSON(map[string]any{"plan": conductRolePlanWithOverride(plans, byName, agentName, model, workerRole), "decompose": super, "dry_run": true})
+			return emitJSON(map[string]any{"plan": conductRolePlanWithOverride(plans, byName, agentName, model, workerRole), "decompose": super, "dry_run": true, "read_only": readOnly})
 		}
 		if len(assigns) > 0 || skipDecompose {
 			fmt.Println("\ncommandem: dry run (plan given via --assign; no LLM spent). Re-run with --execute to dispatch the fleet (worktree-isolated, denylist floor).")
@@ -263,7 +267,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
 		fanout: fanout, maxTurns: maxTurns, maxBudget: maxBudget,
 		agent: agentName, model: model, effort: effort, verifyCmd: verifyCmd, verifyGuard: verifyGuard,
-		allow: allowList, kind: "conduct", branchTag: "conduct", role: workerRole,
+		allow: allowList, kind: "conduct", branchTag: "conduct", role: workerRole, readOnly: readOnly,
 	})
 	if rerr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", rerr)

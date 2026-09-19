@@ -61,6 +61,11 @@ type Receipt struct {
 	// clean 400-line diff (the 2026-09-05 fan-out incident). Additive/omitempty.
 	Graded      string `json:"graded,omitempty"`
 	GradeDetail string `json:"grade_detail,omitempty"`
+	// ReadOnlyBase and ReadOnlyDivergence prove the phase-501 inspection-only
+	// contract. A clean read-only run records its captured base; a rejected run
+	// also names each committed/index/worktree divergence class and path.
+	ReadOnlyBase       string   `json:"read_only_base,omitempty"`
+	ReadOnlyDivergence []string `json:"read_only_divergence,omitempty"`
 
 	// GoalRisk: the launch-time elicitation classification of the goal text
 	// ("permissive" | "unbounded" | ""). From the capstone framing data: a bare

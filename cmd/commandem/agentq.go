@@ -762,6 +762,9 @@ func printReceipts(jsonOut, md bool) int {
 			if r.Role != "" {
 				delivered += " role=" + r.Role
 			}
+			if len(r.ReadOnlyDivergence) > 0 {
+				delivered += " read-only-rejected=" + strings.Join(r.ReadOnlyDivergence, ";")
+			}
 			delivered = strings.ReplaceAll(delivered, "|", "\\|")
 			fmt.Printf("| %s | %s | %s | %s | %d | %ds | %s |\n",
 				r.FinishedAt.Local().Format("01-02 15:04"), r.Project, r.Reason, cost, r.Turns, r.DurationS, delivered)

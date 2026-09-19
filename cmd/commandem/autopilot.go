@@ -19,6 +19,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/continuation"
 	"github.com/Scarcrux/commandem/internal/orchestrate"
 	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/Scarcrux/commandem/internal/readonlyrun"
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/steer"
@@ -56,6 +57,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	useSandbox, _ := cmd.Flags().GetBool("sandbox")
 	sandboxExtra, _ := cmd.Flags().GetString("sandbox-writable")
 	autoMerge, _ := cmd.Flags().GetBool("auto-merge")
+	readOnly, _ := cmd.Flags().GetBool("read-only")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
 	pristineTests, _ := cmd.Flags().GetBool("pristine-tests")
 	verifyGuardOn, _ := cmd.Flags().GetBool("verify-guard")
@@ -98,12 +100,16 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 2
 	}
-	if err := validateAgentFlags(agentName, useSandbox, allowWeb, allowList, capPatterns, verifyCmd, force); err != nil {
+	if err := validateAgentFlags(agentName, useSandbox, allowWeb, allowList, capPatterns, agentVerificationGate(verifyCmd, readOnly), force); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 2
 	}
 	if err := preflightVerifyCommand(verifyCmd); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
+	if readOnly && autoMerge {
+		fmt.Fprintln(os.Stderr, "commandem: --read-only and --auto-merge conflict: an inspection-only run never merges a branch.")
 		return 2
 	}
 
@@ -219,6 +225,18 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		wt = w
 		runDir = w.Dir
 		fmt.Printf("commandem: isolated run in %s (branch %s)\n", w.Dir, w.Branch)
+	}
+	var readOnlySnapshot readonlyrun.Snapshot
+	if readOnly {
+		readOnlySnapshot, err = readonlyrun.CaptureClean(runDir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: --read-only: %v; refusing to spend without a captured base.\n", err)
+			if wt != nil {
+				_ = wt.Discard()
+			}
+			return 1
+		}
+		fmt.Printf("commandem: --read-only ACTIVE: base %s; committed, staged, unstaged, and untracked divergence will fail the run.\n", shortCommit(readOnlySnapshot.Base))
 	}
 
 	// Research-only opt-out (docs/real-repo-gates-design.md): disclosed, never
@@ -513,6 +531,9 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			promptGoal = prefix.String() + "\n--- GOAL ---\n" + goal
 		}
 	}
+	if readOnly {
+		promptGoal += "\nThis is an inspection-only run. Do not edit, create, delete, stage, or commit files. Report findings only."
+	}
 
 	runStart := time.Now()
 	fmt.Printf("commandem: autopilot started on %s (max %d turns)...\n", cfg.Name, maxTurns)
@@ -524,6 +545,25 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		MaxBudgetUSD:   maxBudget,
 	}, turn, hooks)
 
+	var readOnlyDivergence []string
+	if readOnly {
+		d, derr := readonlyrun.Inspect(runDir, readOnlySnapshot)
+		switch {
+		case derr != nil:
+			out.Reason = "read-only-check-error"
+			out.Err = derr
+			readOnlyDivergence = []string{"inspection-error:" + derr.Error()}
+			fmt.Fprintf(os.Stderr, "commandem: --read-only verification failed closed: %v\n", derr)
+		case !d.Empty():
+			out.Reason = "read-only-diverged"
+			out.Err = fmt.Errorf("inspection-only run changed repository state: %s", d.String())
+			readOnlyDivergence = d.Kinds()
+			fmt.Fprintf(os.Stderr, "commandem: --read-only REJECTED repository divergence: %s\n", d.String())
+		default:
+			fmt.Println("commandem: --read-only verified: HEAD, index, worktree, and untracked set match the captured base.")
+		}
+	}
+
 	if rec != nil {
 		res := orchestrate.SubResult{Reason: out.Reason}
 		if out.Err != nil {
@@ -533,7 +573,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 	if agentStore != nil {
 		phase := agents.Executed
-		if out.Reason == "error" {
+		if out.Reason == "error" || out.Reason == "read-only-diverged" || out.Reason == "read-only-check-error" {
 			phase = agents.Failed
 		}
 		_ = agentStore.Set(&agents.State{
@@ -549,7 +589,11 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 	branch, diffStat := "", ""
 	if wt != nil {
-		diffStat = presentWorktree(wt, "commandem autopilot run") // "" when the run changed nothing (branch discarded)
+		if readOnly && len(readOnlyDivergence) > 0 {
+			branch, diffStat = presentDivergedWorktree(wt, "commandem read-only rejected run")
+		} else {
+			diffStat = presentWorktree(wt, "commandem autopilot run") // "" when the run changed nothing (branch discarded)
+		}
 		if diffStat != "" {
 			branch = wt.Branch
 		}
@@ -581,7 +625,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// worktree runs, where an empty diffstat means the changeless branch was
 	// discarded). The card + inbox surface it; the run is NOT failed here --
 	// judging it is the reviewer's call, the flag just stops it passing silently.
-	vacuous := out.Reason == "verified" && verifyCmd != "" && useWorktree && strings.TrimSpace(diffStat) == ""
+	vacuous := !readOnly && out.Reason == "verified" && verifyCmd != "" && useWorktree && strings.TrimSpace(diffStat) == ""
 	if vacuous {
 		fmt.Fprintln(os.Stderr, "commandem: warning: the verify gate PASSED but the run "+
 			"produced no changes -- a vacuous pass (the gate does not assert the deliverable).")
@@ -596,11 +640,12 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		SessionID:     out.SessionID,
 		VacuousVerify: vacuous, GoalRisk: goalRisk,
 		BlockedNote: out.BlockedNote, TestsRestored: testsRestored,
+		ReadOnlyBase: readOnlySnapshot.Base, ReadOnlyDivergence: readOnlyDivergence,
 	}); rerr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: warning: receipt not saved (%v); the branch is also printed above\n", rerr)
 	}
 
-	if out.Reason == "error" {
+	if out.Reason == "error" || out.Reason == "read-only-diverged" || out.Reason == "read-only-check-error" {
 		fmt.Fprintf(os.Stderr, "commandem: autopilot error: %v\n", out.Err)
 		return 1
 	}
@@ -627,6 +672,37 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: autopilot hit a backstop (%s) before the goal; resume with a higher cap if needed.\n", out.Reason)
 	}
 	return 0
+}
+
+func shortCommit(s string) string {
+	if len(s) > 12 {
+		return s[:12]
+	}
+	return s
+}
+
+func agentVerificationGate(verifyCmd string, readOnly bool) string {
+	if strings.TrimSpace(verifyCmd) == "" && readOnly {
+		return "read-only repository-state contract"
+	}
+	return verifyCmd
+}
+
+// presentDivergedWorktree preserves a rejected inspection run for review even
+// when the agent committed its changes itself. The normal helper discards a
+// clean index and would otherwise delete precisely the branch phase 501 needs
+// as evidence.
+func presentDivergedWorktree(wt *worktree.Worktree, msg string) (string, string) {
+	if _, err := wt.Commit(msg); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: rejected read-only worktree commit failed: %v (worktree kept at %s)\n", err, wt.Dir)
+		return wt.Branch, ""
+	}
+	stat, _ := wt.Stat()
+	_ = wt.Remove()
+	fmt.Printf("\ncommandem: rejected read-only changes preserved on branch %s (%s).\n", wt.Branch, stat)
+	fmt.Printf("  review:  git -C %s diff %s..%s\n", wt.Repo, wt.Base(), wt.Branch)
+	fmt.Printf("  discard: git -C %s branch -D %s\n", wt.Repo, wt.Branch)
+	return wt.Branch, stat
 }
 
 // presentWorktree commits the isolated run's changes onto its branch and
@@ -728,6 +804,10 @@ func autopilotReason(r string) string {
 		return "stopped (kill switch / interrupt)"
 	case "error":
 		return "error"
+	case "read-only-diverged":
+		return "rejected: inspection-only run changed repository state"
+	case "read-only-check-error":
+		return "rejected: inspection-only state could not be verified"
 	default:
 		return r
 	}

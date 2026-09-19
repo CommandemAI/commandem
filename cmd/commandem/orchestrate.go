@@ -19,6 +19,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/orchestrate"
 	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/Scarcrux/commandem/internal/readonlyrun"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/roles"
@@ -82,6 +83,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	agentName, _ := cmd.Flags().GetString("agent")
 	effort, _ := cmd.Flags().GetString("effort")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
+	readOnly, _ := cmd.Flags().GetBool("read-only")
 	allowWeb, _ := cmd.Flags().GetBool("allow-web")
 	allowStr, _ := cmd.Flags().GetString("allow")
 	allowList := parseAllow(allowStr)
@@ -122,7 +124,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			all: all, group: group, tag: tag, projects: explicitProjects, goal: goal, role: explicitCommandRole(cmd),
 			fanout: fanout, execute: execute, maxTurns: maxTurns, maxBudget: maxBudget,
 			agent: agentName, model: model, effort: effort, verifyCmd: verifyCmd, allowWeb: allowWeb, allow: allowList,
-			yes: yes, force: force, jsonOut: jsonOut,
+			yes: yes, force: force, jsonOut: jsonOut, readOnly: readOnly,
 		})
 	}
 
@@ -152,7 +154,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 2
 	}
-	if err := validateAgentFlags(binding.Agent, false, allowWeb, allowList, nil, verifyCmd, false); err != nil {
+	if err := validateAgentFlags(binding.Agent, false, allowWeb, allowList, nil, agentVerificationGate(verifyCmd, readOnly), false); err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 2
 	}
@@ -180,7 +182,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 2
 		}
-		if err := validateAgentFlags(row.Agent, false, allowWeb, allowList, nil, verifyCmd, false); err != nil {
+		if err := validateAgentFlags(row.Agent, false, allowWeb, allowList, nil, agentVerificationGate(verifyCmd, readOnly), false); err != nil {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 2
 		}
@@ -214,10 +216,13 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		if verifyCmd != "" {
 			caps += fmt.Sprintf(", verify(%s)", verifyCmd)
 		}
+		if readOnly {
+			caps += ", read-only repository state"
+		}
 		fmt.Printf("  caps: %s; stops on AUTOPILOT_DONE or `commandem kill`.\n", caps)
 		// Phase 384: a fan-out without a deliverable-asserting gate accepts a
 		// no-op. Nudge with task-mined suggestions BEFORE --execute spends quota.
-		if verifyCmd == "" {
+		if verifyCmd == "" && !readOnly {
 			tasks := make([]string, len(subtasks))
 			for i, st := range subtasks {
 				tasks[i] = st.Task
@@ -237,7 +242,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 				subs[i] = subtaskJSON{ID: st.ID, Task: st.Task}
 			}
 			var gateSuggestions []string
-			if verifyCmd == "" {
+			if verifyCmd == "" && !readOnly {
 				for _, st := range subtasks {
 					gateSuggestions = append(gateSuggestions, verifygate.Suggest(st.Task)...)
 				}
@@ -246,7 +251,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 				}
 			}
 			return emitJSON(map[string]any{
-				"project": cfg.Name, "subtasks": subs, "dry_run": true,
+				"project": cfg.Name, "subtasks": subs, "dry_run": true, "read_only": readOnly,
 				// Phase 384: deliverable-asserting --verify gates the app renders
 				// as pickable chips; omitted when a gate is already set.
 				"verify_suggestions": gateSuggestions,
@@ -335,6 +340,16 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			finishFleetRun(runStore, rec, res)
 			return res
 		}
+		var snap readonlyrun.Snapshot
+		if readOnly {
+			snap, err = readonlyrun.CaptureClean(w.Dir)
+			if err != nil {
+				_ = w.Discard()
+				res := orchestrate.SubResult{Reason: "read-only-check-error", Err: err.Error()}
+				finishFleetRun(runStore, rec, res)
+				return res
+			}
+		}
 
 		discloseRole(binding)
 		turn := roleWorkerTurn(binding, cfg.Name, w.Dir, effort, memLimit, allowWeb, allowList)
@@ -353,16 +368,30 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			}
 		}
 		hooks.Escalate = roleEscalation(*cfg, w.Dir, verifyCmd, memLimit, allowWeb, allowList)
+		workerGoal := readOnlyGoal(st.Task, readOnly)
 		out := autopilot.Run(ctx, autopilot.Config{
-			Goal: st.Task, MaxTurns: maxTurns, MaxBudgetUSD: maxBudget,
+			Goal: workerGoal, MaxTurns: maxTurns, MaxBudgetUSD: maxBudget,
 		}, turn, hooks)
+		var readOnlyDivergence []string
+		if readOnly {
+			d, derr := readonlyrun.Inspect(w.Dir, snap)
+			if derr != nil {
+				out.Reason, out.Err = "read-only-check-error", derr
+				readOnlyDivergence = []string{"inspection-error:" + derr.Error()}
+			} else if !d.Empty() {
+				out.Reason = "read-only-diverged"
+				out.Err = fmt.Errorf("inspection-only run changed repository state: %s", d.String())
+				readOnlyDivergence = d.Kinds()
+			}
+		}
 
 		branch, stat, note, graded, gradeDetail := commitWorktreeQuiet(w, &wtMu, cfg.CheckCommand)
 		res := orchestrate.SubResult{
 			Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 			Branch: branch, DiffStat: stat, Note: note,
 			Graded: graded, GradeDetail: gradeDetail,
-			SessionID: out.SessionID,
+			SessionID:    out.SessionID,
+			ReadOnlyBase: snap.Base, ReadOnlyDivergence: readOnlyDivergence,
 		}
 		if rec != nil {
 			res.RunID = rec.RunID
@@ -403,6 +432,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			Project:  cfg.Name, Task: r.Task, Kind: "orchestrate", Model: model,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
 			Graded: r.Graded, GradeDetail: r.GradeDetail,
+			ReadOnlyBase: r.ReadOnlyBase, ReadOnlyDivergence: r.ReadOnlyDivergence,
 			Lifted: strings.Join(allowLifted, ", "),
 			RunID:  r.RunID, SessionID: r.SessionID,
 		}); rerr != nil {
@@ -479,25 +509,35 @@ func commitWorktreeQuiet(w *worktree.Worktree, wtMu *sync.Mutex, checkCmd string
 	if err != nil {
 		return "", "", fmt.Sprintf("commit failed, changes kept in worktree %s: %v", w.Dir, err), "", ""
 	}
+	stat, _ := w.Stat()
 	// TEARDOWN (git worktree remove / branch -D) mutates the SHARED repo's
 	// .git/worktrees + refs, so in a same-repo fan-out it races git worktree ADD
 	// (worktree.Create) -- a collision on git's worktree/ref locks that surfaced
 	// as a spurious sub-task "error". Serialize teardown under the SAME mutex
 	// that guards Create. Commit above is per-worktree (its own index) and the
 	// slow part, so it stays outside the lock.
-	if !changed {
+	// An agent may commit during its turn. Then the index is clean and Commit
+	// reports false, but base..HEAD still contains reviewable work (and is the
+	// evidence that rejects an inspection-only run).
+	if !changed && stat == "" {
 		wtMu.Lock()
 		_ = w.Discard()
 		wtMu.Unlock()
 		return "", "", "", "", ""
 	}
-	stat, _ := w.Stat()
 	// Grade the branch WHILE the worktree is still on disk (Remove is next).
 	g, gd := gradeBranch(w.Dir, checkCmd)
 	wtMu.Lock()
 	_ = w.Remove()
 	wtMu.Unlock()
 	return w.Branch, stat, "", g, gd
+}
+
+func readOnlyGoal(task string, enabled bool) string {
+	if !enabled {
+		return task
+	}
+	return task + "\n\nThis is an inspection-only run. Do not edit, create, delete, stage, or commit files. Report findings only."
 }
 
 func orchestrateStatus(r orchestrate.SubResult) string {
@@ -537,6 +577,7 @@ type orchestrateAcrossOpts struct {
 	allow            []string
 	yes, force       bool
 	jsonOut          bool
+	readOnly         bool
 	// taskFor, when set, computes the PER-PROJECT task instead of broadcasting
 	// `goal` verbatim -- the seam that lets `recipe run --all/--group/--tag`
 	// render a recipe with each project's own context and dispatch it through
@@ -627,6 +668,9 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 		if o.verifyCmd != "" {
 			caps += fmt.Sprintf(", verify(%s)", o.verifyCmd)
 		}
+		if o.readOnly {
+			caps += ", read-only repository state"
+		}
 		fmt.Printf("  caps: %s; stops on AUTOPILOT_DONE or `commandem kill`.\n", caps)
 	}
 
@@ -638,7 +682,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 			}
 			return emitJSON(map[string]any{
 				"goal": goal, "label": label, "kind": kind,
-				"projects": names, "fanout": fanout, "dry_run": true,
+				"projects": names, "fanout": fanout, "dry_run": true, "read_only": o.readOnly,
 			})
 		}
 		fmt.Println("\ncommandem: dry run. Re-run with --execute to fan out (worktree-isolated, denylist floor).")
@@ -694,7 +738,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
 		fanout: fanout, maxTurns: o.maxTurns, maxBudget: o.maxBudget,
 		agent: o.agent, model: o.model, effort: o.effort, verifyCmd: o.verifyCmd, role: o.role,
-		allowWeb: o.allowWeb, allow: o.allow, kind: kind, branchTag: branchTag,
+		allowWeb: o.allowWeb, allow: o.allow, kind: kind, branchTag: branchTag, readOnly: o.readOnly,
 	})
 	if rerr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", rerr)
@@ -758,6 +802,7 @@ type acrossRunOpts struct {
 	allow         []string // per-run --allow escape hatch (lifted denylist entries)
 	kind          string   // receipt kind + progress label ("orchestrate" | "conduct")
 	branchTag     string   // worktree branch prefix ("orch" | "conduct")
+	readOnly      bool
 }
 
 // runAcrossProjects is the SHARED cross-project dispatch core: each assignment
@@ -785,7 +830,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		if _, err := resolveAutopilotAgent(b.Agent); err != nil {
 			return nil, err
 		}
-		if err := validateAgentFlags(b.Agent, false, o.allowWeb, o.allow, nil, o.verifyCmd, false); err != nil {
+		if err := validateAgentFlags(b.Agent, false, o.allowWeb, o.allow, nil, agentVerificationGate(o.verifyCmd, o.readOnly), false); err != nil {
 			return nil, fmt.Errorf("%s: %w", a.proj.Name, err)
 		}
 		bindings[i+1] = b
@@ -830,6 +875,14 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			wtMu.Unlock()
 			if werr != nil {
 				return orchestrate.SubResult{Reason: "error", Err: werr.Error()}
+			}
+			var snap readonlyrun.Snapshot
+			if o.readOnly {
+				snap, werr = readonlyrun.CaptureClean(w.Dir)
+				if werr != nil {
+					_ = w.Discard()
+					return orchestrate.SubResult{Reason: "read-only-check-error", Err: werr.Error()}
+				}
 			}
 			memLimit := resolveMemLimit(&p)
 			discloseRole(binding)
@@ -878,15 +931,28 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			}
 			hooks.Escalate = roleEscalation(p, w.Dir, o.verifyCmd, memLimit, o.allowWeb, o.allow)
 			out := autopilot.Run(ctx, autopilot.Config{
-				Goal: st.Task, MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget,
+				Goal: readOnlyGoal(st.Task, o.readOnly), MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget,
 			}, turn, hooks)
+			var readOnlyDivergence []string
+			if o.readOnly {
+				d, derr := readonlyrun.Inspect(w.Dir, snap)
+				if derr != nil {
+					out.Reason, out.Err = "read-only-check-error", derr
+					readOnlyDivergence = []string{"inspection-error:" + derr.Error()}
+				} else if !d.Empty() {
+					out.Reason = "read-only-diverged"
+					out.Err = fmt.Errorf("inspection-only run changed repository state: %s", d.String())
+					readOnlyDivergence = d.Kinds()
+				}
+			}
 
 			branch, stat, note, graded, gradeDetail := commitWorktreeQuiet(w, &wtMu, p.CheckCommand)
 			res := orchestrate.SubResult{
 				Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 				Branch: branch, DiffStat: stat, Note: note,
 				Graded: graded, GradeDetail: gradeDetail,
-				SessionID: out.SessionID,
+				SessionID:    out.SessionID,
+				ReadOnlyBase: snap.Base, ReadOnlyDivergence: readOnlyDivergence,
 			}
 			if rec != nil {
 				res.RunID = rec.RunID
@@ -925,6 +991,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			Project:  p.Name, Task: r.Task, Kind: o.kind, Model: bindings[r.ID].Model,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
 			Graded: r.Graded, GradeDetail: r.GradeDetail,
+			ReadOnlyBase: r.ReadOnlyBase, ReadOnlyDivergence: r.ReadOnlyDivergence,
 			Lifted: liftedStr,
 			RunID:  r.RunID, SessionID: r.SessionID,
 		}); rerr != nil {
@@ -983,7 +1050,7 @@ func finishFleetRun(store *agents.Store, r *agents.AgentRun, res orchestrate.Sub
 	}
 	r.EndedAt = time.Now().UTC()
 	switch res.Reason {
-	case "error":
+	case "error", "read-only-diverged", "read-only-check-error":
 		r.Phase = agents.Failed
 		r.Err = res.Err
 	case "stopped":
