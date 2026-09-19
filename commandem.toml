@@ -3279,6 +3279,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "PHYSICAL TURN PASS 2026-09-19. On the signed paired iPhone build, the owner sent a Codex chat message and the phone rendered the real provider reply. This proves authenticated phone-to-Mac dispatch plus the streamed assistant-response path on physical hardware. Remaining before closure: force one real tool confirmation and decide it from the phone; cancellation and run-diff checks remain in the broader mobile acceptance scope."
     at = "2026-09-19T17:19:26Z"
 
+  [[phase.comment]]
+    text = "PHYSICAL CLAUDE PASS 2026-09-19. The owner confirmed a full Claude reply appeared on the paired iPhone after the structured-envelope replacement build. This proves the exact Claude phone-to-Mac dispatch, streamed response rendering, and normal stream completion path on physical hardware. Remaining Phase 349 gate: force and decide one real tool approval from the phone; broader cancellation and run-diff checks remain."
+    at = "2026-09-19T17:24:25Z"
+
 [[phase]]
   title = "Chat content escape hatches: clickable file links + system share"
   status = "done"
@@ -5531,6 +5535,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "PHYSICAL PASS 2026-09-19. After the structured-envelope fix and stable-server relaunch, the installed iPhone build sent a Codex turn and replaced the waiting state with the real reply. The same live server completed the exact approved Claude route in 3.5 seconds with hello, deltas, final message, result, session, and rate-limit events. The original indefinite ellipsis class is closed."
     at = "2026-09-19T17:19:26Z"
+
+  [[phase.comment]]
+    text = "EXACT PHYSICAL ACCEPTANCE 2026-09-19. The owner confirmed the full Claude reply appeared on the paired iPhone. Combined with the hermetic approved-turn regression and live 3.5-second server probe, the original indefinite ellipsis failure is proven fixed across the exact provider and physical client."
+    at = "2026-09-19T17:24:26Z"
 
 [[phase]]
   design = "docs/design-513-mobile-new-chat-provider-context.md"
