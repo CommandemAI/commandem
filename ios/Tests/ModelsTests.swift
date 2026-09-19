@@ -22,6 +22,21 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(option.effortLabel("xhigh"), "Extra high")
     }
 
+    func testSessionSelectionsResolveExactModelsAndClaudeAliases() {
+        let codex = ChatProviderOption(
+            id: "codex", label: "Codex", models: ["default", "gpt-6-astra"],
+            efforts: ["default", "high", "xhigh"], effortsByModel: nil,
+            defaultModel: nil, defaultEffort: nil, isDefault: nil)
+        XCTAssertEqual(codex.sessionModel("gpt-6-astra"), "gpt-6-astra")
+        XCTAssertEqual(codex.sessionEffort("xhigh", model: "gpt-6-astra"), "xhigh")
+        XCTAssertNil(codex.sessionModel("unknown"))
+
+        let claude = ChatProviderOption.fallbacks[0]
+        XCTAssertEqual(claude.sessionModel("claude-sonnet-5"), "sonnet")
+        XCTAssertEqual(claude.sessionModel("claude-haiku-4-5-20251001"), "haiku")
+        XCTAssertEqual(claude.sessionEffort("low", model: "sonnet"), "low")
+    }
+
     func testMobileThemeVocabularyAndSafeFallbacks() {
         XCTAssertEqual(MobileAppearance.allCases.map(\.rawValue), ["system", "light", "dark"])
         XCTAssertEqual(MobileAppearance.resolve("future-value"), .system)

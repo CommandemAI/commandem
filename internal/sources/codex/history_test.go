@@ -55,7 +55,8 @@ func TestHistoryIdentityAndCodexHome(t *testing.T) {
 }
 
 func TestHistoryDeduplicatesAndBoundsDisplay(t *testing.T) {
-	data := `{"type":"event_msg","payload":{"type":"user_message","message":"hello"}}
+	data := `{"type":"turn_context","payload":{"model":"gpt-6-astra","effort":"medium"}}
+{"type":"event_msg","payload":{"type":"user_message","message":"hello"}}
 {"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}}
 {"type":"response_item","payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"hidden"}]}}
 {"type":"response_item","payload":{"type":"reasoning","summary":[{"type":"summary_text","text":"Checking the failing path."}]}}
@@ -67,6 +68,9 @@ malformed
 	h, err := readHistory(strings.NewReader(data))
 	if err != nil || len(h.Messages) != 2 || h.Messages[1].Text != "reply" {
 		t.Fatalf("%+v %v", h, err)
+	}
+	if h.Model != "gpt-6-astra" || h.Effort != "medium" {
+		t.Fatalf("selection = %q/%q", h.Model, h.Effort)
 	}
 	if details := h.Messages[1].Details; len(details) != 2 ||
 		details[0].Kind != "thinking" || details[0].Text != "Checking the failing path." ||

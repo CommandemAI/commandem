@@ -455,6 +455,7 @@ struct ChatSessionView: View {
             let snapshot = try await api.sessionSnapshot(project: project, id: sessionID,
                                                          provider: provider)
             messages = snapshot.messages
+            applySessionSelection(snapshot)
             transcriptRevision = snapshot.revision
             loadError = nil
         } catch {
@@ -469,6 +470,7 @@ struct ChatSessionView: View {
                                                          revision: transcriptRevision)
             guard !snapshot.notModified else { return }
             if messages != snapshot.messages { messages = snapshot.messages }
+            applySessionSelection(snapshot)
             transcriptRevision = snapshot.revision
         } catch {
             // Preserve the last good transcript. Reachability owns the visible
@@ -479,6 +481,15 @@ struct ChatSessionView: View {
     private func retryTranscript() async {
         await reach.refresh(api)
         await loadTranscript()
+    }
+
+    private func applySessionSelection(_ snapshot: ChatSessionSnapshot) {
+        if let resolvedModel = selectedProvider.sessionModel(snapshot.model) {
+            model = resolvedModel
+        }
+        if let resolvedEffort = selectedProvider.sessionEffort(snapshot.effort, model: model) {
+            effort = resolvedEffort
+        }
     }
 
     private func startSend() {
