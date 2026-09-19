@@ -5297,6 +5297,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     title = "Ship the concurrent commandem week JSON read model"
     done = true
 
+  [[phase.task]]
+    title = "Persist commit/uncommit state for current-week roadmap phases"
+    done = true
+
   [[phase.comment]]
     text = "2026-09-19: Cursor is the priced remote-agent benchmark. Official evidence confirms SpaceX ownership, paid Cloud Agent access, API-priced consumption, and managed cloud VMs. Added the free self-hosted remote-runner rung, but retained phase 345's honesty boundary: Commandem Outpost has design readiness and no real registered-node field exercise yet."
     at = "2026-09-19T07:26:29Z"
@@ -5312,6 +5316,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-19 Week backend slice shipped in 475ed112: commandem week --json concurrently joins the needs-you inbox, Now/Next roadmap candidates, receipt-backed completions, reminders, provider usage, and 7-day digest. Trigger: the phase audit measured an approximately 11-second sequential subprocess waterfall. Live evidence: one snapshot returned 10 inbox items, 135 candidates, 19 verified completions, 0 reminders, and 6 usage rows; total latency followed the slowest source (inbox 9,994 ms) while digest (2,955 ms) overlapped. Race test, focused CLI contracts, full go test ./..., vet, and hooks passed. The Week app pane and commit/uncommit storage remain open."
     at = "2026-09-19T09:52:33Z"
+
+  [[phase.comment]]
+    text = "2026-09-19 weekly commitment slice shipped in d052e745. commandem week --commit/--uncommit accepts canonical project#phase refs, writes locked atomic mode-0600 state by ISO week, resolves live status, and reports a missing marker rather than silently retargeting a phase when an index drifts. Corrupt Week state is exposed in source_errors. Race tests, full cmd/commandem tests, vet, hooks, and push suite passed. Next: render the Week super-pane and wire these actions."
+    at = "2026-09-19T09:57:44Z"
 
 [[phase]]
   title = "Fresh-project mobile chats show the model and effort they inherit"
