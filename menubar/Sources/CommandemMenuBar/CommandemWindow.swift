@@ -1715,6 +1715,14 @@ struct CommandemWindowView: View {
                 state.roadmapFocus = TranscriptDoc.RoadmapRef(phase: phase)
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
                 model.navigate(to: project, reason: "opened Week phase")
+            }, onWorkPhase: { project, phase, title in
+                let state = chatRegistry.viewState(for: project)
+                state.tab = .chat
+                chatRegistry.chat(for: project).pendingDraft = CommandemWeek.workDraft(
+                    project: project, phase: phase, title: title)
+                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
+                model.navigate(to: project, reason: "worked on Week phase")
+                model.flash("Drafted \(project)#\(phase) in chat — review and send")
             }, onOpenReceipt: { runID in
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
                 openReceipts(filter: runID)

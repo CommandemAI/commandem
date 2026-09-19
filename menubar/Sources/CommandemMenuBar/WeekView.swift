@@ -99,12 +99,17 @@ enum CommandemWeek {
     static func mutationArgs(ref: String, committed: Bool) -> [String] {
         ["week", committed ? "--uncommit" : "--commit", ref, "--json"]
     }
+
+    static func workDraft(project: String, phase: Int, title: String) -> String {
+        "Let's work on roadmap phase \(project)#\(phase): \(title)."
+    }
 }
 
 struct WeekView: View {
     let model: CommandemModel
     let onOpenProject: (String) -> Void
     let onOpenPhase: (String, Int) -> Void
+    let onWorkPhase: (String, Int, String) -> Void
     let onOpenReceipt: (String) -> Void
     private let preview: CommandemWeek.Snapshot?
 
@@ -116,11 +121,13 @@ struct WeekView: View {
     init(model: CommandemModel,
          onOpenProject: @escaping (String) -> Void,
          onOpenPhase: @escaping (String, Int) -> Void,
+         onWorkPhase: @escaping (String, Int, String) -> Void,
          onOpenReceipt: @escaping (String) -> Void,
          preview: CommandemWeek.Snapshot? = nil) {
         self.model = model
         self.onOpenProject = onOpenProject
         self.onOpenPhase = onOpenPhase
+        self.onWorkPhase = onWorkPhase
         self.onOpenReceipt = onOpenReceipt
         self.preview = preview
         _snapshot = State(initialValue: preview)
@@ -259,6 +266,8 @@ struct WeekView: View {
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                     Spacer()
+                    Button("Work") { onWorkPhase(item.project, item.phase, item.title) }
+                        .controlSize(.small).disabled(item.missing == true)
                     Button("Open") { onOpenPhase(item.project, item.phase) }.controlSize(.small)
                         .disabled(item.missing == true)
                     mutationButton(ref: item.ref, committed: true)

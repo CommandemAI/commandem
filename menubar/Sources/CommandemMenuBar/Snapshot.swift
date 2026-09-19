@@ -541,6 +541,7 @@ enum Snapshot {
         trace("06d-week")
         shot("06d-week", into: dir, size: CGSize(width: 980, height: 760)) {
             WeekView(model: m, onOpenProject: { _ in }, onOpenPhase: { _, _ in },
+                     onWorkPhase: { _, _, _ in },
                      onOpenReceipt: { _ in },
                      preview: weekFixture)
         }

@@ -32,4 +32,10 @@ final class WeekViewTests: XCTestCase {
         XCTAssertEqual(CommandemWeek.mutationArgs(ref: "Commandem#505", committed: true),
                        ["week", "--uncommit", "Commandem#505", "--json"])
     }
+
+    func testWorkDraftCarriesCanonicalPhaseIdentity() {
+        XCTAssertEqual(CommandemWeek.workDraft(project: "Commandem", phase: 505,
+                                               title: "Power-worker planning"),
+                       "Let's work on roadmap phase Commandem#505: Power-worker planning.")
+    }
 }
