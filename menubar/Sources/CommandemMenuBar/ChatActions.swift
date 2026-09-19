@@ -27,6 +27,7 @@ extension ChatPaneView {
         guard let flagged = chat.flaggedTurn, flagFallbackModel != chatModel else { return }
         chat.flaggedTurn = nil
         chat.pendingResend = flagged.text
+        chat.pendingResendRoadmapRef = nil
         chatModel = flagFallbackModel
     }
 
@@ -40,6 +41,7 @@ extension ChatPaneView {
         guard let flagged = chat.flaggedTurn else { return }
         chat.flaggedTurn = nil
         chat.pendingResend = flagged.text
+        chat.pendingResendRoadmapRef = nil
         chat.stop()
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 300_000_000)
@@ -171,13 +173,13 @@ extension ChatPaneView {
     // then resumes the branched session and re-sends the edited text. The
     // original session is untouched; on any failure it degrades to a normal
     // send so the message is never lost.
-    func editAndRewind(text: String, beforeUserIndex: Int) {
+    func editAndRewind(text: String, beforeUserIndex: Int, roadmapRef: String? = nil) {
         guard chat.supportsAction("fork", agent: chatAgent) else {
             chat.notice = "Rewind is unavailable for this agent; sent as a new message."
-            chat.send(text); return
+            chat.send(text, roadmapRef: roadmapRef); return
         }
         guard let sid = chat.sessionID, !sid.isEmpty else {
-            chat.send(text); return
+            chat.send(text, roadmapRef: roadmapRef); return
         }
         let commandemPath = model.commandemPath
         Task { @MainActor in
@@ -185,12 +187,13 @@ extension ChatPaneView {
                 commandemPath: commandemPath, project: project,
                 session: sid, before: beforeUserIndex) else {
                 model.flash("Couldn't rewind; sent as a new message instead")
-                chat.send(text)
+                chat.send(text, roadmapRef: roadmapRef)
                 return
             }
             chat.stop()
             // pendingResend is drained once the resumed session is ready.
             chat.pendingResend = text
+            chat.pendingResendRoadmapRef = roadmapRef
             try? await Task.sleep(nanoseconds: 300_000_000)
             chat.start(commandemPath: commandemPath, project: project,
                        mode: mode, resume: newID,

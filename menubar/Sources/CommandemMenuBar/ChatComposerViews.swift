@@ -770,6 +770,7 @@ extension ChatPaneView {
         guard !chat.tierRoutingPending else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !chat.pendingImages.isEmpty else { return }
+        let roadmapRef = CommandemWeek.workRef(in: text)
         let summon = CommanderSummon.parse(text, agentName: AgentIdentityPrefs.name)
         let route = MentionRoute.parse(text, knownAgents: MentionRoute.agents)
         if let agent = route.agent, summon == nil {
@@ -808,7 +809,7 @@ extension ChatPaneView {
         // able, and it silently diverted real follow-ups away from the task).
         if let n = rewindBeforeIndex {
             rewindBeforeIndex = nil
-            editAndRewind(text: text, beforeUserIndex: n)
+            editAndRewind(text: text, beforeUserIndex: n, roadmapRef: roadmapRef)
             chat.pendingImages.removeAll()
         } else if chat.pendingModelSwitch && !chat.busy {
             // A deferred model/effort switch is pending: restart the proxy on
@@ -816,16 +817,18 @@ extension ChatPaneView {
             // once ready. pendingImages ride along -- the ready-drain attaches
             // them to the resend -- so they are NOT cleared here.
             chat.pendingResend = text
+            chat.pendingResendRoadmapRef = roadmapRef
             restartOnCurrentSettings()
         } else if chatAgent == "claude", let task = CommanderSummon.parse(text, agentName: AgentIdentityPrefs.name) {
             // Addressed to the super-agent by name ("@Commander ..." or spoken
             // "Commander, ..."): the bubble stays as typed, the wire delegates to
             // the orchestrator subagent (claude's documented delegation).
             chat.send(text, images: chat.pendingImages,
-                      wire: CommanderSummon.delegationPrompt(task: task, agentName: AgentIdentityPrefs.name))
+                      wire: CommanderSummon.delegationPrompt(task: task, agentName: AgentIdentityPrefs.name),
+                      roadmapRef: roadmapRef)
             chat.pendingImages.removeAll()
         } else {
-            chat.send(text, images: chat.pendingImages)
+            chat.send(text, images: chat.pendingImages, roadmapRef: roadmapRef)
             chat.pendingImages.removeAll()
         }
         draft = ""

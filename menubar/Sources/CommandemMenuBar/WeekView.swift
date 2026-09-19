@@ -103,6 +103,20 @@ enum CommandemWeek {
     static func workDraft(project: String, phase: Int, title: String) -> String {
         "Let's work on roadmap phase \(project)#\(phase): \(title)."
     }
+
+    // Extract only the explicit identity emitted by workDraft. The metadata is
+    // attached at Send time, so editing away the canonical reference also
+    // removes the association rather than leaving a hidden stale link.
+    static func workRef(in draft: String) -> String? {
+        let marker = "roadmap phase "
+        guard let start = draft.range(of: marker)?.upperBound,
+              let colon = draft[start...].firstIndex(of: ":") else { return nil }
+        let ref = draft[start..<colon].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let pound = ref.lastIndex(of: "#"), pound != ref.startIndex,
+              let phase = Int(ref[ref.index(after: pound)...]), phase > 0,
+              String(phase) == ref[ref.index(after: pound)...] else { return nil }
+        return ref
+    }
 }
 
 struct WeekView: View {
