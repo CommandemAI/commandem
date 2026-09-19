@@ -75,6 +75,12 @@ struct NotificationCenterView: View {
     /// window shows the recent tail again (phase 139: a lingering denial row
     /// with no way to clear it is itself a small dead-end).
     @State private var dismissedDenials: Set<String> = []
+    /// Attention acknowledgements run through the CLI and the stream snapshot
+    /// does not change synchronously. Remember the exact dismissed snapshot so
+    /// the row clears immediately, then forget it once the backend confirms the
+    /// ack (the project leaves attention) or the underlying state changes (the
+    /// project must resurface for the new condition).
+    @State private var dismissedAttention: [String: CommandemProject] = [:]
     @State private var loading = true
     @State private var highlight = 0
     // Coalescing guard: the last time the inbox subprocess was fetched, so a
@@ -112,6 +118,7 @@ struct NotificationCenterView: View {
             attention: model.attentionProjects,
             fleet: model.fleetAttention,
             denials: denials,
+            dismissedAttention: Set(dismissedAttention.keys),
             dismissedDenials: dismissedDenials,
             updateAvailable: model.updateAvailable)
     }
@@ -124,6 +131,11 @@ struct NotificationCenterView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task { await poll() }
+        .onChange(of: model.attentionProjects) { _, current in
+            let reconciled = Self.reconciledAttentionDismissals(
+                dismissedAttention, current: current)
+            if reconciled != dismissedAttention { dismissedAttention = reconciled }
+        }
     }
 
     private var toolbar: some View {
@@ -368,8 +380,27 @@ struct NotificationCenterView: View {
     }
 
     private func dismissAttention(_ it: NotifItem) {
-        CommandemDispatch.ack(commandemPath: model.commandemPath, project: it.project)
-        model.flash("Dismissed \(it.project)")
+        guard let snapshot = model.attentionProjects.first(where: { $0.name == it.project })
+        else { return }
+        dismissedAttention[it.project] = snapshot
+        reindex()
+        let path = model.commandemPath
+        Task {
+            let result = await CommandemExec.capture(
+                commandemPath: path,
+                CommandemDispatch.ackArgs(project: it.project, clear: false))
+            if result.ok {
+                model.flash("Dismissed \(it.project)")
+                // The stream does not watch Commandem's ack-state file. Pull a
+                // fresh bucket snapshot now instead of leaving every other
+                // attention surface stale until an unrelated project event.
+                model.refreshProjectsFromStatus()
+            } else {
+                dismissedAttention.removeValue(forKey: it.project)
+                model.flash("Couldn't dismiss \(it.project): \(result.combined.prefix(80))")
+                reindex()
+            }
+        }
     }
 
     // openChangeSurface deep-links a run item to the CHANGE CARD (the intent-led
@@ -462,6 +493,7 @@ struct NotificationCenterView: View {
                       attention: [CommandemProject],
                       fleet: [FleetAttnItem],
                       denials: [DenialRow],
+                      dismissedAttention: Set<String> = [],
                       dismissedDenials: Set<String> = [],
                       updateAvailable: Bool) -> [NotifItem] {
         var out: [NotifItem] = []
@@ -513,7 +545,8 @@ struct NotificationCenterView: View {
         // reasons the inbox does not carry.
         var covered = Set(approvals.map(\.project))
         covered.formUnion(inbox.map(\.project))
-        for p in attention where !covered.contains(p.name) {
+        for p in attention where !covered.contains(p.name)
+            && !dismissedAttention.contains(p.name) {
             out.append(NotifItem(
                 id: "attention:\(p.name)", kind: .attention, urgency: p.urgency ?? 40,
                 project: p.name,
@@ -539,6 +572,18 @@ struct NotificationCenterView: View {
             return $0.id < $1.id
         }
         return out
+    }
+
+    /// Keep an optimistic dismissal only while the live attention snapshot is
+    /// byte-for-byte the state the user dismissed. Leaving attention confirms
+    /// the ack; changing while still in attention represents a new condition
+    /// that deserves to surface again.
+    static func reconciledAttentionDismissals(
+        _ dismissed: [String: CommandemProject],
+        current: [CommandemProject]
+    ) -> [String: CommandemProject] {
+        let live = Dictionary(uniqueKeysWithValues: current.map { ($0.name, $0) })
+        return dismissed.filter { name, snapshot in live[name] == snapshot }
     }
 }
 
