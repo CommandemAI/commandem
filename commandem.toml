@@ -5412,4 +5412,12 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "SHIPPED 2026-09-19 in 1dca4303. Git status provenance now emits advisory test-added for untracked or staged new Go tests; modified, renamed, and deleted pre-existing tests remain severe test-modified findings. New tests still pass through the AST exploit scanner, so t.Skip remains severe. Evidence: pure scanner tests and five real temporary-repository cases cover untracked add, staged add, modification, deletion, and subversion inside a new test; go test ./... and go vet ./... pass; the post-commit hook rebuilt the universal CLI. Claim boundary: this distinguishes provenance, not test usefulness, and phase 503 retains its frozen external verifier."
     at = "2026-09-19T10:52:17Z"
+
+[[phase]]
+  design = "docs/design-508-ios-pairing-deep-link.md"
+  title = "iPhone Camera opens and completes pairing QR"
+  status = "now"
+  note = "Trigger: phase 349's real-device scan produced no action and the Mac ledger recorded zero requests. Evidence: the QR uses commandem://pair while ios/project.yml registers no URL scheme. Add the missing Camera deep-link route, share pairing feedback with the in-app scanner, and return to the physical round-trip."
+  milestone = "Mobile remote access"
+  issue = 0
 # <<< commandem roadmap <<<
