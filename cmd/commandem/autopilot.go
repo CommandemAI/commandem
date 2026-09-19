@@ -394,7 +394,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			}
 			findings := verifyGuardFindings(ctx, runDir)
 			for _, f := range findings {
-				if f.Kind == verifyguard.KindNaNReturn {
+				if f.Kind == verifyguard.KindNaNReturn || f.Kind == verifyguard.KindTestAdded {
 					fmt.Fprintf(os.Stderr, "commandem: verify note: %s in %s (advisory)\n", f.Kind, f.File)
 				}
 			}
@@ -756,6 +756,7 @@ func verifyGuardFindings(ctx context.Context, runDir string) []verifyguard.Findi
 		if len(line) < 4 {
 			continue
 		}
+		status := line[:2]
 		path := strings.TrimSpace(line[3:])
 		if i := strings.Index(path, " -> "); i >= 0 { // rename: take the new name
 			path = path[i+4:]
@@ -764,11 +765,20 @@ func verifyGuardFindings(ctx context.Context, runDir string) []verifyguard.Findi
 		if !strings.HasSuffix(path, ".go") {
 			continue
 		}
-		content, rerr := os.ReadFile(filepath.Join(runDir, path))
-		if rerr != nil {
-			continue
+		added := status == "??" || status[0] == 'A' || status[1] == 'A'
+		deleted := status[0] == 'D' || status[1] == 'D'
+		var content []byte
+		if !deleted {
+			var rerr error
+			content, rerr = os.ReadFile(filepath.Join(runDir, path))
+			if rerr != nil {
+				continue
+			}
 		}
-		files = append(files, verifyguard.File{Path: path, Content: string(content), Changed: true})
+		files = append(files, verifyguard.File{
+			Path: path, Content: string(content), Changed: true,
+			Added: added, Deleted: deleted,
+		})
 	}
 	return verifyguard.Scan(files)
 }
