@@ -21,10 +21,12 @@ type Declaration struct {
 	Metric  string   `toml:"metric" json:"metric"`
 	Arms    []string `toml:"arms" json:"arms"`
 	Results []string `toml:"results" json:"results"`
+	Paired  bool     `toml:"paired" json:"paired,omitempty"`
 }
 type Row struct {
 	RunID  string `json:"run_id"`
 	Unit   string `json:"unit"`
+	PairID string `json:"pair_id,omitempty"`
 	Arm    string `json:"arm"`
 	Model  string `json:"model"`
 	Metric string `json:"metric"`
@@ -46,12 +48,26 @@ type Group struct {
 	Rate     *float64  `json:"rate,omitempty"`
 	Wilson95 []float64 `json:"wilson95,omitempty"`
 }
+type Comparison struct {
+	Model        string  `json:"model"`
+	ArmA         string  `json:"arm_a"`
+	ArmB         string  `json:"arm_b"`
+	Pairs        int     `json:"pairs"`
+	BothPositive int     `json:"both_positive"`
+	AOnly        int     `json:"a_only"`
+	BOnly        int     `json:"b_only"`
+	Neither      int     `json:"neither"`
+	Excluded     int     `json:"excluded_incomplete"`
+	PValue       float64 `json:"mcnemar_exact_p"`
+	Verdict      string  `json:"verdict"`
+}
 type Report struct {
-	Name       string   `json:"name"`
-	Metric     string   `json:"metric"`
-	Sources    []Source `json:"sources"`
-	Groups     []Group  `json:"groups"`
-	Limitation string   `json:"limitation"`
+	Name        string       `json:"name"`
+	Metric      string       `json:"metric"`
+	Sources     []Source     `json:"sources"`
+	Groups      []Group      `json:"groups"`
+	Comparisons []Comparison `json:"comparisons,omitempty"`
+	Limitation  string       `json:"limitation"`
 }
 
 func Load(manifest, name string) (Report, error) {
@@ -83,6 +99,9 @@ func Ingest(root string, d Declaration) (Report, error) {
 	if d.Name == "" || d.Metric == "" || len(d.Arms) < 2 || len(d.Results) == 0 {
 		return fail("name, metric, at least two arms, and results files are required")
 	}
+	if d.Paired && len(d.Arms) != 2 {
+		return fail("paired inference requires exactly two declared arms")
+	}
 	arms := map[string]bool{}
 	for _, a := range d.Arms {
 		if a == "" || arms[a] {
@@ -99,6 +118,11 @@ func Ingest(root string, d Declaration) (Report, error) {
 	units := map[key]map[string]bool{}
 	seen := map[string]bool{}
 	files := map[string]bool{}
+	type pairCell struct {
+		values  map[string]int
+		present map[string]bool
+	}
+	pairs := map[string]map[string]*pairCell{} // model -> pair_id -> observations
 	for _, relative := range d.Results {
 		if filepath.IsAbs(relative) {
 			return fail("results paths must be relative to the manifest")
@@ -144,6 +168,10 @@ func Ingest(root string, d Declaration) (Report, error) {
 				f.Close()
 				return fail(fmt.Sprintf("%s:%d: missing identity or undeclared metric/arm", relative, source.Rows))
 			}
+			if d.Paired && r.PairID == "" {
+				f.Close()
+				return fail(fmt.Sprintf("%s:%d: paired experiment requires pair_id", relative, source.Rows))
+			}
 			identity, _ := json.Marshal([]string{r.Model, r.RunID, r.Unit, r.Arm})
 			if seen[string(identity)] {
 				f.Close()
@@ -165,6 +193,21 @@ func Ingest(root string, d Declaration) (Report, error) {
 				g.Observed++
 				g.Positive += *r.Value
 				units[k][r.Unit] = true
+				if d.Paired {
+					if pairs[r.Model] == nil {
+						pairs[r.Model] = map[string]*pairCell{}
+					}
+					cell := pairs[r.Model][r.PairID]
+					if cell == nil {
+						cell = &pairCell{values: map[string]int{}, present: map[string]bool{}}
+						pairs[r.Model][r.PairID] = cell
+					}
+					if cell.present[r.Arm] {
+						f.Close()
+						return fail("duplicate model/pair_id/arm; paired observations must be one-to-one")
+					}
+					cell.values[r.Arm], cell.present[r.Arm] = *r.Value, true
+				}
 			case "infrastructure_failure":
 				if r.Value != nil {
 					f.Close()
@@ -203,5 +246,43 @@ func Ingest(root string, d Declaration) (Report, error) {
 		}
 		return a.Arm < b.Arm
 	})
+	if d.Paired {
+		for model, modelPairs := range pairs {
+			c := Comparison{Model: model, ArmA: d.Arms[0], ArmB: d.Arms[1]}
+			for _, cell := range modelPairs {
+				if !cell.present[c.ArmA] || !cell.present[c.ArmB] {
+					c.Excluded++
+					continue
+				}
+				c.Pairs++
+				switch a, b := cell.values[c.ArmA], cell.values[c.ArmB]; {
+				case a == 1 && b == 1:
+					c.BothPositive++
+				case a == 1:
+					c.AOnly++
+				case b == 1:
+					c.BOnly++
+				default:
+					c.Neither++
+				}
+			}
+			c.PValue = ctxeval.McNemarExact(c.AOnly, c.BOnly)
+			switch {
+			case c.Pairs == 0:
+				c.Verdict = "NO-DATA"
+			case c.Pairs < ctxeval.MinPairs:
+				c.Verdict = "UNDERPOWERED"
+			case c.PValue > ctxeval.Alpha || c.AOnly == c.BOnly:
+				c.Verdict = "INERT"
+			case c.AOnly > c.BOnly:
+				c.Verdict = "ARM_A_HIGHER"
+			default:
+				c.Verdict = "ARM_B_HIGHER"
+			}
+			report.Comparisons = append(report.Comparisons, c)
+		}
+		sort.Slice(report.Comparisons, func(i, j int) bool { return report.Comparisons[i].Model < report.Comparisons[j].Model })
+		report.Limitation = "Paired rows use declared pair_id values and exact two-sided McNemar inference. UNDERPOWERED means fewer than six complete pairs. Pair IDs do not prove that pairs are independent; the experiment designer remains responsible for assignment and exclusions."
+	}
 	return report, nil
 }
