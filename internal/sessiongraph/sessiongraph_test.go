@@ -6,6 +6,54 @@ import (
 	"time"
 )
 
+func TestNormalizeAndAttachRoadmapRefs(t *testing.T) {
+	for _, tc := range []struct {
+		ref  string
+		want bool
+	}{
+		{"P#12", true}, {"Other#12", false}, {"P#0", false}, {"P#01", false}, {"P#x", false}, {"#12", false},
+	} {
+		_, got := NormalizePhaseRef("P", tc.ref)
+		if got != tc.want {
+			t.Errorf("NormalizePhaseRef(P, %q) ok=%v want %v", tc.ref, got, tc.want)
+		}
+	}
+
+	g := Graph{Nodes: []Node{
+		{ID: "s1", Project: "P", Source: "codex"},
+		{ID: "s2", Project: "P", Source: "claude"},
+	}}
+	AttachRoadmapRefs(&g, []Anchor{
+		{Project: "P", Session: "s1", Source: "codex", PhaseRef: "P#12"},
+		{Project: "P", Session: "s1", Source: "codex", PhaseRef: "P#12"},  // append-only duplicate
+		{Project: "P", Session: "s1", Source: "claude", PhaseRef: "P#13"}, // wrong provider
+		{Project: "P", Session: "missing", PhaseRef: "P#14"},              // no phantom node
+	})
+	if len(g.Nodes[0].PhaseRefs) != 1 || g.Nodes[0].PhaseRefs[0] != "P#12" {
+		t.Fatalf("s1 roadmap refs = %v, want [P#12]", g.Nodes[0].PhaseRefs)
+	}
+	if len(g.Nodes[1].PhaseRefs) != 0 || len(g.Nodes) != 2 {
+		t.Fatalf("anchors crossed source or created a node: %+v", g.Nodes)
+	}
+}
+
+func TestRoadmapAnchorRoundTrip(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	if err := RecordAnchor(Anchor{Project: "P", Session: "s1", Source: "codex", PhaseRef: "P#7"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordAnchor(Anchor{Project: "P", Session: "", PhaseRef: "P#8"}); err == nil {
+		t.Fatal("empty session should be rejected")
+	}
+	got, err := LoadAnchors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].PhaseRef != "P#7" || got[0].Session != "s1" || got[0].CreatedAt.IsZero() {
+		t.Fatalf("anchors = %+v", got)
+	}
+}
+
 // TestGenerateExcludesBoilerplate guards the de-hairballing fix: sessions whose
 // summaries recur verbatim (an injected/pasted template, here shared across
 // DIFFERENT projects) carry no topic signal and must NOT form similarity edges,

@@ -37,6 +37,23 @@ func TestSessionHandoffRecorderWritesOnceAfterDestinationExists(t *testing.T) {
 	}
 }
 
+func TestSessionRoadmapRecorderPairsSuccessfulTurnsInOrder(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	r := newSessionRoadmapRecorder("P", "claude")
+	r.enqueue("P#1")
+	r.enqueue("P#2")
+	r.complete("failed-session", false)
+	r.complete("successful-session", true)
+
+	got, err := sessiongraph.LoadAnchors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Session != "successful-session" || got[0].PhaseRef != "P#2" {
+		t.Fatalf("roadmap turn pairing = %+v", got)
+	}
+}
+
 func TestCodexFailureDiagnosticSurvivesExitOne(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	for _, event := range []string{
@@ -301,8 +318,9 @@ func (*fakeAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 
 func TestChatViaAgentLoop(t *testing.T) {
 	t.Setenv("HOME", t.TempDir()) // the single-flight Acquire lock lives under HOME
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	f := &fakeAgent{}
-	in := strings.NewReader("{\"text\":\"one\"}\n{\"text\":\"two\"}\n")
+	in := strings.NewReader("{\"text\":\"one\",\"roadmap_ref\":\"p#505\"}\n{\"text\":\"two\"}\n")
 	var out strings.Builder
 	if err := ChatViaAgent(context.Background(), f, ChatOpts{Project: "p", WorkingDir: t.TempDir()}, in, &out); err != nil {
 		t.Fatalf("ChatViaAgent: %v", err)
@@ -335,6 +353,14 @@ func TestChatViaAgentLoop(t *testing.T) {
 	// Turn 1 starts fresh (resume ""); turn 2 resumes the captured session "S1".
 	if len(f.seenResume) != 2 || f.seenResume[0] != "" || f.seenResume[1] != "S1" {
 		t.Errorf("resume threading wrong: %v (want [\"\", \"S1\"])", f.seenResume)
+	}
+	anchors, err := sessiongraph.LoadAnchors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(anchors) != 1 || anchors[0].Project != "p" || anchors[0].Session != "S1" ||
+		anchors[0].Source != "fake" || anchors[0].PhaseRef != "p#505" {
+		t.Fatalf("roadmap anchor = %+v", anchors)
 	}
 }
 
