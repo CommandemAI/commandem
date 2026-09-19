@@ -42,12 +42,14 @@ struct ChatProviderOption: Codable, Identifiable, Equatable {
     let effortsByModel: [String: [String]]?
     let defaultModel: String?
     let defaultEffort: String?
+    let isDefault: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id, label, models, efforts
         case effortsByModel = "efforts_by_model"
         case defaultModel = "default_model"
         case defaultEffort = "default_effort"
+        case isDefault = "is_default"
     }
 
     var initialModel: String {
@@ -85,11 +87,11 @@ struct ChatProviderOption: Codable, Identifiable, Equatable {
     }
 
     static let fallbacks: [ChatProviderOption] = [
-        .init(id: "claude", label: "Claude", models: ["default", "sonnet", "opus", "haiku"], efforts: ["default", "low", "medium", "high"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil),
-        .init(id: "codex", label: "Codex", models: ["default"], efforts: ["default", "low", "medium", "high", "xhigh"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil),
-        .init(id: "gemini", label: "Gemini", models: ["default"], efforts: ["default"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil),
-        .init(id: "antigravity", label: "Antigravity", models: ["default"], efforts: ["default", "low", "medium", "high"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil),
-        .init(id: "local", label: "Local", models: ["default"], efforts: ["default"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil),
+        .init(id: "claude", label: "Claude", models: ["default", "sonnet", "opus", "haiku"], efforts: ["default", "low", "medium", "high"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: true),
+        .init(id: "codex", label: "Codex", models: ["default"], efforts: ["default", "low", "medium", "high", "xhigh"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
+        .init(id: "gemini", label: "Gemini", models: ["default"], efforts: ["default"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
+        .init(id: "antigravity", label: "Antigravity", models: ["default"], efforts: ["default", "low", "medium", "high"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
+        .init(id: "local", label: "Local", models: ["default"], efforts: ["default"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
     ]
 }
 

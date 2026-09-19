@@ -122,14 +122,19 @@ extension CommandemAPI {
         removeProfileLocally(id)
     }
 
-    func chatOptions() async throws -> [ChatProviderOption] {
+    func chatOptions(project: String? = nil) async throws -> [ChatProviderOption] {
         if demo { return ChatProviderOption.fallbacks }
-        let response: ChatOptionsResponse = try await getChat("/api/chat/options")
+        let suffix = project.map { "?project=\(urlEscape($0))" } ?? ""
+        let response: ChatOptionsResponse = try await getChat("/api/chat/options\(suffix)")
         return response.providers.isEmpty ? ChatProviderOption.fallbacks : response.providers
     }
 
     func sessions(project: String, provider: String = "claude") async throws -> [ChatSession] {
-        if demo { return DemoData.sessions }
+        if demo {
+            return provider == "all"
+                ? DemoData.sessions
+                : DemoData.sessions.filter { ($0.provider ?? "claude") == provider }
+        }
         let r: SessionsResponse = try await getChat("/api/sessions?project=\(urlEscape(project))&provider=\(urlEscape(provider))")
         return r.sessions ?? []
     }
