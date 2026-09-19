@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"sync"
 	"time"
@@ -18,7 +19,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 const weekSchemaVersion = 1
@@ -35,17 +39,35 @@ type weekReceipt struct {
 	FinishedAt time.Time `json:"finished_at"`
 }
 
-type weekSnapshot struct {
+type weekCommitment struct {
+	Ref         string    `json:"ref"`
+	Project     string    `json:"project"`
+	Phase       int       `json:"phase"`
+	Title       string    `json:"title"`
+	Status      string    `json:"status,omitempty"`
+	CommittedAt time.Time `json:"committed_at"`
+	Missing     bool      `json:"missing,omitempty"`
+}
+
+type weekState struct {
 	SchemaVersion int              `json:"schema_version"`
 	Week          string           `json:"week"`
-	GeneratedAt   time.Time        `json:"generated_at"`
-	NeedsYou      []inboxItem      `json:"needs_you"`
-	Candidates    []roadmap.Card   `json:"candidates"`
-	Finished      []weekReceipt    `json:"finished"`
-	Reminders     []Reminder       `json:"reminders"`
-	Usage         fleetUsageReport `json:"usage"`
-	Digest        json.RawMessage  `json:"digest"`
-	SourceMS      map[string]int64 `json:"source_ms"`
+	Committed     []weekCommitment `json:"committed"`
+}
+
+type weekSnapshot struct {
+	SchemaVersion int               `json:"schema_version"`
+	Week          string            `json:"week"`
+	GeneratedAt   time.Time         `json:"generated_at"`
+	NeedsYou      []inboxItem       `json:"needs_you"`
+	Committed     []weekCommitment  `json:"committed"`
+	Candidates    []roadmap.Card    `json:"candidates"`
+	Finished      []weekReceipt     `json:"finished"`
+	Reminders     []Reminder        `json:"reminders"`
+	Usage         fleetUsageReport  `json:"usage"`
+	Digest        json.RawMessage   `json:"digest"`
+	SourceMS      map[string]int64  `json:"source_ms"`
+	SourceErrors  map[string]string `json:"source_errors,omitempty"`
 }
 
 type weekCollectors struct {
@@ -55,6 +77,7 @@ type weekCollectors struct {
 	usage     func(time.Time) fleetUsageReport
 	digest    func() json.RawMessage
 	receipts  func() []weekReceipt
+	committed func() ([]weekCommitment, error)
 }
 
 func defaultWeekCollectors(now time.Time) weekCollectors {
@@ -93,7 +116,105 @@ func defaultWeekCollectors(now time.Time) weekCollectors {
 			}
 			return out
 		},
+		committed: func() ([]weekCommitment, error) {
+			state, err := loadWeekState(isoWeekID(now))
+			if err != nil {
+				return nil, err
+			}
+			return resolveWeekCommitments(state.Committed), nil
+		},
 	}
+}
+
+func weekStatePath(week string) string {
+	return support.Path(filepath.Join("weeks", week+".json"))
+}
+
+func loadWeekState(week string) (weekState, error) {
+	state := weekState{SchemaVersion: weekSchemaVersion, Week: week, Committed: []weekCommitment{}}
+	b, err := os.ReadFile(weekStatePath(week))
+	if os.IsNotExist(err) {
+		return state, nil
+	}
+	if err != nil {
+		return state, err
+	}
+	if err := json.Unmarshal(b, &state); err != nil {
+		return weekState{}, fmt.Errorf("decode Week state: %w", err)
+	}
+	if state.Week != week {
+		return weekState{}, fmt.Errorf("Week state key %q does not match file %q", state.Week, week)
+	}
+	if state.Committed == nil {
+		state.Committed = []weekCommitment{}
+	}
+	return state, nil
+}
+
+func saveWeekState(state weekState) error {
+	b, err := json.MarshalIndent(state, "", "  ")
+	if err != nil {
+		return err
+	}
+	return store.WriteAtomic(weekStatePath(state.Week), append(b, '\n'), 0o600)
+}
+
+func mutateWeekCommitment(week string, commitment weekCommitment, remove bool) error {
+	lock := support.Path("weeks.lock")
+	return store.WithLock(lock, func() error {
+		state, err := loadWeekState(week)
+		if err != nil {
+			return err
+		}
+		kept := state.Committed[:0]
+		found := false
+		for _, current := range state.Committed {
+			if current.Ref == commitment.Ref {
+				found = true
+				continue
+			}
+			kept = append(kept, current)
+		}
+		if !remove {
+			kept = append(kept, commitment)
+		}
+		if remove && !found {
+			return fmt.Errorf("%s is not committed to %s", commitment.Ref, week)
+		}
+		state.Committed = kept
+		return saveWeekState(state)
+	})
+}
+
+func resolveWeekCommitments(committed []weekCommitment) []weekCommitment {
+	configs, _ := registry.Load()
+	byProject := make(map[string]registry.ProjectConfig, len(configs))
+	for _, config := range configs {
+		byProject[config.Name] = config
+	}
+	for i := range committed {
+		item := &committed[i]
+		config, ok := byProject[item.Project]
+		if !ok {
+			item.Missing = true
+			continue
+		}
+		manifest, err := registry.LoadManifest(config.WorkingDir)
+		if err != nil || item.Phase < 1 || item.Phase > len(manifest.Phases) {
+			item.Missing = true
+			continue
+		}
+		phase := manifest.Phases[item.Phase-1]
+		if phase.Title != item.Title {
+			// Phase indexes are the existing canonical work id. Retain the
+			// captured title and flag drift instead of silently pointing a
+			// weekly commitment at a different phase after a reorder.
+			item.Missing = true
+			continue
+		}
+		item.Status = phase.Status
+	}
+	return committed
 }
 
 func weekReceiptCompleted(receipt agents.Receipt) bool {
@@ -118,7 +239,7 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 		SchemaVersion: weekSchemaVersion,
 		Week:          isoWeekID(now), GeneratedAt: now.UTC(),
 		NeedsYou: []inboxItem{}, Candidates: []roadmap.Card{}, Finished: []weekReceipt{},
-		Reminders: []Reminder{}, SourceMS: map[string]int64{},
+		Committed: []weekCommitment{}, Reminders: []Reminder{}, SourceMS: map[string]int64{}, SourceErrors: map[string]string{},
 	}
 
 	var mu sync.Mutex
@@ -141,12 +262,24 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 	run("usage", func() { snapshot.Usage = collectors.usage(now) })
 	run("digest", func() { snapshot.Digest = collectors.digest() })
 	run("receipts", func() { snapshot.Finished = collectors.receipts() })
+	run("committed", func() {
+		committed, err := collectors.committed()
+		snapshot.Committed = committed
+		if err != nil {
+			mu.Lock()
+			snapshot.SourceErrors["committed"] = err.Error()
+			mu.Unlock()
+		}
+	})
 	wg.Wait()
 	if snapshot.NeedsYou == nil {
 		snapshot.NeedsYou = []inboxItem{}
 	}
 	if snapshot.Candidates == nil {
 		snapshot.Candidates = []roadmap.Card{}
+	}
+	if snapshot.Committed == nil {
+		snapshot.Committed = []weekCommitment{}
 	}
 	if snapshot.Finished == nil {
 		snapshot.Finished = []weekReceipt{}
@@ -169,6 +302,12 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 		}
 		return snapshot.Candidates[i].Index < snapshot.Candidates[j].Index
 	})
+	sort.Slice(snapshot.Committed, func(i, j int) bool {
+		if snapshot.Committed[i].Project != snapshot.Committed[j].Project {
+			return snapshot.Committed[i].Project < snapshot.Committed[j].Project
+		}
+		return snapshot.Committed[i].Phase < snapshot.Committed[j].Phase
+	})
 	sort.Slice(snapshot.Finished, func(i, j int) bool {
 		if !snapshot.Finished[i].FinishedAt.Equal(snapshot.Finished[j].FinishedAt) {
 			return snapshot.Finished[i].FinishedAt.After(snapshot.Finished[j].FinishedAt)
@@ -184,15 +323,47 @@ func cmdWeek(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	commitRef, _ := cmd.Flags().GetString("commit")
+	uncommitRef, _ := cmd.Flags().GetString("uncommit")
+	if commitRef != "" && uncommitRef != "" {
+		fmt.Fprintln(os.Stderr, "commandem: --commit and --uncommit are mutually exclusive.")
+		return 2
+	}
 	now := time.Now()
+	if rawRef := commitRef + uncommitRef; rawRef != "" {
+		ref, ok := roadmap.ParseRef(rawRef)
+		if !ok {
+			fmt.Fprintln(os.Stderr, "commandem: Week phase references use <project>#<n> (for example Commandem#505).")
+			return 2
+		}
+		project, code := resolveProject(ref.Project)
+		if project == nil {
+			return code
+		}
+		manifest, err := registry.LoadManifest(project.WorkingDir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		if ref.N > len(manifest.Phases) {
+			fmt.Fprintf(os.Stderr, "commandem: %s has %d roadmap phases; phase %d does not exist.\n", project.Name, len(manifest.Phases), ref.N)
+			return 2
+		}
+		canonical := roadmap.PhaseRef{Project: project.Name, N: ref.N}
+		commitment := weekCommitment{Ref: canonical.String(), Project: project.Name, Phase: ref.N, Title: manifest.Phases[ref.N-1].Title, CommittedAt: now.UTC()}
+		if err := mutateWeekCommitment(isoWeekID(now), commitment, uncommitRef != ""); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	snapshot := gatherWeek(ctx, now, defaultWeekCollectors(now))
 	if jsonOut {
 		return emitJSON(snapshot)
 	}
-	fmt.Printf("Week %s: %d need you, %d roadmap candidates, %d verified completions, %d reminders.\n",
-		snapshot.Week, len(snapshot.NeedsYou), len(snapshot.Candidates), len(snapshot.Finished), len(snapshot.Reminders))
+	fmt.Printf("Week %s: %d need you, %d committed, %d roadmap candidates, %d verified completions, %d reminders.\n",
+		snapshot.Week, len(snapshot.NeedsYou), len(snapshot.Committed), len(snapshot.Candidates), len(snapshot.Finished), len(snapshot.Reminders))
 	fmt.Println("Use `commandem week --json` for the complete Week snapshot.")
 	return 0
 }

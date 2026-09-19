@@ -1105,6 +1105,8 @@ func subcommands() []*cobra.Command {
 			"One concurrent weekly snapshot: needs-you inbox, roadmap candidates, verified completions, reminders, usage, and digest.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the complete machine-readable Week snapshot.")
+				fs.String("commit", "", "Commit a roadmap phase to this ISO week using <project>#<n>.")
+				fs.String("uncommit", "", "Remove a roadmap phase from this ISO week using <project>#<n>.")
 			}, cmdWeek),
 		withProjectCompletion(leafCobra("reviews [flags] [<pattern>]",
 			"Show GitHub PRs awaiting your review across all (or one) registered project(s).",
