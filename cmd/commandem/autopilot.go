@@ -533,6 +533,8 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 	if readOnly {
 		promptGoal += "\nThis is an inspection-only run. Do not edit, create, delete, stage, or commit files. Report findings only."
+	} else if useWorktree {
+		promptGoal += "\nDo not run git commit yourself. Commandem owns the isolated worktree and will run the repository hooks and commit your changes after the run; finish by reporting the completed work."
 	}
 
 	runStart := time.Now()
@@ -592,7 +594,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		if readOnly && len(readOnlyDivergence) > 0 {
 			branch, diffStat = presentDivergedWorktree(wt, "commandem read-only rejected run")
 		} else {
-			diffStat = presentWorktree(wt, "commandem autopilot run") // "" when the run changed nothing (branch discarded)
+			diffStat = presentWorktree(wt, "commandem autopilot: "+shorten(goal, 50)) // "" when the run changed nothing (branch discarded)
 		}
 		if diffStat != "" {
 			branch = wt.Branch
@@ -602,12 +604,14 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// project's main checkout with --ff-only (linear history only). If the
 	// merge fails (e.g. non-fast-forwardable), the branch is left for manual
 	// review and the run still reports success.
-	if autoMerge && branch != "" {
+	if autoMerge && branch != "" && autopilotSucceeded(out.Reason) {
 		if merr := mergeWorktreeBranch(cfg.WorkingDir, branch); merr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: --auto-merge: %v (branch %s left for manual merge).\n", merr, branch)
 		} else {
 			fmt.Printf("commandem: auto-merged %s into HEAD; branch deleted.\n", branch)
 		}
+	} else if autoMerge && branch != "" {
+		fmt.Fprintf(os.Stderr, "commandem: --auto-merge skipped because the run stopped with %s; branch %s is preserved for review.\n", out.Reason, branch)
 	}
 
 	// P4 auto-capture: record a lesson when the verify gate passed. The gate
@@ -686,6 +690,15 @@ func agentVerificationGate(verifyCmd string, readOnly bool) string {
 		return "read-only repository-state contract"
 	}
 	return verifyCmd
+}
+
+func autopilotSucceeded(reason string) bool {
+	switch reason {
+	case "sentinel", "verified", "until":
+		return true
+	default:
+		return false
+	}
 }
 
 // presentDivergedWorktree preserves a rejected inspection run for review even

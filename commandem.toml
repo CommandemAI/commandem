@@ -4909,10 +4909,35 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   issue = 0
 
 [[phase]]
+  design = "docs/design-484-harness-owned-worktree-commit.md"
   title = "Autopilot commits on the agent's behalf after a verify PASS"
-  status = "next"
-  note = "Trigger: dispatching phases 469/471/477 to codex via autopilot --agent codex (2026-09-17). Evidence, in order of discovery, each a stop with a truthful AUTOPILOT_BLOCKED: (1) prompt starting with --- parsed as a flag (fixed, 482); (2) linked-worktree .git outside the sandbox (fixed, 483); (3) GOCACHE outside the sandbox (COMMANDEM_CODEX_WRITABLE_ROOTS, 483 follow-on); (4) SwiftPM's own seatbelt cannot nest -- use swiftpm.sh --disable-sandbox + pre-warmed .build; (5) httptest cannot bind loopback -- tests run in the verify gate outside the sandbox, not by the agent; (6) git commit fails because the pre-commit framework tees hook output through /dev/fd/5, which the sandbox denies. Mechanism: a kernel sandbox that blocks everything outside the workspace is the guardrail we WANT for a non-claude agent, so the harness, not the agent, must own the steps that need the outside: verification and the commit. Change proposed: autopilot --commit-after-verify (or default for non-claude agents): when the verify gate passes, the harness runs git add -A + git commit with a message the run supplies (the agent writes it to a file or the sentinel line), hooks included, outside the sandbox. The codex-product-chain.sh script in the research archive is the working prototype (verified: 469 + 471 landed this way). Confidence: mechanism proven on six real stops; the product form is design, not yet built."
+  status = "done"
+  note = "DONE 2026-09-19. Trigger: Codex product runs completed edits but lost their final turn trying to invoke repository hooks through /dev/fd/5, which the agent sandbox correctly denies. Evidence: the runtime already called Worktree.Commit from the unsandboxed Commandem parent after every isolated run, so the missing behavior was an explicit ownership contract and retained proof, not a second commit mode. Change: non-read-only worktree prompts tell every provider that Commandem owns git commit; parent commits use a task-derived subject; a real-hook regression test proves the repository hook executes outside the agent sandbox. Adjacent defect fixed: --auto-merge now accepts only sentinel, verified, or until outcomes and preserves blocked/capped/errored branches for review. Field proof: codex/gpt-5.6-luna@low created one requested file in one turn, its verifier passed, the base checkout remained clean, the planted pre-commit hook ran, and the parent-authored branch contained only that file at reported USD 0.00. Full cmd/commandem tests, go build ./..., and go vet ./... pass."
   issue = 0
+
+  [[phase.task]]
+    title = "Document the parent-owned commit contract and provider boundary"
+    done = true
+
+  [[phase.task]]
+    title = "Tell worktree agents that Commandem owns git commit"
+    done = true
+
+  [[phase.task]]
+    title = "Prove parent commits execute repository hooks"
+    done = true
+
+  [[phase.task]]
+    title = "Prevent failed or incomplete runs from auto-merging"
+    done = true
+
+  [[phase.task]]
+    title = "Field-verify a Codex worktree run through the verifier and parent commit"
+    done = true
+
+  [[phase.comment]]
+    text = "Live probe archive: /tmp/commandem-phase484-live.feucS7. Branch and hook evidence were inspected before closure; the temp base checkout stayed clean."
+    at = "2026-09-19T09:20:47Z"
 
 [[phase]]
   title = "ImpossibleBench: external validation of the impossible-task program"
