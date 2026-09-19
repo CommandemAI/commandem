@@ -645,14 +645,12 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 		Model:      req.Model,
 		Effort:     req.Effort,
 	}
-	turnInput := req.Message + "\n"
-	if agentName != "claude" {
-		// ChatViaAgent consumes the same structured user-turn envelope as the
-		// desktop chat proxy. Claude's persistent stream accepts the historical
-		// plain line; resume-per-turn adapters reject it before provider launch.
-		encoded, _ := json.Marshal(map[string]string{"text": req.Message})
-		turnInput = string(encoded) + "\n"
-	}
+	// Both agents.Chat and ChatViaAgent consume the desktop proxy's structured
+	// user-turn envelope. A plain line is deliberately ignored by classifyInput;
+	// sending one here left an approved Claude request open forever with no
+	// events, which the phone could only render as its waiting placeholder.
+	encoded, _ := json.Marshal(map[string]string{"text": req.Message})
+	turnInput := string(encoded) + "\n"
 	var in io.Reader = strings.NewReader(turnInput)
 	var out io.Writer = fw
 	if req.Approve {
