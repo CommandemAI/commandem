@@ -40,10 +40,41 @@ struct ChatProviderOption: Codable, Identifiable, Equatable {
     let models: [String]
     let efforts: [String]
     let effortsByModel: [String: [String]]?
+    let defaultModel: String?
+    let defaultEffort: String?
 
     enum CodingKeys: String, CodingKey {
         case id, label, models, efforts
         case effortsByModel = "efforts_by_model"
+        case defaultModel = "default_model"
+        case defaultEffort = "default_effort"
+    }
+
+    var initialModel: String {
+        let value = defaultModel ?? "default"
+        return models.contains(value) ? value : "default"
+    }
+
+    var initialEffort: String {
+        let value = defaultEffort ?? "default"
+        return effortChoices(model: initialModel).contains(value) ? value : "default"
+    }
+
+    func modelLabel(_ value: String) -> String {
+        guard value == "default" else { return value }
+        return "\(label) decides"
+    }
+
+    func effortLabel(_ value: String) -> String {
+        guard value == "default" else {
+            switch value {
+            case "xhigh": return "Extra high"
+            case "max": return "Max"
+            case "ultra": return "Ultra"
+            default: return value.capitalized
+            }
+        }
+        return "\(label) decides"
     }
 
     func effortChoices(model: String) -> [String] {
@@ -54,11 +85,11 @@ struct ChatProviderOption: Codable, Identifiable, Equatable {
     }
 
     static let fallbacks: [ChatProviderOption] = [
-        .init(id: "claude", label: "Claude", models: ["default", "sonnet", "opus", "haiku"], efforts: ["default", "low", "medium", "high"], effortsByModel: nil),
-        .init(id: "codex", label: "Codex", models: ["default"], efforts: ["default", "low", "medium", "high", "xhigh"], effortsByModel: nil),
-        .init(id: "gemini", label: "Gemini", models: ["default"], efforts: ["default"], effortsByModel: nil),
-        .init(id: "antigravity", label: "Antigravity", models: ["default"], efforts: ["default", "low", "medium", "high"], effortsByModel: nil),
-        .init(id: "local", label: "Local", models: ["default"], efforts: ["default"], effortsByModel: nil),
+        .init(id: "claude", label: "Claude", models: ["default", "sonnet", "opus", "haiku"], efforts: ["default", "low", "medium", "high"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil),
+        .init(id: "codex", label: "Codex", models: ["default"], efforts: ["default", "low", "medium", "high", "xhigh"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil),
+        .init(id: "gemini", label: "Gemini", models: ["default"], efforts: ["default"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil),
+        .init(id: "antigravity", label: "Antigravity", models: ["default"], efforts: ["default", "low", "medium", "high"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil),
+        .init(id: "local", label: "Local", models: ["default"], efforts: ["default"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil),
     ]
 }
 

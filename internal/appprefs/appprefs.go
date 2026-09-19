@@ -88,6 +88,16 @@ func RenameProject(old, new string) []string {
 	return changed
 }
 
+// ReadString returns one value from the menubar app's defaults domain.
+//
+// The mobile web API uses this narrow read surface to report the model and
+// effort a NEW project will inherit from the desktop settings. Keeping the
+// read here preserves the cfprefsd discipline used by RenameProject instead
+// of teaching the web server to parse the app's plist directly.
+func ReadString(key string) (string, bool) {
+	return readDefault(key)
+}
+
 func readDefault(key string) (string, bool) {
 	out, err := exec.Command("defaults", "read", Domain, key).Output()
 	if err != nil {
