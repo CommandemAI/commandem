@@ -5535,7 +5535,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   design = "docs/design-513-mobile-new-chat-provider-context.md"
   title = "Explain the provider used by mobile New Chat"
-  status = "now"
+  status = "done"
   note = "Trigger: after a physical Codex turn, All agents showed New Claude chat without explaining that Claude was the project default or that the provider remains changeable. Keep the existing routing contract and expose its reason in the row."
   milestone = "Mobile remote access"
   issue = 0
@@ -5550,8 +5550,13 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Install on the paired iPhone and verify the row in a scripted iPhone fixture"
+    done = true
 
   [[phase.comment]]
     text = "IMPLEMENTED 2026-09-19. Evidence: All agents correctly resolved New Chat to Claude because Claude is the project default, and a specific provider filter already seeds that provider. Mechanism of confusion: the row named the resolved provider as if it were fixed while the destination still offered an agent picker. Change: the action is now New chat with a supporting line that identifies project default plus choose before sending, or selected agent under a provider filter. Verification: 46/46 SwiftPM tests, simulator build, and an inspected 1179x2556 iPhone 16 fixture show the explanation without clipping."
     at = "2026-09-19T17:22:35Z"
+
+  [[phase.comment]]
+    text = "SHIPPED 2026-09-19. Commit 5ffa0cad is pushed and the signed replacement build is installed and launched on the paired iPhone. The exact source also rendered the inspected iPhone 16 fixture. Confidence: provider resolution, explanation, layout, build, and installation are proven; no project default was changed."
+    at = "2026-09-19T17:23:35Z"
 # <<< commandem roadmap <<<
