@@ -185,7 +185,7 @@ var verbGroupID = map[string]string{
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
 	"enqueue": "agent", "saturate": "agent", "handoff": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "a2a": "agent", "cap": "agent",
-	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "nudge": "agent",
+	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "evidence": "agent", "nudge": "agent",
 	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
 	"commit":        "agent",
@@ -659,6 +659,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("md", false, "With --receipts: emit an exportable Markdown execution-economics report (cost + delivered + outcome per run).")
 				fs.Bool("timeline", false, "Run observability (phase 382): lanes grouped by dispatch kind with per-run turns/cost/verify-fails/branch-grade; `queue --timeline <run-id>` for one run's detail.")
 			}, cmdQueue),
+		leafCobra("evidence <run-id>", "Export one run's lifecycle, receipt, diffstat, policy decisions, and A2A events as a reviewable JSON bundle.",
+			func(fs *pflag.FlagSet) {
+				fs.String("output", "", "Atomically write the JSON bundle to this path with mode 0600 (default: stdout).")
+			}, cmdEvidence),
 		withProjectCompletion(leafCobra("kill", "Hard kill the agent runtime + drop a cross-process stop sentinel.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("all", false, "Stop everything (default when no pattern given).")
