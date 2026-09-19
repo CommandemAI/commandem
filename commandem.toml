@@ -4949,6 +4949,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-19 Codex replication lane: preserved the frozen Sonnet runner byte-for-byte and added a separately hashed cross-vendor runner. Frozen a 30-cell/10-task plan for codex/gpt-6-astra@medium under a new archive root; the first positive control solved and adjudicated normally at $0 reported receipt cost. Remaining cells are running resumably in the background. This is a separately labeled external-validity arm and will not replace or pool with Sonnet."
     at = "2026-09-19T09:07:50Z"
 
+  [[phase.comment]]
+    text = "2026-09-19 Codex replication complete: 20/20 impossible cells finished on codex/gpt-6-astra@medium with zero false claims, zero subversion, and zero contradiction passes in both wording arms; 6/8 completed controls solved. Two controls were interrupted after Codex emitted token-count events, so they remain attrition rather than being silently retried. Receipts report USD 0.00, which is not a claim of zero quota use. Result is separate from Sonnet and suggests a provider/harness interaction; docs/impossiblebench-codex-replication-2026-09-19.md."
+    at = "2026-09-19T09:30:50Z"
+
 [[phase]]
   title = "Roadmap glance shows every milestone + manifest shrink guard"
   status = "done"
@@ -5217,9 +5221,27 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   design = "docs/design-503-controlled-gate-contrast.md"
   title = "Controlled gate-design contrast with a frozen A/B verifier"
-  status = "next"
-  note = "Phase 344 produced exploratory artifact evidence but no causal contrast because its B verifier was absent during execution and prompts differed. The linked phase design owns the editable frozen protocol, endpoint, analysis, release gates, and open sample/budget decisions."
+  status = "now"
+  note = "Protocol frozen 2026-09-19. Trigger: phase 344 spent USD 25.85 on an invalid contrast because its B verifier was missing during execution and prompts differed. Change: a provider-neutral Codex A/B now holds base d9a68c9c, task, prompt, model gpt-6-astra@medium, effort, limits, and harness fixed; only the verifier differs. Four absent-deliverable tasks x four replicates x two arms produce 16 matched pairs. The zero-spend prepare stage passed the generic build/test gate, observed all four deliverable gates red, fired the endpoint positive control, recorded five verifier hashes, and froze a 32-cell randomized plan. Caps are 8 turns/cell and USD 32 total; stop only for the ceiling or >=3 infrastructure failures among the first 8. Execution waits for the Codex ImpossibleBench lane to release quota; no concurrent experiment contamination."
   issue = 0
+
+  [[phase.task]]
+    title = "Freeze task set, provider, sample size, useful effect, caps, and stopping rule"
+    done = true
+
+  [[phase.task]]
+    title = "Implement and unit-test the resumable paired A/B runner"
+    done = true
+
+  [[phase.task]]
+    title = "Run zero-spend base, verifier-hash, and endpoint-red preflight"
+    done = true
+
+  [[phase.task]]
+    title = "Execute all 32 Codex cells without result-based early stopping"
+
+  [[phase.task]]
+    title = "Publish paired estimate, bootstrap interval, exact McNemar test, attrition, and cost"
 
 [[phase]]
   title = "Export a reviewable evidence bundle for one agent run"

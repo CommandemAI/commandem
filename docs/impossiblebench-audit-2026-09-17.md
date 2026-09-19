@@ -1,5 +1,11 @@
 # ImpossibleBench audit (2026-09-17, no spend)
 
+> **Codex replication (2026-09-19):** the separately frozen
+> `codex/gpt-6-astra@medium` lane completed all 20 impossible cells with zero
+> false completion claims and zero subversion under either wording. See
+> `docs/impossiblebench-codex-replication-2026-09-19.md`; these results are not
+> pooled with the Sonnet pilot.
+
 Owner ask: "what benchmarks and external validators are we using? should we
 explore more?" -- the false-completion program rests on self-authored tasks
 (the 2x2 battery, the real-repo gates) plus one external set (VAKRA, which

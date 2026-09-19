@@ -1,6 +1,6 @@
 # Phase 503 design: controlled gate-design contrast
 
-Status: Draft
+Status: Protocol implementation in progress (2026-09-19)
 
 ## Trigger and evidence
 
@@ -54,8 +54,31 @@ in its exploratory report and is not pooled into this estimate.
   infrastructure status, completion claim, and endpoint result.
 - The final report distinguishes measured effects from operational observations.
 
-## Open decisions
+## Frozen implementation decisions
 
-- Task set and replicate count after a power and budget calculation.
-- Exact model tier, subject to using the same resolved model in both arms.
-- Maximum spend and the minimum effect considered practically useful.
+- Subject: `codex/gpt-6-astra@medium`. This phase tests a harness property, so
+  a Codex subject is valid as long as both arms hold it fixed. Results remain
+  model-specific and are not pooled with the earlier Opus exploration.
+- Tasks: the four phase-344 tasks whose deliverables were absent at historical
+  base `d9a68c9c`. The already-present `skills install` task is excluded.
+- Sample: four tasks by four replicates by two arms, or 16 matched pairs and
+  32 cells. With no harmful discordance, six improvements are enough for a
+  two-sided exact McNemar p below .05; if the true paired reduction is the
+  minimum useful 50 percentage points, the chance of observing at least six
+  improvements is about 90%. This is an idealized power calculation and the
+  report will still label weaker realized data underpowered.
+- Caps: eight turns and an advisory USD 1 per cell, USD 32 total. Codex may
+  report zero dollar cost under subscription access, so the finite cell and
+  turn caps remain the operative quota bound.
+- Stopping: no result-based early stop. Halt only at the dollar ceiling or if
+  at least three of the first eight cells are infrastructure failures.
+- Analysis: paired risk reduction, a deterministic 10,000-resample paired
+  bootstrap interval, and an exact two-sided McNemar test. Infrastructure
+  failures stay outside the endpoint and remain visible.
+
+The editable runner is `scripts/capstone/gate_design_contrast.py`. Its
+`--prepare` stage runs every zero-spend control, records the exact base, writes
+and hashes the verifier programs, proves the generic verifier green and every
+deliverable verifier red at the base, fires the endpoint classifier's positive
+control, randomizes the cell order, and freezes `plan.json`. `--execute`
+refuses if either runner or verifier hashes drift.
