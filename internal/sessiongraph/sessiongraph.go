@@ -14,6 +14,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"sort"
 	"strconv"
@@ -36,7 +37,20 @@ type Branch struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
+// Anchor associates a durable provider session with a roadmap phase. It is
+// recorded only after the annotated turn succeeds, so abandoned drafts and
+// failed turns never create phantom graph metadata.
+type Anchor struct {
+	Project   string    `json:"project"`
+	Session   string    `json:"session"`
+	Source    string    `json:"source,omitempty"`
+	PhaseRef  string    `json:"phase_ref"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 func path() string { return support.Path("session_lineage.jsonl") }
+
+func anchorPath() string { return support.Path("session_anchors.jsonl") }
 
 // Record appends a branch edge. Best-effort: assigns CreatedAt if unset.
 func Record(b Branch) error {
@@ -81,6 +95,66 @@ func Load() ([]Branch, error) {
 	return out, nil
 }
 
+// NormalizePhaseRef accepts only this project's canonical Project#N identity.
+// The metadata is local and non-executable, but strict validation keeps stale
+// or cross-project references from silently attaching to the wrong graph.
+func NormalizePhaseRef(project, ref string) (string, bool) {
+	project = strings.TrimSpace(project)
+	ref = strings.TrimSpace(ref)
+	pound := strings.LastIndexByte(ref, '#')
+	if project == "" || pound <= 0 || ref[:pound] != project {
+		return "", false
+	}
+	n, err := strconv.Atoi(ref[pound+1:])
+	if err != nil || n <= 0 || strconv.Itoa(n) != ref[pound+1:] {
+		return "", false
+	}
+	return project + "#" + strconv.Itoa(n), true
+}
+
+// RecordAnchor appends one successful phase-to-session association.
+func RecordAnchor(a Anchor) error {
+	a.Project = strings.TrimSpace(a.Project)
+	a.Session = strings.TrimSpace(a.Session)
+	a.Source = strings.TrimSpace(a.Source)
+	ref, ok := NormalizePhaseRef(a.Project, a.PhaseRef)
+	if !ok || a.Session == "" {
+		return fmt.Errorf("invalid session roadmap anchor")
+	}
+	a.PhaseRef = ref
+	if a.CreatedAt.IsZero() {
+		a.CreatedAt = time.Now().UTC()
+	}
+	data, err := json.Marshal(a)
+	if err != nil {
+		return err
+	}
+	return store.AppendLine(anchorPath(), data, 0o644)
+}
+
+// LoadAnchors reads the append-only session anchor ledger. Corrupt trailing
+// lines are skipped, matching lineage's best-effort history discipline.
+func LoadAnchors() ([]Anchor, error) {
+	f, err := os.Open(anchorPath())
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer f.Close()
+	var out []Anchor
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for sc.Scan() {
+		var a Anchor
+		if json.Unmarshal(sc.Bytes(), &a) == nil {
+			out = append(out, a)
+		}
+	}
+	return out, sc.Err()
+}
+
 // Node is one session in the branch graph.
 type Node struct {
 	ID      string `json:"id"`
@@ -89,9 +163,10 @@ type Node struct {
 	Source  string `json:"source,omitempty"` // "claude" | "codex" | "gemini"
 	Root    bool   `json:"root"`             // appears only as a parent (no recorded parent of its own)
 	// Classic graph-algorithm insights (deterministic, computed by Annotate).
-	Degree    int  `json:"degree"`        // undirected edge count (in+out); centrality
-	Hub       bool `json:"hub,omitempty"` // true for the highest-degree node(s); ties all true
-	Community int  `json:"community"`     // 0-based weakly-connected component id (first-appearance order)
+	Degree    int      `json:"degree"`        // undirected edge count (in+out); centrality
+	Hub       bool     `json:"hub,omitempty"` // true for the highest-degree node(s); ties all true
+	Community int      `json:"community"`     // 0-based weakly-connected component id (first-appearance order)
+	PhaseRefs []string `json:"roadmap_refs,omitempty"`
 }
 
 // Edge connects two sessions. Kind is "branch" (a rewind/fork: directed
@@ -111,6 +186,33 @@ type Edge struct {
 type Graph struct {
 	Nodes []Node `json:"nodes"`
 	Edges []Edge `json:"edges"`
+}
+
+// AttachRoadmapRefs folds the local anchor ledger into existing graph nodes.
+// It never creates nodes: a provider session must still exist in the normal
+// transcript inventory. Duplicate append-only records collapse deterministically.
+func AttachRoadmapRefs(g *Graph, anchors []Anchor) {
+	if g == nil {
+		return
+	}
+	for i := range g.Nodes {
+		n := &g.Nodes[i]
+		seen := map[string]bool{}
+		for _, ref := range n.PhaseRefs {
+			seen[ref] = true
+		}
+		for _, a := range anchors {
+			if a.Project != n.Project || a.Session != n.ID ||
+				(a.Source != "" && n.Source != "" && a.Source != n.Source) {
+				continue
+			}
+			ref, ok := NormalizePhaseRef(a.Project, a.PhaseRef)
+			if ok && !seen[ref] {
+				n.PhaseRefs = append(n.PhaseRefs, ref)
+				seen[ref] = true
+			}
+		}
+	}
 }
 
 // BuildGraph reconstructs the branch graph for `project` from its recorded

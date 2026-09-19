@@ -37,5 +37,12 @@ final class WeekViewTests: XCTestCase {
         XCTAssertEqual(CommandemWeek.workDraft(project: "Commandem", phase: 505,
                                                title: "Power-worker planning"),
                        "Let's work on roadmap phase Commandem#505: Power-worker planning.")
+        XCTAssertEqual(CommandemWeek.workRef(in:
+            "Let's work on roadmap phase Commandem#505: Power-worker planning."), "Commandem#505")
+        XCTAssertEqual(CommandemWeek.workRef(in:
+            "Please work on roadmap phase API Server#12: Device flow."), "API Server#12")
+        XCTAssertNil(CommandemWeek.workRef(in: "Let's work on roadmap phase Commandem#0: nope."))
+        XCTAssertNil(CommandemWeek.workRef(in: "Let's work on roadmap phase Commandem#05: ambiguous."))
+        XCTAssertNil(CommandemWeek.workRef(in: "No roadmap reference here."))
     }
 }

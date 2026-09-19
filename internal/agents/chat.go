@@ -496,8 +496,9 @@ func chatArgs(eff policy.Effective, mode, resumeID string, fork bool, model, eff
 // claude's stream-json user envelope so the renderer never has to
 // know claude's wire format.
 type userTurn struct {
-	Text   string   `json:"text"`
-	Images []string `json:"images,omitempty"` // base64 PNG, no data: prefix
+	Text       string   `json:"text"`
+	Images     []string `json:"images,omitempty"`      // base64 PNG, no data: prefix
+	RoadmapRef string   `json:"roadmap_ref,omitempty"` // canonical Project#N; local graph metadata only
 }
 
 // decisionLine is the other thing the window writes on the proxy
@@ -1862,12 +1863,13 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		rs.set(continuationSeed + rs.take())
 	}
 
-	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts.Project, senderDone, stdin, &stdinMu, tail, sidecar, rs, rec)
+	roadmap := newSessionRoadmapRecorder(opts.Project, "claude")
+	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts.Project, senderDone, stdin, &stdinMu, tail, sidecar, rs, rec, roadmap)
 
 	go sendTurns(ctx, stdin, turns, emit, &sentUserTurn, &pending, &stdinMu, senderDone)
 
 	handoff := newSessionHandoffRecorder(opts, "claude")
-	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, emit, &pending, agentStore, tail, rs, rec, handoff)
+	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, emit, &pending, agentStore, tail, rs, rec, handoff, roadmap)
 
 	// Drain any in-flight sidecar so a late sidecar_result/error isn't
 	// written to a torn-down stdout after the main loop returns.
@@ -1932,7 +1934,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 // stdin; sidecar requests to the sidecar manager; and user turns onto the
 // turns channel. Closing turns on EOF lets the sender drain then close
 // claude's stdin for a clean exit.
-func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, project string, senderDone <-chan struct{}, claudeIn io.Writer, stdinMu *sync.Mutex, tail *convTail, sidecar *sidecarManager, rs *reseedHolder, rec *refusalRecorder) {
+func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, project string, senderDone <-chan struct{}, claudeIn io.Writer, stdinMu *sync.Mutex, tail *convTail, sidecar *sidecarManager, rs *reseedHolder, rec *refusalRecorder, roadmap *sessionRoadmapRecorder) {
 	defer close(turns)
 	sc := bufio.NewScanner(in)
 	// One user turn (text + base64 image attachments) rides a single JSON
@@ -2025,6 +2027,7 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		if tail != nil {
 			tail.add("user", t.Text)
 		}
+		roadmap.enqueue(t.RoadmapRef)
 		// >1 means a prior turn is still in flight, so this one lands
 		// mid-turn. Write-through (roadmap phase 29): the turn is sent to
 		// claude immediately (sendTurns writes it, claude auto-queues it);
@@ -2119,7 +2122,7 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, e
 // mid-turn `pending` depth on each turn-terminal event, and records
 // claude's completed messages into the sidecar context tail. Returns the
 // live session id and any scanner error.
-func pumpOutput(stdout io.Reader, workingDir, project, account string, emit func(ChatEvent), pending *atomic.Int32, agentStore *Store, tail *convTail, rs *reseedHolder, rec *refusalRecorder, handoff *sessionHandoffRecorder) (string, error) {
+func pumpOutput(stdout io.Reader, workingDir, project, account string, emit func(ChatEvent), pending *atomic.Int32, agentStore *Store, tail *convTail, rs *reseedHolder, rec *refusalRecorder, handoff *sessionHandoffRecorder, roadmap *sessionRoadmapRecorder) (string, error) {
 	var thinkFilter liveThinkingFilter // per proxy session: live turns only (replay never runs through here)
 	var liveSessionID string
 	storeProject := project
@@ -2210,6 +2213,9 @@ func pumpOutput(stdout io.Reader, workingDir, project, account string, emit func
 			// user previewed the capsule and backed out.
 			if e.Event == "result" && handoff != nil {
 				handoff.record(liveSessionID)
+			}
+			if e.Event == "result" || e.Event == "error" {
+				roadmap.complete(liveSessionID, e.Event == "result")
 			}
 			// Persist headroom telemetry for the future empirical
 			// model. Off the caller goroutine so a slow/stalled disk

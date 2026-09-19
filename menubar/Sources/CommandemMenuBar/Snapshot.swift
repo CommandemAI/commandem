@@ -809,7 +809,8 @@ enum Snapshot {
                 // (degree 3) and each project is one community.
                 SessionGraphNode(id: "p\(pi)s\(si)", title: gTitles[pi][si],
                                  root: si == 0, source: gSources[si % 3], project: proj,
-                                 degree: si == 0 ? 3 : 1, hub: si == 0, community: pi)
+                                 degree: si == 0 ? 3 : 1, hub: si == 0, community: pi,
+                                 roadmap_refs: nil)
             }
         }
         var gEdges: [SessionGraphEdge] = []
@@ -850,6 +851,24 @@ enum Snapshot {
                     .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
                 }
             }
+        }
+
+        let phaseGraph = SessionGraphData(
+            nodes: [
+                SessionGraphNode(id: "week-root", title: "Power-worker planning",
+                                 root: true, source: "codex", project: "Commandem",
+                                 degree: 1, hub: true, community: 0,
+                                 roadmap_refs: ["Commandem#505"]),
+                SessionGraphNode(id: "week-child", title: "Verifier guard follow-up",
+                                 root: false, source: "claude", project: "Commandem",
+                                 degree: 1, hub: false, community: 0,
+                                 roadmap_refs: ["Commandem#507"]),
+            ],
+            edges: [SessionGraphEdge(parent: "week-root", child: "week-child",
+                                     kind: "handoff", weight: nil)])
+        shot("20b-session-phase-links", into: dir, size: CGSize(width: 720, height: 420)) {
+            SessionGraphView(project: "Commandem", commandemPath: nil,
+                             onOpenSession: { _, _ in }, preview: phaseGraph)
         }
         trace("26d-spoken-turn-controls")
         shot("26d-spoken-turn-controls", into: dir, size: CGSize(width: 720, height: 150)) {

@@ -99,6 +99,8 @@ func cmdSessionsGraphAll(jsonOut, dot, analyze bool, model string) int {
 		embedFn = func(t string) ([]float32, error) { return memory.Embed(context.Background(), t) }
 	}
 	g := sessiongraph.Generate("", data, branches, embedFn) // "" -> per-node project
+	anchors, _ := sessiongraph.LoadAnchors()
+	sessiongraph.AttachRoadmapRefs(&g, anchors)
 
 	if analyze {
 		return analyzeSessionGraph(g, model)
@@ -366,6 +368,8 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 			embedFn = func(t string) ([]float32, error) { return memory.Embed(context.Background(), t) }
 		}
 		g := sessiongraph.Generate(cfg.Name, data, branches, embedFn)
+		anchors, _ := sessiongraph.LoadAnchors()
+		sessiongraph.AttachRoadmapRefs(&g, anchors)
 		switch {
 		case jsonOut:
 			return emitJSON(map[string]any{"nodes": g.Nodes, "edges": g.Edges})

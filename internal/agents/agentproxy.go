@@ -31,6 +31,59 @@ type sessionHandoffRecorder struct {
 	childAgent  string
 }
 
+type sessionRoadmapRecorder struct {
+	mu      sync.Mutex
+	project string
+	source  string
+	pending []string
+}
+
+func newSessionRoadmapRecorder(project, source string) *sessionRoadmapRecorder {
+	return &sessionRoadmapRecorder{project: strings.TrimSpace(project), source: strings.TrimSpace(source)}
+}
+
+// enqueue preserves one FIFO slot for every accepted turn, including turns
+// without valid metadata, so later result events cannot attach the next turn's
+// phase to the wrong session.
+func (r *sessionRoadmapRecorder) enqueue(raw string) {
+	if r == nil {
+		return
+	}
+	ref, _ := sessiongraph.NormalizePhaseRef(r.project, raw)
+	r.mu.Lock()
+	r.pending = append(r.pending, ref)
+	r.mu.Unlock()
+}
+
+func (r *sessionRoadmapRecorder) complete(session string, succeeded bool) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	if len(r.pending) == 0 {
+		r.mu.Unlock()
+		return
+	}
+	ref := r.pending[0]
+	r.pending = r.pending[1:]
+	r.mu.Unlock()
+	if succeeded && ref != "" && strings.TrimSpace(session) != "" {
+		_ = sessiongraph.RecordAnchor(sessiongraph.Anchor{
+			Project: r.project, Session: session, Source: r.source, PhaseRef: ref,
+		})
+	}
+}
+
+func recordSessionRoadmap(project, session, source, raw string) {
+	ref, ok := sessiongraph.NormalizePhaseRef(project, raw)
+	if !ok || strings.TrimSpace(session) == "" {
+		return
+	}
+	_ = sessiongraph.RecordAnchor(sessiongraph.Anchor{
+		Project: project, Session: session, Source: source, PhaseRef: ref,
+	})
+}
+
 func newSessionHandoffRecorder(opts ChatOpts, childAgent string) *sessionHandoffRecorder {
 	parent := strings.TrimSpace(opts.HandoffFromSession)
 	if parent == "" {
@@ -223,9 +276,10 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		}
 	})
 	type completion struct {
-		sid      string
-		err      error
-		terminal *ChatEvent
+		sid        string
+		err        error
+		terminal   *ChatEvent
+		roadmapRef string
 	}
 	done := make(chan completion, 1)
 	var cancelTurn context.CancelFunc
@@ -262,7 +316,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				decisions = make(chan decisionLine, 16)
 				turnOpts.approvalDecisions = decisions
 			}
-			go func() {
+			go func(roadmapRef string) {
 				// Publish the terminal only from the owner loop. Otherwise a
 				// Stop between a vendor result and this completion can emit
 				// both success and interrupted for the same desktop turn.
@@ -278,8 +332,8 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				if turnCtx.Err() != nil {
 					err = fmt.Errorf("%s: turn interrupted; the conversation is retained", agent.Name())
 				}
-				done <- completion{next, err, terminal}
-			}()
+				done <- completion{sid: next, err: err, terminal: terminal, roadmapRef: roadmapRef}
+			}(msg.RoadmapRef)
 		}
 		select {
 		case <-ctx.Done():
@@ -298,7 +352,10 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			if result.err != nil {
 				emit(ChatEvent{Event: "error", Ts: nowRFC(), Message: result.err.Error()})
 			} else if result.terminal != nil {
-				handoff.record(result.sid)
+				if result.terminal.Event == "result" {
+					handoff.record(result.sid)
+					recordSessionRoadmap(opts.Project, result.sid, agent.Name(), result.roadmapRef)
+				}
 				emit(*result.terminal)
 			}
 		case line, ok := <-lines:

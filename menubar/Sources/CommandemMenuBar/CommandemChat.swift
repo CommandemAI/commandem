@@ -446,6 +446,7 @@ final class CommandemChat {
     // proxy on the fallback model and then re-asks. Internal (not
     // @Published): only the ready handler reads it.
     var pendingResend: String? = nil
+    var pendingResendRoadmapRef: String? = nil
     private var pendingTierResend = false
     private var pendingTierWire: String?
     private(set) var tierRoutingPending = false
@@ -480,7 +481,12 @@ final class CommandemChat {
     // Messages sent while held: kept HERE (never in the proxy's stdin, which
     // would drain them straight into the limit) until release dispatches them
     // in order. Each still has its queued bubble in `messages`.
-    struct HeldSend: Equatable { let text: String; let images: [String]; let wire: String? }
+    struct HeldSend: Equatable {
+        let text: String
+        let images: [String]
+        let wire: String?
+        let roadmapRef: String?
+    }
     private(set) var heldSends: [HeldSend] = []
     var heldCount: Int { heldSends.count }
     @ObservationIgnored private var holdReleaseItem: DispatchWorkItem?
@@ -1352,7 +1358,8 @@ final class CommandemChat {
     // Resolve before writing to stdin. A live tool run bypasses this path;
     // asynchronous results are generation-checked so a stopped/replaced chat
     // cannot be restarted by a stale estimate.
-    private func routeTierTurn(_ text: String, images: [String], wire: String?, force: Bool) {
+    private func routeTierTurn(_ text: String, images: [String], wire: String?,
+                               roadmapRef: String?, force: Bool) {
         guard !tierRoutingPending, let args = lastStartArgs, let path = args.commandemPath else { return }
         tierRoutingPending = true
         let gen = generation
@@ -1365,7 +1372,8 @@ final class CommandemChat {
                   let roles = try? JSONDecoder().decode(RolesSettingsPayload.self, from: data),
                   let superRow = roles.roles.first(where: { $0.role == "super" }),
                   let worker = roles.roles.first(where: { $0.role == "worker" }) else {
-                self.send(text, images: images, wire: wire, force: force, tierRouted: true)
+                self.send(text, images: images, wire: wire, roadmapRef: roadmapRef,
+                          force: force, tierRouted: true)
                 return
             }
             let isSuper = args.agent == superRow.agent && (ChatTierRouting.sameModel(args.model, superRow.model) || ChatTierRouting.sameModel(self.sessionModel, superRow.model))
@@ -1388,7 +1396,8 @@ final class CommandemChat {
             }
             let targetRole = ChatTierRouting.decide(model: self.tierSuperSession ? "super" : "current", tier: tier, floor: floor, draft: draft)
             guard !self.busy, targetRole == "super" || targetRole == "worker" else {
-                self.send(draft, images: images, wire: wire, force: force, tierRouted: true)
+                self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
+                          force: force, tierRouted: true)
                 return
             }
             if text == "Summon super", targetRole == "super" {
@@ -1406,7 +1415,8 @@ final class CommandemChat {
                 self.tierDemotionDraft = nil
             }
             if args.agent == target.agent && args.model == target.model && args.effort == (target.effort ?? "") {
-                self.send(draft, images: images, wire: wire, force: force, tierRouted: true)
+                self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
+                          force: force, tierRouted: true)
                 return
             }
             // Audit writes above suspend the main actor. Recheck immediately
@@ -1414,7 +1424,8 @@ final class CommandemChat {
             guard !self.busy else {
                 self.tierDemotionText = nil
                 self.tierDemotionDraft = nil
-                self.send(draft, images: images, wire: wire, force: force, tierRouted: true)
+                self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
+                          force: force, tierRouted: true)
                 return
             }
             // Provider session IDs are never passed across providers. Remember
@@ -1422,6 +1433,7 @@ final class CommandemChat {
             if let sid = self.sessionID { self.tierSessions[args.agent] = sid }
             let resume = args.agent == target.agent ? self.sessionID : self.tierSessions[target.agent]
             self.pendingResend = draft
+            self.pendingResendRoadmapRef = roadmapRef
             self.pendingTierResend = true
             self.pendingTierWire = wire
             self.pendingImages = images
@@ -1442,9 +1454,9 @@ final class CommandemChat {
     // the human typed ("@Commander do X"), the wire carries the subagent
     // delegation prompt (CommanderSummon.delegationPrompt).
     func send(_ text: String, images: [String] = [], auto: Bool = false, wire: String? = nil,
-              force: Bool = false, tierRouted: Bool = false) {
+              roadmapRef: String? = nil, force: Bool = false, tierRouted: Bool = false) {
         if !tierRouted && !auto && !busy && quotaHold == nil && lastStartArgs != nil {
-            routeTierTurn(text, images: images, wire: wire, force: force)
+            routeTierTurn(text, images: images, wire: wire, roadmapRef: roadmapRef, force: force)
             return
         }
         commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
@@ -1463,7 +1475,8 @@ final class CommandemChat {
         // queued bubble; it dispatches at release (reset / switch / Send now).
         // `force` is the explicit "send anyway" escape hatch.
         if quotaHold != nil && !force {
-            heldSends.append(HeldSend(text: text, images: images, wire: wire))
+            heldSends.append(HeldSend(text: text, images: images, wire: wire,
+                                      roadmapRef: roadmapRef))
             messages.append(ChatMessage(role: "user", text: images.isEmpty ? trimmed
                                             : "\(trimmed)  🖼 \(images.count)", queued: true))
             return
@@ -1511,6 +1524,7 @@ final class CommandemChat {
         thinkingBuf = ""; flushRender()
         var payload: [String: Any] = ["text": wireText]
         if !images.isEmpty { payload["images"] = images }
+        if let roadmapRef, !roadmapRef.isEmpty { payload["roadmap_ref"] = roadmapRef }
         guard var data = try? JSONSerialization.data(withJSONObject: payload) else {
             // The bubble + busy were already set above; a bare return here
             // would wedge the composer (stuck busy, message looks sent,
@@ -1941,7 +1955,7 @@ final class CommandemChat {
     private func freezeQueuedIntoHold() {
         commitLive()
         let queued = messages.filter { $0.role == "user" && $0.queued && !$0.steering }
-        heldSends = queued.map { HeldSend(text: $0.text, images: [], wire: nil) } + heldSends
+        heldSends = queued.map { HeldSend(text: $0.text, images: [], wire: nil, roadmapRef: nil) } + heldSends
         // Tear the proxy down so its stdin queue dies with it; the session
         // itself persists on disk and resumes by id at release.
         if process != nil {
@@ -2017,7 +2031,9 @@ final class CommandemChat {
                 messages.remove(at: i)
             }
         }
-        for h in batch { send(h.text, images: h.images, wire: h.wire, force: true) }
+        for h in batch {
+            send(h.text, images: h.images, wire: h.wire, roadmapRef: h.roadmapRef, force: true)
+        }
     }
 
     private func advanceQueue() {
@@ -2276,13 +2292,16 @@ final class CommandemChat {
             // ready -- carrying any images that were attached to it.
             if let resend = pendingResend, !resend.isEmpty {
                 pendingResend = nil
+                let roadmapRef = pendingResendRoadmapRef
+                pendingResendRoadmapRef = nil
                 let imgs = pendingImages
                 pendingImages = []
                 let routed = pendingTierResend
                 pendingTierResend = false
                 let routedWire = pendingTierWire
                 pendingTierWire = nil
-                send(resend, images: imgs, wire: routedWire, tierRouted: routed)
+                send(resend, images: imgs, wire: routedWire, roadmapRef: roadmapRef,
+                     tierRouted: routed)
             }
             if pendingHeldDispatch {
                 pendingHeldDispatch = false

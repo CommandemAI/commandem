@@ -742,6 +742,7 @@ struct ChatPaneView: View {
                             // race, no manual Return.
                             chat.pendingPlan = nil
                             chat.pendingResend = "Approved. Proceed with implementing this plan:\n\n" + plan
+                            chat.pendingResendRoadmapRef = nil
                             mode = "acceptEdits"
                         }
                         .buttonStyle(.borderedProminent)

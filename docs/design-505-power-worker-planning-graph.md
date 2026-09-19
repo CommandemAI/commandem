@@ -46,6 +46,16 @@ Let a weekly item point to a roadmap phase, chat node, run, receipt, and branch.
 Starting work from the plan creates or resumes the relevant node; completing a
 run updates the plan with evidence rather than a manual checkbox alone.
 
+Implementation decision (2026-09-19): the Week-generated composer draft carries
+its canonical `Project#phase` as additive metadata on the user-turn protocol.
+Commandem records a local session anchor only after that turn succeeds and the
+provider has supplied a durable session ID. The conversation graph exposes the
+anchor on its existing session node. This is preferable to scraping transcript
+prose: the user may edit the draft, provider transcript formats differ, and a
+failed/abandoned turn must not create a phantom association. Older app/CLI pairs
+ignore the additive field safely. Multiple phases may anchor to one continuing
+session; duplicate anchors collapse when the graph is built.
+
 ### 3. Portable provider handoff
 
 From a chat-graph node, fork the next turn to another agent, account, model, or

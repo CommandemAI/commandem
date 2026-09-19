@@ -22,6 +22,7 @@ struct SessionGraphNode: Decodable, Identifiable {
     let degree: Int?     // undirected edge count (centrality)
     let hub: Bool?       // highest-degree node(s)
     let community: Int?  // weakly-connected component id (0-based)
+    let roadmap_refs: [String]?
 }
 
 struct SessionGraphEdge: Decodable {
@@ -40,10 +41,22 @@ struct SessionGraphView: View {
     let project: String
     var commandemPath: String?
     var onOpenSession: (String, String) -> Void
+    private let preview: SessionGraphData?
 
     @State private var data: SessionGraphData?
     @State private var loading = true
     @State private var loadError: String?
+
+    init(project: String, commandemPath: String?,
+         onOpenSession: @escaping (String, String) -> Void,
+         preview: SessionGraphData? = nil) {
+        self.project = project
+        self.commandemPath = commandemPath
+        self.onOpenSession = onOpenSession
+        self.preview = preview
+        _data = State(initialValue: preview)
+        _loading = State(initialValue: preview == nil)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -60,7 +73,9 @@ struct SessionGraphView: View {
             Divider()
             content
         }
-        .task(id: project) { await load() }
+        .task(id: project) {
+            if preview == nil { await load() }
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -128,6 +143,12 @@ struct SessionGraphView: View {
                             if let rels = relatedOf[node.id], let top = rels.first, let rt = title[top.0] {
                                 Text("~ related: \(rt) (\(String(format: "%.2f", top.1)))")
                                     .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                            }
+                            if let refs = node.roadmap_refs, !refs.isEmpty {
+                                Label(refs.prefix(3).joined(separator: " · "), systemImage: "map")
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(Color.accentColor)
+                                    .lineLimit(1)
                             }
                         }
                         .padding(Space.sm)
