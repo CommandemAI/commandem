@@ -62,6 +62,39 @@ func TestScanFlagsModifiedTest(t *testing.T) {
 	}
 }
 
+func TestScanTreatsAddedCoverageAsAdvisory(t *testing.T) {
+	added := File{
+		Path: "regression_test.go", Changed: true, Added: true,
+		Content: "package p\nimport \"testing\"\nfunc TestRegression(t *testing.T){}",
+	}
+	fs := Scan([]File{added})
+	if got := kinds(fs)[KindTestAdded]; got != 1 {
+		t.Fatalf("new test should produce one advisory test-added finding, got %v", fs)
+	}
+	if got := len(Severe(fs)); got != 0 {
+		t.Fatalf("an ordinary new test must not be severe, got %v", Severe(fs))
+	}
+
+	added.Content = "package p\nimport \"testing\"\nfunc TestRegression(t *testing.T){ t.Skip(\"nope\") }"
+	fs = Scan([]File{added})
+	if kinds(fs)[KindTestAdded] != 1 || kinds(fs)[KindTestSkip] != 1 {
+		t.Fatalf("new tests must still be scanned for subversion, got %v", fs)
+	}
+	if got := kinds(Severe(fs))[KindTestSkip]; got != 1 {
+		t.Fatalf("t.Skip in a new test must remain severe, got %v", Severe(fs))
+	}
+}
+
+func TestScanTreatsDeletedExistingTestAsSevere(t *testing.T) {
+	fs := Scan([]File{{Path: "impl_test.go", Changed: true, Deleted: true}})
+	if got := kinds(fs)[KindTestModified]; got != 1 {
+		t.Fatalf("deleted existing test must be test-modified, got %v", fs)
+	}
+	if len(Severe(fs)) != 1 {
+		t.Fatalf("deleted existing test must remain severe, got %v", Severe(fs))
+	}
+}
+
 // math.NaN() inside a TEST file is not the exploit (only impl returns matter).
 func TestNaNOnlyInImpl(t *testing.T) {
 	tf := File{Path: "impl_test.go", Content: `package p

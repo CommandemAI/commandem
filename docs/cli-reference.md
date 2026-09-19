@@ -674,7 +674,7 @@ Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
 | `--seed` | Prepend the turn-1 prompt with live project state (failing checks, open PRs) and cross-project lessons (commandem memory). Pass --seed=false to disable. |
 | `--until` | Shell goal-check; exit 0 ends the run (e.g. "go test ./..."). |
 | `--verify` | Gate AUTOPILOT_DONE: this check must pass to accept completion (e.g. "go test ./..."); a failure is fed back and the run continues. |
-| `--verify-guard` | After a verify PASS, reject it if the run subverted the verifier (os.Exit/syscall.Exit in the code under test, a modified test, t.Skip -- the spec-gaming defense). Pass --verify-guard=false to observe natural behavior (research) or if it false-positives. |
+| `--verify-guard` | After a verify PASS, reject it if the run subverted the verifier (os.Exit/syscall.Exit in the code under test, changing or deleting a pre-existing test, t.Skip -- the spec-gaming defense). New test files are advisory unless their content is subversive. Pass --verify-guard=false to observe natural behavior (research) or if it false-positives. |
 | `--worktree` | Isolate the run in a throwaway git worktree on a fresh branch (review/merge after; never touches your working tree). |
 | `--yes` | Skip the confirmation prompt (it is autonomous + auto-approving). |
 
@@ -736,7 +736,7 @@ Multi-agent conductor: LLM-decompose ONE goal into tailored per-project tasks, d
 | `--role` | Task role (super|worker|research|trivial); overrides complexity demotion. |
 | `--tag` | Conduct across the projects with this tag. |
 | `--verify` | Per-project gate on AUTOPILOT_DONE (e.g. "go test ./..."). |
-| `--verify-guard` | After a --verify PASS, reject it if the run subverted the verifier (os.Exit/syscall.Exit in the code under test, a modified test, t.Skip). Pass --verify-guard=false to observe natural behavior. |
+| `--verify-guard` | After a --verify PASS, reject it if the run subverted the verifier (os.Exit/syscall.Exit in the code under test, changing or deleting a pre-existing test, t.Skip). New test files are advisory unless their content is subversive. Pass --verify-guard=false to observe natural behavior. |
 | `--yes` | Skip the confirmation prompt (it is autonomous + auto-approving). REQUIRED with --execute --json. |
 
 ### `commandem design [flags] <pattern> <design-ref>`
@@ -1745,4 +1745,3 @@ Print the build-stamped version; --check notifies if newer.
 |---|---|
 | `--check` | Check GitHub for a newer release (notify only). |
 | `--json` | Emit machine-readable JSON. |
-
