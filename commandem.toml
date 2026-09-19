@@ -5166,4 +5166,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   status = "next"
   note = "Phase 344 produced an exploratory artifact result but not a causal contrast because its B verifier was absent during execution. A valid follow-up must freeze both arms at one base, use identical prompts/model/effort, store the verifier beside the experiment rather than ephemeral /tmp state, preflight it before spend, randomize or interleave arms, and preregister classification. Use enough repetitions for a useful interval; do not cite the phase-344 0/4 artifact result as a gate effect."
   issue = 0
+
+[[phase]]
+  title = "Export a reviewable evidence bundle for one agent run"
+  status = "done"
+  note = "Trigger: presentation and research claims required manually correlating agents.json, capped receipts, policy audit, branch diffstat, and A2A ledger entries. Change: commandem evidence <run-id> emits one schema-versioned JSON bundle joining the durable run lifecycle, matching receipt economics/diffstat, project policy decisions inside the run window, and correlated A2A events. --output writes atomically at mode 0600; stdout supports pipelines; empty event sets serialize as arrays. Verification: pure run-window filter test, regenerated CLI golden, full cmd/commandem package green, and a real conduct-run smoke exported schema 1 with its receipt at mode 0600. Limit: the bundle can only join history still retained by the queue/receipt caps; transcript trace embedding and content hashing remain possible follow-ups."
+  issue = 0
 # <<< commandem roadmap <<<

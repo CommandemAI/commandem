@@ -92,6 +92,7 @@ Agent runtime:
   design                 Stage an implement-this-design task from a Figma link, a claude.ai artifact link, or a local mockup (design->code intake; plan-only). See also: enqueue, conduct, analyze.
   enqueue                Queue a cross-project agent task (state-only; no run). --tag/--group queue for a whole set.
   eval-codebase          Send a codebase summary to an LLM for independent quality assessment (dry-run by default).
+  evidence               Export one run's lifecycle, receipt, diffstat, policy decisions, and A2A events as a reviewable JSON bundle.
   experiment             Summarize declared binary experiment results without running models or hooks.
   fleet                  Register remote Outpost nodes and see their agent runs in `commandem queue` (fleet aggregation; add/ls/rm).
   handoff                Hand a task from this project (cwd, or --from) to another: stages an unattended run on the target with the origin's context attached AND posts a board handoff note. Pull-based (nothing runs until the runner). See also: enqueue, tell, board.

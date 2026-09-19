@@ -2176,6 +2176,10 @@ When dispatching an `orchestrate`/`conduct` worktree fan-out of ROADMAP
   go test ...)` and grade by what compiles + passes. Never auto-merge — it is a
   review-then-finish pipeline (3 of the 5 branches merged clean after a
   hand-finish; the other 2 were "already existed" and "genuinely missing").
+- `commandem evidence <run-id> [--output PATH]` exports one reviewable JSON
+  bundle joining the durable run lifecycle, receipt economics/diffstat,
+  policy decisions in the run window, and correlated A2A events. File export
+  is atomic and mode 0600; stdout is the default for pipelines.
 
 State lives in `agents.json` (schema v2: per-project `State`
 unchanged for back-compat + a `runs` array).
