@@ -10,6 +10,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 )
 
 func TestGatherWeekRunsSourcesConcurrentlyAndSortsStable(t *testing.T) {
@@ -120,5 +121,30 @@ func TestWeekReceiptCompletedRequiresCompletionAndNoFailedGrade(t *testing.T) {
 		if got := weekReceiptCompleted(tc.receipt); got != tc.want {
 			t.Fatalf("weekReceiptCompleted(%#v) = %v, want %v", tc.receipt, got, tc.want)
 		}
+	}
+}
+
+func TestJoinWeekReceiptRefsUsesSessionIdentityAndKeepsUnlinkedEvidence(t *testing.T) {
+	now := time.Date(2026, 9, 19, 12, 0, 0, 0, time.UTC)
+	receipts := []agents.Receipt{
+		{Project: "Commandem", Task: "linked", Reason: "verified", RunID: "run-1", SessionID: "session-1", Branch: "agent/codex", FinishedAt: now},
+		{Project: "Commandem", Task: "unlinked", Reason: "completed", RunID: "run-2", FinishedAt: now},
+		{Project: "Other", Task: "same session, wrong project", Reason: "completed", SessionID: "session-1", FinishedAt: now},
+		{Project: "Commandem", Task: "too old", Reason: "verified", SessionID: "session-1", FinishedAt: now.AddDate(0, 0, -8)},
+	}
+	anchors := []sessiongraph.Anchor{
+		{Project: "Commandem", Session: "session-1", PhaseRef: "Commandem#505"},
+		{Project: "Commandem", Session: "session-1", PhaseRef: "Commandem#505"},
+		{Project: "Commandem", Session: "session-1", PhaseRef: "Other#12"},
+	}
+	got := joinWeekReceiptRefs(receipts, anchors, now.AddDate(0, 0, -7))
+	if len(got) != 3 {
+		t.Fatalf("joined receipts = %#v", got)
+	}
+	if len(got[0].RoadmapRefs) != 1 || got[0].RoadmapRefs[0] != "Commandem#505" || got[0].Branch != "agent/codex" {
+		t.Fatalf("linked receipt = %#v", got[0])
+	}
+	if got[1].RoadmapRefs != nil || got[2].RoadmapRefs != nil {
+		t.Fatalf("unlinked receipts gained refs: %#v", got)
 	}
 }

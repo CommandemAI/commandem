@@ -21,6 +21,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -28,15 +29,16 @@ import (
 const weekSchemaVersion = 1
 
 type weekReceipt struct {
-	Project    string    `json:"project"`
-	Task       string    `json:"task"`
-	Kind       string    `json:"kind"`
-	Model      string    `json:"model,omitempty"`
-	Reason     string    `json:"reason"`
-	RunID      string    `json:"run_id,omitempty"`
-	Branch     string    `json:"branch,omitempty"`
-	Graded     string    `json:"graded,omitempty"`
-	FinishedAt time.Time `json:"finished_at"`
+	Project     string    `json:"project"`
+	Task        string    `json:"task"`
+	Kind        string    `json:"kind"`
+	Model       string    `json:"model,omitempty"`
+	Reason      string    `json:"reason"`
+	RunID       string    `json:"run_id,omitempty"`
+	Branch      string    `json:"branch,omitempty"`
+	RoadmapRefs []string  `json:"roadmap_refs,omitempty"`
+	Graded      string    `json:"graded,omitempty"`
+	FinishedAt  time.Time `json:"finished_at"`
 }
 
 type weekCommitment struct {
@@ -103,18 +105,8 @@ func defaultWeekCollectors(now time.Time) weekCollectors {
 		},
 		receipts: func() []weekReceipt {
 			receipts, _ := agents.RecentReceipts(0)
-			out := make([]weekReceipt, 0, len(receipts))
-			for _, receipt := range receipts {
-				if receipt.FinishedAt.Before(since) || !weekReceiptCompleted(receipt) {
-					continue
-				}
-				out = append(out, weekReceipt{
-					Project: receipt.Project, Task: receipt.Task, Kind: receipt.Kind,
-					Model: receipt.Model, Reason: receipt.Reason, RunID: receipt.RunID,
-					Branch: receipt.Branch, Graded: receipt.Graded, FinishedAt: receipt.FinishedAt,
-				})
-			}
-			return out
+			anchors, _ := sessiongraph.LoadAnchors()
+			return joinWeekReceiptRefs(receipts, anchors, since)
 		},
 		committed: func() ([]weekCommitment, error) {
 			state, err := loadWeekState(isoWeekID(now))
@@ -124,6 +116,44 @@ func defaultWeekCollectors(now time.Time) weekCollectors {
 			return resolveWeekCommitments(state.Committed), nil
 		},
 	}
+}
+
+// joinWeekReceiptRefs uses durable IDs already shared by the receipt and chat
+// graph. It deliberately does not scrape task prose: an unanchored receipt is
+// still valid evidence, while a session anchor is an explicit successful join.
+func joinWeekReceiptRefs(receipts []agents.Receipt, anchors []sessiongraph.Anchor, since time.Time) []weekReceipt {
+	type sessionKey struct{ project, session string }
+	refsBySession := make(map[sessionKey][]string)
+	seen := make(map[sessionKey]map[string]bool)
+	for _, anchor := range anchors {
+		ref, ok := sessiongraph.NormalizePhaseRef(anchor.Project, anchor.PhaseRef)
+		key := sessionKey{anchor.Project, anchor.Session}
+		if !ok || key.project == "" || key.session == "" {
+			continue
+		}
+		if seen[key] == nil {
+			seen[key] = make(map[string]bool)
+		}
+		if !seen[key][ref] {
+			refsBySession[key] = append(refsBySession[key], ref)
+			seen[key][ref] = true
+		}
+	}
+
+	out := make([]weekReceipt, 0, len(receipts))
+	for _, receipt := range receipts {
+		if receipt.FinishedAt.Before(since) || !weekReceiptCompleted(receipt) {
+			continue
+		}
+		refs := refsBySession[sessionKey{receipt.Project, receipt.SessionID}]
+		out = append(out, weekReceipt{
+			Project: receipt.Project, Task: receipt.Task, Kind: receipt.Kind,
+			Model: receipt.Model, Reason: receipt.Reason, RunID: receipt.RunID,
+			Branch: receipt.Branch, RoadmapRefs: append([]string(nil), refs...),
+			Graded: receipt.Graded, FinishedAt: receipt.FinishedAt,
+		})
+	}
+	return out
 }
 
 func weekStatePath(week string) string {

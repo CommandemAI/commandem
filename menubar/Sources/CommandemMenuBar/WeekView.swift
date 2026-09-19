@@ -38,6 +38,7 @@ enum CommandemWeek {
         let reason: String
         let run_id: String?
         let branch: String?
+        let roadmap_refs: [String]?
         let graded: String?
         let finished_at: String
         var id: String { run_id ?? "\(project):\(finished_at):\(task)" }
@@ -116,6 +117,13 @@ enum CommandemWeek {
               let phase = Int(ref[ref.index(after: pound)...]), phase > 0,
               String(phase) == ref[ref.index(after: pound)...] else { return nil }
         return ref
+    }
+
+    static func phaseIdentity(_ ref: String) -> (project: String, phase: Int)? {
+        guard let pound = ref.lastIndex(of: "#"), pound != ref.startIndex,
+              let phase = Int(ref[ref.index(after: pound)...]), phase > 0,
+              String(phase) == ref[ref.index(after: pound)...] else { return nil }
+        return (String(ref[..<pound]), phase)
     }
 }
 
@@ -331,10 +339,17 @@ struct WeekView: View {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(StatusPalette.good)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.task).font(.callout).lineLimit(2)
-                        Text([item.project, item.model, item.graded].compactMap { $0 }.joined(separator: " · "))
+                        Text(([item.project, item.model, item.graded].compactMap { $0 }
+                            + (item.roadmap_refs ?? [])
+                            + [item.branch].compactMap { $0 }).joined(separator: " · "))
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                     Spacer()
+                    if let ref = item.roadmap_refs?.first,
+                       let phase = CommandemWeek.phaseIdentity(ref) {
+                        Button("Phase") { onOpenPhase(phase.project, phase.phase) }.controlSize(.small)
+                            .help("Open \(ref)")
+                    }
                     if let runID = item.run_id, !runID.isEmpty {
                         Button("Receipt") { onOpenReceipt(runID) }.controlSize(.small)
                     } else {
