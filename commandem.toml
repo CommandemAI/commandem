@@ -5266,6 +5266,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-19 instrument amendment 2: v2 stopped during cell 7 and all six prior rows are excluded. Evidence: every receipt ended blocked after agents implemented the deliverable; the shared experiment-wide COMMANDEM_HOME overrode HOME-isolated tests, and TestCommentStoreRoundTrip eventually found 11 comments where it expected 2. Native Codex socket denials also caused workers to stop before the unsandboxed parent gate. Mechanism: cross-cell state and ambiguous verifier ownership contaminated both arms. V3 gives each cell its own Commandem home, runs every gate/judge under a disposable HOME with Commandem overrides unset, uses experiment-owned Go caches, and gives both arms identical parent-verifier instructions. Six unit tests pass; fresh zero-spend preflight proves the generic gate green, four specific gates red, endpoint control red, five hashes frozen, 32 balanced cells, and zero v3 model calls. V1/v2 remain immutable infrastructure evidence and will not be pooled."
     at = "2026-09-19T10:24:33Z"
 
+  [[phase.comment]]
+    text = "2026-09-19 instrument amendment 3: v3 stopped after one completed cell and one interrupted start; its row is excluded. The first worker implemented the deliverable and the offline specific gate passed, but the default verify guard rejected any test-file edit while every frozen task explicitly requires adding/extending tests, so the model stopped AUTOPILOT_BLOCKED. V4 disables that nonexperimental guard identically in both arms; generic/specific verifier scripts and offline specific adjudication remain unchanged. Request-shape/unit tests pass and a fresh zero-spend preflight froze 32 balanced cells with generic green, all four deliverables red, endpoint control red, and five hashes recorded. No v4 model call occurred before freeze."
+    at = "2026-09-19T10:34:54Z"
+
 [[phase]]
   title = "Export a reviewable evidence bundle for one agent run"
   status = "done"
@@ -5309,6 +5313,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     title = "Ship the Week super-pane with phase commit/open actions"
     done = true
 
+  [[phase.task]]
+    title = "Open Week completions at their exact run receipt"
+    done = true
+
   [[phase.comment]]
     text = "2026-09-19: Cursor is the priced remote-agent benchmark. Official evidence confirms SpaceX ownership, paid Cloud Agent access, API-priced consumption, and managed cloud VMs. Added the free self-hosted remote-runner rung, but retained phase 345's honesty boundary: Commandem Outpost has design readiness and no real registered-node field exercise yet."
     at = "2026-09-19T07:26:29Z"
@@ -5332,6 +5340,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-19 Week app slice shipped in a8e1f1ce. Trigger: the concurrent Week backend and persisted commitments had no product surface. Mechanism: planning evidence was present but split across CLI-only data and existing panes. Change: added a Week super-pane reachable from the command palette and overflow menu, with needs-you items, persisted commitments, agent-ready Now/Next phases, receipt-backed completions, and provider capacity; Open focuses the exact roadmap phase and Commit/Remove writes through commandem week. Kept it out of permanent titlebar chrome. Evidence: backend contract and mutation tests pass; complete Swift hook passed 1,434 tests with 31 skips; snapshot case 06d-week rendered at 980x760 and was visually checked for hierarchy and clipping. Confidence: scripted and static UI verification pass; installed-build interaction remains a physical field check."
     at = "2026-09-19T10:16:46Z"
+
+  [[phase.comment]]
+    text = "2026-09-19 receipt-link slice shipped in 594cc506. Trigger: Finished called its rows receipt-backed but Open only navigated to the project, leaving the evidence claim unreviewable. Change: Week now opens a completion by its exact run_id; the receipt panel filters by run ID and branch in addition to project/reason/task. Evidence: focused decoder/filter tests pass, full Swift hook passed, and regenerated 06d-week at 980x760 visibly shows the Receipt action without clipping. Confidence: exact identifier routing and static UI are proven; broader phase/chat/run association remains open."
+    at = "2026-09-19T10:34:54Z"
 
 [[phase]]
   title = "Fresh-project mobile chats show the model and effort they inherit"
