@@ -2412,21 +2412,25 @@ operationalizes it. **For any feature, ask: "can plain `claude` do this?"**
 
 - **YES** -> it is a CONVENIENCE. Don't market it, don't invest in it, and expect
   it to be commoditized (probably by Anthropic, probably soon).
-- **NO, and it is STRUCTURALLY impossible for claude** -> that is the moat.
-  Invest there.
+**Do not build the moat from competitor absolutes.** As of the 2026-09-19
+official-doc review, Codex has parallel subagents and managed worktrees; Claude
+Code has independent agent teams, direct messaging, shared tasks, and hooks;
+Copilot SDK has fleet mode; Antigravity has multi-folder projects, worktrees,
+scoped permissions, scheduled tasks, and remote control; Cursor has local
+worktrees plus parallel multi-repo cloud agents. `docs/fleet-swarm-experiments.md`
+links the dated sources.
 
-**Claude is structurally SINGULAR, EPHEMERAL, IN-THE-LOOP, and REACTIVE.** Those
-are the four axes it cannot follow us onto without becoming a different product:
+Commandem's evidenced differentiation is the combination below:
 
-| Axis | plain claude | commandem |
-|---|---|---|
-| **PLURAL** | one repo, one agent, one session | 40+ repos, 4 agents, N machines -- `status`, `orchestrate --all`, `conduct`, `recall`, `exec --all` |
-| **PERSISTENT** | ephemeral; compaction drops context | memory ACROSS repos + agents; survives compaction (`internal/memory`, reseed) |
-| **UNATTENDED** | needs a human in the loop (or a floorless bypass) | runs without you: denylist floor, worktree isolation, verify-gate, kill switch, quota-gating -- on YOUR metal (Outpost) |
-| **PROACTIVE** | waits to be asked | TELLS you what needs you, from a sensor network claude can't see (git/gh/checks/monitors/deploys/sessions) |
+| Axis | Commandem's current claim |
+|---|---|
+| **HETEROGENEOUS** | existing Claude, Codex, Antigravity, Gemini/API, and local adapters under one project-level policy model |
+| **FLEET-WIDE** | one attention, queue, memory, and roadmap view across unrelated registered projects rather than one provider's project/workspace |
+| **USER-OWNED** | orchestration state and tool execution stay on hardware the user controls; provider inference still sends the context required by that provider |
+| **MEASURED** | reproducible batteries and receipts test Commandem's own completion, message, memory, and reviewer controls instead of asserting their safety |
 
-**A single-repo agent cannot tell you which of your 44 repos is broken.** That is
-not a gap Anthropic will close; closing it means becoming a different product.
+Competitors can add overlapping capabilities. Re-run the official-doc matrix
+before a public comparison and claim only the measured combination.
 
 **The uncomfortable implication -- apply this honestly and some of our own verbs
 FAIL it.** `commit` (draft a message), `explain`, `write-tests` -- claude does
@@ -2454,7 +2458,7 @@ node (NodeSurface over fleet.Node) implement, merged through MergeRuns/
 MergeReceipts into queue/attention/activity -- so absorbing a Cowork/Design task
 API is implementing the interface once, not a new fold-in per call site.
 
-**"Local-first" is about WHERE YOUR CODE LIVES, never about model quality.**
+**"Local-first" is about WHERE ORCHESTRATION RUNS, never about model quality.**
 Two things were being conflated, and only one is a moat:
 
 - *Local MODELS* (the `local` / `apple` providers): be realistic -- they are FAR
@@ -2463,16 +2467,18 @@ Two things were being conflated, and only one is a moat:
   suggest chips, cheap classification), which is exactly what `EstimateComplexity`
   + `Route`'s cost-first band already does. **Never market on them.** A power dev
   reading "local-first" as "runs weak local models" is a turn-off, and rightly so.
-- *Local ARCHITECTURE / sovereignty* (code + chats + registry + memory never leave
-  your machine; no hosted backend; agents run on your metal): THIS is the moat,
-  and it is ORTHOGONAL to model quality. The Outpost runs FRONTIER Claude
-  (`CLAUDE_CODE_OAUTH_TOKEN` = your Max subscription) on YOUR box.
+- *Local ARCHITECTURE / sovereignty* (registry, policy, receipts, and tool
+  execution remain user-owned; there is no required Commandem-hosted backend):
+  THIS is the useful boundary, and it is orthogonal to model quality. Provider
+  inference still receives the context required by that provider. The Outpost
+  can run a frontier provider CLI on user-owned hardware, but no real node has
+  yet been registered in this installation.
 
-So the claim is **frontier quality AND sovereignty** -- the quadrant nobody else
-occupies (Cowork = frontier but their cloud; a local-model tool = your machine but
-weak models). Say "your code never leaves your machine" / "frontier models, your
-machine, your subscription". Do NOT say "local-first" (ambiguous). The website was
-corrected accordingly (2026-07).
+The claim is **frontier providers with a user-owned, provider-neutral governance
+and evidence layer**. Do not say “your code never leaves your machine”: hosted
+providers receive context, and current Cursor and Antigravity offerings also
+document local or self-hosted execution. Say exactly which state and execution
+surface remain user-owned.
 
 **Accepted costs (do not flinch at these).** Depth over onboarding (optimize the
 500th hour, not the first 5 minutes). The CLI is the product; the GUI is a view

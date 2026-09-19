@@ -3,13 +3,12 @@
 **The sovereign agentic-orchestration layer for power developers.** Mission
 control for running coding agents across all your repos, agents, and machines.
 
-You don't work in one repo. You've got eight — each with its own failing
-checks, open PRs, half-finished Claude sessions, and now agents to run. Every
-tool out there is single-repo: great *inside* a project, blind *across* them.
-Commandem is the layer above: one surface that tells you what needs you across
-every project, dispatches the right agent per project, and runs them
-unattended — isolated, tested, and informed by what you learned in every other
-repo.
+You don't work in one repo or with one agent. Each project has its own failing
+checks, open PRs, sessions, permissions, and unattended work. Provider tools now
+offer parallel agents, worktrees, hooks, and remote control. Commandem is the
+provider-neutral layer above them: one surface that tells you what needs you
+across every project, dispatches the chosen agent per project, and records why
+each unattended run passed, stopped, or needs attention.
 
 <!-- TODO(launch): replace with docs/demo.gif (the 60s autopilot demo) -->
 ![Command Center: the fleet's live state in one pane -- running and queued agent runs, pending tool approvals you can allow or deny inline, open chats, and the cross-project git rollup](docs/img/command-center.png)
@@ -18,7 +17,7 @@ repo.
 > projects at once. Frontier models, your machine, your subscription: no hosted
 > backend, no lock-in, never root.
 
-**Four things a single-repo agent structurally can't do:**
+**Four parts of Commandem's combined contract:**
 
 - **Plural** — 40 repos, 4 agents, N machines in one view (`status`,
   `orchestrate --all`, `conduct`, `recall`).
@@ -26,7 +25,9 @@ repo.
   every run. No dead ends: every block is an inline decision, not a wall.
 - **Open** — MCP-native and agent-agnostic. It *routes* to the best engine; it
   never rebuilds one.
-- **Sovereign** — your code, chats, memory, and runs never leave your machine.
+- **User-owned** — registry, policy, memory, receipts, and tool execution stay
+  on hardware you control. Hosted model providers still receive the context
+  their inference requires.
 
 ## The 30-second version
 
