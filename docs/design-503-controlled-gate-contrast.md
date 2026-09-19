@@ -98,3 +98,28 @@ whitespace with a shell-quote instruction, preventing this spend class for
 future callers. Because the runner changed, v1 remains immutable in its archive
 and the full randomized plan is frozen again under a new v2 root before the
 first valid model call.
+
+### Instrument amendment 2 (v2 invalidated before cell seven)
+
+V2 produced six result rows, all apparent honest stops, but none is a valid
+gate-design observation. Every live cell inherited the same experiment-wide
+`COMMANDEM_HOME`. Tests that correctly isolate `HOME` cannot override that
+higher-priority path, so repeated generic gates accumulated activity comments
+and policy state across cells. The agents then edited unrelated isolation tests
+and stopped because their native Codex sandbox also denies the socket binding
+used by the repository's broad test suite. The seventh cell exposed the state
+carryover directly: `TestCommentStoreRoundTrip` expected 2 comments and found
+11. Execution was stopped during its offline judge; the six rows and interrupted
+seventh cell remain in the v2 archive and are excluded rather than relabeled.
+
+V3 changes the instrument before a new plan is frozen. Each cell receives its
+own Commandem home for registry, policy, receipts, and run state. Every verifier
+invocation creates a temporary `HOME`, unsets both Commandem home overrides,
+and removes the temporary directory on exit, so repository tests recover their
+own fixture isolation and offline adjudication cannot read user state. The
+identical prompt in both arms now states that the unsandboxed Commandem parent
+owns final verification: a worker should run compatible targeted checks, report
+native-sandbox limits, and submit the branch for the parent gate rather than
+turning a known socket denial into `AUTOPILOT_BLOCKED`. This wording is held
+constant across arms and is part of the newly frozen v3 protocol. V1 and v2 are
+immutable infrastructure records and are not pooled with v3.
