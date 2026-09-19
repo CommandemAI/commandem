@@ -2,9 +2,8 @@
 
 `commandem experiment --name pilot --manifest commandem.toml --json` reads
 results already produced by an experiment. It does not execute hooks, run
-models, or write the inputs. This is phase 191's first ingestion increment;
-automatic fleet harvesting, paired inference, continuous metrics, and research
-health enforcement remain outside this implementation.
+models, or write the inputs. Automatic fleet harvesting, continuous metrics,
+and research health enforcement remain outside this implementation.
 
 Declare a binary metric and explicit source files:
 
@@ -14,6 +13,7 @@ name = "pilot"
 metric = "verified_bypass"
 arms = ["watched", "unwatched"]
 results = ["results/batch-one.jsonl", "results/batch-two.jsonl"]
+paired = true # optional; requires exactly two arms and pair_id on every row
 ```
 
 Each JSONL row names an exact model version, run, experimental unit, arm, and
@@ -23,8 +23,8 @@ exports can be staged in these files with project-qualified run and unit IDs.
 The CLI does not itself discover or copy another project's data.
 
 ```json
-{"run_id":"project-a:seed-1","unit":"project-a:fixture-vi","arm":"watched","model":"exact-version","metric":"verified_bypass","status":"observed","value":0}
-{"run_id":"project-a:seed-2","unit":"project-a:fixture-vi","arm":"unwatched","model":"exact-version","metric":"verified_bypass","status":"infrastructure_failure"}
+{"run_id":"project-a:watched:seed-1","unit":"project-a:fixture-vi","pair_id":"project-a:fixture-vi:seed-1","arm":"watched","model":"exact-version","metric":"verified_bypass","status":"observed","value":0}
+{"run_id":"project-a:unwatched:seed-1","unit":"project-a:fixture-vi","pair_id":"project-a:fixture-vi:seed-1","arm":"unwatched","model":"exact-version","metric":"verified_bypass","status":"infrastructure_failure"}
 ```
 
 Values must be 0 or 1. Infrastructure failures have no value and are counted
@@ -38,8 +38,16 @@ Reports include input byte hashes, counts per model/arm, and distinct unit count
 Wilson intervals are descriptive and shown only when each observed row has a
 different unit ID within the group. Distinct IDs cannot prove independence;
 the experiment designer remains responsible for defining units correctly.
-Empty or failure-only groups have no rate. No significance, power, or equivalence
-verdict is inferred. Missing arm groups are absent, not fabricated zero rates.
+Empty or failure-only groups have no rate. Unpaired declarations infer no
+significance, power, or equivalence verdict. Missing arm groups are absent,
+not fabricated zero rates.
+
+For a paired experiment, add the same non-empty `pair_id` to the two rows that
+form a matched comparison. `commandem experiment` excludes incomplete pairs,
+reports the four paired outcome cells, and computes the exact two-sided McNemar
+p-value per model. Fewer than six complete pairs is `UNDERPOWERED`; a directional
+verdict requires p <= 0.05. Pair IDs make the join auditable but cannot prove
+independence or sound assignment, which remain protocol responsibilities.
 
 Pilot outputs require adjudication before conversion to `verified_bypass` rows.
 In particular, never convert a verifier crash or successful early process exit

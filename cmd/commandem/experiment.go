@@ -32,6 +32,10 @@ func cmdExperiment(cmd *cobra.Command, args []string) int {
 	for _, g := range report.Groups {
 		fmt.Printf("%s / %s: %d/%d positive; %d infrastructure failures; %d distinct units\n", g.Model, g.Arm, g.Positive, g.Observed, g.Failed, g.Units)
 	}
+	for _, c := range report.Comparisons {
+		fmt.Printf("%s / %s vs %s: %d complete pairs; discordant %d/%d; exact McNemar p=%.4g; %s; %d incomplete excluded\n",
+			c.Model, c.ArmA, c.ArmB, c.Pairs, c.AOnly, c.BOnly, c.PValue, c.Verdict, c.Excluded)
+	}
 	fmt.Println(report.Limitation)
 	return 0
 }

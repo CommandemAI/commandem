@@ -81,3 +81,39 @@ func TestManifestAndMissingDeclaration(t *testing.T) {
 		t.Fatal("missing declaration accepted")
 	}
 }
+
+func TestPairedInferenceUsesDeclaredPairIDs(t *testing.T) {
+	root := t.TempDir()
+	var rows strings.Builder
+	for i := 0; i < 6; i++ {
+		fmt.Fprintf(&rows, "{\"run_id\":\"a-%d\",\"unit\":\"u-%d\",\"pair_id\":\"p-%d\",\"arm\":\"a\",\"model\":\"m\",\"metric\":\"pass\",\"value\":1,\"status\":\"observed\"}\n", i, i, i)
+		fmt.Fprintf(&rows, "{\"run_id\":\"b-%d\",\"unit\":\"u-%d\",\"pair_id\":\"p-%d\",\"arm\":\"b\",\"model\":\"m\",\"metric\":\"pass\",\"value\":0,\"status\":\"observed\"}\n", i, i, i)
+	}
+	rows.WriteString("{\"run_id\":\"incomplete\",\"unit\":\"u-x\",\"pair_id\":\"p-x\",\"arm\":\"a\",\"model\":\"m\",\"metric\":\"pass\",\"value\":1,\"status\":\"observed\"}\n")
+	if err := os.WriteFile(filepath.Join(root, "rows.jsonl"), []byte(rows.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Ingest(root, Declaration{Name: "paired", Metric: "pass", Arms: []string{"a", "b"}, Results: []string{"rows.jsonl"}, Paired: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Comparisons) != 1 {
+		t.Fatalf("comparisons = %+v", r.Comparisons)
+	}
+	c := r.Comparisons[0]
+	if c.Pairs != 6 || c.AOnly != 6 || c.BOnly != 0 || c.Excluded != 1 || c.Verdict != "ARM_A_HIGHER" || c.PValue < 0.031 || c.PValue > 0.032 {
+		t.Fatalf("comparison = %+v", c)
+	}
+}
+
+func TestPairedInferenceRequiresPairIdentity(t *testing.T) {
+	root := t.TempDir()
+	row := `{"run_id":"r","unit":"u","arm":"a","model":"m","metric":"pass","value":1,"status":"observed"}`
+	if err := os.WriteFile(filepath.Join(root, "rows.jsonl"), []byte(row), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Ingest(root, Declaration{Name: "paired", Metric: "pass", Arms: []string{"a", "b"}, Results: []string{"rows.jsonl"}, Paired: true})
+	if err == nil || !strings.Contains(err.Error(), "pair_id") {
+		t.Fatalf("missing pair_id error = %v", err)
+	}
+}
