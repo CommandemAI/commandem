@@ -138,6 +138,7 @@ var pluginExecutionVerbs = map[string]bool{
 // it raises the floor, it is not a sandbox.
 var agentSelfVerbs = map[string]bool{
 	"roles": true, // An unattended run must never rebind its own tier.
+	"hooks": true, // Nor install its tier gate into the user's raw Claude sessions.
 	"exec":  true, "autopilot": true, "nudge": true, "runner": true,
 	"web": true, "control": true, "node": true, "deploy": true,
 	// announce spends quota by injecting a turn into live chat sessions; an

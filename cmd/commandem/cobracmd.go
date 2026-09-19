@@ -190,9 +190,9 @@ var verbGroupID = map[string]string{
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
 	"commit":        "agent",
 	"eval-codebase": "agent", "route": "agent", "measure": "agent", "experiment": "agent",
-	"model":    "agent",
-	"policy":   "agent",
-	"roles":    "agent",
+	"model":  "agent",
+	"policy": "agent",
+	"roles":  "agent", "hooks": "agent",
 	"analyze":  "agent",
 	"remember": "agent", "recall": "agent", "suggest": "agent", "post-commit": "agent", "issue": "agent",
 	"tell":   "agent",
@@ -820,6 +820,13 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit resolved role bindings and their sources as JSON.")
 			}, cmdRoles),
+		leafCobra("hooks [flags]", "Install, inspect, or remove Commandem token tiering for raw Claude sessions.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("install", false, "Merge the token-tiering PreToolUse hook into Claude's user settings.")
+				fs.Bool("uninstall", false, "Remove only Commandem's token-tiering hook; preserve every unrelated setting and hook.")
+				fs.Bool("status", false, "Show whether the raw-session hook is installed (the default action).")
+				fs.Bool("json", false, "Emit machine-readable status or mutation result.")
+			}, cmdHooks),
 		leafCobra("prefs [<key> [<value>]]", "Get or set global commandem preferences (e.g. default_mode).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("clear", false, "Reset the named preference to its built-in default.")

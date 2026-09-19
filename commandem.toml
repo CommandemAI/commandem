@@ -5100,8 +5100,15 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   design = "docs/design-497-tiered-orchestrator-roles.md"
   title = "Tiered orchestrator: roles (super, worker, research) bound to an agent and model at every spawn seam"
   status = "now"
-  note = "AUDIT 2026-09-18 of spec 23 (997717cc, codex): PASS; the full Go suite is green again (judges validated before material; unknown judge exits 2). Phase 497 parts 1-5 are landed, audited and pushed; the app rebuilds on each landing (relaunch to pick up the Roles pane and the widgets). Remaining from the design, not built: the `hooks --install` escape hatch that writes the tier rule into ~/.claude/settings.json for raw claude sessions (section 5a); the README 'Token tiering' section waits for a week of by_role receipts."
+  note = "AUDIT 2026-09-18 of spec 23 passed and sections 1-6 are landed. FUNCTIONAL REMAINDER CLOSED 2026-09-19: commandem hooks --install/status/uninstall now carries the tier gate into raw Claude sessions by merging one identifiable PreToolUse entry into the user settings. It preserves unrelated settings/hooks, refuses malformed JSON, writes atomically at 0600, refreshes stale executable paths idempotently, prepares the exclusive worker definition on first denied raw-session edit, and is self-gated from unattended runs. Focused installer, tier gate, agent-self, golden-help tests pass; go build ./... and go vet ./... pass. The only remaining item is the deliberately evidence-gated README Token tiering section after one week of by_role receipts; there is still no token-savings claim."
   issue = 0
+
+  [[phase.task]]
+    title = "Ship the raw-Claude token-tiering hook installer without clobbering user settings"
+    done = true
+
+  [[phase.task]]
+    title = "Collect one week of by_role receipts and write the evidence-based README Token tiering section"
 
   [[phase.comment]]
     text = "Sections 1-2 implemented in the codex workbench: role bindings now persist globally and per manifest, resolve manifest > global > default, and are exposed by the roles verb with unattended self-rebinding refused. Trigger/evidence: the design identified no role vocabulary in either routing layer. Focused parser, CLI JSON/prefs round-trip, comment-preserving manifest/settings, registry decoding, completeness/documentation, and agentSelfGate tests pass; go build ./... and go vet ./... pass. An existing Preferences comparison test needed deep equality after adding the roles map. Sections 3-5 (spawn seams and runtime availability fallback, receipts, app) remain for the next task; no runtime routing or token-saving claim yet."
@@ -5158,6 +5165,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Regression correction: TestAuditDryRunSpendsNothing reproduced unknown judge exit 1 instead of usage exit 2 on an empty repository after part 5. Cause: project/material checks ran before panel validation. Moved judges/agents and model parsing ahead of project resolution; material-dependent review role selection remains after the diff is available, and its selected agent is validated before use. The existing test is unchanged. Verification: go test ./cmd/commandem/ -run Audit -count=1, go vet ./..., and go build ./... pass locally. Changes staged without committing; full-suite verification remains with the external harness."
     at = "2026-09-18T23:26:56Z"
+
+  [[phase.comment]]
+    text = "2026-09-19 raw-session escape hatch implemented and locally verified. No command was run against the owner real ~/.claude/settings.json; installation remains an explicit user action."
+    at = "2026-09-19T09:37:55Z"
 
 [[phase]]
   title = "Inherited account profiles preserve the provider's native credential namespace"

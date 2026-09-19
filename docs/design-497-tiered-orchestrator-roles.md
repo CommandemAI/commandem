@@ -7,6 +7,17 @@ Phase 497. Architect: fable (design only). Builder: codex via the product
 chain, in the order of the task sections below. Audit: fable, after each
 landing.
 
+Implementation status (2026-09-19): sections 1-6 and the raw-session escape
+hatch are implemented. `commandem hooks --install` now merges the tiering
+PreToolUse entry into `~/.claude/settings.json`, `--status` inspects it, and
+`--uninstall` removes only Commandem's entry. The mutation preserves unrelated
+settings and hooks, refuses malformed JSON rather than replacing it, writes
+atomically at mode 0600, refreshes a stale executable path idempotently, and is
+blocked inside unattended agent runs. A raw session prepares the same exclusive
+worker definition on its first denied edit. The remaining release item is the
+evidence-based README section after a week of `by_role` receipts; no savings
+claim is made before that evidence exists.
+
 ## Trigger
 
 Owner, 2026-09-18: "designate an agent and model as the superagent, then

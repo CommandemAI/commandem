@@ -74,6 +74,13 @@ func cmdChatPermissionHook(args []string) int {
 		}
 		deny, reason := agents.TierDecision(agents.TierInput{Pref: cfg.Mode, Super: cfg.Super, Worker: cfg.Worker, SessionModel: model, Subagent: len(in.AgentID) > 0 || len(in.AgentType) > 0, PermissionMode: in.PermissionMode, ToolName: in.ToolName, ToolInput: in.ToolInput})
 		if deny {
+			// Commandem-managed sessions create this at spawn. A raw Claude
+			// session reaches us through `commandem hooks --install`, so prepare
+			// the same exclusive, never-overwrite worker definition when the
+			// first denied edit proves it is needed.
+			if _, err := agents.EnsureWorkerSubagent(dir, cfg.Worker); err != nil {
+				reason += "; could not prepare the worker definition: " + err.Error()
+			}
 			agents.AuditTierDeny(dir, in.ToolName, reason)
 			emitHookDecision("deny", reason)
 			return 0
