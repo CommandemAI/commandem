@@ -151,6 +151,11 @@ struct ChatPaneView: View {
     @State var agentAccount = "default"
     @State var agentAccounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
     @State private var activeWorkModeID = ""
+    // Explicit per-pane spoken conversation. It never persists or crosses a
+    // project switch; recognition only fills the draft and the user still owns
+    // the Send action.
+    @State var spokenTurnLoop = false
+    @State var spokenListenTrigger = 0
     @State private var workbenchInfo: CommandemWorkbench.Info?
     @State private var workbenchBusy = false
     // GLOBAL Claude usage (commandem usage --json sums across all registered
@@ -670,8 +675,15 @@ struct ChatPaneView: View {
             }
 
             Divider()
+            ChatSpeechTurnDriver(chat: chat, loopArmed: $spokenTurnLoop) {
+                spokenListenTrigger &+= 1
+            }
             SpeechPlaybackControlBar()
                 .padding(.horizontal, Space.sm)
+            SpokenTurnControlBar(isArmed: $spokenTurnLoop) {
+                spokenListenTrigger &+= 1
+            }
+            .padding(.horizontal, Space.sm)
             // Leafed (ChatGateLeaf): reading chat.pendingConfirm HERE
             // subscribed the whole pane to the fastest-changing property it
             // shows, so every gated tool call re-rendered the transcript and
@@ -1075,6 +1087,8 @@ struct ChatPaneView: View {
             draft = ChatDraftPrefs.draft(for: key)
             showAllHistory = false
             expandedTools.removeAll()
+            spokenTurnLoop = false
+            SpeechPlaybackController.shared.stop()
             loadedDraftKey = key
             consumePendingDraft()
             agentAccount = AgentAccountPrefs.supports(chatAgent)

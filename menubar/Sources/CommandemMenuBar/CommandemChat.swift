@@ -65,6 +65,12 @@ final class CommandemChat {
 
     private(set) var hasMessages = false
     private(set) var lastVisibleRole = "" // role of the newest non-historical, non-system message
+    // Terminal live-response boundary for optional speech playback. This is
+    // deliberately separate from `messages`: replay and streaming mutations
+    // must never make an old or partial response speak unexpectedly.
+    private(set) var completedResponseText = ""
+    private(set) var completedResponseSerial = 0
+    @ObservationIgnored private var completedResponseMessageID: UUID?
 
     private func syncMessageDerived() {
         let has = !messages.isEmpty
@@ -95,6 +101,25 @@ final class CommandemChat {
             idx[m.id] = n
         }
         userIndexByID = idx
+    }
+
+    nonisolated static func completedAssistantMessage(
+        in messages: [ChatMessage]
+    ) -> ChatMessage? {
+        guard let userIndex = messages.lastIndex(where: {
+            $0.role == "user" && !$0.historical
+        }), userIndex + 1 < messages.endIndex else { return nil }
+        return messages[(userIndex + 1)...].last(where: {
+            $0.role == "assistant" && !$0.historical
+                && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        })
+    }
+
+    nonisolated static func completedAssistantText(
+        in messages: [ChatMessage]
+    ) -> String? {
+        completedAssistantMessage(in: messages)?.text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// 1-based ordinal of each user message, by id (for "edit & rewind to
@@ -2473,6 +2498,7 @@ final class CommandemChat {
                 let lastUser = messages.last(where: { $0.role == "user" })?.text ?? ""
                 flaggedTurn = FlaggedTurn(text: lastUser, reason: ev.stopReason ?? "refusal")
             }
+            let completedAssistant = Self.completedAssistantMessage(in: messages)
             advanceQueue()
             // A turn just completed. If auto-continue is armed, keep the
             // session going (bounded); otherwise offer tap-to-send replies to
@@ -2481,7 +2507,20 @@ final class CommandemChat {
             if !busy && !isMentionTurn {
                 let didWork = turnToolUses > 0
                 turnToolUses = 0 // boundary: reset for the next turn
-                if !maybeAutoContinue(turnDidWork: didWork) { scheduleSmartReplies() }
+                if !maybeAutoContinue(turnDidWork: didWork) {
+                    scheduleSmartReplies()
+                    // Publish only the final visible response for this manual
+                    // turn. Queued and auto-continued work stays silent until
+                    // the chain settles, and a flagged refusal keeps its
+                    // dedicated diagnostic surface instead of being read as a
+                    // normal answer.
+                    if ev.flagged != true, let completedAssistant,
+                       completedAssistant.id != completedResponseMessageID {
+                        completedResponseMessageID = completedAssistant.id
+                        completedResponseText = completedAssistant.text
+                        completedResponseSerial &+= 1
+                    }
+                }
             }
         case "refusal":
             // Claude declined the turn. Their message is deliberately

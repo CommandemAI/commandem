@@ -121,7 +121,8 @@ struct SettingsWindowView: View {
                           "color", "size", "message", "render", "markdown", "suggestion",
                           "reply", "nudge", "speed", "resume", "name", "identity", "em"],
         "audio": ["audio", "voice", "microphone", "mic", "input", "dictation", "speech",
-                  "playback", "text to speech", "tts", "read aloud", "siri", "volume", "rate"],
+                  "playback", "text to speech", "tts", "read aloud", "auto read", "automatic",
+                  "spoken conversation", "conversation", "siri", "volume", "rate"],
         "agents": ["agent", "security", "autonomy", "elevated", "override", "power",
                    "directive", "brief", "floor", "guardrail", "approve"],
         "work-modes": ["work", "mode", "mission", "missions", "profile", "persona", "focus", "context", "orchestrator",
@@ -737,6 +738,7 @@ struct SettingsWindowView: View {
         "commandem.sidebarStatus", "commandem.simpleLayout",
         "commandem.isolateComposer",
         SpeechPlaybackPrefs.voiceKey, SpeechPlaybackPrefs.rateKey, SpeechPlaybackPrefs.volumeKey,
+        SpeechPlaybackPrefs.autoReadKey,
     ]
 
     /// Keys reset deliberately KEEPS: the user's curation (pins/hidden/home),

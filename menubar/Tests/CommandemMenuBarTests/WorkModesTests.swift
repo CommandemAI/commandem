@@ -21,6 +21,7 @@ final class WorkModesTests: XCTestCase {
         XCTAssertEqual(mode.permissionMode, "default")
         XCTAssertEqual(mode.persona, "balanced")
         XCTAssertTrue(mode.showThinking)
+        XCTAssertFalse(mode.autoReadResponses)
         XCTAssertEqual(mode.integrations, [])
         XCTAssertEqual(mode.shortcuts, [:])
     }
@@ -33,11 +34,13 @@ final class WorkModesTests: XCTestCase {
                               model: "sonnet", integrations: ["notion"],
                               shortcuts: ["commandem.kb.command.help": "cmd+h"])
         custom.account = "team"
+        custom.autoReadResponses = true
         WorkModeStore.saveCustom([custom], defaults: defaults)
         let loaded = try XCTUnwrap(WorkModeStore.custom(defaults: defaults).first)
         XCTAssertFalse(loaded.builtIn)
         XCTAssertEqual(loaded.name, "Docs")
         XCTAssertEqual(loaded.account, "team")
+        XCTAssertTrue(loaded.autoReadResponses)
         XCTAssertEqual(loaded.integrations, ["notion"])
         XCTAssertEqual(loaded.shortcuts["commandem.kb.command.help"], "cmd+h")
     }

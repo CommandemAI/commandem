@@ -4691,13 +4691,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Spoken agent interaction: read-aloud and turn controls"
-  status = "now"
-  note = "Advanced 2026-09-16. Trigger: microphone controls lived under Chat even though the requested spoken-agent surface has both capture and playback. Evidence: DictationSettingsSection was isolated but routed to chat-defaults, and no system speech synthesizer or response action existed. Change: Settings now has a searchable Audio tab containing Core Audio input selection, live microphone diagnosis, and persisted macOS speech voice/rate/volume controls with Play/Stop preview; the mic context menu routes there. A shared AVSpeechSynthesizer strips Markdown presentation locally and exposes Read Aloud on assistant responses in both the SwiftUI transcript and the fast TextKit document renderer; starting another utterance replaces the current one. Effect: input and output are configured together, and real agent responses can be heard without another model/API request. Verification: 20 focused capture/device/command/reset/speech/hover-action tests pass; 107 snapshots rendered; the Audio pane was visually inspected at 640x620 with no clipping; optimized arm64 build completed, installed executable matches the package, and deep codesign passed. Remaining: optional auto-read after a completed response; pause/resume and visible now-speaking control outside Settings; an explicit listen/respond turn loop that never auto-dispatches captured text. Siri/App Intents system wake-word and Shortcuts discovery stay in phase 154."
+  status = "done"
+  note = "Completed 2026-09-18. Trigger: Audio already supported manual dictation and read-aloud, but completed agent turns did not speak automatically and there was no deliberate listen/respond loop. Evidence: transcript message mutations include restored history, streaming partials, duplicate result events, queued work, and intermediate auto-continue turns, so observing messages directly would replay or speak incomplete content. Mechanism: spoken interaction needed a terminal live-turn boundary plus a separate capture path that cannot invoke Send. Change: Commandem now publishes one completed-response signal only after queues and auto-continue settle; Audio adds a global auto-read preference; each chat pane can start a transient Spoken Conversation from the microphone menu, read the final response, wait for playback to finish, and then capture on-device speech into the editable composer. A visible bar exposes Listen now and End, the microphone shows the armed state, project switches disarm it, Missions can carry the auto-read preference, and pause/resume/stop remain available. Effect: hands-free turn capture is available while dispatch stays reviewable and restored or duplicate content remains silent. Verification: the full menubar suite passed 1,425 tests with 31 intentional skips and zero failures; all 126 snapshots rendered; Audio settings, voice states, and spoken controls were visually inspected without clipping. Physical microphone-to-speaker loop timing remains a release-device interaction check."
   milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.task]]
     title = "Optional auto-read after a completed response"
+    done = true
 
   [[phase.task]]
     title = "Visible now-speaking pause, resume, and stop controls"
@@ -4705,6 +4706,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Explicit listen/respond turn loop that keeps dispatch reviewable"
+    done = true
 
   [[phase.comment]]
     text = "Trigger: user field testing showed capture worked but the recording state was not obvious. Evidence: active capture used only a tinted mic plus a floating status bubble, so the primary control never named the state and the bubble could be missed or clipped. Mechanism: feedback depended on interpreting color and icon changes away from the composer focus. Change: the mic now expands into a red dot plus Recording pill while audio is captured, then a labelled Finishing pill while recognition resolves; accessibility labels still describe every state. Verified 2026-09-16: 9 focused voice, mic, and speech tests passed; the 108-view snapshot harness passed and 26c-voice-capture-states was visually inspected for contrast and clipping; optimized 1.1.0 (2016) installed and make verify-install passed architecture, identity, codesign, and CLI checks."

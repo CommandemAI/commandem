@@ -40,6 +40,7 @@ struct WorkMode: Codable, Equatable, Identifiable {
     var voiceID: String
     var speechRate: Double
     var speechVolume: Double
+    var autoReadResponses: Bool
     var microphoneUID: String
 
     // A named tool shelf. Plugins and recipes are invoked explicitly, and MCP
@@ -60,6 +61,7 @@ struct WorkMode: Codable, Equatable, Identifiable {
          controlDensity: String = ControlDensityPrefs.defaultName, voiceID: String = "",
          speechRate: Double = SpeechPlaybackPrefs.defaultRate,
          speechVolume: Double = SpeechPlaybackPrefs.defaultVolume,
+         autoReadResponses: Bool = false,
          microphoneUID: String = "", integrations: [String] = [],
          shortcuts: [String: String] = [:]) {
         self.id = id; self.name = name; self.symbol = symbol; self.summary = summary
@@ -72,6 +74,7 @@ struct WorkMode: Codable, Equatable, Identifiable {
         self.themePreset = themePreset; self.statusPalette = statusPalette
         self.controlDensity = controlDensity; self.voiceID = voiceID
         self.speechRate = speechRate; self.speechVolume = speechVolume
+        self.autoReadResponses = autoReadResponses
         self.microphoneUID = microphoneUID; self.integrations = integrations
         self.shortcuts = shortcuts
     }
@@ -80,7 +83,7 @@ struct WorkMode: Codable, Equatable, Identifiable {
         case id, name, symbol, summary, builtIn, agent, model, effort, account, permissionMode
         case roleBindings, taskRoles, persona, autonomy, allowElevated, allowOverride
         case showThinking, suggestions, smartReplies, themePreset, statusPalette, controlDensity
-        case voiceID, speechRate, speechVolume, microphoneUID, integrations, shortcuts
+        case voiceID, speechRate, speechVolume, autoReadResponses, microphoneUID, integrations, shortcuts
     }
 
     init(from decoder: Decoder) throws {
@@ -110,6 +113,7 @@ struct WorkMode: Codable, Equatable, Identifiable {
         voiceID = try c.decodeIfPresent(String.self, forKey: .voiceID) ?? ""
         speechRate = try c.decodeIfPresent(Double.self, forKey: .speechRate) ?? SpeechPlaybackPrefs.defaultRate
         speechVolume = try c.decodeIfPresent(Double.self, forKey: .speechVolume) ?? SpeechPlaybackPrefs.defaultVolume
+        autoReadResponses = try c.decodeIfPresent(Bool.self, forKey: .autoReadResponses) ?? false
         microphoneUID = try c.decodeIfPresent(String.self, forKey: .microphoneUID) ?? ""
         integrations = try c.decodeIfPresent([String].self, forKey: .integrations) ?? []
         shortcuts = try c.decodeIfPresent([String: String].self, forKey: .shortcuts) ?? [:]
@@ -260,6 +264,7 @@ enum WorkModeApplier {
             d.set(mode.voiceID, forKey: SpeechPlaybackPrefs.voiceKey)
             d.set(mode.speechRate, forKey: SpeechPlaybackPrefs.rateKey)
             d.set(mode.speechVolume, forKey: SpeechPlaybackPrefs.volumeKey)
+            d.set(mode.autoReadResponses, forKey: SpeechPlaybackPrefs.autoReadKey)
             d.set(mode.microphoneUID, forKey: micDeviceUIDKey)
             for (key, value) in mode.shortcuts { d.set(value, forKey: key) }
             d.set(mode.integrations, forKey: WorkModeStore.integrationGlobalKey)
@@ -497,6 +502,7 @@ struct WorkModesSettingsView: View {
                 }
                 TextField("Speech voice identifier (blank = system)", text: $draft.voiceID)
                 Slider(value: $draft.speechVolume, in: 0...1) { Text("Speech volume") }
+                Toggle("Automatically read completed responses", isOn: $draft.autoReadResponses)
                 TextField("Microphone device UID (blank = system)", text: $draft.microphoneUID)
                 HStack {
                     Text("Shortcuts: \(draft.shortcuts.count) captured")
