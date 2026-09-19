@@ -156,9 +156,20 @@ func mergeWebChatSessions(groups ...[]webChatSession) []webChatSession {
 // --- GET /api/session: one session's messages (read-only transcript) ---
 
 type webChatMessage struct {
-	Role string    `json:"role"` // user | assistant
-	Text string    `json:"text"`
-	TS   time.Time `json:"ts,omitempty"`
+	Role    string          `json:"role"` // user | assistant
+	Text    string          `json:"text"`
+	TS      time.Time       `json:"ts,omitempty"`
+	Details []webChatDetail `json:"details,omitempty"`
+}
+
+type webChatDetail struct {
+	Kind          string `json:"kind"` // thinking | tool
+	CorrelationID string `json:"correlationID,omitempty"`
+	Title         string `json:"title"`
+	Text          string `json:"text"`
+	Output        string `json:"output,omitempty"`
+	FilePath      string `json:"filePath,omitempty"`
+	Failed        bool   `json:"failed"`
 }
 
 func (s *webServer) handleSessionMessages(w http.ResponseWriter, r *http.Request) {
@@ -256,7 +267,17 @@ func webMessagesFor(provider, workingDir, id string) ([]webChatMessage, error) {
 			return nil, err
 		}
 		for _, m := range h.Messages {
-			out = append(out, webChatMessage{Role: m.Role, Text: m.Text})
+			details := make([]webChatDetail, 0, len(m.Details))
+			for _, detail := range m.Details {
+				text, _ := secrets.Redact(detail.Text)
+				output, _ := secrets.Redact(detail.Output)
+				details = append(details, webChatDetail{
+					Kind: detail.Kind, CorrelationID: detail.CorrelationID,
+					Title: detail.Title, Text: text, Output: output,
+					FilePath: detail.FilePath, Failed: detail.Failed,
+				})
+			}
+			out = append(out, webChatMessage{Role: m.Role, Text: m.Text, Details: details})
 		}
 	case "gemini":
 		h, err := geminisrc.ReadHistory(workingDir, id)
@@ -281,7 +302,7 @@ func webMessagesFor(provider, workingDir, id string) ([]webChatMessage, error) {
 	default:
 		return nil, fmt.Errorf("provider %q does not expose readable local transcripts", provider)
 	}
-	return out, nil
+	return boundWebChatMessages(out), nil
 }
 
 type webChatProviderOption struct {
@@ -439,18 +460,59 @@ func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, map[string]any{"ok": true, "id": e.ID})
 }
 
-// readTranscriptMessages parses a claude session .jsonl into user/assistant
-// text turns. It is deliberately minimal (text content only; tool_use / tool_
-// result and system lines are skipped) -- enough for a phone to render the
-// conversation before resuming it. Torn trailing lines are ignored.
+// readTranscriptMessages parses a Claude session .jsonl into user/assistant
+// turns plus the provider-exposed activity the live mobile stream already
+// renders. Activity is bounded and secret-redacted; private reasoning is never
+// inferred. Torn trailing lines are ignored.
 func readTranscriptMessages(path string) ([]webChatMessage, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	const transcriptTailBytes = int64(16 * 1024 * 1024)
+	start := int64(0)
+	if info.Size() > transcriptTailBytes {
+		start = info.Size() - transcriptTailBytes
+		if _, err := f.Seek(start, io.SeekStart); err != nil {
+			return nil, err
+		}
+	}
+	reader := bufio.NewReader(io.LimitReader(f, transcriptTailBytes))
+	if start > 0 {
+		_, _ = reader.ReadString('\n')
+	}
 	var out []webChatMessage
-	sc := bufio.NewScanner(f)
+	type detailLocation struct{ message, detail int }
+	toolLocations := map[string]detailLocation{}
+	appendAssistant := func(text string, details []webChatDetail, ts time.Time) {
+		if strings.TrimSpace(text) == "" && len(details) == 0 {
+			return
+		}
+		index := len(out) - 1
+		if index < 0 || out[index].Role != "assistant" {
+			out = append(out, webChatMessage{Role: "assistant", TS: ts})
+			index = len(out) - 1
+		}
+		if strings.TrimSpace(text) != "" {
+			if out[index].Text != "" {
+				out[index].Text += "\n"
+			}
+			out[index].Text += text
+		}
+		base := len(out[index].Details)
+		out[index].Details = append(out[index].Details, details...)
+		for offset, detail := range details {
+			if detail.Kind == "tool" && detail.CorrelationID != "" {
+				toolLocations[detail.CorrelationID] = detailLocation{index, base + offset}
+			}
+		}
+	}
+	sc := bufio.NewScanner(reader)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 	for sc.Scan() {
 		var line struct {
@@ -467,17 +529,186 @@ func readTranscriptMessages(path string) ([]webChatMessage, error) {
 		if line.Type != "user" && line.Type != "assistant" {
 			continue
 		}
-		text := extractText(line.Message.Content)
-		if strings.TrimSpace(text) == "" {
-			continue
-		}
 		role := line.Message.Role
 		if role == "" {
 			role = line.Type
 		}
-		out = append(out, webChatMessage{Role: role, Text: text, TS: line.Ts})
+		text, details, results := claudeTranscriptContent(line.Message.Content)
+		for id, result := range results {
+			if location, ok := toolLocations[id]; ok && location.message < len(out) &&
+				location.detail < len(out[location.message].Details) {
+				out[location.message].Details[location.detail].Output = result.output
+				out[location.message].Details[location.detail].Failed = result.failed
+			}
+		}
+		switch role {
+		case "assistant":
+			appendAssistant(text, details, line.Ts)
+		case "user":
+			if strings.TrimSpace(text) != "" {
+				out = append(out, webChatMessage{Role: "user", Text: text, TS: line.Ts})
+			}
+		}
 	}
-	return out, nil
+	return boundWebChatMessages(out), nil
+}
+
+const (
+	webTranscriptRows  = 120
+	webActivityRows    = 160
+	webActivityPerTurn = 32
+	webMessageRunes    = 16000
+)
+
+func boundWebChatMessages(messages []webChatMessage) []webChatMessage {
+	if len(messages) > webTranscriptRows {
+		messages = append([]webChatMessage(nil), messages[len(messages)-webTranscriptRows:]...)
+	}
+	remaining := webActivityRows
+	for index := len(messages) - 1; index >= 0; index-- {
+		messages[index].Text = capWebRunes(messages[index].Text, webMessageRunes,
+			"\n[Message truncated for mobile display]")
+		limit := min(webActivityPerTurn, remaining)
+		messages[index].Details = preferredWebDetails(messages[index].Details, limit)
+		remaining -= len(messages[index].Details)
+	}
+	return messages
+}
+
+func preferredWebDetails(details []webChatDetail, limit int) []webChatDetail {
+	if limit <= 0 || len(details) == 0 {
+		return nil
+	}
+	if len(details) <= limit {
+		return details
+	}
+	// Thinking summaries are the user's explicit reason for enabling this
+	// surface. Keep them first, then fill the remaining budget with the newest
+	// tools, and finally restore provider order for rendering.
+	selected := map[int]bool{}
+	for index, detail := range details {
+		if detail.Kind == "thinking" && len(selected) < limit {
+			selected[index] = true
+		}
+	}
+	for index := len(details) - 1; index >= 0 && len(selected) < limit; index-- {
+		selected[index] = true
+	}
+	out := make([]webChatDetail, 0, limit)
+	for index, detail := range details {
+		if selected[index] {
+			out = append(out, detail)
+		}
+	}
+	return out
+}
+
+func capWebRunes(value string, limit int, suffix string) string {
+	runes := []rune(value)
+	if len(runes) <= limit {
+		return value
+	}
+	return string(runes[:limit]) + suffix
+}
+
+type claudeToolResult struct {
+	output string
+	failed bool
+}
+
+const webActivityRunes = 8000
+
+func claudeTranscriptContent(raw json.RawMessage) (string, []webChatDetail, map[string]claudeToolResult) {
+	results := map[string]claudeToolResult{}
+	if len(raw) == 0 {
+		return "", nil, results
+	}
+	var plain string
+	if json.Unmarshal(raw, &plain) == nil {
+		return plain, nil, results
+	}
+	var blocks []struct {
+		Type, Text, Thinking, Name string
+		ID                         string `json:"id"`
+		ToolUseID                  string `json:"tool_use_id"`
+		Input, Content             json.RawMessage
+		IsError                    bool `json:"is_error"`
+	}
+	if json.Unmarshal(raw, &blocks) != nil {
+		return "", nil, results
+	}
+	var text []string
+	var details []webChatDetail
+	for _, block := range blocks {
+		switch block.Type {
+		case "text":
+			if strings.TrimSpace(block.Text) != "" {
+				text = append(text, block.Text)
+			}
+		case "thinking":
+			value := block.Thinking
+			if value == "" {
+				value = block.Text
+			}
+			value = redactAndCapWebActivity(value)
+			if value != "" {
+				details = append(details, webChatDetail{Kind: "thinking", Title: "Thinking", Text: value})
+			}
+		case "tool_use":
+			input := redactAndCapWebActivity(compactJSON(block.Input))
+			path := redactAndCapWebActivity(jsonStringField(block.Input, "file_path", "path"))
+			details = append(details, webChatDetail{
+				Kind: "tool", CorrelationID: block.ID, Title: fallbackString(block.Name, "Tool"),
+				Text: input, FilePath: path,
+			})
+		case "tool_result":
+			results[block.ToolUseID] = claudeToolResult{
+				output: redactAndCapWebActivity(extractText(block.Content)),
+				failed: block.IsError,
+			}
+		}
+	}
+	return strings.Join(text, "\n"), details, results
+}
+
+func redactAndCapWebActivity(value string) string {
+	value, _ = secrets.Redact(value)
+	runes := []rune(value)
+	if len(runes) > webActivityRunes {
+		return string(runes[:webActivityRunes]) + "\n[Activity truncated for display]"
+	}
+	return value
+}
+
+func compactJSON(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var compact bytes.Buffer
+	if json.Compact(&compact, raw) == nil {
+		return compact.String()
+	}
+	return ""
+}
+
+func jsonStringField(raw json.RawMessage, keys ...string) string {
+	var values map[string]any
+	if json.Unmarshal(raw, &values) != nil {
+		return ""
+	}
+	for _, key := range keys {
+		if value, ok := values[key].(string); ok {
+			return value
+		}
+	}
+	return ""
+}
+
+func fallbackString(value, fallback string) string {
+	if strings.TrimSpace(value) == "" {
+		return fallback
+	}
+	return value
 }
 
 // extractText pulls the concatenated text from a claude content field, which is

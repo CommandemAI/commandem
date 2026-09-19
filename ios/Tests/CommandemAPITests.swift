@@ -89,10 +89,12 @@ final class CommandemAPITests: XCTestCase {
     func testSessionSnapshotUsesETagAndHandlesNotModified() async throws {
         let api = freshAPI()
         StubURLProtocol.reset(
-            body: #"{"project":"commandem","provider":"codex","id":"s1","messages":[{"role":"assistant","text":"ready"}]}"#,
+            body: #"{"project":"commandem","provider":"codex","id":"s1","messages":[{"role":"assistant","text":"ready","details":[{"kind":"thinking","title":"Thinking","text":"checking","failed":false},{"kind":"tool","correlationID":"t1","title":"Bash","text":"go test","output":"ok","failed":false}]}]}"#,
             headers: ["Content-Type": "application/json", "ETag": "\"rev-1\""])
         let first = try await api.sessionSnapshot(project: "commandem", id: "s1", provider: "codex")
         XCTAssertEqual(first.messages.first?.text, "ready")
+        XCTAssertEqual(first.messages.first?.details?.map(\.kind), [.thinking, .tool])
+        XCTAssertEqual(first.messages.first?.details?.last?.output, "ok")
         XCTAssertEqual(first.revision, "\"rev-1\"")
         XCTAssertFalse(first.notModified)
 
