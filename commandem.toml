@@ -3189,11 +3189,15 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "First real conduct --execute (Integrate has never run)"
-  status = "next"
+  status = "done"
   note = "Fable audit: conduct has ZERO production runs; Integrate has produced zero syntheses; every conductor claim is architecture discussion. D2 used sequential autopilots, not conduct. PRESENTATION DEPENDENCY 2026-09-19: run immediately behind the phase-312 storyboard so the demo can use a real orchestration receipt. Execute commandem conduct --execute on a REAL multi-project goal that is project-specific + trivially verifiable + cheap -- e.g. 'ensure every registered project's CLAUDE.md has the polaris-awareness block' with --verify 'grep -q polaris-awareness CLAUDE.md' --max-budget-usd 5, targets gated by commandem health --json (3-5 healthy projects). Capture decomposition quality (tailored tasks vs the verbatim goal), Integrate synthesis, per-project economics and every stop. A failed or partial run is evidence and must remain visible; never substitute a staged success. VERIFY: >=1 conduct receipt exists in receipts.jsonl and the Integrate output is recorded in the phase comment."
   milestone = "Prove the cross-project moat"
   issue = 0
   due = "2026-09-21"
+
+  [[phase.comment]]
+    text = "COMPLETED 2026-09-19 with the first real production execute. Dry-run decomposition on Commandem, Claimem and Pathem selected all three but emitted identical generic tasks, so tailored decomposition is refuted in this sample. Exact assignments then ran isolated on claude/haiku@low: receipts 1789799846-d4e8a42c0dd8 (USD 0.098158), 1789799846-1d42d4b41c30 (USD 0.6098491), and 1789799846-489bd714caaa (USD 0.1111061), all one turn and marked verified. Integrate succeeded and posted board event 1789800055107795000-1. Negative result: Commandem ignored inspect-only, committed a 293-line audit branch, and still passed git diff --quiet because the post-commit worktree was clean; phase 501 tracks an enforced base-divergence read-only gate. Full causal record: docs/conduct-first-production-run-2026-09-19.md. No generated branch was merged."
+    at = "2026-09-19T06:43:03Z"
 
 [[phase]]
   title = "Fleet claims honesty pass (D5 scope, board/handoff unused, node untested)"
@@ -5123,4 +5127,23 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   note = "Completed 2026-09-18. Trigger: the owner expects right-click on configurable controls to expose their relevant settings. Evidence: voice and auto-continue had isolated context menus, provider selectors exposed only a custom-model action, and the AppKit-backed Mission, Account, Tools, and Session buttons had no secondary-click path. Mechanism: DeferredMenu intentionally bypasses SwiftUI Menu to prevent measured streaming-chat render stalls, so it also bypassed ordinary SwiftUI context-menu behavior. Change: DeferredMenu now supports a separate native, lazy secondary menu; Settings destinations are typed and shared; Mission, Account, agent/model/effort, Tools permissions, Session, transcript appearance, voice, and auto-continue route to the exact Missions, Chat, Agents, Appearance, or Audio section. Primary-click behavior is unchanged, and ordinary action buttons without dedicated preferences remain uncluttered. Verification: the debug app build passes; 3 focused interaction tests prove stable route IDs, select-before-open routing, lazy context construction, and action dispatch; the complete menubar suite passes 1,429 tests with 31 probe-only skips and zero failures. Confidence: the native menu mechanism and routing are scripted and proven; final physical pointer placement is covered by AppKit's rightMouseDown dispatch and will be available in the installed build."
   milestone = "Ship v1.0 (public open-source release)"
   issue = 0
+
+[[phase]]
+  title = "Read-only fleet runs: enforce zero branch divergence from the captured base"
+  status = "next"
+  note = "Trigger: the first real conduct --execute requested inspect-only and used git diff --quiet, yet the Commandem worker committed a 293-line audit and the receipt still said verified. Mechanism: verification runs after commit, so git diff --quiet proves only a clean worktree relative to HEAD, not zero changes from the run's base; untracked files are another blind spot. Add an explicit read-only/no-change gate shared by conduct, orchestrate and autopilot that captures the base commit, rejects any base..HEAD change plus untracked output, records a self-explaining stop reason, and cannot be satisfied by committing the edit. Preserve normal write runs. VERIFY: pure gate tests for tracked, committed, untracked and clean cases; CLI tests; rerun the three-project audit and obtain zero branch diffs or an honest failure."
+  issue = 0
+  due = "2026-09-21"
+
+  [[phase.task]]
+    title = "Add an explicit read-only/no-change run option that captures the base commit"
+
+  [[phase.task]]
+    title = "Reject committed, staged, unstaged, and untracked divergence with a causal receipt reason"
+
+  [[phase.task]]
+    title = "Exercise the option through conduct and orchestrate, with regression tests"
+
+  [[phase.task]]
+    title = "Rerun the three-project audit and confirm zero branch diffs or an honest stop"
 # <<< commandem roadmap <<<
