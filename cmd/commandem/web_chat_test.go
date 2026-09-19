@@ -113,6 +113,18 @@ func TestWebChatOptionsExposeProviderQualifiedCatalog(t *testing.T) {
 			t.Fatalf("provider defaults must be explicit: %+v", provider)
 		}
 	}
+	defaults := 0
+	for _, provider := range body.Providers {
+		if provider.IsDefault {
+			defaults++
+			if provider.ID != "claude" {
+				t.Fatalf("built-in default provider = %q, want claude", provider.ID)
+			}
+		}
+	}
+	if defaults != 1 {
+		t.Fatalf("default provider count = %d, want 1", defaults)
+	}
 }
 
 func TestWebSessionsUnknownProject(t *testing.T) {
@@ -120,6 +132,24 @@ func TestWebSessionsUnknownProject(t *testing.T) {
 	w := webReq(t, s, "GET", "/api/sessions?project=definitely-not-a-project", "test-web-token", "")
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("unknown project = %d, want 404", w.Code)
+	}
+}
+
+func TestMergeWebChatSessionsNewestFirstAcrossProviders(t *testing.T) {
+	old := time.Date(2026, 9, 18, 9, 0, 0, 0, time.UTC)
+	newer := old.Add(time.Hour)
+	got := mergeWebChatSessions(
+		[]webChatSession{{ID: "claude-old", Provider: "claude", LastActivity: &old}},
+		[]webChatSession{
+			{ID: "codex-new", Provider: "codex", LastActivity: &newer},
+			{ID: "codex-unknown", Provider: "codex"},
+		},
+	)
+	if len(got) != 3 {
+		t.Fatalf("sessions = %d, want 3", len(got))
+	}
+	if got[0].ID != "codex-new" || got[1].ID != "claude-old" || got[2].ID != "codex-unknown" {
+		t.Fatalf("merged order = %+v", got)
 	}
 }
 

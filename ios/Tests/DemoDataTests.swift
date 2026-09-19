@@ -54,4 +54,9 @@ final class DemoDataTests: XCTestCase {
         XCTAssertFalse(confirms[0].confirmId?.isEmpty ?? true)
         XCTAssertEqual(events.last?.event, "result", "the demo turn must still complete after approval")
     }
+
+    func testChatHistoryDemonstratesMultipleAgents() {
+        XCTAssertEqual(Set(DemoData.sessions.compactMap(\.provider)),
+                       Set(["claude", "codex", "gemini"]))
+    }
 }

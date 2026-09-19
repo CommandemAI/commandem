@@ -145,8 +145,8 @@ extension DemoData {
     static var sessions: [ChatSession] {
         [
             ChatSession(id: "a1b2c3d4", provider: "claude", title: "fix the flaky ETL test", lastActivity: Date().addingTimeInterval(-1800), messages: 24),
-            ChatSession(id: "e5f6a7b8", provider: "claude", title: "add dark mode to the settings pane", lastActivity: Date().addingTimeInterval(-7200), messages: 12),
-            ChatSession(id: "c9d0e1f2", provider: "claude", title: "investigate the p99 latency spike", lastActivity: Date().addingTimeInterval(-86400), messages: 41),
+            ChatSession(id: "e5f6a7b8", provider: "codex", title: "add dark mode to the settings pane", lastActivity: Date().addingTimeInterval(-7200), messages: 12),
+            ChatSession(id: "c9d0e1f2", provider: "gemini", title: "investigate the p99 latency spike", lastActivity: Date().addingTimeInterval(-86400), messages: 41),
         ]
     }
 
