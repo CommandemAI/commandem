@@ -5596,4 +5596,28 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "DONE 2026-09-19. Trigger: the paired iPhone proved passive message refresh, then exposed that file-backed history discarded the provider activity already visible for phone-originated streams. Evidence/mechanism: Claude persists thinking, tool_use, and tool_result blocks; Codex persists reasoning summaries plus correlated tool calls/results, but both historical projections previously emitted text alone. Change: reconstruct and correlate those persisted events, redact/cap the projection (120 messages, 160 activity rows overall, 32 per turn), prefer thinking summaries when a cap applies, and render the existing collapsed detail cards behind a default-on Show thinking and tools mobile preference. Privacy boundary: only provider-exposed summaries and tool events are used; private chain-of-thought is neither requested nor inferred. Verification: full go test ./..., go vet ./..., and iPhone 16 simulator tests pass; inspected transcript and Settings fixtures show collapsed Thinking/Read cards, green Live state, and the enabled toggle without clipping. Live source measurements: a 732 MB Codex transcript projected 2 messages/38 details in 0.14 s (19 summaries, 19 tools, every tool output correlated); a 39 MB Claude transcript projected the bounded 120 messages/160 details in 0.43 s. Confidence: high for persisted Claude/Codex reconstruction, bounds, settings, and rendering; Gemini/local histories continue to show what those adapters expose."
     at = "2026-09-19T17:49:36Z"
+
+[[phase]]
+  design = "docs/design-515-mobile-session-selection-sync.md"
+  title = "Keep mobile session model and effort aligned with the provider transcript"
+  status = "done"
+  note = "Trigger: opening an existing mobile chat resets both controls to default even though Claude and Codex persist the effective model and effort. Carry those values in the revisioned session snapshot and apply them without overwriting unsent choices on an unchanged transcript."
+  milestone = "Mobile remote access"
+  issue = 0
+
+  [[phase.task]]
+    title = "Extract the latest effective Claude and Codex model and effort from persisted session events"
+    done = true
+
+  [[phase.task]]
+    title = "Carry session selections through the API and normalize provider model aliases on iOS"
+    done = true
+
+  [[phase.task]]
+    title = "Verify initial load, conditional refresh, simulator rendering, and paired-phone installation"
+    done = true
+
+  [[phase.comment]]
+    text = "DONE 2026-09-19. Trigger/evidence: every existing mobile session route forced model and effort to default, and the revisioned session response could only return messages; inspection of the actual provider files showed both values are persisted and can change within a session. Mechanism/change: the bounded Claude reader now retains the latest assistant model plus turn effort, the Codex reader retains the latest turn_context/thread settings, and /api/session returns both with the same ETag. iOS decodes and applies them on initial load and changed revisions, leaves unsent choices intact on 304, maps versioned Claude IDs to sonnet/opus/haiku, and preserves exact Codex catalog IDs. Live authenticated workbench probe: current Codex resolved gpt-5.6-sol/high and current Claude resolved claude-sonnet-5/low without reading message content. Verification: full go test ./..., go vet ./..., 47/47 SwiftPM tests, and 51/51 iPhone 16 simulator tests pass. Confidence: high for Claude/Codex persisted selection sync; providers that do not persist portable effort continue to leave the phone choice unchanged."
+    at = "2026-09-19T17:59:21Z"
 # <<< commandem roadmap <<<

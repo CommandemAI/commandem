@@ -147,6 +147,7 @@ extension CommandemAPI {
                          revision: String? = nil) async throws -> ChatSessionSnapshot {
         if demo {
             return ChatSessionSnapshot(messages: DemoData.transcript,
+                                       model: nil, effort: nil,
                                        revision: "demo", notModified: revision == "demo")
         }
         let path = "/api/session?project=\(urlEscape(project))&id=\(urlEscape(id))&provider=\(urlEscape(provider))"
@@ -162,13 +163,15 @@ extension CommandemAPI {
             throw APIError.message("No response from the server.")
         }
         if http.statusCode == 304 {
-            return ChatSessionSnapshot(messages: [], revision: revision, notModified: true)
+            return ChatSessionSnapshot(messages: [], model: nil, effort: nil,
+                                       revision: revision, notModified: true)
         }
         guard http.statusCode == 200 else { throw APIError.status(http.statusCode) }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let decoded = try decoder.decode(SessionMessagesResponse.self, from: data)
         return ChatSessionSnapshot(messages: decoded.messages ?? [],
+                                   model: decoded.model, effort: decoded.effort,
                                    revision: http.value(forHTTPHeaderField: "ETag"),
                                    notModified: false)
     }

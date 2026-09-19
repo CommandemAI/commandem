@@ -86,6 +86,20 @@ struct ChatProviderOption: Codable, Identifiable, Equatable {
         return efforts.isEmpty ? ["default"] : efforts
     }
 
+    func sessionModel(_ persisted: String?) -> String? {
+        guard let persisted, !persisted.isEmpty else { return nil }
+        if models.contains(persisted) { return persisted }
+        guard id == "claude" else { return nil }
+        let lower = persisted.lowercased()
+        return ["sonnet", "opus", "haiku"].first { lower.contains($0) && models.contains($0) }
+    }
+
+    func sessionEffort(_ persisted: String?, model: String) -> String? {
+        guard let persisted, !persisted.isEmpty,
+              effortChoices(model: model).contains(persisted) else { return nil }
+        return persisted
+    }
+
     static let fallbacks: [ChatProviderOption] = [
         .init(id: "claude", label: "Claude", models: ["default", "sonnet", "opus", "haiku"], efforts: ["default", "low", "medium", "high"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: true),
         .init(id: "codex", label: "Codex", models: ["default"], efforts: ["default", "low", "medium", "high", "xhigh"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
@@ -115,11 +129,15 @@ struct SessionMessagesResponse: Codable {
     let project: String
     let provider: String?
     let id: String
+    let model: String?
+    let effort: String?
     let messages: [ChatMessage]?
 }
 
 struct ChatSessionSnapshot: Equatable {
     let messages: [ChatMessage]
+    let model: String?
+    let effort: String?
     let revision: String?
     let notModified: Bool
 }

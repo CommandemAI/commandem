@@ -172,6 +172,12 @@ type webChatDetail struct {
 	Failed        bool   `json:"failed"`
 }
 
+type webChatSnapshot struct {
+	Messages []webChatMessage
+	Model    string
+	Effort   string
+}
+
 func (s *webServer) handleSessionMessages(w http.ResponseWriter, r *http.Request) {
 	p, code := resolveProject(r.URL.Query().Get("project"))
 	if code != 0 {
@@ -191,12 +197,16 @@ func (s *webServer) handleSessionMessages(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
-	msgs, err := webMessagesFor(provider, p.WorkingDir, id)
+	snapshot, err := webSnapshotFor(provider, p.WorkingDir, id)
 	if err != nil {
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusNotFound)
 		return
 	}
-	writeJSON(w, map[string]any{"project": p.Name, "provider": provider, "id": id, "messages": msgs})
+	writeJSON(w, map[string]any{
+		"project": p.Name, "provider": provider, "id": id,
+		"model": snapshot.Model, "effort": snapshot.Effort,
+		"messages": snapshot.Messages,
+	})
 }
 
 // webSessionRevision is deliberately metadata-only for the common Claude and
@@ -253,18 +263,23 @@ func webSessionRevision(provider, workingDir, id string) (string, error) {
 }
 
 func webMessagesFor(provider, workingDir, id string) ([]webChatMessage, error) {
+	snapshot, err := webSnapshotFor(provider, workingDir, id)
+	return snapshot.Messages, err
+}
+
+func webSnapshotFor(provider, workingDir, id string) (webChatSnapshot, error) {
 	out := []webChatMessage{}
 	switch provider {
 	case "claude":
 		path, ok := claude.SessionPath(workingDir, id)
 		if !ok {
-			return nil, os.ErrNotExist
+			return webChatSnapshot{}, os.ErrNotExist
 		}
-		return readTranscriptMessages(path)
+		return readClaudeTranscriptSnapshot(path)
 	case "codex":
 		h, err := codexsrc.ReadHistory(workingDir, id)
 		if err != nil {
-			return nil, err
+			return webChatSnapshot{}, err
 		}
 		for _, m := range h.Messages {
 			details := make([]webChatDetail, 0, len(m.Details))
@@ -279,10 +294,11 @@ func webMessagesFor(provider, workingDir, id string) ([]webChatMessage, error) {
 			}
 			out = append(out, webChatMessage{Role: m.Role, Text: m.Text, Details: details})
 		}
+		return webChatSnapshot{Messages: boundWebChatMessages(out), Model: h.Model, Effort: h.Effort}, nil
 	case "gemini":
 		h, err := geminisrc.ReadHistory(workingDir, id)
 		if err != nil {
-			return nil, err
+			return webChatSnapshot{}, err
 		}
 		for _, m := range h.Messages {
 			out = append(out, webChatMessage{Role: m.Role, Text: m.Text})
@@ -290,7 +306,7 @@ func webMessagesFor(provider, workingDir, id string) ([]webChatMessage, error) {
 	case "local":
 		h, err := localchat.ReadHistory(workingDir, id)
 		if err != nil {
-			return nil, err
+			return webChatSnapshot{}, err
 		}
 		for _, m := range h.Messages {
 			var ts time.Time
@@ -300,9 +316,9 @@ func webMessagesFor(provider, workingDir, id string) ([]webChatMessage, error) {
 			out = append(out, webChatMessage{Role: m.Role, Text: m.Text, TS: ts})
 		}
 	default:
-		return nil, fmt.Errorf("provider %q does not expose readable local transcripts", provider)
+		return webChatSnapshot{}, fmt.Errorf("provider %q does not expose readable local transcripts", provider)
 	}
-	return boundWebChatMessages(out), nil
+	return webChatSnapshot{Messages: boundWebChatMessages(out)}, nil
 }
 
 type webChatProviderOption struct {
@@ -465,27 +481,33 @@ func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Reques
 // renders. Activity is bounded and secret-redacted; private reasoning is never
 // inferred. Torn trailing lines are ignored.
 func readTranscriptMessages(path string) ([]webChatMessage, error) {
+	snapshot, err := readClaudeTranscriptSnapshot(path)
+	return snapshot.Messages, err
+}
+
+func readClaudeTranscriptSnapshot(path string) (webChatSnapshot, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return webChatSnapshot{}, err
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return nil, err
+		return webChatSnapshot{}, err
 	}
 	const transcriptTailBytes = int64(16 * 1024 * 1024)
 	start := int64(0)
 	if info.Size() > transcriptTailBytes {
 		start = info.Size() - transcriptTailBytes
 		if _, err := f.Seek(start, io.SeekStart); err != nil {
-			return nil, err
+			return webChatSnapshot{}, err
 		}
 	}
 	reader := bufio.NewReader(io.LimitReader(f, transcriptTailBytes))
 	if start > 0 {
 		_, _ = reader.ReadString('\n')
 	}
+	var snapshot webChatSnapshot
 	var out []webChatMessage
 	type detailLocation struct{ message, detail int }
 	toolLocations := map[string]detailLocation{}
@@ -518,8 +540,10 @@ func readTranscriptMessages(path string) ([]webChatMessage, error) {
 		var line struct {
 			Type    string    `json:"type"`
 			Ts      time.Time `json:"timestamp"`
+			Effort  string    `json:"effort"`
 			Message struct {
 				Role    string          `json:"role"`
+				Model   string          `json:"model"`
 				Content json.RawMessage `json:"content"`
 			} `json:"message"`
 		}
@@ -543,6 +567,12 @@ func readTranscriptMessages(path string) ([]webChatMessage, error) {
 		}
 		switch role {
 		case "assistant":
+			if line.Message.Model != "" {
+				snapshot.Model = line.Message.Model
+			}
+			if line.Effort != "" {
+				snapshot.Effort = line.Effort
+			}
 			appendAssistant(text, details, line.Ts)
 		case "user":
 			if strings.TrimSpace(text) != "" {
@@ -550,7 +580,11 @@ func readTranscriptMessages(path string) ([]webChatMessage, error) {
 			}
 		}
 	}
-	return boundWebChatMessages(out), nil
+	if err := sc.Err(); err != nil {
+		return webChatSnapshot{}, err
+	}
+	snapshot.Messages = boundWebChatMessages(out)
+	return snapshot, nil
 }
 
 const (

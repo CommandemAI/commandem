@@ -32,16 +32,20 @@ func TestReadTranscriptMessages(t *testing.T) {
 	// system line and torn line that remain skipped.
 	lines := `{"type":"system","message":{"role":"system","content":"init"}}
 {"type":"user","timestamp":"2026-07-08T10:00:00Z","message":{"role":"user","content":"hello there"}}
-{"type":"assistant","timestamp":"2026-07-08T10:00:05Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"Checking the path."},{"type":"text","text":"hi"},{"type":"tool_use","id":"tu1","name":"Bash","input":{"command":"go test ./..."}},{"type":"text","text":"back"}]}}
+{"type":"assistant","timestamp":"2026-07-08T10:00:05Z","effort":"high","message":{"role":"assistant","model":"claude-sonnet-5","content":[{"type":"thinking","thinking":"Checking the path."},{"type":"text","text":"hi"},{"type":"tool_use","id":"tu1","name":"Bash","input":{"command":"go test ./..."}},{"type":"text","text":"back"}]}}
 {"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tu1","content":"ok"}]}}
 {not json
 `
 	if err := os.WriteFile(path, []byte(lines), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	msgs, err := readTranscriptMessages(path)
+	snapshot, err := readClaudeTranscriptSnapshot(path)
 	if err != nil {
 		t.Fatal(err)
+	}
+	msgs := snapshot.Messages
+	if snapshot.Model != "claude-sonnet-5" || snapshot.Effort != "high" {
+		t.Fatalf("selection = %q/%q", snapshot.Model, snapshot.Effort)
 	}
 	// System and torn lines stay skipped; tool_result attaches to the assistant
 	// activity instead of becoming a fake user bubble.
