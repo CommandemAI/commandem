@@ -5531,4 +5531,27 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "PHYSICAL PASS 2026-09-19. After the structured-envelope fix and stable-server relaunch, the installed iPhone build sent a Codex turn and replaced the waiting state with the real reply. The same live server completed the exact approved Claude route in 3.5 seconds with hello, deltas, final message, result, session, and rate-limit events. The original indefinite ellipsis class is closed."
     at = "2026-09-19T17:19:26Z"
+
+[[phase]]
+  design = "docs/design-513-mobile-new-chat-provider-context.md"
+  title = "Explain the provider used by mobile New Chat"
+  status = "now"
+  note = "Trigger: after a physical Codex turn, All agents showed New Claude chat without explaining that Claude was the project default or that the provider remains changeable. Keep the existing routing contract and expose its reason in the row."
+  milestone = "Mobile remote access"
+  issue = 0
+
+  [[phase.task]]
+    title = "Show the project-default reason under All agents"
+    done = true
+
+  [[phase.task]]
+    title = "Show selected-agent context under provider filters"
+    done = true
+
+  [[phase.task]]
+    title = "Install on the paired iPhone and verify the row in a scripted iPhone fixture"
+
+  [[phase.comment]]
+    text = "IMPLEMENTED 2026-09-19. Evidence: All agents correctly resolved New Chat to Claude because Claude is the project default, and a specific provider filter already seeds that provider. Mechanism of confusion: the row named the resolved provider as if it were fixed while the destination still offered an agent picker. Change: the action is now New chat with a supporting line that identifies project default plus choose before sending, or selected agent under a provider filter. Verification: 46/46 SwiftPM tests, simulator build, and an inspected 1179x2556 iPhone 16 fixture show the explanation without clipping."
+    at = "2026-09-19T17:22:35Z"
 # <<< commandem roadmap <<<
