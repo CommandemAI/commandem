@@ -8,6 +8,21 @@ import XCTest
 @MainActor
 final class CommandemChatTests: XCTestCase {
 
+    func testCompletedAssistantTextUsesOnlyTheCurrentLiveTurn() {
+        var old = CommandemChat.ChatMessage(role: "assistant", text: "restored answer")
+        old.historical = true
+        var oldUser = CommandemChat.ChatMessage(role: "user", text: "restored question")
+        oldUser.historical = true
+        let currentUser = CommandemChat.ChatMessage(role: "user", text: "new question")
+        let tool = CommandemChat.ChatMessage(role: "tool", text: "")
+        let answer = CommandemChat.ChatMessage(role: "assistant", text: "  new answer  ")
+
+        XCTAssertEqual(CommandemChat.completedAssistantText(
+            in: [oldUser, old, currentUser, tool, answer]), "new answer")
+        XCTAssertNil(CommandemChat.completedAssistantText(in: [oldUser, old]))
+        XCTAssertNil(CommandemChat.completedAssistantText(in: [currentUser, tool]))
+    }
+
     // Convenience: pipe lines arrive as Data through handle(); tests
     // are nicer with multiline string literals.
     fileprivate func handleJSONHelper(_ chat: CommandemChat, _ line: String) {
@@ -180,6 +195,23 @@ final class CommandemChatTests: XCTestCase {
         XCTAssertFalse(c.busy)
         XCTAssertEqual(c.streaming, "")
         XCTAssertEqual(c.costUSD, 0.123, accuracy: 0.0001)
+    }
+
+    func testResultPublishesOneTerminalResponseForSpeech() {
+        let c = CommandemChat()
+        c.autoContinue = false
+        handleJSONHelper(c, #"{"event":"message","role":"user","text":"question"}"#)
+        handleJSONHelper(c, #"{"event":"message","role":"assistant","text":"answer"}"#)
+        XCTAssertEqual(c.completedResponseSerial, 0,
+                       "a streamed/final message is not terminal until result")
+
+        handleJSONHelper(c, #"{"event":"result"}"#)
+        XCTAssertEqual(c.completedResponseSerial, 1)
+        XCTAssertEqual(c.completedResponseText, "answer")
+
+        handleJSONHelper(c, #"{"event":"result"}"#)
+        XCTAssertEqual(c.completedResponseSerial, 1,
+                       "a result with no new user turn must not replay old speech")
     }
 
     // MARK: - cleanChatText

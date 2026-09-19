@@ -26,6 +26,31 @@ final class SpeechPlaybackTests: XCTestCase {
         XCTAssertEqual(paused.toggleSymbol, "play.fill")
     }
 
+    func testCompletedResponsePlanRespectsAutoReadAndSpokenLoop() {
+        XCTAssertNil(SpokenTurnFlow.responsePlan(
+            text: "**Done**", autoRead: false, loopArmed: false))
+        XCTAssertNil(SpokenTurnFlow.responsePlan(
+            text: "   ", autoRead: true, loopArmed: true))
+
+        XCTAssertEqual(SpokenTurnFlow.responsePlan(
+            text: "**Done**", autoRead: true, loopArmed: false),
+            SpokenTurnResponsePlan(speech: "Done", listenAfterPlayback: false))
+        XCTAssertEqual(SpokenTurnFlow.responsePlan(
+            text: "**Done**", autoRead: false, loopArmed: true),
+            SpokenTurnResponsePlan(speech: "Done", listenAfterPlayback: true))
+    }
+
+    func testSpokenLoopCaptureOnlyBuildsEditableDraftText() {
+        XCTAssertEqual(SpokenTurnFlow.draftText(base: "", transcript: "  hello  "),
+                       "hello")
+        XCTAssertEqual(SpokenTurnFlow.draftText(base: "Existing", transcript: "next"),
+                       "Existing next")
+        XCTAssertEqual(SpokenTurnFlow.draftText(base: "Existing ", transcript: "next"),
+                       "Existing next")
+        XCTAssertEqual(SpokenTurnFlow.draftText(base: "Existing", transcript: "   "),
+                       "Existing")
+    }
+
     @MainActor
     func testEmptySpeechCompletesImmediately() {
         var completed = false

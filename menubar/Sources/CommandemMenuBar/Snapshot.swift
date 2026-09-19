@@ -825,6 +825,16 @@ enum Snapshot {
                 }
             }
         }
+        trace("26d-spoken-turn-controls")
+        shot("26d-spoken-turn-controls", into: dir, size: CGSize(width: 720, height: 150)) {
+            VStack(spacing: 8) {
+                SpeechPlaybackControlBar(previewState: .init(
+                    isActive: true, isPaused: false,
+                    preview: "The agent response is being read aloud."))
+                SpokenTurnControlBar(isArmed: .constant(true), onListen: {})
+            }
+            .padding()
+        }
 
         // Roadmap: phases (mixed status), the engineering-health strip (a B grade
         // with a couple of failing-check chips), and the add-phase row. Rendered

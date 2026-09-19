@@ -335,6 +335,7 @@ final class VoiceInput: ObservableObject {
 // dispatch surface here).
 enum VoiceCaptureVisualState: CaseIterable {
     case idle
+    case loopReady
     case recording
     case finishing
 }
@@ -352,6 +353,13 @@ struct VoiceCaptureButtonLabel: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 26, height: 26)
                 .contentShape(Rectangle())
+        case .loopReady:
+            Image(systemName: "mic.fill")
+                .font(ChatAppearancePrefs.chromeFont(13, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 26, height: 26)
+                .background(Color.accentColor.opacity(0.12), in: Circle())
+                .contentShape(Circle())
         case .recording:
             HStack(spacing: 5) {
                 Image(systemName: "record.circle.fill")
@@ -381,6 +389,8 @@ struct VoiceCaptureButtonLabel: View {
 
 struct VoiceInputButton: View {
     @Binding var draft: String
+    @Binding var spokenLoopArmed: Bool
+    @Binding var listenTrigger: Int
     let commandemPath: String?
     let openDictationSettings: () -> Void
     @StateObject private var voice = VoiceInput()
@@ -399,14 +409,17 @@ struct VoiceInputButton: View {
             toggleDictation()
         } label: {
             VoiceCaptureButtonLabel(state: voice.listening ? .recording
-                                         : (voice.finishing ? .finishing : .idle))
+                                         : (voice.finishing ? .finishing
+                                            : (spokenLoopArmed ? .loopReady : .idle)))
         }
         .buttonStyle(.plain)
         .disabled(voice.finishing)
         .help(voice.error.isEmpty
               ? "Dictate (on-device; pauses finish automatically and text lands here to edit before sending)"
               : voice.error)
-        .accessibilityLabel(voice.listening ? "Stop dictation" : (voice.finishing ? "Finishing dictation" : "Dictate"))
+        .accessibilityLabel(voice.listening ? "Stop dictation"
+                            : (voice.finishing ? "Finishing dictation"
+                               : (spokenLoopArmed ? "Spoken conversation ready" : "Dictate")))
         // Keep speech partials inside this tiny subtree. Writing every partial
         // through the composer Binding bypassed ComposerField's 450ms native
         // debounce and re-evaluated the full chat pane several times a second.
@@ -431,6 +444,10 @@ struct VoiceInputButton: View {
                                 onDismiss: { pendingCommand = nil })
         }
         .contextMenu { dictationMenu }
+        .onChange(of: listenTrigger) { _, _ in
+            guard spokenLoopArmed, !voice.listening, !voice.finishing else { return }
+            beginDictation()
+        }
         .onDisappear { voice.cancel() }
     }
 
@@ -442,6 +459,25 @@ struct VoiceInputButton: View {
                   systemImage: voice.listening ? "stop.circle" : "mic")
         }
         .disabled(voice.finishing)
+
+        if spokenLoopArmed {
+            Button {
+                spokenLoopArmed = false
+                voice.cancel()
+                SpeechPlaybackController.shared.stop()
+            } label: {
+                Label("End Spoken Conversation", systemImage: "stop.circle")
+            }
+        } else {
+            Button {
+                spokenLoopArmed = true
+                SpeechPlaybackController.shared.stop()
+                beginDictation()
+            } label: {
+                Label("Start Spoken Conversation", systemImage: "ear")
+            }
+            .disabled(voice.finishing)
+        }
 
         Divider()
 
@@ -497,11 +533,16 @@ struct VoiceInputButton: View {
             return
         }
         guard !voice.finishing else { return }
+        beginDictation()
+    }
+
+    private func beginDictation() {
+        guard !voice.listening, !voice.finishing else { return }
         base = draft.isEmpty ? "" : draft + " "
         voice.start { final in
             guard let request = VoiceCommand.explicitRequest(
                 in: final, agentName: AgentIdentityPrefs.name) else {
-                draft = base + final
+                draft = SpokenTurnFlow.draftText(base: base, transcript: final)
                 return
             }
             if let command = VoiceCommand.parse(request) {
@@ -514,7 +555,7 @@ struct VoiceInputButton: View {
                         request, commandemPath: commandemPath) {
                         pendingCommand = command
                     } else {
-                        draft = prefix + final
+                        draft = SpokenTurnFlow.draftText(base: prefix, transcript: final)
                     }
                     mapping = false
                 }
