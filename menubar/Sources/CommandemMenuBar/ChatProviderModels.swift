@@ -171,6 +171,7 @@ struct ChatProviderPicker: View {
     var commandemPath: String? = nil
     var effort: Binding<String>? = nil
     var account: String = "default"
+    var onOpenSettings: (() -> Void)? = nil
     @State private var editingModel = false
     @State private var customModel = ""
     @AppStorage(AgentModelPreferences.key) private var preferencesRaw = ""
@@ -188,7 +189,9 @@ struct ChatProviderPicker: View {
                                   choices: AgentModelPreferences.visibleAgents(raw: preferencesRaw,
                                                                                selected: agent),
                                   label: ChatAgentPrefs.label, maxWidth: 120,
-                                  foreground: pickerForeground)
+                                  foreground: pickerForeground,
+                                  settingsActionTitle: "Agents & Models Settings…",
+                                  onSettingsAction: onOpenSettings)
             ProviderSelectionMenu(title: "Model", selection: $model,
                                   choices: ChatProviderModels.models(for: agent, selected: model,
                                                                     preferencesRaw: preferencesRaw,
@@ -198,7 +201,9 @@ struct ChatProviderPicker: View {
                                   maxWidth: 190, foreground: pickerForeground,
                                   contextActionTitle: supportsCustomModel
                                       ? "Enter Custom \(ChatAgentPrefs.label(agent)) Model…" : nil,
-                                  onContextAction: supportsCustomModel ? beginEditingCustomModel : nil)
+                                  onContextAction: supportsCustomModel ? beginEditingCustomModel : nil,
+                                  settingsActionTitle: "Agents & Models Settings…",
+                                  onSettingsAction: onOpenSettings)
                 .popover(isPresented: $editingModel) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("\(ChatAgentPrefs.label(agent)) model ID").font(.headline)
@@ -225,11 +230,14 @@ struct ChatProviderPicker: View {
                     label: { value in
                         value == "default" ? "Provider default" : ChatEffortPrefs.label(value)
                     },
-                    maxWidth: 150, foreground: pickerForeground)
+                    maxWidth: 150, foreground: pickerForeground,
+                    settingsActionTitle: "Agents & Models Settings…",
+                    onSettingsAction: onOpenSettings)
             }
             Spacer(minLength: 0)
         }
         .font(.caption)
+        .help("Choose the agent, model, and effort. Right-click a selector for Agents & Models Settings.")
         .padding(8)
         // Refresh the codex catalog when the picker shows codex (appear or a
         // provider change) -- an event path, not a render path; .task dies
@@ -281,6 +289,8 @@ private struct ProviderSelectionMenu: View {
     let foreground: Color
     var contextActionTitle: String? = nil
     var onContextAction: (() -> Void)? = nil
+    var settingsActionTitle: String? = nil
+    var onSettingsAction: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 5) {
@@ -313,6 +323,10 @@ private struct ProviderSelectionMenu: View {
         .contextMenu {
             if let contextActionTitle, let onContextAction {
                 Button(contextActionTitle, action: onContextAction)
+            }
+            if contextActionTitle != nil, settingsActionTitle != nil { Divider() }
+            if let settingsActionTitle, let onSettingsAction {
+                Button(settingsActionTitle, action: onSettingsAction)
             }
         }
     }

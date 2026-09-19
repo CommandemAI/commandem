@@ -545,10 +545,12 @@ struct ComposerControlsCluster: View, Equatable {
     var body: some View {
         let _ = RenderWatch.tick("ComposerControlsCluster")
         HStack(spacing: 6) {
-            ModeMenu(mode: $mode, agent: chatAgent)
+            ModeMenu(mode: $mode, agent: chatAgent,
+                     onOpenSettings: { model.openSettings(.agents) })
                 .fixedSize()
-                .help(ProviderPermissionDisclosure.detail(agent: chatAgent, mode: mode)
-                      ?? "Execution mode for \(ChatAgentPrefs.label(chatAgent))")
+                .help((ProviderPermissionDisclosure.detail(agent: chatAgent, mode: mode)
+                       ?? "Execution mode for \(ChatAgentPrefs.label(chatAgent))")
+                      + " Right-click for Agent Settings.")
             autoContinueToggle
             sessionMenu
         }
@@ -633,8 +635,7 @@ struct ComposerControlsCluster: View, Equatable {
             // already observes (.onChange(model.pendingWindowCommand) -> "settings").
             // Reusing it avoids adding a modifier to CommandemWindow's body, which
             // is already at the Swift type-checker's complexity ceiling.
-            UserDefaults.standard.set("agents", forKey: "commandem.settingsTab")
-            model.pendingWindowCommand = "settings"
+            model.openSettings(.agents)
         }
     }
 
@@ -673,7 +674,12 @@ struct ComposerControlsCluster: View, Equatable {
     // also never stale.
     private var sessionMenu: some View {
         DeferredMenu(symbolName: "bubble.left.and.bubble.right",
-                     accessibilityLabel: "Session: \(sessionLabel)") {
+                     accessibilityLabel: "Session: \(sessionLabel)",
+                     contextItems: {
+                         [.init(title: "Chat Settings…") {
+                             model.openSettings(.chat)
+                         }]
+                     }) {
             var items: [DeferredMenu.Item] = [
                 .init(title: "New conversation") { pick = .fresh }
             ]
@@ -694,6 +700,6 @@ struct ComposerControlsCluster: View, Equatable {
             return items
         }
         .fixedSize()
-        .help("Session: \(sessionLabel)")
+        .help("Session: \(sessionLabel). Right-click for Chat Settings.")
     }
 }
