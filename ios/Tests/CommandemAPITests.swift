@@ -349,4 +349,40 @@ final class CommandemAPITests: XCTestCase {
         XCTAssertEqual(body["resume"] as? String, "thread")
         XCTAssertEqual(body["approve"] as? Bool, true)
     }
+
+    func testCameraPairingDeepLinkUsesTheExistingPairExchange() async throws {
+        StubURLProtocol.reset(body: #"{"token":"paired-token-paired-token-paired-token","name":"Field iPhone","allow_dispatch":true}"#)
+        let api = CommandemAPI(baseURL: "", token: "", demo: false)
+
+        await api.handlePairingURL(
+            URL(string: "commandem://pair?u=http://192.168.4.35:7375&c=123456789")!,
+            deviceName: "Field iPhone")
+
+        XCTAssertTrue(api.configured)
+        XCTAssertFalse(api.pairingInProgress)
+        XCTAssertNil(api.pairingError)
+        XCTAssertEqual(api.baseURL, "http://192.168.4.35:7375")
+        XCTAssertEqual(StubURLProtocol.captured.count, 1)
+        let captured = StubURLProtocol.captured[0]
+        XCTAssertEqual(captured.request.url?.path, "/api/pair")
+        let body = try JSONSerialization.jsonObject(with: captured.body) as! [String: String]
+        XCTAssertEqual(body["code"], "123456789")
+        XCTAssertEqual(body["name"], "Field iPhone")
+    }
+
+    func testCameraPairingDeepLinkIgnoresOtherSchemesAndExplainsMalformedCommandemURL() async {
+        let api = CommandemAPI(baseURL: "", token: "", demo: false)
+
+        await api.handlePairingURL(URL(string: "https://example.test/pair")!,
+                                   deviceName: "Field iPhone")
+        XCTAssertNil(api.pairingError)
+        XCTAssertTrue(StubURLProtocol.captured.isEmpty)
+
+        await api.handlePairingURL(URL(string: "commandem://pair?u=x")!,
+                                   deviceName: "Field iPhone")
+        XCTAssertEqual(api.pairingError,
+                       "That pairing link isn't valid. Create a new QR on your Mac and try again.")
+        XCTAssertFalse(api.configured)
+        XCTAssertTrue(StubURLProtocol.captured.isEmpty)
+    }
 }

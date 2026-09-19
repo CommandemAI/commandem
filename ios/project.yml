@@ -36,6 +36,10 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSCameraUsageDescription: Commandem uses the camera only to scan a one-time pairing code from your Mac.
         NSLocalNetworkUsageDescription: Commandem connects to your Commandem server on your Mac to show project status and send commands.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.scarcrux.commandem.pair
+            CFBundleURLSchemes:
+              - commandem
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
