@@ -6,6 +6,17 @@ import UniformTypeIdentifiers
 // flagged-turn retry) and image attachment plumbing (drop / paste / picker).
 // Split verbatim from CommandemChatPane.swift; pure code motion.
 extension ChatPaneView {
+    /// Prepare a reviewable context capsule, then move to a genuinely fresh
+    /// target-provider lane. Nothing is sent until the user presses Send.
+    func beginAgentHandoff(to targetAgent: String) {
+        guard targetAgent != chatAgent else { return }
+        let handoff = CrossAgentHandoff.make(
+            messages: chat.messages, project: project, sourceAgent: chatAgent,
+            sourceSession: chat.sessionID, targetAgent: targetAgent)
+        pendingAgentHandoff = handoff
+        chatAgent = targetAgent
+    }
+
     // Switch to the fallback model and re-ask the flagged prompt. Setting
     // pendingResend BEFORE chatModel makes queueModelSwitch take its
     // immediate-restart branch (the retry must be delivered now, not deferred

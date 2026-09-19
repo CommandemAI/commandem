@@ -97,6 +97,26 @@ func TestGenerateInfersBranchAndSimilar(t *testing.T) {
 	}
 }
 
+func TestGeneratePreservesCrossProviderHandoff(t *testing.T) {
+	data := []SessionData{
+		{ID: "claude-parent", Project: "P", Source: "claude", Title: "plan"},
+		{ID: "codex-child", Project: "P", Source: "codex", Title: "implement"},
+	}
+	recorded := []Branch{{
+		Project: "P", Parent: "claude-parent", Child: "codex-child", Kind: "handoff",
+		ParentSource: "claude", ChildSource: "codex",
+	}}
+	for _, project := range []string{"P", ""} {
+		g := Generate(project, data, recorded, nil)
+		if len(g.Edges) != 1 || g.Edges[0].Kind != "handoff" {
+			t.Fatalf("Generate(%q) edges = %+v, want one handoff", project, g.Edges)
+		}
+		if g.Edges[0].Parent != "claude-parent" || g.Edges[0].Child != "codex-child" {
+			t.Fatalf("Generate(%q) handoff endpoints = %+v", project, g.Edges[0])
+		}
+	}
+}
+
 func TestBuildGraphTreeAndRoots(t *testing.T) {
 	branches := []Branch{
 		{Project: "P", Parent: "root", Child: "a", BranchPoint: 3},
@@ -137,6 +157,23 @@ func TestBuildGraphEmpty(t *testing.T) {
 	}
 	if Text(g) != "(no sessions)\n" {
 		t.Errorf("empty Text = %q", Text(g))
+	}
+}
+
+func TestBuildGraphCarriesHandoffSources(t *testing.T) {
+	g := BuildGraph("P", []Branch{{
+		Project: "P", Parent: "a", Child: "b", Kind: "handoff",
+		ParentSource: "claude", ChildSource: "codex",
+	}}, nil)
+	if len(g.Edges) != 1 || g.Edges[0].Kind != "handoff" {
+		t.Fatalf("edges = %+v, want handoff", g.Edges)
+	}
+	sources := map[string]string{}
+	for _, n := range g.Nodes {
+		sources[n.ID] = n.Source
+	}
+	if sources["a"] != "claude" || sources["b"] != "codex" {
+		t.Fatalf("node sources = %+v", sources)
 	}
 }
 
