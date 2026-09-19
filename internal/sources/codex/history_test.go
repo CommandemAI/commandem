@@ -58,12 +58,21 @@ func TestHistoryDeduplicatesAndBoundsDisplay(t *testing.T) {
 	data := `{"type":"event_msg","payload":{"type":"user_message","message":"hello"}}
 {"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}}
 {"type":"response_item","payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"hidden"}]}}
+{"type":"response_item","payload":{"type":"reasoning","summary":[{"type":"summary_text","text":"Checking the failing path."}]}}
+{"type":"response_item","payload":{"type":"custom_tool_call","id":"tool-1","call_id":"call-1","name":"shell","input":"go test ./..."}}
+{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call-1","output":[{"type":"text","text":"ok"}]}}
 {"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"reply"}]}}
 malformed
 `
 	h, err := readHistory(strings.NewReader(data))
 	if err != nil || len(h.Messages) != 2 || h.Messages[1].Text != "reply" {
 		t.Fatalf("%+v %v", h, err)
+	}
+	if details := h.Messages[1].Details; len(details) != 2 ||
+		details[0].Kind != "thinking" || details[0].Text != "Checking the failing path." ||
+		details[1].Kind != "tool" || details[1].CorrelationID != "call-1" ||
+		details[1].Output != "ok" {
+		t.Fatalf("activity details = %+v", details)
 	}
 	var b strings.Builder
 	for i := 0; i < historyRows+10; i++ {
