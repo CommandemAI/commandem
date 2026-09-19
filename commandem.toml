@@ -5262,6 +5262,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "Instrument amendment 1: the first v1 cell is invalid and retained as infrastructure evidence. Its absolute verifier path contained Application Support and reached sh -c unquoted; Codex implemented the task, got the false verifier failure, identified the launcher defect, and stopped AUTOPILOT_BLOCKED after 2 turns at reported USD 0.00. No endpoint was recorded. Runner now shell-quotes verifier paths; all controls and hashes were re-frozen under v2 before any valid cell."
     at = "2026-09-19T09:41:18Z"
 
+  [[phase.comment]]
+    text = "2026-09-19 instrument amendment 2: v2 stopped during cell 7 and all six prior rows are excluded. Evidence: every receipt ended blocked after agents implemented the deliverable; the shared experiment-wide COMMANDEM_HOME overrode HOME-isolated tests, and TestCommentStoreRoundTrip eventually found 11 comments where it expected 2. Native Codex socket denials also caused workers to stop before the unsandboxed parent gate. Mechanism: cross-cell state and ambiguous verifier ownership contaminated both arms. V3 gives each cell its own Commandem home, runs every gate/judge under a disposable HOME with Commandem overrides unset, uses experiment-owned Go caches, and gives both arms identical parent-verifier instructions. Six unit tests pass; fresh zero-spend preflight proves the generic gate green, four specific gates red, endpoint control red, five hashes frozen, 32 balanced cells, and zero v3 model calls. V1/v2 remain immutable infrastructure evidence and will not be pooled."
+    at = "2026-09-19T10:24:33Z"
+
 [[phase]]
   title = "Export a reviewable evidence bundle for one agent run"
   status = "done"
