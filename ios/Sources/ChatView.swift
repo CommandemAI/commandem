@@ -155,7 +155,16 @@ struct SessionListView: View {
                 NavigationLink(value: ChatRoute(project: project, sessionID: "", title: "New chat",
                                                 provider: creationProviderID, model: selectedProvider.initialModel,
                                                 effort: selectedProvider.initialEffort)) {
-                    Label("New \(selectedProvider.label) chat", systemImage: "plus.bubble")
+                    HStack(spacing: 12) {
+                        Image(systemName: "plus.bubble")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("New chat")
+                            Text(newChatContextLabel)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
                 }
             }
             if !sessions.isEmpty {
@@ -207,6 +216,13 @@ struct SessionListView: View {
     private func retry() async {
         await reach.refresh(api)
         await load()
+    }
+
+    private var newChatContextLabel: String {
+        if provider == "all" {
+            return "\(selectedProvider.label) · project default · choose before sending"
+        }
+        return "\(selectedProvider.label) · selected agent"
     }
 
     private func load() async {
