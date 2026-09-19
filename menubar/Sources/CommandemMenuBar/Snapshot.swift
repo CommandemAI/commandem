@@ -519,6 +519,30 @@ enum Snapshot {
         shot("06c-usage-antigravity", into: dir, size: CGSize(width: 960, height: 720)) {
             UsageView(model: m, initialProvider: "antigravity")
         }
+        let weekFixture = try! JSONDecoder().decode(CommandemWeek.Snapshot.self, from: Data(#"""
+        {
+          "schema_version":1,"week":"2026-W38","generated_at":"2026-09-19T12:00:00Z",
+          "needs_you":[{"kind":"plan","urgency":70,"project":"Pathem","title":"Approve the parser migration plan","ref":"run-7","action":"approve --run run-7"}],
+          "committed":[{"ref":"Commandem#505","project":"Commandem","phase":505,"title":"Power-worker planning and portable graph workflows","status":"now","committed_at":"2026-09-19T12:00:00Z"}],
+          "candidates":[
+            {"project":"McBotem","working_dir":"/tmp/m","index":25,"title":"Finish the reliability benchmark report","status":"now","due":"2026-09-22"},
+            {"project":"Pathem","working_dir":"/tmp/p","index":12,"title":"Make file operations recoverable","status":"next"}
+          ],
+          "finished":[{"project":"Commandem","task":"Add the concurrent Week snapshot","kind":"autopilot","model":"gpt-6-astra","reason":"completed","graded":"pass","finished_at":"2026-09-19T11:00:00Z"}],
+          "reminders":[],
+          "usage":{"rows":[
+            {"provider":"provider-a","kind":"subscription","window":"7d","used_pct":63,"amount_usd":null,"freshness":12,"source":"live"},
+            {"provider":"openai","kind":"api","window":"7d","used_pct":null,"amount_usd":4.2,"freshness":3,"source":"receipts"}
+          ]},
+          "digest":{"projects":[],"total_commits":34,"active_count":7},
+          "source_ms":{"digest":2955,"inbox":9994,"roadmap":93}
+        }
+        """#.utf8))
+        trace("06d-week")
+        shot("06d-week", into: dir, size: CGSize(width: 980, height: 760)) {
+            WeekView(model: m, onOpenProject: { _ in }, onOpenPhase: { _, _ in },
+                     preview: weekFixture)
+        }
         trace("08-search")
         shot("08-search", into: dir, size: CGSize(width: 860, height: 500)) {
             SearchPaneView(project: attn.name, workingDir: attn.workingDir,
