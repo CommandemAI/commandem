@@ -5212,4 +5212,11 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-19: Cursor is the priced remote-agent benchmark. Official evidence confirms SpaceX ownership, paid Cloud Agent access, API-priced consumption, and managed cloud VMs. Added the free self-hosted remote-runner rung, but retained phase 345's honesty boundary: Commandem Outpost has design readiness and no real registered-node field exercise yet."
     at = "2026-09-19T07:26:29Z"
+
+[[phase]]
+  title = "Fresh-project mobile chats show the model and effort they inherit"
+  status = "done"
+  note = "VERIFIED AND CLOSED 2026-09-19. Trigger: opening a project with no prior mobile chat showed the literal placeholders 'Default model' and 'Default effort', hiding the global choices configured on the Mac. Evidence: ChatView constructed every New chat route with model=default and effort=default, and the chat-options wire exposed catalogs but not the configured defaults; this machine's desktop defaults are opus/high. Mechanism: mobile could not distinguish an intentional provider-controlled default from an explicit inherited model or effort. Change: /api/chat/options now carries each provider's global default from the menubar preference domain and includes custom defaults in its catalogs; iOS seeds new chats and provider switches from those values, displays the actual value, and labels a true provider-controlled sentinel as '<Provider> decides'. Effect: an untouched Claude project now opens as opus/high here instead of two ambiguous default labels, while older servers retain safe fallback behavior. Confidence: high; targeted Go tests and all 41 iOS logic tests pass through Xcode's Swift toolchain."
+  milestone = "Mobile remote access"
+  issue = 0
 # <<< commandem roadmap <<<

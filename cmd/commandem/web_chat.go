@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/appprefs"
 	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/localchat"
@@ -190,6 +191,31 @@ type webChatProviderOption struct {
 	Models         []string            `json:"models"`
 	Efforts        []string            `json:"efforts"`
 	EffortsByModel map[string][]string `json:"efforts_by_model,omitempty"`
+	DefaultModel   string              `json:"default_model"`
+	DefaultEffort  string              `json:"default_effort"`
+}
+
+func menubarChatDefault(kind, provider string) string {
+	key := "commandem.defaultChat" + kind
+	if provider != "claude" {
+		key += "." + provider
+	}
+	if value, ok := appprefs.ReadString(key); ok && strings.TrimSpace(value) != "" {
+		return strings.TrimSpace(value)
+	}
+	return "default"
+}
+
+func includeChatDefault(values []string, selected string) []string {
+	if selected == "" {
+		selected = "default"
+	}
+	for _, value := range values {
+		if value == selected {
+			return values
+		}
+	}
+	return append(values, selected)
 }
 
 func (s *webServer) handleChatOptions(w http.ResponseWriter, r *http.Request) {
@@ -201,12 +227,23 @@ func (s *webServer) handleChatOptions(w http.ResponseWriter, r *http.Request) {
 		localModels, _ = llm.ListLocalModels(ctx, base)
 	}
 	withDefault := func(values []string) []string { return append([]string{"default"}, values...) }
+	option := func(id, label string, models, efforts []string, byModel map[string][]string) webChatProviderOption {
+		defaultModel := menubarChatDefault("Model", id)
+		defaultEffort := menubarChatDefault("Effort", id)
+		return webChatProviderOption{
+			ID: id, Label: label,
+			Models:         includeChatDefault(models, defaultModel),
+			Efforts:        includeChatDefault(efforts, defaultEffort),
+			EffortsByModel: byModel,
+			DefaultModel:   defaultModel, DefaultEffort: defaultEffort,
+		}
+	}
 	writeJSON(w, map[string]any{"providers": []webChatProviderOption{
-		{ID: "claude", Label: "Claude", Models: []string{"default", "sonnet", "opus", "haiku"}, Efforts: []string{"default", "low", "medium", "high"}},
-		{ID: "codex", Label: "Codex", Models: withDefault(codexCatalog.Models), Efforts: []string{"default", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}, EffortsByModel: codexCatalog.Efforts},
-		{ID: "gemini", Label: "Gemini", Models: []string{"default"}, Efforts: []string{"default"}},
-		{ID: "antigravity", Label: "Antigravity", Models: []string{"default"}, Efforts: []string{"default", "low", "medium", "high"}},
-		{ID: "local", Label: "Local", Models: withDefault(localModels), Efforts: []string{"default"}},
+		option("claude", "Claude", []string{"default", "sonnet", "opus", "haiku"}, []string{"default", "low", "medium", "high"}, nil),
+		option("codex", "Codex", withDefault(codexCatalog.Models), []string{"default", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}, codexCatalog.Efforts),
+		option("gemini", "Gemini", []string{"default"}, []string{"default"}, nil),
+		option("antigravity", "Antigravity", []string{"default"}, []string{"default", "low", "medium", "high"}, nil),
+		option("local", "Local", withDefault(localModels), []string{"default"}, nil),
 	}})
 }
 
