@@ -56,6 +56,7 @@ Status & observation:
   trace                  Replay what an agent did in a session: prompts + tool calls (key arg, errors, latency).
   ui                     Interactive terminal UI (SSH-friendly); live status + dispatch.
   usage                  Aggregate Claude usage across projects. Set ANTHROPIC_ADMIN_KEY to also report ground-truth API tokens + billed cost from a Console org.
+  week                   One concurrent weekly snapshot: needs-you inbox, roadmap candidates, verified completions, reminders, usage, and digest.
 
 Dispatch:
   ack                    Mute a project from the attention bucket until its state changes.
