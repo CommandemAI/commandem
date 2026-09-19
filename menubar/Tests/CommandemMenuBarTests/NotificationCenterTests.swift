@@ -154,4 +154,25 @@ extension NotificationCenterTests {
         XCTAssertEqual(blocked.count, 1, "\(blocked)")
         XCTAssertEqual(blocked.first?.title, "curl x")
     }
+
+    func testDismissedAttentionClearsImmediatelyAndChangedStateResurfaces() {
+        let old = Self.attn("demo", urgency: 40, suggest: "checks failing")
+        let items = NotificationCenterView.merge(
+            inbox: [], approvals: [], attention: [old], fleet: [], denials: [],
+            dismissedAttention: ["demo"], updateAvailable: false)
+        XCTAssertTrue(items.isEmpty, "the clicked attention row must leave immediately")
+
+        let unchanged = NotificationCenterView.reconciledAttentionDismissals(
+            ["demo": old], current: [old])
+        XCTAssertEqual(unchanged["demo"], old,
+                       "a delayed identical stream snapshot must not flash the row back")
+
+        let changed = Self.attn("demo", urgency: 90, suggest: "new approval")
+        XCTAssertTrue(NotificationCenterView.reconciledAttentionDismissals(
+            ["demo": old], current: [changed]).isEmpty,
+            "a new attention condition must resurface")
+        XCTAssertTrue(NotificationCenterView.reconciledAttentionDismissals(
+            ["demo": old], current: []).isEmpty,
+            "leaving attention confirms the acknowledgement")
+    }
 }
