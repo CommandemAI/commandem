@@ -209,7 +209,8 @@ extension ChatPaneView {
         return VStack(spacing: 0) {
             ChatProviderPicker(agent: $chatAgent, model: $chatModel,
                                commandemPath: model.commandemPath, effort: $chatEffort,
-                               account: agentAccount)
+                               account: agentAccount,
+                               onOpenSettings: { model.openSettings(.chat) })
             rewindBar
             // Not "Message <project>" -- a project isn't a person, and the
             // composer takes TASKS as much as questions. "What's next" is the
@@ -326,7 +327,7 @@ extension ChatPaneView {
                              spokenLoopArmed: $spokenTurnLoop,
                              listenTrigger: $spokenListenTrigger,
                              commandemPath: model.commandemPath) {
-                model.pendingWindowCommand = "settings"
+                model.openSettings(.audio)
             }
             composerActionButton(canSend: canSend)
         }

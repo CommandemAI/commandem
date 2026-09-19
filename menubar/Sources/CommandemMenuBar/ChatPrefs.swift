@@ -166,6 +166,7 @@ enum ChatModePrefs {
 struct ModeMenu: View {
     @Binding var mode: String
     var agent: String = "claude"
+    var onOpenSettings: (() -> Void)? = nil
     var body: some View {
         // DEFERRED, not a SwiftUI Menu (2026-08-12 field wedge, build 1114):
         // this control lives inside the streaming composer, and a Menu whose
@@ -176,7 +177,10 @@ struct ModeMenu: View {
         // closed this is ONE NSButton; items build at click time (the
         // DeferredMenu doctrine: menus in hot subtrees defer).
         DeferredMenu(title: "Tools: \(ChatModePrefs.providerLabel(mode, agent: agent))",
-                     accessibilityLabel: "Tool-permission mode: \(ChatModePrefs.providerLabel(mode, agent: agent))") {
+                     accessibilityLabel: "Tool-permission mode: \(ChatModePrefs.providerLabel(mode, agent: agent))",
+                     contextItems: onOpenSettings.map { openSettings in
+                         { [.init(title: "Agent Settings…", action: openSettings)] }
+                     }) {
             ChatModePrefs.modes(for: agent).map { m in
                 DeferredMenu.Item(
                     title: "\(ChatModePrefs.providerLabel(m, agent: agent)) — \(ChatModePrefs.providerDescription(m, agent: agent))",

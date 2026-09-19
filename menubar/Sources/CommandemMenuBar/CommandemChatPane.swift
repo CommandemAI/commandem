@@ -301,6 +301,8 @@ struct ChatPaneView: View {
                 }
             }
         }
+        Divider()
+        Button("Appearance Settings…") { model.openSettings(.appearance) }
     }
 
     var body: some View {
@@ -330,7 +332,12 @@ struct ChatPaneView: View {
                         .background(Color.accentColor.opacity(0.18), in: Capsule())
                         .help("This chat is proxying \(ChatAgentPrefs.label(chatAgent)). Change it in the composer's ⋯ menu → Agent.")
                 }
-                DeferredMenu(title: activeWorkModeName, accessibilityLabel: "Mission") {
+                DeferredMenu(title: activeWorkModeName, accessibilityLabel: "Mission",
+                             contextItems: {
+                                 [.init(title: "Mission Settings…") {
+                                     model.openSettings(.missions)
+                                 }]
+                             }) {
                     WorkModeStore.all().map { workMode in
                         DeferredMenu.Item(
                             title: "\(workMode.name) — \(workMode.summary)",
@@ -340,9 +347,14 @@ struct ChatPaneView: View {
                 }
                 .font(.caption2)
                 .fixedSize()
-                .help("Switch this pane's mission: agent, model, effort, account, and tool permissions together")
+                .help("Switch this pane's mission: agent, model, effort, account, and tool permissions together. Right-click for Mission Settings.")
                 if AgentAccountProfiles.supports(chatAgent) {
-                    DeferredMenu(title: "Account: \(agentAccount)", accessibilityLabel: "Agent account") {
+                    DeferredMenu(title: "Account: \(agentAccount)", accessibilityLabel: "Agent account",
+                                 contextItems: {
+                                     [.init(title: "Agents & Models Settings…") {
+                                         model.openSettings(.chat)
+                                     }]
+                                 }) {
                         var items = agentAccounts.map { account in
                             DeferredMenu.Item(title: account.name,
                                               checked: account.name == agentAccount,
@@ -375,7 +387,7 @@ struct ChatPaneView: View {
                     }
                     .font(.caption2)
                     .fixedSize()
-                    .help("Each account has isolated authentication, sessions, settings, and provider metadata.")
+                    .help("Each account has isolated authentication, sessions, settings, and provider metadata. Right-click for Agents & Models Settings.")
                 }
                 workbenchControls
                 Text(sessionLabel)

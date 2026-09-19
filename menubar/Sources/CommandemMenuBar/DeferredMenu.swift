@@ -43,15 +43,21 @@ struct DeferredMenu: NSViewRepresentable {
     let isGlyph: Bool
     let accessibilityLabel: String
     let tint: NSColor?
+    /// Optional secondary-click content. Like the primary menu, this is built
+    /// only when opened; adding a settings shortcut therefore preserves the
+    /// deferred menu's measured zero-item closed state.
+    let contextItems: (() -> [Item])?
     let items: () -> [Item]
 
     init(symbolName: String, accessibilityLabel: String, tint: NSColor? = nil,
+         contextItems: (() -> [Item])? = nil,
          items: @escaping () -> [Item]) {
         self.symbolName = symbolName
         self.title = nil
         self.isGlyph = false
         self.accessibilityLabel = accessibilityLabel
         self.tint = tint
+        self.contextItems = contextItems
         self.items = items
     }
 
@@ -59,32 +65,42 @@ struct DeferredMenu: NSViewRepresentable {
     /// label is Text (an AppKit pop-up button). Small control size to match
     /// the composer's caption chrome.
     init(title: String, accessibilityLabel: String, tint: NSColor? = nil,
+         contextItems: (() -> [Item])? = nil,
          items: @escaping () -> [Item]) {
         self.symbolName = nil
         self.title = title
         self.isGlyph = false
         self.accessibilityLabel = accessibilityLabel
         self.tint = tint
+        self.contextItems = contextItems
         self.items = items
     }
 
     /// A bare text-glyph trigger (no border, no chevron): the composer's "/"
     /// button. Size it at the call site (.frame) for the hit area.
     init(glyph: String, accessibilityLabel: String, tint: NSColor? = nil,
+         contextItems: (() -> [Item])? = nil,
          items: @escaping () -> [Item]) {
         self.symbolName = nil
         self.title = glyph
         self.isGlyph = true
         self.accessibilityLabel = accessibilityLabel
         self.tint = tint
+        self.contextItems = contextItems
         self.items = items
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(items: items) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(items: items, contextItems: contextItems)
+    }
 
     func makeNSView(context: Context) -> NSButton {
-        let b = NSButton(title: "", target: context.coordinator,
-                         action: #selector(Coordinator.pop(_:)))
+        let b = SecondaryMenuButton(title: "", target: context.coordinator,
+                                    action: #selector(Coordinator.pop(_:)))
+        b.secondaryAction = { [weak coordinator = context.coordinator, weak b] event in
+            guard let b else { return }
+            coordinator?.popContext(b, event: event)
+        }
         if let title, isGlyph {
             b.title = title
             b.isBordered = false
@@ -135,6 +151,7 @@ struct DeferredMenu: NSViewRepresentable {
         // miniature. The applied values now live on the coordinator; the
         // no-change path touches no AppKit property at all.
         context.coordinator.items = items
+        context.coordinator.contextItems = contextItems
         if context.coordinator.appliedTint != tint {
             context.coordinator.appliedTint = tint
             b.contentTintColor = tint
@@ -153,13 +170,18 @@ struct DeferredMenu: NSViewRepresentable {
 
     @MainActor final class Coordinator: NSObject {
         var items: () -> [DeferredMenu.Item]
+        var contextItems: (() -> [DeferredMenu.Item])?
         // The chrome values ACTUALLY applied to the NSButton, so updateNSView
         // can detect no-change without asking AppKit (see its doc).
         var appliedSymbol: String?
         var appliedTitle: String?
         var appliedTint: NSColor?
         private var handlers: [MenuHandler] = []
-        init(items: @escaping () -> [DeferredMenu.Item]) { self.items = items }
+        init(items: @escaping () -> [DeferredMenu.Item],
+             contextItems: (() -> [DeferredMenu.Item])?) {
+            self.items = items
+            self.contextItems = contextItems
+        }
 
         private func build(_ list: [DeferredMenu.Item]) -> NSMenu {
             let menu = NSMenu()
@@ -191,11 +213,36 @@ struct DeferredMenu: NSViewRepresentable {
             let menu = build(items())
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
         }
+
+        func popContext(_ sender: NSButton, event: NSEvent) {
+            guard let menu = makeContextMenu() else { return }
+            NSMenu.popUpContextMenu(menu, with: event, for: sender)
+        }
+
+        /// Kept internal so the performance contract is testable without
+        /// opening a modal native menu: no closure evaluation until this call.
+        func makeContextMenu() -> NSMenu? {
+            guard let contextItems else { return nil }
+            handlers.removeAll()
+            return build(contextItems())
+        }
     }
 
     @MainActor final class MenuHandler: NSObject {
         private let action: () -> Void
         init(_ action: @escaping () -> Void) { self.action = action }
         @objc func fire() { action() }
+    }
+}
+
+/// NSButton normally treats a secondary click like an unhandled event. This
+/// small subclass gives DeferredMenu a separate lazy menu without assigning
+/// `NSView.menu` (which would collide with the primary pull-down semantics).
+private final class SecondaryMenuButton: NSButton {
+    var secondaryAction: ((NSEvent) -> Void)?
+
+    override func rightMouseDown(with event: NSEvent) {
+        if let secondaryAction { secondaryAction(event) }
+        else { super.rightMouseDown(with: event) }
     }
 }

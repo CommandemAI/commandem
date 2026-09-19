@@ -1,5 +1,59 @@
 import SwiftUI
 
+/// Stable destinations shared by Settings' sidebar and contextual links in
+/// the rest of the app. Keeping the IDs here prevents a button from silently
+/// landing on a stale tab after Settings is reorganized.
+enum SettingsSection: String, CaseIterable {
+    case chat = "chat-defaults"
+    case audio
+    case agents
+    case missions = "work-modes"
+    case appearance
+    case layout
+    case projects
+    case keyboard
+    case system
+
+    var title: String {
+        switch self {
+        case .chat: "Chat"
+        case .audio: "Audio"
+        case .agents: "Agents"
+        case .missions: "Missions"
+        case .appearance: "Appearance"
+        case .layout: "Layout"
+        case .projects: "Projects"
+        case .keyboard: "Keyboard"
+        case .system: "System"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .chat: "bubble.left.and.bubble.right"
+        case .audio: "speaker.wave.2"
+        case .agents: "shield.lefthalf.filled"
+        case .missions: "slider.horizontal.3"
+        case .appearance: "paintbrush"
+        case .layout: "rectangle.split.3x1"
+        case .projects: "folder"
+        case .keyboard: "keyboard"
+        case .system: "gearshape"
+        }
+    }
+}
+
+@MainActor
+extension CommandemModel {
+    /// Select the destination before raising Settings so both an already-
+    /// mounted super-pane and a newly-created Settings scene show the intended
+    /// section on their first frame.
+    func openSettings(_ section: SettingsSection) {
+        UserDefaults.standard.set(section.rawValue, forKey: "commandem.settingsTab")
+        pendingWindowCommand = "settings"
+    }
+}
+
 // SettingsWindowView is the REAL Settings surface (a Settings scene: app menu
 // "Settings…", Cmd-comma, the window-toolbar gear, and the palette all land
 // here). It surfaces the highest-traffic preferences as a normal macOS
@@ -138,17 +192,8 @@ struct SettingsWindowView: View {
                    "statusline", "backup", "update", "notification", "login", "tray", "quit", "close", "window"],
     ]
 
-    private let settingsSections: [(id: String, title: String, icon: String)] = [
-        ("chat-defaults", "Chat", "bubble.left.and.bubble.right"),
-        ("audio", "Audio", "speaker.wave.2"),
-        ("agents", "Agents", "shield.lefthalf.filled"),
-        ("work-modes", "Missions", "slider.horizontal.3"),
-        ("appearance", "Appearance", "paintbrush"),
-        ("layout", "Layout", "rectangle.split.3x1"),
-        ("projects", "Projects", "folder"),
-        ("keyboard", "Keyboard", "keyboard"),
-        ("system", "System", "gearshape"),
-    ]
+    private let settingsSections: [(id: String, title: String, icon: String)] =
+        SettingsSection.allCases.map { ($0.rawValue, $0.title, $0.icon) }
 
     var body: some View {
         let _ = RenderWatch.mark("settings:\(selectedTab)")
