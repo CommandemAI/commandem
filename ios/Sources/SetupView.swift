@@ -29,10 +29,11 @@ struct SetupView: View {
                         error = nil
                         scanning = true
                     } label: {
-                        Label(pairing ? "Pairing…" : "Scan to pair", systemImage: "qrcode.viewfinder")
+                        Label(pairing || api.pairingInProgress ? "Pairing…" : "Scan to pair",
+                              systemImage: "qrcode.viewfinder")
                             .frame(maxWidth: .infinity)
                     }
-                    .disabled(pairing)
+                    .disabled(pairing || api.pairingInProgress)
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("setup.scan")
                 } header: {
@@ -43,6 +44,10 @@ struct SetupView: View {
 
                 if let error {
                     Text(error).foregroundStyle(.red).font(.callout)
+                }
+                if let error = api.pairingError {
+                    Text(error).foregroundStyle(.red).font(.callout)
+                        .accessibilityIdentifier("setup.pairing.error")
                 }
 
                 Section {
@@ -106,19 +111,15 @@ struct SetupView: View {
     }
 
     private func handleScan(_ scanned: String) async {
-        guard let payload = PairingPayload(scanned) else {
+        guard PairingPayload(scanned) != nil, let scannedURL = URL(string: scanned) else {
             error = "That QR isn't a Commandem pairing code."
             return
         }
         pairing = true
         error = nil
-        do {
-            try await api.pair(url: payload.url, code: payload.code, name: UIDevice.current.name)
-            // api.pair sets configured = true on success -> RootView switches.
-            onConnected?()
-        } catch {
-            self.error = error.localizedDescription
-        }
+        await api.handlePairingURL(scannedURL, deviceName: UIDevice.current.name)
+        // api.pair sets configured = true on success -> RootView switches.
+        if api.configured { onConnected?() }
         pairing = false
     }
 

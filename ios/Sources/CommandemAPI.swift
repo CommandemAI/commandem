@@ -16,6 +16,10 @@ final class CommandemAPI: ObservableObject {
     // successful authenticated refresh replaces the cache atomically.
     @Published private(set) var themeCatalog: MobileThemesResponse
     @Published private(set) var themeLoadError: String?
+    // Shared by the in-app scanner and the system Camera deep-link route so a
+    // scan never disappears silently while the one-time exchange is running.
+    @Published private(set) var pairingInProgress = false
+    @Published var pairingError: String?
     // demo serves DemoData fixtures instead of the network: the whole app is
     // explorable with no server (the App Review path for a self-hosted-server
     // client, and a zero-friction first-run tour). Dispatch/conduct simulate
@@ -107,11 +111,32 @@ final class CommandemAPI: ObservableObject {
         configured = dm || (!url.isEmpty && !tok.isEmpty)
         themeCatalog = previewProfiles ? DemoData.themes : MobileThemeSelection.cached()
         themeLoadError = nil
+        pairingError = nil
     }
 
     func enterDemo() {
         demo = true
         configured = true
+    }
+
+    /// Receive the same commandem://pair payload emitted in the QR when iOS
+    /// opens it from Camera. The in-app scanner calls this too, keeping parsing,
+    /// exchange, persistence, and visible failure behavior on one path.
+    func handlePairingURL(_ url: URL, deviceName: String) async {
+        guard url.scheme?.lowercased() == "commandem" else { return }
+        guard let payload = PairingPayload(url.absoluteString) else {
+            pairingError = "That pairing link isn't valid. Create a new QR on your Mac and try again."
+            return
+        }
+        guard !pairingInProgress else { return }
+        pairingInProgress = true
+        pairingError = nil
+        defer { pairingInProgress = false }
+        do {
+            try await pair(url: payload.url, code: payload.code, name: deviceName)
+        } catch {
+            pairingError = error.localizedDescription
+        }
     }
 
     var activeProfile: MacConnectionProfile? {

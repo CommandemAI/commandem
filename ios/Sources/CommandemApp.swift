@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // CommandemApp is the iOS client for the Commandem command center: a phone-native
 // view of "what needs me across every repo" over the Go core's HTTP API, with
@@ -46,6 +47,17 @@ struct CommandemApp: App {
                 .tint(accentColor)
                 .task(id: api.configured) {
                     if api.configured { await api.refreshThemes() }
+                }
+                .onOpenURL { url in
+                    Task { await api.handlePairingURL(url, deviceName: UIDevice.current.name) }
+                }
+                .alert("Pairing failed", isPresented: Binding(
+                    get: { api.configured && api.pairingError != nil },
+                    set: { if !$0 { api.pairingError = nil } }
+                )) {
+                    Button("OK") { api.pairingError = nil }
+                } message: {
+                    Text(api.pairingError ?? "The pairing link could not be completed.")
                 }
         }
     }
