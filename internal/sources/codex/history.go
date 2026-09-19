@@ -15,6 +15,8 @@ import (
 // the complete thread; loading history never starts a model turn.
 type History struct {
 	Messages  []HistoryMessage
+	Model     string
+	Effort    string
 	Truncated bool
 }
 type HistoryMessage struct {
@@ -151,18 +153,33 @@ func readHistory(r io.Reader) (History, error) {
 			Type    string
 			Payload struct {
 				Type, Role, Message string
+				Model, Effort       string
 				ID                  string `json:"id"`
 				CallID              string `json:"call_id"`
 				Name, Input         string
 				Content             []struct{ Type, Text string }
 				Summary             []struct{ Type, Text string }
 				Output              json.RawMessage
+				ThreadSettings      struct {
+					Model           string `json:"model"`
+					ReasoningEffort string `json:"reasoning_effort"`
+				} `json:"thread_settings"`
 			}
 		}
 		if json.Unmarshal(sc.Bytes(), &line) != nil {
 			continue
 		}
 		p := line.Payload
+		if p.Model != "" {
+			h.Model = p.Model
+		} else if p.ThreadSettings.Model != "" {
+			h.Model = p.ThreadSettings.Model
+		}
+		if p.Effort != "" {
+			h.Effort = p.Effort
+		} else if p.ThreadSettings.ReasoningEffort != "" {
+			h.Effort = p.ThreadSettings.ReasoningEffort
+		}
 		if line.Type == "response_item" && p.Type == "reasoning" {
 			var parts []string
 			for _, item := range p.Summary {
