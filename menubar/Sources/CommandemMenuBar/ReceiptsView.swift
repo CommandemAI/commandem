@@ -21,11 +21,7 @@ struct ReceiptsView: View {
     private var filtered: [ReceiptJSON] {
         guard !filter.isEmpty else { return receipts }
         let q = filter.lowercased()
-        return receipts.filter {
-            $0.project.lowercased().contains(q) ||
-            $0.reason.lowercased().contains(q) ||
-            $0.task.lowercased().contains(q)
-        }
+        return receipts.filter { $0.matches(q) }
     }
 
     var body: some View {
@@ -46,7 +42,7 @@ struct ReceiptsView: View {
             // Filter bar
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Filter by project, reason, or task", text: $filter)
+                TextField("Filter by project, run, branch, reason, or task", text: $filter)
                     .textFieldStyle(.plain)
                 if !filter.isEmpty {
                     Button { filter = "" } label: {
@@ -213,11 +209,19 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
     let cost_usd: Double?
     let duration_s: Int?
     let verify_fails: Int?
+    let run_id: String?
     let branch: String?
     let diff_stat: String?
     let finished_at: String
 
     var id: String { finished_at + project + task }
+
+    func matches(_ lowercasedQuery: String) -> Bool {
+        let fields: [String?] = [project, reason, task, model, run_id, branch]
+        return fields
+            .compactMap { $0?.lowercased() }
+            .contains { $0.contains(lowercasedQuery) }
+    }
 
     var timestamp: String {
         // finished_at is an RFC3339 string; parse and reformat as "MM-dd HH:mm".
