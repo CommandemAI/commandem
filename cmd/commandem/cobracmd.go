@@ -177,7 +177,7 @@ var verbGroupID = map[string]string{
 	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status", "gitguard": "status",
 	"board": "status",
 	"stash": "status", "reviews": "status", "inbox": "status", "deps": "status", "time": "status", "pr": "agent",
-	"digest": "status", "cost": "status", "tokens": "status", "projects": "status",
+	"digest": "status", "week": "status", "cost": "status", "tokens": "status", "projects": "status",
 	// Dispatch
 	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
 	"run": "dispatch", "stop": "dispatch", "exec": "dispatch", "announce": "dispatch", "steer": "dispatch", "next": "dispatch", "ask": "dispatch",
@@ -1101,6 +1101,11 @@ func subcommands() []*cobra.Command {
 				fs.String("group", "", "Filter to projects in this group.")
 				fs.String("send", "", "Delivery method: ntfy or email.")
 			}, cmdDigest),
+		leafCobra("week",
+			"One concurrent weekly snapshot: needs-you inbox, roadmap candidates, verified completions, reminders, usage, and digest.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit the complete machine-readable Week snapshot.")
+			}, cmdWeek),
 		withProjectCompletion(leafCobra("reviews [flags] [<pattern>]",
 			"Show GitHub PRs awaiting your review across all (or one) registered project(s).",
 			func(fs *pflag.FlagSet) {

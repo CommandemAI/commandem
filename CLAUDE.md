@@ -554,7 +554,9 @@ section above or in `commandem <verb> -h`.
   store + reviews' fetchReviewPRs (no new data source) -- the
   "cross-view completed" the positioning thesis is built on;
   `deps` inter-project dependencies; `time` est. time from commits;
-  `digest` weekly work summary; `cost` est. Claude cost (per-project
+  `digest` weekly work summary; `commandem week --json` joins the weekly digest,
+  needs-you inbox, roadmap candidates, verified completions, reminders, and
+  provider usage in one concurrent snapshot; `cost` est. Claude cost (per-project
   dollar rollup); `tokens` token usage + CACHE-AWARE, PER-MODEL cost
   broken down by project, session (task), and model family
   (Opus/Sonnet/Haiku) -- `--by-session`/`--by-model`, `-n`, `--period`,
