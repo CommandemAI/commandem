@@ -377,7 +377,9 @@ One concurrent weekly snapshot: needs-you inbox, roadmap candidates, verified co
 
 | flag | meaning |
 |---|---|
+| `--commit` | Commit a roadmap phase to this ISO week using <project>#<n>. |
 | `--json` | Emit the complete machine-readable Week snapshot. |
+| `--uncommit` | Remove a roadmap phase from this ISO week using <project>#<n>. |
 
 ## Dispatch
 
