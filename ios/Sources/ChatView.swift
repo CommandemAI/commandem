@@ -93,11 +93,16 @@ struct SessionListView: View {
     @State private var providers = ChatProviderOption.fallbacks
     @State private var provider = "claude"
 
+    private var selectedProvider: ChatProviderOption {
+        providers.first(where: { $0.id == provider }) ?? ChatProviderOption.fallbacks[0]
+    }
+
     var body: some View {
         List {
             Section {
                 NavigationLink(value: ChatRoute(project: project, sessionID: "", title: "New chat",
-                                                provider: provider, model: "default", effort: "default")) {
+                                                provider: provider, model: selectedProvider.initialModel,
+                                                effort: selectedProvider.initialEffort)) {
                     Label("New chat", systemImage: "plus.bubble")
                 }
             }
@@ -331,13 +336,13 @@ struct ChatSessionView: View {
                 .disabled(!sessionID.isEmpty || streaming)
                 Picker("Model", selection: $model) {
                     ForEach(selectedProvider.models, id: \.self) { value in
-                        Text(value == "default" ? "Default model" : value).tag(value)
+                        Text(selectedProvider.modelLabel(value)).tag(value)
                     }
                 }
                 .disabled(streaming)
                 Picker("Effort", selection: $effort) {
                     ForEach(selectedProvider.effortChoices(model: model), id: \.self) { value in
-                        Text(value == "default" ? "Default effort" : value.capitalized).tag(value)
+                        Text(selectedProvider.effortLabel(value)).tag(value)
                     }
                 }
                 .disabled(streaming || selectedProvider.effortChoices(model: model).count == 1)
@@ -347,7 +352,8 @@ struct ChatSessionView: View {
         }
         .padding(.horizontal, 10).padding(.top, 8)
         .onChange(of: provider) { _, _ in
-            model = "default"; effort = "default"
+            model = selectedProvider.initialModel
+            effort = selectedProvider.initialEffort
         }
         .onChange(of: model) { _, _ in
             if !selectedProvider.effortChoices(model: model).contains(effort) { effort = "default" }

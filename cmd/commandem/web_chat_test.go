@@ -108,6 +108,11 @@ func TestWebChatOptionsExposeProviderQualifiedCatalog(t *testing.T) {
 	if got := body.Providers[1].Efforts; len(got) < 2 || got[0] != "default" {
 		t.Fatalf("codex efforts = %v", got)
 	}
+	for _, provider := range body.Providers {
+		if provider.DefaultModel == "" || provider.DefaultEffort == "" {
+			t.Fatalf("provider defaults must be explicit: %+v", provider)
+		}
+	}
 }
 
 func TestWebSessionsUnknownProject(t *testing.T) {
