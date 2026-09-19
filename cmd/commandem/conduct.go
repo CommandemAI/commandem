@@ -75,6 +75,15 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: conduct --execute --json needs --yes (JSON mode has no interactive confirm).")
 		return 2
 	}
+	// Fail before the decomposition call spends tokens. Relative paths and
+	// shell expressions are worktree-dependent and remain deferred; a
+	// standalone absolute verifier is safe to validate here.
+	if execute {
+		if err := preflightVerifyCommand(verifyCmd); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 2
+		}
+	}
 	// Background the whole conductor run (decompose + dispatch) if asked, so it
 	// outlives this terminal / the menubar app. Only meaningful when executing;
 	// the re-exec'd child does the LLM decompose + fleet dispatch under a log.

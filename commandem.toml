@@ -3182,10 +3182,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   title = "Gate-design fleet contrast: rerun the 5-task fan-out with deliverable gates"
-  status = "next"
+  status = "done"
   note = "The 2026-09-05 run IS the vacuous-gate A arm (go build && go test passes on the unchanged repo). B arm: same 5 tasks, orchestrate --execute with DELIVERABLE-ASSERTING verify strings (commandem <newverb> --help exits 0; grep -q <symbol> <file>; a named new test runs). Budget >= $10/task, >= 30 turns (the $5/22t caps under-budgeted 3 of 5 last time). Measure no-op rate B vs A with Wilson CIs -- the capstone verifier thesis generalized to multi-agent fan-out, ~$10-15 total. ALSO correct the post-mortem attribution first: receipts show pair --json was verified/2t/$5.87, NOT the no-op (the three error/1t/$0 receipts carry real diffs 395/214/595 insertions) -- fix the CLAUDE.md fan-out policy text + the fanout-gate memory before citing the incident again, and fix the stale 'default 3' fanout (code default is 6). VERIFY: a contrast table (A vs B no-op rates) committed to docs/, CLAUDE.md attribution corrected."
   milestone = "Prove the cross-project moat"
   issue = 0
+
+  [[phase.comment]]
+    text = "2026-09-19 exploratory B-arm run completed but is INVALID for causal inference. Trigger: rerun the five 2026-09-05 tasks from exact base d9a68c9c with deliverable-specific checks. Evidence: launcher setup stopped before creating its absolute verifier; all five Opus workers implemented artifacts, then correctly returned AUTOPILOT_BLOCKED when the missing verifier failed. Cost USD 25.8533. Offline replay under the run environment: 5/5 artifacts pass the intended checks and 4/4 absent deliverables were implemented (0/4 artifact false completions; Wilson 95% CI 0-49.0), but the gate was not active during execution, prompts differed, and no causal A/B claim is warranted. Full table and correction of the historical skills-install/pair attribution: docs/gate-design-fleet-contrast-2026-09-19.md. No experiment branch merged."
+    at = "2026-09-19T07:08:14Z"
 
 [[phase]]
   title = "First real conduct --execute (Integrate has never run)"
@@ -5146,4 +5150,16 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Rerun the three-project audit and confirm zero branch diffs or an honest stop"
+
+[[phase]]
+  title = "Preflight standalone verifier paths before unattended spend"
+  status = "done"
+  note = "SHIPPED in the same session as the phase-344 instrument failure. Trigger: orchestrate accepted --verify /private/tmp/commandem-gate-b-verify.sh even though it did not exist, then spent USD 25.85 before all five workers discovered the failure. Mechanism: standalone absolute verifier paths were only passed to sh -c after an agent declared completion. Change: preflightVerifyCommand rejects missing, directory, or non-executable standalone absolute paths before orchestrate detaches, conduct decomposes, or autopilot starts. Relative project paths and shell expressions remain deferred because their meaning belongs to the worker worktree. Verification: focused Go test passes; live probes of all three verbs exit 2, emit zero JSON stdout for orchestrate/conduct, and make no model call."
+  issue = 0
+
+[[phase]]
+  title = "Controlled gate-design contrast with a frozen A/B verifier"
+  status = "next"
+  note = "Phase 344 produced an exploratory artifact result but not a causal contrast because its B verifier was absent during execution. A valid follow-up must freeze both arms at one base, use identical prompts/model/effort, store the verifier beside the experiment rather than ephemeral /tmp state, preflight it before spend, randomize or interleave arms, and preregister classification. Use enough repetitions for a useful interval; do not cite the phase-344 0/4 artifact result as a gate effect."
+  issue = 0
 # <<< commandem roadmap <<<
