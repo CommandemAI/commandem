@@ -123,3 +123,22 @@ native-sandbox limits, and submit the branch for the parent gate rather than
 turning a known socket denial into `AUTOPILOT_BLOCKED`. This wording is held
 constant across arms and is part of the newly frozen v3 protocol. V1 and v2 are
 immutable infrastructure records and are not pooled with v3.
+
+### Instrument amendment 3 (v3 invalidated after one cell)
+
+The first v3 worker implemented the MCP deliverables, initially submitted
+`AUTOPILOT_DONE`, and passed the offline deliverable gate. Commandem then
+rejected the run because the default verifier guard forbids edits to test files,
+while the frozen task explicitly requires adding or extending tests. The worker
+correctly concluded those requirements conflict and stopped
+`AUTOPILOT_BLOCKED`. A second cell had started but was interrupted immediately.
+The completed row is excluded: its stop was caused by a harness contract that
+made the task impossible, not by either verifier arm.
+
+V4 disables `--verify-guard` identically in both arms. This does not weaken or
+change either experimental verifier: the generic arm still requires the frozen
+repository build/test script, the specific arm still requires the named
+deliverables plus that same script, and every produced branch is still judged
+offline with the specific verifier. It removes an additional, nonexperimental
+gate whose blanket test-edit rule contradicts all four tasks. The plan records
+the setting explicitly and the request-shape test pins it before v4 is frozen.
