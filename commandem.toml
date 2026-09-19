@@ -1852,8 +1852,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   issue = 0
 
 [[phase]]
-  title = "Research/DS pillar (owner: 'specialized research tasks like meta-analysis to appeal to data science and ML devs'). THREE rungs, strongest first, judged by the power-user test: (1) CROSS-RUN META-ANALYSIS -- generalize internal/ctxeval (already exact-McNemar + Wilson CIs + per-model grouping + accumulate + honest UNDERPOWERED verdicts) from measuring OUR directives to measuring USER experiments: 'commandem experiment' declares a metric + arms in the manifest, harvests results across runs/seeds/repos (from a declared results file or a hook), and reports powered verdicts with intervals -- the PLURAL axis a single-repo agent structurally cannot do, and the thing notebooks do worst (one accuracy number, one seed). (2) REPRODUCIBILITY ENFORCEMENT via the shipped hook distribution: health checks + pre-commit gates for seed recorded, env pinned (lock/env.yml), datasheet present for each dataset, results regenerable by one command, PII/leak guard -- enforcement-over-instruction applied to research, distributed fleet-wide via health --apply; MLflow tracks what you tell it, this REFUSES a commit that did not record its seed. (3) RESEARCH RECIPES (weakest, cheap): research-pipeline / research-ml / paper-reproduction blueprints joining research-repro, plus a meta-analysis recipe -- convenience only, do not market. Scope check: data/ML pipelines ARE coding work (app-data blueprint shipped); the line is coordinating research WORK, never becoming a stats package -- if it grows toward being the analysis tool rather than the layer above it, stop."
+  design = "docs/design-191-research-data-science-pillar.md"
+  title = "Research and data-science pillar: cross-run inference and reproducibility"
   status = "now"
+  note = "The linked phase design owns the editable product boundary and remaining cross-run collection, reproducibility-enforcement, and recipe plan. Shipped evidence stays in phase comments and fixed study artifacts; automatic harvesting, continuous metrics, and research-health enforcement remain open."
   milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
@@ -5137,9 +5139,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   issue = 0
 
 [[phase]]
+  design = "docs/design-501-read-only-fleet-runs.md"
   title = "Read-only fleet runs: enforce zero branch divergence from the captured base"
   status = "next"
-  note = "Trigger: the first real conduct --execute requested inspect-only and used git diff --quiet, yet the Commandem worker committed a 293-line audit and the receipt still said verified. Mechanism: verification runs after commit, so git diff --quiet proves only a clean worktree relative to HEAD, not zero changes from the run's base; untracked files are another blind spot. Add an explicit read-only/no-change gate shared by conduct, orchestrate and autopilot that captures the base commit, rejects any base..HEAD change plus untracked output, records a self-explaining stop reason, and cannot be satisfied by committing the edit. Preserve normal write runs. VERIFY: pure gate tests for tracked, committed, untracked and clean cases; CLI tests; rerun the three-project audit and obtain zero branch diffs or an honest failure."
+  note = "Trigger: the first inspection-only conduct run committed a 293-line audit yet passed git diff --quiet because verification ran after commit. Evidence and mechanism are fixed; the editable contract, surface decisions, and verification plan now live in the linked phase design."
   issue = 0
   due = "2026-09-21"
 
@@ -5162,9 +5165,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   issue = 0
 
 [[phase]]
+  design = "docs/design-503-controlled-gate-contrast.md"
   title = "Controlled gate-design contrast with a frozen A/B verifier"
   status = "next"
-  note = "Phase 344 produced an exploratory artifact result but not a causal contrast because its B verifier was absent during execution. A valid follow-up must freeze both arms at one base, use identical prompts/model/effort, store the verifier beside the experiment rather than ephemeral /tmp state, preflight it before spend, randomize or interleave arms, and preregister classification. Use enough repetitions for a useful interval; do not cite the phase-344 0/4 artifact result as a gate effect."
+  note = "Phase 344 produced exploratory artifact evidence but no causal contrast because its B verifier was absent during execution and prompts differed. The linked phase design owns the editable frozen protocol, endpoint, analysis, release gates, and open sample/budget decisions."
   issue = 0
 
 [[phase]]
