@@ -3275,6 +3275,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-19 physical-device verification started. Pairing and live status passed on a signed iPhone build; the server ledger records the device. Remaining: send one real provider turn, receive its streamed reply, force a confirm, and decide it from ApprovalSheet with the resulting session ID recorded."
     at = "2026-09-19T16:40:00Z"
 
+  [[phase.comment]]
+    text = "PHYSICAL TURN PASS 2026-09-19. On the signed paired iPhone build, the owner sent a Codex chat message and the phone rendered the real provider reply. This proves authenticated phone-to-Mac dispatch plus the streamed assistant-response path on physical hardware. Remaining before closure: force one real tool confirmation and decide it from the phone; cancellation and run-diff checks remain in the broader mobile acceptance scope."
+    at = "2026-09-19T17:19:26Z"
+
 [[phase]]
   title = "Chat content escape hatches: clickable file links + system share"
   status = "done"
@@ -5453,7 +5457,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   design = "docs/design-510-mobile-all-agent-history.md"
   title = "Show one visible all-agent chat history on mobile"
-  status = "now"
+  status = "done"
   note = "Trigger: the physical iPhone check made 13 existing Codex sessions look absent because mobile silently defaulted the project history to Claude behind a toolbar picker. Evidence: the live provider-qualified endpoint returned the sessions immediately after switching agents. The linked design adds a newest-first All agents projection and visible filters while preserving provider-qualified resume identity."
   milestone = "Mobile remote access"
   issue = 0
@@ -5467,10 +5471,15 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Install and field-check the combined history on the paired iPhone"
+    done = true
 
   [[phase.comment]]
     text = "IMPLEMENTED 2026-09-19. The authenticated API now accepts provider=all and merges Claude, Codex, Gemini, and local histories newest-first while retaining provider identity. Mobile defaults to a visible All agents chip row, labels every session by provider, and names the configured project/global default in its New chat action. Demo history now proves mixed-provider rendering and honors filters. Evidence: focused Go tests, go test ./..., go vet ./..., 45/45 SwiftPM tests, 49/49 iPhone 16 simulator tests, and a scripted simulator screenshot visually confirm the filters and mixed Claude/Codex/Gemini rows without clipping. Claim boundary: installation and interaction on the paired physical iPhone remain task 3."
     at = "2026-09-19T16:53:07Z"
+
+  [[phase.comment]]
+    text = "PHYSICAL PASS 2026-09-19. The paired iPhone displayed the cross-provider history, the owner selected Codex instead of the project default, sent a message, and received the Codex reply. Provider-qualified selection and physical all-agent discovery are therefore field-proven."
+    at = "2026-09-19T17:19:26Z"
 
 [[phase]]
   design = "docs/design-511-mobile-live-transcripts.md"
@@ -5498,7 +5507,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   design = "docs/design-512-mobile-claude-turn-envelope.md"
   title = "Deliver mobile Claude turns through the structured chat envelope"
-  status = "now"
+  status = "done"
   note = "Trigger: the paired iPhone stayed on a literal ellipsis after sending Claude a message. Evidence: a matching authenticated live probe opened but emitted no assistant event; source tracing showed /api/chat sent a plain line that classifyInput silently rejects. Change: use the structured user-turn envelope for every provider, require an approved end-to-end fake-Claude turn to finish, and name the waiting provider in iOS."
   milestone = "Mobile remote access"
   issue = 0
@@ -5513,8 +5522,13 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Install on the paired iPhone and replace the waiting state with a real reply"
+    done = true
 
   [[phase.comment]]
     text = "IMPLEMENTED 2026-09-19. Trigger: a physical iPhone Claude send remained at the empty-stream ellipsis. Evidence: the web handler supplied a plain line while agents.Chat classifyInput accepts only the structured user-turn envelope; approve=true kept the decision pipe open, producing a circular wait with no provider turn or terminal event. Change: /api/chat now emits the structured envelope for every provider, the fake Claude rejects an invalid initial turn, an approved real-HTTP regression requires message plus result within three seconds, and iOS names the provider while waiting. Verification: focused regression, go test ./..., go vet ./..., and 46/46 SwiftPM tests pass. Physical replacement build remains task 3."
     at = "2026-09-19T17:15:08Z"
+
+  [[phase.comment]]
+    text = "PHYSICAL PASS 2026-09-19. After the structured-envelope fix and stable-server relaunch, the installed iPhone build sent a Codex turn and replaced the waiting state with the real reply. The same live server completed the exact approved Claude route in 3.5 seconds with hello, deltas, final message, result, session, and rate-limit events. The original indefinite ellipsis class is closed."
+    at = "2026-09-19T17:19:26Z"
 # <<< commandem roadmap <<<
