@@ -2881,6 +2881,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "OWNER SCHEDULING 2026-09-19: hold the website and final visible-governance/demo assembly until Tuesday/Wednesday, after product phases 345, 344, 191 and the evidence-bundle export are complete. Claims and competitor research continue now; recording and site embedding wait so they represent the final product state."
     at = "2026-09-19T06:42:00Z"
 
+  [[phase.comment]]
+    text = "2026-09-19 competitor evidence update: Cursor's official blog confirms SpaceX ownership. Official pricing/docs: free Hobby has limited Agent requests; Cloud Agents require paid access, with Pro/Pro Plus/Ultra at USD 20/60/200 monthly, model-API-priced usage, Cursor guidance of USD 60-100 total monthly usage for daily Agent users and USD 200+ for multi-agent/automation power users. docs/cursor-competitive-note-2026-09-19.md records sources and the honest scope: Commandem has free user-owned local orchestration, while hosted VM parity remains unproven until a real Outpost exercise."
+    at = "2026-09-19T07:26:29Z"
+
 [[phase]]
   title = "BUG: roadmap open-phase note overlaps at the selected-phase splice"
   status = "done"
@@ -5197,4 +5201,11 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Prototype provider-neutral routing and a weekly evidence review"
+
+  [[phase.task]]
+    title = "Field-verify one paired Outpost node as a free self-hosted remote-runner path"
+
+  [[phase.comment]]
+    text = "2026-09-19: Cursor is the priced remote-agent benchmark. Official evidence confirms SpaceX ownership, paid Cloud Agent access, API-priced consumption, and managed cloud VMs. Added the free self-hosted remote-runner rung, but retained phase 345's honesty boundary: Commandem Outpost has design readiness and no real registered-node field exercise yet."
+    at = "2026-09-19T07:26:29Z"
 # <<< commandem roadmap <<<

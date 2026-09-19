@@ -63,6 +63,21 @@ These are strategic hypotheses, not claims that competitors "will never" ship
 the features. The differentiation one-pager must check current official docs
 and state only observed gaps.
 
+### Cursor comparison, verified 2026-09-19
+
+Cursor is now officially owned by SpaceX. Its free Hobby tier has limited Agent
+requests; Cloud Agents require a paid tier starting at $20/month and consume
+usage at model API prices. Cursor's own guidance estimates $60-$100/month total
+usage for daily Agent users and $200+/month for multi-agent or automation power
+users. The sourced comparison and its limits are recorded in
+`docs/cursor-competitive-note-2026-09-19.md`.
+
+Commandem's defensible contrast is free, independent coordination over hardware
+and model access the user controls. Do not claim hosted parity: Cursor manages
+cloud VMs today, while Commandem's remote-node path remains field-unvalidated.
+The product opportunity is to make the existing Outpost path a polished,
+self-hosted remote-agent experience without a Commandem subscription fee.
+
 ## Deliverables
 
 - Website and iSchool summary with one stable positioning sentence.

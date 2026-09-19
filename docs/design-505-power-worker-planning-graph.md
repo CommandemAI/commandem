@@ -57,6 +57,18 @@ Generate a review that joins planned versus completed work, human interventions,
 verification outcomes, spend or subscription usage, provider mix, and unresolved
 graph branches. Every summary item links back to its phase, chat, run, or receipt.
 
+### 6. Free self-hosted remote runs
+
+Turn the existing Outpost and mobile-control foundations into a field-verified
+alternative to paid managed cloud agents: pair a user-owned Mac or Linux node,
+stage and monitor work remotely, preserve the same policy/receipt contract, and
+make network and secret boundaries visible. Commandem charges no service fee;
+the user still bears machine and chosen model-provider costs.
+
+Cursor is the concrete benchmark. As of 2026-09-19 its Cloud Agents require a
+paid plan, consume usage at model API rates, and run in Cursor-managed VMs. The
+full sourced comparison is `docs/cursor-competitive-note-2026-09-19.md`.
+
 ## Differentiation hypothesis
 
 Provider neutrality creates a structural advantage: a vendor can copy an
@@ -70,7 +82,8 @@ license to claim competitors cannot build the features.
 1. Shipped-feature inventory and one coherent weekly-flow design.
 2. Plan-to-phase/chat/run links using existing identifiers.
 3. Graph-node provider handoff with a visible context capsule.
-4. Provider-neutral routing suggestions and weekly evidence review.
+4. One real paired Outpost node exercised from remote dispatch through receipt.
+5. Provider-neutral routing suggestions and weekly evidence review.
 
 Each slice should be independently useful and preserve offline/local operation.
 
