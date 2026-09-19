@@ -528,7 +528,7 @@ enum Snapshot {
             {"project":"McBotem","working_dir":"/tmp/m","index":25,"title":"Finish the reliability benchmark report","status":"now","due":"2026-09-22"},
             {"project":"Pathem","working_dir":"/tmp/p","index":12,"title":"Make file operations recoverable","status":"next"}
           ],
-          "finished":[{"project":"Commandem","task":"Add the concurrent Week snapshot","kind":"autopilot","model":"gpt-6-astra","reason":"completed","graded":"pass","finished_at":"2026-09-19T11:00:00Z"}],
+          "finished":[{"project":"Commandem","task":"Add the concurrent Week snapshot","kind":"autopilot","model":"gpt-6-astra","reason":"completed","run_id":"week-backend-505","graded":"pass","finished_at":"2026-09-19T11:00:00Z"}],
           "reminders":[],
           "usage":{"rows":[
             {"provider":"provider-a","kind":"subscription","window":"7d","used_pct":63,"amount_usd":null,"freshness":12,"source":"live"},
@@ -541,6 +541,7 @@ enum Snapshot {
         trace("06d-week")
         shot("06d-week", into: dir, size: CGSize(width: 980, height: 760)) {
             WeekView(model: m, onOpenProject: { _ in }, onOpenPhase: { _, _ in },
+                     onOpenReceipt: { _ in },
                      preview: weekFixture)
         }
         trace("08-search")

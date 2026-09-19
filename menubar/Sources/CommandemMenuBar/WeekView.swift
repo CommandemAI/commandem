@@ -105,6 +105,7 @@ struct WeekView: View {
     let model: CommandemModel
     let onOpenProject: (String) -> Void
     let onOpenPhase: (String, Int) -> Void
+    let onOpenReceipt: (String) -> Void
     private let preview: CommandemWeek.Snapshot?
 
     @State private var snapshot: CommandemWeek.Snapshot?
@@ -115,10 +116,12 @@ struct WeekView: View {
     init(model: CommandemModel,
          onOpenProject: @escaping (String) -> Void,
          onOpenPhase: @escaping (String, Int) -> Void,
+         onOpenReceipt: @escaping (String) -> Void,
          preview: CommandemWeek.Snapshot? = nil) {
         self.model = model
         self.onOpenProject = onOpenProject
         self.onOpenPhase = onOpenPhase
+        self.onOpenReceipt = onOpenReceipt
         self.preview = preview
         _snapshot = State(initialValue: preview)
         _loading = State(initialValue: preview == nil)
@@ -309,7 +312,11 @@ struct WeekView: View {
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Open") { onOpenProject(item.project) }.controlSize(.small)
+                    if let runID = item.run_id, !runID.isEmpty {
+                        Button("Receipt") { onOpenReceipt(runID) }.controlSize(.small)
+                    } else {
+                        Button("Open") { onOpenProject(item.project) }.controlSize(.small)
+                    }
                 }
                 .padding(.vertical, 3)
             }

@@ -26,6 +26,7 @@ final class PaneRowBoundaryTests: XCTestCase {
         ReceiptJSON(project: "demo", task: "fix the flaky test", kind: "autopilot",
                     model: nil, reason: reason, turns: 3, cost_usd: nil,
                     duration_s: 92, verify_fails: nil,
+                    run_id: "run-demo-42",
                     branch: "commandem/agent-x", diff_stat: "1 file changed",
                     finished_at: finishedAt)
     }
@@ -133,6 +134,14 @@ final class PaneRowBoundaryTests: XCTestCase {
         XCTAssertTrue(frac.timestamp.hasPrefix("07-05"),
                       "fractional-seconds RFC3339 must still parse; got \(frac.timestamp)")
         XCTAssertEqual(Self.receipt(finishedAt: "not-a-date").timestamp, "not-a-date")
+    }
+
+    func testReceiptFilterFindsRunAndBranchEvidence() {
+        let r = Self.receipt()
+        XCTAssertTrue(r.matches("run-demo-42"))
+        XCTAssertTrue(r.matches("agent-x"))
+        XCTAssertTrue(r.matches("flaky"))
+        XCTAssertFalse(r.matches("another-run"))
     }
 
     func testActivityEventRowEquality() {

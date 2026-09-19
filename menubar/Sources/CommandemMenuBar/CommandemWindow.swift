@@ -1715,6 +1715,9 @@ struct CommandemWindowView: View {
                 state.roadmapFocus = TranscriptDoc.RoadmapRef(phase: phase)
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
                 model.navigate(to: project, reason: "opened Week phase")
+            }, onOpenReceipt: { runID in
+                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
+                openReceipts(filter: runID)
             })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
