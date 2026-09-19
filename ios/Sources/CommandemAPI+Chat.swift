@@ -140,9 +140,37 @@ extension CommandemAPI {
     }
 
     func sessionMessages(project: String, id: String, provider: String = "claude") async throws -> [ChatMessage] {
-        if demo { return DemoData.transcript }
-        let r: SessionMessagesResponse = try await getChat("/api/session?project=\(urlEscape(project))&id=\(urlEscape(id))&provider=\(urlEscape(provider))")
-        return r.messages ?? []
+        try await sessionSnapshot(project: project, id: id, provider: provider).messages
+    }
+
+    func sessionSnapshot(project: String, id: String, provider: String = "claude",
+                         revision: String? = nil) async throws -> ChatSessionSnapshot {
+        if demo {
+            return ChatSessionSnapshot(messages: DemoData.transcript,
+                                       revision: "demo", notModified: revision == "demo")
+        }
+        let path = "/api/session?project=\(urlEscape(project))&id=\(urlEscape(id))&provider=\(urlEscape(provider))"
+        guard let url = URL(string: base + path) else { throw APIError.badURL }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let revision, !revision.isEmpty {
+            request.setValue(revision, forHTTPHeaderField: "If-None-Match")
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError.message("No response from the server.")
+        }
+        if http.statusCode == 304 {
+            return ChatSessionSnapshot(messages: [], revision: revision, notModified: true)
+        }
+        guard http.statusCode == 200 else { throw APIError.status(http.statusCode) }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(SessionMessagesResponse.self, from: data)
+        return ChatSessionSnapshot(messages: decoded.messages ?? [],
+                                   revision: http.value(forHTTPHeaderField: "ETag"),
+                                   notModified: false)
     }
 
     func approvals() async throws -> [RemoteApproval] {
