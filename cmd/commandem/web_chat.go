@@ -173,12 +173,72 @@ func (s *webServer) handleSessionMessages(w http.ResponseWriter, r *http.Request
 		return
 	}
 	provider := normalizedWebChatProvider(r.URL.Query().Get("provider"))
+	if revision, err := webSessionRevision(provider, p.WorkingDir, id); err == nil {
+		w.Header().Set("ETag", revision)
+		if r.Header.Get("If-None-Match") == revision {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
 	msgs, err := webMessagesFor(provider, p.WorkingDir, id)
 	if err != nil {
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusNotFound)
 		return
 	}
 	writeJSON(w, map[string]any{"project": p.Name, "provider": provider, "id": id, "messages": msgs})
+}
+
+// webSessionRevision is deliberately metadata-only for the common Claude and
+// Codex paths. A phone can poll an open transcript without repeatedly parsing
+// and transferring a session that may be hundreds of megabytes on disk.
+func webSessionRevision(provider, workingDir, id string) (string, error) {
+	var path string
+	switch provider {
+	case "claude":
+		var ok bool
+		path, ok = claude.SessionPath(workingDir, id)
+		if !ok {
+			return "", os.ErrNotExist
+		}
+	case "codex":
+		var ok bool
+		path, ok = codexsrc.SessionPath(workingDir, id)
+		if !ok {
+			return "", os.ErrNotExist
+		}
+	case "gemini":
+		rows, err := geminisrc.ListSessions(workingDir)
+		if err != nil {
+			return "", err
+		}
+		for _, row := range rows {
+			if row.ID == id {
+				path = row.Path
+				break
+			}
+		}
+	case "local":
+		rows, err := localchat.ListSessionInfo(workingDir)
+		if err != nil {
+			return "", err
+		}
+		for _, row := range rows {
+			if row.ID == id {
+				path = row.Path
+				break
+			}
+		}
+	default:
+		return "", fmt.Errorf("provider %q does not expose readable local transcripts", provider)
+	}
+	if path == "" {
+		return "", os.ErrNotExist
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf(`"%x-%x"`, info.ModTime().UnixNano(), info.Size()), nil
 }
 
 func webMessagesFor(provider, workingDir, id string) ([]webChatMessage, error) {

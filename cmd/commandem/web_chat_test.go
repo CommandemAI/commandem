@@ -20,6 +20,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
@@ -150,6 +151,32 @@ func TestMergeWebChatSessionsNewestFirstAcrossProviders(t *testing.T) {
 	}
 	if got[0].ID != "codex-new" || got[1].ID != "claude-old" || got[2].ID != "codex-unknown" {
 		t.Fatalf("merged order = %+v", got)
+	}
+}
+
+func TestWebSessionRevisionChangesOnlyWhenTranscriptChanges(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	workingDir := t.TempDir()
+	if err := localchat.Append(workingDir, "live-session", "user", "first"); err != nil {
+		t.Fatal(err)
+	}
+	first, err := webSessionRevision("local", workingDir, "live-session")
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := webSessionRevision("local", workingDir, "live-session")
+	if err != nil || again != first {
+		t.Fatalf("unchanged revision = %q, %v; want %q", again, err, first)
+	}
+	if err := localchat.Append(workingDir, "live-session", "assistant", "second"); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := webSessionRevision("local", workingDir, "live-session")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changed == first {
+		t.Fatalf("revision did not change after append: %q", changed)
 	}
 }
 

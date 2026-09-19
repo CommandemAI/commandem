@@ -14,11 +14,14 @@ final class StubURLProtocol: URLProtocol {
     nonisolated(unsafe) static var captured: [Captured] = []
     nonisolated(unsafe) static var responseStatus = 200
     nonisolated(unsafe) static var responseBody = Data(#"{"ok":true}"#.utf8)
+    nonisolated(unsafe) static var responseHeaders = ["Content-Type": "application/json"]
 
-    static func reset(status: Int = 200, body: String = #"{"ok":true}"#) {
+    static func reset(status: Int = 200, body: String = #"{"ok":true}"#,
+                      headers: [String: String] = ["Content-Type": "application/json"]) {
         captured = []
         responseStatus = status
         responseBody = Data(body.utf8)
+        responseHeaders = headers
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -40,7 +43,7 @@ final class StubURLProtocol: URLProtocol {
         Self.captured.append(Captured(request: request, body: body))
 
         let resp = HTTPURLResponse(url: request.url!, statusCode: Self.responseStatus,
-                                   httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+                                   httpVersion: "HTTP/1.1", headerFields: Self.responseHeaders)!
         client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Self.responseBody)
         client?.urlProtocolDidFinishLoading(self)
@@ -82,6 +85,24 @@ private final class CancellationProbe: @unchecked Sendable {
 
 @MainActor
 final class CommandemAPITests: XCTestCase {
+
+    func testSessionSnapshotUsesETagAndHandlesNotModified() async throws {
+        let api = freshAPI()
+        StubURLProtocol.reset(
+            body: #"{"project":"commandem","provider":"codex","id":"s1","messages":[{"role":"assistant","text":"ready"}]}"#,
+            headers: ["Content-Type": "application/json", "ETag": "\"rev-1\""])
+        let first = try await api.sessionSnapshot(project: "commandem", id: "s1", provider: "codex")
+        XCTAssertEqual(first.messages.first?.text, "ready")
+        XCTAssertEqual(first.revision, "\"rev-1\"")
+        XCTAssertFalse(first.notModified)
+
+        StubURLProtocol.reset(status: 304, body: "", headers: ["ETag": "\"rev-1\""])
+        let second = try await api.sessionSnapshot(project: "commandem", id: "s1",
+                                                   provider: "codex", revision: first.revision)
+        XCTAssertTrue(second.notModified)
+        XCTAssertEqual(StubURLProtocol.captured.last?.request.value(forHTTPHeaderField: "If-None-Match"),
+                       "\"rev-1\"")
+    }
 
     func testDemoSessionsSupportAllAgentsAndProviderFilters() async throws {
         let api = CommandemAPI(baseURL: "", token: "", demo: true)

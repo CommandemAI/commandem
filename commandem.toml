@@ -5471,4 +5471,27 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "IMPLEMENTED 2026-09-19. The authenticated API now accepts provider=all and merges Claude, Codex, Gemini, and local histories newest-first while retaining provider identity. Mobile defaults to a visible All agents chip row, labels every session by provider, and names the configured project/global default in its New chat action. Demo history now proves mixed-provider rendering and honors filters. Evidence: focused Go tests, go test ./..., go vet ./..., 45/45 SwiftPM tests, 49/49 iPhone 16 simulator tests, and a scripted simulator screenshot visually confirm the filters and mixed Claude/Codex/Gemini rows without clipping. Claim boundary: installation and interaction on the paired physical iPhone remain task 3."
     at = "2026-09-19T16:53:07Z"
+
+[[phase]]
+  design = "docs/design-511-mobile-live-transcripts.md"
+  title = "Keep an open mobile transcript synchronized with desktop agents"
+  status = "now"
+  note = "Trigger: the physical iPhone test showed an existing Codex transcript was a one-time snapshot even while the desktop session continued. Mechanism: only phone-originated turns own an NDJSON stream; /api/session was loaded once. The linked design adds a foreground two-second conditional refresh using file-backed ETags so unchanged large sessions return 304 before parsing or transfer."
+  milestone = "Mobile remote access"
+  issue = 0
+
+  [[phase.task]]
+    title = "Add provider-validated transcript revisions and conditional GETs"
+    done = true
+
+  [[phase.task]]
+    title = "Refresh foreground transcripts without racing mobile streams or blanking on transient errors"
+    done = true
+
+  [[phase.task]]
+    title = "Install and prove one desktop-to-phone update within the bounded interval"
+
+  [[phase.comment]]
+    text = "IMPLEMENTED 2026-09-19. /api/session now emits a provider-validated file revision as ETag and returns 304 on a matching If-None-Match before transcript parsing. Existing mobile transcripts check that revision every two seconds only while foregrounded, pause during phone streams/approvals, preserve the last good view on poll failure, and show an unclipped green Live indicator in the navigation bar. Evidence: project-ownership, revision-change, ETag/304 mobile transport, full go test ./..., go vet ./..., 46/46 SwiftPM tests, 50/50 iPhone 16 simulator tests, and a scripted transcript screenshot. Claim boundary: durable desktop messages are near-live within two seconds; provider-native desktop token/thinking deltas remain outside this file contract. Physical desktop-to-phone proof remains task 3."
+    at = "2026-09-19T17:04:50Z"
 # <<< commandem roadmap <<<

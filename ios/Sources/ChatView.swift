@@ -244,6 +244,7 @@ struct ChatSessionView: View {
     @EnvironmentObject var api: CommandemAPI
     @EnvironmentObject var reach: ReachabilityModel
     @Environment(\.mobileTheme) private var mobileTheme
+    @Environment(\.scenePhase) private var scenePhase
     let project: String
     @State var sessionID: String
     let title: String
@@ -260,6 +261,7 @@ struct ChatSessionView: View {
     @State private var sendError: String?
     @State private var streamTask: Task<Void, Never>?
     @State private var streamID: UUID?
+    @State private var transcriptRevision: String?
     // Mobile STEERING: a tool wants approval mid-turn. The turn is paused
     // server-side until we POST a decision; this drives the Allow/Deny sheet.
     @State private var pendingApproval: PendingApproval?
@@ -306,6 +308,19 @@ struct ChatSessionView: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !sessionID.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "dot.radiowaves.left.and.right")
+                        Text("Live")
+                    }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.green)
+                        .accessibilityLabel("Transcript refreshes live")
+                }
+            }
+        }
         .safeAreaInset(edge: .top) {
             VStack(spacing: 8) {
                 ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
@@ -322,6 +337,14 @@ struct ChatSessionView: View {
             if let loaded = try? await api.chatOptions(project: project), !loaded.isEmpty { providers = loaded }
             normalizeSelections()
             await loadTranscript()
+        }
+        .task(id: "\(scenePhase)-\(sessionID)") {
+            guard scenePhase == .active, !sessionID.isEmpty else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, !streaming, pendingApproval == nil else { continue }
+                await refreshTranscriptSilently()
+            }
         }
         .onDisappear { stopStreaming(preservePartial: false) }
         .sheet(item: $pendingApproval) { a in
@@ -412,10 +435,27 @@ struct ChatSessionView: View {
     private func loadTranscript() async {
         guard !sessionID.isEmpty else { return } // new chat: empty transcript
         do {
-            messages = try await api.sessionMessages(project: project, id: sessionID, provider: provider)
+            let snapshot = try await api.sessionSnapshot(project: project, id: sessionID,
+                                                         provider: provider)
+            messages = snapshot.messages
+            transcriptRevision = snapshot.revision
             loadError = nil
         } catch {
             loadError = error.localizedDescription
+        }
+    }
+
+    private func refreshTranscriptSilently() async {
+        do {
+            let snapshot = try await api.sessionSnapshot(project: project, id: sessionID,
+                                                         provider: provider,
+                                                         revision: transcriptRevision)
+            guard !snapshot.notModified else { return }
+            if messages != snapshot.messages { messages = snapshot.messages }
+            transcriptRevision = snapshot.revision
+        } catch {
+            // Preserve the last good transcript. Reachability owns the visible
+            // offline state; a single foreground poll must not blank the chat.
         }
     }
 
