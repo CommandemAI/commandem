@@ -17,6 +17,14 @@ func TestPreflightVerifyCommand(t *testing.T) {
 	if err := os.WriteFile(nonExecutable, []byte("exit 0\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	spacedDir := filepath.Join(dir, "with space")
+	if err := os.Mkdir(spacedDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	spacedExecutable := filepath.Join(spacedDir, "gate.sh")
+	if err := os.WriteFile(spacedExecutable, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	tests := []struct {
 		name    string
@@ -27,6 +35,8 @@ func TestPreflightVerifyCommand(t *testing.T) {
 		{name: "shell expression stays deferred", command: "go test ./..."},
 		{name: "relative project path stays deferred", command: "./scripts/verify.sh"},
 		{name: "executable absolute path", command: executable},
+		{name: "unquoted executable path with spaces", command: spacedExecutable, want: "shell-quote"},
+		{name: "quoted executable path with spaces", command: "'" + spacedExecutable + "'"},
 		{name: "missing absolute path", command: filepath.Join(dir, "missing.sh"), want: "unavailable"},
 		{name: "directory", command: dir, want: "is a directory"},
 		{name: "non executable", command: nonExecutable, want: "not executable"},

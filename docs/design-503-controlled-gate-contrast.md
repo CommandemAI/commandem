@@ -82,3 +82,19 @@ and hashes the verifier programs, proves the generic verifier green and every
 deliverable verifier red at the base, fires the endpoint classifier's positive
 control, randomizes the cell order, and freezes `plan.json`. `--execute`
 refuses if either runner or verifier hashes drift.
+
+### Instrument amendment 1 (before any valid cell)
+
+The first v1 cell spent two Codex turns and then stopped honestly because the
+absolute verifier path contained `Application Support` and the runner passed it
+unquoted to `sh -c`. Commandem's path preflight saw the executable but skipped
+validation as soon as it saw whitespace, so the missing-quote defect survived
+the zero-spend controls. The cell produced a blocked receipt and is retained as
+infrastructure evidence; it is not an outcome and will not be retried or pooled.
+
+The v2 runner shell-quotes every verifier path before it reaches Commandem. The
+product preflight now also refuses an exact existing executable path containing
+whitespace with a shell-quote instruction, preventing this spend class for
+future callers. Because the runner changed, v1 remains immutable in its archive
+and the full randomized plan is frozen again under a new v2 root before the
+first valid model call.

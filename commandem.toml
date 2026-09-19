@@ -5229,6 +5229,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   note = "SHIPPED in the same session as the phase-344 instrument failure. Trigger: orchestrate accepted --verify /private/tmp/commandem-gate-b-verify.sh even though it did not exist, then spent USD 25.85 before all five workers discovered the failure. Mechanism: standalone absolute verifier paths were only passed to sh -c after an agent declared completion. Change: preflightVerifyCommand rejects missing, directory, or non-executable standalone absolute paths before orchestrate detaches, conduct decomposes, or autopilot starts. Relative project paths and shell expressions remain deferred because their meaning belongs to the worker worktree. Verification: focused Go test passes; live probes of all three verbs exit 2, emit zero JSON stdout for orchestrate/conduct, and make no model call."
   issue = 0
 
+  [[phase.comment]]
+    text = "2026-09-19 follow-up from phase 503: an exact existing verifier path containing whitespace passed the standalone preflight but sh -c split it. Preflight now refuses that unquoted form before spend and tells callers to shell-quote the path; focused regression test covers raw rejection and quoted acceptance."
+    at = "2026-09-19T09:41:18Z"
+
 [[phase]]
   design = "docs/design-503-controlled-gate-contrast.md"
   title = "Controlled gate-design contrast with a frozen A/B verifier"
@@ -5253,6 +5257,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Publish paired estimate, bootstrap interval, exact McNemar test, attrition, and cost"
+
+  [[phase.comment]]
+    text = "Instrument amendment 1: the first v1 cell is invalid and retained as infrastructure evidence. Its absolute verifier path contained Application Support and reached sh -c unquoted; Codex implemented the task, got the false verifier failure, identified the launcher defect, and stopped AUTOPILOT_BLOCKED after 2 turns at reported USD 0.00. No endpoint was recorded. Runner now shell-quotes verifier paths; all controls and hashes were re-frozen under v2 before any valid cell."
+    at = "2026-09-19T09:41:18Z"
 
 [[phase]]
   title = "Export a reviewable evidence bundle for one agent run"
