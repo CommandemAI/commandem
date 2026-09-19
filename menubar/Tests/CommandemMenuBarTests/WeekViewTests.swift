@@ -1,0 +1,34 @@
+import XCTest
+@testable import CommandemMenuBar
+
+final class WeekViewTests: XCTestCase {
+    func testSnapshotDecodesBackendContract() throws {
+        let json = #"""
+        {
+          "schema_version":1,"week":"2026-W38","generated_at":"2026-09-19T12:00:00Z",
+          "needs_you":[],
+          "committed":[{"ref":"Commandem#505","project":"Commandem","phase":505,"title":"Week","status":"now","committed_at":"2026-09-19T12:00:00Z"}],
+          "candidates":[{"project":"Pathem","working_dir":"/tmp/p","index":12,"title":"Ship","status":"next"}],
+          "finished":[{"project":"Commandem","task":"Build Week","kind":"autopilot","reason":"completed","finished_at":"2026-09-19T11:00:00Z"}],
+          "reminders":[],
+          "usage":{"demotions":0,"escalations":0,"schema_version":1,"rows":[{"provider":"openai","kind":"api","window":"7d","used_pct":null,"amount_usd":2.5,"freshness":3,"source":"receipts"}]},
+          "digest":{"period":"7d","since":"2026-09-12T12:00:00Z","until":"2026-09-19T12:00:00Z","projects":[],"total_commits":21,"active_count":4},
+          "source_ms":{"inbox":100}
+        }
+        """#.data(using: .utf8)!
+        let snapshot = try JSONDecoder().decode(CommandemWeek.Snapshot.self, from: json)
+        XCTAssertEqual(snapshot.week, "2026-W38")
+        XCTAssertEqual(snapshot.committed.first?.ref, "Commandem#505")
+        XCTAssertEqual(snapshot.candidates.first?.ref, "Pathem#12")
+        XCTAssertEqual(snapshot.finished.first?.reason, "completed")
+        XCTAssertEqual(snapshot.usage.rows.first?.amount_usd, 2.5)
+        XCTAssertEqual(snapshot.digest.total_commits, 21)
+    }
+
+    func testMutationArgsToggleFromCurrentState() {
+        XCTAssertEqual(CommandemWeek.mutationArgs(ref: "Commandem#505", committed: false),
+                       ["week", "--commit", "Commandem#505", "--json"])
+        XCTAssertEqual(CommandemWeek.mutationArgs(ref: "Commandem#505", committed: true),
+                       ["week", "--uncommit", "Commandem#505", "--json"])
+    }
+}

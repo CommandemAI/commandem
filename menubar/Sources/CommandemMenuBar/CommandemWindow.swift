@@ -336,6 +336,10 @@ struct CommandemWindowView: View {
     // (the dual panes), with the sidebar still visible. Toggled by the title-bar
     // home button; overlays detailPanes so the panes dim beneath it.
     @State private var homeActive = false
+    // Week is a sibling super-pane over the project panes. It is opened from
+    // Home/the command palette/more menu, without adding permanent titlebar
+    // chrome for a flow used a few times each week.
+    @State private var weekActive = false
     // Settings as an elevated SUPER-PANE (like the command center), instead of
     // the cramped separate Settings window -- far more room to edit.
     @State private var settingsActive = false
@@ -839,6 +843,7 @@ struct CommandemWindowView: View {
         [
             PaletteCommand(title: "Overview") { selection = nil },
             PaletteCommand(title: "Notifications (everything that needs you)") { openNotificationCenter() },
+            PaletteCommand(title: "Week (weekly review)") { openWeek() },
             PaletteCommand(title: "Peer review workspace") {
                 initialReviewID = nil
                 showReviews = true
@@ -846,14 +851,14 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Roadmap board") { showRoadmapBoard = true },
             PaletteCommand(title: "Agent runs") { showAgents = true },
             PaletteCommand(title: "Runner control") { showRunner = true },
-            PaletteCommand(title: "Home (command center)") { notifCenterActive = false; homeActive = true },
+            PaletteCommand(title: "Home (command center)") { openHome() },
             // Review C3: "Broadcast" IS the home inlet -- one canonical
             // broadcast surface, so every entry point focuses it.
             PaletteCommand(title: "Broadcast (run/queue/goal across projects)") {
-                notifCenterActive = false; homeActive = true; model.pendingInletMode = "goal"
+                openHome(inlet: "goal")
             },
             PaletteCommand(title: "Announce to active chats") {
-                notifCenterActive = false; homeActive = true; model.pendingInletMode = "announce"
+                openHome(inlet: "announce")
             },
             PaletteCommand(title: "Review & merge agent branches") { showBranchReview = true },
             PaletteCommand(title: "Agent runs (live monitor)") { showRunMonitor = true },
@@ -862,7 +867,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Engineering health") { showHealth = true },
             PaletteCommand(title: "HTTP monitor") { showMonitor = true },
             PaletteCommand(title: "Provider usage") { showUsage = true },
-            PaletteCommand(title: "Settings (default model, appearance)") { homeActive = false; notifCenterActive = false; settingsActive = true },
+            PaletteCommand(title: "Settings (default model, appearance)") { showSettingsPane() },
             PaletteCommand(title: "Activity chart") { showInsights = true },
             PaletteCommand(title: "Activity log") { showActivity = true },
             PaletteCommand(title: "Tool approvals") { showApprovals = true },
@@ -1541,8 +1546,7 @@ struct CommandemWindowView: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 340)
             Button {
-                notifCenterActive = false
-                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { homeActive = true }
+                openHome()
             } label: {
                 Label("Open Command Center", systemImage: "square.stack.3d.up")
             }
@@ -1685,9 +1689,69 @@ struct CommandemWindowView: View {
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 
+    @ViewBuilder private var weekSuperPane: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Image(systemName: "calendar.badge.clock").foregroundStyle(Color.accentColor)
+                Text("Week").font(.headline)
+                Spacer()
+                Button {
+                    withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).font(.title3)
+                }
+                .buttonStyle(.borderless)
+                .keyboardShortcut(.cancelAction)
+                .help("Close Week (Esc)")
+            }
+            .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+            Divider()
+            WeekView(model: model, onOpenProject: { project in
+                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
+                model.navigate(to: project, reason: "opened from Week")
+            }, onOpenPhase: { project, phase in
+                let state = chatRegistry.viewState(for: project)
+                state.tab = .roadmap
+                state.roadmapFocus = TranscriptDoc.RoadmapRef(phase: phase)
+                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
+                model.navigate(to: project, reason: "opened Week phase")
+            })
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .themedSurface(.surface, fallback: .regularMaterial)
+        .overlay(alignment: .leading) {
+            Rectangle().fill(.black.opacity(0.12)).frame(width: 0.5)
+        }
+        .shadow(color: .black.opacity(0.18), radius: 16, x: -2)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    private func openHome(inlet: String? = nil) {
+        weekActive = false
+        settingsActive = false
+        notifCenterActive = false
+        if let inlet { model.pendingInletMode = inlet }
+        withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { homeActive = true }
+    }
+
+    private func showSettingsPane() {
+        weekActive = false
+        homeActive = false
+        notifCenterActive = false
+        withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { settingsActive = true }
+    }
+
+    private func openWeek() {
+        homeActive = false
+        settingsActive = false
+        notifCenterActive = false
+        withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = true }
+    }
+
     // openNotificationCenter shows the center super-pane, closing the sibling
     // super-panes first so only one is up at a time.
     private func openNotificationCenter() {
+        weekActive = false
         homeActive = false
         settingsActive = false
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { notifCenterActive = true }
@@ -1986,9 +2050,7 @@ struct CommandemWindowView: View {
             }
             .help("Provider usage and subscription quota")
             Button {
-                homeActive = false
-                notifCenterActive = false
-                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { settingsActive = true }
+                showSettingsPane()
             } label: {
                 Image(systemName: "gearshape")
             }
@@ -1997,6 +2059,7 @@ struct CommandemWindowView: View {
                 Button { openNotificationCenter() } label: {
                     Label("Notifications (needs you, approvals, blocked)", systemImage: "bell.badge")
                 }
+                Button { openWeek() } label: { Text("Week (weekly review)") }
                 Button { showRoadmapBoard = true } label: { Label("Roadmap board", systemImage: "square.grid.3x1.below.line.grid.1x2") }
                 Divider()
                 Button { selection = nil } label: { Label("Overview", systemImage: "house") }
@@ -2010,8 +2073,8 @@ struct CommandemWindowView: View {
                 Divider()
                 Button { showAgents = true } label: { Label("Agents", systemImage: "brain") }
                 Button { showRunner = true } label: { Label("Runner", systemImage: "play.circle") }
-                Button { notifCenterActive = false; homeActive = true } label: { Label("Home (command center)", systemImage: "house") }
-                Button { notifCenterActive = false; homeActive = true; model.pendingInletMode = "goal" } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
+                Button { openHome() } label: { Label("Home (command center)", systemImage: "house") }
+                Button { openHome(inlet: "goal") } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
                 Button { showDiscover = true } label: { Label("Discover recipes", systemImage: "square.grid.2x2") }
                 Button { showBranchReview = true } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
                 Button { showRunMonitor = true } label: { Label("Agent runs", systemImage: "gauge.with.dots.needle.67percent") }
@@ -2598,6 +2661,7 @@ struct CommandemWindowView: View {
                     // EXISTING overlay closure (NOT a new .overlay modifier) so
                     // CommandemWindow.body does not grow past the type-check ceiling.
                     if notifCenterActive { notificationCenterSuperPane }
+                    if weekActive { weekSuperPane }
                     // Recent-project switcher HUD (phase 165). Folded into this
                     // EXISTING overlay closure rather than added as a new
                     // .overlay modifier, so CommandemWindow.body does not grow
@@ -2874,7 +2938,7 @@ struct CommandemWindowView: View {
             case "runner": showRunner = true
             case "runMonitor": showRunMonitor = true
             case "receipts": openReceipts()
-            case "commandCenter": notifCenterActive = false; homeActive = true; model.pendingInletMode = "goal"
+            case "commandCenter": openHome(inlet: "goal")
             case "brief": showBrief = true
             case "discover": showDiscover = true
             case "changelog": showChangelog = true
@@ -2883,18 +2947,19 @@ struct CommandemWindowView: View {
             case "manageGroups": showManageGroups = true
             case "shortcuts": showShortcuts = true
             case "help": showHelp = true
-            case "settings": notifCenterActive = false; settingsActive = true
+            case "settings": showSettingsPane()
             case "notifications": openNotificationCenter()
-            case "missionControl": notifCenterActive = false; homeActive = true
-            case "home": notifCenterActive = false; homeActive = true
-            case "broadcast": notifCenterActive = false; homeActive = true; model.pendingInletMode = "goal"
-            case "announce": notifCenterActive = false; homeActive = true; model.pendingInletMode = "announce"
+            case "week": openWeek()
+            case "missionControl": openHome()
+            case "home": openHome()
+            case "broadcast": openHome(inlet: "goal")
+            case "announce": openHome(inlet: "announce")
             case "saveWorkspace": workspaceName = ""; workspaceNamePrompt = true
             case "palette:overview": selection = nil
             // The assembled home (the command-center super-pane over a cleared
             // selection). Used by the live-snapshot harness to capture the
             // real OverviewView in its shipped host.
-            case "overview": selection = nil; notifCenterActive = false; homeActive = true
+            case "overview": selection = nil; openHome()
             // Navigation.
             case "nextProject": moveSelection(1)
             case "prevProject": moveSelection(-1)
