@@ -66,6 +66,7 @@ final class AgentCopyGuardTests: XCTestCase {
         ("UsageWebView.swift", "claude.ai · subscription usage"), // Embedded Claude subscription site.
         ("UsageWebView.swift", "Clears the embedded claude.ai session"), // That website's authentication session.
         ("UsageWebView.swift", "Live, authenticated claude.ai page rendered in-app."), // That website's authentication disclosure.
+        ("WorkModes.swift", "claude/"), // Built-in Mission role bindings use provider/model routing IDs, never display copy.
     ]
 
     private static func violations(_ source: String, file: String) -> [CopyLiteral] {
