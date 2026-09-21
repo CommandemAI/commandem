@@ -27,12 +27,11 @@ import (
 
 const maxGraphNodes = 500
 
-// sessionProfiles returns every distinct state root for a provider. A managed
-// profile wins when the inherited default points at the same directory (for
-// example when commandem itself is launched from inside that named Codex
-// profile), so the account label still identifies the real owner.
+// sessionProfiles returns every distinct configured state root for a provider.
+// A managed profile wins if a registry entry happens to point at the physical
+// default directory, so the account label still identifies the explicit owner.
 func sessionProfiles(agent string) []agentaccount.Profile {
-	profiles, err := agentaccount.List(agent)
+	profiles, err := agentaccount.StorageProfiles(agent)
 	if err != nil {
 		return nil
 	}
