@@ -19,6 +19,32 @@ enum FileLinkOpen {
         UserDefaults.standard.string(forKey: prefKey) ?? "pane"
     }
 
+    /// Resolve the forms a Markdown renderer can attach to an absolute local
+    /// file link. Foundation preserves `[doc](/Users/me/repo/doc.md)` as a URL
+    /// with no scheme, while an explicitly-authored file URL arrives with the
+    /// `file` scheme. Neither should be handed to the browser: both are file
+    /// navigation intents and belong on the same in-app route as tool file
+    /// chips. Web/custom schemes and relative paths deliberately stay nil.
+    static func localPath(fromMarkdownURL url: URL) -> String? {
+        let scheme = url.scheme?.lowercased()
+        guard scheme == nil || scheme == "file" else { return nil }
+        if scheme == "file", let host = url.host, !host.isEmpty, host != "localhost" {
+            return nil
+        }
+        let decoded = url.path.removingPercentEncoding ?? url.path
+        guard decoded.hasPrefix("/"), !decoded.hasPrefix("//") else { return nil }
+        return URL(fileURLWithPath: decoded).standardizedFileURL.path
+    }
+
+    /// Shared click decision for SwiftUI Text and the settled NSTextView.
+    /// Returning false tells each renderer to retain its normal URL behavior.
+    @discardableResult
+    static func routeMarkdownURL(_ url: URL, open: (String) -> Void) -> Bool {
+        guard let path = localPath(fromMarkdownURL: url) else { return false }
+        open(path)
+        return true
+    }
+
     /// open routes an ABSOLUTE file path (what a file tool reports) either to the
     /// in-app pane or to VS Code. Falls back to VS Code when the pane can't show
     /// it (unknown project, or the file is outside the repo, so there's no
