@@ -3283,6 +3283,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "PHYSICAL CLAUDE PASS 2026-09-19. The owner confirmed a full Claude reply appeared on the paired iPhone after the structured-envelope replacement build. This proves the exact Claude phone-to-Mac dispatch, streamed response rendering, and normal stream completion path on physical hardware. Remaining Phase 349 gate: force and decide one real tool approval from the phone; broader cancellation and run-diff checks remain."
     at = "2026-09-19T17:24:25Z"
 
+  [[phase.comment]]
+    text = "NEGATIVE PHYSICAL APPROVAL RESULT 2026-09-21. A watched Claude turn produced a real Bash confirmation (cat of a harmless 0600 /tmp challenge); the shared registry held it for the full five-minute gate, but the owner reported no row on the iPhone and the request timed out denied. A model-free diagnostic then proved the live GET /api/approvals handler returned one redacted item and the iOS Swift decoder parsed that exact payload, narrowing the remaining uncertainty to the installed phone surface/request path rather than registry publication, server projection, or payload decoding. Owner paused mobile tests before the UI path was instrumented further. Separately, Phase 517 now provides a wireless physical-device harness for the eventual retest."
+    at = "2026-09-21T05:08:29Z"
+
 [[phase]]
   title = "Chat content escape hatches: clickable file links + system share"
   status = "done"
@@ -5664,4 +5668,28 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "PHYSICAL PASS 2026-09-19. After release installation, the owner found Settings > Mobile, generated the pairing QR, scanned it from the physical iPhone, and reported “Paired and status loaded.” Combined with the inspected deterministic Mobile snapshot and the 1,438-test full suite, the dedicated destination is implemented and verified."
     at = "2026-09-19T22:20:36Z"
+
+[[phase]]
+  design = "docs/design-517-wireless-iphone-test-harness.md"
+  title = "Run physical iPhone tests over Xcode wireless pairing"
+  status = "done"
+  note = "Trigger: physical mobile acceptance repeatedly depended on reconnecting a USB cable. Evidence: CoreDevice already reports the paired iPhone as connected over localNetwork with a live developer tunnel, and xcodebuild lists it as an eligible physical destination. Add a wireless-first discovery and test harness that selects a connected physical iOS device dynamically, reports the active transport, and retains USB as an automatic fallback."
+  milestone = "Mobile remote access"
+  issue = 0
+
+  [[phase.task]]
+    title = "Discover a paired physical iOS device without committing its name or UDID"
+    done = true
+
+  [[phase.task]]
+    title = "Add status, build, test, install, launch, and screenshot commands over CoreDevice"
+    done = true
+
+  [[phase.task]]
+    title = "Document one-time wireless pairing, fallback behavior, and verify the live localNetwork tunnel"
+    done = true
+
+  [[phase.comment]]
+    text = "IMPLEMENTED 2026-09-21. Trigger: physical iPhone checks repeatedly paused for a USB reconnect. Evidence: live CoreDevice discovery reports the paired physical phone over transportType=localNetwork with a connected developer tunnel and Developer Mode enabled; xcodebuild independently lists the dynamically discovered UDID as an eligible iOS destination. Change: scripts/ios_device.py discovers paired physical iOS devices without persisting names/IDs and exposes status, build, full XCTest, build+install, launch, and screenshot actions; Make targets and operator docs cover the one-time pairing, IOS_DEVICE disambiguation, unlock requirement, and automatic USB fallback. Verification: 4 parser/selection tests pass, py_compile passes, make ios-device-status reports wireless ready, and the discovered device matches an Xcode destination. Claim boundary: per owner instruction, the paused physical acceptance suite was not resumed; this closes the apparatus, not Phase 349."
+    at = "2026-09-21T05:08:28Z"
 # <<< commandem roadmap <<<

@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+import importlib.util
+from pathlib import Path
+import unittest
+
+
+SPEC = importlib.util.spec_from_file_location(
+    "ios_device", Path(__file__).with_name("ios_device.py")
+)
+ios_device = importlib.util.module_from_spec(SPEC)
+assert SPEC.loader is not None
+SPEC.loader.exec_module(ios_device)
+
+
+def record(*, name="Test Phone", udid="PHONE-1", transport="localNetwork", reality="physical"):
+    return {
+        "identifier": "CORE-" + udid,
+        "properties": {
+            "hardware": {
+                "platform": "iOS", "reality": reality, "deviceType": "iPhone",
+                "marketingName": "Test iPhone", "udid": udid,
+            },
+            "connection": {
+                "pairingState": "paired", "state": "connected",
+                "transportType": transport, "tunnelIPAddressString": "fd00::1",
+            },
+            "state": {
+                "name": name, "developerModeStatus": {"enabled": {"mode": 1}},
+            },
+            "software": {"osVersionNumber": {"stringValue": "27.2"}},
+        },
+    }
+
+
+class DeviceSelectionTests(unittest.TestCase):
+    def payload(self, *items):
+        return {"result": {"devices": list(items)}}
+
+    def test_selects_only_connected_physical_ios_device(self):
+        phone = record()
+        simulator = record(udid="SIM-1", transport="sameMachine", reality="simulated")
+        selected = ios_device.choose_device(self.payload(simulator, phone))
+        self.assertEqual(selected["udid"], "PHONE-1")
+        self.assertEqual(selected["transport"], "localNetwork")
+        self.assertEqual(selected["tunnel"], "connected")
+
+    def test_multiple_devices_require_explicit_selector(self):
+        payload = self.payload(record(), record(name="Spare", udid="PHONE-2"))
+        with self.assertRaisesRegex(ios_device.DeviceError, "multiple"):
+            ios_device.choose_device(payload)
+        self.assertEqual(ios_device.choose_device(payload, "PHONE-2")["name"], "Spare")
+
+    def test_legacy_devicectl_shape_remains_supported(self):
+        legacy = {
+            "identifier": "LEGACY-1",
+            "hardwareProperties": {"platform": "iOS", "deviceType": "iPhone", "udid": "PHONE-L"},
+            "connectionProperties": {
+                "pairingState": "paired", "state": "connected",
+                "transportType": "wired", "tunnelState": "connected",
+            },
+            "deviceProperties": {"name": "Legacy", "developerModeStatus": "enabled"},
+        }
+        selected = ios_device.choose_device(self.payload(legacy))
+        self.assertEqual(selected["udid"], "PHONE-L")
+        self.assertTrue(selected["developer_mode"])
+
+    def test_unavailable_device_is_explained(self):
+        with self.assertRaisesRegex(ios_device.DeviceError, "wake the phone"):
+            ios_device.choose_device(self.payload())
+
+
+if __name__ == "__main__":
+    unittest.main()
+

@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal install-sweep verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim vet fmt lint coverage vulncheck golangci ci-local hooks man recipes-index gallery snapshots live-snapshots soak cli-docs
+.PHONY: build install universal install-sweep verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local hooks man recipes-index gallery snapshots live-snapshots soak cli-docs
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -137,6 +137,21 @@ ios-test-sim:
 	cd ios && xcodebuild test -project Commandem.xcodeproj -scheme Commandem \
 		-destination '$(IOS_SIM)' -derivedDataPath build \
 		CODE_SIGNING_ALLOWED=NO -quiet
+# Physical-device lane. Xcode/CoreDevice selects Wi-Fi when its paired tunnel
+# is available and falls back to USB automatically. IOS_DEVICE is needed only
+# when more than one paired physical iOS device is connected.
+ios-device-status:
+	IOS_DEVICE='$(IOS_DEVICE)' ./scripts/ios_device.py status
+ios-device-build:
+	IOS_DEVICE='$(IOS_DEVICE)' ./scripts/ios_device.py build
+ios-device-test:
+	IOS_DEVICE='$(IOS_DEVICE)' ./scripts/ios_device.py test
+ios-device-install:
+	IOS_DEVICE='$(IOS_DEVICE)' ./scripts/ios_device.py install
+ios-device-launch:
+	IOS_DEVICE='$(IOS_DEVICE)' ./scripts/ios_device.py launch
+ios-device-screenshot:
+	IOS_DEVICE='$(IOS_DEVICE)' ./scripts/ios_device.py screenshot '$(IOS_SCREENSHOT)'
 # Visual harness: render every menubar view off-screen to PNGs so a UI change
 # can be eyeballed (and diffed against a prior run) before shipping. macOS +
 # a debug build only; renders to $(SNAPDIR) (default ./menubar/.snapshots).

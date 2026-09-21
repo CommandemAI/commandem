@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""Wireless-first physical iOS build, test, and device control.
+
+CoreDevice owns transport selection. Once Xcode has paired a phone, the same
+UDID works over a local-network developer tunnel or USB. This wrapper discovers
+that UDID at runtime so no personal device identifier enters the repository.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from typing import Any
+
+
+ROOT = Path(__file__).resolve().parents[1]
+IOS_DIR = ROOT / "ios"
+PROJECT = IOS_DIR / "Commandem.xcodeproj"
+DERIVED = IOS_DIR / "build-device"
+BUNDLE_ID = "com.scarcrux.commandem"
+
+
+class DeviceError(RuntimeError):
+    pass
+
+
+def _section(record: dict[str, Any], current: str, legacy: str) -> dict[str, Any]:
+    value = record.get("properties", {}).get(current)
+    if isinstance(value, dict):
+        return value
+    value = record.get(legacy)
+    return value if isinstance(value, dict) else {}
+
+
+def physical_ios_devices(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return normalized, connected physical iOS records from devicectl JSON."""
+    found: list[dict[str, Any]] = []
+    for raw in payload.get("result", {}).get("devices", []):
+        hardware = _section(raw, "hardware", "hardwareProperties")
+        connection = _section(raw, "connection", "connectionProperties")
+        state = _section(raw, "state", "deviceProperties")
+        platform = str(hardware.get("platform", ""))
+        reality = str(hardware.get("reality", ""))
+        device_type = str(hardware.get("deviceType", ""))
+        paired = str(connection.get("pairingState", "")).lower()
+        connected = str(connection.get("state", "")).lower()
+        transport = str(connection.get("transportType", "unknown"))
+        is_ios = platform.lower() == "ios" or device_type.lower() in {"iphone", "ipad"}
+        is_physical = reality.lower() == "physical" or (
+            reality == "" and transport not in {"sameMachine", "simulator"}
+        )
+        if not (is_ios and is_physical and paired == "paired" and connected == "connected"):
+            continue
+        udid = str(hardware.get("udid") or raw.get("identifier") or "")
+        if not udid:
+            continue
+        developer = state.get("developerModeStatus")
+        if isinstance(developer, dict):
+            developer_enabled = bool(developer.get("enabled"))
+        else:
+            developer_enabled = str(developer).lower() == "enabled"
+        tunnel = str(
+            connection.get("tunnelState")
+            or ("connected" if connection.get("tunnelIPAddressString") else "unknown")
+        )
+        software = _section(raw, "software", "deviceProperties")
+        version = software.get("osVersionNumber", "")
+        if isinstance(version, dict):
+            version = version.get("stringValue", "")
+        found.append(
+            {
+                "udid": udid,
+                "core_id": str(raw.get("identifier", "")),
+                "name": str(state.get("name") or raw.get("name") or "physical iOS device"),
+                "model": str(hardware.get("marketingName") or device_type or "iOS device"),
+                "os": str(version),
+                "transport": transport,
+                "tunnel": tunnel,
+                "developer_mode": developer_enabled,
+            }
+        )
+    return found
+
+
+def choose_device(payload: dict[str, Any], selector: str = "") -> dict[str, Any]:
+    devices = physical_ios_devices(payload)
+    if selector:
+        exact = [
+            d
+            for d in devices
+            if selector.casefold() in {
+                d["udid"].casefold(), d["core_id"].casefold(), d["name"].casefold()
+            }
+        ]
+        matches = exact or [d for d in devices if selector.casefold() in d["name"].casefold()]
+        if len(matches) == 1:
+            return matches[0]
+        if not matches:
+            raise DeviceError("IOS_DEVICE did not match a connected, paired physical iOS device")
+        raise DeviceError("IOS_DEVICE matched more than one connected physical iOS device")
+    if len(devices) == 1:
+        return devices[0]
+    if not devices:
+        raise DeviceError(
+            "no connected, paired physical iOS device; wake the phone and verify Xcode Device Hub pairing"
+        )
+    raise DeviceError("multiple physical iOS devices are connected; set IOS_DEVICE to a name or UDID")
+
+
+def discover(selector: str = "") -> dict[str, Any]:
+    with tempfile.NamedTemporaryFile(prefix="commandem-devices-", suffix=".json") as output:
+        subprocess.run(
+            [
+                "xcrun", "devicectl", "list", "devices",
+                "--omit-deprecated-fields-in-json", "--json-output", output.name,
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+        output.seek(0)
+        return choose_device(json.load(output), selector)
+
+
+def run(command: list[str]) -> None:
+    subprocess.run(command, check=True)
+
+
+def destination(device: dict[str, Any]) -> str:
+    return f"platform=iOS,id={device['udid']}"
+
+
+def require_project() -> None:
+    if not PROJECT.exists():
+        raise DeviceError(
+            "generated Xcode project is missing; run 'cd ios && xcodegen generate', "
+            "then select your Team once in Xcode"
+        )
+
+
+def xcode(action: str, device: dict[str, Any]) -> None:
+    require_project()
+    run(
+        [
+            "xcodebuild", action,
+            "-project", str(PROJECT),
+            "-scheme", "Commandem",
+            "-destination", destination(device),
+            "-derivedDataPath", str(DERIVED),
+            "-allowProvisioningUpdates",
+        ]
+    )
+
+
+def report(device: dict[str, Any]) -> None:
+    wireless = device["transport"] == "localNetwork"
+    link = "wireless" if wireless else f"cable/fallback ({device['transport']})"
+    version = f" · iOS {device['os']}" if device["os"] else ""
+    print(f"Device: {device['model']}{version}")
+    print(f"Connection: {link}")
+    print(f"Developer tunnel: {device['tunnel']}")
+    print(f"Developer Mode: {'enabled' if device['developer_mode'] else 'not reported enabled'}")
+    print(f"Wireless ready: {'yes' if wireless and device['tunnel'] == 'connected' else 'no'}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "action",
+        choices=("status", "id", "build", "test", "install", "launch", "screenshot"),
+        nargs="?",
+        default="status",
+    )
+    parser.add_argument("output", nargs="?", help="PNG path for screenshot")
+    args = parser.parse_args(argv)
+    try:
+        device = discover(os.environ.get("IOS_DEVICE", "").strip())
+        if args.action == "status":
+            report(device)
+        elif args.action == "id":
+            print(device["udid"])
+        elif args.action in {"build", "test"}:
+            xcode(args.action, device)
+        elif args.action == "install":
+            xcode("build", device)
+            app = DERIVED / "Build/Products/Debug-iphoneos/Commandem.app"
+            if not app.exists():
+                raise DeviceError(f"device build did not produce {app}")
+            run(["xcrun", "devicectl", "device", "install", "app", "--device", device["udid"], str(app)])
+        elif args.action == "launch":
+            run(
+                [
+                    "xcrun", "devicectl", "device", "process", "launch",
+                    "--device", device["udid"], "--terminate-existing", BUNDLE_ID,
+                ]
+            )
+        elif args.action == "screenshot":
+            output = Path(args.output or "/tmp/commandem-iphone.png").expanduser().resolve()
+            output.parent.mkdir(parents=True, exist_ok=True)
+            run(
+                [
+                    "xcrun", "devicectl", "device", "capture", "screenshot",
+                    "--device", device["udid"], "--destination", str(output),
+                ]
+            )
+            print(output)
+        return 0
+    except (DeviceError, subprocess.CalledProcessError, json.JSONDecodeError) as error:
+        print(f"commandem iOS device: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
