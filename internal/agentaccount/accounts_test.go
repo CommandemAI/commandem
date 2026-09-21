@@ -100,3 +100,29 @@ func TestRuntimeHomePreservesExplicitDefaultOverride(t *testing.T) {
 		t.Fatalf("runtime home = %q, want explicit inherited root %q", got, root)
 	}
 }
+
+func TestStorageProfilesIgnoreSelectedRuntimeHome(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HOME", root)
+	t.Setenv("COMMANDEM_HOME", filepath.Join(root, "support"))
+	t.Setenv("CODEX_HOME", "")
+	named, err := Add("codex", "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CODEX_HOME", named.Home)
+
+	profiles, err := StorageProfiles("codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(profiles) != 2 {
+		t.Fatalf("StorageProfiles = %+v, want default and work", profiles)
+	}
+	if profiles[0].Name != DefaultName || profiles[0].Home != filepath.Join(root, ".codex") {
+		t.Fatalf("physical default = %+v, want %s", profiles[0], filepath.Join(root, ".codex"))
+	}
+	if profiles[1].Name != "work" || profiles[1].Home != named.Home {
+		t.Fatalf("named profile = %+v, want work at %s", profiles[1], named.Home)
+	}
+}
