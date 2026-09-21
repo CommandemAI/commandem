@@ -1,35 +1,45 @@
-# Phase 523 design: clear notification center
+# Phase 523 design: clear board-message notifications
 
-Status: implementation
+Status: corrected scope after same-session field feedback
 
 ## Trigger and evidence
 
-The unified notification center has per-row actions and Refresh, but no bulk
-clear control. The absence is visible in `NotificationCenterView.toolbar`, and
-the merged feed repopulates subprocess-backed rows every 25 seconds. A local
-removal without durable identity therefore appears to work and then reverses.
+The Home **Messages** card shows cross-project message-board notes and an unread
+count. Opening one project's Board tab marks that project's inbound messages
+read, but Home has no fleet-wide action for clearing the board unread badges.
 
-## Behavior
+The first implementation misread "board message notifications" as the unified
+Notifications center and added a bulk dismissal there. Field feedback caught the
+scope error immediately: that action hid regular attention/run notifications and
+did not touch board unread state. The local dismissal ledger from that action was
+removed to restore the hidden notifications, and the notification-center change
+is reverted in this phase.
 
-Add **Clear all** to the notification-center toolbar. It clears the currently
-visible notification rows after a confirmation that says underlying work is
-unchanged. Clearing a notification never approves a tool, approves a run,
-merges a branch, stops a run, dismisses an update, or changes repository state.
+## Correct behavior
 
-Dismissals are local user state keyed by both stable source identity and the
-displayed signal content. The exact observation stays hidden across refresh and
-relaunch. A changed title or detail produces a new key and resurfaces, so a new
-failure or changed request is not masked by an old dismissal. The bounded ledger
-keeps at most 500 keys.
+Add **Clear all** to Home's Messages header. Keeping the control visible makes
+older unread messages clearable even when the recent ten-row preview happens to
+contain only read messages. It invokes the canonical operation:
 
-Existing row actions retain their source semantics: Allow/Deny decides an
-approval; Dismiss on an attention row acknowledges that project through the CLI;
-opening work can navigate without pretending the work itself is resolved.
+`commandem board --unread --mark-read --json`
+
+That command scopes the unaddressed board read to the active workspace, marks the
+returned message identities read, and preserves the append-only board history.
+JSON mode persists the read state before emitting success. On success, Home
+updates those exact rows immediately and refreshes project status so sidebar
+unread badges clear without waiting for another stream event. On failure, no
+optimistic state is retained and the error is disclosed.
+
+The control does not delete board messages, clear ordinary notifications,
+approve work, or change a project roadmap. Opening an individual Board thread
+keeps its existing per-project mark-read behavior.
 
 ## Verification
 
-- Pure tests pin dismissal identity, changed-signal resurfacing, round-trip
-  persistence, and the 500-entry bound.
-- The notification-center tests and reset-key completeness test pass.
-- A snapshot shows Clear all in the toolbar without clipping.
-- The complete Swift gate passes before installation.
+- A pure test pins that only returned message identities become read.
+- A command-shape test pins the workspace-aware unread/mark-read invocation.
+- The complete Swift gate passes.
+- Home snapshots show the Messages header with Clear all at laptop width.
+- The hermetic CLI end-to-end fixture begins with an unread message, returns it
+  from `--unread --mark-read --json`, and then observes no unread messages while
+  the board history remains present.

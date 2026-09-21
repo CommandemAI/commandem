@@ -59,4 +59,28 @@ enum CommandemBoard {
         else { return 0 }
         return rep.messages.count
     }
+
+    // The Home Messages card's fleet-wide clear operation. The Go verb owns
+    // active-workspace scoping and durable read state; returning the exact ids
+    // lets Home update only what the CLI actually marked instead of pretending
+    // every cached row succeeded.
+    static let markAllReadArgs = ["board", "--unread", "--mark-read", "--json"]
+
+    static func markAllRead(commandemPath: String?) async -> Set<String>? {
+        let r = await CommandemExec.capture(
+            commandemPath: commandemPath, markAllReadArgs)
+        guard r.ok, let data = r.output.data(using: .utf8),
+              let rep = decodeJSON(Report.self, from: data, context: "board-mark-all-read")
+        else { return nil }
+        return Set(rep.messages.map(\.id))
+    }
+
+    static func applyingReadIDs(_ ids: Set<String>,
+                                to messages: [Message]) -> [Message] {
+        messages.map { message in
+            var next = message
+            if ids.contains(next.id) { next.read = true }
+            return next
+        }
+    }
 }

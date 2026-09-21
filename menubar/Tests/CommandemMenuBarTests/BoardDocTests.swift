@@ -84,4 +84,20 @@ final class BoardDocTests: XCTestCase {
         XCTAssertEqual(d.hidden, 0)
         XCTAssertTrue(String(d.text.characters).isEmpty)
     }
+
+    func testFleetClearUsesUnreadMarkReadContract() {
+        XCTAssertEqual(CommandemBoard.markAllReadArgs,
+                       ["board", "--unread", "--mark-read", "--json"])
+    }
+
+    func testFleetClearMarksOnlyReturnedMessageIDs() {
+        let first = msg("alpha", "beta", "first")
+        let second = msg("gamma", "beta", "second")
+        let alreadyRead = msg("delta", "beta", "third", read: true)
+        let updated = CommandemBoard.applyingReadIDs(
+            [second.id], to: [first, second, alreadyRead])
+        XCTAssertFalse(updated[0].read)
+        XCTAssertTrue(updated[1].read)
+        XCTAssertTrue(updated[2].read)
+    }
 }

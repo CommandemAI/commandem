@@ -539,6 +539,16 @@ struct HomeFleetFixture {
     // Remote-node attention chips (S4) for the harness -- the section is
     // otherwise invisible off-screen (it needs a live fleet + stream).
     var fleetNodes: [FleetAttnItem] = []
+    var messages: [CommandemBoard.Message] = [
+        CommandemBoard.Message(
+            id: "board-1", from: "API Server", to: "Mobile App", kind: "handoff",
+            body: "The retry contract is ready for the client.",
+            at: "2026-09-18T21:20:00Z", read: false),
+        CommandemBoard.Message(
+            id: "board-2", from: "Mobile App", to: "all", kind: "status",
+            body: "Navigation verification passed on device.",
+            at: "2026-09-18T21:10:00Z", read: true),
+    ]
     // Recent cross-project lessons for the harness (the memory section is
     // otherwise invisible off-screen -- it needs a populated memory store).
     var lessons: [RecentLesson] = []
@@ -712,6 +722,7 @@ struct HomeFleetFeed: View {
     // Fleet-wide message board (recent notes flowing between projects). Refreshed
     // on open + on the slow tick (board changes rarely -- no per-tick spawn).
     @State private var boardMessages: [CommandemBoard.Message] = []
+    @State private var clearingBoardMessages = false
     // Recent cross-project lessons (the memory moat, visible at home; phase 184
     // S4). Read-only via `recall --recent --json`; refreshed on open + the slow
     // tick (memory changes rarely -- no per-tick spawn).
@@ -982,6 +993,7 @@ struct HomeFleetFeed: View {
             if let f = fixture {
                 runs = f.runs; fixtureApprovals = f.approvals; receipts = f.receipts; git = f.git
                 posture = f.posture; lessons = f.lessons; usageRows = f.usage
+                boardMessages = f.messages
                 inboxRows = f.inbox; nextActionRows = f.nextaction; stalledRows = f.stalled
                 reposRows = f.repos; remindersRows = f.reminders; machineRows = f.machine
                 monitorsRows = f.monitors; spendRows = f.spend
@@ -1261,6 +1273,14 @@ struct HomeFleetFeed: View {
                     Text("\(boardMessages.count)").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
+                Button("Clear all") {
+                    Task { await clearAllBoardMessages() }
+                }
+                .buttonStyle(.plain)
+                .font(.caption)
+                .foregroundStyle(Color.accentColor)
+                .disabled(clearingBoardMessages)
+                .help("Mark every unread board message in the active workspace as read")
             }
             ForEach(boardMessages.prefix(10)) { m in
                 HomeBoardRow(message: m, onOpen: {
@@ -1496,6 +1516,22 @@ struct HomeFleetFeed: View {
            msgs != boardMessages {
             boardMessages = msgs
         }
+    }
+
+    private func clearAllBoardMessages() async {
+        guard !clearingBoardMessages else { return }
+        clearingBoardMessages = true
+        defer { clearingBoardMessages = false }
+        guard let ids = await CommandemBoard.markAllRead(commandemPath: model.commandemPath)
+        else {
+            model.flash("Couldn't clear board-message notifications")
+            return
+        }
+        boardMessages = CommandemBoard.applyingReadIDs(ids, to: boardMessages)
+        model.refreshProjectsFromStatus()
+        model.flash(ids.isEmpty
+            ? "No unread board messages"
+            : "Cleared \(ids.count) board-message notification\(ids.count == 1 ? "" : "s")")
     }
     // Recent cross-project lessons via `recall --recent --json`. Assigns @State
     // only on change (an unchanged poll is a render no-op). Capped at 8 (the

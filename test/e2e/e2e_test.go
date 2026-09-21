@@ -353,9 +353,11 @@ func TestBoardAndTell(t *testing.T) {
 		t.Errorf("sender must not see its own post as unread:\n%s", out)
 	}
 
-	// mark-read clears beta's unread.
-	if _, _, code := c.run("board", "beta", "--mark-read"); code != 0 {
-		t.Errorf("mark-read exit %d", code)
+	// The JSON contract returns the exact unread identities it durably marks;
+	// Home uses those identities to update its cached rows after Clear all.
+	out, _, code = c.run("board", "beta", "--unread", "--mark-read", "--json")
+	if code != 0 || !strings.Contains(out, `"body": "the checker API changed"`) {
+		t.Errorf("unread mark-read JSON: exit %d\n%s", code, out)
 	}
 	if out, _, _ := c.run("board", "beta", "--unread"); !strings.Contains(out, "No unread") {
 		t.Errorf("after mark-read beta should have no unread:\n%s", out)

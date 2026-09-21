@@ -5852,24 +5852,32 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[phase]]
   design = "docs/design-523-clear-notifications.md"
-  title = "Clear all notifications without changing underlying work"
+  title = "Clear all cross-project board-message notifications"
   status = "done"
-  note = "Trigger: the unified notification center exposes Refresh and per-row actions but no bulk clear control; subprocess-backed rows reappear every 25 seconds after any transient local removal. Change: add a durable, bounded dismissal ledger keyed by source identity plus signal content, and a confirmed Clear all toolbar action. Effect: current notifications stay cleared across refresh/relaunch while changed signals resurface; approvals, runs, reviews, updates, and repository state remain untouched."
+  note = "Correction from same-session field evidence: the requested notifications are unread cross-project message-board notes in Home's Messages card, not rows in the unified notification center. The first implementation targeted the wrong store and hid ordinary attention/run notifications. Its local ledger was restored and source reverted. Home Messages now clears unread state through the workspace-aware board --unread --mark-read --json operation, preserves history, refreshes badges, and reports a write failure instead of pretending success."
   issue = 0
 
   [[phase.task]]
-    title = "Add the confirmed Clear all toolbar action and honest outcome copy"
+    title = "Revert the wrongly scoped notification-center Clear all and restore its local dismissal ledger"
     done = true
 
   [[phase.task]]
-    title = "Persist a bounded dismissal ledger that resurfaces changed signals"
+    title = "Add Clear all to Home Messages using board unread identities and mark-read"
     done = true
 
   [[phase.task]]
-    title = "Test identity, persistence, bounds, reset classification, and toolbar layout"
+    title = "Verify board history preservation, immediate badge updates, tests, and Home snapshot"
     done = true
 
   [[phase.comment]]
     text = "Implemented and verified 2026-09-21. The notification toolbar now has Clear all with an explicit confirmation that underlying work is unchanged. Dismissals persist locally across refresh and relaunch, are bounded to 500 observations, and include title/detail so changed evidence under the same source identity resurfaces. Evidence: 11 focused notification tests and reset-key completeness pass; the full Swift suite passes 1,445 tests with 31 intentional skips; all 129 snapshots rendered; 43-notification-center.png was visually inspected at 620x520 and the control fits without clipping. Confidence: high for bulk dismissal, persistence, changed-signal resurfacing, and layout; the action deliberately does not resolve approvals/runs/reviews."
     at = "2026-09-21T11:34:49Z"
+
+  [[phase.comment]]
+    text = "Scope correction 2026-09-21: owner clarified 'board message notifications.' Evidence: HomeCommandCenter.Messages reads CommandemBoard.fleet and counts Message.read=false; BoardPane marks one project read, while NotificationCenterView has no board source at all. The installed cba25ad9 action therefore could not satisfy the request. Deleted its UserDefaults dismissal ledger immediately to restore the ordinary notifications it hid; source reversal and the correct board action are now in progress."
+    at = "2026-09-21T18:02:15Z"
+
+  [[phase.comment]]
+    text = "Corrected and verified 2026-09-21. The unified notification-center Clear all and its dismissal ledger were reverted, and the ledger value from the installed build was removed so ordinary notifications resurfaced. Home Messages now exposes Clear all, invokes board --unread --mark-read --json in the active workspace, updates only the returned identities, and refreshes project status for sidebar badges. The JSON CLI path now persists before emitting success, closing a discovered false-success case. Evidence: focused board Swift tests pass; the hermetic CLI end-to-end test proves unread -> returned-and-marked -> no unread while history remains; the full menubar gate passes 1,445 tests with 31 intentional skips; all snapshots rendered and 32-home-fleet.png was visually inspected at 1280x640 with the control visible and unclipped. Confidence is high without mutating the owner's four live unread messages."
+    at = "2026-09-21T18:12:00Z"
 # <<< commandem roadmap <<<
