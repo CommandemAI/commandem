@@ -175,4 +175,30 @@ extension NotificationCenterTests {
             ["demo": old], current: []).isEmpty,
             "leaving attention confirms the acknowledgement")
     }
+
+    func testBulkDismissalHidesExactSignalButChangedSignalResurfaces() {
+        let original = NotifItem(
+            id: "run:demo:r1", kind: .run, urgency: 45, project: "demo",
+            title: "Run failed", detail: "exit status 1", age: "1m", ref: "r1",
+            url: nil, node: nil, pattern: nil)
+        let dismissed = Set([NotificationCenterView.dismissalKey(original)])
+        XCTAssertTrue(NotificationCenterView.visibleItems([original], dismissed: dismissed).isEmpty)
+
+        let changed = NotifItem(
+            id: original.id, kind: original.kind, urgency: original.urgency,
+            project: original.project, title: original.title,
+            detail: "provider quota exhausted", age: "2m", ref: original.ref,
+            url: nil, node: nil, pattern: nil)
+        XCTAssertEqual(NotificationCenterView.visibleItems([changed], dismissed: dismissed),
+                       [changed], "changed evidence under the same source id must resurface")
+    }
+
+    func testDismissalLedgerRoundTripsAndStaysBounded() {
+        let values = Set((0...NotificationCenterView.dismissalLimit).map { "signal-\($0)" })
+        let raw = NotificationCenterView.encodeDismissals(values)
+        let decoded = NotificationCenterView.decodeDismissals(raw)
+        XCTAssertEqual(decoded.count, NotificationCenterView.dismissalLimit)
+        XCTAssertTrue(decoded.isSubset(of: values))
+        XCTAssertEqual(NotificationCenterView.decodeDismissals("not-json"), [])
+    }
 }
