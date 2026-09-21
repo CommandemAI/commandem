@@ -296,6 +296,7 @@ func scanSessionDir(dir string) (project.ClaudeStatus, bool) {
 // (queue-operation / file-history-snapshot / attachment noise excluded).
 type Session struct {
 	ID           string    `json:"id"`
+	Account      string    `json:"account,omitempty"`
 	Title        string    `json:"title,omitempty"`
 	LastActivity time.Time `json:"last_activity"`
 	Messages     int       `json:"messages"`

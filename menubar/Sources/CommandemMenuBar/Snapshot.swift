@@ -868,7 +868,7 @@ enum Snapshot {
         let phaseGraph = SessionGraphData(
             nodes: [
                 SessionGraphNode(id: "week-root", title: "Power-worker planning",
-                                 root: true, source: "codex", project: "Commandem",
+                                 root: true, source: "codex", account: "work", project: "Commandem",
                                  degree: 1, hub: true, community: 0,
                                  roadmap_refs: ["Commandem#505"]),
                 SessionGraphNode(id: "week-child", title: "Verifier guard follow-up",
@@ -880,7 +880,7 @@ enum Snapshot {
                                      kind: "handoff", weight: nil)])
         shot("20b-session-phase-links", into: dir, size: CGSize(width: 720, height: 420)) {
             SessionGraphView(project: "Commandem", commandemPath: nil,
-                             onOpenSession: { _, _ in }, preview: phaseGraph)
+                             onOpenSession: { _, _, _ in }, preview: phaseGraph)
         }
         trace("26d-spoken-turn-controls")
         shot("26d-spoken-turn-controls", into: dir, size: CGSize(width: 720, height: 150)) {

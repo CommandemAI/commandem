@@ -265,6 +265,7 @@ List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --
 | `--account` | Named account profile for Claude, Codex, or Gemini (empty = default). |
 | `--agent` | Session provider: claude, codex, gemini, or local (listing/view only). |
 | `--all` | With --graph: ONE combined graph across every project (all agents); no pattern needed. |
+| `--all-accounts` | List sessions across every configured account profile. |
 | `--analyze` | With --graph --all: LLM analysis of cross-project work (themes, related work, opportunities). |
 | `--dot` | With --graph: emit graphviz DOT (pipe to 'dot -Tpng' to render). |
 | `--graph` | Show the session BRANCH graph (rewind/fork lineage) as a tree. |

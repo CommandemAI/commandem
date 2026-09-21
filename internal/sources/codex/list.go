@@ -19,6 +19,7 @@ import (
 type ListedSession struct {
 	ID                string    `json:"id"`
 	Provider          string    `json:"provider"`
+	Account           string    `json:"account,omitempty"`
 	Title             string    `json:"title,omitempty"`
 	LastActivity      time.Time `json:"last_activity"`
 	Messages          int       `json:"messages"`

@@ -162,8 +162,10 @@ func parseReader(r io.Reader, idFallback string) (sessiongraph.SessionData, stri
 
 	var sd sessiongraph.SessionData
 	sd.Source = "codex"
-	var cwd, firstUser string
-	turns := 0
+	var cwd, eventFirstUser, modernFirstUser string
+	var eventTimes, modernTimes []time.Time
+	var modernUUIDs []string
+	eventTurns, modernTurns := 0, 0
 
 	for n := 0; sc.Scan() && n < parseCapLines; n++ {
 		var line struct {
@@ -179,12 +181,16 @@ func parseReader(r io.Reader, idFallback string) (sessiongraph.SessionData, stri
 		switch line.Type {
 		case "session_meta":
 			var p struct {
-				ID        string `json:"id"`
-				Cwd       string `json:"cwd"`
-				Timestamp string `json:"timestamp"`
+				ID        string          `json:"id"`
+				Cwd       string          `json:"cwd"`
+				Timestamp string          `json:"timestamp"`
+				Source    json.RawMessage `json:"source"`
 			}
 			if json.Unmarshal(line.Payload, &p) == nil {
 				cwd = p.Cwd
+				if isSubagentSource(p.Source) {
+					return sessiongraph.SessionData{}, cwd, false
+				}
 				if p.ID != "" {
 					sd.ID = p.ID
 				}
@@ -198,21 +204,42 @@ func parseReader(r io.Reader, idFallback string) (sessiongraph.SessionData, stri
 				continue
 			}
 			if p.Type == "user_message" || p.Type == "agent_message" {
-				turns++
+				eventTurns++
 				if !ts.IsZero() {
-					sd.Times = append(sd.Times, ts)
+					eventTimes = append(eventTimes, ts)
 				}
-				if p.Type == "user_message" && firstUser == "" {
+				if p.Type == "user_message" && eventFirstUser == "" {
 					if mp := sessiongraph.MeaningfulPrompt(p.Message); mp != "" {
-						firstUser = mp
+						eventFirstUser = mp
 					}
 				}
+			}
+		case "response_item":
+			role, text, id, ok := responseMessage(line.Payload)
+			if !ok {
+				continue
+			}
+			modernTurns++
+			if !ts.IsZero() {
+				modernTimes = append(modernTimes, ts)
+			}
+			if id != "" {
+				modernUUIDs = append(modernUUIDs, id)
+			}
+			if role == "user" && modernFirstUser == "" {
+				modernFirstUser = sessiongraph.MeaningfulPrompt(text)
 			}
 		}
 	}
 
 	if sd.ID == "" {
 		sd.ID = idFallback
+	}
+	firstUser, turns := eventFirstUser, eventTurns
+	sd.Times = eventTimes
+	if modernTurns > 0 {
+		firstUser, turns = modernFirstUser, modernTurns
+		sd.Times, sd.UUIDs = modernTimes, modernUUIDs
 	}
 	if turns == 0 {
 		return sessiongraph.SessionData{}, cwd, false // empty/aborted session
@@ -223,6 +250,38 @@ func parseReader(r io.Reader, idFallback string) (sessiongraph.SessionData, stri
 	}
 	sd.Summary = strings.TrimSpace(sd.Title + " " + trunc(firstUser, 400))
 	return sd, cwd, true
+}
+
+// responseMessage reads the current Codex message record. Modern rollouts may
+// omit the older event_msg/user_message + agent_message duplicates entirely,
+// so every transcript consumer must understand this shape.
+func responseMessage(raw json.RawMessage) (role, text, id string, ok bool) {
+	var p struct {
+		Type    string `json:"type"`
+		Role    string `json:"role"`
+		ID      string `json:"id"`
+		Content []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"content"`
+	}
+	if json.Unmarshal(raw, &p) != nil || p.Type != "message" ||
+		(p.Role != "user" && p.Role != "assistant") {
+		return "", "", "", false
+	}
+	var parts []string
+	for _, part := range p.Content {
+		if part.Type == "input_text" || part.Type == "output_text" {
+			parts = append(parts, part.Text)
+		}
+	}
+	text = strings.TrimSpace(strings.Join(parts, "\n"))
+	return p.Role, text, p.ID, text != ""
+}
+
+func isSubagentSource(raw json.RawMessage) bool {
+	var source map[string]json.RawMessage
+	return json.Unmarshal(raw, &source) == nil && source["subagent"] != nil
 }
 
 func trunc(s string, n int) string {
@@ -273,7 +332,8 @@ func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, 
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 
 	cs := sessiongraph.ConvSession{Source: "codex"}
-	var cwd, firstUser string
+	var cwd, eventFirstUser, modernFirstUser string
+	var eventTurns, modernTurns []sessiongraph.ConvTurn
 
 	for n := 0; sc.Scan() && n < parseCapLines; n++ {
 		var line struct {
@@ -289,11 +349,15 @@ func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, 
 		switch line.Type {
 		case "session_meta":
 			var p struct {
-				ID  string `json:"id"`
-				Cwd string `json:"cwd"`
+				ID     string          `json:"id"`
+				Cwd    string          `json:"cwd"`
+				Source json.RawMessage `json:"source"`
 			}
 			if json.Unmarshal(line.Payload, &p) == nil {
 				cwd = p.Cwd
+				if isSubagentSource(p.Source) {
+					return sessiongraph.ConvSession{}, cwd, false
+				}
 				if p.ID != "" {
 					cs.ID = p.ID
 				}
@@ -319,14 +383,20 @@ func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, 
 			if text == "" {
 				continue
 			}
-			cs.Turns = append(cs.Turns, sessiongraph.ConvTurn{Role: role, Text: text, TS: ts})
-			if !ts.IsZero() && ts.After(cs.LastActivity) {
-				cs.LastActivity = ts
-			}
-			if role == "user" && firstUser == "" {
+			eventTurns = append(eventTurns, sessiongraph.ConvTurn{Role: role, Text: text, TS: ts})
+			if role == "user" && eventFirstUser == "" {
 				if mp := sessiongraph.MeaningfulPrompt(text); mp != "" {
-					firstUser = mp
+					eventFirstUser = mp
 				}
+			}
+		case "response_item":
+			role, text, _, ok := responseMessage(line.Payload)
+			if !ok {
+				continue
+			}
+			modernTurns = append(modernTurns, sessiongraph.ConvTurn{Role: role, Text: text, TS: ts})
+			if role == "user" && modernFirstUser == "" {
+				modernFirstUser = sessiongraph.MeaningfulPrompt(text)
 			}
 		}
 	}
@@ -334,8 +404,19 @@ func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, 
 	if cs.ID == "" {
 		cs.ID = idFallback
 	}
+	firstUser := eventFirstUser
+	cs.Turns = eventTurns
+	if len(modernTurns) > 0 {
+		firstUser = modernFirstUser
+		cs.Turns = modernTurns
+	}
 	if len(cs.Turns) == 0 {
 		return sessiongraph.ConvSession{}, "", false
+	}
+	for _, turn := range cs.Turns {
+		if !turn.TS.IsZero() && turn.TS.After(cs.LastActivity) {
+			cs.LastActivity = turn.TS
+		}
 	}
 	cs.Title = trunc(firstUser, 60)
 	return cs, cwd, true

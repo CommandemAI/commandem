@@ -19,6 +19,7 @@ type SessionData struct {
 	Title   string
 	Summary string
 	Source  string // "claude" | "codex" | "gemini" -- which agent produced it
+	Account string // named provider profile that owns the transcript
 	Project string // owning project (for a combined cross-project graph; "" = use the Generate arg)
 	UUIDs   []string
 	Times   []time.Time
@@ -152,7 +153,7 @@ func Generate(project string, data []SessionData, recorded []Branch, embed func(
 		if p == "" {
 			p = project
 		}
-		g.Nodes = append(g.Nodes, Node{ID: sd.ID, Project: p, Title: sd.Title, Source: sd.Source})
+		g.Nodes = append(g.Nodes, Node{ID: sd.ID, Project: p, Title: sd.Title, Source: sd.Source, Account: sd.Account})
 	}
 	hasParent := map[string]bool{}
 	seenBranch := map[string]bool{}

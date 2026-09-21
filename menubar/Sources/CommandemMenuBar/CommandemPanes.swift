@@ -680,7 +680,7 @@ struct HistoryPaneView: View {
     var agent: String = "claude"
     var workbench = false
     let model: CommandemModel
-    let onResume: (String) -> Void
+    let onResume: (CommandemSessions.SessionInfo) -> Void
 
     @State private var sessions: [CommandemSessions.SessionInfo] = []
     @State private var sessionsFailed = false
@@ -722,8 +722,8 @@ struct HistoryPaneView: View {
                     }
                     Button("Refresh") {
                         let account = AgentAccountPrefs.supports(agent) ? AgentAccountPrefs.account(agent: agent, for: project) : "default"
-                        Self.cache.invalidate(CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, account: account, workbench: workbench))
-                        CommandemSessions.invalidate(commandemPath: model.commandemPath, project: project, agent: agent, account: account, workbench: workbench)
+                        Self.cache.invalidate(CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, account: account, workbench: workbench, allAccounts: true))
+                        CommandemSessions.invalidate(commandemPath: model.commandemPath, project: project, agent: agent, account: account, workbench: workbench, allAccounts: true)
                         reload += 1
                     }
                 }
@@ -748,12 +748,16 @@ struct HistoryPaneView: View {
                             Text(s.lastActivity.prefix(16))
                             Text("·")
                             Text(s.messageCountLabel)
+                            if AgentAccountPrefs.supports(agent) {
+                                Text("·")
+                                Text(s.effectiveAccount)
+                            }
                         }
                         .font(.caption).foregroundStyle(.secondary)
                     }
                     .tag(s)
                     .contextMenu {
-                        Button("Resume in Chat") { onResume(s.id) }
+                        Button("Resume in Chat") { onResume(s) }
                         Divider()
                         Button("Copy Session ID") {
                             NSPasteboard.general.clearContents()
@@ -790,7 +794,7 @@ struct HistoryPaneView: View {
                             .foregroundStyle(.secondary).textSelection(.enabled)
                         Spacer()
                         Button {
-                            onResume(s.id)
+                            onResume(s)
                         } label: {
                             Label("Resume in Chat", systemImage: "arrow.uturn.backward")
                         }
@@ -840,9 +844,9 @@ struct HistoryPaneView: View {
                 }
             }
         }
-        .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, account: AgentAccountPrefs.supports(agent) ? AgentAccountPrefs.account(agent: agent, for: project) : "default", workbench: workbench) + "|\(reload)") {
+        .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, account: AgentAccountPrefs.supports(agent) ? AgentAccountPrefs.account(agent: agent, for: project) : "default", workbench: workbench, allAccounts: true) + "|\(reload)") {
             let account = AgentAccountPrefs.supports(agent) ? AgentAccountPrefs.account(agent: agent, for: project) : "default"
-            let cacheKey = CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, account: account, workbench: workbench)
+            let cacheKey = CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, account: account, workbench: workbench, allAccounts: true)
             if let hit = Self.cache.cached(cacheKey) {
                 sessions = hit.value
                 sessionsFailed = false
@@ -853,7 +857,7 @@ struct HistoryPaneView: View {
             }
             let fetched = await CommandemSessions.list(
                 commandemPath: model.commandemPath, project: project, agent: agent,
-                account: account, workbench: workbench)
+                account: account, workbench: workbench, allAccounts: true)
             guard !Task.isCancelled else { return }
             if let fetched {
                 sessions = fetched
@@ -871,7 +875,7 @@ struct HistoryPaneView: View {
                 let t = await CommandemSessions.turns(
                     commandemPath: model.commandemPath, project: project,
                     session: sel.id, n: 200, agent: agent,
-                    account: AgentAccountPrefs.supports(agent) ? AgentAccountPrefs.account(agent: agent, for: project) : "default",
+                    account: AgentAccountPrefs.supports(agent) ? sel.effectiveAccount : "default",
                     workbench: workbench)
                 guard selected?.id == sel.id else { return }
                 turns = t
