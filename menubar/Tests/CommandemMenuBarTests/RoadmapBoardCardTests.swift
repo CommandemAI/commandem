@@ -8,6 +8,30 @@ import XCTest
 /// (chips on their own row, fixedSize, a compact date) is pinned here on the
 /// one piece that is pure: the date shortener.
 final class RoadmapBoardCardTests: XCTestCase {
+    func testPlanSnapshotDecodesJoinedPlanningSources() throws {
+        let json = #"""
+        {
+          "schema_version": 1,
+          "generated_at": "2026-09-21T12:00:00Z",
+          "week": "2026-W39",
+          "phases": [{"project":"Commandem","working_dir":"/tmp/c","index":521,"title":"Plan","status":"now","tasks_done":1,"tasks_total":7}],
+          "milestones": [{"project":"Commandem","working_dir":"/tmp/c","index":1,"title":"Ship","status":"now"}],
+          "committed": [{"ref":"Commandem#521","project":"Commandem","phase":521,"title":"Plan","status":"now"}],
+          "needs_you": [{"kind":"approval","project":"Commandem"}],
+          "usage": {"schema_version":1},
+          "source_ms": {"roadmaps":12,"usage":20},
+          "source_errors": {"inbox":"offline"}
+        }
+        """#.data(using: .utf8)!
+        let got = try XCTUnwrap(CommandemRoadmapBoard.decodePlanSnapshot(json))
+        XCTAssertEqual(got.cards.first?.id, "Commandem\t521")
+        XCTAssertEqual(got.milestones.first?.title, "Ship")
+        XCTAssertEqual(got.committed.first?.ref, "Commandem#521")
+        XCTAssertEqual(got.needsYouCount, 1)
+        XCTAssertEqual(got.sourceMS["roadmaps"], 12)
+        XCTAssertEqual(got.sourceErrors["inbox"], "offline")
+    }
+
 
     private func card(_ project: String, _ index: Int, _ title: String,
                       status: String = "done", note: String? = nil) -> CommandemRoadmapBoard.Card {

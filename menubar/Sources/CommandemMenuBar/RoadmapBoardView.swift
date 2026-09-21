@@ -1,9 +1,8 @@
 import AppKit
 import SwiftUI
 
-// RoadmapBoardView is the cross-project roadmap board: a kanban of every
-// project's phases with drag-to-restatus, plus a List view of the same data
-// (the Board | List toggle). Both are live views of the roadmap phases in each
+// RoadmapBoardView is the Plan workspace: a fleet-wide table and kanban of every
+// project's phases. Both are live views of the roadmap phases in each
 // project's polaris.toml; a drag writes the new status back through the
 // comment-preserving `roadmap --set` writer. Single-user PM authoring over the
 // roadmap -- see the scope-evolution note in CLAUDE.md.
@@ -30,10 +29,15 @@ struct RoadmapBoardView: View {
     @State private var tasks: [String: [RoadmapTask]] = [:]
     @State private var loading = true
     @State private var working = false
-    @State private var mode: Mode = .board
+    @AppStorage("commandem.plan.view") private var modeRaw = Mode.table.rawValue
+    @AppStorage("commandem.plan.scope") private var scopeKey = "active"
+    @State private var selectedCardID: String?
+    @State private var committedRefs: Set<String> = []
+    @State private var needsYouCount = 0
+    @State private var sourceErrors: [String: String] = [:]
     @State private var searchText = ""
     @State private var searchSelection = 0
-    private enum Mode: String, CaseIterable { case board = "Board", list = "List" }
+    private enum Mode: String, CaseIterable { case table = "Table", board = "Board" }
     // Pending bulk-queue selection: non-nil drives the confirm dialog. Each card
     // becomes a plan-only `commandem enqueue <project> "<phase title>"`.
     @State private var pendingQueue: QueueScope?
@@ -51,9 +55,27 @@ struct RoadmapBoardView: View {
     private func recomputeColumns() {
         var next: [String: [CommandemRoadmapBoard.Card]] = [:]
         for status in CommandemRoadmapBoard.columns {
-            next[status] = CommandemRoadmapBoard.cards(cards, in: status, matching: searchText)
+            next[status] = CommandemRoadmapBoard.cards(scopedCards, in: status, matching: searchText)
         }
         columnCache = next
+    }
+
+    private var scopedCards: [CommandemRoadmapBoard.Card] {
+        switch scopeKey {
+        case "active": return cards.filter { $0.status == "now" || $0.status == "next" }
+        case "week": return cards.filter { committedRefs.contains("\($0.project)#\($0.index)") }
+        case "now", "next", "later", "done": return cards.filter { $0.status == scopeKey }
+        default:
+            if scopeKey.hasPrefix("project:") {
+                return cards.filter { $0.project == String(scopeKey.dropFirst("project:".count)) }
+            }
+            return cards
+        }
+    }
+
+    private var selectedCard: CommandemRoadmapBoard.Card? {
+        guard let selectedCardID else { return nil }
+        return cards.first { $0.id == selectedCardID }
     }
     private var searchHits: [CommandemRoadmapBoard.SearchHit] {
         CommandemRoadmapBoard.search(cards: cards, milestones: milestones, query: searchText)
@@ -64,8 +86,8 @@ struct RoadmapBoardView: View {
         let _ = RenderWatch.tick("RoadmapBoard")
         VStack(alignment: .leading, spacing: Space.md) {
             HStack {
-                Image(systemName: "square.grid.3x1.below.line.grid.1x2")
-                Text("Roadmap").font(embedded ? .headline : .title2).bold()
+                Image(systemName: "rectangle.3.group")
+                Text("Plan").font(embedded ? .headline : .title2).bold()
                 if working { ProgressView().controlSize(.small) }
                 Spacer()
                 HStack(spacing: Space.xs) {
@@ -91,8 +113,8 @@ struct RoadmapBoardView: View {
                 .background(RoundedRectangle(cornerRadius: Radius.sm)
                     .fill(Color.secondary.opacity(0.10)))
                 queueMenu
-                Picker("", selection: $mode) {
-                    ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                Picker("", selection: $modeRaw) {
+                    ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 Button { Task { await refresh() } } label: { Image(systemName: "arrow.clockwise") }
@@ -100,7 +122,7 @@ struct RoadmapBoardView: View {
                 if embedded {
                     if let onExpand {
                         Button { onExpand() } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
-                            .help("Open the full roadmap board")
+                            .help("Open the full Plan workspace")
                     }
                 } else {
                     Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -119,14 +141,23 @@ struct RoadmapBoardView: View {
                     systemImage: "map",
                     description: "Add phases or milestones from a project's Roadmap tab.")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if mode == .board {
-                boardView
             } else {
-                listView
+                HStack(spacing: 0) {
+                    scopeRail
+                    Divider()
+                    Group {
+                        if modeRaw == Mode.board.rawValue { boardView }
+                        else { tableView }
+                    }
+                    if !embedded, let card = selectedCard {
+                        Divider()
+                        inspector(card)
+                    }
+                }
             }
         }
         .padding(embedded ? 0 : 18)
-        .frame(minWidth: embedded ? nil : 900, idealWidth: embedded ? nil : 980,
+        .frame(minWidth: embedded ? nil : 980, idealWidth: embedded ? nil : 1160,
                minHeight: embedded ? 340 : 560, idealHeight: embedded ? 440 : 620,
                maxHeight: embedded ? 520 : nil)
         .confirmationDialog(pendingQueue.map { "Queue \($0.cards.count) phase\($0.cards.count == 1 ? "" : "s") as agent tasks?" } ?? "",
@@ -148,6 +179,16 @@ struct RoadmapBoardView: View {
             searchSelection = 0
             recomputeColumns()
         }
+        .onChange(of: scopeKey) { _ in
+            if let selectedCardID, !scopedCards.contains(where: { $0.id == selectedCardID }) {
+                self.selectedCardID = nil
+            }
+            recomputeColumns()
+        }
+        .onChange(of: modeRaw) { _ in
+            recomputeColumns()
+            if modeRaw == Mode.board.rawValue { Task { await refresh() } }
+        }
         .background(RoadmapSearchKeyHandler(
             onUp: {
                 searchSelection = RoadmapSearchSelection.moving(
@@ -165,6 +206,9 @@ struct RoadmapBoardView: View {
                 cards = previewCards
                 milestones = previewMilestones ?? []
                 searchText = previewSearchText ?? ""
+                modeRaw = Mode.table.rawValue
+                scopeKey = "all"
+                selectedCardID = previewSearchText == nil ? previewCards.first?.id : nil
                 recomputeColumns()
                 tasks = previewTasks ?? [:]
                 loading = false
@@ -272,40 +316,223 @@ struct RoadmapBoardView: View {
         }
     }
 
-    private var listView: some View {
+    private var tableView: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.xs) {
-                ForEach(CommandemRoadmapBoard.columns, id: \.self) { status in
-                    let col = column(status)
-                    if !col.isEmpty {
-                        SectionHeader(boardLabel(status))
-                        ForEach(col) { c in
-                            HStack(spacing: Space.sm) {
-                                Circle().fill(statusColor(status)).frame(width: 7, height: 7)
-                                Text(c.project).font(.callout).foregroundStyle(.secondary)
-                                    .frame(width: 150, alignment: .leading)
-                                Text("#\(c.index)").font(.caption.monospacedDigit())
-                                    .foregroundStyle(.tertiary)
-                                Text(c.title).font(.callout)
-                                Spacer()
+            LazyVStack(alignment: .leading, spacing: 0) {
+                planTableHeader
+                ForEach(scopedCards) { c in
+                    Button { selectedCardID = c.id } label: {
+                        HStack(spacing: Space.sm) {
+                            Circle().fill(statusColor(c.status)).frame(width: 7, height: 7)
+                            Text(c.project).font(.callout).foregroundStyle(.secondary)
+                                .frame(width: 130, alignment: .leading).lineLimit(1)
+                            Text("#\(c.index)").font(.caption.monospacedDigit())
+                                .foregroundStyle(.tertiary).frame(width: 44, alignment: .leading)
+                            Text(boardLabel(c.status)).font(.caption)
+                                .frame(width: 58, alignment: .leading)
+                            Text(c.title).font(.callout).lineLimit(1)
+                            Spacer(minLength: Space.sm)
+                            if let done = c.tasksDone, let total = c.tasksTotal, total > 0 {
+                                Text("\(done)/\(total)").font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
                             }
-                            .padding(.vertical, 2)
+                            Text(c.due?.isEmpty == false ? shortDue(c.due!) : "—")
+                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                .frame(width: 58, alignment: .trailing)
                         }
+                        .contentShape(Rectangle())
+                        .padding(.horizontal, Space.sm).padding(.vertical, 7)
+                        .background(selectedCardID == c.id ? Color.accentColor.opacity(0.13) : Color.clear)
                     }
+                    .buttonStyle(.plain)
+                    Divider().padding(.leading, Space.sm)
                 }
             }
-            .padding(.horizontal, Space.xs)
         }
+        .onMoveCommand { direction in moveTableSelection(direction) }
+    }
+
+    private var planTableHeader: some View {
+        HStack(spacing: Space.sm) {
+            Text("").frame(width: 7)
+            Text("Project").frame(width: 130, alignment: .leading)
+            Text("Phase").frame(width: 44, alignment: .leading)
+            Text("Status").frame(width: 58, alignment: .leading)
+            Text("Work")
+            Spacer()
+            Text("Tasks").frame(width: 42, alignment: .trailing)
+            Text("Due").frame(width: 58, alignment: .trailing)
+        }
+        .font(.caption2).fontWeight(.semibold).foregroundStyle(.secondary)
+        .padding(.horizontal, Space.sm).padding(.vertical, 6)
+        .background(Color.secondary.opacity(0.07))
+    }
+
+    private var planProjects: [String] {
+        Array(Set(cards.filter { $0.status != "done" }.map(\.project))).sorted()
+    }
+
+    private var scopeRail: some View {
+        ScrollView {
+            // bounded-scroller: the rail is a finite index of scopes/projects,
+            // while phase rows live in the virtualized table beside it.
+            VStack(alignment: .leading, spacing: 2) {
+                Text("SCOPE").font(.caption2).fontWeight(.semibold)
+                    .foregroundStyle(.tertiary).padding(.horizontal, Space.sm)
+                scopeButton("Active", key: "active", icon: "bolt", count: cards.filter { $0.status == "now" || $0.status == "next" }.count)
+                scopeButton("This week", key: "week", icon: "calendar", count: committedRefs.count)
+                scopeButton("All work", key: "all", icon: "square.stack.3d.up", count: cards.count)
+                scopeButton("Now", key: "now", icon: "circle.fill", count: cards.filter { $0.status == "now" }.count)
+                scopeButton("Next", key: "next", icon: "circle", count: cards.filter { $0.status == "next" }.count)
+                scopeButton("Later", key: "later", icon: "clock", count: cards.filter { $0.status == "later" }.count)
+                if needsYouCount > 0 {
+                    Label("\(needsYouCount) need you", systemImage: "person.crop.circle.badge.exclamationmark")
+                        .font(.caption).foregroundStyle(StatusPalette.warn)
+                        .padding(.horizontal, Space.sm).padding(.vertical, 5)
+                }
+                Divider().padding(.vertical, Space.xs)
+                Text("PROJECTS").font(.caption2).fontWeight(.semibold)
+                    .foregroundStyle(.tertiary).padding(.horizontal, Space.sm)
+                ForEach(planProjects, id: \.self) { project in
+                    scopeButton(project, key: "project:\(project)", icon: "folder",
+                                count: cards.filter { $0.project == project && $0.status != "done" }.count)
+                }
+                if !sourceErrors.isEmpty {
+                    Divider().padding(.vertical, Space.xs)
+                    Label("\(sourceErrors.count) source issue\(sourceErrors.count == 1 ? "" : "s")",
+                          systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(StatusPalette.warn)
+                        .padding(.horizontal, Space.sm)
+                        .help(sourceErrors.sorted { $0.key < $1.key }
+                            .map { "\($0.key): \($0.value)" }.joined(separator: "\n"))
+                }
+            }
+            .padding(.vertical, Space.sm)
+        }
+        .frame(width: embedded ? 145 : 168, alignment: .topLeading)
+    }
+
+    private func scopeButton(_ title: String, key: String, icon: String, count: Int) -> some View {
+        Button {
+            scopeKey = key
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icon).frame(width: 14)
+                Text(title).lineLimit(1)
+                Spacer(minLength: 2)
+                Text("\(count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .font(.caption)
+            .padding(.horizontal, Space.sm).padding(.vertical, 5)
+            .contentShape(Rectangle())
+            .background(scopeKey == key ? Color.accentColor.opacity(0.14) : Color.clear)
+            .cornerRadius(Radius.sm)
+        }
+        .buttonStyle(.plain).padding(.horizontal, 3)
+    }
+
+    private func inspector(_ card: CommandemRoadmapBoard.Card) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.md) {
+                HStack {
+                    Text("\(card.project)#\(card.index)")
+                        .font(.caption.monospaced()).foregroundStyle(.secondary)
+                    Spacer()
+                    Button { selectedCardID = nil } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.plain).help("Close inspector")
+                }
+                Text(card.title).font(.headline).fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text("STATUS").font(.caption2).fontWeight(.semibold).foregroundStyle(.tertiary)
+                    Picker("Status", selection: Binding(
+                        get: { card.status },
+                        set: { status in Task { await move(card.id, to: status) } })) {
+                            ForEach(CommandemRoadmapBoard.columns, id: \.self) {
+                                Text(boardLabel($0)).tag($0)
+                            }
+                        }
+                        .labelsHidden()
+                }
+                if let due = card.due, !due.isEmpty {
+                    Label("Due \(due)", systemImage: "calendar")
+                        .font(.callout).foregroundStyle(dueIsOverdue(due) ? StatusPalette.bad : .secondary)
+                }
+                if let total = card.tasksTotal, total > 0 {
+                    Label("\(card.tasksDone ?? 0) of \(total) tasks complete", systemImage: "checklist")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                if let note = card.note, !note.isEmpty {
+                    Divider()
+                    Text(note).font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
+                Divider()
+                Button {
+                    open(card)
+                } label: {
+                    Label("Open phase", systemImage: "arrow.up.forward.app")
+                }
+                .buttonStyle(.borderedProminent)
+                Button {
+                    Task { await toggleWeek(card) }
+                } label: {
+                    let ref = "\(card.project)#\(card.index)"
+                    Label(committedRefs.contains(ref) ? "Remove from Week" : "Commit to Week",
+                          systemImage: committedRefs.contains(ref) ? "calendar.badge.minus" : "calendar.badge.plus")
+                }
+                .buttonStyle(.bordered)
+                .disabled(working)
+            }
+            .padding(Space.md)
+        }
+        .frame(width: 278, alignment: .topLeading)
+    }
+
+    private func moveTableSelection(_ direction: MoveCommandDirection) {
+        let rows = scopedCards
+        guard !rows.isEmpty else { selectedCardID = nil; return }
+        let current = selectedCardID.flatMap { id in rows.firstIndex { $0.id == id } } ?? 0
+        let next: Int
+        switch direction {
+        case .up: next = max(0, current - 1)
+        case .down: next = min(rows.count - 1, current + 1)
+        default: return
+        }
+        selectedCardID = rows[next].id
+    }
+
+    private func open(_ card: CommandemRoadmapBoard.Card) {
+        let state = ChatRegistry.shared.viewState(for: card.project)
+        state.tab = .roadmap
+        state.roadmapFocus = TranscriptDoc.RoadmapRef(phase: card.index)
+        model.navigate(to: card.project, reason: "opened \(card.project)#\(card.index) from Plan")
+        if !embedded { dismiss() }
+    }
+
+    private func toggleWeek(_ card: CommandemRoadmapBoard.Card) async {
+        working = true
+        let ref = "\(card.project)#\(card.index)"
+        let flag = committedRefs.contains(ref) ? "--uncommit" : "--commit"
+        let result = await CommandemExec.capture(commandemPath: model.commandemPath,
+                                                  ["week", flag, ref, "--json"])
+        if result.ok { await refresh() }
+        else { model.flash("Couldn't update Week for \(ref)") }
+        working = false
     }
 
     private func refresh() async {
         let path = model.commandemPath
-        let snapshot = await CommandemRoadmapBoard.loadSnapshot(commandemPath: path)
-        let loaded = snapshot.cards
+        let plan = await CommandemRoadmapBoard.loadPlanSnapshot(commandemPath: path)
+        let fallback = plan == nil ? await CommandemRoadmapBoard.loadSnapshot(commandemPath: path) : nil
+        let loaded = plan?.cards ?? fallback?.cards ?? []
         // The board JSON carries only task counts; fetch the checklist detail
         // (title/done) per project -- in parallel, and only for the projects
         // whose cards actually have tasks.
-        let projects = Set(loaded.filter { ($0.tasksTotal ?? 0) > 0 }.map(\.project))
+        // Table is the 2,000+-phase default and uses aggregate task counts from
+        // the Plan snapshot. Only Board needs every checklist title; avoid one
+        // subprocess per task-bearing project until the user opens that view.
+        let projects: Set<String> = modeRaw == Mode.board.rawValue
+            ? Set(loaded.filter { ($0.tasksTotal ?? 0) > 0 }.map(\.project))
+            : []
         var byProject: [String: [Int: [RoadmapTask]]] = [:]
         await withTaskGroup(of: (String, [Int: [RoadmapTask]]).self) { group in
             for p in projects {
@@ -322,7 +549,12 @@ struct RoadmapBoardView: View {
         // (every column + card) even when nothing moved. @State writes do
         // not equality-short-circuit on their own.
         if loaded != cards { cards = loaded; recomputeColumns() }
-        if snapshot.milestones != milestones { milestones = snapshot.milestones }
+        let loadedMilestones = plan?.milestones ?? fallback?.milestones ?? []
+        if loadedMilestones != milestones { milestones = loadedMilestones }
+        let nextCommitted = Set((plan?.committed ?? []).filter { $0.missing != true }.map(\.ref))
+        if committedRefs != nextCommitted { committedRefs = nextCommitted; recomputeColumns() }
+        if needsYouCount != (plan?.needsYouCount ?? 0) { needsYouCount = plan?.needsYouCount ?? 0 }
+        if sourceErrors != (plan?.sourceErrors ?? [:]) { sourceErrors = plan?.sourceErrors ?? [:] }
         if next != tasks { tasks = next }
         if loading { loading = false }
     }
