@@ -85,6 +85,39 @@ open Commandem.xcodeproj
 `./build.sh build` also compiles for the iOS Simulator (needs the matching iOS
 simulator runtime installed via Xcode → Settings → Components).
 
+### Physical iPhone over Wi-Fi
+
+The cable is needed only for initial trust and Xcode pairing. In Xcode's Device
+Hub, pair the unlocked phone with this Mac, enable Developer Mode on the phone,
+and leave wireless connection enabled. After that, keep the Mac and phone on
+the same network. Xcode's CoreDevice tunnel chooses Wi-Fi automatically and
+uses USB as a fallback if a cable is attached.
+[Apple's physical-device guide](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices)
+describes the supported pairing and run-destination workflow.
+
+The generated `Commandem.xcodeproj` keeps the locally selected signing Team;
+the physical-device commands deliberately do not regenerate it. No phone name,
+UDID, serial number, or Team ID is stored in the repository.
+
+```bash
+# Prove the phone is paired and show whether CoreDevice chose Wi-Fi or USB.
+make ios-device-status
+
+# Build, run the unit + UI suites, install, launch, or capture the real phone.
+make ios-device-build
+make ios-device-test
+make ios-device-install
+make ios-device-launch
+make ios-device-screenshot IOS_SCREENSHOT=/tmp/commandem-iphone.png
+```
+
+When multiple physical iOS devices are available, select one without changing
+the repository: `make ios-device-test IOS_DEVICE='<device name or UDID>'`.
+The phone must be awake and unlocked for install, launch, screenshots, and UI
+tests. If Wi-Fi discovery fails, reconnect USB once, open Xcode's Device Hub,
+and verify the device remains paired; the commands themselves do not require a
+different cable-specific mode.
+
 ## Server side
 
 On your Mac, run the dashboard the app connects to:
