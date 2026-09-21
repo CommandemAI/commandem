@@ -1658,6 +1658,16 @@ struct ChatTranscriptView: View, Equatable {
                 }
             }
         }
+        // The live tail uses SwiftUI Text while settled messages use the
+        // TextKit document above. Override local Markdown links here so both
+        // render paths open `/absolute/file.md` through the same in-app file
+        // pane. External and commandem:// links retain their normal handlers.
+        .environment(\.openURL, OpenURLAction { url in
+            if FileLinkOpen.routeMarkdownURL(url, open: actions.openFile) {
+                return .handled
+            }
+            return .systemAction
+        })
     }
 
 }

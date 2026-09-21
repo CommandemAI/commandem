@@ -5754,4 +5754,23 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Upload and install one private internal TestFlight build on the physical iPhone"
+
+[[phase]]
+  design = "docs/design-520-chat-local-file-links.md"
+  title = "Open absolute local Markdown links from chat"
+  status = "now"
+  note = "Trigger: the Phase 519 design link was visibly clickable in chat but did nothing even though the file existed. Evidence: Foundation parsed its absolute-path target without a URL scheme, and both transcript renderers delegated that invalid web-navigation intent to macOS. Route narrowly recognized local targets through the existing FileLinkOpen policy in both live and settled transcripts."
+  milestone = "Reach native parity across every surface"
+  issue = 0
+
+  [[phase.task]]
+    title = "Recognize absolute path and local file URL Markdown targets without capturing web or deep links"
+    done = true
+
+  [[phase.task]]
+    title = "Route live and settled transcript links through the existing file-opening preference"
+    done = true
+
+  [[phase.task]]
+    title = "Script the exact Phase 519 click route and install the verified release build"
 # <<< commandem roadmap <<<

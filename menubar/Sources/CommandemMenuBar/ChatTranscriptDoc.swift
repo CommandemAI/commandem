@@ -2802,6 +2802,9 @@ struct TranscriptDocView: NSViewRepresentable {
         /// Resolves a message id to its filePath and opens it (set each
         /// updateNSView, where `messages` is in scope).
         var onOpenFile: ((UUID) -> Void)?
+        /// Opens an absolute Markdown file link. Unlike a tool-row link, its
+        /// path is already carried by the URL rather than a message id.
+        var onOpenPath: ((String) -> Void)?
 
         func textView(_ tv: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
             // The fold toggle (the elision line's "Show full message" / an
@@ -2818,6 +2821,14 @@ struct TranscriptDocView: NSViewRepresentable {
             if let url = link as? URL, let hit = TranscriptDoc.parseLink(url),
                hit.action == "open" {
                 onOpenFile?(hit.id)
+                return true
+            }
+            // Foundation represents `[doc](/absolute/path.md)` as a URL with
+            // no scheme. The default NSTextView handler sends it to the OS as
+            // though it were a web URL, producing a dead click. Route it
+            // through Commandem's existing project-contained file opener.
+            if let url = link as? URL,
+               FileLinkOpen.routeMarkdownURL(url, open: { onOpenPath?($0) }) {
                 return true
             }
             guard let url = link as? URL, url.scheme == "commandem-chat" else { return false }
@@ -2902,6 +2913,7 @@ struct TranscriptDocView: NSViewRepresentable {
         // Resolve id -> filePath HERE (msgs is in scope) so the call site keeps
         // the same (String) -> Void shape the hover bar's openFile already uses.
         let openCB = onOpenFile
+        context.coordinator.onOpenPath = openCB
         context.coordinator.onOpenFile = { id in
             guard let m = msgs.first(where: { $0.id == id }), !m.filePath.isEmpty else { return }
             openCB?(m.filePath)
