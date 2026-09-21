@@ -5849,4 +5849,27 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Verify 10,000-event rendering, stale and failed sources, action routing, and laptop snapshots"
+
+[[phase]]
+  design = "docs/design-523-clear-notifications.md"
+  title = "Clear all notifications without changing underlying work"
+  status = "done"
+  note = "Trigger: the unified notification center exposes Refresh and per-row actions but no bulk clear control; subprocess-backed rows reappear every 25 seconds after any transient local removal. Change: add a durable, bounded dismissal ledger keyed by source identity plus signal content, and a confirmed Clear all toolbar action. Effect: current notifications stay cleared across refresh/relaunch while changed signals resurface; approvals, runs, reviews, updates, and repository state remain untouched."
+  issue = 0
+
+  [[phase.task]]
+    title = "Add the confirmed Clear all toolbar action and honest outcome copy"
+    done = true
+
+  [[phase.task]]
+    title = "Persist a bounded dismissal ledger that resurfaces changed signals"
+    done = true
+
+  [[phase.task]]
+    title = "Test identity, persistence, bounds, reset classification, and toolbar layout"
+    done = true
+
+  [[phase.comment]]
+    text = "Implemented and verified 2026-09-21. The notification toolbar now has Clear all with an explicit confirmation that underlying work is unchanged. Dismissals persist locally across refresh and relaunch, are bounded to 500 observations, and include title/detail so changed evidence under the same source identity resurfaces. Evidence: 11 focused notification tests and reset-key completeness pass; the full Swift suite passes 1,445 tests with 31 intentional skips; all 129 snapshots rendered; 43-notification-center.png was visually inspected at 620x520 and the control fits without clipping. Confidence: high for bulk dismissal, persistence, changed-signal resurfacing, and layout; the action deliberately does not resolve approvals/runs/reviews."
+    at = "2026-09-21T11:34:49Z"
 # <<< commandem roadmap <<<
