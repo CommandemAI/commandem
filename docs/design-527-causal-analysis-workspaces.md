@@ -177,7 +177,7 @@ counterfactual result as what would certainly have happened.
 - Monitor opens Replay at the event that generated a signal.
 - Automations opens every produced run and downstream automation edge.
 - Experiments opens matched Replays and context/configuration differences.
-- Command Graph shows these stable identities and relationships at fleet scale;
+- Matrix shows these stable identities and typed relationships at fleet scale;
   it does not replace their focused inspectors.
 
 ## Implementation order

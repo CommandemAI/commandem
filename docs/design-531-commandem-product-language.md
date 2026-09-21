@@ -34,7 +34,7 @@ The core sentence is:
 | Agents, models, accounts, and nodes | **Fleet** | Available execution resources |
 | Reusable routing/security/tool configuration | **Mission** | How work should run |
 | Starting or routing work | **Dispatch** | Queue and run work |
-| Cross-agent relationship graph | **Command Graph** | Chats, phases, runs, and evidence |
+| Cross-agent relationship view | **Matrix** | Projects, agents, chats, runs, context, and evidence—connected |
 | Completion contract | **Proof Gate** | What counts as done |
 | Evidence-backed run result | **Receipt** | What was checked and established |
 | Evaluations and controlled experiments | **Experiments** | Test agents, gates, and workflows |
@@ -59,7 +59,7 @@ literal:
 - Home → **Command Center**
 - Monitor → **Monitor**
 - Experiments → **Experiments**
-- Graph/GNN → **Command Graph**
+- Graph/GNN → **Matrix**
 - Run detail → **Replay**
 
 This preserves searchability and first-use comprehension while giving the
@@ -86,7 +86,7 @@ The presentation follows one vocabulary chain:
 5. Read the **Receipt** and see the signal in **Monitor**.
 6. Open **Experiments** to compare whether the changed gate or context improved
    the measured outcome.
-7. Use **Command Graph** to show how the chat, phase, run, branch, and receipt
+7. Use **Matrix** to show how the chat, phase, run, branch, and receipt
    remain connected.
 
 ## Rollout and acceptance
@@ -100,6 +100,6 @@ The presentation follows one vocabulary chain:
 5. Preserve deep links, commands, storage keys, and compatibility aliases.
 
 The vocabulary is ready to ship when new users can correctly explain Fleet,
-Mission, Proof Gate, Receipt, Replay, and Command Graph and can still find Home,
-Runs, Monitor, and Experiments without coaching. A term that looks distinct but
+Mission, Proof Gate, Receipt, Replay, and Matrix and can still find Home, Runs,
+Monitor, and Experiments without coaching. A term that looks distinct but
 reduces task-finding accuracy is revised or removed.
