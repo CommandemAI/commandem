@@ -160,8 +160,9 @@ type Node struct {
 	ID      string `json:"id"`
 	Project string `json:"project"`
 	Title   string `json:"title,omitempty"`
-	Source  string `json:"source,omitempty"` // "claude" | "codex" | "gemini"
-	Root    bool   `json:"root"`             // appears only as a parent (no recorded parent of its own)
+	Source  string `json:"source,omitempty"`  // "claude" | "codex" | "gemini"
+	Account string `json:"account,omitempty"` // provider profile that owns the transcript
+	Root    bool   `json:"root"`              // appears only as a parent (no recorded parent of its own)
 	// Classic graph-algorithm insights (deterministic, computed by Annotate).
 	Degree    int      `json:"degree"`        // undirected edge count (in+out); centrality
 	Hub       bool     `json:"hub,omitempty"` // true for the highest-degree node(s); ties all true

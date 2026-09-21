@@ -1120,9 +1120,14 @@ final class ProjectViewState: ObservableObject {
     @Published var chatReloadNonce: Int = 0
 
     /// Open a session because the user asked for it. Always (re)loads.
-    func selectSession(_ id: String, agent: String? = nil) {
-        if let agent, chatAgent != agent { chatAgent = agent }
-        chatPick = (agent != nil && agent != "claude") ? .providerResume(agent!, id) : .resume(id)
+    func selectSession(_ id: String, agent: String? = nil, account: String? = nil) {
+        let targetAgent = agent ?? chatAgent
+        if let account, AgentAccountPrefs.supports(targetAgent) {
+            AgentAccountPrefs.set(account, agent: targetAgent, for: project,
+                                  preferenceKey: prefKey)
+        }
+        if chatAgent != targetAgent { chatAgent = targetAgent }
+        chatPick = targetAgent != "claude" ? .providerResume(targetAgent, id) : .resume(id)
         chatReloadNonce &+= 1
         tab = .chat
     }

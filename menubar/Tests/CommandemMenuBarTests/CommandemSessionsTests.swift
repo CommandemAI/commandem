@@ -44,6 +44,16 @@ final class CommandemSessionsTests: XCTestCase {
         XCTAssertEqual(s.lastActivity, "2026-05-20T14:24:36Z")
     }
 
+    func testDecodeSessionRetainsAccountOwner() throws {
+        let json = #"{"id":"thread","provider":"codex","account":"work","title":"Work","last_activity":"2026-09-21T12:00:00Z","messages":2,"path":"/p"}"#.data(using: .utf8)!
+        let s = try JSONDecoder().decode(CommandemSessions.SessionInfo.self, from: json)
+        XCTAssertEqual(s.effectiveAccount, "work")
+
+        let legacy = #"{"id":"old","provider":"codex","last_activity":"2026-09-21T12:00:00Z","messages":2,"path":"/p"}"#.data(using: .utf8)!
+        XCTAssertEqual(try JSONDecoder().decode(CommandemSessions.SessionInfo.self,
+                                                 from: legacy).effectiveAccount, "default")
+    }
+
     func testDecodeSessionInfoTitleOmitempty() throws {
         // Go side emits `title,omitempty` -- absent for short or
         // never-titled sessions. Must decode to nil, not error.

@@ -42,11 +42,18 @@ final class CrossAgentHandoffTests: XCTestCase {
 
     @MainActor
     func testGraphSelectionMovesToOwningProviderSession() {
-        let state = ProjectViewState(project: "graph-handoff-" + UUID().uuidString)
-        state.selectSession("codex-child", agent: "codex")
+        let project = "graph-handoff-" + UUID().uuidString
+        defer {
+            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(project) {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+        let state = ProjectViewState(project: project)
+        state.selectSession("codex-child", agent: "codex", account: "work")
 
         XCTAssertEqual(state.chatAgent, "codex")
         XCTAssertEqual(state.chatPick, .providerResume("codex", "codex-child"))
+        XCTAssertEqual(AgentAccountPrefs.account(agent: "codex", for: project), "work")
         XCTAssertEqual(state.tab, .chat)
         XCTAssertEqual(state.chatReloadNonce, 1)
     }

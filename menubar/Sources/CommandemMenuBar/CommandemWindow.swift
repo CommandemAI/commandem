@@ -4290,13 +4290,14 @@ struct ProjectDetailView: View {
                     .id(project.name)
             case .history:
                 HistoryPaneView(project: project.name, agent: state.chatAgent,
-                                workbench: state.chatWorkbench, model: model) { sessionID in
-                    state.selectSession(sessionID, agent: state.chatAgent)
+                                workbench: state.chatWorkbench, model: model) { session in
+                    state.selectSession(session.id, agent: state.chatAgent,
+                                        account: session.effectiveAccount)
                 }
                 .id("\(project.name)|\(state.chatAgent)|\(state.chatWorkbench)")
             case .graph:
-                SessionGraphView(project: project.name, commandemPath: model.commandemPath) { sessionID, agent in
-                    state.selectSession(sessionID, agent: agent)
+                SessionGraphView(project: project.name, commandemPath: model.commandemPath) { sessionID, agent, account in
+                    state.selectSession(sessionID, agent: agent, account: account)
                 }
                 .id(project.name)
             case .diff:

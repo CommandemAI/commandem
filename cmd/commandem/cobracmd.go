@@ -747,6 +747,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("view", false, "Show recent conversation turns of a session.")
 				fs.String("agent", "claude", "Session provider: claude, codex, gemini, or local (listing/view only).")
 				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
+				fs.Bool("all-accounts", false, "List sessions across every configured account profile.")
 				fs.Bool("ledger", false, "Show the compaction re-seed ledger (facts recovered across auto-compacts) for a session.")
 				fs.String("session", "", "With --view/--ledger: target this session id (default: most recent).")
 				fs.StringP("limit", "n", "0", "Limit: sessions listed, or turns shown with --view (0 = sensible default).")

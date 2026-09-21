@@ -23,6 +23,7 @@ type History struct {
 type ListedSession struct {
 	ID                string `json:"id"`
 	Provider          string `json:"provider"`
+	Account           string `json:"account,omitempty"`
 	Title             string `json:"title"`
 	LastActivity      string `json:"last_activity"`
 	Messages          int    `json:"messages"`

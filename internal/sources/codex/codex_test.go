@@ -3,6 +3,7 @@ package codex
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -102,5 +103,21 @@ func TestSearchSessionsFullTurns(t *testing.T) {
 	}
 	if s.LastActivity.IsZero() {
 		t.Errorf("LastActivity should be the newest turn's timestamp")
+	}
+}
+
+func TestModernResponseMessagesFeedGraphAndSearch(t *testing.T) {
+	wd := "/fixture/modern"
+	raw := `{"timestamp":"2026-09-21T10:00:00Z","type":"session_meta","payload":{"id":"modern","cwd":"/fixture/modern"}}
+{"timestamp":"2026-09-21T10:00:01Z","type":"response_item","payload":{"type":"message","id":"u1","role":"user","content":[{"type":"input_text","text":"inspect the account graph"}]}}
+{"timestamp":"2026-09-21T10:00:02Z","type":"response_item","payload":{"type":"message","id":"a1","role":"assistant","content":[{"type":"output_text","text":"done"}]}}
+`
+	sd, cwd, ok := parseReader(strings.NewReader(raw), "fallback")
+	if !ok || cwd != wd || sd.ID != "modern" || sd.Title != "inspect the account graph" || len(sd.Times) != 2 || len(sd.UUIDs) != 2 {
+		t.Fatalf("modern graph parse = %+v cwd=%q ok=%v", sd, cwd, ok)
+	}
+	cs, cwd, ok := parseConvReader(strings.NewReader(raw), "fallback")
+	if !ok || cwd != wd || len(cs.Turns) != 2 || cs.Turns[0].Role != "user" || cs.Turns[1].Text != "done" {
+		t.Fatalf("modern search parse = %+v cwd=%q ok=%v", cs, cwd, ok)
 	}
 }

@@ -16,7 +16,13 @@ enum CommandemSessions {
     struct SessionInfo: Decodable, Identifiable, Hashable {
         let id: String
         var provider: String? = nil
+        var account: String? = nil
         var messagesTruncated: Bool? = nil
+
+        var effectiveAccount: String {
+            guard let account, !account.isEmpty else { return "default" }
+            return account
+        }
 
         var resumePick: SessionPick {
             if let provider, provider != "claude" {
@@ -31,7 +37,7 @@ enum CommandemSessions {
         let path: String
 
         enum CodingKeys: String, CodingKey {
-            case id, title, messages, path, provider
+            case id, title, messages, path, provider, account
             case messagesTruncated = "messages_truncated"
             case lastActivity = "last_activity"
         }
@@ -64,23 +70,28 @@ enum CommandemSessions {
 
     // nil = the command failed (vs an empty array for "no sessions yet").
     static func cacheKey(commandemPath: String?, project: String, agent: String,
-                         account: String = "default", workbench: Bool = false) -> String {
+                         account: String = "default", workbench: Bool = false,
+                         allAccounts: Bool = false) -> String {
         [commandemPath ?? "", project, agent, AgentAccountPrefs.supports(agent) ? account : "",
-         workbench ? "workbench" : "main"]
+         workbench ? "workbench" : "main", allAccounts ? "all-accounts" : "one-account"]
             .joined(separator: "\u{0}")
     }
 
     static func invalidate(commandemPath: String?, project: String, agent: String,
-                           account: String = "default", workbench: Bool = false) {
+                           account: String = "default", workbench: Bool = false,
+                           allAccounts: Bool = false) {
         cache.invalidate(cacheKey(commandemPath: commandemPath, project: project,
-                                  agent: agent, account: account, workbench: workbench))
+                                  agent: agent, account: account, workbench: workbench,
+                                  allAccounts: allAccounts))
     }
 
     static func list(commandemPath: String?, project: String, agent: String = "claude",
-                     account: String = "default", workbench: Bool = false) async -> [SessionInfo]? {
+                     account: String = "default", workbench: Bool = false,
+                     allAccounts: Bool = false) async -> [SessionInfo]? {
         guard agent == "claude" || agent == "codex" || agent == "gemini" || agent == "local" else { return [] }
         let key = cacheKey(commandemPath: commandemPath, project: project,
-                           agent: agent, account: account, workbench: workbench)
+                           agent: agent, account: account, workbench: workbench,
+                           allAccounts: allAccounts)
         // Under the soak harness, serve a SYNTHETIC session list instead of
         // shelling the CLI. The composer's resume menu is an eager AppKit
         // pop-up whose rebuild cost scales with ITEM COUNT (per-item AX label
@@ -101,7 +112,9 @@ enum CommandemSessions {
         }
         if let hit = cache.cached(key), hit.fresh { return hit.value }
         var args = ["sessions", "--json", "--agent", agent]
-        if AgentAccountPrefs.supports(agent), account != "default", !account.isEmpty {
+        if allAccounts, AgentAccountPrefs.supports(agent) {
+            args.append("--all-accounts")
+        } else if AgentAccountPrefs.supports(agent), account != "default", !account.isEmpty {
             args += ["--account", account]
         }
         if workbench { args.append("--workbench") }

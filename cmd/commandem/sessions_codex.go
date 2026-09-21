@@ -4,13 +4,23 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
 
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sources/codex"
 )
 
-func cmdCodexSessions(cfg registry.ProjectConfig, view bool, sessionID string, n int, jsonOut bool, home string) int {
-	sessions, err := codex.ListSessionsAt(home, cfg.WorkingDir)
+func cmdCodexSessions(cfg registry.ProjectConfig, view bool, sessionID string, n int, jsonOut bool, home, account string, allAccounts bool) int {
+	var sessions []codex.ListedSession
+	var err error
+	if allAccounts {
+		sessions, err = listCodexSessionsAcrossAccounts(cfg.WorkingDir)
+	} else {
+		sessions, err = codex.ListSessionsAt(home, cfg.WorkingDir)
+		for i := range sessions {
+			sessions[i].Account = account
+		}
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: reading Codex sessions: %v\n", err)
 		return 1
@@ -52,4 +62,25 @@ func cmdCodexSessions(cfg registry.ProjectConfig, view bool, sessionID string, n
 		fmt.Printf("  %s  %s\n", shortID(s.ID), s.Title)
 	}
 	return 0
+}
+
+func listCodexSessionsAcrossAccounts(workingDir string) ([]codex.ListedSession, error) {
+	var sessions []codex.ListedSession
+	for _, profile := range sessionProfiles("codex") {
+		more, err := codex.ListSessionsAt(profile.Home, workingDir)
+		if err != nil {
+			return nil, err
+		}
+		for i := range more {
+			more[i].Account = profile.Name
+		}
+		sessions = append(sessions, more...)
+	}
+	sort.Slice(sessions, func(i, j int) bool {
+		if sessions[i].LastActivity.Equal(sessions[j].LastActivity) {
+			return sessions[i].ID < sessions[j].ID
+		}
+		return sessions[i].LastActivity.After(sessions[j].LastActivity)
+	})
+	return sessions, nil
 }
