@@ -427,6 +427,8 @@ enum Snapshot {
         // nothing is broken/missing), and at the in-window PANE height (verify it
         // fits its bounds + scrolls rather than clipping the lower sections --
         // the "can't access all preferences" bug the fixedSize removal fixes).
+        let priorSettingsTab = UserDefaults.standard.string(forKey: "commandem.settingsTab")
+        UserDefaults.standard.set("agents", forKey: "commandem.settingsTab")
         trace("26-settings-full")
         shot("26-settings-full", into: dir, size: CGSize(width: 640, height: 1400)) {
             SettingsWindowView(model: m)
@@ -435,29 +437,37 @@ enum Snapshot {
         shot("26-settings-pane", into: dir, size: CGSize(width: 640, height: 560)) {
             SettingsWindowView(model: m)
         }
+        // Pin each reorganized owner: conversation behavior remains in Chat,
+        // conversation visuals belong to Appearance, and companion geometry
+        // belongs to Layout. These renders keep the categories from drifting
+        // back together after the sidebar was grouped.
+        UserDefaults.standard.set("chat-defaults", forKey: "commandem.settingsTab")
+        trace("26a-settings-chat")
+        shot("26a-settings-chat", into: dir, size: CGSize(width: 640, height: 720)) {
+            SettingsWindowView(model: m)
+        }
+        UserDefaults.standard.set("appearance", forKey: "commandem.settingsTab")
+        trace("26a-settings-appearance")
+        shot("26a-settings-appearance", into: dir, size: CGSize(width: 640, height: 900)) {
+            SettingsWindowView(model: m)
+        }
+        UserDefaults.standard.set("layout", forKey: "commandem.settingsTab")
+        trace("26a-settings-layout")
+        shot("26a-settings-layout", into: dir, size: CGSize(width: 640, height: 900)) {
+            SettingsWindowView(model: m)
+        }
         // Audio owns both sides of the spoken interaction loop: physical input
         // diagnosis and system-voice output. Pin its compact pane separately so
         // a future settings reorganization cannot silently hide either half.
-        let priorSettingsTab = UserDefaults.standard.string(forKey: "commandem.settingsTab")
         UserDefaults.standard.set("audio", forKey: "commandem.settingsTab")
         trace("26b-settings-audio")
         shot("26b-settings-audio", into: dir, size: CGSize(width: 640, height: 620)) {
             SettingsWindowView(model: m)
         }
-        if let priorSettingsTab {
-            UserDefaults.standard.set(priorSettingsTab, forKey: "commandem.settingsTab")
-        } else {
-            UserDefaults.standard.removeObject(forKey: "commandem.settingsTab")
-        }
         UserDefaults.standard.set("work-modes", forKey: "commandem.settingsTab")
         trace("26c-settings-missions")
         shot("26c-settings-missions", into: dir, size: CGSize(width: 640, height: 560)) {
             SettingsWindowView(model: m)
-        }
-        if let priorSettingsTab {
-            UserDefaults.standard.set(priorSettingsTab, forKey: "commandem.settingsTab")
-        } else {
-            UserDefaults.standard.removeObject(forKey: "commandem.settingsTab")
         }
         // Mobile pairing is a first-class Settings destination. Pin both its
         // sidebar placement and the full QR/device-management surface.

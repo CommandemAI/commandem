@@ -354,8 +354,8 @@ struct ChatPaneView: View {
                 if AgentAccountProfiles.supports(chatAgent) {
                     DeferredMenu(title: "Account: \(agentAccount)", accessibilityLabel: "Agent account",
                                  contextItems: {
-                                     [.init(title: "Agents & Models Settings…") {
-                                         model.openSettings(.chat)
+                                     [.init(title: "Agent Settings…") {
+                                         model.openSettings(.agents)
                                      }]
                                  }) {
                         var items = agentAccounts.map { account in

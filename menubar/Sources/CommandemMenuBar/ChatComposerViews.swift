@@ -212,7 +212,7 @@ extension ChatPaneView {
                                account: agentAccount,
                                canHandoff: !chat.messages.isEmpty,
                                onHandoff: beginAgentHandoff,
-                               onOpenSettings: { model.openSettings(.chat) })
+                               onOpenSettings: { model.openSettings(.agents) })
             rewindBar
             // Not "Message <project>" -- a project isn't a person, and the
             // composer takes TASKS as much as questions. "What's next" is the

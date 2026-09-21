@@ -177,7 +177,7 @@ struct AgentModelSettingsView: View {
         let _ = preferenceRevision
         VStack(spacing: 0) {
             HStack {
-                Label("Agents & models", systemImage: "cpu")
+                Label("Agents, accounts & models", systemImage: "cpu")
                     .font(.headline)
                 Spacer()
                 Picker("Defaults", selection: $scopeProject) {

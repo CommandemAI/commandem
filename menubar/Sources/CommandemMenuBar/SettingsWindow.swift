@@ -4,14 +4,14 @@ import SwiftUI
 /// the rest of the app. Keeping the IDs here prevents a button from silently
 /// landing on a stale tab after Settings is reorganized.
 enum SettingsSection: String, CaseIterable {
-    case chat = "chat-defaults"
-    case audio
-    case mobile
     case agents
     case loadouts = "work-modes"
+    case chat = "chat-defaults"
+    case audio
     case appearance
     case layout
     case projects
+    case mobile
     case keyboard
     case system
 
@@ -35,7 +35,7 @@ enum SettingsSection: String, CaseIterable {
         case .chat: "bubble.left.and.bubble.right"
         case .audio: "speaker.wave.2"
         case .mobile: "iphone"
-        case .agents: "shield.lefthalf.filled"
+        case .agents: "cpu"
         case .loadouts: "slider.horizontal.3"
         case .appearance: "paintbrush"
         case .layout: "rectangle.split.3x1"
@@ -156,7 +156,7 @@ struct SettingsWindowView: View {
     // @AppStorage (not @State): persists your last section across opens AND is
     // externally settable, so the live-snapshot harness can drive it to verify
     // each tab actually filters (the class of bug that shipped unverified).
-    @AppStorage("commandem.settingsTab") private var selectedTab = "chat-defaults"
+    @AppStorage("commandem.settingsTab") private var selectedTab = "agents"
     @AppStorage("commandem.trayIconSize") private var trayIconSize: Int = 20
     // Filter text (owner 2026-08-28: "no search when there's a lot of options").
     // Empty -> the selected sidebar tab; non-empty -> EVERY section whose title
@@ -174,20 +174,22 @@ struct SettingsWindowView: View {
 
     // Per-tab keywords so a search for an inner setting routes to its section.
     private static let searchKeywords: [String: [String]] = [
-        "chat-defaults": ["chat", "model", "agent", "mode", "effort", "font", "bubble",
-                          "color", "size", "message", "render", "markdown", "suggestion",
-                          "reply", "nudge", "speed", "resume", "name", "identity", "em"],
+        "chat-defaults": ["chat", "conversation", "message", "render", "markdown", "suggestion",
+                          "reply", "snippet", "prompt", "thinking words", "resume", "em"],
         "audio": ["audio", "voice", "microphone", "mic", "input", "dictation", "speech",
                   "playback", "text to speech", "tts", "read aloud", "auto read", "automatic",
                   "spoken conversation", "conversation", "siri", "volume", "rate"],
         "mobile": ["mobile", "phone", "iphone", "ios", "device", "devices", "pair", "pairing",
                    "qr", "camera", "remote", "remote access", "connect", "revoke"],
-        "agents": ["agent", "security", "autonomy", "elevated", "override", "power",
-                   "directive", "brief", "floor", "guardrail", "approve"],
+        "agents": ["agent", "agents", "provider", "account", "accounts", "profile", "model",
+                   "effort", "routing", "default", "fallback", "rate limit", "name", "identity",
+                   "security", "autonomy", "elevated", "override", "power", "auto-continue",
+                   "unattended", "role", "directive", "brief", "floor", "guardrail", "approve"],
         "work-modes": ["work", "mode", "loadout", "loadouts", "mission", "profile", "persona", "focus", "context", "orchestrator",
                        "routing", "role", "account", "bundle", "plugin", "recipe", "mcp"],
-        "appearance": ["appearance", "theme", "color", "accent", "dark", "light",
-                       "palette", "density", "colorblind", "control size"],
+        "appearance": ["appearance", "theme", "color", "accent", "dark", "light", "font",
+                       "bubble", "background", "sender", "timestamp", "thinking icon", "animation",
+                       "text size", "palette", "density", "colorblind", "control size"],
         "layout": ["layout", "pane", "split", "sidebar", "tab", "icon", "double-click",
                    "double click", "single-click", "single click", "simple", "companion",
                    "roadmap", "files", "vertical", "overflow", "click"],
@@ -199,6 +201,12 @@ struct SettingsWindowView: View {
 
     private let settingsSections: [(id: String, title: String, icon: String)] =
         SettingsSection.allCases.map { ($0.rawValue, $0.title, $0.icon) }
+
+    private static let settingsGroups: [(title: String, sections: [SettingsSection])] = [
+        ("Agents & Work", [.agents, .loadouts, .chat, .audio]),
+        ("Workspace", [.appearance, .layout, .projects]),
+        ("App & Devices", [.mobile, .keyboard, .system]),
+    ]
 
     var body: some View {
         let _ = RenderWatch.mark("settings:\(selectedTab)")
@@ -217,8 +225,13 @@ struct SettingsWindowView: View {
                 .padding(.horizontal, 8).padding(.vertical, 6)
                 Divider()
                 List(selection: $selectedTab) {
-                    ForEach(settingsSections, id: \.id) { s in
-                        Label(s.title, systemImage: s.icon).tag(s.id)
+                    ForEach(Self.settingsGroups, id: \.title) { group in
+                        Section(group.title) {
+                            ForEach(group.sections, id: \.rawValue) { section in
+                                Label(section.title, systemImage: section.icon)
+                                    .tag(section.rawValue)
+                            }
+                        }
                     }
                 }
                 .listStyle(.sidebar)
@@ -240,7 +253,7 @@ struct SettingsWindowView: View {
                 Text("Account credentials remain in provider-owned account profiles. Loadouts remember only the account name.")
                     .font(.caption).foregroundStyle(.secondary)
             } }
-            if showsTab("chat-defaults") { Section("Agent identity") {
+            if showsTab("agents") { Section("Agent identity") {
                 HStack {
                     TextField("Agent name", text: $agentName,
                               prompt: Text(AgentIdentityPrefs.defaultName))
@@ -257,26 +270,24 @@ struct SettingsWindowView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             }
-            if showsTab("chat-defaults") { Section("Chat defaults") {
+            if showsTab("agents") { Section("Agents, accounts & models") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Agents & models")
+                        Text("Manage providers and routing")
                         let agent = ChatAgentPrefs.all.contains(defaultAgent) ? defaultAgent : "claude"
                         let selectedModel = ChatModelPrefs.globalModel(for: agent)
                         Text("Default: \(ChatAgentPrefs.label(agent)) · \(ChatProviderModels.label(selectedModel, agent: agent, preferencesRaw: agentModelCatalog))")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Manage…") { showAgentModelManager = true }
+                    Button("Accounts & Models…") { showAgentModelManager = true }
                 }
-                Text("Order or hide agents and models, add custom model IDs and aliases, and set global or per-project agent, model, effort, and tool defaults.")
+                Text("Add and sign into account profiles, order or hide providers and models, and set global or per-project account, agent, model, effort, and tool defaults.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            }
+            if showsTab("agents") { Section("Routing behavior") {
                 Toggle("Suggest a cheaper model for simple tasks", isOn: $modelNudge)
-                Toggle("Show chat suggestion chips", isOn: $chatSuggestions)
-                Toggle("Smart replies (on-device, per turn)", isOn: $smartReplies)
-                Text("Generates tap-to-send replies after each turn using the on-device model. Off by default: it runs ~1-2s of neural-engine work per turn, which can stutter chat input.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 Toggle("Fall back to another model when rate-limited", isOn: $switchOnFlag)
                 Picker("Fallback model", selection: $flagFallbackModel) {
                     ForEach(ChatProviderModels.models(for: "claude", selected: flagFallbackModel,
@@ -288,7 +299,15 @@ struct SettingsWindowView: View {
                 .disabled(!switchOnFlag)
             }
             }
-            if showsTab("agents") { Section("Chat security") {
+            if showsTab("chat-defaults") { Section("Conversation behavior") {
+                Toggle("Show chat suggestion chips", isOn: $chatSuggestions)
+                Toggle("Smart replies (on-device, per turn)", isOn: $smartReplies)
+                Text("Generates tap-to-send replies after each turn using the on-device model. Off by default: it runs ~1-2s of neural-engine work per turn, which can stutter chat input.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            }
+            if showsTab("agents") { Section("Safety & permissions") {
                 // Fleet policy: the editable never/ask-first/allowed rules the
                 // Go core enforces on every agent run. The editor is a SHEET
                 // (a pure view over `commandem policy --json` + add/rm).
@@ -368,11 +387,7 @@ struct SettingsWindowView: View {
                 ThemeSettingsSection(commandemPath: model.commandemPath)
             }
             }
-            if showsTab("chat-defaults") { Section("Chat appearance") {
-                Toggle("Full roadmap in the side pane", isOn: $companionFullPane)
-                Text("The full pane adds milestone rows, the health strip and the next-action banner. Turn this off for the compact glance, which draws less beside a busy chat.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            if showsTab("appearance") { Section("Conversation appearance") {
                 Toggle("Show sender name", isOn: $chatShowSender)
                 Toggle("Show timestamps", isOn: $chatShowTimestamp)
                 Toggle("Show thinking", isOn: $chatShowThinking)
@@ -507,6 +522,10 @@ struct SettingsWindowView: View {
             }
             }
             if showsTab("layout") { Section("Layout") {
+                Toggle("Full roadmap in the companion pane", isOn: $companionFullPane)
+                Text("The full companion adds milestone rows, the health strip and the next-action banner. Turn this off for the compact glance, which draws less beside a busy chat.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Picker("Project sidebar", selection: $sidebarCollapsed) {
                     Text("Current sidebar (names and status)").tag(false)
                     Text("Condensed sidebar (icons only)").tag(true)
@@ -678,7 +697,7 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             }
-            if showsTab("agents") { Section("Auto-continue") {
+            if showsTab("agents") { Section("Unattended runs") {
                 AutoContinueSettingsSection()
             }
             }

@@ -6124,4 +6124,32 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Implemented and verified 2026-09-21. The account profile now shows provider-default state, explicit project overrides, linked Loadouts with model/effort, and a direct Loadout manager action while retaining sign-in, connection, model-catalog, and usage controls. Forget is impact-aware: it previews affected routing, preserves provider-owned credentials/history, clears account defaults and overrides, and resets only matching custom Loadouts to the inherited account. The former Missions surface is now Loadouts; WorkMode Codable types, keys, and the work-modes route remain compatible. Evidence: 22 focused tests and the full 1,450-test Swift suite pass with 31 intentional skips and zero failures; all 130 snapshots rendered; account profile, manager, and Settings renders were visually inspected without clipping; the optimized release app built, wrapped, architecture-checked, and signed successfully. Confidence: high for account linkage, reference cleanup, persistence compatibility, and layout."
     at = "2026-09-21T23:20:41Z"
+
+[[phase]]
+  design = "docs/design-533-settings-information-architecture.md"
+  title = "Reorganize Settings around clear ownership"
+  status = "done"
+  note = "Trigger: multiple-account and model management was buried in Chat, while chat visuals and companion layout were mixed with conversation behavior. Evidence: the flat sidebar and section conditions routed provider identities, fallback routing, appearance, and geometry to categories that did not own them. Mechanism: Settings reflected implementation history instead of the stable object each preference changes. Change: group the sidebar, move agent/account/model/routing controls to Agents, conversation visuals to Appearance, companion geometry to Layout, and correct contextual destinations while preserving raw route IDs. Effect to prove: users can predict a setting's location from its owner without prior product knowledge."
+  milestone = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+  [[phase.task]]
+    title = "Group Settings destinations by Agents & Work, Workspace, and App & Devices"
+    done = true
+
+  [[phase.task]]
+    title = "Move controls to Agents, Chat, Appearance, and Layout according to ownership"
+    done = true
+
+  [[phase.task]]
+    title = "Correct contextual routes and search keywords without changing stable destination IDs"
+    done = true
+
+  [[phase.task]]
+    title = "Verify focused contracts, explicit settings snapshots, full suite, and release build"
+    done = true
+
+  [[phase.comment]]
+    text = "Implemented and verified 2026-09-21. Settings now starts with a grouped Agents & Work cluster, followed by Workspace and App & Devices. Agents owns identity, the directly named Accounts & Models manager, provider/model/account/project defaults, routing fallbacks, safety, unattended-run defaults, and directives. Chat owns conversation behavior, prompts, message wording, and rendering; Appearance owns conversation visuals; Layout owns companion geometry. Agent/account/model contextual actions now route to Agents, while stable raw destination IDs remain unchanged. Evidence: focused routing/reset contracts pass; the full Swift suite passes 1,450 tests with 31 intentional skips and zero failures; all 133 snapshots rendered; Agents, Chat, Appearance, and Layout were visually inspected at normal Settings dimensions without clipping; the optimized release app built, architecture-checked, and signed. Confidence: high for destination routing, persistence compatibility, ownership, search vocabulary, and layout."
+    at = "2026-09-21T23:51:48Z"
 # <<< commandem roadmap <<<
