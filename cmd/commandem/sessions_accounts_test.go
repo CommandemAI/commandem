@@ -43,6 +43,9 @@ func TestHistoryAndGraphAggregateNamedCodexAccounts(t *testing.T) {
 	}
 	writeCodexAccountSession(t, filepath.Join(home, ".codex"), workingDir, "default-thread")
 	writeCodexAccountSession(t, named.Home, workingDir, "work-thread")
+	// Reproduce the user's launch context: commandem itself is running inside
+	// the named Codex profile, but History/GNN must still discover ~/.codex.
+	t.Setenv("CODEX_HOME", named.Home)
 
 	listed, err := listCodexSessionsAcrossAccounts(workingDir)
 	if err != nil {

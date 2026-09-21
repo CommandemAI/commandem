@@ -163,6 +163,39 @@ func List(agent string) ([]Profile, error) {
 	return append([]Profile{{Name: DefaultName, Home: home}}, ps...), nil
 }
 
+// StorageProfiles returns every configured on-disk account root, independent
+// of the provider root selected in the current process environment. List must
+// retain that inherited-environment behavior for launches and account status,
+// but history discovery also needs the physical default root when commandem is
+// itself running inside a named profile.
+func StorageProfiles(agent string) ([]Profile, error) {
+	p, err := ProviderFor(agent)
+	if err != nil {
+		return nil, err
+	}
+	home, err := homeDir()
+	if err != nil {
+		return nil, err
+	}
+	switch p.Name {
+	case "codex":
+		home = filepath.Join(home, ".codex")
+	case "claude":
+		home = filepath.Join(home, ".claude")
+	case "gemini":
+		// Gemini's explicit profile root is a replacement user home; its
+		// readers append .gemini themselves.
+	default:
+		return nil, fmt.Errorf("isolated account profiles are unavailable for agent %q", agent)
+	}
+	ps, err := load(p.Name)
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(ps, func(i, j int) bool { return strings.ToLower(ps[i].Name) < strings.ToLower(ps[j].Name) })
+	return append([]Profile{{Name: DefaultName, Home: home}}, ps...), nil
+}
+
 func Resolve(agent, name string) (Profile, error) {
 	if strings.TrimSpace(name) == "" {
 		name = DefaultName
