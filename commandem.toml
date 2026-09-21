@@ -5758,7 +5758,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   design = "docs/design-520-chat-local-file-links.md"
   title = "Open absolute local Markdown links from chat"
-  status = "now"
+  status = "done"
   note = "Trigger: the Phase 519 design link was visibly clickable in chat but did nothing even though the file existed. Evidence: Foundation parsed its absolute-path target without a URL scheme, and both transcript renderers delegated that invalid web-navigation intent to macOS. Route narrowly recognized local targets through the existing FileLinkOpen policy in both live and settled transcripts."
   milestone = "Reach native parity across every surface"
   issue = 0
@@ -5773,4 +5773,9 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Script the exact Phase 519 click route and install the verified release build"
+    done = true
+
+  [[phase.comment]]
+    text = "DONE 2026-09-21. Trigger: the Phase 519 local design link rendered as clickable but did nothing. Evidence/mechanism: Foundation preserved the absolute target as a schemeless URL, then both the SwiftUI live tail and TextKit settled document delegated it to the system web opener. Change: a shared narrow router recognizes absolute schemeless paths and local file URLs, rejects relative/web/custom/remote-host targets, and hands accepted paths to the existing FileLinkOpen preference and containment policy. Verification: the focused suite passes 11/11 including a direct settled-document click of the exact Phase 519 link shape; the full menubar suite passes 1,441 tests with 31 intentional skips and zero failures; the 129-view snapshot harness passed inside that suite; release build v1.1.0-2228-g1a9f2c23 compiled, signed, and installed in /Applications. Confidence: high for both renderer paths and exact target parsing; the running pre-fix process must relaunch to load the installed binary."
+    at = "2026-09-21T06:43:00Z"
 # <<< commandem roadmap <<<
