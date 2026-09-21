@@ -39,6 +39,7 @@ Status & observation:
   links                  Run each project's links_check_command + report broken links (--install schedules it).
   log                    Tail the most recent log file for a project.
   monitor                HTTP health checks against projects with health_url configured.
+  plan                   Cross-project planning snapshot: roadmaps, Week commitments, needs-you work, and provider capacity.
   pressure               Machine compute pressure: load, memory, heaviest processes (attributed to projects). The "why is it laggy?" answer.
   projects               List all projects in polaris's registry.
   repos                  Cross-project git-state rollup: which repos are dirty, ahead/behind origin, or carry extra branches. Parallel; read-only.

@@ -1,0 +1,165 @@
+package main
+
+// `commandem plan` is the fleet-wide planning read model. Roadmaps remain the
+// source of truth; this command joins their phase and milestone identities to
+// the current Week commitments, needs-you inbox, and provider capacity in one
+// concurrent snapshot. The app can therefore render Plan without launching a
+// subprocess per project or inventing a second task store.
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/commandem/internal/roadmap"
+)
+
+const planSchemaVersion = 1
+
+type planSnapshot struct {
+	SchemaVersion int                     `json:"schema_version"`
+	GeneratedAt   time.Time               `json:"generated_at"`
+	Week          string                  `json:"week"`
+	Phases        []roadmap.Card          `json:"phases"`
+	Milestones    []roadmap.MilestoneCard `json:"milestones"`
+	Committed     []weekCommitment        `json:"committed"`
+	NeedsYou      []inboxItem             `json:"needs_you"`
+	Usage         fleetUsageReport        `json:"usage"`
+	SourceMS      map[string]int64        `json:"source_ms"`
+	SourceErrors  map[string]string       `json:"source_errors,omitempty"`
+}
+
+type planCollectors struct {
+	roadmaps  func() ([]roadmap.Card, []roadmap.MilestoneCard, error)
+	committed func() ([]weekCommitment, error)
+	inbox     func(context.Context, time.Time) ([]inboxItem, error)
+	usage     func(time.Time) (fleetUsageReport, error)
+}
+
+func defaultPlanCollectors(now time.Time) planCollectors {
+	return planCollectors{
+		roadmaps: func() ([]roadmap.Card, []roadmap.MilestoneCard, error) {
+			phases, milestones := roadmap.BoardData()
+			return phases, milestones, nil
+		},
+		committed: func() ([]weekCommitment, error) {
+			state, err := loadWeekState(isoWeekID(now))
+			if err != nil {
+				return nil, err
+			}
+			return resolveWeekCommitments(state.Committed), nil
+		},
+		inbox: func(ctx context.Context, cutoff time.Time) ([]inboxItem, error) {
+			return gatherInbox(ctx, cutoff, "", false), nil
+		},
+		usage: func(at time.Time) (fleetUsageReport, error) {
+			return readFleetUsage(at), nil
+		},
+	}
+}
+
+func gatherPlan(ctx context.Context, now time.Time, collectors planCollectors) planSnapshot {
+	snapshot := planSnapshot{
+		SchemaVersion: planSchemaVersion,
+		GeneratedAt:   now.UTC(),
+		Week:          isoWeekID(now),
+		Phases:        []roadmap.Card{},
+		Milestones:    []roadmap.MilestoneCard{},
+		Committed:     []weekCommitment{},
+		NeedsYou:      []inboxItem{},
+		SourceMS:      map[string]int64{},
+		SourceErrors:  map[string]string{},
+	}
+
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	run := func(name string, collect func() error) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			started := time.Now()
+			err := collect()
+			mu.Lock()
+			defer mu.Unlock()
+			snapshot.SourceMS[name] = time.Since(started).Milliseconds()
+			if err != nil {
+				snapshot.SourceErrors[name] = err.Error()
+			}
+		}()
+	}
+
+	run("roadmaps", func() error {
+		phases, milestones, err := collectors.roadmaps()
+		if phases != nil {
+			snapshot.Phases = phases
+		}
+		if milestones != nil {
+			snapshot.Milestones = milestones
+		}
+		return err
+	})
+	run("committed", func() error {
+		committed, err := collectors.committed()
+		if committed != nil {
+			snapshot.Committed = committed
+		}
+		return err
+	})
+	run("inbox", func() error {
+		items, err := collectors.inbox(ctx, now.Add(-48*time.Hour))
+		if items != nil {
+			snapshot.NeedsYou = items
+		}
+		return err
+	})
+	run("usage", func() error {
+		usage, err := collectors.usage(now)
+		snapshot.Usage = usage
+		return err
+	})
+	wg.Wait()
+
+	sort.Slice(snapshot.Phases, func(i, j int) bool {
+		if snapshot.Phases[i].Project != snapshot.Phases[j].Project {
+			return snapshot.Phases[i].Project < snapshot.Phases[j].Project
+		}
+		return snapshot.Phases[i].Index < snapshot.Phases[j].Index
+	})
+	sort.Slice(snapshot.Milestones, func(i, j int) bool {
+		if snapshot.Milestones[i].Project != snapshot.Milestones[j].Project {
+			return snapshot.Milestones[i].Project < snapshot.Milestones[j].Project
+		}
+		return snapshot.Milestones[i].Index < snapshot.Milestones[j].Index
+	})
+	sort.Slice(snapshot.Committed, func(i, j int) bool {
+		if snapshot.Committed[i].Project != snapshot.Committed[j].Project {
+			return snapshot.Committed[i].Project < snapshot.Committed[j].Project
+		}
+		return snapshot.Committed[i].Phase < snapshot.Committed[j].Phase
+	})
+	return snapshot
+}
+
+func cmdPlan(cmd *cobra.Command, args []string) int {
+	if len(args) > 0 {
+		fmt.Fprintln(os.Stderr, "commandem: `commandem plan` takes no positional arguments.")
+		return 2
+	}
+	now := time.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	snapshot := gatherPlan(ctx, now, defaultPlanCollectors(now))
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	if jsonOut {
+		return emitJSON(snapshot)
+	}
+	fmt.Printf("Plan: %d phases across the fleet, %d milestones, %d committed to %s, %d need you.\n",
+		len(snapshot.Phases), len(snapshot.Milestones), len(snapshot.Committed), snapshot.Week, len(snapshot.NeedsYou))
+	fmt.Println("Use `commandem plan --json` for the complete planning snapshot.")
+	return 0
+}

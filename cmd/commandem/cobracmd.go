@@ -177,7 +177,7 @@ var verbGroupID = map[string]string{
 	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status", "gitguard": "status",
 	"board": "status",
 	"stash": "status", "reviews": "status", "inbox": "status", "deps": "status", "time": "status", "pr": "agent",
-	"digest": "status", "week": "status", "cost": "status", "tokens": "status", "projects": "status",
+	"digest": "status", "week": "status", "plan": "status", "cost": "status", "tokens": "status", "projects": "status",
 	// Dispatch
 	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
 	"run": "dispatch", "stop": "dispatch", "exec": "dispatch", "announce": "dispatch", "steer": "dispatch", "next": "dispatch", "ask": "dispatch",
@@ -1108,6 +1108,11 @@ func subcommands() []*cobra.Command {
 				fs.String("commit", "", "Commit a roadmap phase to this ISO week using <project>#<n>.")
 				fs.String("uncommit", "", "Remove a roadmap phase from this ISO week using <project>#<n>.")
 			}, cmdWeek),
+		leafCobra("plan",
+			"Cross-project planning snapshot: roadmaps, Week commitments, needs-you work, and provider capacity.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit the complete machine-readable Plan snapshot.")
+			}, cmdPlan),
 		withProjectCompletion(leafCobra("reviews [flags] [<pattern>]",
 			"Show GitHub PRs awaiting your review across all (or one) registered project(s).",
 			func(fs *pflag.FlagSet) {

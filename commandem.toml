@@ -5788,6 +5788,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Ship the concurrent commandem plan --json read model with timings and partial-source errors"
+    done = true
 
   [[phase.task]]
     title = "Ship the virtualized Plan table, saved scopes, keyboard navigation, and one selected-phase inspector"
@@ -5806,4 +5807,12 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Verify 2,000-phase performance, persistence, partial failures, and laptop-size snapshots"
+
+  [[phase.comment]]
+    text = "2026-09-21 Plan read-model slice implemented. Trigger: the fleet board and Week each required separate reads and neither exposed one planning contract. Change: commandem plan --json concurrently joins all phases/milestones, current Week commitments, needs-you work, and provider capacity with per-source timings and partial-source errors. Live evidence: 2,367 phases, 90 milestones, 9 needs-you items; roadmap source 185 ms while slower inbox/usage overlapped. Focused tests and vet pass; full Go suite verification is still running before commit."
+    at = "2026-09-21T10:55:05Z"
+
+  [[phase.comment]]
+    text = "Verification complete for the Plan read model: go test ./... passed including e2e, go vet ./... passed, generated root-help golden and CLI reference are current, and the live JSON contract returned schema 1 with no source errors. Confidence: concurrency, deterministic ordering, empty-array stability, and partial-source error retention are test-pinned; the desktop Plan workspace remains open."
+    at = "2026-09-21T10:56:12Z"
 # <<< commandem roadmap <<<
