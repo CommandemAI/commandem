@@ -478,7 +478,7 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 		}
 		fleetTokenCacheRefresh, _ = cmd.Flags().GetBool("refresh-estimate")
 		now := time.Now()
-		report := readFleetUsage(now)
+		report := readFleetUsageContext(cmd.Context(), now)
 		if jsonOut {
 			return emitJSON(report)
 		}

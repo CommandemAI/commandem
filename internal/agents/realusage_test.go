@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"testing"
@@ -87,15 +88,27 @@ func TestRateLimitEventWithoutUnifiedWindowsWritesNothing(t *testing.T) {
 	}
 }
 
-func TestNamedClaudeAccountDoesNotOverwriteDefaultUsage(t *testing.T) {
+func TestNamedClaudeAccountPersistsSeparately(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	_ = mapClaudeEventForAccount([]byte(headlessRateLimitEvent), time.Now(), "second")
 	if _, err := os.Stat(realUsagePath()); !os.IsNotExist(err) {
 		t.Fatalf("named profile contaminated default usage cache: %v", err)
 	}
+	b, err := os.ReadFile(ClaudeRealUsagePath("second"))
+	if err != nil || !bytes.Contains(b, []byte(`"used_percentage": 97`)) {
+		t.Fatalf("named profile usage was not preserved: %v %s", err, b)
+	}
 
 	evs := mapClaudeEventForAccount([]byte(headlessRateLimitEvent), time.Now(), "second")
 	if len(evs) != 1 || evs[0].Event != "ratelimit" {
 		t.Fatalf("named profile lost its live rate-limit event: %+v", evs)
+	}
+}
+
+func TestHistoryReplayDoesNotRewriteAccountUsage(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	_ = mapClaudeEventForAccount([]byte(headlessRateLimitEvent), time.Now(), "history-replay")
+	if _, err := os.Stat(ClaudeRealUsagePath("history-replay")); !os.IsNotExist(err) {
+		t.Fatalf("history replay wrote live usage evidence: %v", err)
 	}
 }

@@ -525,8 +525,8 @@ struct HomeFleetFixture {
         StalledWidgetRow(project: "Mobile App", owned: false, idle: "25m", model: "codex", suggestion: "Adopt this external session")
     ]
     var usage: [FleetUsageRow] = [
-        FleetUsageRow(provider: "claude", kind: "subscription", window: "5h", used_pct: 37, freshness: 60, source: "Fixture: live per-turn capture"),
-        FleetUsageRow(provider: "codex", kind: "subscription", window: "plan", source: "not reported by codex")
+        FleetUsageRow(provider: "claude", account: "default", kind: "subscription", window: "5h", used_pct: 37, freshness: 60, source: "Fixture: live per-turn capture"),
+        FleetUsageRow(provider: "codex", account: "team", kind: "subscription", window: "5h", used_pct: 54, freshness: 8, source: "Fixture: read-only account quota RPC")
     ]
     var runs: [AgentRunJSON] = []
     var approvals: [ApprovalEntryJSON] = []
