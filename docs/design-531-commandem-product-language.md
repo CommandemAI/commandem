@@ -37,8 +37,8 @@ The core sentence is:
 | Cross-agent relationship graph | **Command Graph** | Chats, phases, runs, and evidence |
 | Completion contract | **Proof Gate** | What counts as done |
 | Evidence-backed run result | **Receipt** | What was checked and established |
-| Evaluations and controlled experiments | **Proof Lab** | Test agents, gates, and workflows |
-| Fleet-wide operational state | **Fleet Monitor** | Health, activity, and recovery |
+| Evaluations and controlled experiments | **Experiments** | Test agents, gates, and workflows |
+| Fleet-wide operational state | **Monitor** | Health, activity, and recovery |
 | One-run causal reconstruction | **Replay** | What happened and why it is known |
 | Work requiring human judgment | **Needs You** | Approvals, review, and blockers |
 
@@ -53,11 +53,12 @@ The compact primary navigation remains recognizable:
 
 `Home · Chat · Plan · Runs · Monitor · Experiments`
 
-Full workspace titles carry the brand:
+Only the distinctive concepts take branded titles; clear category names remain
+literal:
 
 - Home → **Command Center**
-- Monitor → **Fleet Monitor**
-- Experiments → **Proof Lab**
+- Monitor → **Monitor**
+- Experiments → **Experiments**
 - Graph/GNN → **Command Graph**
 - Run detail → **Replay**
 
@@ -82,8 +83,8 @@ The presentation follows one vocabulary chain:
 2. Use **Plan** to choose an outcome and compose its **Proof Gate**.
 3. **Dispatch** a **Mission** to the **Fleet**.
 4. Open **Replay** to inspect the run and its context.
-5. Read the **Receipt** and see the signal in **Fleet Monitor**.
-6. Open **Proof Lab** to compare whether the changed gate or context improved
+5. Read the **Receipt** and see the signal in **Monitor**.
+6. Open **Experiments** to compare whether the changed gate or context improved
    the measured outcome.
 7. Use **Command Graph** to show how the chat, phase, run, branch, and receipt
    remain connected.
@@ -99,7 +100,6 @@ The presentation follows one vocabulary chain:
 5. Preserve deep links, commands, storage keys, and compatibility aliases.
 
 The vocabulary is ready to ship when new users can correctly explain Fleet,
-Mission, Proof Gate, Receipt, Replay, and Proof Lab and can still find Home,
-Runs, monitoring, and experiments without coaching. A term that looks distinct
-but reduces task-finding accuracy is revised or removed.
-
+Mission, Proof Gate, Receipt, Replay, and Command Graph and can still find Home,
+Runs, Monitor, and Experiments without coaching. A term that looks distinct but
+reduces task-finding accuracy is revised or removed.

@@ -21,7 +21,7 @@ explicit evidence ladder:
 2. **Knowledge & Context** shows what information was available and delivered.
 3. **Automations** explains why work started and what effects it was authorized
    to produce.
-4. **Proof Lab** introduces controlled variation and measures whether changing
+4. **Experiments** introduces controlled variation and measures whether changing
    one factor changes an outcome.
 
 ## Causal-claim boundary
@@ -90,13 +90,13 @@ source remains one click away. A compact flame/timeline view and a readable
 narrative view use the same events.
 
 **Compare Replay** aligns two runs by structural event type and configuration
-revision. It is descriptive until the runs belong to a frozen Proof Lab design;
+revision. It is descriptive until the runs belong to a frozen experiment design;
 only then may the comparison report a measured treatment effect.
 
-## Phase 528: Proof Lab
+## Phase 528: Experiments workspace
 
-Proof Lab is the reusable experiment workspace above individual studies such as
-the controlled gate contrast and receipt-comprehension experiment. It contains:
+Experiments is the reusable workspace above individual studies such as the
+controlled gate contrast and receipt-comprehension experiment. It contains:
 
 - hypothesis, decision served, outcome, useful-effect threshold, and stopping
   rule;
@@ -111,7 +111,7 @@ the controlled gate contrast and receipt-comprehension experiment. It contains:
   supporting it.
 
 The first slice imports phases 503 and 526 without rewriting their frozen
-protocols. Proof Lab does not manufacture statistical significance or use an
+protocols. Experiments does not manufacture statistical significance or use an
 LLM judge where deterministic ground truth exists.
 
 ## Phase 529: Automations workspace
@@ -163,7 +163,7 @@ For every source, show where applicable:
   reason; and
 - downstream turns, tools, claims, and experiments linked by explicit identity.
 
-The inspector supports **Fork as experiment**: construct a new Proof Lab draft
+The inspector supports **Fork as experiment**: construct a new experiment draft
 that holds the run configuration fixed while adding, removing, or replacing a
 selected context source. It never rewrites the historical run or presents the
 counterfactual result as what would certainly have happened.
@@ -173,10 +173,10 @@ counterfactual result as what would certainly have happened.
 - Plan opens the attached gate, planned automation, resulting run, or experiment.
 - Dispatch/Runs opens Replay.
 - Replay opens the exact turn in Knowledge & Context, the effective policy, the
-  gate result, or a Proof Lab comparison.
+  gate result, or an Experiments comparison.
 - Monitor opens Replay at the event that generated a signal.
 - Automations opens every produced run and downstream automation edge.
-- Proof Lab opens matched Replays and context/configuration differences.
+- Experiments opens matched Replays and context/configuration differences.
 - Command Graph shows these stable identities and relationships at fleet scale;
   it does not replace their focused inspectors.
 
@@ -188,7 +188,7 @@ counterfactual result as what would certainly have happened.
    missing fields rather than synthesizing them.
 3. Capture a bounded, redacted context manifest at the model-request boundary
    and ship the Knowledge & Context inspector.
-4. Build Proof Lab by importing two existing frozen experiments and linking
+4. Build Experiments by importing two existing frozen experiments and linking
    their cells to Replay.
 5. Build the Automations workspace over existing triggers, then add scheduled
    work from phase 181.
@@ -202,7 +202,7 @@ counterfactual result as what would certainly have happened.
 - The context manifest proves exactly what was delivered, including precedence,
   truncation, redaction, and stale or missing sources, without storing secrets.
 - A retrieval omission can be turned into a frozen add/remove-context experiment
-  whose paired results and uncertainty appear in Proof Lab.
+  whose paired results and uncertainty appear in Experiments.
 - Automation history identifies the exact trigger/configuration revision,
   execution identity, permissions, effects, and downstream runs.
 - Permission-limited or expired evidence remains visibly unavailable rather than
@@ -219,6 +219,5 @@ counterfactual result as what would certainly have happened.
   source excerpts.
 - Which context sources retain content versus only identity, hash, and a secure
   open reference.
-- Whether Proof Lab is a top-level destination at first release or a Plan mode
+- Whether Experiments is a top-level destination at first release or a Plan mode
   with a dedicated full-window route.
-

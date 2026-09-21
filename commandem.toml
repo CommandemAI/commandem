@@ -5963,8 +5963,8 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     title = "Publish deidentified reproducible analysis and apply the findings"
 
   [[phase.comment]]
-    text = "2026-09-21 productization path: phase 528 Proof Lab will import this frozen study as one reusable experiment without changing its assignment, thresholds, hashes, or exclusions. The study remains the authority for receipt-comprehension claims."
-    at = "2026-09-21T22:31:48Z"
+    text = "2026-09-21 productization path: phase 528 Experiments will import this frozen study as one reusable experiment without changing its assignment, thresholds, hashes, or exclusions. The study remains the authority for receipt-comprehension claims."
+    at = "2026-09-21T22:35:12Z"
 
 [[phase]]
   design = "docs/design-527-causal-analysis-workspaces.md"
@@ -5984,16 +5984,16 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     title = "Add the observation/reconstruction/hypothesis/measured-effect causal inspector"
 
   [[phase.task]]
-    title = "Add structural two-run comparison and Proof Lab experiment linkage"
+    title = "Verify deterministic joins, legacy gaps, permissions, redaction, and bounded rendering"
 
   [[phase.task]]
-    title = "Verify deterministic joins, legacy gaps, permissions, redaction, and bounded rendering"
+    title = "Add structural two-run comparison and Experiments linkage"
 
 [[phase]]
   design = "docs/design-527-causal-analysis-workspaces.md"
-  title = "Build Proof Lab for reusable evaluations and controlled experiments"
+  title = "Build Experiments workspace for reusable evaluations and controlled comparisons"
   status = "next"
-  note = "Trigger: Commandem has rigorous individual experiments, including phases 503 and 526, but no reusable product surface for hypotheses, frozen variants, controls, cells, uncertainty, amendments, and adoption decisions. Mechanism: protocols and results stay document- or script-specific, so cross-run comparison and causal claim grading require expert manual reconstruction. Change: build Proof Lab over immutable experiment designs and Replay-linked cells. Effect to prove: existing frozen studies import without mutation, controlled contrasts remain distinct from descriptive comparisons, and a user can reproduce the decision from instrument hashes through aggregate and per-case evidence."
+  note = "Trigger: Commandem has rigorous individual experiments, including phases 503 and 526, but no reusable product surface for hypotheses, frozen variants, controls, cells, uncertainty, amendments, and adoption decisions. Mechanism: protocols and results stay document- or script-specific, so cross-run comparison and causal claim grading require expert manual reconstruction. Change: build Experiments over immutable designs and Replay-linked cells. Effect to prove: existing frozen studies import without mutation, controlled contrasts remain distinct from descriptive comparisons, and a user can reproduce the decision from instrument hashes through aggregate and per-case evidence."
   milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
@@ -6053,16 +6053,16 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     title = "Build source, revision, permission, rank, precedence, token, and truncation inspection"
 
   [[phase.task]]
-    title = "Add Fork as experiment into a frozen Proof Lab context contrast"
+    title = "Verify injection, conflict, compaction, cache, reranking, secret, and legacy cases"
 
   [[phase.task]]
-    title = "Verify injection, conflict, compaction, cache, reranking, secret, and legacy cases"
+    title = "Add Fork as experiment into a frozen context contrast in Experiments"
 
 [[phase]]
   design = "docs/design-531-commandem-product-language.md"
   title = "Create the Commandem product language and identity system"
   status = "next"
-  note = "Trigger: Fleet and Missions are memorable product concepts, while graph/GNN, runs, monitoring, evidence, and experiments use inconsistent generic labels. Mechanism: isolated naming decisions weaken the operating model, but excessive metaphor can reduce task finding. Change: adopt a measured Command + Proof vocabulary: Command Center, Fleet, Mission, Dispatch, Command Graph, Proof Gate, Receipt, Proof Lab, Fleet Monitor, Replay, and Needs You, while retaining plain action labels and compatibility identifiers. Effect to prove: new users can explain the concepts and find Home, Runs, monitoring, and experiments at least as accurately as with current labels."
+  note = "Trigger: Fleet and Missions are memorable product concepts, while graph/GNN, runs, evidence, and orchestration use inconsistent labels. Mechanism: isolated naming decisions weaken the operating model, but excessive metaphor can reduce task finding and overstate certainty. Change: adopt a measured Command + Proof vocabulary for Command Center, Fleet, Mission, Dispatch, Command Graph, Proof Gate, Receipt, Replay, and Needs You while keeping Monitor and Experiments literal, retaining plain action labels and compatibility identifiers. Effect to prove: new users can explain the distinctive concepts and find Home, Runs, Monitor, and Experiments at least as accurately as with current labels."
   milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
@@ -6079,5 +6079,9 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     title = "Centralize shared strings and preserve commands, deep links, storage keys, and aliases"
 
   [[phase.task]]
-    title = "Roll out Command Center, Command Graph, Proof Lab, Fleet Monitor, and Replay consistently"
+    title = "Roll out Command Center, Command Graph, Monitor, Experiments, and Replay consistently"
+
+  [[phase.comment]]
+    text = "2026-09-21 owner naming decision: keep Monitor and Experiments literal. Monitor spans services, providers, approvals, gates, and runs beyond the Fleet; Experiments must remain comfortable reporting null or inconclusive results, while Proof Lab implies an outcome. Command + Proof remains the narrative, not a requirement to brand every destination."
+    at = "2026-09-21T22:35:12Z"
 # <<< commandem roadmap <<<
