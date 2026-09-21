@@ -123,7 +123,12 @@ func DiscoverProjects() []Discovered {
 // SessionData (Source="gemini"). Missing gemini install / no matching project
 // -> nil.
 func Sessions(workingDir string) ([]sessiongraph.SessionData, error) {
-	root, ok := geminiHome()
+	return SessionsAt("", workingDir)
+}
+
+// SessionsAt reads graph-ready sessions from one explicit account root.
+func SessionsAt(profileHome, workingDir string) ([]sessiongraph.SessionData, error) {
+	root, ok := geminiHomeAt(profileHome)
 	if !ok {
 		return nil, nil
 	}

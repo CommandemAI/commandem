@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,35 +27,74 @@ import (
 
 const maxGraphNodes = 500
 
+// sessionProfiles returns every distinct state root for a provider. A managed
+// profile wins when the inherited default points at the same directory (for
+// example when commandem itself is launched from inside that named Codex
+// profile), so the account label still identifies the real owner.
+func sessionProfiles(agent string) []agentaccount.Profile {
+	profiles, err := agentaccount.List(agent)
+	if err != nil {
+		return nil
+	}
+	var out []agentaccount.Profile
+	byHome := map[string]int{}
+	for _, p := range profiles {
+		home := filepath.Clean(p.Home)
+		if i, ok := byHome[home]; ok {
+			if p.Managed && !out[i].Managed {
+				out[i] = p
+			}
+			continue
+		}
+		byHome[home] = len(out)
+		out = append(out, p)
+	}
+	return out
+}
+
 // gatherSessionData reads one project's graph-ready sessions across ALL agents
 // (claude + codex + gemini), tagged with Source and Project, with probe/canary
 // and one-shot fragments filtered. Returns the data and the skipped count.
 func gatherSessionData(cfg registry.ProjectConfig) ([]sessiongraph.SessionData, int) {
 	var data []sessiongraph.SessionData
 	skipped := 0
-	cs, _ := claude.Sessions(cfg.WorkingDir)
-	for _, s := range cs {
-		sd, perr := sessiongraph.ParseSession(s.Path, s.ID)
-		if perr != nil {
-			continue
+	for _, profile := range sessionProfiles("claude") {
+		cs, _ := claude.SessionsAt(profile.Home, cfg.WorkingDir)
+		for _, s := range cs {
+			sd, perr := sessiongraph.ParseSession(s.Path, s.ID)
+			if perr != nil {
+				continue
+			}
+			if s.Messages < sessiongraph.MinGraphMessages || sessiongraph.IsProbe(sd.Title) {
+				skipped++
+				continue
+			}
+			sd.Source = "claude"
+			sd.Account = profile.Name
+			sd.Project = cfg.Name
+			data = append(data, sd)
 		}
-		if s.Messages < sessiongraph.MinGraphMessages || sessiongraph.IsProbe(sd.Title) {
-			skipped++
-			continue
-		}
-		sd.Source = "claude"
-		sd.Project = cfg.Name
-		data = append(data, sd)
 	}
-	for _, src := range []func(string) ([]sessiongraph.SessionData, error){
-		codex.Sessions, gemini.Sessions,
-	} {
-		more, _ := src(cfg.WorkingDir)
+	for _, profile := range sessionProfiles("codex") {
+		more, _ := codex.SessionsAt(profile.Home, cfg.WorkingDir)
 		for _, sd := range more {
 			if sessiongraph.IsProbe(sd.Title) {
 				skipped++
 				continue
 			}
+			sd.Account = profile.Name
+			sd.Project = cfg.Name
+			data = append(data, sd)
+		}
+	}
+	for _, profile := range sessionProfiles("gemini") {
+		more, _ := gemini.SessionsAt(profile.Home, cfg.WorkingDir)
+		for _, sd := range more {
+			if sessiongraph.IsProbe(sd.Title) {
+				skipped++
+				continue
+			}
+			sd.Account = profile.Name
 			sd.Project = cfg.Name
 			data = append(data, sd)
 		}
@@ -269,6 +309,7 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 
 	agent, _ := cmd.Flags().GetString("agent")
 	accountName, _ := cmd.Flags().GetString("account")
+	allAccounts, _ := cmd.Flags().GetBool("all-accounts")
 	if agent == "" {
 		agent = "claude"
 	}
@@ -277,7 +318,15 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: sessions --agent must be claude, codex, gemini, or local")
 		return 2
 	}
-	var agentHome string
+	if allAccounts && strings.TrimSpace(accountName) != "" {
+		fmt.Fprintln(os.Stderr, "commandem: --all-accounts and --account cannot be used together")
+		return 2
+	}
+	if allAccounts && (view || ledger) {
+		fmt.Fprintln(os.Stderr, "commandem: --all-accounts is for session listings; select --account when viewing one session")
+		return 2
+	}
+	var agentHome, resolvedAccount string
 	if agentaccount.Supports(agent) {
 		account, err := agentaccount.Resolve(agent, accountName)
 		if err != nil {
@@ -285,8 +334,12 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		agentHome = account.Home
+		resolvedAccount = account.Name
 	} else if accountName != "" && accountName != agentaccount.DefaultName {
 		fmt.Fprintf(os.Stderr, "commandem: --account is unavailable with --agent %s\n", agent)
+		return 2
+	} else if allAccounts {
+		fmt.Fprintf(os.Stderr, "commandem: --all-accounts is unavailable with --agent %s\n", agent)
 		return 2
 	}
 	if agent != "claude" && (graph || ledger || all || analyze || dot) {
@@ -340,16 +393,35 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	}
 
 	if agent == "gemini" {
-		return cmdGeminiSessions(*cfg, view, sessionID, n, jsonOut, agentHome)
+		return cmdGeminiSessions(*cfg, view, sessionID, n, jsonOut, agentHome, resolvedAccount, allAccounts)
 	}
 	if agent == "codex" {
-		return cmdCodexSessions(*cfg, view, sessionID, n, jsonOut, agentHome)
+		return cmdCodexSessions(*cfg, view, sessionID, n, jsonOut, agentHome, resolvedAccount, allAccounts)
 	}
 	if agent == "local" {
 		return cmdLocalSessions(*cfg, view, sessionID, n, jsonOut)
 	}
 
-	sessions, err := claude.SessionsAt(agentHome, cfg.WorkingDir)
+	var sessions []claude.Session
+	if allAccounts {
+		for _, profile := range sessionProfiles("claude") {
+			more, readErr := claude.SessionsAt(profile.Home, cfg.WorkingDir)
+			if readErr != nil {
+				err = readErr
+				break
+			}
+			for i := range more {
+				more[i].Account = profile.Name
+			}
+			sessions = append(sessions, more...)
+		}
+		sort.Slice(sessions, func(i, j int) bool { return sessions[i].LastActivity.After(sessions[j].LastActivity) })
+	} else {
+		sessions, err = claude.SessionsAt(agentHome, cfg.WorkingDir)
+		for i := range sessions {
+			sessions[i].Account = resolvedAccount
+		}
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: reading sessions for %s: %v\n", cfg.Name, err)
 		return 1

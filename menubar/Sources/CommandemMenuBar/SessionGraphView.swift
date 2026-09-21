@@ -16,6 +16,7 @@ struct SessionGraphNode: Decodable, Identifiable {
     let title: String?
     let root: Bool
     let source: String?  // "claude" | "codex" | "gemini"
+    var account: String? = nil // provider profile that owns this transcript
     let project: String? // owning repo (set in the combined --all graph)
     // Classic graph-algorithm insights (Go-side, deterministic). Decoded
     // tolerantly so an older graph JSON without them still renders.
@@ -40,7 +41,7 @@ struct SessionGraphData: Decodable {
 struct SessionGraphView: View {
     let project: String
     var commandemPath: String?
-    var onOpenSession: (String, String) -> Void
+    var onOpenSession: (String, String, String) -> Void
     private let preview: SessionGraphData?
 
     @State private var data: SessionGraphData?
@@ -48,7 +49,7 @@ struct SessionGraphView: View {
     @State private var loadError: String?
 
     init(project: String, commandemPath: String?,
-         onOpenSession: @escaping (String, String) -> Void,
+         onOpenSession: @escaping (String, String, String) -> Void,
          preview: SessionGraphData? = nil) {
         self.project = project
         self.commandemPath = commandemPath
@@ -120,7 +121,7 @@ struct SessionGraphView: View {
             LazyVStack(alignment: .leading, spacing: Space.sm) {
                 ForEach(data.nodes) { node in
                     Button {
-                        onOpenSession(node.id, node.source ?? "claude")
+                        onOpenSession(node.id, node.source ?? "claude", node.account ?? "default")
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
@@ -130,7 +131,7 @@ struct SessionGraphView: View {
                                 Text(title[node.id] ?? node.id.prefix(8).description)
                                     .font(.callout).lineLimit(1).foregroundStyle(.primary)
                                 Spacer(minLength: 0)
-                                sourceBadge(node.source)
+                                sourceBadge(node.source, account: node.account)
                                 Text(node.id.prefix(6))
                                     .font(.caption2.monospaced()).foregroundStyle(.tertiary)
                             }
@@ -166,9 +167,10 @@ struct SessionGraphView: View {
 
     // sourceBadge tags each node with the agent that produced it, so a
     // cross-agent graph (claude + codex + gemini) is legible at a glance.
-    @ViewBuilder private func sourceBadge(_ source: String?) -> some View {
-        if let s = source, !s.isEmpty, s != "claude" {
-            Text(s)
+    @ViewBuilder private func sourceBadge(_ source: String?, account: String?) -> some View {
+        if let s = source, !s.isEmpty,
+           s != "claude" || (account != nil && account != "default") {
+            Text(account.flatMap { $0 == "default" ? nil : "\(s) · \($0)" } ?? s)
                 .font(.caption2).foregroundStyle(.secondary)
                 .padding(.horizontal, Space.xs).padding(.vertical, 1)
                 .background(badgeColor(s).opacity(0.18), in: Capsule())
