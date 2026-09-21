@@ -1,0 +1,195 @@
+# Phase 521 design: Plan workspace
+
+Status: editable product contract; first implementation slice pending
+
+## Trigger and evidence
+
+Commandem has three useful but separate planning surfaces:
+
+- a project roadmap records durable phases, tasks, designs, and evidence;
+- the fleet roadmap board finds and moves phases across projects; and
+- Week commits a small set of phases for near-term work and joins them to
+  provider capacity and completed-run evidence.
+
+Those surfaces do not provide a complete planning loop. A person cannot shape
+outcomes across projects, place work into horizons, inspect dependencies and
+capacity together, compare a draft plan with the current plan, or apply a set
+of changes as one reviewable operation. The fleet already contains more than
+1,600 phases, so opening each roadmap separately is also the wrong interaction
+for portfolio planning.
+
+The existing RoadmapView performance history supplies a hard constraint: do
+not mount a full phase editor for every row. The first Plan view must use a
+compact, lazy read model and mount one inspector only for the selected phase.
+
+## Product boundary
+
+**Roadmap is the canonical work inventory. Plan is the cross-project decision
+layer over it.** Plan must reference stable `Project#phase` identities and
+write accepted changes back to the owning roadmap. It must not create a second
+task database whose titles and completion state can drift from the roadmap.
+
+Week remains the commitment and review view for the current week. It becomes
+one saved horizon inside Plan rather than being renamed or duplicated.
+Missions describe reusable agent behavior; a Plan may select a Mission for
+execution without absorbing Mission configuration.
+
+This is not a generic document/database builder. It is an execution-aware
+planner for people coordinating their own work and coding agents across
+projects, providers, accounts, and machines.
+
+## Questions Plan must answer
+
+1. Which outcomes matter now, next, later, or in a dated horizon?
+2. Which phases are committed, candidates, blocked, or waiting on a person?
+3. What depends on what, and what is on the critical path?
+4. Does the plan fit available human time, agent concurrency, account quota,
+   API budget, and local compute?
+5. Which agent, model, effort, Mission, or remote node should perform the work?
+6. What changed between the draft and the published roadmaps?
+7. Which chat, branch, run, test, or receipt proves that planned work finished?
+
+## Information architecture
+
+Plan is a full workspace, reachable from Home, the command palette, and the
+existing roadmap-board entry. Opening it preserves the current project and pane
+state so planning does not disrupt an active chat.
+
+### Scope rail
+
+The left rail contains saved plans and scopes: All projects, Week, Needs me,
+Blocked, Unscheduled, a project, a milestone/outcome, and user-created filters.
+The rail displays counts and capacity warnings, not another copy of every
+phase.
+
+### Main canvas
+
+The canvas supports five views over the same phase references:
+
+- **Table** is the default power view: virtualized rows, keyboard navigation,
+  sortable columns, inline edits, multi-select, and bulk changes.
+- **Board** groups by status, horizon, project, owner, or Mission.
+- **Timeline** places only work with real dates or estimates; undated work stays
+  visible in an unscheduled tray.
+- **Dependencies** shows phase-to-phase edges and blocked chains without
+  replacing the existing chat/run graph.
+- **Week / Review** embeds the existing commitments and receipt-backed review.
+
+The first release ships Table. The remaining views reuse its query, selection,
+and mutation contracts rather than defining separate stores.
+
+### Inspector
+
+One persistent right inspector opens for the selected `Project#phase`. It shows
+the phase note and editable design, tasks, milestone/outcome, planning fields,
+dependencies, recent comments, linked chats/runs/branches/receipts, and the
+chosen execution route. Actions open the exact underlying object or stage the
+phase for an agent. The inspector uses the existing phase detail and roadmap
+mutation paths where possible.
+
+## Data contract
+
+### Canonical shared state
+
+The owning project's roadmap manifest remains authoritative for phase title,
+status, tasks, design, due date, milestone, and comments. Planning fields that
+team members or other machines must share belong on the phase and are additive:
+
+- priority: integer or unset;
+- estimate: a deliberately coarse size or duration;
+- planned start and planned end;
+- dependency references using canonical project and phase identity;
+- optional execution preference: Mission/role, agent, model, effort, account,
+  or fleet node.
+
+The CLI must decode older manifests unchanged and preserve unknown fields.
+Cross-project dependency references must fail visibly when their target no
+longer resolves; they must never silently retarget after phase reordering.
+
+### Personal planning state
+
+Saved filters, column layouts, collapsed groups, selections, and unpublished
+scenarios are user-owned local state. Store them in a mode-0600 Plan file keyed
+by stable phase references. This state is exportable but does not dirty every
+project repository when a person changes a view.
+
+Week commitments continue to use the existing Week store. Plan reads them as a
+horizon; it does not copy them.
+
+### Computed evidence
+
+Blockers, needs-you state, provider/account capacity, queued/running agents,
+linked chats, git branches, and verified receipts are computed joins. They are
+never persisted as hand-maintained duplicate phase fields.
+
+## Editing and safety
+
+Edits in the normal Table view write through the existing roadmap CLI to the
+owning project. The UI updates optimistically, then rolls back with a causal
+error naming the project, field, command, and failure. Mutations to the same
+project serialize; independent projects may update concurrently.
+
+Scenario mode stages changes in the local Plan file. **Apply** opens a review
+showing every affected `Project#phase`, old value, and new value. A successful
+apply writes each project separately and records partial failure honestly; it
+does not claim an atomic fleet-wide transaction. Undo is available until the
+scenario is discarded or another source changes the same field.
+
+Moving a phase to done keeps the existing roadmap verification semantics.
+Dispatching work uses the current guarded queue/policy path and never turns a
+planning edit into silent agent execution.
+
+## First implementation slice
+
+1. Add a single `commandem plan --json` read model that joins the existing
+   board, roadmap tasks/milestones, Week commitments, needs-you state, and
+   provider capacity concurrently. Include per-source timings and errors.
+2. Add a Plan workspace with a virtualized Table, saved filters, keyboard
+   navigation, multi-selection, and one selected-phase inspector.
+3. Support title, status/horizon, priority, due date, milestone, and Week
+   commitment edits through one typed mutation layer with rollback errors.
+4. Add a hermetic fixture large enough to catch eager row/editor mounting and a
+   snapshot that proves hierarchy, truncation, and selection at laptop size.
+5. Replace the roadmap-board command with Plan while retaining Board as a view
+   and keeping old deep links compatible.
+
+## Later slices
+
+1. Shared estimates, planned ranges, and stable dependency references.
+2. Board grouping, Timeline, and dependency graph.
+3. Draft scenarios with diff/apply/undo and conflict detection.
+4. Capacity overlays for human availability, concurrent runs, provider
+   accounts, subscription windows, API budget, and local/remote compute.
+5. Direct guarded dispatch with Mission/agent/model/effort selection.
+6. Weekly Review that rolls unfinished commitments forward and links every
+   completion claim to a receipt or marks it unverified.
+7. Portable Plan export/import and optional external-system adapters without
+   making a hosted service authoritative.
+
+## Acceptance evidence
+
+- A fixture with at least 2,000 phases across 50 projects loads into Table
+  without mounting per-row roadmap editors; scrolling and selection remain
+  responsive under the repository's UI timing harness.
+- Editing phases from at least three projects changes the exact owning
+  manifests, survives reload, and creates no duplicate phase object.
+- A broken source or failed mutation leaves other projects usable and states
+  its cause in the row/inspector and in the Plan source-error summary.
+- Saved scopes and scenarios survive relaunch without modifying project repos.
+- Dependency cycles, missing references, quota exhaustion, and partial scenario
+  application are visible conditions rather than inferred success.
+- Week commitments and verified run evidence appear through their existing
+  identifiers and open the exact phase/chat/run/receipt.
+- The full Swift and Go gates pass, and the Plan snapshot is visually reviewed
+  before the first slice is marked done.
+
+## Decisions still editable
+
+- Whether shared estimates should use duration, story-point-like sizes, or a
+  deliberately small T-shirt scale.
+- Whether planning priority is one global value or may vary by saved Plan.
+- Which planning fields deserve first-class roadmap syntax versus a namespaced
+  additive table.
+- Whether Apply should create one review branch per affected repository when
+  the user wants a shareable planning proposal.
+

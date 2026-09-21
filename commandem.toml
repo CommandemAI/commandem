@@ -5778,4 +5778,32 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "DONE 2026-09-21. Trigger: the Phase 519 local design link rendered as clickable but did nothing. Evidence/mechanism: Foundation preserved the absolute target as a schemeless URL, then both the SwiftUI live tail and TextKit settled document delegated it to the system web opener. Change: a shared narrow router recognizes absolute schemeless paths and local file URLs, rejects relative/web/custom/remote-host targets, and hands accepted paths to the existing FileLinkOpen preference and containment policy. Verification: the focused suite passes 11/11 including a direct settled-document click of the exact Phase 519 link shape; the full menubar suite passes 1,441 tests with 31 intentional skips and zero failures; the 129-view snapshot harness passed inside that suite; release build v1.1.0-2228-g1a9f2c23 compiled, signed, and installed in /Applications. Confidence: high for both renderer paths and exact target parsing; the running pre-fix process must relaunch to load the installed binary."
     at = "2026-09-21T06:43:00Z"
+
+[[phase]]
+  design = "docs/design-521-plan-workspace.md"
+  title = "Build the Plan workspace across project roadmaps"
+  status = "now"
+  note = "Trigger: Roadmap records durable project work, the fleet board mainly discovers it, and Week selects a short-term subset; none supplies an editable cross-project planning loop for outcomes, horizons, dependencies, capacity, scenarios, and execution. The linked design keeps roadmap phases canonical and defines Plan as the decision layer over stable Project#phase references. First slice: one concurrent read model plus a virtualized table and selected-phase inspector."
+  issue = 0
+
+  [[phase.task]]
+    title = "Ship the concurrent commandem plan --json read model with timings and partial-source errors"
+
+  [[phase.task]]
+    title = "Ship the virtualized Plan table, saved scopes, keyboard navigation, and one selected-phase inspector"
+
+  [[phase.task]]
+    title = "Write typed cross-project mutations with optimistic rollback and serialized per-project writes"
+
+  [[phase.task]]
+    title = "Add shared planning fields and stable cross-project dependency references"
+
+  [[phase.task]]
+    title = "Add Board, Timeline, Dependencies, scenario diff/apply, and capacity overlays"
+
+  [[phase.task]]
+    title = "Integrate guarded dispatch and receipt-backed Weekly Review"
+
+  [[phase.task]]
+    title = "Verify 2,000-phase performance, persistence, partial failures, and laptop-size snapshots"
 # <<< commandem roadmap <<<
