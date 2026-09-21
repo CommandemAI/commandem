@@ -5824,4 +5824,29 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Final first-slice verification: the complete pre-commit Swift gate passed after the reset-state fix; release build/install succeeded; architecture, installed-app identity, deep codesign, and CLI/tree version checks passed. The automatic post-commit builder was reaped during workbench landing and left a stale lock, so installation was rerun directly with menubar/build.sh release install and make install. Phase stays now for typed field mutations and later planning views."
     at = "2026-09-21T11:19:54Z"
+
+[[phase]]
+  design = "docs/design-522-monitor-workspace.md"
+  title = "Build the centralized Monitor workspace"
+  status = "next"
+  note = "Trigger: live runs, endpoint monitoring, engineering health, fleet reachability, provider capacity, approvals, receipts, and notifications already work, but are split across sheets, widgets, and CLI verbs. Mechanism: operators must correlate related symptoms manually and cannot act from one causal view. The linked design makes Monitor the computed operational workspace over existing sources, with freshness, deterministic correlation, source evidence, and guarded actions; it does not create another task or incident database."
+  issue = 0
+
+  [[phase.task]]
+    title = "Ship the concurrent commandem observe --json snapshot with timings, freshness, and partial-source errors"
+
+  [[phase.task]]
+    title = "Build the Monitor scope rail, operational strip, virtualized Signals table, and causal inspector"
+
+  [[phase.task]]
+    title = "Route source links and guarded Stop, Approve, Retry, Snooze, Open, and Reroute actions"
+
+  [[phase.task]]
+    title = "Fold Agent Runs, HTTP Monitor, and Health entry points into scoped Monitor views"
+
+  [[phase.task]]
+    title = "Add stream deltas, deterministic correlation, recovery, and raw-event drill-down"
+
+  [[phase.task]]
+    title = "Verify 10,000-event rendering, stale and failed sources, action routing, and laptop snapshots"
 # <<< commandem roadmap <<<
