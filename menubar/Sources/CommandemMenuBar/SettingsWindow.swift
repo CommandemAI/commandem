@@ -817,6 +817,7 @@ struct SettingsWindowView: View {
         WebServerPrefs.keepAvailableKey,           // explicit network-access authorization
         "commandem.themeGeneration",              // cache-buster, not a pref
         "commandem.roadmapPhaseView",             // per-view mode, cheap to keep
+        "commandem.plan.view", "commandem.plan.scope", // Plan workspace state
     ]
 
     private func resetPrefs() {

@@ -848,7 +848,7 @@ struct CommandemWindowView: View {
                 initialReviewID = nil
                 showReviews = true
             },
-            PaletteCommand(title: "Roadmap board") { showRoadmapBoard = true },
+            PaletteCommand(title: "Plan") { showRoadmapBoard = true },
             PaletteCommand(title: "Agent runs") { showAgents = true },
             PaletteCommand(title: "Runner control") { showRunner = true },
             PaletteCommand(title: "Home (command center)") { openHome() },
@@ -2071,7 +2071,7 @@ struct CommandemWindowView: View {
                     Label("Notifications (needs you, approvals, blocked)", systemImage: "bell.badge")
                 }
                 Button { openWeek() } label: { Text("Week (weekly review)") }
-                Button { showRoadmapBoard = true } label: { Label("Roadmap board", systemImage: "square.grid.3x1.below.line.grid.1x2") }
+                Button { showRoadmapBoard = true } label: { Label("Plan", systemImage: "rectangle.3.group") }
                 Divider()
                 Button { selection = nil } label: { Label("Overview", systemImage: "house") }
                 Button { showInsights = true } label: { Label("Activity chart", systemImage: "chart.bar.xaxis") }

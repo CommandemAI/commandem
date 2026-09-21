@@ -1,6 +1,6 @@
 # Phase 521 design: Plan workspace
 
-Status: editable product contract; first implementation slice pending
+Status: first read-model and Table workspace slices shipped; advanced views pending
 
 ## Trigger and evidence
 

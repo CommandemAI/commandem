@@ -5,8 +5,7 @@ import SwiftUI
 // a condensed one-line strip (count + the most recent finishes) because a
 // finished phase earns a glance, not a card. Read-only and loaded ONCE (no
 // poll, no drag, no per-project task fan-out) -- the perf lesson from the full
-// RoadmapBoardView embed that used to live here; the live drag surface is one
-// tap away via onBoard.
+// The full Plan workspace is one tap away via onBoard.
 struct HomeRoadmapSummary: View {
     let model: CommandemModel
     let onBoard: () -> Void
@@ -27,7 +26,7 @@ struct HomeRoadmapSummary: View {
                 HStack {
                     SectionHeader("Roadmap")
                     Spacer()
-                    Button("Open board") { onBoard() }.font(.caption)
+                    Button("Open Plan") { onBoard() }.font(.caption)
                 }
                 // The active lanes as kanban columns, reflowing with width.
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 10)],
@@ -199,7 +198,7 @@ struct HomeRoadmapSummaryRow: View, Equatable {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button("Open on the board") { onBoard() }
+            Button("Open in Plan") { onBoard() }
             if issue > 0 {
                 // A promoted phase's canonical shared copy (gh-backed; the
                 // browser is the confirm surface, nothing mutates).
