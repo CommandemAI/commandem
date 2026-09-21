@@ -1,8 +1,19 @@
+import AppKit
+import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
 @MainActor
 final class AgentAccountProfilesTests: XCTestCase {
+    func testRemovalMessageNamesRoutingEffectsAndPreservedCredentials() {
+        let message = ProviderAccountView.removalMessage(
+            account: "work", isProviderDefault: true, loadoutCount: 2, projectCount: 1)
+        XCTAssertTrue(message.contains("provider default will return"))
+        XCTAssertTrue(message.contains("2 linked Loadouts"))
+        XCTAssertTrue(message.contains("1 project override"))
+        XCTAssertTrue(message.contains("credentials remain on disk"))
+    }
+
     func testModelAndEffortCatalogsRemainAccountIsolated() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -184,5 +195,15 @@ final class AgentAccountProfilesTests: XCTestCase {
         AgentAccountPrefs.setGlobal("default", agent: "codex")
         XCTAssertEqual(AgentAccountPrefs.global(agent: "codex"), "default")
         XCTAssertNil(defaults.object(forKey: legacy))
+    }
+
+    func testAccountProfileHubLaysOutWithLoadoutAccess() {
+        let host = NSHostingView(rootView: ProviderAccountView(
+            provider: "codex", account: "default",
+            projects: ["Commandem", "Pathem"], commandemPath: nil))
+        host.frame = NSRect(x: 0, y: 0, width: 600, height: 760)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertFalse(host.subviews.isEmpty)
+        XCTAssertEqual(host.frame.size, NSSize(width: 600, height: 760))
     }
 }

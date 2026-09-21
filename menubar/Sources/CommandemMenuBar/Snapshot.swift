@@ -475,6 +475,11 @@ enum Snapshot {
         shot("26c-missions", into: dir, size: CGSize(width: 860, height: 720)) {
             WorkModesManagerView(projects: m.projects.map(\.name), commandemPath: m.commandemPath)
         }
+        trace("26e-account-profile")
+        shot("26e-account-profile", into: dir, size: CGSize(width: 600, height: 760)) {
+            ProviderAccountView(provider: "codex", account: "default",
+                                projects: m.projects.map(\.name), commandemPath: nil)
+        }
         trace("26c-voice-capture-states")
         shot("26c-voice-capture-states", into: dir, size: CGSize(width: 420, height: 130)) {
             HStack(spacing: 22) {

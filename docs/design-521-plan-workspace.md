@@ -31,8 +31,9 @@ task database whose titles and completion state can drift from the roadmap.
 
 Week remains the commitment and review view for the current week. It becomes
 one saved horizon inside Plan rather than being renamed or duplicated.
-Missions describe reusable agent behavior; a Plan may select a Mission for
-execution without absorbing Mission configuration.
+Loadouts describe reusable agent behavior; a Plan may select a Loadout for
+execution without absorbing Loadout configuration. Mission is reserved for a
+bounded roadmap phase rather than a bag of runtime preferences.
 
 This is not a generic document/database builder. It is an execution-aware
 planner for people coordinating their own work and coding agents across
@@ -45,7 +46,7 @@ projects, providers, accounts, and machines.
 3. What depends on what, and what is on the critical path?
 4. Does the plan fit available human time, agent concurrency, account quota,
    API budget, and local compute?
-5. Which agent, model, effort, Mission, or remote node should perform the work?
+5. Which agent, model, effort, Loadout, or remote node should perform the work?
 6. What changed between the draft and the published roadmaps?
 7. Which chat, branch, run, test, or receipt proves that planned work finished?
 8. Before dispatch, what concrete claims define done, what evidence will prove
@@ -101,7 +102,7 @@ team members or other machines must share belong on the phase and are additive:
 - estimate: a deliberately coarse size or duration;
 - planned start and planned end;
 - dependency references using canonical project and phase identity;
-- optional execution preference: Mission/role, agent, model, effort, account,
+- optional execution preference: Loadout/role, agent, model, effort, account,
   or fleet node.
 
 An optional gate-contract reference is also shared execution state because it
@@ -186,7 +187,7 @@ run, and receipt rather than hand-maintained phase status.
 3. Draft scenarios with diff/apply/undo and conflict detection.
 4. Capacity overlays for human availability, concurrent runs, provider
    accounts, subscription windows, API budget, and local/remote compute.
-5. Direct guarded dispatch with Mission/agent/model/effort selection.
+5. Direct guarded dispatch with Loadout/agent/model/effort selection.
 6. Gate Composer integration, preflight, frozen-revision dispatch, and
    claim-level receipt review.
 7. Weekly Review that rolls unfinished commitments forward and links every

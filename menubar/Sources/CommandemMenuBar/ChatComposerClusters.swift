@@ -209,7 +209,8 @@ struct ComposerCommandMenu: View, Equatable {
         .sheet(isPresented: $showPermissions) { SharedPermissionsView(commandemPath: model.commandemPath) }
         .sheet(isPresented: $showProviderAccount) {
             ProviderAccountView(provider: chatAgent, account: agentAccount,
-                                model: model, commandemPath: model.commandemPath)
+                                model: model, projects: model.projects.map(\.name),
+                                commandemPath: model.commandemPath)
         }
     }
 

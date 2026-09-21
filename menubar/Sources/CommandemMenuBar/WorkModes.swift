@@ -1,9 +1,10 @@
 import Foundation
 import SwiftUI
 
-/// A Mission is a task context, distinct from an account profile. Account
-/// profiles own credentials; Missions only remember a provider account's
-/// non-secret name.
+/// A Loadout is a reusable execution setup, distinct from an account profile.
+/// Account profiles own credentials; Loadouts only remember a provider
+/// account's non-secret name. The WorkMode type and storage keys remain for
+/// compatibility with already-saved configurations.
 struct WorkMode: Codable, Equatable, Identifiable {
     var id: String
     var name: String
@@ -89,7 +90,7 @@ struct WorkMode: Codable, Equatable, Identifiable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
-        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Mission"
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Loadout"
         symbol = try c.decodeIfPresent(String.self, forKey: .symbol) ?? "slider.horizontal.3"
         summary = try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
         builtIn = try c.decodeIfPresent(Bool.self, forKey: .builtIn) ?? false
@@ -172,6 +173,33 @@ enum WorkModeStore {
 
     static func all(defaults: UserDefaults = .standard) -> [WorkMode] { builtIns + custom(defaults: defaults) }
 
+    static func loadouts(provider: String, account: String,
+                         defaults: UserDefaults = .standard) -> [WorkMode] {
+        let target = account.isEmpty ? "default" : account
+        return all(defaults: defaults).filter {
+            $0.agent == provider && ($0.account.isEmpty ? "default" : $0.account) == target
+        }
+    }
+
+    /// Account removal must not leave a saved Loadout pointing at a profile
+    /// that can no longer be selected. Built-ins use the inherited account;
+    /// only user-owned Loadouts can require migration.
+    @discardableResult
+    static func replaceAccountReferences(provider: String, account: String,
+                                         with replacement: String = "default",
+                                         defaults: UserDefaults = .standard) -> Int {
+        var modes = custom(defaults: defaults)
+        var changed = 0
+        for index in modes.indices where modes[index].agent == provider && modes[index].account == account {
+            modes[index].account = replacement
+            changed += 1
+        }
+        guard changed > 0 else { return 0 }
+        saveCustom(modes, defaults: defaults)
+        NotificationCenter.default.post(name: .commandemWorkModeChanged, object: nil)
+        return changed
+    }
+
     static func saveCustom(_ modes: [WorkMode], defaults: UserDefaults = .standard) {
         let clean = modes.map { mode -> WorkMode in var m = mode; m.builtIn = false; return m }
         if let data = try? JSONEncoder().encode(clean) { defaults.set(data, forKey: customKey) }
@@ -223,7 +251,7 @@ enum WorkModeApplier {
                 commands.append(["persona", "apply", mode.persona, "--yes"])
             }
             // Keep CLI automation and app chats on the same permission posture.
-            // Persona owns a baseline autonomy posture; the Mission's explicit
+            // Persona owns a baseline autonomy posture; the Loadout's explicit
             // value follows it and therefore wins intentionally.
             commands.append(["prefs", "--set", "autonomy", mode.autonomy])
             commands.append(["prefs", "--set", "default_mode", mode.permissionMode])
@@ -297,9 +325,9 @@ struct WorkModesManagerView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Label("Missions", systemImage: "slider.horizontal.3")
+                Label("Loadouts", systemImage: "slider.horizontal.3")
                     .font(.headline)
-                Text("Task contexts for the app, a project, or one chat pane")
+                Text("Reusable agent, model, account, permission, and tool setups")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -400,12 +428,12 @@ struct WorkModesSettingsView: View {
     }
 
     private var editorHeader: some View {
-        GroupBox("Mission") {
+        GroupBox("Loadout") {
             VStack(alignment: .leading, spacing: 8) {
                 TextField("Name", text: $draft.name).disabled(draft.builtIn)
                 TextField("What this mode is for", text: $draft.summary).disabled(draft.builtIn)
                 HStack {
-                    if draft.builtIn { Text("Built-in missions are stable templates. Duplicate one to customize it.").font(.caption).foregroundStyle(.secondary) }
+                    if draft.builtIn { Text("Built-in Loadouts are stable templates. Duplicate one to customize it.").font(.caption).foregroundStyle(.secondary) }
                     Spacer()
                     if draft.builtIn { Button("Duplicate…") { duplicateDraft() } }
                     else { Button("Save changes") { saveDraft() } }
@@ -522,7 +550,7 @@ struct WorkModesSettingsView: View {
                 TextField("MCP servers, plugins, and recipes (comma separated)", text: Binding(
                     get: { draft.integrations.joined(separator: ", ") },
                     set: { draft.integrations = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }))
-                Text("A mission records the tool shelf you want for this context. It never installs code, copies tokens, or removes a project's .mcp.json entries when you switch missions.")
+                Text("A Loadout records the tool shelf you want for this context. It never installs code, copies tokens, or removes a project's .mcp.json entries when you switch Loadouts.")
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(8)
         }

@@ -6092,4 +6092,36 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-21 owner naming decision: Matrix replaces Command Graph/Connections as the user-facing relationship view. Use Matrix without 'The' to avoid film-franchise and protocol confusion; retain a plain subtitle during onboarding and empty states. Typed structural, evidentiary, inferred, and measured edges preserve the causal boundary."
     at = "2026-09-21T22:48:33Z"
+
+  [[phase.comment]]
+    text = "2026-09-21 owner naming decision: Profile is the provider/account identity; Loadout is the reusable agent, model, account, permission, tool, and behavior setup; Mission is reserved for a bounded roadmap phase, with Campaign as the milestone concept. User-facing Missions become Loadouts while WorkMode types, preference keys, and route identifiers remain compatible."
+    at = "2026-09-21T23:12:47Z"
+
+[[phase]]
+  design = "docs/design-532-account-profile-loadouts.md"
+  title = "Make account profiles the hub for Loadouts and routing"
+  status = "done"
+  note = "Trigger: provider profiles isolated credentials and history, while reusable execution bundles referenced account names invisibly and removal could leave those references stale. Evidence: the profile sheet showed sign-in, models, and quota but not provider-default, project-override, or Loadout dependencies. Mechanism: identity ownership and execution configuration were correctly separate in storage but disconnected in the UI. Change: make the Profile a routing hub, rename the reusable bundle surface Loadouts while preserving WorkMode storage, and reset Commandem-owned references when a profile is forgotten. Effect to prove: an operator can inspect and safely change every routing dependency without exposing or deleting provider credentials."
+  milestone = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+  [[phase.task]]
+    title = "Rename the reusable configuration surface to Loadouts without migrating stored data"
+    done = true
+
+  [[phase.task]]
+    title = "Expose provider-default, project-override, and linked-Loadout routing in each account profile"
+    done = true
+
+  [[phase.task]]
+    title = "Explain removal impact and reset only Commandem-owned references"
+    done = true
+
+  [[phase.task]]
+    title = "Verify contracts, full Swift suite, rendered profile, and release build"
+    done = true
+
+  [[phase.comment]]
+    text = "Implemented and verified 2026-09-21. The account profile now shows provider-default state, explicit project overrides, linked Loadouts with model/effort, and a direct Loadout manager action while retaining sign-in, connection, model-catalog, and usage controls. Forget is impact-aware: it previews affected routing, preserves provider-owned credentials/history, clears account defaults and overrides, and resets only matching custom Loadouts to the inherited account. The former Missions surface is now Loadouts; WorkMode Codable types, keys, and the work-modes route remain compatible. Evidence: 22 focused tests and the full 1,450-test Swift suite pass with 31 intentional skips and zero failures; all 130 snapshots rendered; account profile, manager, and Settings renders were visually inspected without clipping; the optimized release app built, wrapped, architecture-checked, and signed successfully. Confidence: high for account linkage, reference cleanup, persistence compatibility, and layout."
+    at = "2026-09-21T23:20:41Z"
 # <<< commandem roadmap <<<

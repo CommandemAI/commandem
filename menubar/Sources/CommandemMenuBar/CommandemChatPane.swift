@@ -335,10 +335,10 @@ struct ChatPaneView: View {
                         .background(Color.accentColor.opacity(0.18), in: Capsule())
                         .help("This chat is proxying \(ChatAgentPrefs.label(chatAgent)). Change it in the composer's ⋯ menu → Agent.")
                 }
-                DeferredMenu(title: activeWorkModeName, accessibilityLabel: "Mission",
+                DeferredMenu(title: activeWorkModeName, accessibilityLabel: "Loadout",
                              contextItems: {
-                                 [.init(title: "Mission Settings…") {
-                                     model.openSettings(.missions)
+                                 [.init(title: "Loadout Settings…") {
+                                     model.openSettings(.loadouts)
                                  }]
                              }) {
                     WorkModeStore.all().map { workMode in
@@ -350,7 +350,7 @@ struct ChatPaneView: View {
                 }
                 .font(.caption2)
                 .fixedSize()
-                .help("Switch this pane's mission: agent, model, effort, account, and tool permissions together. Right-click for Mission Settings.")
+                .help("Switch this pane's Loadout: agent, model, effort, account, and tool permissions together. Right-click for Loadout Settings.")
                 if AgentAccountProfiles.supports(chatAgent) {
                     DeferredMenu(title: "Account: \(agentAccount)", accessibilityLabel: "Agent account",
                                  contextItems: {
@@ -1209,7 +1209,7 @@ struct ChatPaneView: View {
 
     private var activeWorkModeName: String {
         guard let selected = WorkModeStore.all().first(where: { $0.id == activeWorkModeID }) else {
-            return "Mission"
+            return "Loadout"
         }
         return selected.name
     }
