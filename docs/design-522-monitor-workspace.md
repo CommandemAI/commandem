@@ -45,6 +45,8 @@ surfaces. Monitor replaces their use as separate places a person must patrol.
 6. Which log line, transition, test, receipt, or health sample supports the
    displayed conclusion?
 7. How fresh is every claim, and which source failed to report?
+8. Which completion claim was checked, what evidence supports it, and what
+   remains unproven or inconclusive?
 
 ## Information architecture
 
@@ -100,6 +102,12 @@ The inspector must distinguish observation from inference. Correlation may say
 "likely related" with its rule and confidence; it may not present an inferred
 cause as proven.
 
+For gate signals, the inspector uses the same vocabulary as the receipt: claim,
+required evidence, observed evidence, result, protected-input integrity,
+limitation, and safe next action. It always shows the frozen contract revision
+and distinguishes a rejected claim from infrastructure failure, tampering,
+vacuous verification, and an inconclusive result.
+
 ## Data contract
 
 Add one versioned `commandem observe --json` snapshot assembled concurrently
@@ -110,6 +118,11 @@ Each signal has a stable source identity, kind, state, severity, observed time,
 freshness deadline, project and resource references, evidence summary, and
 available action identifiers. Optional correlation keys group related signals
 without erasing their source records.
+
+Gate signals additionally carry the contract identifier and revision, claim
+identifier, explicit `GateResult`, bounded receipt/evidence references, and
+whether protected inputs still match preflight. They reference the structured
+receipt contract rather than copying raw logs or inventing a second verdict.
 
 For live updates, extend the existing `commandem stream` NDJSON protocol with
 typed operational deltas and periodic complete snapshots. The app applies a
@@ -125,12 +138,17 @@ The first release uses deterministic rules rather than an opaque model:
   quota window;
 - a service failure groups endpoint samples with deployments or runs explicitly
   linked to that project; and
-- one approval groups every notification derived from that approval identity.
+- one approval groups every notification derived from that approval identity;
+  and
+- gate failures group only when they share the exact contract revision and
+  causal resource, while preserving every claim result.
 
 Correlation never suppresses the raw event stream. Repeated identical events
 increment an occurrence count and update last-seen time. Recovery closes the
 computed incident while preserving its evidence. A user can mute a rule or
 snooze a resource through the existing preferences and attention semantics.
+Repeated failures of one claim may suggest a contract or environment problem,
+but Monitor does not label a code defect without supporting evidence.
 
 ## Actions and safety
 
@@ -139,6 +157,11 @@ create a second approval mechanism or silently widen permission scope. Every
 action previews its target, reports completion or failure in place, and links to
 the resulting run or receipt. Bulk actions state how many independent targets
 succeeded and failed; they do not claim a fleet-wide atomic transaction.
+
+Gate-safe actions are Open evidence, Open contract in Plan, Retry infrastructure,
+Request review, or Dispatch a new frozen revision. Monitor never edits or
+weakens a contract in place, reruns only the favorable subset of checks, or
+converts an unknown or inconclusive result into success.
 
 ## First implementation slice
 
@@ -154,7 +177,8 @@ succeeded and failed; they do not claim a fleet-wide atomic transaction.
    scopes while retaining compatibility entry points.
 5. Add stream deltas, freshness expiry, deterministic correlation, and raw-event
    drill-down.
-6. Verify high-event-volume rendering, stale/failed sources, event recovery,
+6. Add gate lifecycle/result signals and the shared evidence-receipt inspector.
+7. Verify high-event-volume rendering, stale/failed sources, event recovery,
    action routing, and laptop-size snapshots.
 
 ## Acceptance evidence
@@ -170,6 +194,10 @@ succeeded and failed; they do not claim a fleet-wide atomic transaction.
   recovery, and avoid grouping unrelated projects or accounts.
 - Actions traverse existing policy and approval paths and record honest
   per-target outcomes.
+- Passed, rejected, tampered, vacuous, inconclusive, and infrastructure-error
+  gate results remain distinct in counts, rows, alerts, and the inspector.
+- Plan, Monitor, the run, and the receipt resolve to the same frozen gate
+  revision and claim identifiers.
 - The full Swift and Go gates pass, and Signals plus inspector snapshots are
   visually reviewed at laptop size before the first slice is marked done.
 

@@ -5809,6 +5809,9 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.task]]
     title = "Verify 2,000-phase performance, persistence, partial failures, and laptop-size snapshots"
 
+  [[phase.task]]
+    title = "Integrate Gate readiness, composer, preflight, and resolved-contract dispatch review"
+
   [[phase.comment]]
     text = "2026-09-21 Plan read-model slice implemented. Trigger: the fleet board and Week each required separate reads and neither exposed one planning contract. Change: commandem plan --json concurrently joins all phases/milestones, current Week commitments, needs-you work, and provider capacity with per-source timings and partial-source errors. Live evidence: 2,367 phases, 90 milestones, 9 needs-you items; roadmap source 185 ms while slower inbox/usage overlapped. Focused tests and vet pass; full Go suite verification is still running before commit."
     at = "2026-09-21T10:55:05Z"
@@ -5824,6 +5827,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Final first-slice verification: the complete pre-commit Swift gate passed after the reset-state fix; release build/install succeeded; architecture, installed-app identity, deep codesign, and CLI/tree version checks passed. The automatic post-commit builder was reaped during workbench landing and left a stale lock, so installation was rerun directly with menubar/build.sh release install and make install. Phase stays now for typed field mutations and later planning views."
     at = "2026-09-21T11:19:54Z"
+
+  [[phase.comment]]
+    text = "2026-09-21 design advance: Plan now treats the frozen gate revision as shared definition-of-done state. Evidence: current AgentRun verification is an opaque command string, so planning cannot show which claims or protected inputs a dispatch will rely on. The inspector and Table contract now expose missing/draft/preflighted/stale/failed readiness, scenario conflicts, evidence limits, and exact-revision dispatch without duplicating receipt state."
+    at = "2026-09-21T21:40:05Z"
 
 [[phase]]
   design = "docs/design-522-monitor-workspace.md"
@@ -5849,6 +5856,13 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Verify 10,000-event rendering, stale and failed sources, action routing, and laptop snapshots"
+
+  [[phase.task]]
+    title = "Add gate lifecycle/result signals and the shared evidence-receipt inspector"
+
+  [[phase.comment]]
+    text = "2026-09-21 design advance: Monitor now consumes structured gate results without inventing a second verdict. It preserves passed, rejected, tampered, vacuous, inconclusive, and infrastructure-error states; correlates only exact contract revisions; and offers safe evidence/review/retry actions without weakening or selectively rerunning a gate."
+    at = "2026-09-21T21:40:05Z"
 
 [[phase]]
   design = "docs/design-523-clear-notifications.md"
@@ -5886,4 +5900,53 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   status = "done"
   note = "Trigger: a newly added Codex profile could not see local conversations from the same login or the other profile, and the shared graph omitted it. Evidence: explicit reads found 14 default Codex sessions, 1 named Codex session, and 770 Claude sessions; the graph exposed only default roots, then its legacy-only parser still rejected the modern named rollout. Mechanism: account isolation correctly split provider state roots, but History and graph discovery reused a single selected/default root; modern Codex response_item message records were also absent from the graph parser. Change: add all-account History aggregation with account-owned preview and resume routing; enumerate every Claude, Codex, and Gemini storage profile independently of the launching process environment; carry account ownership through graph nodes; parse modern Codex messages while excluding subagent rollouts. Effect: live read-only verification from inside the named Codex environment returns 15 History sessions and 15 Codex graph nodes split 14 default plus 1 named. Confidence: named-environment account-root fixtures, decoder/routing tests, real local inventories, Go test/vet/build, all 1,446 Swift tests (31 intentional skips), 129 rendered snapshots, and visual inspection of the account-labelled graph all pass."
   issue = 0
+
+[[phase]]
+  design = "docs/design-525-evidence-backed-gate-composer.md"
+  title = "Evidence-backed Gate Composer: define proof before dispatch"
+  status = "next"
+  note = "Trigger: the guarded runner accepts an opaque verifier command and receipts report coarse outcomes, so an operator cannot reconstruct which completion claim was tested, whether protected inputs changed, or what remains unproven. Mechanism: definition of done is implicit at dispatch and loses structure before receipt emission. Change: introduce a frozen, preflighted GateContract and explicit claim-level GateResult shared by Plan, execution, receipts, evidence bundles, and Monitor. Effect to prove: vacuous, tampered, stale, inconclusive, and infrastructure-failed verification remain distinct end to end; no positive product claim is assumed before the controlled experiment."
+  milestone = "Make unattended execution provably safe"
+  issue = 0
+
+  [[phase.task]]
+    title = "Freeze the shared GateContract and GateResult schema with tolerant fixtures"
+
+  [[phase.task]]
+    title = "Add CLI show, validate, preflight, and resolve operations"
+
+  [[phase.task]]
+    title = "Attach the frozen contract revision to guarded runs and the existing verifier"
+
+  [[phase.task]]
+    title = "Emit claim-level results into receipts and evidence bundles"
+
+  [[phase.task]]
+    title = "Add Plan composer/readiness and Monitor gate-result signals"
+
+  [[phase.task]]
+    title = "Verify vacuous, tampered, stale, inconclusive, infrastructure, and legacy states end to end"
+
+[[phase]]
+  design = "docs/design-526-receipt-comprehension-experiment.md"
+  title = "Test whether evidence receipts improve operator comprehension"
+  status = "next"
+  note = "Trigger: receipts expose execution metadata but have not been tested as a decision aid, while an agent summary may invite false trust and a denser evidence UI may slow triage. Evidence: current receipts have no claim-level evidence boundary and the Gate Composer result taxonomy is new. Change: preregister a three-arm, nine-scenario randomized comprehension study comparing agent summary, current receipt, and evidence receipt. Effect threshold: at least 15 percentage points better correct triage than the current receipt, lower false trust, no more than 20 percent median time penalty, and no repeated safety-critical misunderstanding; null or negative results are retained and drive redesign."
+  milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
+  issue = 0
+
+  [[phase.task]]
+    title = "Freeze nine sanitized scenarios, rubrics, source hashes, and exclusion rules"
+
+  [[phase.task]]
+    title = "Build three receipt arms and validate balanced assignment"
+
+  [[phase.task]]
+    title = "Run the excluded three-participant pilot and refreeze the protocol"
+
+  [[phase.task]]
+    title = "Recruit and run 18 participants without result-based stopping"
+
+  [[phase.task]]
+    title = "Publish deidentified reproducible analysis and apply the findings"
 # <<< commandem roadmap <<<

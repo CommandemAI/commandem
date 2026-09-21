@@ -48,6 +48,8 @@ projects, providers, accounts, and machines.
 5. Which agent, model, effort, Mission, or remote node should perform the work?
 6. What changed between the draft and the published roadmaps?
 7. Which chat, branch, run, test, or receipt proves that planned work finished?
+8. Before dispatch, what concrete claims define done, what evidence will prove
+   them, and is that gate reviewed and preflighted?
 
 ## Information architecture
 
@@ -102,6 +104,13 @@ team members or other machines must share belong on the phase and are additive:
 - optional execution preference: Mission/role, agent, model, effort, account,
   or fleet node.
 
+An optional gate-contract reference is also shared execution state because it
+changes the phase's definition of done. The reference identifies an exact,
+immutable revision of the contract defined by
+`design-525-evidence-backed-gate-composer.md`; drafts and personal editor state
+remain local until attached. Changing the attached revision is a roadmap
+mutation, not a view preference.
+
 The CLI must decode older manifests unchanged and preserve unknown fields.
 Cross-project dependency references must fail visibly when their target no
 longer resolves; they must never silently retarget after phase reordering.
@@ -139,6 +148,23 @@ Moving a phase to done keeps the existing roadmap verification semantics.
 Dispatching work uses the current guarded queue/policy path and never turns a
 planning edit into silent agent execution.
 
+### Gate-aware planning
+
+Plan is the primary home of the Evidence-backed Gate Composer because the gate
+is part of deciding what a phase means before work starts. Table exposes a
+computed Gate readiness value: missing, draft, preflighted, stale, or failed.
+The inspector shows the claims, required evidence, protected inputs, preflight
+result, declared limits, and exact contract revision without duplicating them
+into roadmap fields.
+
+Attaching or revising a gate changes the definition of done, so scenario review
+includes its old and new revision. Unattended dispatch refuses a required gate
+that is missing or stale unless the operator explicitly selects an allowed
+ungated or force path; any resulting receipt must remain visibly unverified.
+Verifier cost and duration appear only when measured, and unknown values never
+render as zero. Gate readiness and results are computed joins over the contract,
+run, and receipt rather than hand-maintained phase status.
+
 ## First implementation slice
 
 1. Add a single `commandem plan --json` read model that joins the existing
@@ -161,9 +187,11 @@ planning edit into silent agent execution.
 4. Capacity overlays for human availability, concurrent runs, provider
    accounts, subscription windows, API budget, and local/remote compute.
 5. Direct guarded dispatch with Mission/agent/model/effort selection.
-6. Weekly Review that rolls unfinished commitments forward and links every
+6. Gate Composer integration, preflight, frozen-revision dispatch, and
+   claim-level receipt review.
+7. Weekly Review that rolls unfinished commitments forward and links every
    completion claim to a receipt or marks it unverified.
-7. Portable Plan export/import and optional external-system adapters without
+8. Portable Plan export/import and optional external-system adapters without
    making a hosted service authoritative.
 
 ## Acceptance evidence
@@ -178,6 +206,10 @@ planning edit into silent agent execution.
 - Saved scopes and scenarios survive relaunch without modifying project repos.
 - Dependency cycles, missing references, quota exhaustion, and partial scenario
   application are visible conditions rather than inferred success.
+- Missing, draft, stale, and failed gates are not dispatch-ready; a preflighted
+  gate names the exact revision, checks, protected inputs, and known limits.
+- Scenario apply reports gate-revision conflicts and partial failures with the
+  same honesty as other cross-project mutations.
 - Week commitments and verified run evidence appear through their existing
   identifiers and open the exact phase/chat/run/receipt.
 - The full Swift and Go gates pass, and the Plan snapshot is visually reviewed
@@ -192,4 +224,3 @@ planning edit into silent agent execution.
   additive table.
 - Whether Apply should create one review branch per affected repository when
   the user wants a shareable planning proposal.
-
