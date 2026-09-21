@@ -24,7 +24,7 @@ final class ContextualSettingsTests: XCTestCase {
         }
 
         let model = CommandemModel()
-        model.openSettings(.missions)
+        model.openSettings(.loadouts)
 
         XCTAssertEqual(UserDefaults.standard.string(forKey: key), "work-modes")
         XCTAssertEqual(model.pendingWindowCommand, "settings")

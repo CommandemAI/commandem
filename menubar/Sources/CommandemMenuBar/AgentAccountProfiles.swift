@@ -53,6 +53,7 @@ enum AgentAccountProfiles {
         guard result.ok else { return result.combined.trimmingCharacters(in: .whitespacesAndNewlines) }
         await refresh(provider, commandemPath: commandemPath)
         AgentAccountPrefs.removeReferences(to: name, agent: provider)
+        WorkModeStore.replaceAccountReferences(provider: provider, account: name)
         return nil
     }
 }

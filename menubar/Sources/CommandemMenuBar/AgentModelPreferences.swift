@@ -245,6 +245,7 @@ struct AgentModelSettingsView: View {
             }
         }) {
             ProviderAccountView(provider: selectedAgent, account: effectiveAgentAccount,
+                                projects: projects,
                                 commandemPath: commandemPath)
         }
     }

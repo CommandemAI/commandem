@@ -3,7 +3,7 @@ import SwiftUI
 @testable import CommandemMenuBar
 
 final class WorkModesTests: XCTestCase {
-    func testBuiltInMissionsAreCompleteAndUnique() {
+    func testBuiltInLoadoutsAreCompleteAndUnique() {
         let modes = WorkModeStore.builtIns
         XCTAssertEqual(Set(modes.map(\.id)).count, modes.count)
         XCTAssertEqual(Set(modes.map(\.name)).count, modes.count)
@@ -13,7 +13,7 @@ final class WorkModesTests: XCTestCase {
         XCTAssertTrue(modes.contains { $0.id == "private-local" && $0.persona == "regulated" })
     }
 
-    func testOlderMissionJSONGetsSafeDefaults() throws {
+    func testOlderLoadoutJSONGetsSafeDefaults() throws {
         let data = Data(#"{"id":"old","name":"Older","agent":"codex"}"#.utf8)
         let mode = try JSONDecoder().decode(WorkMode.self, from: data)
         XCTAssertEqual(mode.model, "default")
@@ -26,7 +26,7 @@ final class WorkModesTests: XCTestCase {
         XCTAssertEqual(mode.shortcuts, [:])
     }
 
-    func testCustomMissionRoundTripsWithoutBecomingBuiltIn() throws {
+    func testCustomLoadoutRoundTripsWithoutBecomingBuiltIn() throws {
         let name = "WorkModesTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
@@ -43,6 +43,38 @@ final class WorkModesTests: XCTestCase {
         XCTAssertTrue(loaded.autoReadResponses)
         XCTAssertEqual(loaded.integrations, ["notion"])
         XCTAssertEqual(loaded.shortcuts["commandem.kb.command.help"], "cmd+h")
+    }
+
+    func testLoadoutsResolveByProviderAndAccount() throws {
+        let name = "WorkModeAccountLinks-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        WorkModeStore.saveCustom([
+            WorkMode(name: "Work Codex", agent: "codex", account: "work"),
+            WorkMode(name: "Personal Codex", agent: "codex", account: "personal"),
+            WorkMode(name: "Work Claude", agent: "claude", account: "work")
+        ], defaults: defaults)
+
+        let linked = WorkModeStore.loadouts(provider: "codex", account: "work", defaults: defaults)
+        XCTAssertEqual(linked.map(\.name), ["Work Codex"])
+    }
+
+    func testReplacingRemovedAccountReferencesPreservesOtherLoadouts() throws {
+        let name = "WorkModeAccountReset-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        WorkModeStore.saveCustom([
+            WorkMode(name: "Work Codex", agent: "codex", account: "work"),
+            WorkMode(name: "Personal Codex", agent: "codex", account: "personal"),
+            WorkMode(name: "Work Claude", agent: "claude", account: "work")
+        ], defaults: defaults)
+
+        XCTAssertEqual(WorkModeStore.replaceAccountReferences(
+            provider: "codex", account: "work", defaults: defaults), 1)
+        let saved = WorkModeStore.custom(defaults: defaults)
+        XCTAssertEqual(saved.first(where: { $0.name == "Work Codex" })?.account, "default")
+        XCTAssertEqual(saved.first(where: { $0.name == "Personal Codex" })?.account, "personal")
+        XCTAssertEqual(saved.first(where: { $0.name == "Work Claude" })?.account, "work")
     }
 
     func testApplyPlanScopesRoleAndPersonaCommands() {
@@ -67,7 +99,7 @@ final class WorkModesTests: XCTestCase {
         XCTAssertNotNil(project.warning)
     }
 
-    func testActiveMissionPrecedenceIsPaneThenProjectThenGlobal() throws {
+    func testActiveLoadoutPrecedenceIsPaneThenProjectThenGlobal() throws {
         let name = "WorkModesActiveTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
@@ -79,7 +111,7 @@ final class WorkModesTests: XCTestCase {
         XCTAssertEqual(WorkModeStore.activeID(project: "P", paneKey: "P-secondary", defaults: defaults), "pane")
     }
 
-    @MainActor func testMissionSettingsLaysOutInASettingsPane() {
+    @MainActor func testLoadoutSettingsLaysOutInASettingsPane() {
         let host = NSHostingView(rootView: WorkModesManagerView(
             projects: ["Commandem", "Pathem"], commandemPath: nil))
         host.frame = NSRect(x: 0, y: 0, width: 760, height: 700)
