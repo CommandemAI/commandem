@@ -5716,4 +5716,42 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "DONE 2026-09-21. Trigger: Home collapsed provider usage across named account profiles. Evidence: the fleet wire had no account field, named Claude rate-limit events were intentionally discarded, and Codex emitted one generic unknown row despite its account-addressable read-only quota RPC. Change: subscription rows now carry an additive account identity; Claude persists each profile live windows in an isolated cache while preserving the legacy default path; Codex reads every signed-in profile concurrently with a six-second fleet bound and no model turn; Gemini labels every profile and keeps unavailable quota unknown, with unattributed request/429 evidence separated when several profiles exist. Verification: account-isolation unit and fixture-RPC tests pass; a live smoke reported account-scoped Claude and Codex windows without exposing account names; go test ./..., go vet ./..., and go build ./... pass; the full Swift suite passes 1,438 tests with 31 intentional skips; the complete 129-view snapshot harness passes, and inspected 32-home-fleet shows default and team labels without clipping. Confidence: high for configured-profile enumeration, isolation, wire compatibility, and macOS rendering; Gemini exact quota remains unavailable by vendor contract."
     at = "2026-09-21T05:29:44Z"
+
+[[phase]]
+  design = "docs/design-519-apple-organization-enrollment.md"
+  title = "Form the Commandem LLC and activate Apple TestFlight distribution"
+  status = "now"
+  note = "Trigger: Personal Team supports the paired-phone development lane but its seven-day provisioning cannot deliver durable remote beta updates. Follow the linked privacy-safe runbook from New Mexico formation through D-U-N-S and Apple organization verification, then prove the account with one internal TestFlight build. This phase authorizes private beta setup only; public App Store release remains separately approval-gated."
+  milestone = "Mobile remote access"
+  issue = 0
+
+  [[phase.task]]
+    title = "Choose the exact legal name, registered agent, and public-safe business address"
+
+  [[phase.task]]
+    title = "Set up the domain, work-domain email, and functional public website"
+
+  [[phase.task]]
+    title = "File the New Mexico domestic LLC online and privately retain the approved Articles"
+
+  [[phase.task]]
+    title = "Obtain the free IRS EIN after formation and store its confirmation privately"
+
+  [[phase.task]]
+    title = "Request and verify the free D-U-N-S record for the exact legal entity"
+
+  [[phase.task]]
+    title = "Wait for the D-U-N-S record to synchronize to Apple"
+
+  [[phase.task]]
+    title = "Submit Apple Developer Program organization enrollment and complete verification"
+
+  [[phase.task]]
+    title = "Accept the Apple agreement, pay the annual fee, and confirm App Store Connect access"
+
+  [[phase.task]]
+    title = "Configure local organization signing without committing identifiers or credentials"
+
+  [[phase.task]]
+    title = "Upload and install one private internal TestFlight build on the physical iPhone"
 # <<< commandem roadmap <<<
