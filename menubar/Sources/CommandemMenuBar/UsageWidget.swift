@@ -7,6 +7,7 @@ struct FleetUsageEnvelope: Decodable, Equatable {
 }
 struct FleetUsageRow: Decodable, Equatable {
     let provider: String
+    var account: String? = nil
     let kind: String
     let window: String
     var used_pct: Double? = nil
@@ -30,7 +31,11 @@ enum UsageWidgetDocument {
                     + String(format: " %.0f%%", pct)
             }
             if let amount = row.amount_usd { value = String(format: "$%.2f", amount) }
-            var heading = AttributedString("\(row.provider.capitalized) · \(row.window) · \(row.kind)  \(value)\n")
+            let identity = [row.provider.capitalized, row.account].compactMap { value -> String? in
+                guard let value, !value.isEmpty else { return nil }
+                return value
+            }.joined(separator: " · ")
+            var heading = AttributedString("\(identity) · \(row.window) · \(row.kind)  \(value)\n")
             heading.font = .system(size: 12, weight: .medium, design: .monospaced)
             doc.append(heading)
             var detail: [String] = []
