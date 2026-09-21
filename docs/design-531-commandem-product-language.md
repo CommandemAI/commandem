@@ -1,0 +1,105 @@
+# Phase 531 design: Commandem product language and identity system
+
+Status: vocabulary proposed; comprehension and rollout pending
+
+## Trigger
+
+Fleet and Missions give Commandem memorable product concepts, while newer
+surfaces use generic or inconsistent labels such as history, graph/GNN, agent
+runs, monitor, evidence, evaluations, and orchestration. Naming each screen in
+isolation would create a themed glossary instead of a coherent product.
+
+The brand system should make the operating model easier to learn and make the
+Thursday story repeatable without renaming familiar actions into jargon.
+
+## Brand architecture: Command + Proof
+
+Commandem has two connected promises:
+
+- **Command**: organize agents and direct work across projects, providers,
+  accounts, and machines.
+- **Proof**: define done, preserve evidence, expose limits, and test whether the
+  system actually improves decisions.
+
+The core sentence is:
+
+> Commandem turns your agents into a Fleet. Missions organize how they work.
+> Dispatch sends the work. Proof Gates define done. Receipts show what happened.
+
+## Product vocabulary
+
+| Concept | Product term | Plain-language support |
+| --- | --- | --- |
+| Daily landing workspace | **Command Center** | Home and Needs You |
+| Agents, models, accounts, and nodes | **Fleet** | Available execution resources |
+| Reusable routing/security/tool configuration | **Mission** | How work should run |
+| Starting or routing work | **Dispatch** | Queue and run work |
+| Cross-agent relationship graph | **Command Graph** | Chats, phases, runs, and evidence |
+| Completion contract | **Proof Gate** | What counts as done |
+| Evidence-backed run result | **Receipt** | What was checked and established |
+| Evaluations and controlled experiments | **Proof Lab** | Test agents, gates, and workflows |
+| Fleet-wide operational state | **Fleet Monitor** | Health, activity, and recovery |
+| One-run causal reconstruction | **Replay** | What happened and why it is known |
+| Work requiring human judgment | **Needs You** | Approvals, review, and blockers |
+
+Plan, Chat, Runs, Settings, Stop, Retry, Approve, Open diff, and other familiar
+task labels remain plain. Branded nouns appear in page titles, onboarding,
+navigation descriptions, empty states, documentation, and presentation copy;
+they do not obscure basic controls.
+
+## Navigation treatment
+
+The compact primary navigation remains recognizable:
+
+`Home · Chat · Plan · Runs · Monitor · Experiments`
+
+Full workspace titles carry the brand:
+
+- Home → **Command Center**
+- Monitor → **Fleet Monitor**
+- Experiments → **Proof Lab**
+- Graph/GNN → **Command Graph**
+- Run detail → **Replay**
+
+This preserves searchability and first-use comprehension while giving the
+product a vocabulary people can remember and repeat.
+
+## Voice and visual behavior
+
+- Lead with the operator's question, not a metaphor.
+- Capitalize a product term only when it names the specific Commandem concept.
+- Use one icon and one semantic color role per concept across every surface.
+- Never use military language for destructive actions, permissions, or people.
+- Never let a branded success word conceal unknown, stale, or failed evidence.
+- Pair a new term with its plain-language explanation until comprehension is
+  measured.
+
+## Thursday narrative
+
+The presentation follows one vocabulary chain:
+
+1. Open the **Command Center** and select work from **Needs You**.
+2. Use **Plan** to choose an outcome and compose its **Proof Gate**.
+3. **Dispatch** a **Mission** to the **Fleet**.
+4. Open **Replay** to inspect the run and its context.
+5. Read the **Receipt** and see the signal in **Fleet Monitor**.
+6. Open **Proof Lab** to compare whether the changed gate or context improved
+   the measured outcome.
+7. Use **Command Graph** to show how the chat, phase, run, branch, and receipt
+   remain connected.
+
+## Rollout and acceptance
+
+1. Inventory every user-facing occurrence of the old terms and assign an owner,
+   canonical replacement, or deliberate exception.
+2. Prototype navigation, workspace headers, empty states, and Thursday slides.
+3. Run five-second recognition and task-finding checks with the old and new
+   labels; do not rely on aesthetic preference alone.
+4. Update one shared localization/string contract rather than scattered copy.
+5. Preserve deep links, commands, storage keys, and compatibility aliases.
+
+The vocabulary is ready to ship when new users can correctly explain Fleet,
+Mission, Proof Gate, Receipt, Replay, and Proof Lab and can still find Home,
+Runs, monitoring, and experiments without coaching. A term that looks distinct
+but reduces task-finding accuracy is revised or removed.
+

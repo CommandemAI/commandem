@@ -1800,6 +1800,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   status = "later"
   issue = 0
 
+  [[phase.comment]]
+    text = "2026-09-21 scope integration: phase 529 supplies the Automations workspace over existing event triggers and this scheduled-work backend. The UI must preserve the distinction between a trigger that stages a plan and authority to dispatch work, and must show configuration revision, identity, permission, effect, and downstream run history."
+    at = "2026-09-21T22:31:48Z"
+
 [[phase]]
   title = "Per-project quota budgets + alerts: settings/manifest budget_tokens_week (or usd) per project; the tokens accounting compares rolling spend vs budget; crossing 80%/100% raises attention (rules.Bucket reason budget-warn) + notification -- catches a runaway auto-continue BEFORE the weekly window does. status shows a per-project budget bar when set; --json additive. Builds entirely on internal/tokens' cache-aware per-model accounting."
   status = "later"
@@ -3571,6 +3575,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-11 APP HALF SHIPPED: RunTimelineDoc renders queue --timeline --json as ONE document (render doctrine: lanes as a single AttributedString, row budget 80 + 60-char task slice ported per the read-cap-is-not-render-cap rule); wired into RunMonitorView below the row-based in-flight/pending sections (kill stays per-row where identity is the affordance), reloaded only when the runs list changes. 4 probe tests (decode envelope, receipt join + grade badges, row budget, task slice) + snapshot case 44-run-timeline eyeballed. Full Swift suite 1128 green."
     at = "2026-09-11T05:58:27Z"
+
+  [[phase.comment]]
+    text = "2026-09-21 follow-on boundary: the shipped lane timeline establishes execution order and economics, but it does not reconstruct messages, context, tools, approvals, diffs, gates, and receipts as one evidence-graded chain. Phase 527 extends this surface into Replay without recasting timestamp adjacency as causation."
+    at = "2026-09-21T22:31:48Z"
 
 [[phase]]
   title = "Post-run triage pipeline: auto-grade fan-out branches into receipts"
@@ -5864,6 +5872,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-21 design advance: Monitor now consumes structured gate results without inventing a second verdict. It preserves passed, rejected, tampered, vacuous, inconclusive, and infrastructure-error states; correlates only exact contract revisions; and offers safe evidence/review/retry actions without weakening or selectively rerunning a gate."
     at = "2026-09-21T21:40:05Z"
 
+  [[phase.comment]]
+    text = "2026-09-21 causal navigation contract: Monitor signals open phase-527 Replay at the producing event; Replay can open phase-530 context provenance or a phase-528 controlled comparison. Monitor remains an operational projection and does not infer causation from correlated symptoms."
+    at = "2026-09-21T22:31:48Z"
+
 [[phase]]
   design = "docs/design-523-clear-notifications.md"
   title = "Clear all cross-project board-message notifications"
@@ -5949,4 +5961,123 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[phase.task]]
     title = "Publish deidentified reproducible analysis and apply the findings"
+
+  [[phase.comment]]
+    text = "2026-09-21 productization path: phase 528 Proof Lab will import this frozen study as one reusable experiment without changing its assignment, thresholds, hashes, or exclusions. The study remains the authority for receipt-comprehension claims."
+    at = "2026-09-21T22:31:48Z"
+
+[[phase]]
+  design = "docs/design-527-causal-analysis-workspaces.md"
+  title = "Build causal Run Replay across decisions, context, effects, and evidence"
+  status = "next"
+  note = "Trigger: phase 382 ships a lane/turn timeline, while messages, tool effects, policy verdicts, diffs, gate results, receipts, context, and collection limits remain split across sources. Mechanism: operators can establish order but must invent the explanatory chain and may mistake temporal adjacency for causation. Change: build Replay over stable event identities and captured revisions, with an inspector that grades observed facts, reconstructed links, suggested mechanisms, and measured effects. Effect to prove: one run is traceable from plan or trigger through delivered context and authorized effects to gate and receipt without timestamp-only joins or unsupported causal language."
+  milestone = "Make unattended execution provably safe"
+  issue = 0
+
+  [[phase.task]]
+    title = "Define the additive causal-event and relationship projection over existing sources"
+
+  [[phase.task]]
+    title = "Extend the shipped run timeline with messages, tools, approvals, diffs, gates, receipts, and limits"
+
+  [[phase.task]]
+    title = "Add the observation/reconstruction/hypothesis/measured-effect causal inspector"
+
+  [[phase.task]]
+    title = "Add structural two-run comparison and Proof Lab experiment linkage"
+
+  [[phase.task]]
+    title = "Verify deterministic joins, legacy gaps, permissions, redaction, and bounded rendering"
+
+[[phase]]
+  design = "docs/design-527-causal-analysis-workspaces.md"
+  title = "Build Proof Lab for reusable evaluations and controlled experiments"
+  status = "next"
+  note = "Trigger: Commandem has rigorous individual experiments, including phases 503 and 526, but no reusable product surface for hypotheses, frozen variants, controls, cells, uncertainty, amendments, and adoption decisions. Mechanism: protocols and results stay document- or script-specific, so cross-run comparison and causal claim grading require expert manual reconstruction. Change: build Proof Lab over immutable experiment designs and Replay-linked cells. Effect to prove: existing frozen studies import without mutation, controlled contrasts remain distinct from descriptive comparisons, and a user can reproduce the decision from instrument hashes through aggregate and per-case evidence."
+  milestone = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
+  issue = 0
+
+  [[phase.task]]
+    title = "Define the experiment-suite, variant, assignment, cell, metric, and decision contract"
+
+  [[phase.task]]
+    title = "Import phases 503 and 526 without changing their frozen protocols"
+
+  [[phase.task]]
+    title = "Build suite overview, active cells, result comparison, and per-case Replay"
+
+  [[phase.task]]
+    title = "Expose controls, exclusions, amendments, uncertainty, cost caps, and null results"
+
+  [[phase.task]]
+    title = "Verify reproducibility from source hashes and one-command analysis outputs"
+
+[[phase]]
+  design = "docs/design-527-causal-analysis-workspaces.md"
+  title = "Build Automations workspace for triggers, schedules, effects, and history"
+  status = "later"
+  note = "Trigger: event triggers exist and phase 181 plans scheduled work, but configuration, arming state, dependencies, permissions, effects, and execution history have no unified product surface. Mechanism: an operator cannot reconstruct why work started or bound its downstream authority without correlating configuration and run records manually. Change: build Automations over the existing trigger paths, then add schedules, an effect/dependency graph, dry-run preflight, and exact-revision history. Effect to prove: every execution names the trigger revision, identity, permission, effect, fallback, and downstream run, while staged planning remains visibly distinct from dispatch authority."
+  milestone = "Absorb the vendor surfaces"
+  issue = 0
+
+  [[phase.task]]
+    title = "Inventory and project existing event triggers into one versioned automation contract"
+
+  [[phase.task]]
+    title = "Implement phase 181 schedules with dry-run-first arming and quota checks"
+
+  [[phase.task]]
+    title = "Build trigger, condition, effect, dependency, fallback, and loop inspection"
+
+  [[phase.task]]
+    title = "Add exact-revision event history with Replay links and guarded actions"
+
+  [[phase.task]]
+    title = "Verify identity, permission, retry, pause, partial failure, and loop behavior"
+
+[[phase]]
+  design = "docs/design-527-causal-analysis-workspaces.md"
+  title = "Build Knowledge and Context inspector with retrieval provenance"
+  status = "next"
+  note = "Trigger: Commandem measures retrieval quality and records chats, directives, memories, tools, and handoffs, but it cannot show the exact information boundary delivered to a model turn. Mechanism: missing, stale, conflicting, truncated, or injected context can alter work while post-hoc explanations cannot distinguish what was available, considered, delivered, or explicitly referenced. Change: capture a bounded redacted context manifest at the request boundary and inspect source identity, revision, permission, retrieval/ranking, precedence, token budget, truncation, and quarantine. Effect to prove: a run's delivered context is reproducible without secrets, omissions are visible, and a suspected context mechanism can be converted into a controlled add/remove experiment rather than asserted from correlation."
+  milestone = "Make unattended execution provably safe"
+  issue = 0
+
+  [[phase.task]]
+    title = "Define available, considered, delivered, and explicitly referenced context states"
+
+  [[phase.task]]
+    title = "Capture bounded redacted context manifests at the model-request boundary"
+
+  [[phase.task]]
+    title = "Build source, revision, permission, rank, precedence, token, and truncation inspection"
+
+  [[phase.task]]
+    title = "Add Fork as experiment into a frozen Proof Lab context contrast"
+
+  [[phase.task]]
+    title = "Verify injection, conflict, compaction, cache, reranking, secret, and legacy cases"
+
+[[phase]]
+  design = "docs/design-531-commandem-product-language.md"
+  title = "Create the Commandem product language and identity system"
+  status = "next"
+  note = "Trigger: Fleet and Missions are memorable product concepts, while graph/GNN, runs, monitoring, evidence, and experiments use inconsistent generic labels. Mechanism: isolated naming decisions weaken the operating model, but excessive metaphor can reduce task finding. Change: adopt a measured Command + Proof vocabulary: Command Center, Fleet, Mission, Dispatch, Command Graph, Proof Gate, Receipt, Proof Lab, Fleet Monitor, Replay, and Needs You, while retaining plain action labels and compatibility identifiers. Effect to prove: new users can explain the concepts and find Home, Runs, monitoring, and experiments at least as accurately as with current labels."
+  milestone = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+  [[phase.task]]
+    title = "Inventory user-facing terminology and freeze canonical terms plus deliberate exceptions"
+
+  [[phase.task]]
+    title = "Prototype navigation, workspace headers, empty states, icons, and Thursday story"
+
+  [[phase.task]]
+    title = "Run recognition and task-finding checks against the current vocabulary"
+
+  [[phase.task]]
+    title = "Centralize shared strings and preserve commands, deep links, storage keys, and aliases"
+
+  [[phase.task]]
+    title = "Roll out Command Center, Command Graph, Proof Lab, Fleet Monitor, and Replay consistently"
 # <<< commandem roadmap <<<
