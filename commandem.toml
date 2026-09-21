@@ -5820,4 +5820,8 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "2026-09-21 Plan Table workspace implemented over the new read model. Change: the existing fleet roadmap surface is now Plan, with Table as the saved default, Board retained as an alternate view, persistent Active/Week/status/project scopes, lazy phase rows, keyboard row movement, one selected-phase inspector, status mutation, exact phase open, and Week commit/remove. The command palette, app menu, and Home link now say Plan. Evidence: Plan JSON decoder and reset-classification tests pass; the full Swift run compiled 1,442 tests and exposed only the new-key classification guard, then the focused fix passed 10/10. The snapshot harness rendered all 129 views; 23-roadmap-board and 23b-roadmap-search were visually inspected at 980x620 with no clipping and the selected inspector visible. The default Table avoids fetching every checklist title; Board loads those details only when opened. Advanced mutations/views remain open."
     at = "2026-09-21T11:11:19Z"
+
+  [[phase.comment]]
+    text = "Final first-slice verification: the complete pre-commit Swift gate passed after the reset-state fix; release build/install succeeded; architecture, installed-app identity, deep codesign, and CLI/tree version checks passed. The automatic post-commit builder was reaped during workbench landing and left a stale lock, so installation was rerun directly with menubar/build.sh release install and make install. Phase stays now for typed field mutations and later planning views."
+    at = "2026-09-21T11:19:54Z"
 # <<< commandem roadmap <<<
