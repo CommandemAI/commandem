@@ -27,11 +27,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/agentaccount"
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
-	"strings"
 )
 
 // statusLineInput is the subset of Claude Code's statusLine stdin payload
@@ -64,7 +66,35 @@ type claudeUsageCache struct {
 // claudeUsageCachePath is where the real-usage cache lives, next to the
 // other commandem state. The Swift Usage view + composer ring read it.
 func claudeUsageCachePath() string {
-	return filepath.Join(stateDir(), "claude_usage.json")
+	return agents.ClaudeRealUsagePath(agentaccount.DefaultName)
+}
+
+func claudeUsageCachePathForAccount(account string) string {
+	return agents.ClaudeRealUsagePath(account)
+}
+
+// currentClaudeUsageAccount maps Claude's selected config root back to a
+// Commandem profile name. An unregistered inherited root remains "default";
+// no credential contents are inspected.
+func currentClaudeUsageAccount() string {
+	home := strings.TrimSpace(os.Getenv("CLAUDE_CONFIG_DIR"))
+	if home == "" {
+		return agentaccount.DefaultName
+	}
+	profiles, err := agentaccount.List("claude")
+	if err != nil {
+		return agentaccount.DefaultName
+	}
+	home = filepath.Clean(home)
+	for _, profile := range profiles {
+		// List derives the inherited profile from CLAUDE_CONFIG_DIR, so while a
+		// named process is running both "default" and that named registry entry
+		// can resolve to the same path. Prefer the explicit managed identity.
+		if profile.Name != agentaccount.DefaultName && filepath.Clean(profile.Home) == home {
+			return profile.Name
+		}
+	}
+	return agentaccount.DefaultName
 }
 
 func cmdStatusline(args []string) int {
@@ -97,7 +127,7 @@ func cmdStatusline(args []string) int {
 	// API response, get rate_limits).
 	hasRL := len(in.RateLimits) > 0 && string(in.RateLimits) != "null"
 	if hasRL {
-		_ = writeClaudeUsageCache(in)
+		_ = writeClaudeUsageCacheForAccount(in, currentClaudeUsageAccount())
 	}
 	// ALWAYS record that we were CALLED, separately from whether usage was
 	// in the payload.
@@ -161,6 +191,10 @@ func writeStatusLineSeen(in statusLineInput, hadRL bool) error {
 // writeClaudeUsageCache persists the real usage atomically. Errors are
 // swallowed by the caller: a failed cache write must never break the render.
 func writeClaudeUsageCache(in statusLineInput) error {
+	return writeClaudeUsageCacheForAccount(in, agentaccount.DefaultName)
+}
+
+func writeClaudeUsageCacheForAccount(in statusLineInput, account string) error {
 	model := in.Model.DisplayName
 	if model == "" {
 		model = in.Model.ID
@@ -175,7 +209,7 @@ func writeClaudeUsageCache(in statusLineInput) error {
 	if err != nil {
 		return err
 	}
-	return store.WriteAtomic(claudeUsageCachePath(), b, 0o644)
+	return store.WriteAtomic(claudeUsageCachePathForAccount(account), b, 0o600)
 }
 
 // formatStatusLine renders the compact line shown in Claude Code's status
@@ -275,7 +309,11 @@ type claudeRealUsage struct {
 // hasn't fired since the last Claude Code render, or you're not a
 // subscriber. Callers fall back to the activity estimate.
 func loadClaudeRealUsage() *claudeRealUsage {
-	b, err := os.ReadFile(claudeUsageCachePath())
+	return loadClaudeRealUsageForAccount(agentaccount.DefaultName)
+}
+
+func loadClaudeRealUsageForAccount(account string) *claudeRealUsage {
+	b, err := os.ReadFile(claudeUsageCachePathForAccount(account))
 	if err != nil {
 		return nil
 	}

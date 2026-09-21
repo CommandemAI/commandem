@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"os"
 	"testing"
 	"time"
@@ -55,6 +56,28 @@ func TestFormatStatusLine(t *testing.T) {
 	// Nothing at all -> never empty (an empty status line looks broken).
 	if g := formatStatusLine(statusLineInput{}); g != "polaris" {
 		t.Errorf("empty = %q, want polaris", g)
+	}
+}
+
+func TestClaudeUsageCacheFollowsNamedProfile(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	profile, err := agentaccount.Add("claude", "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", profile.Home)
+	if got := currentClaudeUsageAccount(); got != "team" {
+		t.Fatalf("selected usage account=%q want team", got)
+	}
+	in := statusLineInput{RateLimits: json.RawMessage(`{"five_hour":{"used_percentage":42}}`)}
+	if err := writeClaudeUsageCacheForAccount(in, currentClaudeUsageAccount()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(claudeUsageCachePath()); !os.IsNotExist(err) {
+		t.Fatalf("named statusline contaminated default cache: %v", err)
+	}
+	if got := loadClaudeRealUsageForAccount("team"); got == nil || got.FiveHour == nil || got.FiveHour.UsedPercentage != 42 {
+		t.Fatalf("named statusline usage missing: %+v", got)
 	}
 }
 

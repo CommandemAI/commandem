@@ -6,10 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/claudebin"
-
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -31,7 +32,22 @@ const realUsageCacheVersion = 1
 // realUsagePath is the cache `commandem statusline` also writes. Shared here
 // as a named helper so the writer and its test can never disagree about which
 // file "the usage cache" means.
-func realUsagePath() string { return support.Path("claude_usage.json") }
+func realUsagePath() string { return ClaudeRealUsagePath("default") }
+
+// ClaudeRealUsagePath keeps subscription evidence inside the selected account
+// boundary. The inherited profile retains the original path so older builds,
+// the Usage dialog, and existing caches remain compatible.
+func ClaudeRealUsagePath(account string) string {
+	account = strings.TrimSpace(account)
+	if account == "" || strings.EqualFold(account, "default") {
+		return support.Path("claude_usage.json")
+	}
+	// Account names are registry-validated before a chat starts. Base is a
+	// final defense so an internal caller can never turn a display label into
+	// a path traversal.
+	account = filepath.Base(account)
+	return support.Path("agent-accounts", "claude", account, "usage.json")
+}
 
 // PersistRealUsage writes the harvested per-window utilization to
 // claude_usage.json.
@@ -48,6 +64,12 @@ func realUsagePath() string { return support.Path("claude_usage.json") }
 // utilization, so the proxy can keep this fresh from ordinary chat. Best-effort
 // by design: usage telemetry must never fail a turn.
 func PersistRealUsage(windows map[string]RateWindowUsage) {
+	PersistRealUsageForAccount(windows, "default")
+}
+
+// PersistRealUsageForAccount writes one Claude profile's observed windows.
+// It never launches a probe: the values came from that profile's live turn.
+func PersistRealUsageForAccount(windows map[string]RateWindowUsage, account string) {
 	if len(windows) == 0 {
 		return
 	}
@@ -73,7 +95,7 @@ func PersistRealUsage(windows map[string]RateWindowUsage) {
 	if err != nil {
 		return
 	}
-	_ = store.WriteAtomic(realUsagePath(), data, 0o600)
+	_ = store.WriteAtomic(ClaudeRealUsagePath(account), data, 0o600)
 }
 
 // HarvestRealUsage refreshes claude_usage.json with ONE minimal headless turn.

@@ -1,16 +1,20 @@
 package main
 
-// Fleet reads local evidence only: no probe, quota RPC, credential lookup over
-// the network, or auto-refresh. Missing evidence is null, never zero headroom.
+// Fleet never launches a model turn or usage probe. Claude and Gemini rows use
+// already-local evidence; Codex rows use its read-only account quota RPC.
+// Missing evidence is null, never zero headroom.
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/store"
@@ -20,6 +24,7 @@ import (
 
 type fleetUsageRow struct {
 	Provider   string   `json:"provider"`
+	Account    string   `json:"account,omitempty"`
 	Kind       string   `json:"kind"`
 	Window     string   `json:"window"`
 	UsedPct    *float64 `json:"used_pct"`
@@ -30,6 +35,20 @@ type fleetUsageRow struct {
 	Source     string   `json:"source"`
 	ConsoleURL string   `json:"console_url,omitempty"`
 }
+type fleetClaudeAccount struct {
+	Name    string
+	Usage   *claudeRealUsage
+	Written time.Time
+}
+type fleetCodexAccount struct {
+	Name   string
+	Report *agents.CodexQuotaReport
+	Source string
+}
+type fleetGeminiAccount struct {
+	Name   string
+	Source string
+}
 type fleetUsageReport struct {
 	Demotions      int             `json:"demotions"`
 	Escalations    int             `json:"escalations"`
@@ -39,18 +58,19 @@ type fleetUsageReport struct {
 	Rows           []fleetUsageRow `json:"rows"`
 }
 type fleetUsageInputs struct {
-	Now                            time.Time
-	Claude                         *claudeRealUsage
-	ClaudeWritten, ReceiptsWritten time.Time
-	CodexAuth, GeminiAuth          string
-	GeminiExhausted                bool
-	GeminiObserved                 time.Time
-	Receipts                       []agents.Receipt
-	ReceiptsError                  bool
-	TokenCost                      *float64
-	TokenCostAt                    time.Time
-	AnthropicAPIKey, OpenAIAPIKey  bool
-	AWSConfigured                  bool
+	Now                           time.Time
+	ClaudeAccounts                []fleetClaudeAccount
+	CodexAccounts                 []fleetCodexAccount
+	GeminiAccounts                []fleetGeminiAccount
+	ReceiptsWritten               time.Time
+	GeminiExhausted               bool
+	GeminiObserved                time.Time
+	Receipts                      []agents.Receipt
+	ReceiptsError                 bool
+	TokenCost                     *float64
+	TokenCostAt                   time.Time
+	AnthropicAPIKey, OpenAIAPIKey bool
+	AWSConfigured                 bool
 }
 
 func fleetAge(now, written time.Time) *int64 {
@@ -66,31 +86,107 @@ func fleetStamp(t time.Time) string {
 	}
 	return t.UTC().Format(time.RFC3339)
 }
-func foldFleetUsage(in fleetUsageInputs) []fleetUsageRow {
+
+func codexWindowLabel(window *agents.CodexQuotaWindow) string {
+	if window == nil || window.WindowDurationMins == nil || *window.WindowDurationMins <= 0 {
+		return "quota"
+	}
+	minutes := *window.WindowDurationMins
+	if minutes%1440 == 0 {
+		return fmt.Sprintf("%dd", minutes/1440)
+	}
+	if minutes%60 == 0 {
+		return fmt.Sprintf("%dh", minutes/60)
+	}
+	return fmt.Sprintf("%dm", minutes)
+}
+
+func foldCodexAccountUsage(account fleetCodexAccount, now time.Time) []fleetUsageRow {
+	unknown := func(source string) []fleetUsageRow {
+		if source == "" {
+			source = "quota unavailable; check Codex sign-in"
+		}
+		return []fleetUsageRow{{Provider: "codex", Account: account.Name, Kind: "subscription", Window: "plan", Source: source}}
+	}
+	if account.Report == nil {
+		return unknown(account.Source)
+	}
+	report := account.Report
+	var snapshot *agents.CodexQuotaSnapshot
+	if codex, ok := report.RateLimitsByLimitID["codex"]; ok {
+		snapshot = &codex
+	} else if report.RateLimits != nil && (report.RateLimits.LimitID == "" || report.RateLimits.LimitID == "codex") {
+		snapshot = report.RateLimits
+	}
+	if snapshot == nil {
+		return unknown("Codex returned no subscription quota bucket")
+	}
 	rows := []fleetUsageRow{}
-	for _, window := range []string{"5h", "7d"} {
-		r := fleetUsageRow{Provider: "claude", Kind: "subscription", Window: window, Source: "claude_usage.json; no current window captured"}
-		if in.Claude != nil {
-			w := in.Claude.FiveHour
-			if window == "7d" {
-				w = in.Claude.SevenDay
-			}
-			r.AsOf = in.Claude.CapturedAt
-			r.Freshness = fleetAge(in.Now, in.ClaudeWritten)
-			if w != nil && (w.ResetsAt == 0 || w.ResetsAt > in.Now.Unix()) {
-				pct := w.UsedPercentage
-				r.UsedPct = &pct
-				r.Source = "claude_usage.json; live per-turn capture, not a new probe"
-				if w.ResetsAt > 0 {
-					r.ResetsAt = fleetStamp(time.Unix(w.ResetsAt, 0))
-				}
+	for _, window := range []*agents.CodexQuotaWindow{snapshot.Primary, snapshot.Secondary} {
+		if window == nil {
+			continue
+		}
+		r := fleetUsageRow{
+			Provider: "codex", Account: account.Name, Kind: "subscription",
+			Window: codexWindowLabel(window), AsOf: fleetStamp(report.CheckedAt),
+			Freshness: fleetAge(now, report.CheckedAt),
+			Source:    "read-only Codex account quota RPC; no model turn",
+		}
+		pct := window.UsedPercent
+		r.UsedPct = &pct
+		if window.ResetsAt != nil {
+			reset := time.Unix(*window.ResetsAt, 0)
+			r.ResetsAt = fleetStamp(reset)
+			if !reset.After(now) {
+				r.UsedPct = nil
+				r.Source += "; reported window has reset, awaiting a fresh snapshot"
 			}
 		}
 		rows = append(rows, r)
 	}
-	// codexAgent.MapEvent exposes turn token counts, not subscription limits;
-	// internal/sources/codex reads session history, not an account quota cache.
-	rows = append(rows, fleetUsageRow{Provider: "codex", Kind: "subscription", Window: "plan", Source: "not reported by codex; " + in.CodexAuth})
+	if len(rows) == 0 {
+		return unknown("Codex returned an empty subscription quota bucket")
+	}
+	return rows
+}
+
+func foldFleetUsage(in fleetUsageInputs) []fleetUsageRow {
+	rows := []fleetUsageRow{}
+	claudeAccounts := in.ClaudeAccounts
+	if len(claudeAccounts) == 0 {
+		claudeAccounts = []fleetClaudeAccount{{Name: agentaccount.DefaultName}}
+	}
+	for _, account := range claudeAccounts {
+		for _, window := range []string{"5h", "7d"} {
+			r := fleetUsageRow{Provider: "claude", Account: account.Name, Kind: "subscription", Window: window, Source: "account usage cache; no current window captured"}
+			if account.Usage == nil {
+				rows = append(rows, r)
+				continue
+			}
+			w := account.Usage.FiveHour
+			if window == "7d" {
+				w = account.Usage.SevenDay
+			}
+			r.AsOf = account.Usage.CapturedAt
+			r.Freshness = fleetAge(in.Now, account.Written)
+			if w != nil && (w.ResetsAt == 0 || w.ResetsAt > in.Now.Unix()) {
+				pct := w.UsedPercentage
+				r.UsedPct = &pct
+				r.Source = "account usage cache; live per-turn capture, not a new probe"
+				if w.ResetsAt > 0 {
+					r.ResetsAt = fleetStamp(time.Unix(w.ResetsAt, 0))
+				}
+			}
+			rows = append(rows, r)
+		}
+	}
+	codexAccounts := in.CodexAccounts
+	if len(codexAccounts) == 0 {
+		codexAccounts = []fleetCodexAccount{{Name: agentaccount.DefaultName, Source: "quota unavailable"}}
+	}
+	for _, account := range codexAccounts {
+		rows = append(rows, foldCodexAccountUsage(account, in.Now)...)
+	}
 	requests := 0
 	spend := map[string]float64{}
 	observed := map[string]bool{}
@@ -117,16 +213,39 @@ func foldFleetUsage(in fleetUsageInputs) []fleetUsageRow {
 			observed[provider] = true
 		}
 	}
-	g := fleetUsageRow{Provider: "gemini", Kind: "subscription", Window: "daily", AsOf: fleetStamp(in.GeminiObserved), Freshness: fleetAge(in.Now, in.GeminiObserved), Source: fmt.Sprintf("%s; %d requests (ours, receipt turns today; retries/unreceipted calls excluded); quota not reported", in.GeminiAuth, requests)}
-	if in.ReceiptsError {
-		g.Source = in.GeminiAuth + "; receipts unavailable; request count unknown"
+	geminiAccounts := in.GeminiAccounts
+	if len(geminiAccounts) == 0 {
+		geminiAccounts = []fleetGeminiAccount{{Name: agentaccount.DefaultName, Source: "authentication not validated"}}
 	}
-	if in.GeminiExhausted && !in.GeminiObserved.IsZero() {
-		pct := 100.0
-		g.UsedPct = &pct
-		g.Source += "; observed 429 exhaustion (may be transient; no daily limit or reset reported)"
+	for _, account := range geminiAccounts {
+		g := fleetUsageRow{Provider: "gemini", Account: account.Name, Kind: "subscription", Window: "plan", Source: account.Source + "; quota percentage and reset are not reported by Gemini CLI"}
+		if len(geminiAccounts) == 1 {
+			g.AsOf, g.Freshness = fleetStamp(in.GeminiObserved), fleetAge(in.Now, in.GeminiObserved)
+			if in.ReceiptsError {
+				g.Source += "; receipts unavailable; request count unknown"
+			} else {
+				g.Source += fmt.Sprintf("; %d requests (ours, receipt turns today; retries/unreceipted calls excluded)", requests)
+			}
+			if in.GeminiExhausted && !in.GeminiObserved.IsZero() {
+				pct := 100.0
+				g.UsedPct = &pct
+				g.Source += "; observed 429 exhaustion (may be transient; no daily limit or reset reported)"
+			}
+		}
+		rows = append(rows, g)
 	}
-	rows = append(rows, g)
+	if len(geminiAccounts) > 1 {
+		g := fleetUsageRow{Provider: "gemini", Kind: "activity", Window: "daily", AsOf: fleetStamp(in.GeminiObserved), Freshness: fleetAge(in.Now, in.GeminiObserved), Source: fmt.Sprintf("%d requests across configured profiles (ours, receipt turns today); account attribution unavailable", requests)}
+		if in.ReceiptsError {
+			g.Source = "receipts unavailable; aggregate request count unknown"
+		}
+		if in.GeminiExhausted && !in.GeminiObserved.IsZero() {
+			pct := 100.0
+			g.UsedPct = &pct
+			g.Source += "; observed 429 exhaustion; account attribution unavailable"
+		}
+		rows = append(rows, g)
+	}
 	// The transcript-derived figure is what the SUBSCRIPTION activity would
 	// cost at list price. On a Max plan it is not a bill, so it is its own
 	// row, never presented as API spend (the 2026-09-18 audit found it
@@ -182,18 +301,86 @@ func fleetAWSConfigured() bool {
 	b, err := os.ReadFile(path)
 	return err == nil && strings.Contains(string(b), "aws_access_key_id") && strings.Contains(string(b), "aws_secret_access_key")
 }
-func readFleetUsage(now time.Time) fleetUsageReport {
-	receipts, err := agents.RecentReceipts(0)
-	codexAuth := cliCanary("codex")
-	if codexAuth == "" {
-		codexAuth = "auth file present (not validated)"
+
+func fleetProfiles(agent string) []agentaccount.Profile {
+	profiles, err := agentaccount.List(agent)
+	if err == nil && len(profiles) > 0 {
+		return profiles
 	}
-	geminiAuth := cliCanary("gemini")
-	if geminiAuth == "" {
-		geminiAuth = "API key configured (not validated)"
+	return []agentaccount.Profile{{Name: agentaccount.DefaultName}}
+}
+
+func readCodexFleetAccounts(parent context.Context, profiles []agentaccount.Profile) []fleetCodexAccount {
+	rows := make([]fleetCodexAccount, len(profiles))
+	ctx, cancel := context.WithTimeout(parent, 6*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 4)
+	for i, profile := range profiles {
+		rows[i] = fleetCodexAccount{Name: profile.Name, Source: "not logged in; use the account sign-in action"}
+		// Codex subscription auth is file-backed for Commandem-managed homes.
+		// Presence is enough to decide whether a read-only RPC is worth starting;
+		// credential contents never cross this boundary.
+		if profile.Home == "" {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(profile.Home, "auth.json")); err != nil {
+			continue
+		}
+		wg.Add(1)
+		go func(index int, selected agentaccount.Profile) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-ctx.Done():
+				rows[index].Source = "quota read timed out"
+				return
+			}
+			report, err := agents.ReadCodexQuotaAt(ctx, selected.RuntimeHome("codex"))
+			if err != nil {
+				rows[index].Source = "quota unavailable; check Codex sign-in"
+				return
+			}
+			report.Account = selected.Name
+			rows[index].Report = &report
+			rows[index].Source = ""
+		}(i, profile)
+	}
+	wg.Wait()
+	return rows
+}
+
+func readFleetUsage(now time.Time) fleetUsageReport {
+	return readFleetUsageContext(context.Background(), now)
+}
+
+func readFleetUsageContext(ctx context.Context, now time.Time) fleetUsageReport {
+	receipts, err := agents.RecentReceipts(0)
+	claudeProfiles := fleetProfiles("claude")
+	claudeAccounts := make([]fleetClaudeAccount, 0, len(claudeProfiles))
+	for _, profile := range claudeProfiles {
+		path := claudeUsageCachePathForAccount(profile.Name)
+		claudeAccounts = append(claudeAccounts, fleetClaudeAccount{
+			Name: profile.Name, Usage: loadClaudeRealUsageForAccount(profile.Name), Written: fleetModTime(path),
+		})
+	}
+	codexAccounts := readCodexFleetAccounts(ctx, fleetProfiles("codex"))
+	geminiProfiles := fleetProfiles("gemini")
+	geminiAccounts := make([]fleetGeminiAccount, 0, len(geminiProfiles))
+	for _, profile := range geminiProfiles {
+		source := "profile configured; authentication not validated"
+		if profile.Name == agentaccount.DefaultName {
+			if canary := cliCanary("gemini"); canary != "" {
+				source = canary
+			} else {
+				source = "credentials configured (not validated)"
+			}
+		}
+		geminiAccounts = append(geminiAccounts, fleetGeminiAccount{Name: profile.Name, Source: source})
 	}
 	exhausted, at := agents.GeminiQuotaObservation()
-	in := fleetUsageInputs{Now: now, Claude: loadClaudeRealUsage(), ClaudeWritten: fleetModTime(claudeUsageCachePath()), ReceiptsWritten: fleetModTime(support.Path("receipts.jsonl")), Receipts: receipts, ReceiptsError: err != nil, CodexAuth: codexAuth, GeminiAuth: geminiAuth, GeminiExhausted: exhausted, GeminiObserved: at, AWSConfigured: fleetAWSConfigured()}
+	in := fleetUsageInputs{Now: now, ClaudeAccounts: claudeAccounts, CodexAccounts: codexAccounts, GeminiAccounts: geminiAccounts, ReceiptsWritten: fleetModTime(support.Path("receipts.jsonl")), Receipts: receipts, ReceiptsError: err != nil, GeminiExhausted: exhausted, GeminiObserved: at, AWSConfigured: fleetAWSConfigured()}
 	in.TokenCost, in.TokenCostAt = fleetTokenEstimate(now)
 	in.AnthropicAPIKey = os.Getenv("ANTHROPIC_API_KEY") != ""
 	in.OpenAIAPIKey = os.Getenv("OPENAI_API_KEY") != ""
@@ -278,7 +465,11 @@ func printFleetUsage(rep fleetUsageReport, now time.Time) {
 		if r.Freshness != nil {
 			freshness = fmt.Sprintf("source %ds old", *r.Freshness)
 		}
-		fmt.Printf("%-12s %-12s %-7s %-19s %-23s %s | %s\n", r.Provider, r.Kind, r.Window, value, reset, freshness, r.Source)
+		identity := r.Provider
+		if r.Account != "" {
+			identity += "/" + r.Account
+		}
+		fmt.Printf("%-22s %-12s %-7s %-19s %-23s %s | %s\n", identity, r.Kind, r.Window, value, reset, freshness, r.Source)
 	}
 }
 

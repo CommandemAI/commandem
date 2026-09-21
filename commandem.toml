@@ -5692,4 +5692,28 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "IMPLEMENTED 2026-09-21. Trigger: physical iPhone checks repeatedly paused for a USB reconnect. Evidence: live CoreDevice discovery reports the paired physical phone over transportType=localNetwork with a connected developer tunnel and Developer Mode enabled; xcodebuild independently lists the dynamically discovered UDID as an eligible iOS destination. Change: scripts/ios_device.py discovers paired physical iOS devices without persisting names/IDs and exposes status, build, full XCTest, build+install, launch, and screenshot actions; Make targets and operator docs cover the one-time pairing, IOS_DEVICE disambiguation, unlock requirement, and automatic USB fallback. Verification: 4 parser/selection tests pass, py_compile passes, make ios-device-status reports wireless ready, and the discovered device matches an Xcode destination. Claim boundary: per owner instruction, the paused physical acceptance suite was not resumed; this closes the apparatus, not Phase 349."
     at = "2026-09-21T05:08:28Z"
+
+[[phase]]
+  design = "docs/design-518-multi-account-usage-widget.md"
+  title = "Show every configured account in the Home usage widget"
+  status = "done"
+  note = "Trigger: provider-neutral profiles exist, but Home collapses usage into one ambiguous provider row. Preserve per-account evidence: cache Claude windows by profile, read Codex quota per profile without model turns, label Gemini profiles while keeping unavailable quota unknown, and expose account identity through the additive fleet row."
+  milestone = "Reach native parity across every surface"
+  issue = 0
+
+  [[phase.task]]
+    title = "Persist and load Claude usage by account without contaminating the inherited cache"
+    done = true
+
+  [[phase.task]]
+    title = "Emit exact Codex and honest Gemini rows for every configured account"
+    done = true
+
+  [[phase.task]]
+    title = "Render account labels and verify the fleet wire contract and Home fixture"
+    done = true
+
+  [[phase.comment]]
+    text = "DONE 2026-09-21. Trigger: Home collapsed provider usage across named account profiles. Evidence: the fleet wire had no account field, named Claude rate-limit events were intentionally discarded, and Codex emitted one generic unknown row despite its account-addressable read-only quota RPC. Change: subscription rows now carry an additive account identity; Claude persists each profile live windows in an isolated cache while preserving the legacy default path; Codex reads every signed-in profile concurrently with a six-second fleet bound and no model turn; Gemini labels every profile and keeps unavailable quota unknown, with unattributed request/429 evidence separated when several profiles exist. Verification: account-isolation unit and fixture-RPC tests pass; a live smoke reported account-scoped Claude and Codex windows without exposing account names; go test ./..., go vet ./..., and go build ./... pass; the full Swift suite passes 1,438 tests with 31 intentional skips; the complete 129-view snapshot harness passes, and inspected 32-home-fleet shows default and team labels without clipping. Confidence: high for configured-profile enumeration, isolation, wire compatibility, and macOS rendering; Gemini exact quota remains unavailable by vendor contract."
+    at = "2026-09-21T05:29:44Z"
 # <<< commandem roadmap <<<

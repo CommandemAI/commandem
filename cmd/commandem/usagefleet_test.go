@@ -1,17 +1,49 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/support"
 )
+
+func TestFleetCodexQuotaFixture(t *testing.T) {
+	if os.Getenv("COMMANDEM_FLEET_QUOTA_FIXTURE") != "1" {
+		return
+	}
+	dec, enc := json.NewDecoder(os.Stdin), json.NewEncoder(os.Stdout)
+	for {
+		var req struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+		}
+		if dec.Decode(&req) != nil {
+			return
+		}
+		switch req.Method {
+		case "initialize":
+			_ = enc.Encode(map[string]any{"id": req.ID, "result": map[string]any{}})
+		case "initialized":
+		case "account/rateLimits/read":
+			used := 21
+			if strings.HasSuffix(os.Getenv("CODEX_HOME"), "team") {
+				used = 67
+			}
+			_ = enc.Encode(map[string]any{"id": req.ID, "result": map[string]any{"rateLimitsByLimitId": map[string]any{"codex": map[string]any{"primary": map[string]any{"usedPercent": used, "windowDurationMins": 300, "resetsAt": 2000000000}}}}})
+		default:
+			os.Exit(9)
+		}
+	}
+}
 
 func TestUsageFleetFold(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
@@ -23,7 +55,14 @@ func TestUsageFleetFold(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 9, 18, 12, 1, 0, 0, time.UTC)
-	in := fleetUsageInputs{Now: now, Claude: loadClaudeRealUsage(), ClaudeWritten: now.Add(-time.Minute), CodexAuth: "not logged in", GeminiExhausted: true, GeminiObserved: now.Add(-time.Minute), Receipts: []agents.Receipt{{Model: "gemini", Turns: 3, FinishedAt: now}, {Model: "gpt-5", CostUSD: 1.5, FinishedAt: now}, {Model: "gpt-5", CostUSD: 99, FinishedAt: now.AddDate(0, 0, -8)}}}
+	in := fleetUsageInputs{
+		Now:             now,
+		ClaudeAccounts:  []fleetClaudeAccount{{Name: "default", Usage: loadClaudeRealUsage(), Written: now.Add(-time.Minute)}},
+		CodexAccounts:   []fleetCodexAccount{{Name: "default", Source: "not logged in"}},
+		GeminiAccounts:  []fleetGeminiAccount{{Name: "default", Source: "no API key"}},
+		GeminiExhausted: true, GeminiObserved: now.Add(-time.Minute),
+		Receipts: []agents.Receipt{{Model: "gemini", Turns: 3, FinishedAt: now}, {Model: "gpt-5", CostUSD: 1.5, FinishedAt: now}, {Model: "gpt-5", CostUSD: 99, FinishedAt: now.AddDate(0, 0, -8)}},
+	}
 	// API rows appear only with a configured key (a subscription-only
 	// machine gets no empty "api" rows); the transcript figure is its own
 	// "estimate" row, never labeled as API spend (2026-09-18 audit).
@@ -37,7 +76,7 @@ func TestUsageFleetFold(t *testing.T) {
 	if *rows[0].UsedPct != 37 || *rows[1].UsedPct != 62 || *rows[0].Freshness != 60 {
 		t.Fatal(rows[:2])
 	}
-	if rows[2].UsedPct != nil || !strings.Contains(rows[2].Source, "not reported by codex; not logged in") {
+	if rows[2].UsedPct != nil || rows[2].Account != "default" || !strings.Contains(rows[2].Source, "not logged in") {
 		t.Fatal(rows[2])
 	}
 	if *rows[3].UsedPct != 100 || !strings.Contains(rows[3].Source, "3 requests") {
@@ -64,6 +103,82 @@ func TestUsageFleetFold(t *testing.T) {
 		t.Fatal("expired windows survived")
 	}
 }
+
+func TestUsageFleetSeparatesConfiguredAccounts(t *testing.T) {
+	now := time.Date(2026, 9, 18, 12, 0, 0, 0, time.UTC)
+	reset := now.Add(2 * time.Hour).Unix()
+	fiveHours, sevenDays := 300, 10080
+	report := func(primary, secondary float64) *agents.CodexQuotaReport {
+		return &agents.CodexQuotaReport{
+			CheckedAt: now.Add(-5 * time.Second),
+			RateLimitsByLimitID: map[string]agents.CodexQuotaSnapshot{"codex": {
+				Primary:   &agents.CodexQuotaWindow{UsedPercent: primary, WindowDurationMins: &fiveHours, ResetsAt: &reset},
+				Secondary: &agents.CodexQuotaWindow{UsedPercent: secondary, WindowDurationMins: &sevenDays, ResetsAt: &reset},
+			}},
+		}
+	}
+	rows := foldFleetUsage(fleetUsageInputs{
+		Now:            now,
+		ClaudeAccounts: []fleetClaudeAccount{{Name: "default"}, {Name: "team"}},
+		CodexAccounts:  []fleetCodexAccount{{Name: "default", Report: report(12, 34)}, {Name: "team", Report: report(56, 78)}},
+		GeminiAccounts: []fleetGeminiAccount{{Name: "default", Source: "configured"}, {Name: "team", Source: "configured"}},
+		Receipts:       []agents.Receipt{{Model: "gemini-2.5-pro", Turns: 2, FinishedAt: now}},
+	})
+	if len(rows) != 11 { // Claude 4 + Codex 4 + Gemini 2 + aggregate activity 1.
+		t.Fatalf("rows=%d %+v", len(rows), rows)
+	}
+	wantAccounts := []string{"default", "default", "team", "team", "default", "default", "team", "team", "default", "team", ""}
+	for i, want := range wantAccounts {
+		if rows[i].Account != want {
+			t.Fatalf("row %d account=%q want %q: %+v", i, rows[i].Account, want, rows[i])
+		}
+	}
+	if rows[4].Window != "5h" || *rows[4].UsedPct != 12 || rows[7].Window != "7d" || *rows[7].UsedPct != 78 {
+		t.Fatalf("Codex windows crossed accounts: %+v", rows[4:8])
+	}
+	if rows[8].UsedPct != nil || rows[9].UsedPct != nil || !strings.Contains(rows[10].Source, "across configured profiles") {
+		t.Fatalf("Gemini aggregate was copied into account rows: %+v", rows[8:])
+	}
+}
+
+func TestReadFleetUsageQueriesEachCodexProfile(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	defaultHome := filepath.Join(home, ".codex")
+	if err := os.MkdirAll(defaultHome, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(defaultHome, "auth.json"), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	team, err := agentaccount.Add("codex", "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(team.Home, "auth.json"), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	exe, _ := os.Executable()
+	wrapper := filepath.Join(t.TempDir(), "codex")
+	body := "#!/bin/sh\nexec '" + strings.ReplaceAll(exe, "'", "'\\''") + "' -test.run=^TestFleetCodexQuotaFixture$\n"
+	if err := os.WriteFile(wrapper, []byte(body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CODEX_BIN", wrapper)
+	t.Setenv("COMMANDEM_FLEET_QUOTA_FIXTURE", "1")
+	report := readFleetUsageContext(context.Background(), time.Now())
+	got := map[string]float64{}
+	for _, row := range report.Rows {
+		if row.Provider == "codex" && row.UsedPct != nil {
+			got[row.Account] = *row.UsedPct
+		}
+	}
+	if got["default"] != 21 || got["team"] != 67 {
+		t.Fatalf("profile quota crossed account boundaries: %+v", got)
+	}
+}
+
 func TestUsageFleetGeminiObservation(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	now := time.Now().Truncate(time.Second)

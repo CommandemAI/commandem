@@ -968,12 +968,10 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 	return mapClaudeEventForAccount(raw, now, "default")
 }
 
-// mapClaudeEventForAccount keeps the event mapper shared while preventing a
-// named Claude profile from overwriting the inherited account's usage cache.
-// Named profiles still emit their live ratelimit event to the client. Exact
-// percentages are intentionally not copied into the inherited account cache
-// because Claude exposes no account-addressable status command outside the
-// selected process.
+// mapClaudeEventForAccount keeps the event mapper shared while routing quota
+// evidence into the selected profile's cache. Claude exposes exact percentages
+// only inside a process running as that account, so preserving the event here
+// is what lets Home distinguish multiple subscriptions without a paid probe.
 func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatEvent {
 	ts := now.UTC().Format(time.RFC3339)
 	var head struct {
@@ -1256,7 +1254,7 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 		// stay fresh from ordinary chat instead of depending on the user
 		// opening an interactive claude. Best-effort: a write failure must
 		// never break a turn.
-		if len(rl.Info.UnifiedWindows) > 0 && (account == "" || account == "default") {
+		if len(rl.Info.UnifiedWindows) > 0 && account != "history-replay" {
 			w := make(map[string]RateWindowUsage, len(rl.Info.UnifiedWindows))
 			for k, v := range rl.Info.UnifiedWindows {
 				w[k] = RateWindowUsage{
@@ -1264,7 +1262,7 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 					ResetsAt:       v.ResetsAt,
 				}
 			}
-			PersistRealUsage(w)
+			PersistRealUsageForAccount(w, account)
 		}
 		return []ChatEvent{{
 			Event: "ratelimit", Ts: ts,
