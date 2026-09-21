@@ -83,6 +83,11 @@ struct NotificationCenterView: View {
     @State private var dismissedAttention: [String: CommandemProject] = [:]
     @State private var loading = true
     @State private var highlight = 0
+    @State private var confirmClearAll = false
+    // Notification dismissal is local presentation state. Include the signal
+    // content in each stored identity so a changed condition resurfaces even
+    // when its source keeps the same run/project/approval id.
+    @AppStorage("commandem.notificationDismissals") private var dismissalRaw = ""
     // Coalescing guard: the last time the inbox subprocess was fetched, so a
     // burst of stream-driven refresh requests collapses to one fetch per window.
     @State private var lastFetch = Date.distantPast
@@ -112,7 +117,7 @@ struct NotificationCenterView: View {
     // reactive model fold re-renders the list without a subprocess fetch.
     private var items: [NotifItem] {
         if let preview { return preview }
-        return Self.merge(
+        let merged = Self.merge(
             inbox: inboxItems,
             approvals: model.pendingApprovals,
             attention: model.attentionProjects,
@@ -121,6 +126,7 @@ struct NotificationCenterView: View {
             dismissedAttention: Set(dismissedAttention.keys),
             dismissedDenials: dismissedDenials,
             updateAvailable: model.updateAvailable)
+        return Self.visibleItems(merged, dismissed: Self.decodeDismissals(dismissalRaw))
     }
 
     var body: some View {
@@ -136,6 +142,18 @@ struct NotificationCenterView: View {
                 dismissedAttention, current: current)
             if reconciled != dismissedAttention { dismissedAttention = reconciled }
         }
+        .confirmationDialog(
+            "Clear all notifications?",
+            isPresented: $confirmClearAll,
+            titleVisibility: .visible
+        ) {
+            Button("Clear \(items.count) notification\(items.count == 1 ? "" : "s")",
+                   role: .destructive) {
+                clearAllNotifications()
+            }
+        } message: {
+            Text("This clears the current rows from Notifications. It does not approve requests, stop runs, merge changes, or alter the underlying work. Changed signals will appear again.")
+        }
     }
 
     private var toolbar: some View {
@@ -149,6 +167,9 @@ struct NotificationCenterView: View {
             Text("Everything that needs you, most urgent first.")
                 .font(.caption).foregroundStyle(.secondary)
             Spacer()
+            Button("Clear all") { confirmClearAll = true }
+                .disabled(items.isEmpty)
+                .help("Clear current notifications without changing their underlying work")
             Button {
                 Task { await refresh(force: true) }
             } label: {
@@ -433,6 +454,16 @@ struct NotificationCenterView: View {
         if highlight >= items.count { highlight = max(0, items.count - 1) }
     }
 
+    private func clearAllNotifications() {
+        let current = items
+        guard !current.isEmpty else { return }
+        var dismissed = Self.decodeDismissals(dismissalRaw)
+        dismissed.formUnion(current.map(Self.dismissalKey))
+        dismissalRaw = Self.encodeDismissals(dismissed)
+        highlight = 0
+        model.flash("Cleared \(current.count) notification\(current.count == 1 ? "" : "s"); underlying work unchanged")
+    }
+
     // MARK: - Fetch
 
     private func poll() async {
@@ -588,6 +619,35 @@ struct NotificationCenterView: View {
     ) -> [String: CommandemProject] {
         let live = Dictionary(uniqueKeysWithValues: current.map { ($0.name, $0) })
         return dismissed.filter { name, snapshot in live[name] == snapshot }
+    }
+
+    // MARK: - Durable notification dismissal
+
+    static let dismissalLimit = 500
+
+    static func dismissalKey(_ item: NotifItem) -> String {
+        [item.id, item.title, item.detail].joined(separator: "\u{1f}")
+    }
+
+    static func visibleItems(_ items: [NotifItem], dismissed: Set<String>) -> [NotifItem] {
+        items.filter { !dismissed.contains(dismissalKey($0)) }
+    }
+
+    static func decodeDismissals(_ raw: String) -> Set<String> {
+        guard let data = raw.data(using: .utf8),
+              let values = try? JSONDecoder().decode([String].self, from: data)
+        else { return [] }
+        return Set(values)
+    }
+
+    static func encodeDismissals(_ values: Set<String>) -> String {
+        // This is a presentation cache, so deterministic lexical eviction is
+        // enough: it stays bounded and a forgotten old signal merely resurfaces.
+        let bounded = Array(values.sorted().suffix(dismissalLimit))
+        guard let data = try? JSONEncoder().encode(bounded),
+              let raw = String(data: data, encoding: .utf8)
+        else { return "[]" }
+        return raw
     }
 }
 

@@ -818,6 +818,7 @@ struct SettingsWindowView: View {
         "commandem.themeGeneration",              // cache-buster, not a pref
         "commandem.roadmapPhaseView",             // per-view mode, cheap to keep
         "commandem.plan.view", "commandem.plan.scope", // Plan workspace state
+        "commandem.notificationDismissals",       // notification read/dismiss state
     ]
 
     private func resetPrefs() {
