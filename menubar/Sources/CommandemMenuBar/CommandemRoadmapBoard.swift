@@ -64,6 +64,24 @@ enum CommandemRoadmapBoard {
         let milestones: [Milestone]
     }
 
+    struct PlanCommitment: Decodable, Hashable {
+        let ref: String
+        let project: String
+        let phase: Int
+        let title: String
+        let status: String?
+        let missing: Bool?
+    }
+
+    struct PlanSnapshot {
+        let cards: [Card]
+        let milestones: [Milestone]
+        let committed: [PlanCommitment]
+        let needsYouCount: Int
+        let sourceMS: [String: Int]
+        let sourceErrors: [String: String]
+    }
+
     struct SearchHit: Identifiable, Equatable {
         enum Kind: String { case phase, milestone }
         let kind: Kind
@@ -86,6 +104,26 @@ enum CommandemRoadmapBoard {
         let cards: [Card]
         let milestones: [Milestone]?
     }
+
+    private struct PlanEnvelope: Decodable {
+        let phases: [Card]
+        let milestones: [Milestone]
+        let committed: [PlanCommitment]
+        let needsYou: [PlanNeedsYou]
+        let sourceMS: [String: Int]
+        let sourceErrors: [String: String]?
+
+        enum CodingKeys: String, CodingKey {
+            case phases, milestones, committed
+            case needsYou = "needs_you"
+            case sourceMS = "source_ms"
+            case sourceErrors = "source_errors"
+        }
+    }
+
+    // Plan only needs the count here. The inbox owns the full item contract;
+    // decoding an empty marker keeps this transport insulated from additions.
+    private struct PlanNeedsYou: Decodable {}
 
     // The single-project `roadmap <p> --json` shape ({project, phases:[...]}),
     // reusing RoadmapView's RoadmapPhase/RoadmapTask decode types. The board
@@ -174,6 +212,21 @@ enum CommandemRoadmapBoard {
               let env = try? JSONDecoder().decode(Envelope.self, from: data)
         else { return Snapshot(cards: [], milestones: []) }
         return Snapshot(cards: env.cards, milestones: env.milestones ?? [])
+    }
+
+    static func loadPlanSnapshot(commandemPath: String?) async -> PlanSnapshot? {
+        let r = await CommandemExec.capture(commandemPath: commandemPath, ["plan", "--json"])
+        guard r.ok, let data = r.output.data(using: .utf8) else { return nil }
+        return decodePlanSnapshot(data)
+    }
+
+    static func decodePlanSnapshot(_ data: Data) -> PlanSnapshot? {
+        guard let env = try? JSONDecoder().decode(PlanEnvelope.self, from: data) else { return nil }
+        return PlanSnapshot(cards: env.phases, milestones: env.milestones,
+                            committed: env.committed,
+                            needsYouCount: env.needsYou.count,
+                            sourceMS: env.sourceMS,
+                            sourceErrors: env.sourceErrors ?? [:])
     }
 
     static func load(commandemPath: String?) async -> [Card] {
