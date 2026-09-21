@@ -145,6 +145,15 @@ func cmdBoard(cmd *cobra.Command, args []string) int {
 	}
 
 	if asJSON {
+		// Persist before reporting success. Home uses the returned identities to
+		// update its cached rows, so emitting JSON before a failed write would
+		// make the UI claim messages were read when the board still said unread.
+		if markRead {
+			if err := s.MarkRead(idsOf(msgs)...); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: mark read: %v\n", err)
+				return 1
+			}
+		}
 		if msgs == nil {
 			msgs = []board.Message{}
 		}
@@ -156,9 +165,6 @@ func cmdBoard(cmd *cobra.Command, args []string) int {
 		}
 		b, _ := json.MarshalIndent(out, "", "  ")
 		fmt.Println(string(b))
-		if markRead {
-			_ = s.MarkRead(idsOf(msgs)...)
-		}
 		return 0
 	}
 
