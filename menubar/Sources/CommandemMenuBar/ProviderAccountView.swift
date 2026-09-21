@@ -6,6 +6,7 @@ struct ProviderAccountView: View {
     var provider: String
     var account: String
     var model: CommandemModel?
+    var projects: [String]
     let commandemPath: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -19,13 +20,16 @@ struct ProviderAccountView: View {
     @State private var accounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
     @State private var newAccount = ""
     @State private var accountError = ""
+    @State private var showLoadouts = false
+    @State private var confirmRemove = false
     private var terminalKey: String { "commandem-account:" + provider + ":" + selectedAccount }
 
     init(provider: String = "antigravity", account: String = "default",
-         model: CommandemModel? = nil, commandemPath: String?) {
+         model: CommandemModel? = nil, projects: [String] = [], commandemPath: String?) {
         self.provider = provider
         self.account = account
         self.model = model
+        self.projects = projects
         self.commandemPath = commandemPath
         _selectedAccount = State(initialValue: account)
     }
@@ -63,6 +67,34 @@ struct ProviderAccountView: View {
         struct Report: Decodable { let catalog_text: String }
         return (try? JSONDecoder().decode(Report.self, from: Data(text.utf8)))?.catalog_text
     }
+    static func removalMessage(account: String, isProviderDefault: Bool,
+                               loadoutCount: Int, projectCount: Int) -> String {
+        var effects: [String] = []
+        if isProviderDefault {
+            effects.append("the provider default will return to the inherited account")
+        }
+        if loadoutCount > 0 {
+            effects.append("\(loadoutCount) linked Loadout\(loadoutCount == 1 ? "" : "s") will use the inherited default account")
+        }
+        if projectCount > 0 {
+            effects.append("\(projectCount) project override\(projectCount == 1 ? "" : "s") will be cleared")
+        }
+        let reset = effects.isEmpty ? "No routing references need to be reset." : effects.joined(separator: ", ") + "."
+        return "Commandem will forget the \(account) profile. \(reset) The provider-owned profile directory and credentials remain on disk."
+    }
+
+    private var linkedLoadouts: [WorkMode] {
+        WorkModeStore.loadouts(provider: provider, account: selectedAccount)
+    }
+    private var explicitProjects: [String] {
+        projects.filter {
+            AgentAccountPrefs.hasOverride(agent: provider, for: $0)
+                && AgentAccountPrefs.account(agent: provider, for: $0) == selectedAccount
+        }.sorted()
+    }
+    private var isProviderDefault: Bool {
+        AgentAccountPrefs.global(agent: provider) == selectedAccount
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -93,7 +125,7 @@ struct ProviderAccountView: View {
                             .disabled(newAccount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         if selectedAccount != "default" {
                             Button("Forget \(selectedAccount)", role: .destructive) {
-                                Task { await removeAccount() }
+                                confirmRemove = true
                             }
                         }
                     }
@@ -101,6 +133,7 @@ struct ProviderAccountView: View {
                         .font(.caption).foregroundStyle(.secondary)
                     if !accountError.isEmpty { Text(accountError).font(.caption).foregroundStyle(.red) }
                 }
+                profileRoutingSection
             }
             HStack {
                 Button(terminalID == nil ? "Start sign-in" : "Start new sign-in") { launch() }
@@ -141,12 +174,76 @@ struct ProviderAccountView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-        }.padding(20).frame(width: terminalID == nil ? 560 : (provider == "antigravity" ? 900 : 760))
+        }.padding(20).frame(width: terminalID == nil ? 600 : (provider == "antigravity" ? 900 : 760))
         .onAppear { terminalID = TerminalRegistry.shared.selectedSession(for: terminalKey) }
         .task {
             guard AgentAccountProfiles.supports(provider) else { return }
             await AgentAccountProfiles.refresh(provider, commandemPath: commandemPath)
             accounts = AgentAccountProfiles.accounts(for: provider)
+        }
+        .sheet(isPresented: $showLoadouts) {
+            WorkModesManagerView(projects: projects, commandemPath: commandemPath)
+        }
+        .confirmationDialog("Forget \(selectedAccount)?", isPresented: $confirmRemove,
+                            titleVisibility: .visible) {
+            Button("Forget profile", role: .destructive) { Task { await removeAccount() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(Self.removalMessage(account: selectedAccount,
+                                     isProviderDefault: isProviderDefault,
+                                     loadoutCount: linkedLoadouts.count,
+                                     projectCount: explicitProjects.count))
+        }
+    }
+
+    private var profileRoutingSection: some View {
+        GroupBox("Routing and Loadouts") {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    Label(isProviderDefault ? "Provider default" : "Not the provider default",
+                          systemImage: isProviderDefault ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(isProviderDefault ? Color.green : Color.secondary)
+                    Spacer()
+                    if !isProviderDefault {
+                        Button("Use as default") {
+                            AgentAccountPrefs.setGlobal(selectedAccount, agent: provider)
+                            status = "\(selectedAccount) is now the default \(ChatAgentPrefs.label(provider)) profile."
+                        }
+                    }
+                }
+                if explicitProjects.isEmpty {
+                    Text("No project-specific overrides use this profile.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("Project overrides: \(explicitProjects.joined(separator: ", "))")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+                Divider()
+                HStack {
+                    Text("Loadouts").font(.subheadline.weight(.semibold))
+                    Text("\(linkedLoadouts.count)").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Manage Loadouts…") { showLoadouts = true }
+                }
+                if linkedLoadouts.isEmpty {
+                    Text("No Loadout currently routes through this account profile.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    ForEach(linkedLoadouts.prefix(4)) { loadout in
+                        HStack(spacing: 8) {
+                            Image(systemName: loadout.symbol).foregroundStyle(.secondary)
+                            Text(loadout.name)
+                            Spacer()
+                            Text([loadout.model, loadout.effort].filter { !$0.isEmpty && $0 != "default" }.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                    if linkedLoadouts.count > 4 {
+                        Text("\(linkedLoadouts.count - 4) more in Loadouts")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }.padding(8)
         }
     }
 
@@ -216,10 +313,14 @@ struct ProviderAccountView: View {
 
     @MainActor private func removeAccount() async {
         let old = selectedAccount
+        let oldLoadoutCount = linkedLoadouts.count
         accountError = await AgentAccountProfiles.remove(old, provider: provider,
                                                           commandemPath: commandemPath) ?? ""
         guard accountError.isEmpty else { return }
         accounts = AgentAccountProfiles.accounts(for: provider)
         selectAccount("default")
+        status = oldLoadoutCount == 0
+            ? "Forgot \(old). Provider-owned files were preserved."
+            : "Forgot \(old). Reset \(oldLoadoutCount) linked Loadout\(oldLoadoutCount == 1 ? "" : "s") to the inherited account."
     }
 }

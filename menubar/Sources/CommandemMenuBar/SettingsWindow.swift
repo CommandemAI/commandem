@@ -8,7 +8,7 @@ enum SettingsSection: String, CaseIterable {
     case audio
     case mobile
     case agents
-    case missions = "work-modes"
+    case loadouts = "work-modes"
     case appearance
     case layout
     case projects
@@ -21,7 +21,7 @@ enum SettingsSection: String, CaseIterable {
         case .audio: "Audio"
         case .mobile: "Mobile"
         case .agents: "Agents"
-        case .missions: "Missions"
+        case .loadouts: "Loadouts"
         case .appearance: "Appearance"
         case .layout: "Layout"
         case .projects: "Projects"
@@ -36,7 +36,7 @@ enum SettingsSection: String, CaseIterable {
         case .audio: "speaker.wave.2"
         case .mobile: "iphone"
         case .agents: "shield.lefthalf.filled"
-        case .missions: "slider.horizontal.3"
+        case .loadouts: "slider.horizontal.3"
         case .appearance: "paintbrush"
         case .layout: "rectangle.split.3x1"
         case .projects: "folder"
@@ -68,7 +68,7 @@ struct SettingsWindowView: View {
     @State private var showPolicyEditor = false
     @State private var showDirectivesEditor = false
     @State private var showAgentModelManager = false
-    @State private var showMissions = false
+    @State private var showLoadouts = false
     // A plain (non-observed) reference: Settings only needs the resolved
     // commandem path to shell `prefs --json`; it must not re-render on the
     // stream's ticks.
@@ -184,7 +184,7 @@ struct SettingsWindowView: View {
                    "qr", "camera", "remote", "remote access", "connect", "revoke"],
         "agents": ["agent", "security", "autonomy", "elevated", "override", "power",
                    "directive", "brief", "floor", "guardrail", "approve"],
-        "work-modes": ["work", "mode", "mission", "missions", "profile", "persona", "focus", "context", "orchestrator",
+        "work-modes": ["work", "mode", "loadout", "loadouts", "mission", "profile", "persona", "focus", "context", "orchestrator",
                        "routing", "role", "account", "bundle", "plugin", "recipe", "mcp"],
         "appearance": ["appearance", "theme", "color", "accent", "dark", "light",
                        "palette", "density", "colorblind", "control size"],
@@ -226,7 +226,7 @@ struct SettingsWindowView: View {
             .frame(width: 168)
             Divider()
             Form {
-            if showsTab("work-modes") { Section("Missions") {
+            if showsTab("work-modes") { Section("Loadouts") {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Switch your whole task context")
@@ -235,9 +235,9 @@ struct SettingsWindowView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
-                    Button("Manage Missions…") { showMissions = true }
+                    Button("Manage Loadouts…") { showLoadouts = true }
                 }
-                Text("Account credentials remain in provider-owned account profiles. Missions remember only the account name.")
+                Text("Account credentials remain in provider-owned account profiles. Loadouts remember only the account name.")
                     .font(.caption).foregroundStyle(.secondary)
             } }
             if showsTab("chat-defaults") { Section("Agent identity") {
@@ -721,7 +721,7 @@ struct SettingsWindowView: View {
             AgentModelSettingsView(projects: model.projects.map(\.name),
                                    commandemPath: model.commandemPath)
         }
-        .sheet(isPresented: $showMissions) {
+        .sheet(isPresented: $showLoadouts) {
             WorkModesManagerView(projects: model.projects.map(\.name),
                                  commandemPath: model.commandemPath)
         }
