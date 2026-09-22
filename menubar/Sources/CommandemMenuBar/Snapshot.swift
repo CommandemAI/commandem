@@ -329,6 +329,22 @@ enum Snapshot {
             .background(Color(nsColor: NSColor(white: 0.16, alpha: 1)))
         }
 
+        trace("00d-thinking-updates")
+        shot("00d-thinking-updates", into: dir, size: CGSize(width: 520, height: 220)) {
+            VStack(alignment: .leading, spacing: Space.md) {
+                Text("Live progress")
+                    .font(.headline)
+                ChatThinkingIndicator(
+                    text: "**Inspecting the parser**\n\n**Designing the guarded fix**\n\n**Running focused verification**",
+                    provider: "codex"
+                )
+            }
+            .environment(\.chatAgentName, "Codex")
+            .padding(Space.lg)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+        }
+
         trace("01-overview")
         shot("01-overview", into: dir, size: CGSize(width: 720, height: 760)) {
             OverviewView(model: m, chatRegistry: ChatRegistry.shared,

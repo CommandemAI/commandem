@@ -6153,6 +6153,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.task]]
     title = "Roll out Command Center, Matrix, Monitor, Experiments, and Replay consistently"
 
+  [[mission.task]]
+    title = "Render consecutive thinking updates as a readable bullet list"
+    done = true
+
   [[mission.comment]]
     text = "2026-09-21 owner naming decision: keep Monitor and Experiments literal. Monitor spans services, providers, approvals, gates, and runs beyond the Fleet; Experiments must remain comfortable reporting null or inconclusive results, while Proof Lab implies an outcome. Command + Proof remains the narrative, not a requirement to brand every destination."
     at = "2026-09-21T22:35:12Z"
@@ -6192,6 +6196,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "2026-09-22 visible-language slice implemented and verified. Trigger: Matrix was the owner-approved relationship term, but the shipped cross-project and project graph surfaces still said Session Graph/Conversation graph, the palette had no Matrix entry, and the tray still said Monitor & Links. Evidence: the graph route and persisted tab identity already worked under allGraph and Graph; this was presentation drift, not a missing data model. Mechanism: product naming had been specified in the design but not separated from compatibility identifiers in code. Change: added one canonical workspace-language contract for Command Center, Matrix, Monitor, Replay, and Experiments; rolled Command Center/Monitor/Matrix through the tray, macOS menus, overflow menu, command palette, project tab, headers, empty/error states, and Guide; added a plain-language Matrix subtitle; preserved allGraph, Graph, CLI verbs, and stored preferences unchanged. The first full gate caught one new SF Symbol inside eagerly built menu content; the row was converted to text rather than increasing the render-debt budget. Evidence: two focused language/compatibility tests and the render-storm guard pass; the complete 1,464-test Swift suite passes with 31 intentional skips; all 137 snapshots rendered; both the project Matrix and full 980x680 Matrix workspace were visually inspected without clipping. Confidence: high for shipped-surface naming, route compatibility, and visible layout. Replay and Experiments remain honestly absent until their Missions build real workspaces, so the broader rollout task stays open."
     at = "2026-09-22T12:00:00-04:00"
+
+  [[mission.comment]]
+    text = "2026-09-22 Thinking list polish. Trigger: the owner observed that consecutive thinking updates read like a list but had no visible item separation. Evidence: Codex persists each user-visible update as a complete bold Markdown paragraph; the shared presentation transform removed the markers and left blank-separated prose. Mechanism: the renderer discarded provider-authored update boundaries. Change: when two or more complete strong-summary paragraphs occur, both live and settled Thinking views now present them as compact italic bullet items; a single update remains prose, existing lists stay lists, fenced code stays byte-exact, and stored transcripts are unchanged. Verification: 14 focused transcript tests pass and the 138-state snapshot catalog rendered; the dedicated 520x220 Thinking fixture was inspected with three readable, unclipped bullets. Confidence: high for Codex summary blocks and preservation cases; arbitrary prose is deliberately not inferred to be a list."
+    at = "2026-09-22T17:40:24Z"
 
 [[mission]]
   design = "docs/design-532-account-profile-loadouts.md"

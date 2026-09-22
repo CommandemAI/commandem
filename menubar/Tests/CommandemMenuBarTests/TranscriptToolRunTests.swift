@@ -66,11 +66,21 @@ final class TranscriptToolRunTests: XCTestCase {
         XCTAssertTrue(open.string.contains("FINAL-CONCLUSION"), "arrowhead expands in place")
     }
 
-    func testThinkingPresentationUsesItalicTextWithoutRawBoldMarkers() {
+    func testThinkingPresentationUsesBulletedItalicUpdatesWithoutRawBoldMarkers() {
         let stored = "**Inspecting the parser**\n\n**Designing the fix**"
         XCTAssertEqual(ThinkingPresentation.title, "Thinking")
         XCTAssertEqual(ThinkingPresentation.text(stored),
-                       "Inspecting the parser\n\nDesigning the fix")
+                       "• Inspecting the parser\n• Designing the fix")
+        XCTAssertEqual(ThinkingPresentation.text("**One compact update**"),
+                       "One compact update", "a single update remains prose")
+        XCTAssertEqual(ThinkingPresentation.text("- **Existing item**\n- plain item"),
+                       "- Existing item\n- plain item", "existing list structure is preserved")
+        XCTAssertEqual(ThinkingPresentation.text("**Heading**\n\nordinary explanation"),
+                       "Heading\n\nordinary explanation",
+                       "mixed reasoning paragraphs are not guessed into a list")
+        XCTAssertEqual(ThinkingPresentation.text("```md\n**literal code**\n```\n**summary**"),
+                       "```md\n**literal code**\n```\nsummary",
+                       "fenced code remains byte-exact")
         XCTAssertEqual(ThinkingPresentation.text("literal **** separator"),
                        "literal **** separator", "literal stars are not guessed away")
         XCTAssertEqual(ThinkingPresentation.text("unclosed **marker"),
@@ -84,6 +94,8 @@ final class TranscriptToolRunTests: XCTestCase {
             policy: .init(canRetry: false, expanded: [], expandedTools: [])
         )
         XCTAssertTrue(rendered.string.contains("Inspecting the parser"))
+        XCTAssertEqual(rendered.string.components(separatedBy: "•").count - 1, 2,
+                       "each provider-authored update has a visible bullet")
         XCTAssertFalse(rendered.string.contains("**"), "settled rows hide Markdown delimiters")
         let range = (rendered.string as NSString).range(of: "Inspecting the parser")
         let font = rendered.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont
