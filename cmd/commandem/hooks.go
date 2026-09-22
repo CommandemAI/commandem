@@ -76,7 +76,7 @@ func cmdPostCommit(cmd *cobra.Command, args []string) int {
 	body = strings.TrimSpace(body)
 	stat = strings.TrimSpace(stat)
 
-	if subject == "" {
+	if subject == "" || isGeneratedBriefSync(subject) {
 		return 0
 	}
 
@@ -105,6 +105,13 @@ func cmdPostCommit(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// isGeneratedBriefSync prevents the output of `commandem brief --apply` from
+// becoming a new input lesson. Capturing these mechanical commits creates a
+// self-referential loop: committing a current brief immediately makes it stale.
+func isGeneratedBriefSync(subject string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(subject)), "docs(brief): sync ")
 }
 
 // runInstallPostCommitHook writes the commandem invocation into the git
