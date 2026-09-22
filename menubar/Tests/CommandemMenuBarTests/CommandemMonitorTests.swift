@@ -12,7 +12,7 @@ final class CommandemMonitorTests: XCTestCase {
       "signals": [
         {"id":"run:live","source":"runs","kind":"run","state":"executing","severity":"info","summary":"Build release","evidence":"queue phase executing","observed_at":"2026-09-22T11:59:00Z","fresh_until":"2026-09-22T12:10:00Z","project":"Commandem","correlation_key":"project:Commandem","references":[{"kind":"run","id":"live"}],"actions":["open","stop"]},
         {"id":"approval:a1","source":"approvals","kind":"approval","state":"waiting","severity":"warning","summary":"Approval required","evidence":"Bash: make install","observed_at":"2026-09-22T11:58:00Z","fresh_until":"2026-09-22T12:10:00Z","project":"Commandem","references":[{"kind":"approval","id":"a1"}],"actions":["approve","deny"]},
-        {"id":"run:failed","source":"runs","kind":"run","state":"failed","severity":"critical","summary":"Tests failed","evidence":"exit 1","observed_at":"2026-09-22T11:57:00Z","fresh_until":"2026-09-22T12:10:00Z","project":"App","references":[],"actions":["retry"]},
+        {"id":"run:failed","source":"runs","kind":"run","state":"failed","severity":"critical","summary":"Tests failed","evidence":"exit 1","observed_at":"2026-09-22T11:57:00Z","fresh_until":"2026-09-22T12:10:00Z","project":"App","references":[{"kind":"run","id":"failed"}],"actions":["retry"]},
         {"id":"node:lab","source":"fleet","kind":"node","state":"offline","severity":"critical","summary":"lab is offline","evidence":"timeout","observed_at":"2026-09-22T11:56:00Z","fresh_until":"2026-09-22T12:10:00Z","node":"lab","references":[{"kind":"node","id":"lab","url":"https://lab.test"}],"actions":["open"]},
         {"id":"service:web","source":"services","kind":"service","state":"down","severity":"critical","summary":"web service is down","evidence":"3 consecutive down","observed_at":"2026-09-22T11:55:00Z","fresh_until":"2026-09-22T12:10:00Z","project":"Web","references":[],"actions":["retry"]},
         {"id":"capacity:codex","source":"capacity","kind":"capacity","state":"limited","severity":"critical","summary":"codex work 5-hour","evidence":"99% used","observed_at":"2026-09-22T11:54:00Z","fresh_until":"2026-09-22T12:10:00Z","provider":"codex","account":"work","references":[],"actions":["open"]},
@@ -57,6 +57,58 @@ final class CommandemMonitorTests: XCTestCase {
         XCTAssertEqual(monitorAgo("2026-09-22T12:03:00Z", now: now), "2m ago")
         XCTAssertEqual(monitorAgo("2026-09-22T12:05:00Z", now: now), "now")
         XCTAssertEqual(monitorAge("not-a-date", now: now), "?")
+    }
+
+    func testTypedActionsResolveExactExistingCommandTargets() throws {
+        let snapshot = try JSONDecoder().decode(CommandemMonitor.Snapshot.self,
+                                                from: Data(observeJSON.utf8))
+        let live = try XCTUnwrap(snapshot.signals.first { $0.id == "run:live" })
+        let livePlans = CommandemMonitor.actionPlans(for: live, snoozeDuration: "24h")
+        XCTAssertEqual(livePlans.map(\.action), [.open, .stop])
+        XCTAssertEqual(livePlans.last?.effect, .command(["kill", "--run", "live"]))
+        XCTAssertEqual(livePlans.last?.target, "live")
+
+        let approval = try XCTUnwrap(snapshot.signals.first { $0.id == "approval:a1" })
+        let approvalPlans = CommandemMonitor.actionPlans(for: approval, snoozeDuration: "24h")
+        XCTAssertEqual(approvalPlans.map(\.action), [.approve, .deny])
+        XCTAssertEqual(approvalPlans.first?.effect,
+                       .command(["approve-tool", "--allow", "a1"]))
+        XCTAssertEqual(approvalPlans.last?.effect,
+                       .command(["approve-tool", "--deny", "a1"]))
+
+        let failed = try XCTUnwrap(snapshot.signals.first { $0.id == "run:failed" })
+        XCTAssertEqual(CommandemMonitor.actionPlans(for: failed, snoozeDuration: "24h").first?.effect,
+                       .command(["retry", "--run", "failed", "--json"]))
+
+        let service = try XCTUnwrap(snapshot.signals.first { $0.id == "service:web" })
+        XCTAssertEqual(CommandemMonitor.actionPlans(for: service, snoozeDuration: "24h").first?.effect,
+                       .command(["monitor", "--json", "Web"]))
+    }
+
+    func testTypedActionsRefuseMissingTargetsAndUnknownActions() throws {
+        let snapshot = try JSONDecoder().decode(CommandemMonitor.Snapshot.self,
+                                                from: Data(observeJSON.utf8))
+        let failed = try XCTUnwrap(snapshot.signals.first { $0.id == "run:failed" })
+        let targetless = CommandemMonitor.Signal(
+            id: failed.id, source: failed.source, kind: failed.kind, state: failed.state,
+            severity: failed.severity, summary: failed.summary, evidence: failed.evidence,
+            observedAt: failed.observedAt, freshUntil: failed.freshUntil, project: nil,
+            agent: nil, provider: nil, account: nil, node: nil, correlationKey: nil,
+            references: [], actions: ["retry", "reroute", "invented"])
+        XCTAssertTrue(CommandemMonitor.actionPlans(for: targetless, snoozeDuration: "24h").isEmpty)
+    }
+
+    func testSourceRoutesPreferExactObjectsOverProjectFallback() throws {
+        let snapshot = try JSONDecoder().decode(CommandemMonitor.Snapshot.self,
+                                                from: Data(observeJSON.utf8))
+        let live = try XCTUnwrap(snapshot.signals.first { $0.id == "run:live" })
+        XCTAssertEqual(CommandemMonitor.sourceRoute(for: live), .runs)
+        let approval = try XCTUnwrap(snapshot.signals.first { $0.id == "approval:a1" })
+        XCTAssertEqual(CommandemMonitor.sourceRoute(for: approval), .approvals)
+        let node = try XCTUnwrap(snapshot.signals.first { $0.id == "node:lab" })
+        XCTAssertEqual(CommandemMonitor.sourceRoute(for: node), .externalURL("https://lab.test"))
+        let service = try XCTUnwrap(snapshot.signals.first { $0.id == "service:web" })
+        XCTAssertEqual(CommandemMonitor.sourceRoute(for: service), .project("Web"))
     }
 
     func testDecodeReportWithResults() throws {

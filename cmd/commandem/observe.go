@@ -221,19 +221,14 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 		}
 		observed := signalTime(run.EndedAt, signalTime(run.StartedAt, run.EnqueuedAt))
 		severity := "info"
-		actions := []string{"open"}
+		actions := observeRunActions(run)
 		switch run.Phase {
 		case agents.Failed:
 			severity = "critical"
-			actions = append(actions, "retry")
 		case agents.Killed:
 			severity = "warning"
-			actions = append(actions, "retry")
 		case agents.AwaitingApproval, agents.Planned:
 			severity = "warning"
-			actions = append(actions, "approve", "stop")
-		case agents.Queued, agents.Planning, agents.Executing, agents.Running:
-			actions = append(actions, "stop")
 		case agents.Done, agents.Executed:
 			severity = "healthy"
 		}
@@ -249,6 +244,23 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 		})
 	}
 	return out, nil
+}
+
+func observeRunActions(run *agents.AgentRun) []string {
+	actions := []string{"open"}
+	switch run.Phase {
+	case agents.Failed, agents.Killed:
+		// `commandem retry` deliberately refuses fleet and orchestration
+		// records because their original dispatcher owns the missing context.
+		if run.Kind == "" && run.Node == "" {
+			actions = append(actions, "retry")
+		}
+	case agents.AwaitingApproval, agents.Planned:
+		actions = append(actions, "approve", "stop")
+	case agents.Queued, agents.Planning, agents.Executing, agents.Running:
+		actions = append(actions, "stop")
+	}
+	return actions
 }
 
 func collectApprovalSignals(_ context.Context, now time.Time) ([]observeSignal, error) {

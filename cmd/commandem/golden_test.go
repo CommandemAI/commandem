@@ -88,6 +88,7 @@ var goldenCases = []goldenCase{
 	{name: "help_open", args: []string{"open", "--help"}},
 	{name: "help_ask", args: []string{"ask", "--help"}},
 	{name: "help_enqueue", args: []string{"enqueue", "--help"}},
+	{name: "help_retry", args: []string{"retry", "--help"}},
 	{name: "help_web", args: []string{"web", "--help"}},
 	{name: "help_monitor", args: []string{"monitor", "--help"}},
 	{name: "help_observe", args: []string{"observe", "--help"}},
