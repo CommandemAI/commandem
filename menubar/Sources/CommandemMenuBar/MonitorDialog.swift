@@ -1,239 +1,506 @@
+import AppKit
 import SwiftUI
 
-// MonitorView shows `commandem monitor --json` -- HTTP health check
-// results for projects with a health_url configured. Reached from the
-// toolbar antenna icon; surfaces up/down status, latency, and error
-// details per endpoint.
+// MonitorView is the fleet-wide operational workspace. It renders the computed
+// `commandem observe --json` projection; runs, receipts, health, approvals, and
+// notifications remain canonical in their existing stores.
 struct MonitorView: View {
     let model: CommandemModel
+    var previewSnapshot: CommandemMonitor.Snapshot? = nil
     @Environment(\.dismiss) private var dismiss
 
-    @State private var report: CommandemMonitor.Report?
+    @State private var snapshot: CommandemMonitor.Snapshot?
     @State private var loading = true
     @State private var lastError: String?
-    @State private var lastUpdated: Date?
+    @State private var selectedID: String?
+    @State private var searchText = ""
+    @State private var quickFilterRaw = ""
+    @AppStorage("commandem.monitor.scope") private var scopeRaw = CommandemMonitor.Scope.all.rawValue
 
-    private var upCount: Int {
-        (report?.results ?? []).filter { $0.status == MonitorStatus.up.rawValue }.count
+    private var scope: CommandemMonitor.Scope {
+        CommandemMonitor.Scope(rawValue: scopeRaw) ?? .all
     }
-    private var totalCount: Int {
-        (report?.results ?? []).count
+    private var quickFilter: CommandemMonitor.QuickFilter? {
+        CommandemMonitor.QuickFilter(rawValue: quickFilterRaw)
+    }
+    private var allSignals: [CommandemMonitor.Signal] { snapshot?.signals ?? [] }
+    private var visibleSignals: [CommandemMonitor.Signal] {
+        CommandemMonitor.scoped(allSignals, scope: scope, quickFilter: quickFilter,
+                                query: searchText)
+    }
+    private var selectedSignal: CommandemMonitor.Signal? {
+        guard let selectedID else { return nil }
+        return allSignals.first { $0.id == selectedID }
+    }
+    private var counts: CommandemMonitor.OperationalCounts {
+        CommandemMonitor.operationalCounts(allSignals)
+    }
+    private var sourceErrors: [(String, String)] {
+        (snapshot?.sources ?? [:]).compactMap { name, status in
+            status.error.map { (name, $0) }
+        }.sorted { $0.0 < $1.0 }
+    }
+    private var staleSources: [String] {
+        (snapshot?.sources ?? [:]).compactMap { name, status in
+            guard status.error == nil,
+                  let deadline = ISODateCache.parse(status.freshUntil), deadline < Date() else { return nil }
+            return name
+        }.sorted()
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("MonitorView")
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Image(systemName: "antenna.radiowaves.left.and.right")
-                    .font(.title2)
-                Text("Monitor").font(.title2).bold()
-                Spacer()
-                if loading {
-                    ProgressView().controlSize(.small)
-                }
-                if let d = lastUpdated {
-                    Text("Checked \(formatMonitorTime(d))")
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
-                Button {
-                    Task { await refresh() }
-                } label: { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(.borderless).help("Refresh health checks")
-                .accessibilityLabel("Refresh health checks")
-                .keyboardShortcut("r", modifiers: .command)
-                Button("Close") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-            }
-            .padding()
-
-            if let r = report, !r.results.isEmpty {
-                HStack(spacing: 14) {
-                    Text("\(r.results.count) endpoint(s)")
-                    Text("\(upCount)/\(totalCount) up")
-                        .foregroundStyle(upCount == totalCount ? StatusPalette.good : StatusPalette.warn)
-                }
-                .font(.caption)
-                .padding(.horizontal)
-                .padding(.bottom, Space.sm)
-            }
-
+            header
+            operationalStrip
+            sourceLine
             Divider()
-
-            if let err = lastError {
-                VStack(spacing: Space.sm) {
-                    Text(err).font(.caption).foregroundStyle(.red)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button("Retry") { Task { await refresh() } }
-                }
-                .padding()
-                Spacer()
-            } else if loading && report == nil {
-                ProgressView().controlSize(.small)
+            if let lastError, snapshot == nil {
+                ContentUnavailableCompat(
+                    title: "Monitor unavailable",
+                    systemImage: "exclamationmark.triangle",
+                    description: lastError) {
+                        Button("Retry") { Task { await refresh() } }
+                    }
+            } else if loading && snapshot == nil {
+                ProgressView("Collecting operational signals…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let r = report {
-                if r.results.isEmpty {
-                    ContentUnavailableCompat(
-                        title: "No monitored endpoints",
-                        systemImage: "antenna.radiowaves.left.and.right",
-                        description: "Add health_url to a project's commandem.toml to monitor it here.")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if allSignals.isEmpty {
+                ContentUnavailableCompat(
+                    title: "No operational signals",
+                    systemImage: "antenna.radiowaves.left.and.right",
+                    description: "Monitor found no runs, services, health findings, notifications, capacity, or receipts.")
+            } else {
+                HStack(spacing: 0) {
+                    scopeRail
+                    Divider()
+                    signalTable
+                    if let selectedSignal {
+                        Divider()
+                        inspector(selectedSignal)
+                    }
+                }
+            }
+        }
+        .frame(minWidth: 980, idealWidth: 1180, minHeight: 570, idealHeight: 680)
+        .task {
+            if let previewSnapshot {
+                snapshot = previewSnapshot
+                selectedID = previewSnapshot.signals.first?.id
+                loading = false
+                return
+            }
+            await refresh()
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                if Task.isCancelled { break }
+                await refresh()
+            }
+        }
+        .onChange(of: scopeRaw) { _ in keepSelectionVisible() }
+        .onChange(of: quickFilterRaw) { _ in keepSelectionVisible() }
+        .onChange(of: searchText) { _ in keepSelectionVisible() }
+    }
+
+    private var header: some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: ProductWorkspace.monitor.systemImage)
+                .font(.title2).foregroundStyle(StatusPalette.info)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(ProductWorkspace.monitor.title).font(.title2).bold()
+                Text("What is happening, what changed, and what is safe to do next")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            HStack(spacing: Space.xs) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Filter signals", text: $searchText).textFieldStyle(.plain)
+                if !searchText.isEmpty {
+                    Button { searchText = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain).help("Clear signal filter")
+                }
+            }
+            .padding(.horizontal, Space.sm)
+            .frame(width: 220, height: 28)
+            .background(RoundedRectangle(cornerRadius: Radius.sm)
+                .fill(Color.secondary.opacity(0.10)))
+            if loading { ProgressView().controlSize(.small) }
+            Button { Task { await refresh() } } label: { Image(systemName: "arrow.clockwise") }
+                .buttonStyle(.borderless).help("Refresh all Monitor sources")
+                .keyboardShortcut("r", modifiers: .command)
+            Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+        }
+        .padding(.horizontal, Space.lg).padding(.vertical, Space.md)
+    }
+
+    private var operationalStrip: some View {
+        HStack(spacing: Space.sm) {
+            metric("Running", counts.running, .running, "bolt.fill", StatusPalette.info)
+            metric("Queued", counts.queued, .queued, "clock", .secondary)
+            metric("Approval", counts.approval, .approval, "person.crop.circle.badge.exclamationmark", StatusPalette.warn)
+            metric("Failed", counts.failed, .failed, "xmark.octagon.fill", StatusPalette.bad)
+            metric("Offline", counts.offline, .offline, "wifi.slash", StatusPalette.bad)
+            metric("Down", counts.down, .down, "heart.slash", StatusPalette.bad)
+            metric("Limited", counts.limited, .limited, "gauge.with.dots.needle.67percent", StatusPalette.warn)
+            metric("Stale", counts.stale, .stale, "clock.badge.exclamationmark", StatusPalette.warn)
+        }
+        .padding(.horizontal, Space.lg).padding(.bottom, Space.sm)
+    }
+
+    private func metric(_ label: String, _ count: Int, _ filter: CommandemMonitor.QuickFilter,
+                        _ icon: String, _ color: Color) -> some View {
+        Button {
+            quickFilterRaw = quickFilterRaw == filter.rawValue ? "" : filter.rawValue
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: icon).font(.caption2).foregroundStyle(count > 0 ? color : .secondary)
+                Text("\(count)").font(.caption.monospacedDigit()).fontWeight(.semibold)
+                Text(label).font(.caption2).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, Space.sm).padding(.vertical, 6)
+            .frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: Radius.sm)
+                .fill(quickFilterRaw == filter.rawValue ? color.opacity(0.14) : Color.secondary.opacity(0.06)))
+            .overlay(RoundedRectangle(cornerRadius: Radius.sm)
+                .strokeBorder(quickFilterRaw == filter.rawValue ? color.opacity(0.45) : Color.clear))
+        }
+        .buttonStyle(.plain)
+        .help("Show \(label.lowercased()) signals")
+    }
+
+    @ViewBuilder private var sourceLine: some View {
+        HStack(spacing: Space.sm) {
+            if let snapshot {
+                Text("\(snapshot.sources.count) sources")
+                Text("·")
+                Text("\(allSignals.count) signals")
+                Text("·")
+                Text("captured \(monitorAgo(snapshot.generatedAt))")
+                if let slowest = snapshot.sources.max(by: { $0.value.durationMS < $1.value.durationMS }) {
+                    Text("·")
+                    Text("slowest \(sourceTitle(slowest.key)) \(slowest.value.durationMS)ms")
+                }
+                Spacer()
+                if sourceErrors.isEmpty && staleSources.isEmpty {
+                    Label("All sources current", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(StatusPalette.good)
                 } else {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(r.results) { result in
-                                monitorRow(result)
-                                Divider()
+                    Label("\(sourceErrors.count + staleSources.count) source issue\(sourceErrors.count + staleSources.count == 1 ? "" : "s")",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(StatusPalette.warn)
+                        .help((sourceErrors.map { "\(sourceTitle($0.0)): \($0.1)" }
+                               + staleSources.map { "\(sourceTitle($0)): stale" }).joined(separator: "\n"))
+                }
+            }
+        }
+        .font(.caption2).foregroundStyle(.secondary)
+        .padding(.horizontal, Space.lg).padding(.bottom, Space.sm)
+    }
+
+    private var scopeRail: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("SCOPE").font(.caption2).fontWeight(.semibold)
+                    .foregroundStyle(.tertiary).padding(.horizontal, Space.sm)
+                scopeButton("All systems", .all, "square.stack.3d.up", count: allSignals.count)
+                scopeButton("Needs action", .action, "exclamationmark.circle", count: count(in: .action))
+                scopeButton("Runs", .runs, "bolt.horizontal.circle", count: count(in: .runs))
+                scopeButton("Providers", .providers, "gauge.with.dots.needle.67percent", count: count(in: .providers))
+                scopeButton("Fleet nodes", .fleet, "network", count: count(in: .fleet))
+                scopeButton("Services", .services, "antenna.radiowaves.left.and.right", count: count(in: .services))
+                scopeButton("Projects", .projects, "folder", count: count(in: .projects))
+                Divider().padding(.vertical, Space.xs)
+                Text("SOURCES").font(.caption2).fontWeight(.semibold)
+                    .foregroundStyle(.tertiary).padding(.horizontal, Space.sm)
+                ForEach((snapshot?.sources.keys.sorted() ?? []), id: \.self) { name in
+                    let status = snapshot?.sources[name]
+                    let stale = status.flatMap { ISODateCache.parse($0.freshUntil) }.map { $0 < Date() } ?? true
+                    HStack(spacing: 6) {
+                        Circle().fill(status?.error != nil ? StatusPalette.bad
+                                          : (stale ? StatusPalette.warn : StatusPalette.good))
+                            .frame(width: 6, height: 6)
+                        Text(sourceTitle(name)).lineLimit(1)
+                        Spacer()
+                        Text("\(status?.count ?? 0)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    .font(.caption2).padding(.horizontal, Space.sm).padding(.vertical, 3)
+                    .help(status?.error ?? "Captured in \(status?.durationMS ?? 0)ms")
+                }
+            }
+            .padding(.vertical, Space.sm)
+        }
+        .frame(width: 172, alignment: .topLeading)
+    }
+
+    private func scopeButton(_ title: String, _ value: CommandemMonitor.Scope,
+                             _ icon: String, count: Int) -> some View {
+        Button {
+            scopeRaw = value.rawValue
+            quickFilterRaw = ""
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icon).frame(width: 14)
+                Text(title).lineLimit(1)
+                Spacer(minLength: 2)
+                Text("\(count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .font(.caption).padding(.horizontal, Space.sm).padding(.vertical, 5)
+            .contentShape(Rectangle())
+            .background(scope == value ? Color.accentColor.opacity(0.14) : Color.clear)
+            .cornerRadius(Radius.sm)
+        }
+        .buttonStyle(.plain).padding(.horizontal, 3)
+    }
+
+    private var signalTable: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            signalTableHeader
+            if visibleSignals.isEmpty {
+                ContentUnavailableCompat(
+                    title: "No matching signals",
+                    systemImage: "line.3.horizontal.decrease.circle",
+                    description: "Clear the scope, metric, or text filter to see more operational evidence.")
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(visibleSignals) { signal in
+                            signalRow(signal)
+                            Divider().padding(.leading, Space.sm)
+                        }
+                    }
+                }
+                .onMoveCommand { direction in moveSelection(direction) }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var signalTableHeader: some View {
+        HStack(spacing: Space.sm) {
+            Text("").frame(width: 8)
+            Text("Kind").frame(width: 72, alignment: .leading)
+            Text("Signal")
+            Spacer()
+            Text("Project / resource").frame(width: 140, alignment: .leading)
+            Text("State").frame(width: 92, alignment: .leading)
+            Text("Age").frame(width: 46, alignment: .trailing)
+        }
+        .font(.caption2).fontWeight(.semibold).foregroundStyle(.secondary)
+        .padding(.horizontal, Space.sm).padding(.vertical, 7)
+        .background(Color.secondary.opacity(0.07))
+    }
+
+    private func signalRow(_ signal: CommandemMonitor.Signal) -> some View {
+        let stale = signal.isStale(at: Date())
+        return Button { selectedID = signal.id } label: {
+            HStack(spacing: Space.sm) {
+                Circle().fill(severityColor(signal.severity)).frame(width: 8, height: 8)
+                Text(sourceTitle(signal.kind)).font(.caption2).foregroundStyle(.secondary)
+                    .frame(width: 72, alignment: .leading).lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(signal.summary).font(.callout).lineLimit(1)
+                    Text(signal.evidence).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                }
+                Spacer(minLength: Space.sm)
+                Text(resourceLabel(signal)).font(.caption).foregroundStyle(.secondary)
+                    .frame(width: 140, alignment: .leading).lineLimit(1)
+                Text(signal.state).font(.caption2.monospaced())
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(severityColor(signal.severity).opacity(0.12), in: Capsule())
+                    .frame(width: 92, alignment: .leading).lineLimit(1)
+                HStack(spacing: 3) {
+                    if stale { Image(systemName: "clock.badge.exclamationmark") }
+                    Text(monitorAge(signal.observedAt))
+                }
+                .font(.caption2.monospacedDigit()).foregroundStyle(stale ? StatusPalette.warn : .secondary)
+                .frame(width: 46, alignment: .trailing)
+            }
+            .contentShape(Rectangle())
+            .padding(.horizontal, Space.sm).padding(.vertical, 7)
+            .background(selectedID == signal.id ? Color.accentColor.opacity(0.13) : Color.clear)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(signal.severity), \(signal.summary), \(signal.state)")
+    }
+
+    private func inspector(_ signal: CommandemMonitor.Signal) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.md) {
+                HStack {
+                    Label(sourceTitle(signal.kind), systemImage: kindIcon(signal.kind))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button { selectedID = nil } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.plain).help("Close inspector")
+                }
+                Text(signal.summary).font(.headline).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    Text(signal.severity.uppercased())
+                    Text(signal.state)
+                }
+                .font(.caption2.monospaced()).foregroundStyle(severityColor(signal.severity))
+
+                inspectorSection("OBSERVATION") {
+                    Text(signal.evidence.isEmpty ? "The source reported this state without a detail string." : signal.evidence)
+                }
+                inspectorSection("CAUSE") {
+                    if let key = signal.correlationKey, !key.isEmpty {
+                        Text("Cause unknown. The source supplied correlation key \(key); shared identity can relate symptoms but does not prove a mechanism.")
+                    } else {
+                        Text("Cause unknown. No deterministic correlation key was supplied.")
+                    }
+                }
+                inspectorSection("FRESHNESS") {
+                    Text("Observed \(monitorAgo(signal.observedAt))")
+                    Text(signal.isStale(at: Date())
+                         ? "Stale — its freshness deadline has passed."
+                         : "Current through \(monitorShortTime(signal.freshUntil)).")
+                        .foregroundStyle(signal.isStale(at: Date()) ? StatusPalette.warn : .secondary)
+                    if let status = snapshot?.sources[signal.source] {
+                        Text("\(sourceTitle(signal.source)) collected \(status.count) signal\(status.count == 1 ? "" : "s") in \(status.durationMS)ms.")
+                            .foregroundStyle(.secondary)
+                        if let error = status.error { Text(error).foregroundStyle(StatusPalette.bad) }
+                    }
+                }
+                if !signal.references.isEmpty {
+                    inspectorSection("REFERENCES") {
+                        ForEach(signal.references) { ref in
+                            HStack {
+                                Text(sourceTitle(ref.kind)).foregroundStyle(.secondary)
+                                Text(ref.id).font(.caption.monospaced()).textSelection(.enabled)
                             }
                         }
                     }
                 }
-            } else {
-                ContentUnavailableCompat(
-                    title: "No monitor data",
-                    systemImage: "antenna.radiowaves.left.and.right",
-                    description: "Could not load health check results.")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            linksSection
-        }
-        .frame(minWidth: 720, idealWidth: 720, minHeight: 480, idealHeight: 480)
-        .task { await refresh() }
-    }
-
-    // Projects whose last link-check found broken links (cached from the
-    // stream snapshot; not re-run here -- running the hooks is the job of
-    // `commandem links` / its launchd schedule). Errored runs are excluded.
-    private var brokenLinkProjects: [CommandemProject] {
-        model.projects.filter { $0.links?.ok == false && $0.links?.errored != true }
-    }
-
-    @ViewBuilder
-    private var linksSection: some View {
-        let broken = brokenLinkProjects
-        if !broken.isEmpty {
-            Divider()
-            HStack {
-                Image(systemName: "link").foregroundStyle(.orange)
-                SectionHeader("Broken links")
-                Spacer()
-                Text("\(broken.count) project(s)").font(.caption).foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 2)
-            ForEach(broken) { p in
-                HStack(spacing: Space.sm) {
-                    Circle().fill(StatusPalette.bad).frame(width: 9, height: 9).accessibilityHidden(true)
-                    Text(p.name).font(.callout).bold()
-                    Spacer()
-                    if let n = p.links?.brokenCount, n > 0 {
-                        Text("\(n) broken").font(.caption.monospacedDigit()).foregroundStyle(StatusPalette.bad)
+                if !signal.actions.isEmpty {
+                    inspectorSection("SAFE ACTIONS") {
+                        Text(signal.actions.map(actionTitle).joined(separator: "  ·  "))
+                            .font(.caption).fontWeight(.medium)
+                        Text("Monitor names the actions this source supports. Guarded execution is not implied by observation and is wired in the next Mission 523 slice.")
+                            .font(.caption2).foregroundStyle(.secondary)
                     }
-                    Text("commandem links \(p.name)")
-                        .font(.caption2.monospaced()).foregroundStyle(.tertiary)
-                        .textSelection(.enabled)
                 }
-                .padding(.horizontal, 14).padding(.vertical, 6)
-                .background(StatusPalette.bad.opacity(0.06))
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("\(p.name): broken links")
+                if signal.project != nil || signal.references.contains(where: { $0.url != nil }) {
+                    Button { open(signal) } label: {
+                        Label("Open source", systemImage: "arrow.up.forward.app")
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
             }
+            .font(.callout)
+            .padding(Space.md)
         }
+        .frame(width: 310, alignment: .topLeading)
     }
 
-    @ViewBuilder
-    private func monitorRow(_ r: CommandemMonitor.CheckResult) -> some View {
-        let isDown = r.status == MonitorStatus.down.rawValue
+    private func inspectorSection<Content: View>(_ title: String,
+                                                  @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: Space.xs) {
-            HStack(spacing: Space.sm) {
-                Circle()
-                    .fill(monitorDotColor(r.status))
-                    .frame(width: 9, height: 9)
-                    .accessibilityHidden(true)
-                Text(r.project).font(.callout).bold()
-                Spacer()
-                Text(r.status)
-                    .font(.caption.monospaced())
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(monitorDotColor(r.status).opacity(0.18),
-                                in: Capsule())
-                    .foregroundStyle(monitorDotColor(r.status))
-                if r.status == MonitorStatus.up.rawValue {
-                    Text("\(r.latencyMS)ms")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-            HStack(spacing: 6) {
-                Text(r.url)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer()
-                Text(monitorShortTime(r.checkedAt))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
-            if isDown, let err = r.error, !err.isEmpty {
-                Text(err)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .lineLimit(2)
-                    .truncationMode(.tail)
-            }
-            // Per-check breakdown for a multi-endpoint project (status /
-            // body / SSL across each [[check]]), so it's clear which one
-            // failed.
-            if let checks = r.checks, checks.count > 1 {
-                ForEach(checks) { sc in
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(monitorDotColor(sc.status))
-                            .frame(width: 6, height: 6)
-                            .accessibilityHidden(true)
-                        Text(sc.name ?? sc.url)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.middle)
-                        Spacer()
-                        if let e = sc.error, !e.isEmpty {
-                            Text(e).font(.caption2).foregroundStyle(.red)
-                                .lineLimit(1).truncationMode(.tail)
-                        } else if let code = sc.statusCode {
-                            Text("\(code)").font(.caption2.monospacedDigit())
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                    .padding(.leading, 17)
-                }
-            }
+            Text(title).font(.caption2).fontWeight(.semibold).foregroundStyle(.tertiary)
+            content()
         }
-        .padding(.horizontal, 14).padding(.vertical, Space.sm)
-        .background(isDown ? StatusPalette.bad.opacity(0.06) : Color.clear)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(r.project): \(r.status)")
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func monitorDotColor(_ status: String) -> Color {
-        switch MonitorStatus(rawValue: status) {
-        case .up:   return StatusPalette.good
-        case .down: return StatusPalette.bad
-        default:    return .secondary  // .unknown / nil (unrecognized wire string)
+    private func count(in scope: CommandemMonitor.Scope) -> Int {
+        CommandemMonitor.scoped(allSignals, scope: scope).count
+    }
+
+    private func keepSelectionVisible() {
+        guard let selectedID, !visibleSignals.contains(where: { $0.id == selectedID }) else { return }
+        self.selectedID = visibleSignals.first?.id
+    }
+
+    private func moveSelection(_ direction: MoveCommandDirection) {
+        guard !visibleSignals.isEmpty else { selectedID = nil; return }
+        let current = selectedID.flatMap { id in visibleSignals.firstIndex { $0.id == id } } ?? 0
+        switch direction {
+        case .up: selectedID = visibleSignals[max(0, current - 1)].id
+        case .down: selectedID = visibleSignals[min(visibleSignals.count - 1, current + 1)].id
+        default: break
         }
     }
 
-    private func formatMonitorTime(_ date: Date) -> String {
-        dialogsShortTimeFmt.string(from: date)
+    private func open(_ signal: CommandemMonitor.Signal) {
+        if let project = signal.project, !project.isEmpty {
+            model.navigate(to: project, reason: "opened \(signal.kind) signal from Monitor")
+            dismiss()
+            return
+        }
+        if let raw = signal.references.compactMap(\.url).first,
+           let url = URL(string: raw), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     private func refresh() async {
         loading = true
-        lastError = nil
-        let r = await CommandemMonitor.fetch(commandemPath: model.commandemPath)
-        if let r {
-            report = r
-            lastUpdated = Date()
+        let next = await CommandemMonitor.fetchSnapshot(commandemPath: model.commandemPath)
+        if let next {
+            if next != snapshot { snapshot = next }
+            if selectedID == nil { selectedID = next.signals.first?.id }
+            lastError = nil
         } else {
-            lastError = "commandem monitor --json failed or returned no output."
+            lastError = "commandem observe --json failed or returned an incompatible snapshot. Existing signals remain visible when available."
         }
         loading = false
     }
+}
+
+func monitorAge(_ ts: String, now: Date = Date()) -> String {
+    guard let date = ISODateCache.parse(ts) else { return "?" }
+    let seconds = max(0, Int(now.timeIntervalSince(date)))
+    if seconds < 60 { return "now" }
+    if seconds < 3_600 { return "\(seconds / 60)m" }
+    if seconds < 86_400 { return "\(seconds / 3_600)h" }
+    return "\(seconds / 86_400)d"
+}
+
+func monitorAgo(_ ts: String, now: Date = Date()) -> String {
+    let age = monitorAge(ts, now: now)
+    return age == "now" || age == "?" ? age : age + " ago"
+}
+
+private func severityColor(_ severity: String) -> Color {
+    switch severity {
+    case "critical": return StatusPalette.bad
+    case "warning": return StatusPalette.warn
+    case "healthy": return StatusPalette.good
+    default: return StatusPalette.info
+    }
+}
+
+private func kindIcon(_ kind: String) -> String {
+    switch kind {
+    case "run": return "bolt.horizontal.circle"
+    case "approval": return "person.crop.circle.badge.exclamationmark"
+    case "node": return "network"
+    case "capacity": return "gauge.with.dots.needle.67percent"
+    case "service": return "antenna.radiowaves.left.and.right"
+    case "project-health": return "cross.case"
+    case "message": return "message"
+    case "attention": return "bell"
+    case "receipt": return "doc.text.magnifyingglass"
+    default: return "circle"
+    }
+}
+
+private func sourceTitle(_ raw: String) -> String {
+    raw.replacingOccurrences(of: "-", with: " ")
+        .split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+}
+
+private func resourceLabel(_ signal: CommandemMonitor.Signal) -> String {
+    if let project = signal.project, !project.isEmpty { return project }
+    if let node = signal.node, !node.isEmpty { return node }
+    if let provider = signal.provider {
+        return signal.account.map { provider + " · " + $0 } ?? provider
+    }
+    return signal.source
+}
+
+private func actionTitle(_ raw: String) -> String {
+    sourceTitle(raw)
 }

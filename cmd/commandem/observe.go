@@ -94,13 +94,13 @@ func defaultObserveCollectors() observeCollectors {
 func observeSourceTTL(name string) time.Duration {
 	switch name {
 	case "fleet":
-		return 30 * time.Second
+		return 45 * time.Second
 	case "capacity":
 		return 5 * time.Minute
 	case "health":
 		return 15 * time.Minute
 	default:
-		return 15 * time.Second
+		return 45 * time.Second
 	}
 }
 
@@ -243,7 +243,7 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 		}
 		out = append(out, observeSignal{
 			ID: "run:" + run.RunID, Source: "runs", Kind: "run", State: string(run.Phase), Severity: severity,
-			Summary: run.Task, Evidence: evidence, ObservedAt: observed, FreshUntil: now.Add(15 * time.Second),
+			Summary: run.Task, Evidence: evidence, ObservedAt: observed, FreshUntil: now.Add(observeSourceTTL("runs")),
 			Project: run.Project, Agent: run.Agent, Node: run.Node, CorrelationKey: "project:" + run.Project,
 			References: signalRefs(observeReference{Kind: "run", ID: run.RunID}), Actions: actions,
 		})
@@ -265,7 +265,7 @@ func collectApprovalSignals(_ context.Context, now time.Time) ([]observeSignal, 
 		out = append(out, observeSignal{
 			ID: "approval:" + entry.ID, Source: "approvals", Kind: "approval", State: "waiting", Severity: "warning",
 			Summary: "Approval required for " + entry.Tool, Evidence: evidence,
-			ObservedAt: signalTime(entry.CreatedAt, now), FreshUntil: now.Add(15 * time.Second), Project: entry.Project,
+			ObservedAt: signalTime(entry.CreatedAt, now), FreshUntil: now.Add(observeSourceTTL("approvals")), Project: entry.Project,
 			CorrelationKey: "approval:" + entry.ID,
 			References:     signalRefs(observeReference{Kind: "approval", ID: entry.ID}),
 			Actions:        signalActions("approve", "deny", "open"),
@@ -292,7 +292,7 @@ func collectFleetSignals(ctx context.Context, now time.Time) ([]observeSignal, e
 		out = append(out, observeSignal{
 			ID: "fleet-run:" + id, Source: "fleet", Kind: "run", State: run.Phase, Severity: severity,
 			Summary: run.Task, Evidence: "reported by node " + run.Node, ObservedAt: signalTime(run.StartedAt, now),
-			FreshUntil: now.Add(30 * time.Second), Project: run.Project, Node: run.Node,
+			FreshUntil: now.Add(observeSourceTTL("fleet")), Project: run.Project, Node: run.Node,
 			CorrelationKey: "node:" + run.Node,
 			References:     signalRefs(observeReference{Kind: "run", ID: id}, observeReference{Kind: "node", ID: run.Node}),
 			Actions:        signalActions("open", "stop"),
@@ -305,7 +305,7 @@ func collectFleetSignals(ctx context.Context, now time.Time) ([]observeSignal, e
 		}
 		out = append(out, observeSignal{
 			ID: "node:" + node.Name, Source: "fleet", Kind: "node", State: state, Severity: severity,
-			Summary: node.Name + " is " + state, Evidence: evidence, ObservedAt: now.UTC(), FreshUntil: now.Add(30 * time.Second),
+			Summary: node.Name + " is " + state, Evidence: evidence, ObservedAt: now.UTC(), FreshUntil: now.Add(observeSourceTTL("fleet")),
 			Node: node.Name, CorrelationKey: "node:" + node.Name,
 			References: signalRefs(observeReference{Kind: "node", ID: node.Name, URL: node.BaseURL}), Actions: signalActions("open"),
 		})
@@ -420,7 +420,7 @@ func collectNotificationSignals(ctx context.Context, now time.Time) ([]observeSi
 				ID: "messages:" + project.Name, Source: "notifications", Kind: "message", State: "unread", Severity: "info",
 				Summary:    fmt.Sprintf("%s has %d unread message%s", project.Name, project.BoardUnread, plural(project.BoardUnread)),
 				Evidence:   "unread board-message count from the current workspace snapshot",
-				ObservedAt: now.UTC(), FreshUntil: now.Add(15 * time.Second), Project: project.Name,
+				ObservedAt: now.UTC(), FreshUntil: now.Add(observeSourceTTL("notifications")), Project: project.Name,
 				CorrelationKey: "project:" + project.Name,
 				References:     signalRefs(observeReference{Kind: "board", ID: project.Name}),
 				Actions:        signalActions("open", "mark-read"),
@@ -433,7 +433,7 @@ func collectNotificationSignals(ctx context.Context, now time.Time) ([]observeSi
 		out = append(out, observeSignal{
 			ID: "attention:" + project.Name + ":" + string(reason), Source: "notifications", Kind: "attention",
 			State: "needs-action", Severity: "warning", Summary: project.Name + " needs attention",
-			Evidence: "current attention projection: " + string(reason), ObservedAt: now.UTC(), FreshUntil: now.Add(15 * time.Second),
+			Evidence: "current attention projection: " + string(reason), ObservedAt: now.UTC(), FreshUntil: now.Add(observeSourceTTL("notifications")),
 			Project: project.Name, CorrelationKey: "project:" + project.Name,
 			References: signalRefs(observeReference{Kind: "project", ID: project.Name}), Actions: signalActions("open", "snooze"),
 		})

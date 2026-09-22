@@ -835,7 +835,7 @@ struct SettingsWindowView: View {
         "commandem.feed.hiddenKinds", "commandem.feed.signalOnly",
         "commandem.files.sortMode", "commandem.longUserBubbleStyle",
         "commandem.paneSplit", "commandem.roadmapAlwaysExpandDone",
-        "commandem.sidebarStatus", "commandem.simpleLayout",
+        "commandem.sidebarStatus", "commandem.simpleLayout", "commandem.monitor.scope",
         "commandem.isolateComposer",
         SpeechPlaybackPrefs.voiceKey, SpeechPlaybackPrefs.rateKey, SpeechPlaybackPrefs.volumeKey,
         SpeechPlaybackPrefs.autoReadKey,
