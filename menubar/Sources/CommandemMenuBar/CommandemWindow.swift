@@ -856,7 +856,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Plan") { showRoadmapBoard = true },
             PaletteCommand(title: "Agent runs") { showAgents = true },
             PaletteCommand(title: "Runner control") { showRunner = true },
-            PaletteCommand(title: "Home (command center)") { openHome() },
+            PaletteCommand(title: ProductWorkspace.commandCenter.title) { openHome() },
             // Review C3: "Broadcast" IS the home inlet -- one canonical
             // broadcast surface, so every entry point focuses it.
             PaletteCommand(title: "Broadcast (run/queue/goal across projects)") {
@@ -871,6 +871,9 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Standing directives (brief)") { showBrief = true },
             PaletteCommand(title: "Engineering health") { showHealth = true },
             PaletteCommand(title: "HTTP monitor") { showMonitor = true },
+            PaletteCommand(title: ProductWorkspace.matrix.title + " (cross-project relationships)") {
+                showAllGraph = true
+            },
             PaletteCommand(title: "Provider usage") { showUsage = true },
             PaletteCommand(title: "Configure Profiles") { showProfileManager = true },
             PaletteCommand(title: "Configure Loadouts") { showLoadoutManager = true },
@@ -1553,14 +1556,15 @@ struct CommandemWindowView: View {
                 .font(.system(size: 42, weight: .light))
                 .foregroundStyle(.tertiary)
             Text("No project open").font(.title3.weight(.semibold))
-            Text("Choose a project from the sidebar, or open the command center to browse all of them.")
+            Text("Choose a project from the sidebar, or open the Command Center to browse all of them.")
                 .font(.callout).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 340)
             Button {
                 openHome()
             } label: {
-                Label("Open Command Center", systemImage: "square.stack.3d.up")
+                Label("Open " + ProductWorkspace.commandCenter.title,
+                      systemImage: ProductWorkspace.commandCenter.systemImage)
             }
             .buttonStyle(.borderedProminent)
         }
@@ -1594,7 +1598,7 @@ struct CommandemWindowView: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Image(systemName: "square.stack.3d.up.fill").foregroundStyle(Color.accentColor)
-                Text("Command Center").font(.headline)
+                Text(ProductWorkspace.commandCenter.title).font(.headline)
                 Spacer()
                 Button {
                     withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { homeActive = false }
@@ -1603,7 +1607,7 @@ struct CommandemWindowView: View {
                 }
                 .buttonStyle(.borderless)
                 .keyboardShortcut(.cancelAction)
-                .help("Close the command center (Esc)")
+                .help("Close the Command Center (Esc)")
             }
             .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
             Divider()
@@ -1934,7 +1938,7 @@ struct CommandemWindowView: View {
                 }
                 .disabled(!dualPaneDefault)
                 Button { showAllGraph = true } label: {
-                    Label("All-projects session graph…", systemImage: "point.3.connected.trianglepath.dotted")
+                    Label(ProductWorkspace.matrix.title + "…", systemImage: ProductWorkspace.matrix.systemImage)
                 }
                 Divider()
                 // Buttons, not a Picker: a Picker in a Menu is an
@@ -2120,7 +2124,10 @@ struct CommandemWindowView: View {
                 Divider()
                 Button { showAgents = true } label: { Label("Agents", systemImage: "brain") }
                 Button { showRunner = true } label: { Label("Runner", systemImage: "play.circle") }
-                Button { openHome() } label: { Label("Home (command center)", systemImage: "house") }
+                Button { openHome() } label: {
+                    Label(ProductWorkspace.commandCenter.title,
+                          systemImage: ProductWorkspace.commandCenter.systemImage)
+                }
                 Button { openHome(inlet: "goal") } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
                 Button { showDiscover = true } label: { Label("Discover recipes", systemImage: "square.grid.2x2") }
                 Button { showBranchReview = true } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
@@ -2130,7 +2137,12 @@ struct CommandemWindowView: View {
                 Button { showBrief = true } label: { Label("Directives", systemImage: "doc.text.magnifyingglass") }
                 Divider()
                 Button { showHealth = true } label: { Label("Health", systemImage: "stethoscope") }
-                Button { showMonitor = true } label: { Label("Monitor", systemImage: "antenna.radiowaves.left.and.right") }
+                Button { showMonitor = true } label: {
+                    Label(ProductWorkspace.monitor.title, systemImage: ProductWorkspace.monitor.systemImage)
+                }
+                Button { showAllGraph = true } label: {
+                    Text(ProductWorkspace.matrix.title)
+                }
                 Button { showApprovals = true } label: { Label("Tool approvals", systemImage: "checkmark.shield") }
                 Button { showInbox = true } label: { Text("Review inbox") }
                 Divider()
@@ -2952,7 +2964,7 @@ struct CommandemWindowView: View {
             }
         }
         .onChange(of: model.pendingMonitor) { want in
-            // The menu-bar "Monitor & Links" item opened the window; present
+            // The menu-bar Monitor item opened the window; present
             // the Monitor pane and clear the one-shot signal.
             guard want else { return }
             model.pendingMonitor = false
@@ -3130,7 +3142,7 @@ struct CommandemWindowView: View {
                     .buttonStyle(.borderless)
                     .foregroundStyle(homeActive ? Color.accentColor : .secondary)
                     .keyboardShortcut("h", modifiers: [.command, .shift])
-                    .help("Home: the command center over your panes (broadcast goals/commands, message any project, watch the fleet live). Cmd-Shift-H")
+                    .help("Home: the Command Center over your panes (broadcast goals/commands, message any project, watch the Fleet live). Cmd-Shift-H")
                     // Notification center (phase 138): one ranked stream of
                     // everything that needs you. Tinted when up; the rebindable
                     // shortcut lives in the hidden accelerator group.
@@ -3678,10 +3690,10 @@ struct CommandemWindowView: View {
                     // Apply live too -- setting a default then switching to
                     // the project and NOT seeing it would read as broken.
                     chatRegistry.viewState(for: p.name).tab = t
-                    model.flash("\(p.name) opens on \(t.rawValue)")
+                    model.flash("\(p.name) opens on \(t.displayName)")
                 } label: {
-                    if current == t { menuCheck(t.rawValue, selected: true) }
-                    else { Text(t.rawValue) }
+                    if current == t { menuCheck(t.displayName, selected: true) }
+                    else { Text(t.displayName) }
                 }
             }
         }
@@ -4036,6 +4048,13 @@ struct ProjectDetailView: View {
              board = "Board",
              notes = "Notes",
              links = "Links"
+
+        /// Visible product language is separate from the persisted raw value.
+        /// `graph = "Graph"` remains a compatibility identifier for existing
+        /// tab preferences, shortcuts, and window restoration.
+        var displayName: String {
+            self == .graph ? ProductWorkspace.matrix.title : rawValue
+        }
     }
     // Bumped after Set up so the callout re-checks for the manifest.
     @State private var manifestRefresh = 0

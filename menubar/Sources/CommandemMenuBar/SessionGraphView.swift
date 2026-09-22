@@ -62,12 +62,12 @@ struct SessionGraphView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Label("Conversation graph", systemImage: "point.3.connected.trianglepath.dotted")
+                Label(ProductWorkspace.matrix.title, systemImage: ProductWorkspace.matrix.systemImage)
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button { Task { await load(force: true) } } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless).help("Reload the graph")
-                    .accessibilityLabel("Reload graph")
+                    .buttonStyle(.borderless).help("Reload the Matrix")
+                    .accessibilityLabel("Reload Matrix")
             }
             .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
             .themedSurface(.surface, fallback: .bar)
@@ -93,7 +93,7 @@ struct SessionGraphView: View {
         } else {
             VStack(spacing: 6) {
                 Image(systemName: "bubble.left.and.bubble.right").font(.largeTitle).foregroundStyle(.tertiary)
-                Text("No sessions to graph yet").font(.callout).foregroundStyle(.secondary)
+                Text("No conversations in the Matrix yet").font(.callout).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -207,7 +207,7 @@ struct SessionGraphView: View {
         loading = false
         guard res.ok, let json = res.output.data(using: .utf8) else {
             if data == nil { // keep showing the cached graph if we have one
-                loadError = res.combined.isEmpty ? "Couldn't load the session graph." :
+                loadError = res.combined.isEmpty ? "Couldn't load the Matrix." :
                     res.combined.trimmingCharacters(in: .whitespacesAndNewlines)
             }
             return
@@ -218,7 +218,7 @@ struct SessionGraphView: View {
             SessionGraphCache.set(project, fresh)
         } catch {
             if data == nil {
-                loadError = "Couldn't parse the graph: \(error.localizedDescription)"
+                loadError = "Couldn't parse the Matrix: \(error.localizedDescription)"
             }
         }
     }

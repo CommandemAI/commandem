@@ -9,6 +9,7 @@ import SwiftUI
 struct AllSessionsGraphView: View {
     var commandemPath: String?
     var onSelectProject: (String) -> Void
+    private let preview: SessionGraphData?
 
     @Environment(\.dismiss) private var dismiss
     @State private var data: SessionGraphData?
@@ -23,12 +24,28 @@ struct AllSessionsGraphView: View {
     @State private var analyzing = false
     @State private var showAnalysis = false
 
+    init(commandemPath: String?, preview: SessionGraphData? = nil,
+         onSelectProject: @escaping (String) -> Void) {
+        self.commandemPath = commandemPath
+        self.onSelectProject = onSelectProject
+        self.preview = preview
+        _data = State(initialValue: preview)
+        _derived = State(initialValue: preview.map(Self.derive))
+        _loading = State(initialValue: preview == nil)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Label(showAnalysis ? "Cross-project analysis" : "All-projects session graph",
-                      systemImage: showAnalysis ? "sparkles" : "point.3.connected.trianglepath.dotted")
-                    .font(.headline)
+                VStack(alignment: .leading, spacing: 2) {
+                    Label(showAnalysis ? "Matrix analysis" : ProductWorkspace.matrix.title,
+                          systemImage: showAnalysis ? "sparkles" : ProductWorkspace.matrix.systemImage)
+                        .font(.headline)
+                    if !showAnalysis {
+                        Text(ProductWorkspace.matrix.explanation)
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Spacer()
                 // Analyze <-> Graph toggle. In graph mode it runs the LLM
                 // analysis (`sessions --graph --all --analyze`); in analysis
@@ -39,8 +56,8 @@ struct AllSessionsGraphView: View {
                     Image(systemName: showAnalysis ? "point.3.connected.trianglepath.dotted" : "sparkles")
                 }
                 .buttonStyle(.borderless)
-                .help(showAnalysis ? "Back to graph" : "AI analysis of cross-project work")
-                .accessibilityLabel(showAnalysis ? "Back to graph" : "Analyze")
+                .help(showAnalysis ? "Back to Matrix" : "AI analysis of cross-project work")
+                .accessibilityLabel(showAnalysis ? "Back to Matrix" : "Analyze Matrix")
                 .disabled(analyzing || loading)
                 if !showAnalysis {
                     Button { Task { await load(force: true) } } label: { Image(systemName: "arrow.clockwise") }
@@ -56,7 +73,9 @@ struct AllSessionsGraphView: View {
         }
         .frame(minWidth: 900, idealWidth: 1180, maxWidth: .infinity,
                minHeight: 640, idealHeight: 840, maxHeight: .infinity)
-        .task { await load() }
+        .task {
+            if preview == nil { await load() }
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -262,7 +281,7 @@ struct AllSessionsGraphView: View {
         loading = false
         guard res.ok, let json = res.output.data(using: .utf8) else {
             if data == nil {
-                loadError = res.combined.isEmpty ? "Couldn't load the graph." :
+                loadError = res.combined.isEmpty ? "Couldn't load the Matrix." :
                     res.combined.trimmingCharacters(in: .whitespacesAndNewlines)
             }
             return
@@ -273,7 +292,7 @@ struct AllSessionsGraphView: View {
             SessionGraphCache.set("", fresh)
             analysis = nil   // re-fetched -> the LLM analysis may be stale
         } else if data == nil {
-            loadError = "Couldn't parse the graph."
+            loadError = "Couldn't parse the Matrix."
         }
     }
 }
