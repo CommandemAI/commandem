@@ -69,7 +69,7 @@ struct CampaignDetailSheet: View {
                 text: RoadmapView.campaignDetailDoc(campaign, index: index, missions: missions),
                 onLink: { url in
                     guard url.scheme == "commandem",
-                          url.host == "mission" || url.host == "mission",
+                          url.host == "mission" || url.host == "phase",
                           let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? "")
                     else { return false }
                     onOpenMission(i)

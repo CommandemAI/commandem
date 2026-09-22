@@ -756,6 +756,7 @@ struct RoadmapGlanceView: View {
     @State private var campaigns: [RoadmapCampaign] = []
     @State private var nextAction = ""
     @State private var loading = true
+    @State private var loadError: String?
     /// Same maintained index as the full pane: bumped where data is ASSIGNED,
     /// so the document memo is keyed in O(1) rather than by re-hashing every
     /// mission on every render.
@@ -808,9 +809,19 @@ struct RoadmapGlanceView: View {
         RoadmapView.roadmapCache.invalidate(project)
         let r = await CommandemExec.capture(commandemPath: model.commandemPath,
                                             ["roadmap", project, "--json"])
-        guard r.ok, let data = r.output.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode(RoadmapPayload.self, from: data)
-        else { return }
+        loading = false
+        guard r.ok else {
+            loadError = RoadmapPayload.readFailure(r.combined)
+            return
+        }
+        let decoded: RoadmapPayload
+        do {
+            decoded = try RoadmapPayload.decodeCLIOutput(r.output)
+        } catch {
+            loadError = RoadmapPayload.decodeFailure(error)
+            return
+        }
+        loadError = nil
         RoadmapView.roadmapCache.set(project, decoded)
         if missions != decoded.missions { missions = decoded.missions; dataGen &+= 1 }
         let ms = decoded.campaigns ?? []
@@ -842,9 +853,20 @@ struct RoadmapGlanceView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(3)
             }
+            if let loadError, !missions.isEmpty {
+                Label(loadError, systemImage: "exclamationmark.triangle")
+                    .font(.caption2).foregroundStyle(.orange)
+                    .lineLimit(3)
+            }
             if loading && missions.isEmpty {
                 ProgressView().controlSize(.small)
                     .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.top, Space.md)
+            } else if let loadError, missions.isEmpty {
+                Label(loadError, systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
                     .padding(.top, Space.md)
             } else if missions.isEmpty {
                 Text("No roadmap missions yet. Open the full roadmap to add one.")
@@ -919,6 +941,7 @@ struct RoadmapGlanceView: View {
             }
         }
         .task(id: project) {
+            loadError = nil
             if let preview {
                 missions = preview.missions
                 campaigns = preview.campaigns
@@ -938,9 +961,18 @@ struct RoadmapGlanceView: View {
             let r = await CommandemExec.capture(commandemPath: model.commandemPath,
                                                 ["roadmap", project, "--json"])
             loading = false
-            guard r.ok, let data = r.output.data(using: .utf8),
-                  let decoded = try? JSONDecoder().decode(RoadmapPayload.self, from: data)
-            else { return }   // glance: an error is an empty panel, the editor explains
+            guard r.ok else {
+                loadError = RoadmapPayload.readFailure(r.combined)
+                return
+            }
+            let decoded: RoadmapPayload
+            do {
+                decoded = try RoadmapPayload.decodeCLIOutput(r.output)
+            } catch {
+                loadError = RoadmapPayload.decodeFailure(error)
+                return
+            }
+            loadError = nil
             RoadmapView.roadmapCache.set(project, decoded)
             if missions != decoded.missions { missions = decoded.missions }
             let ms = decoded.campaigns ?? []
@@ -1324,7 +1356,7 @@ struct RoadmapView: View {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if noManifest {
             noManifestView
-        } else if let loadError {
+        } else if let loadError, missions.isEmpty && campaigns.isEmpty {
             VStack(spacing: 6) {
                 Image(systemName: "exclamationmark.triangle").font(.title2).foregroundStyle(.secondary)
                 Text(loadError).font(.caption).foregroundStyle(.secondary)
@@ -1417,6 +1449,15 @@ struct RoadmapView: View {
         // container is not a bound unless the whole chain above it is lazy
         // too. Check the ancestors, not just the list.
         Self.bodyStack {
+            if let loadError {
+                Label(loadError, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, Space.sm)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 7))
+            }
             // The PM read of the page, above everything: in flight / queued /
             // at risk / shipped, and one sentence when something needs saying.
             // It sits ABOVE the suggested next action on purpose -- "what
@@ -2609,7 +2650,7 @@ struct RoadmapView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.openURL, OpenURLAction { url in
                 guard url.scheme == "commandem" else { return .systemAction }
-                if (url.host == "mission" || url.host == "mission"),
+                if (url.host == "mission" || url.host == "phase"),
                    let i = Int(url.lastPathComponent) {
                     selectedOpen = (selectedOpen == i) ? nil : i
                     return .handled
@@ -3167,25 +3208,30 @@ struct RoadmapView: View {
         let r = await run(["roadmap", project, "--json"])
         if !r.ok {
             // The verb errors when there's no manifest -- treat that as the
-            // friendly empty state, not a hard error. Match both the canonical
-            // commandem.toml and the legacy polaris.toml so this survives the
-            // rename regardless of which name the CLI error mentions.
-            if r.combined.localizedCaseInsensitiveContains("commandem.toml")
-                || r.combined.localizedCaseInsensitiveContains("polaris.toml")
-                || r.combined.localizedCaseInsensitiveContains("manifest") {
+            // friendly empty state, not a hard error. Match only the CLI's
+            // explicit missing/retired diagnostics: a parse error also names
+            // commandem.toml and must remain visible rather than masquerading
+            // as an empty project.
+            if r.combined.localizedCaseInsensitiveContains("no commandem.toml")
+                || r.combined.localizedCaseInsensitiveContains("is retired, rename it") {
                 noManifest = true
             } else {
-                loadError = r.combined.isEmpty ? "Couldn't load the roadmap." :
-                    r.combined.trimmingCharacters(in: .whitespacesAndNewlines)
+                loadError = RoadmapPayload.readFailure(r.combined)
             }
             loading = false
             return
         }
         noManifest = false
-        if let data = r.output.data(using: .utf8),
-           let decoded = try? JSONDecoder().decode(RoadmapPayload.self, from: data) {
+        do {
+            let decoded = try RoadmapPayload.decodeCLIOutput(r.output)
             applyPayload(decoded)
             Self.roadmapCache.set(project, decoded)
+            loadError = nil
+        } catch {
+            // Never translate a transport/schema failure into an empty
+            // roadmap. Keep any cached/visible data and name the failed read;
+            // commandem.toml was not changed by this path.
+            loadError = RoadmapPayload.decodeFailure(error)
         }
         loading = false
         await loadHealth()
@@ -3620,7 +3666,7 @@ extension RoadmapCampaign {
     }
 }
 
-private struct RoadmapPayload: Decodable {
+struct RoadmapPayload: Decodable {
     let project: String
     let campaigns: [RoadmapCampaign]?
     let next: String?
@@ -3641,6 +3687,21 @@ private struct RoadmapPayload: Decodable {
         missions = try c.decodeIfPresent([RoadmapMission].self, forKey: .missions)
             ?? c.decodeIfPresent([RoadmapMission].self, forKey: .legacyMissions) ?? []
         doc = try c.decodeIfPresent(RoadmapDoc.self, forKey: .doc)
+    }
+
+    static func decodeCLIOutput(_ output: String) throws -> RoadmapPayload {
+        try JSONDecoder().decode(RoadmapPayload.self, from: Data(output.utf8))
+    }
+
+    static func readFailure(_ detail: String) -> String {
+        let message = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+        let suffix = message.isEmpty ? "" : " " + String(message.prefix(180))
+        return "Roadmap couldn't refresh; stored data was not changed.\(suffix)"
+    }
+
+    static func decodeFailure(_ error: Error) -> String {
+        "Roadmap response couldn't be decoded; stored data was not changed. "
+            + String(error.localizedDescription.prefix(180))
     }
 }
 

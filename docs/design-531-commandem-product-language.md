@@ -76,6 +76,17 @@ The word `phase` remains valid for an agent run's execution state
 machine, not roadmap vocabulary, and renaming it to Mission would collapse two
 different concepts.
 
+### Roadmap durability contract
+
+A failed read is not an empty roadmap. Desktop surfaces preserve the last
+successfully decoded Missions and Campaigns and show the read/decode failure;
+only an explicit missing-manifest result may render the new-roadmap state.
+Writers validate the existing TOML before replacement and refuse any single
+rewrite that removes more than one Mission or Campaign. Normal interactive
+deletion remains one item at a time, while legacy duplicate/stray cleanup uses
+the authoritative managed block when evaluating the guard. Every refusal is
+atomic and says that the original was preserved.
+
 ## Navigation treatment
 
 The compact primary navigation remains recognizable:
