@@ -1,19 +1,19 @@
 import Foundation
 
 // CommandemRoadmapBoard backs the cross-project roadmap board: it reads every
-// phase across every project (`commandem roadmap --board --json`) and moves a
-// card between columns by writing the phase status back
+// mission across every project (`commandem roadmap --board --json`) and moves a
+// card between columns by writing the mission status back
 // (`commandem roadmap <project> --set N --status <s>`). Pure transport -- the Go
-// side owns the phase data (polaris.toml) and the comment-preserving writer.
+// side owns the mission data (polaris.toml) and the comment-preserving writer.
 //
 // The card model is deliberately tracker-shaped (title / status / body), so the
 // same data can later `gh issue create` and round-trip to GitHub/Linear -- the
 // local-first authoring surface, not a rival system of record.
 enum CommandemRoadmapBoard {
-    struct Card: Decodable, Identifiable, Hashable {
+    struct Mission: Decodable, Identifiable, Hashable {
         let project: String
         let workingDir: String
-        let index: Int      // 1-based phase index, for `roadmap --set N`
+        let index: Int      // 1-based mission index, for `roadmap --set N`
         let title: String
         let status: String  // done | now | next | later
         let note: String?
@@ -21,7 +21,7 @@ enum CommandemRoadmapBoard {
         let tasksDone: Int?
         let tasksTotal: Int?
         let due: String?
-        // Newest phase-thread comment (additive, phase 289): feeds the home
+        // Newest mission-thread comment (additive, mission 289): feeds the home
         // "Recent notes" strip. Optional so an older CLI decodes fine.
         var lastComment: String? = nil
         var lastCommentAt: String? = nil
@@ -38,7 +38,7 @@ enum CommandemRoadmapBoard {
         }
     }
 
-    struct Milestone: Decodable, Identifiable, Hashable {
+    struct Campaign: Decodable, Identifiable, Hashable {
         let project: String
         let workingDir: String
         let index: Int
@@ -46,14 +46,14 @@ enum CommandemRoadmapBoard {
         let status: String
         let why: String?
         let due: String?
-        let phasesDone: Int?
-        let phasesTotal: Int?
+        let missionsDone: Int?
+        let missionsTotal: Int?
 
-        var id: String { "\(project)\tmilestone\t\(index)" }
+        var id: String { "\(project)\tcampaign\t\(index)" }
 
         init(project: String, workingDir: String, index: Int, title: String,
-             status: String, why: String?, due: String?, phasesDone: Int?,
-             phasesTotal: Int?) {
+             status: String, why: String?, due: String?, missionsDone: Int?,
+             missionsTotal: Int?) {
             self.project = project
             self.workingDir = workingDir
             self.index = index
@@ -61,17 +61,17 @@ enum CommandemRoadmapBoard {
             self.status = status
             self.why = why
             self.due = due
-            self.phasesDone = phasesDone
-            self.phasesTotal = phasesTotal
+            self.missionsDone = missionsDone
+            self.missionsTotal = missionsTotal
         }
 
         enum CodingKeys: String, CodingKey {
             case project, index, title, status, why, due
             case workingDir = "working_dir"
-            case phasesDone = "missions_done"
-            case phasesTotal = "missions_total"
-            case legacyPhasesDone = "phases_done"
-            case legacyPhasesTotal = "phases_total"
+            case missionsDone = "missions_done"
+            case missionsTotal = "missions_total"
+            case legacyMissionsDone = "phases_done"
+            case legacyMissionsTotal = "phases_total"
         }
 
         init(from decoder: Decoder) throws {
@@ -83,36 +83,36 @@ enum CommandemRoadmapBoard {
             status = try c.decode(String.self, forKey: .status)
             why = try c.decodeIfPresent(String.self, forKey: .why)
             due = try c.decodeIfPresent(String.self, forKey: .due)
-            phasesDone = try c.decodeIfPresent(Int.self, forKey: .phasesDone)
-                ?? c.decodeIfPresent(Int.self, forKey: .legacyPhasesDone)
-            phasesTotal = try c.decodeIfPresent(Int.self, forKey: .phasesTotal)
-                ?? c.decodeIfPresent(Int.self, forKey: .legacyPhasesTotal)
+            missionsDone = try c.decodeIfPresent(Int.self, forKey: .missionsDone)
+                ?? c.decodeIfPresent(Int.self, forKey: .legacyMissionsDone)
+            missionsTotal = try c.decodeIfPresent(Int.self, forKey: .missionsTotal)
+                ?? c.decodeIfPresent(Int.self, forKey: .legacyMissionsTotal)
         }
     }
 
     struct Snapshot {
-        let cards: [Card]
-        let milestones: [Milestone]
+        let missions: [Mission]
+        let campaigns: [Campaign]
     }
 
     struct PlanCommitment: Decodable, Hashable {
         let ref: String
         let project: String
-        let phase: Int
+        let mission: Int
         let title: String
         let status: String?
         let missing: Bool?
 
         private enum CodingKeys: String, CodingKey {
-            case ref, project, mission, phase, title, status, missing
+            case ref, project, mission, legacyMission = "phase", title, status, missing
         }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             ref = try c.decode(String.self, forKey: .ref)
             project = try c.decode(String.self, forKey: .project)
-            phase = try c.decodeIfPresent(Int.self, forKey: .mission)
-                ?? c.decode(Int.self, forKey: .phase)
+            mission = try c.decodeIfPresent(Int.self, forKey: .mission)
+                ?? c.decode(Int.self, forKey: .legacyMission)
             title = try c.decode(String.self, forKey: .title)
             status = try c.decodeIfPresent(String.self, forKey: .status)
             missing = try c.decodeIfPresent(Bool.self, forKey: .missing)
@@ -120,8 +120,8 @@ enum CommandemRoadmapBoard {
     }
 
     struct PlanSnapshot {
-        let cards: [Card]
-        let milestones: [Milestone]
+        let missions: [Mission]
+        let campaigns: [Campaign]
         let committed: [PlanCommitment]
         let needsYouCount: Int
         let sourceMS: [String: Int]
@@ -129,7 +129,7 @@ enum CommandemRoadmapBoard {
     }
 
     struct SearchHit: Identifiable, Equatable {
-        enum Kind: String { case phase, milestone }
+        enum Kind: String { case mission, campaign }
         let kind: Kind
         let project: String
         let index: Int
@@ -138,42 +138,43 @@ enum CommandemRoadmapBoard {
         let detail: String?
 
         var id: String { "\(project)\t\(kind.rawValue)\t\(index)" }
-        var address: String { kind == .phase ? "#\(index)" : "C\(index)" }
+        var address: String { kind == .mission ? "#\(index)" : "C\(index)" }
         var roadmapRef: TranscriptDoc.RoadmapRef {
-            kind == .phase
-                ? TranscriptDoc.RoadmapRef(phase: index)
-                : TranscriptDoc.RoadmapRef(milestone: index)
+            kind == .mission
+                ? TranscriptDoc.RoadmapRef(mission: index)
+                : TranscriptDoc.RoadmapRef(campaign: index)
         }
     }
 
     private struct Envelope: Decodable {
-        let cards: [Card]
-        let milestones: [Milestone]?
+        let missions: [Mission]
+        let campaigns: [Campaign]?
 
         enum CodingKeys: String, CodingKey {
             case missions, campaigns
-            case cards, milestones // legacy CLI compatibility
+            case legacyCards = "cards", legacyCampaigns = "milestones"
         }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            cards = try c.decodeIfPresent([Card].self, forKey: .missions)
-                ?? c.decodeIfPresent([Card].self, forKey: .cards) ?? []
-            milestones = try c.decodeIfPresent([Milestone].self, forKey: .campaigns)
-                ?? c.decodeIfPresent([Milestone].self, forKey: .milestones)
+            missions = try c.decodeIfPresent([Mission].self, forKey: .missions)
+                ?? c.decodeIfPresent([Mission].self, forKey: .legacyCards) ?? []
+            campaigns = try c.decodeIfPresent([Campaign].self, forKey: .campaigns)
+                ?? c.decodeIfPresent([Campaign].self, forKey: .legacyCampaigns)
         }
     }
 
     private struct PlanEnvelope: Decodable {
-        let phases: [Card]
-        let milestones: [Milestone]
+        let missions: [Mission]
+        let campaigns: [Campaign]
         let committed: [PlanCommitment]
         let needsYou: [PlanNeedsYou]
         let sourceMS: [String: Int]
         let sourceErrors: [String: String]?
 
         enum CodingKeys: String, CodingKey {
-            case missions, campaigns, phases, milestones, committed
+            case missions, campaigns, committed
+            case legacyMissions = "phases", legacyCampaigns = "milestones"
             case needsYou = "needs_you"
             case sourceMS = "source_ms"
             case sourceErrors = "source_errors"
@@ -181,10 +182,10 @@ enum CommandemRoadmapBoard {
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            phases = try c.decodeIfPresent([Card].self, forKey: .missions)
-                ?? c.decodeIfPresent([Card].self, forKey: .phases) ?? []
-            milestones = try c.decodeIfPresent([Milestone].self, forKey: .campaigns)
-                ?? c.decodeIfPresent([Milestone].self, forKey: .milestones) ?? []
+            missions = try c.decodeIfPresent([Mission].self, forKey: .missions)
+                ?? c.decodeIfPresent([Mission].self, forKey: .legacyMissions) ?? []
+            campaigns = try c.decodeIfPresent([Campaign].self, forKey: .campaigns)
+                ?? c.decodeIfPresent([Campaign].self, forKey: .legacyCampaigns) ?? []
             committed = try c.decode([PlanCommitment].self, forKey: .committed)
             needsYou = try c.decode([PlanNeedsYou].self, forKey: .needsYou)
             sourceMS = try c.decode([String: Int].self, forKey: .sourceMS)
@@ -196,29 +197,29 @@ enum CommandemRoadmapBoard {
     // decoding an empty marker keeps this transport insulated from additions.
     private struct PlanNeedsYou: Decodable {}
 
-    // The single-project `roadmap <p> --json` shape ({project, phases:[...]}),
-    // reusing RoadmapView's RoadmapPhase/RoadmapTask decode types. The board
+    // The single-project `roadmap <p> --json` shape ({project, missions:[...]}),
+    // reusing RoadmapView's RoadmapMission/RoadmapTask decode types. The board
     // JSON carries only tasks_done/tasks_total counts, so the checklist detail
     // (title + done per task) comes from here.
-    private struct PhasesEnvelope: Decodable {
-        let phases: [RoadmapPhase]
+    private struct MissionsEnvelope: Decodable {
+        let missions: [RoadmapMission]
 
-        enum CodingKeys: String, CodingKey { case missions, phases }
+        enum CodingKeys: String, CodingKey { case missions, legacyMissions = "phases" }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            phases = try c.decodeIfPresent([RoadmapPhase].self, forKey: .missions)
-                ?? c.decodeIfPresent([RoadmapPhase].self, forKey: .phases) ?? []
+            missions = try c.decodeIfPresent([RoadmapMission].self, forKey: .missions)
+                ?? c.decodeIfPresent([RoadmapMission].self, forKey: .legacyMissions) ?? []
         }
     }
 
     // The columns, in backlog->done reading order.
     static let columns = ["later", "next", "now", "done"]
 
-    // A fleet board can contain thousands of phases. Keep each project's most
+    // A fleet board can contain thousands of missions. Keep each project's most
     // recently added work first, and make the address users cite in chat
     // ("#455") searchable alongside its project, title, status, and note.
     // This stays pure so discoverability does not depend on SwiftUI rendering.
-    static func cards(_ cards: [Card], in status: String, matching query: String) -> [Card] {
+    static func cards(_ cards: [Mission], in status: String, matching query: String) -> [Mission] {
         let terms = query
             .split(whereSeparator: { $0.isWhitespace })
             .map { String($0) }
@@ -244,25 +245,25 @@ enum CommandemRoadmapBoard {
     /// Ranked jump targets for the board's search field. Search is deliberately
     /// all-terms: "Commandem M2" narrows an address that exists in many
     /// projects, while an exact address or title ranks ahead of prose matches.
-    static func search(cards: [Card], milestones: [Milestone], query: String) -> [SearchHit] {
+    static func search(cards: [Mission], campaigns: [Campaign], query: String) -> [SearchHit] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let terms = trimmed.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         guard !terms.isEmpty else { return [] }
 
         var hits = cards.map {
-            SearchHit(kind: .phase, project: $0.project, index: $0.index,
+            SearchHit(kind: .mission, project: $0.project, index: $0.index,
                       title: $0.title, status: $0.status, detail: $0.note)
         }
-        hits += milestones.map {
-            SearchHit(kind: .milestone, project: $0.project, index: $0.index,
+        hits += campaigns.map {
+            SearchHit(kind: .campaign, project: $0.project, index: $0.index,
                       title: $0.title, status: $0.status, detail: $0.why)
         }
         func matches(_ hit: SearchHit) -> Bool {
             let haystack = [
                 hit.project, hit.address, String(hit.index), hit.title,
                 hit.status, hit.detail ?? "",
-                hit.kind == .phase ? "Mission" : "Campaign",
-                hit.kind == .milestone ? "M\(hit.index)" : ""
+                hit.kind == .mission ? "Mission" : "Campaign",
+                hit.kind == .campaign ? "M\(hit.index)" : ""
             ].joined(separator: " ")
             return terms.allSatisfy {
                 haystack.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil
@@ -282,7 +283,7 @@ enum CommandemRoadmapBoard {
             if lr != rr { return lr < rr }
             let projectOrder = $0.project.localizedCaseInsensitiveCompare($1.project)
             if projectOrder != .orderedSame { return projectOrder == .orderedAscending }
-            if $0.kind != $1.kind { return $0.kind == .milestone }
+            if $0.kind != $1.kind { return $0.kind == .campaign }
             return $0.index > $1.index
         }
     }
@@ -291,8 +292,8 @@ enum CommandemRoadmapBoard {
         let r = await CommandemExec.capture(commandemPath: commandemPath, ["roadmap", "--board", "--json"])
         guard r.ok, let data = r.output.data(using: .utf8),
               let env = try? JSONDecoder().decode(Envelope.self, from: data)
-        else { return Snapshot(cards: [], milestones: []) }
-        return Snapshot(cards: env.cards, milestones: env.milestones ?? [])
+        else { return Snapshot(missions: [], campaigns: []) }
+        return Snapshot(missions: env.missions, campaigns: env.campaigns ?? [])
     }
 
     static func loadPlanSnapshot(commandemPath: String?) async -> PlanSnapshot? {
@@ -303,60 +304,60 @@ enum CommandemRoadmapBoard {
 
     static func decodePlanSnapshot(_ data: Data) -> PlanSnapshot? {
         guard let env = try? JSONDecoder().decode(PlanEnvelope.self, from: data) else { return nil }
-        return PlanSnapshot(cards: env.phases, milestones: env.milestones,
+        return PlanSnapshot(missions: env.missions, campaigns: env.campaigns,
                             committed: env.committed,
                             needsYouCount: env.needsYou.count,
                             sourceMS: env.sourceMS,
                             sourceErrors: env.sourceErrors ?? [:])
     }
 
-    static func load(commandemPath: String?) async -> [Card] {
-        await loadSnapshot(commandemPath: commandemPath).cards
+    static func load(commandemPath: String?) async -> [Mission] {
+        await loadSnapshot(commandemPath: commandemPath).missions
     }
 
-    // move rewrites a card's phase status (the drag-to-restatus action).
+    // move rewrites a card's mission status (the drag-to-restatus action).
     @discardableResult
-    static func move(commandemPath: String?, card: Card, to status: String) async -> Bool {
+    static func move(commandemPath: String?, card: Mission, to status: String) async -> Bool {
         let r = await CommandemExec.capture(commandemPath: commandemPath,
             ["roadmap", card.project, "--set", String(card.index), "--status", status])
         return r.ok
     }
 
-    // loadTasks fetches one project's per-phase checklists, keyed by the same
-    // 1-based phase index the board cards carry -- so `tasks[card.index]` is
-    // card's checklist. Phases without tasks are omitted.
+    // loadTasks fetches one project's per-mission checklists, keyed by the same
+    // 1-based mission index the board cards carry -- so `tasks[card.index]` is
+    // card's checklist. Missions without tasks are omitted.
     static func loadTasks(commandemPath: String?, project: String) async -> [Int: [RoadmapTask]] {
         let r = await CommandemExec.capture(commandemPath: commandemPath, ["roadmap", project, "--json"])
         guard r.ok, let data = r.output.data(using: .utf8),
-              let env = try? JSONDecoder().decode(PhasesEnvelope.self, from: data)
+              let env = try? JSONDecoder().decode(MissionsEnvelope.self, from: data)
         else { return [:] }
         var out: [Int: [RoadmapTask]] = [:]
-        for (i, ph) in env.phases.enumerated() {
-            if let tasks = ph.tasks, !tasks.isEmpty { out[i + 1] = tasks }
+        for (i, mission) in env.missions.enumerated() {
+            if let tasks = mission.tasks, !tasks.isEmpty { out[i + 1] = tasks }
         }
         return out
     }
 
     // toggleTask flips one checklist item (1-based task index) on a card's
-    // phase -- the card checkbox action.
+    // mission -- the card checkbox action.
     @discardableResult
-    static func toggleTask(commandemPath: String?, card: Card, task: Int) async -> Bool {
+    static func toggleTask(commandemPath: String?, card: Mission, task: Int) async -> Bool {
         let r = await CommandemExec.capture(commandemPath: commandemPath,
             ["roadmap", card.project, "--set", String(card.index), "--toggle-task", String(task)])
         return r.ok
     }
 
-    // parseCardID recovers (project, index) from a Card.id for a drop payload.
+    // parseCardID recovers (project, index) from a Mission.id for a drop payload.
     static func parseID(_ id: String) -> (project: String, index: Int)? {
         let parts = id.split(separator: "\t", maxSplits: 1)
         guard parts.count == 2, let idx = Int(parts[1]) else { return nil }
         return (String(parts[0]), idx)
     }
 
-    // promote creates a GitHub issue from a phase (via `roadmap --promote`, the
+    // promote creates a GitHub issue from a mission (via `roadmap --promote`, the
     // dialog is the confirmation so it passes --yes) and returns ok.
     @discardableResult
-    static func promote(commandemPath: String?, card: Card) async -> Bool {
+    static func promote(commandemPath: String?, card: Mission) async -> Bool {
         let r = await CommandemExec.capture(commandemPath: commandemPath,
             ["roadmap", card.project, "--promote", String(card.index), "--yes"])
         return r.ok

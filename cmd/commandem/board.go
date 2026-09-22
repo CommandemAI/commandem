@@ -265,7 +265,7 @@ func projectForCwdName() string {
 
 // printWorkContext prints what a project is currently working on -- the "context
 // about what they're doing separately" half, read from commandem's OWN roadmap
-// data (no subprocess): the phase in `now` (else the first `next`) + its goal.
+// data (no subprocess): the mission in `now` (else the first `next`) + its goal.
 func printWorkContext(name string) {
 	configs, err := registry.Load()
 	if err != nil {
@@ -283,28 +283,28 @@ func printWorkContext(name string) {
 			return
 		}
 		rm := cfg.RoadmapValue()
-		nowPhase, milestone := "", ""
-		for _, ph := range rm.Phases {
+		nowMission, campaign := "", ""
+		for _, ph := range rm.Missions {
 			if ph.Status == "now" {
-				nowPhase, milestone = ph.Title, ph.Milestone
+				nowMission, campaign = ph.Title, ph.Campaign
 				break
 			}
 		}
-		if nowPhase == "" {
-			for _, ph := range rm.Phases {
+		if nowMission == "" {
+			for _, ph := range rm.Missions {
 				if ph.Status == "next" {
-					nowPhase = "(next) " + ph.Title
-					milestone = ph.Milestone
+					nowMission = "(next) " + ph.Title
+					campaign = ph.Campaign
 					break
 				}
 			}
 		}
-		if nowPhase == "" {
-			nowPhase = "no current Mission"
+		if nowMission == "" {
+			nowMission = "no current Mission"
 		}
-		fmt.Printf("%s — working on: %s\n", name, nowPhase)
-		if milestone != "" {
-			fmt.Printf("  Campaign: %s\n", milestone)
+		fmt.Printf("%s — working on: %s\n", name, nowMission)
+		if campaign != "" {
+			fmt.Printf("  Campaign: %s\n", campaign)
 		}
 		fmt.Println()
 		return

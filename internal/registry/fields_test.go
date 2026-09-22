@@ -149,7 +149,7 @@ check_command = "go test ./..."
 	}
 }
 
-// Phase 288: pinned_links round-trips through Write/ReadManifestFields
+// Mission 288: pinned_links round-trips through Write/ReadManifestFields
 // comment-preservingly, exactly like tags.
 func TestPinnedLinksRoundTrip(t *testing.T) {
 	dir := t.TempDir()

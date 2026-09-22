@@ -6,16 +6,16 @@ import XCTest
 // order. These pin the pure ordering helper (no model, no view) so a future
 // change to the palette can't silently make the empty list alphabetical again.
 final class CommandPaletteRankTests: XCTestCase {
-    func testDecodesFleetRoadmapCards() throws {
+    func testDecodesFleetRoadmapMissions() throws {
         let data = try XCTUnwrap(#"{"missions":[{"project":"Commandem","index":335,"title":"Extended Quick Open","status":"later","note":"ignored"}]}"#.data(using: .utf8))
-        XCTAssertEqual(CommandPaletteView.decodeRoadmapCards(data), [
-            PaletteRoadmapCard(project: "Commandem", index: 335,
+        XCTAssertEqual(CommandPaletteView.decodeRoadmapMissions(data), [
+            PaletteRoadmapMission(project: "Commandem", index: 335,
                                title: "Extended Quick Open", status: "later")
         ])
     }
 
     func testMalformedRoadmapPayloadIsEmpty() {
-        XCTAssertEqual(CommandPaletteView.decodeRoadmapCards(Data("[]".utf8)), [])
+        XCTAssertEqual(CommandPaletteView.decodeRoadmapMissions(Data("[]".utf8)), [])
     }
 
     func testAttentionBeatsActiveBeatsIdle() {

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The project's own phases as STATUS LANES -- a kanban that lives inside the
+/// The project's own missions as STATUS LANES -- a kanban that lives inside the
 /// Roadmap pane.
 ///
 /// A board existed already, but only as a CROSS-PROJECT overlay reached from
@@ -15,10 +15,10 @@ import SwiftUI
 /// views are the right tool here -- the document rule governs scrolled regions
 /// whose length grows without bound, which is the LIST, not this.
 struct RoadmapLanes: View {
-    let phases: [RoadmapPhase]
+    let missions: [RoadmapMission]
     var onCycle: (Int) -> Void = { _ in }
     var onOpen: (Int) -> Void = { _ in }
-    /// Set a phase's status DIRECTLY -- what a drop means, as distinct from
+    /// Set a mission's status DIRECTLY -- what a drop means, as distinct from
     /// onCycle's step-through-the-cycle.
     var onSetStatus: (Int, String) -> Void = { _, _ in }
 
@@ -35,17 +35,17 @@ struct RoadmapLanes: View {
         ("now", "Now"), ("next", "Next"), ("later", "Later"), ("done", "Done"),
     ]
 
-    /// Phases carrying their STORED index, so a card can address
+    /// Missions carrying their STORED index, so a card can address
     /// `roadmap --set N` exactly like the list does.
-    private func inLane(_ id: String) -> [(idx: Int, phase: RoadmapPhase)] {
-        let all = phases.enumerated()
+    private func inLane(_ id: String) -> [(idx: Int, mission: RoadmapMission)] {
+        let all = missions.enumerated()
             .filter { normalized($0.element.status) == id }
-            .map { (idx: $0.offset, phase: $0.element) }
+            .map { (idx: $0.offset, mission: $0.element) }
         return id == "done" ? Self.visibleDone(all) : all
     }
 
     /// Lane for a stored status. Static + pure so the coverage contract (every
-    /// phase lands in exactly one lane) is testable without mounting a view.
+    /// mission lands in exactly one lane) is testable without mounting a view.
     static func laneOf(_ s: String) -> String {
         switch s {
         case "now", "next", "done": return s
@@ -63,7 +63,7 @@ struct RoadmapLanes: View {
     private func normalized(_ s: String) -> String { Self.laneOf(s) }
 
     private func hiddenDone() -> Int {
-        max(0, phases.filter { normalized($0.status) == "done" }.count - Self.doneCap)
+        max(0, missions.filter { normalized($0.status) == "done" }.count - Self.doneCap)
     }
 
     var body: some View {
@@ -80,17 +80,17 @@ struct RoadmapLanes: View {
     private func laneColumn(_ id: String, _ title: String) -> some View {
         // DRAG TO RESTATUS. The cross-project board already worked this way;
         // these lanes did not, which made them look like a board and behave
-        // like a table. The drag payload is the phase's STORED INDEX as a
+        // like a table. The drag payload is the mission's STORED INDEX as a
         // string -- the same address `roadmap --set N` uses -- so a drop is
         // one CLI call and no new identifier had to be invented.
         laneBody(id, title)
             .dropDestination(for: String.self) { items, _ in
                 guard let raw = items.first, let idx = Int(raw),
-                      idx >= 0, idx < phases.count else { return false }
+                      idx >= 0, idx < missions.count else { return false }
                 // Dropping into the lane a card already sits in is a no-op
                 // rather than a write: it would spend a CLI call and a reload
                 // to change nothing, and the reload is visible.
-                guard Self.laneOf(phases[idx].status) != id else { return false }
+                guard Self.laneOf(missions[idx].status) != id else { return false }
                 onSetStatus(idx, id)
                 return true
             } isTargeted: { hit in
@@ -101,7 +101,7 @@ struct RoadmapLanes: View {
     @ViewBuilder
     private func laneBody(_ id: String, _ title: String) -> some View {
         let items = inLane(id)
-        let total = phases.filter { normalized($0.status) == id }.count
+        let total = missions.filter { normalized($0.status) == id }.count
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Circle().fill(laneColor(id)).frame(width: 7, height: 7)
@@ -122,7 +122,7 @@ struct RoadmapLanes: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             ForEach(items, id: \.idx) { item in
-                LaneCard(index: item.idx, phase: item.phase,
+                LaneCard(index: item.idx, mission: item.mission,
                          tint: laneColor(id),
                          onCycle: { onCycle(item.idx) },
                          onOpen: { onOpen(item.idx) })
@@ -157,13 +157,13 @@ struct RoadmapLanes: View {
 /// inherits the pane's every invalidation is how the roadmap wedged before.
 private struct LaneCard: View, Equatable {
     let index: Int
-    let phase: RoadmapPhase
+    let mission: RoadmapMission
     let tint: Color
     var onCycle: () -> Void = {}
     var onOpen: () -> Void = {}
 
     static func == (l: LaneCard, r: LaneCard) -> Bool {
-        l.index == r.index && l.phase == r.phase && l.tint == r.tint
+        l.index == r.index && l.mission == r.mission && l.tint == r.tint
     }
 
     var body: some View {
@@ -180,10 +180,10 @@ private struct LaneCard: View, Equatable {
                 .buttonStyle(.plain)
                 .help("Cycle status: now → next → later → done")
             }
-            Text(String(phase.title.prefix(120)))
+            Text(String(mission.title.prefix(120)))
                 .font(.caption).lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
-            if let tasks = phase.tasks, !tasks.isEmpty {
+            if let tasks = mission.tasks, !tasks.isEmpty {
                 let done = tasks.filter { $0.effectiveState == "done" }.count
                 Text("\(done)/\(tasks.count) tasks")
                     .font(.caption2).foregroundStyle(.secondary)

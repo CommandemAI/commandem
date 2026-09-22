@@ -2,13 +2,13 @@ import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
-/// The layout-cost PROBE for the depth class (phase 146).
+/// The layout-cost PROBE for the depth class (mission 146).
 ///
 /// The wedge this campaign closes is pure LAYOUT: views=none samples, main
 /// wedged in nested StackLayout sizeThatFits re-proposal over the painted
 /// transcript window. Body-eval censuses cannot see it (no bodies run), and a
 /// 3s `sample` of a PASSING soak measures healthy streaming churn, not the
-/// mount pass -- both were tried and both failed to discriminate the phase-146
+/// mount pass -- both were tried and both failed to discriminate the mission-146
 /// row flattening. This probe measures the thing itself: wall-clock for
 /// NSHostingView to lay out a field-shaped window of heavy markdown rows
 /// (list + table + code, the soak's seed shape) top to bottom, the exact work
@@ -24,7 +24,7 @@ final class LayoutDepthProbeTests: XCTestCase {
     /// wedge on the flattened build): the owner's wedging transcript is a
     /// 270MB resumed session whose assistant replies are dominated by FENCED
     /// CODE BLOCKS and TABLES -- an AI coding assistant's output -- exactly
-    /// the two block types the phase-146 merge left structural. The earlier
+    /// the two block types the mission-146 merge left structural. The earlier
     /// corpus (one small table + 4-line code block per row, lots of prose)
     /// under-represented that content, the recurring harness lesson. Rows
     /// now carry a real-sized code block (~20 lines) every time and a wider
@@ -44,7 +44,7 @@ final class LayoutDepthProbeTests: XCTestCase {
             | MarkdownText.swift | mergeSegments | one Text per run | -3 levels | medium |
             | MarkdownText.swift | TableGridLayout | height memo | -1 measure | low |
             | CommandemDiff.swift | DiffText.colorize | one Text | -N rows | shipped |
-            | RoadmapView.swift | PhaseTitleField | 280-char slice | bounded | shipped |
+            | RoadmapView.swift | MissionTitleField | 280-char slice | bounded | shipped |
 
             """
         }
@@ -448,7 +448,7 @@ final class FieldShapeProbeTests: XCTestCase {
 /// pane, which is ONE transaction doing two things -- the chat pane's WIDTH
 /// changes (every per-width cache invalidates; the full painted window
 /// re-wraps at the new width, including the monster row) AND the roadmap
-/// companion MOUNTS its phase list. Load was 0.42/core, below saturation:
+/// companion MOUNTS its mission list. Load was 0.42/core, below saturation:
 /// whatever this measures is app work, not starvation.
 @MainActor
 final class SplitReflowProbeTests: XCTestCase {
@@ -495,17 +495,17 @@ final class SplitReflowProbeTests: XCTestCase {
         let msgs = wedge25Window()
         let actions = ChatMessageRowTests.actions(tag: "reflow")
         let donePhases = (1...150).map { i in
-            RoadmapPhase(title: "Phase \(i): the recorded work and the honest remainder it left behind",
-                         status: "done", note: "a paragraph of decision history for phase \(i)")
+            RoadmapMission(title: "Mission \(i): the recorded work and the honest remainder it left behind",
+                         status: "done", note: "a paragraph of decision history for mission \(i)")
         }
         let preview = RoadmapPreview(
-            phases: donePhases + [
-                RoadmapPhase(title: "Active work", status: "now", note: nil,
+            missions: donePhases + [
+                RoadmapMission(title: "Active work", status: "now", note: nil,
                              tasks: [RoadmapTask(title: "t1", done: false)]),
             ],
             passed: 8, total: 9, failing: [], next: "Finish \"Active work\".")
 
-        // Phase 1: chat alone, full width (the pre-split composition).
+        // Mission 1: chat alone, full width (the pre-split composition).
         let wide = AnyView(ChatFixture(msgs: msgs, actions: actions).frame(width: 860))
         let hosting = NSHostingView(rootView: wide)
         hosting.frame = NSRect(x: 0, y: 0, width: 860, height: 6000)
@@ -516,7 +516,7 @@ final class SplitReflowProbeTests: XCTestCase {
         hosting.layoutSubtreeIfNeeded()
         let mount = Date().timeIntervalSince(t0)
 
-        // Phase 2: THE transaction -- companion mounts + chat narrows, one pass.
+        // Mission 2: THE transaction -- companion mounts + chat narrows, one pass.
         let m = CommandemModel()
         let splitView = AnyView(HStack(alignment: .top, spacing: 0) {
             ChatFixture(msgs: msgs, actions: actions).frame(width: 560)
@@ -528,7 +528,7 @@ final class SplitReflowProbeTests: XCTestCase {
         hosting.layoutSubtreeIfNeeded()
         let reflow = Date().timeIntervalSince(t1)
 
-        // Phase 3: width-only relayout (no mount), for attribution.
+        // Mission 3: width-only relayout (no mount), for attribution.
         let t2 = Date()
         hosting.rootView = AnyView(ChatFixture(msgs: msgs, actions: actions).frame(width: 700))
         hosting.layoutSubtreeIfNeeded()

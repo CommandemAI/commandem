@@ -10,7 +10,7 @@ import (
 func TestRolesManifestFields(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, ManifestName)
-	original := "name = \"RoleFixture\"\n# top-level guidance\n[custom]\nworker = \"untouched\"\n\n" + phaseBlockStartPrefix + "\n[[phase]]\ntitle = \"Next\"\nstatus = \"next\"\n"
+	original := "name = \"RoleFixture\"\n# top-level guidance\n[custom]\nworker = \"untouched\"\n\n" + missionBlockStartPrefix + "\n[[phase]]\ntitle = \"Next\"\nstatus = \"next\"\n"
 	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestRolesManifestFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(raw), "# top-level guidance") || !strings.Contains(string(raw), "worker = \"untouched\"") || strings.Index(string(raw), "[roles]") > strings.Index(string(raw), phaseBlockStartPrefix) {
+	if !strings.Contains(string(raw), "# top-level guidance") || !strings.Contains(string(raw), "worker = \"untouched\"") || strings.Index(string(raw), "[roles]") > strings.Index(string(raw), missionBlockStartPrefix) {
 		t.Fatalf("section placement: %s", raw)
 	}
 	fields.Roles = nil // Older structured editors must not erase role bindings.

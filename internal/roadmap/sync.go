@@ -2,14 +2,14 @@ package roadmap
 
 // The app-first roadmap<->GitHub sync's PURE half: checklist rendering and
 // parsing (issue-body task list <-> [[mission.task]] states), the issue-body
-// managed-block upserts, the per-phase sync fingerprint, and the conflict
+// managed-block upserts, the per-mission sync fingerprint, and the conflict
 // policy (Reconcile). No gh, no I/O -- cmd/commandem/roadmapsync.go owns the
 // shelling; everything here is unit-tested without a network.
 //
-// Doctrine (roadmap phase "App-first roadmap-GitHub sync"): phase=ticket,
+// Doctrine (roadmap mission "App-first roadmap-GitHub sync"): mission=ticket,
 // tasks=checklist; THE APP WINS conflicts (single-user, the app is the
-// authoring surface); GitHub-side edits apply back only while the phase is
-// untouched since the last sync, tracked by the per-phase SyncHash stamp next
+// authoring surface); GitHub-side edits apply back only while the mission is
+// untouched since the last sync, tracked by the per-mission SyncHash stamp next
 // to the canonical Issue link. GitHub stays the sharing surface, never the
 // system of record.
 
@@ -52,9 +52,9 @@ const (
 	legacyCommandemPrefix = "Commandem roadmap phase (status: "
 )
 
-// RenderTaskList renders a phase's checklist as a GitHub task list, one
+// RenderTaskList renders a mission's checklist as a GitHub task list, one
 // "- [ ]"/"- [x]" line per task, ask/skip carried in a hidden marker comment.
-func RenderTaskList(tasks []registry.PhaseTask) string {
+func RenderTaskList(tasks []registry.MissionTask) string {
 	var b strings.Builder
 	for _, t := range tasks {
 		box := " "
@@ -80,12 +80,12 @@ var taskLineRe = regexp.MustCompile(`^\s*[-*] \[([ xX])\] (.*)$`)
 // checkbox toggles. Returns nil when the body has no managed block: parsing
 // is deliberately strict to the block, so prose task lists elsewhere in an
 // issue are never mistaken for roadmap state.
-func ParseTaskList(body string) []registry.PhaseTask {
+func ParseTaskList(body string) []registry.MissionTask {
 	block, ok := managedTaskBlock(body)
 	if !ok {
 		return nil
 	}
-	var out []registry.PhaseTask
+	var out []registry.MissionTask
 	for _, line := range strings.Split(block, "\n") {
 		m := taskLineRe.FindStringSubmatch(strings.TrimRight(line, "\r"))
 		if m == nil {
@@ -105,7 +105,7 @@ func ParseTaskList(body string) []registry.PhaseTask {
 		if checked { // a GitHub-side check wins over a marker
 			state = registry.TaskStateDone
 		}
-		var t registry.PhaseTask
+		var t registry.MissionTask
 		t.Title = title
 		registry.SetTaskState(&t, state)
 		out = append(out, t)
@@ -137,7 +137,7 @@ func managedTaskBlock(body string) (string, bool) {
 // block present it appends one (before the status footer when that is the
 // body's tail, so promote-composed bodies keep note -> tasks -> footer order).
 // An empty task list removes the block.
-func UpsertTaskBlock(body string, tasks []registry.PhaseTask) string {
+func UpsertTaskBlock(body string, tasks []registry.MissionTask) string {
 	rendered := ""
 	if len(tasks) > 0 {
 		rendered = taskBlockStart + "\n" + RenderTaskList(tasks) + "\n" + taskBlockEnd
@@ -170,7 +170,7 @@ func UpsertTaskBlock(body string, tasks []registry.PhaseTask) string {
 	return joinPara(body, rendered)
 }
 
-// RenderStatusFooter renders the issue-body footer line naming the phase's
+// RenderStatusFooter renders the issue-body footer line naming the mission's
 // status (and due date, when set).
 func RenderStatusFooter(status, due string) string {
 	if due != "" {
@@ -215,12 +215,12 @@ func joinPara(a, b string) string {
 	return a + "\n\n" + b
 }
 
-// Fingerprint hashes the SYNCABLE slice of a phase -- title, status, due, and
+// Fingerprint hashes the SYNCABLE slice of a mission -- title, status, due, and
 // each task's title + effective state -- into the short stable stamp stored as
 // sync_hash next to the issue link. The note is deliberately excluded: body
-// prose is not reconciled, so GitHub-side prose edits never mark a phase
+// prose is not reconciled, so GitHub-side prose edits never mark a mission
 // "locally touched".
-func Fingerprint(title, status, due string, tasks []registry.PhaseTask) string {
+func Fingerprint(title, status, due string, tasks []registry.MissionTask) string {
 	h := sha256.New()
 	ws := func(s string) { h.Write([]byte(s)); h.Write([]byte{0}) }
 	ws(title)
@@ -233,9 +233,9 @@ func Fingerprint(title, status, due string, tasks []registry.PhaseTask) string {
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
-// PhaseFingerprint is Fingerprint over a registry.Phase.
-func PhaseFingerprint(ph registry.Phase) string {
-	return Fingerprint(ph.Title, ph.Status, ph.Due, ph.Tasks)
+// MissionFingerprint is Fingerprint over a registry.Mission.
+func MissionFingerprint(mission registry.Mission) string {
+	return Fingerprint(mission.Title, mission.Status, mission.Due, mission.Tasks)
 }
 
 // MergeGitHubTasks applies GitHub-side checkbox/marker states onto the local
@@ -244,8 +244,8 @@ func PhaseFingerprint(ph registry.Phase) string {
 // matches and is ignored -- the next push rewrites it (app wins). Local tasks
 // absent from the parsed body keep their state. Returns the merged list and
 // whether any state changed.
-func MergeGitHubTasks(local, github []registry.PhaseTask) ([]registry.PhaseTask, bool) {
-	out := make([]registry.PhaseTask, len(local))
+func MergeGitHubTasks(local, github []registry.MissionTask) ([]registry.MissionTask, bool) {
+	out := make([]registry.MissionTask, len(local))
 	copy(out, local)
 	used := make([]bool, len(github))
 	changed := false
@@ -272,18 +272,18 @@ type IssueSide struct {
 	Body   string
 }
 
-// SyncAction is Reconcile's decision for one linked phase.
+// SyncAction is Reconcile's decision for one linked mission.
 type SyncAction struct {
 	// Push: rewrite the OPEN issue from local state (title + managed checklist
 	// + status footer) -- the app-wins half.
 	Push bool
-	// Close: the phase is locally done and the issue open -- close it after
+	// Close: the mission is locally done and the issue open -- close it after
 	// the edit.
 	Close bool
 	// Pull half (only when !Push): Tasks is the merged local task list to
-	// store (nil = leave tasks untouched); MarkDone moves the phase to done
+	// store (nil = leave tasks untouched); MarkDone moves the mission to done
 	// because the issue closed.
-	Tasks    []registry.PhaseTask
+	Tasks    []registry.MissionTask
 	MarkDone bool
 	// Changed: sync must write the manifest (task states, status, or the
 	// stamp itself changed). NewStamp is the sync_hash to store on success
@@ -292,64 +292,64 @@ type SyncAction struct {
 	NewStamp string
 }
 
-// Reconcile decides, for one linked phase against its fetched issue, what the
+// Reconcile decides, for one linked mission against its fetched issue, what the
 // sync does. The conflict policy, in full:
 //
-//   - THE APP WINS. A phase whose fingerprint differs from its SyncHash stamp
+//   - THE APP WINS. A mission whose fingerprint differs from its SyncHash stamp
 //     was edited locally since the last sync, so its state PUSHES to the open
 //     issue (body checklist + footer rewritten, title updated, closed when
-//     locally done). A never-synced phase (empty stamp) seeds the same way.
-//   - GitHub-side edits apply back only while the phase is UNTOUCHED since the
+//     locally done). A never-synced mission (empty stamp) seeds the same way.
+//   - GitHub-side edits apply back only while the mission is UNTOUCHED since the
 //     stamp: checkbox toggles merge into task states, and a closed issue moves
-//     the phase to done (the long-standing --pull semantics; an unstamped
-//     phase also honors closed->done, preserving pre-sync behavior).
+//     the mission to done (the long-standing --pull semantics; an unstamped
+//     mission also honors closed->done, preserving pre-sync behavior).
 //   - Outward writes never target a CLOSED issue, and sync never reopens one:
-//     a phase re-activated locally while its issue is closed simply diverges
+//     a mission re-activated locally while its issue is closed simply diverges
 //     (nothing pulled, stamp untouched, the app keeps its state) until you
-//     reopen the issue on GitHub or mark the phase done. Reopening is the one
+//     reopen the issue on GitHub or mark the mission done. Reopening is the one
 //     surprising outward write, so it stays a human decision.
 //
 // Granularity is PER PHASE (one stamp), not per task: any local edit to the
-// phase makes the whole phase app-wins for that sync round.
-func Reconcile(ph registry.Phase, gh IssueSide) SyncAction {
-	local := PhaseFingerprint(ph)
-	touched := ph.SyncHash != "" && local != ph.SyncHash
+// mission makes the whole mission app-wins for that sync round.
+func Reconcile(mission registry.Mission, gh IssueSide) SyncAction {
+	local := MissionFingerprint(mission)
+	touched := mission.SyncHash != "" && local != mission.SyncHash
 
 	if gh.Closed {
 		if touched {
 			return SyncAction{} // diverged; the app keeps its state, the closed issue keeps its
 		}
 		act := SyncAction{}
-		tasks := ph.Tasks
-		if merged, chg := MergeGitHubTasks(ph.Tasks, ParseTaskList(gh.Body)); chg {
+		tasks := mission.Tasks
+		if merged, chg := MergeGitHubTasks(mission.Tasks, ParseTaskList(gh.Body)); chg {
 			act.Tasks, tasks = merged, merged
 			act.Changed = true
 		}
-		status := ph.Status
+		status := mission.Status
 		if status != "done" {
 			act.MarkDone = true
 			act.Changed = true
 			status = "done"
 		}
-		act.NewStamp = Fingerprint(ph.Title, status, ph.Due, tasks)
-		if act.NewStamp != ph.SyncHash {
+		act.NewStamp = Fingerprint(mission.Title, status, mission.Due, tasks)
+		if act.NewStamp != mission.SyncHash {
 			act.Changed = true // stamp seed/refresh alone still writes
 		}
 		return act
 	}
 
-	if touched || ph.SyncHash == "" {
-		return SyncAction{Push: true, Close: ph.Status == "done", Changed: true, NewStamp: local}
+	if touched || mission.SyncHash == "" {
+		return SyncAction{Push: true, Close: mission.Status == "done", Changed: true, NewStamp: local}
 	}
 
 	// Local untouched since the stamp: GitHub-side checkbox edits apply.
-	merged, chg := MergeGitHubTasks(ph.Tasks, ParseTaskList(gh.Body))
+	merged, chg := MergeGitHubTasks(mission.Tasks, ParseTaskList(gh.Body))
 	if !chg {
 		return SyncAction{} // both sides quiet; stamp already == local fingerprint
 	}
 	return SyncAction{
 		Tasks:    merged,
 		Changed:  true,
-		NewStamp: Fingerprint(ph.Title, ph.Status, ph.Due, merged),
+		NewStamp: Fingerprint(mission.Title, mission.Status, mission.Due, merged),
 	}
 }

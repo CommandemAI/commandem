@@ -37,15 +37,16 @@ type Branch struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
-// Anchor associates a durable provider session with a roadmap phase. It is
+// Anchor associates a durable provider session with a roadmap Mission. It is
 // recorded only after the annotated turn succeeds, so abandoned drafts and
 // failed turns never create phantom graph metadata.
 type Anchor struct {
-	Project   string    `json:"project"`
-	Session   string    `json:"session"`
-	Source    string    `json:"source,omitempty"`
-	PhaseRef  string    `json:"phase_ref"`
-	CreatedAt time.Time `json:"created_at"`
+	Project          string    `json:"project"`
+	Session          string    `json:"session"`
+	Source           string    `json:"source,omitempty"`
+	MissionRef       string    `json:"mission_ref"`
+	LegacyMissionRef string    `json:"phase_ref,omitempty"` // deprecated read alias
+	CreatedAt        time.Time `json:"created_at"`
 }
 
 func path() string { return support.Path("session_lineage.jsonl") }
@@ -95,10 +96,10 @@ func Load() ([]Branch, error) {
 	return out, nil
 }
 
-// NormalizePhaseRef accepts only this project's canonical Project#N identity.
+// NormalizeMissionRef accepts only this project's canonical Project#N identity.
 // The metadata is local and non-executable, but strict validation keeps stale
 // or cross-project references from silently attaching to the wrong graph.
-func NormalizePhaseRef(project, ref string) (string, bool) {
+func NormalizeMissionRef(project, ref string) (string, bool) {
 	project = strings.TrimSpace(project)
 	ref = strings.TrimSpace(ref)
 	pound := strings.LastIndexByte(ref, '#')
@@ -112,16 +113,20 @@ func NormalizePhaseRef(project, ref string) (string, bool) {
 	return project + "#" + strconv.Itoa(n), true
 }
 
-// RecordAnchor appends one successful phase-to-session association.
+// RecordAnchor appends one successful Mission-to-session association.
 func RecordAnchor(a Anchor) error {
 	a.Project = strings.TrimSpace(a.Project)
 	a.Session = strings.TrimSpace(a.Session)
 	a.Source = strings.TrimSpace(a.Source)
-	ref, ok := NormalizePhaseRef(a.Project, a.PhaseRef)
+	if a.MissionRef == "" {
+		a.MissionRef = a.LegacyMissionRef
+	}
+	a.LegacyMissionRef = ""
+	ref, ok := NormalizeMissionRef(a.Project, a.MissionRef)
 	if !ok || a.Session == "" {
 		return fmt.Errorf("invalid session roadmap anchor")
 	}
-	a.PhaseRef = ref
+	a.MissionRef = ref
 	if a.CreatedAt.IsZero() {
 		a.CreatedAt = time.Now().UTC()
 	}
@@ -149,6 +154,10 @@ func LoadAnchors() ([]Anchor, error) {
 	for sc.Scan() {
 		var a Anchor
 		if json.Unmarshal(sc.Bytes(), &a) == nil {
+			if a.MissionRef == "" {
+				a.MissionRef = a.LegacyMissionRef
+			}
+			a.LegacyMissionRef = ""
 			out = append(out, a)
 		}
 	}
@@ -164,10 +173,10 @@ type Node struct {
 	Account string `json:"account,omitempty"` // provider profile that owns the transcript
 	Root    bool   `json:"root"`              // appears only as a parent (no recorded parent of its own)
 	// Classic graph-algorithm insights (deterministic, computed by Annotate).
-	Degree    int      `json:"degree"`        // undirected edge count (in+out); centrality
-	Hub       bool     `json:"hub,omitempty"` // true for the highest-degree node(s); ties all true
-	Community int      `json:"community"`     // 0-based weakly-connected component id (first-appearance order)
-	PhaseRefs []string `json:"roadmap_refs,omitempty"`
+	Degree      int      `json:"degree"`        // undirected edge count (in+out); centrality
+	Hub         bool     `json:"hub,omitempty"` // true for the highest-degree node(s); ties all true
+	Community   int      `json:"community"`     // 0-based weakly-connected component id (first-appearance order)
+	MissionRefs []string `json:"roadmap_refs,omitempty"`
 }
 
 // Edge connects two sessions. Kind is "branch" (a rewind/fork: directed
@@ -199,7 +208,7 @@ func AttachRoadmapRefs(g *Graph, anchors []Anchor) {
 	for i := range g.Nodes {
 		n := &g.Nodes[i]
 		seen := map[string]bool{}
-		for _, ref := range n.PhaseRefs {
+		for _, ref := range n.MissionRefs {
 			seen[ref] = true
 		}
 		for _, a := range anchors {
@@ -207,9 +216,9 @@ func AttachRoadmapRefs(g *Graph, anchors []Anchor) {
 				(a.Source != "" && n.Source != "" && a.Source != n.Source) {
 				continue
 			}
-			ref, ok := NormalizePhaseRef(a.Project, a.PhaseRef)
+			ref, ok := NormalizeMissionRef(a.Project, a.MissionRef)
 			if ok && !seen[ref] {
-				n.PhaseRefs = append(n.PhaseRefs, ref)
+				n.MissionRefs = append(n.MissionRefs, ref)
 				seen[ref] = true
 			}
 		}

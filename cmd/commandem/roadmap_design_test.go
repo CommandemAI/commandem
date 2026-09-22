@@ -47,8 +47,8 @@ func designRun(t *testing.T, args ...string) string {
 }
 
 type designPayload struct {
-	Phases     []roadmap.PhaseView     `json:"missions"`
-	Milestones []roadmap.MilestoneView `json:"campaigns"`
+	Missions  []roadmap.MissionView  `json:"missions"`
+	Campaigns []roadmap.CampaignView `json:"campaigns"`
 }
 
 func designJSON(t *testing.T) designPayload {
@@ -65,11 +65,11 @@ func TestRoadmapDesignLinkRoundTrip(t *testing.T) {
 	designRun(t, "--set", "1", "--design", "docs/plan.md")
 	designRun(t, "--set-campaign", "1", "--design", "https://example.com/design")
 	got := designJSON(t)
-	if got.Phases[0].Design != "docs/plan.md" || got.Phases[0].DesignResolved != filepath.Join(wd, "docs/plan.md") || got.Phases[0].DesignStatus != "draft" {
-		t.Fatalf("phase: %+v", got.Phases[0])
+	if got.Missions[0].Design != "docs/plan.md" || got.Missions[0].DesignResolved != filepath.Join(wd, "docs/plan.md") || got.Missions[0].DesignStatus != "draft" {
+		t.Fatalf("phase: %+v", got.Missions[0])
 	}
-	if got.Milestones[0].Design != "https://example.com/design" || got.Milestones[0].DesignResolved != got.Milestones[0].Design {
-		t.Fatalf("milestone: %+v", got.Milestones[0])
+	if got.Campaigns[0].Design != "https://example.com/design" || got.Campaigns[0].DesignResolved != got.Campaigns[0].Design {
+		t.Fatalf("milestone: %+v", got.Campaigns[0])
 	}
 	out := designRun(t, "--design", "1")
 	if !strings.Contains(out, "# Linked design") || !strings.Contains(out, filepath.Join(wd, "docs/plan.md")) {
@@ -90,7 +90,7 @@ func TestRoadmapDesignApproveGate(t *testing.T) {
 	if code == 0 || !strings.Contains(out, "--approve-design") {
 		t.Fatalf("draft gate: %d %s", code, out)
 	}
-	if designJSON(t).Phases[0].Status != "next" {
+	if designJSON(t).Missions[0].Status != "next" {
 		t.Fatal("refused mutation changed status")
 	}
 	t.Setenv("COMMANDEM_AGENT_RUN", "1")
@@ -104,7 +104,7 @@ func TestRoadmapDesignApproveGate(t *testing.T) {
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
 	designRun(t, "--set", "1", "--approve-design")
 	designRun(t, "--set", "1", "--status", "now")
-	got := designJSON(t).Phases[0]
+	got := designJSON(t).Missions[0]
 	if got.Status != "now" || got.DesignStatus != "approved" {
 		t.Fatalf("approved gate: %+v", got)
 	}
@@ -123,11 +123,11 @@ func TestRoadmapDesignEditDemotes(t *testing.T) {
 	if err := os.WriteFile(path, append(raw, []byte("An edit.\n")...), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if designJSON(t).Phases[0].DesignStatus != "draft" {
+	if designJSON(t).Missions[0].DesignStatus != "draft" {
 		t.Fatal("edit kept approval")
 	}
 	designRun(t, "--set", "1", "--status", "now", "--force")
-	got := designJSON(t).Phases[0]
+	got := designJSON(t).Missions[0]
 	if got.Status != "now" || len(got.Comments) != 1 || got.Comments[0].Text != "moved to now with an unapproved design (--force)" {
 		t.Fatalf("force missing audit: %+v", got)
 	}
@@ -135,7 +135,7 @@ func TestRoadmapDesignEditDemotes(t *testing.T) {
 func TestRoadmapDesignAutoScaffold(t *testing.T) {
 	wd := designFixture(t, "auto")
 	designRun(t, "--add", "Ship new design!")
-	got := designJSON(t).Phases[1]
+	got := designJSON(t).Missions[1]
 	if got.Design != "docs/design-2-ship-new-design.md" || got.DesignStatus != "draft" {
 		t.Fatalf("scaffold: %+v", got)
 	}
@@ -149,7 +149,7 @@ func TestRoadmapDesignAutoScaffold(t *testing.T) {
 		}
 	}
 	designRun(t, "--add-campaign", "Ship the goal")
-	ms := designJSON(t).Milestones[1]
+	ms := designJSON(t).Campaigns[1]
 	if ms.Design == "" {
 		t.Fatal("milestone missing link")
 	}
@@ -167,7 +167,7 @@ func TestRoadmapDesignAutoScaffold(t *testing.T) {
 		t.Fatal(err)
 	}
 	designRun(t, "--add", "Manual design")
-	if designJSON(t).Phases[2].Design != "" {
+	if designJSON(t).Missions[2].Design != "" {
 		t.Fatal("manifest override ignored")
 	}
 }

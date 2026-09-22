@@ -8,7 +8,7 @@ enum CommandemWeek {
         case success(Snapshot)
         case failure(String)
     }
-    struct Phase: Decodable, Identifiable, Equatable {
+    struct Mission: Decodable, Identifiable, Equatable {
         let project: String
         let index: Int
         let title: String
@@ -22,7 +22,7 @@ enum CommandemWeek {
     struct Commitment: Decodable, Identifiable, Equatable {
         let ref: String
         let project: String
-        let phase: Int
+        let mission: Int
         let title: String
         let status: String?
         let committed_at: String
@@ -75,7 +75,7 @@ enum CommandemWeek {
         let generated_at: String
         let needs_you: [CommandemInbox.Item]
         let committed: [Commitment]
-        let candidates: [Phase]
+        let candidates: [Mission]
         let finished: [Finished]
         let reminders: [HomeRemindersPanel.PReminder]
         let usage: Usage
@@ -101,8 +101,8 @@ enum CommandemWeek {
         ["week", committed ? "--uncommit" : "--commit", ref, "--json"]
     }
 
-    static func workDraft(project: String, phase: Int, title: String) -> String {
-        "Let's work on roadmap mission \(project)#\(phase): \(title)."
+    static func workDraft(project: String, mission: Int, title: String) -> String {
+        "Let's work on roadmap mission \(project)#\(mission): \(title)."
     }
 
     // Extract only the explicit identity emitted by workDraft. The metadata is
@@ -114,30 +114,30 @@ enum CommandemWeek {
               let colon = draft[start...].firstIndex(of: ":") else { return nil }
         let ref = draft[start..<colon].trimmingCharacters(in: .whitespacesAndNewlines)
         guard let pound = ref.lastIndex(of: "#"), pound != ref.startIndex,
-              let phase = Int(ref[ref.index(after: pound)...]), phase > 0,
-              String(phase) == ref[ref.index(after: pound)...] else { return nil }
+              let mission = Int(ref[ref.index(after: pound)...]), mission > 0,
+              String(mission) == ref[ref.index(after: pound)...] else { return nil }
         return ref
     }
 
-    static func phaseIdentity(_ ref: String) -> (project: String, phase: Int)? {
+    static func missionIdentity(_ ref: String) -> (project: String, mission: Int)? {
         guard let pound = ref.lastIndex(of: "#"), pound != ref.startIndex,
-              let phase = Int(ref[ref.index(after: pound)...]), phase > 0,
-              String(phase) == ref[ref.index(after: pound)...] else { return nil }
-        return (String(ref[..<pound]), phase)
+              let mission = Int(ref[ref.index(after: pound)...]), mission > 0,
+              String(mission) == ref[ref.index(after: pound)...] else { return nil }
+        return (String(ref[..<pound]), mission)
     }
 }
 
 extension CommandemWeek.Commitment {
     private enum CodingKeys: String, CodingKey {
-        case ref, project, mission, phase, title, status, committed_at, missing
+        case ref, project, mission, legacyMission = "phase", title, status, committed_at, missing
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         ref = try c.decode(String.self, forKey: .ref)
         project = try c.decode(String.self, forKey: .project)
-        phase = try c.decodeIfPresent(Int.self, forKey: .mission)
-            ?? c.decode(Int.self, forKey: .phase)
+        mission = try c.decodeIfPresent(Int.self, forKey: .mission)
+            ?? c.decode(Int.self, forKey: .legacyMission)
         title = try c.decode(String.self, forKey: .title)
         status = try c.decodeIfPresent(String.self, forKey: .status)
         committed_at = try c.decode(String.self, forKey: .committed_at)
@@ -148,8 +148,8 @@ extension CommandemWeek.Commitment {
 struct WeekView: View {
     let model: CommandemModel
     let onOpenProject: (String) -> Void
-    let onOpenPhase: (String, Int) -> Void
-    let onWorkPhase: (String, Int, String) -> Void
+    let onOpenMission: (String, Int) -> Void
+    let onWorkMission: (String, Int, String) -> Void
     let onOpenReceipt: (String) -> Void
     private let preview: CommandemWeek.Snapshot?
 
@@ -160,14 +160,14 @@ struct WeekView: View {
 
     init(model: CommandemModel,
          onOpenProject: @escaping (String) -> Void,
-         onOpenPhase: @escaping (String, Int) -> Void,
-         onWorkPhase: @escaping (String, Int, String) -> Void,
+         onOpenMission: @escaping (String, Int) -> Void,
+         onWorkMission: @escaping (String, Int, String) -> Void,
          onOpenReceipt: @escaping (String) -> Void,
          preview: CommandemWeek.Snapshot? = nil) {
         self.model = model
         self.onOpenProject = onOpenProject
-        self.onOpenPhase = onOpenPhase
-        self.onWorkPhase = onWorkPhase
+        self.onOpenMission = onOpenMission
+        self.onWorkMission = onWorkMission
         self.onOpenReceipt = onOpenReceipt
         self.preview = preview
         _snapshot = State(initialValue: preview)
@@ -306,9 +306,9 @@ struct WeekView: View {
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Work") { onWorkPhase(item.project, item.phase, item.title) }
+                    Button("Work") { onWorkMission(item.project, item.mission, item.title) }
                         .controlSize(.small).disabled(item.missing == true)
-                    Button("Open") { onOpenPhase(item.project, item.phase) }.controlSize(.small)
+                    Button("Open") { onOpenMission(item.project, item.mission) }.controlSize(.small)
                         .disabled(item.missing == true)
                     mutationButton(ref: item.ref, committed: true)
                 }
@@ -318,7 +318,7 @@ struct WeekView: View {
         .weekCard()
     }
 
-    private func agentReady(_ items: [CommandemWeek.Phase]) -> some View {
+    private func agentReady(_ items: [CommandemWeek.Mission]) -> some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             sectionHeader("Agent-ready", count: items.count, icon: "bolt.horizontal.circle",
                           subtitle: "Now and Next missions available to commit")
@@ -334,7 +334,7 @@ struct WeekView: View {
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Open") { onOpenPhase(item.project, item.index) }.controlSize(.small)
+                    Button("Open") { onOpenMission(item.project, item.index) }.controlSize(.small)
                     mutationButton(ref: item.ref, committed: false)
                 }
                 .padding(.vertical, 3)
@@ -364,8 +364,8 @@ struct WeekView: View {
                     }
                     Spacer()
                     if let ref = item.roadmap_refs?.first,
-                       let phase = CommandemWeek.phaseIdentity(ref) {
-                        Button("Mission") { onOpenPhase(phase.project, phase.phase) }.controlSize(.small)
+                       let mission = CommandemWeek.missionIdentity(ref) {
+                        Button("Mission") { onOpenMission(mission.project, mission.mission) }.controlSize(.small)
                             .help("Open \(ref)")
                     }
                     if let runID = item.run_id, !runID.isEmpty {

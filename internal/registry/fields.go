@@ -4,7 +4,7 @@ package registry
 // structured "project conventions" editor (the Commandem app form, and the
 // `commandem manifest` verb) can change the common fields WITHOUT reformatting
 // the file or dropping the user's comments and unmodeled keys. Same doctrine
-// as WritePhases: a targeted line rewrite, not a marshal-and-overwrite.
+// as WriteMissions: a targeted line rewrite, not a marshal-and-overwrite.
 //
 // Top-level scalar fields, tags, and the [roles] bindings are handled here.
 // name/working_dir are intentionally NOT rewritten -- changing a
@@ -155,19 +155,19 @@ func WriteManifestFields(repoPath string, f ManifestFields) error {
 	}
 
 	if f.RolesSuperFloor != "" {
-		lines = tomledit.SetKeyInSection(lines, "roles", "super_floor", encTOMLString(f.RolesSuperFloor), phaseBlockStartPrefix)
+		lines = tomledit.SetKeyInSection(lines, "roles", "super_floor", encTOMLString(f.RolesSuperFloor), missionBlockStartPrefix)
 	}
 	if f.RolesEnforceEdits != "" {
-		lines = tomledit.SetKeyInSection(lines, "roles", "enforce_edits", encTOMLString(f.RolesEnforceEdits), phaseBlockStartPrefix)
+		lines = tomledit.SetKeyInSection(lines, "roles", "enforce_edits", encTOMLString(f.RolesEnforceEdits), missionBlockStartPrefix)
 	}
 	if f.RolesReadCapLines != nil {
-		lines = tomledit.SetKeyInSection(lines, "roles", "read_cap_lines", fmt.Sprint(*f.RolesReadCapLines), phaseBlockStartPrefix)
+		lines = tomledit.SetKeyInSection(lines, "roles", "read_cap_lines", fmt.Sprint(*f.RolesReadCapLines), missionBlockStartPrefix)
 	}
 	if f.RolesTasks != nil {
-		lines = tomledit.SetStringMapInSection(lines, "roles.tasks", f.RolesTasks, cur.RolesTasks, phaseBlockStartPrefix)
+		lines = tomledit.SetStringMapInSection(lines, "roles.tasks", f.RolesTasks, cur.RolesTasks, missionBlockStartPrefix)
 	}
 	if f.Roles != nil {
-		lines = tomledit.SetStringMapInSection(lines, "roles", f.Roles, cur.Roles, phaseBlockStartPrefix)
+		lines = tomledit.SetStringMapInSection(lines, "roles", f.Roles, cur.Roles, missionBlockStartPrefix)
 	}
 
 	out := strings.Join(lines, "\n")
@@ -193,7 +193,7 @@ func topLevelBound(lines []string) int {
 		if strings.HasPrefix(t, "[") {
 			return i
 		}
-		if strings.HasPrefix(t, phaseBlockStartPrefix) {
+		if strings.HasPrefix(t, missionBlockStartPrefix) {
 			return i
 		}
 	}

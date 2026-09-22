@@ -5,26 +5,26 @@ import SwiftUI
 enum RoadmapDesignDocument {
     static let byteLimit = 48 * 1024
 
-    static func statusLabel(_ phase: RoadmapPhase) -> String {
-        phase.design_status == "approved" ? "approved" : "draft"
+    static func statusLabel(_ mission: RoadmapMission) -> String {
+        mission.design_status == "approved" ? "approved" : "draft"
     }
 
-    static func body(_ phase: RoadmapPhase) -> String {
-        let text = phase.design_body ?? ""
+    static func body(_ mission: RoadmapMission) -> String {
+        let text = mission.design_body ?? ""
         guard text.utf8.count > byteLimit else { return text }
         let bytes = Array(text.utf8.prefix(byteLimit))
         guard let newline = bytes.lastIndex(of: 10) else { return "" }
         return String(decoding: bytes[...newline], as: UTF8.self)
     }
 
-    static func isTruncated(_ phase: RoadmapPhase) -> Bool {
-        phase.design_truncated == true || (phase.design_body ?? "").utf8.count > byteLimit
+    static func isTruncated(_ mission: RoadmapMission) -> Bool {
+        mission.design_truncated == true || (mission.design_body ?? "").utf8.count > byteLimit
     }
 }
 
 /// The per-item body payload of `roadmap <project> --design N --json`. The
 /// whole-roadmap list carries only design_status + design_resolved (~500
-/// phases are decoded per tab open); the body is fetched for ONE phase when
+/// missions are decoded per tab open); the body is fetched for ONE mission when
 /// its detail sheet opens, and rendered inside that sheet's document.
 struct RoadmapDesignPayload: Decodable {
     struct Info: Decodable {
@@ -33,17 +33,17 @@ struct RoadmapDesignPayload: Decodable {
         var design_body: String?
         var design_truncated: Bool?
     }
-    let phase: Int
+    let mission: Int
     let design: Info
 }
 
 /// The live row's design STRIP: status pill + actions, never the body. The
-/// selected phase is a live SwiftUI row spliced into the roadmap document,
+/// selected mission is a live SwiftUI row spliced into the roadmap document,
 /// and a 48 KB markdown body laid out there is the roadmap-wedge class
 /// (RoadmapDocProbeTests, 43.7x); the body lives in the detail sheet, which
 /// is one NSTextView document.
 struct RoadmapDesignSection: View {
-    let phase: RoadmapPhase
+    let mission: RoadmapMission
     let approve: () -> Void
     let open: () -> Void
     let details: () -> Void
@@ -51,14 +51,14 @@ struct RoadmapDesignSection: View {
     var body: some View {
         HStack(spacing: 8) {
             Text("Design").font(.caption.bold())
-            Text(RoadmapDesignDocument.statusLabel(phase))
+            Text(RoadmapDesignDocument.statusLabel(mission))
                 .font(.caption2)
                 .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(phase.design_status == "approved" ? Color.green.opacity(0.18) : Color.orange.opacity(0.18), in: Capsule())
+                .background(mission.design_status == "approved" ? Color.green.opacity(0.18) : Color.orange.opacity(0.18), in: Capsule())
             Button("Read", action: details).buttonStyle(.link).font(.caption)
             Spacer()
             Button("Approve", action: approve)
-                .disabled(phase.design_status == "approved" || !(phase.design_resolved ?? "").hasPrefix("/"))
+                .disabled(mission.design_status == "approved" || !(mission.design_resolved ?? "").hasPrefix("/"))
             Button("Open in editor", action: open)
         }
         .controlSize(.small)

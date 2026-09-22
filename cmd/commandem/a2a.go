@@ -102,7 +102,7 @@ func cmdA2A(cmd *cobra.Command, args []string) int {
 
 // cmdA2AAsk is Tier 2 of the A2A ladder (phase 388.4): ASK a question about
 // a peer project, NEVER task it. The v1 answer is DETERMINISTIC -- composed
-// read-only from real fleet state (the peer's now/next roadmap phases, its
+// read-only from real fleet state (the peer's now/next roadmap missions, its
 // last run receipt, its board thread tail) with NO model call and NO
 // interpretation of the question text, so "ask-never-task" holds by
 // construction: there is no interpreter for an injected directive to reach.
@@ -144,19 +144,19 @@ func cmdA2AAsk(cmd *cobra.Command, args []string) int {
 // on-disk readers it calls; each section degrades to absence, never errors.
 func a2aComposeAnswer(name, workingDir string) string {
 	var b strings.Builder
-	// The peer's current work: now phase, then up to two next.
+	// The peer's current work: now mission, then up to two next.
 	if cfg, err := registry.LoadManifest(filepath.Clean(board.ExpandHome(workingDir))); err == nil {
 		rm := cfg.RoadmapValue()
 		now, nexts := "", []string{}
-		for _, ph := range rm.Phases {
-			switch ph.Status {
+		for _, mission := range rm.Missions {
+			switch mission.Status {
 			case "now":
 				if now == "" {
-					now = ph.Title
+					now = mission.Title
 				}
 			case "next":
 				if len(nexts) < 2 {
-					nexts = append(nexts, ph.Title)
+					nexts = append(nexts, mission.Title)
 				}
 			}
 		}

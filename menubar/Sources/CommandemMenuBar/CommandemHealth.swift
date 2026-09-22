@@ -50,7 +50,7 @@ enum CommandemHealth {
 
     // applyFix runs the surgical auto-fix for ONE check on one project
     // (`commandem health <project> --apply --check <name>`). The Go core owns the
-    // fix (scaffold polaris.toml, seed a roadmap phase, install hooks, ...);
+    // fix (scaffold polaris.toml, seed a roadmap mission, install hooks, ...);
     // this is pure transport. Returns true on a clean exit.
     static func applyFix(commandemPath: String?, project: String,
                          check: String) async -> Bool {

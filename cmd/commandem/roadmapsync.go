@@ -47,7 +47,7 @@ const noAutoSyncEnv = "COMMANDEM_NO_ROADMAP_AUTOSYNC"
 // runRoadmapSync is the engine behind `roadmap --sync` and `roadmap --pull`
 // (and, via the detached auto-spawn, the app's opportunistic sync). It
 // serializes against concurrent syncs of the same project with a flock, then
-// reconciles each linked phase per the app-wins policy. Per-issue failures
+// reconciles each linked mission per the app-wins policy. Per-issue failures
 // (offline, unauthenticated, missing remote) are noted and SKIPPED -- a sync
 // can degrade to a no-op but not to an error, so it exits 0 unless gh itself
 // is missing (the explicit-invocation honesty line, matching --promote).
@@ -64,11 +64,11 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	phases := cfg.Phases
+	missions := cfg.Missions
 
 	linked := 0
-	for _, ph := range phases {
-		if ph.Issue > 0 {
+	for _, mission := range missions {
+		if mission.Issue > 0 {
 			linked++
 		}
 	}
@@ -86,54 +86,54 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 	type outcome struct {
 		issue int
 		act   roadmap.SyncAction
-		// pushedAgainst is the phase fingerprint the push represented; the
-		// stamp applies only while the fresh phase still matches it.
+		// pushedAgainst is the mission fingerprint the push represented; the
+		// stamp applies only while the fresh mission still matches it.
 		pushedAgainst string
 	}
 	var outcomes []outcome
 	skipped := 0
-	for i := range phases {
-		ph := phases[i]
-		if ph.Issue <= 0 {
+	for i := range missions {
+		mission := missions[i]
+		if mission.Issue <= 0 {
 			continue
 		}
-		gh, err := ghIssueView(ctx, wd, ph.Issue)
+		gh, err := ghIssueView(ctx, wd, mission.Issue)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "commandem: issue #%d unreachable (offline or no remote?) -- skipped: %v\n", ph.Issue, err)
+			fmt.Fprintf(os.Stderr, "commandem: issue #%d unreachable (offline or no remote?) -- skipped: %v\n", mission.Issue, err)
 			skipped++
 			continue
 		}
-		act := roadmap.Reconcile(ph, gh)
+		act := roadmap.Reconcile(mission, gh)
 		if act.Push {
 			if mode == roadmapSyncPullOnly {
-				fmt.Printf("  Mission %d %q has app-side edits (push them with --sync)\n", i+1, ph.Title)
+				fmt.Printf("  Mission %d %q has app-side edits (push them with --sync)\n", i+1, mission.Title)
 				continue // app wins; pushing is --sync's job, --pull stays read-only
 			}
-			body := roadmap.UpsertStatusFooter(roadmap.UpsertTaskBlock(gh.Body, ph.Tasks), ph.Status, ph.Due)
-			if err := ghIssueEdit(ctx, wd, ph.Issue, ph.Title, body); err != nil {
-				fmt.Fprintf(os.Stderr, "commandem: issue #%d edit failed -- skipped: %v\n", ph.Issue, err)
+			body := roadmap.UpsertStatusFooter(roadmap.UpsertTaskBlock(gh.Body, mission.Tasks), mission.Status, mission.Due)
+			if err := ghIssueEdit(ctx, wd, mission.Issue, mission.Title, body); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: issue #%d edit failed -- skipped: %v\n", mission.Issue, err)
 				continue
 			}
 			if act.Close {
-				if err := ghIssueClose(ctx, wd, ph.Issue); err != nil {
-					fmt.Fprintf(os.Stderr, "commandem: issue #%d close failed: %v\n", ph.Issue, err)
+				if err := ghIssueClose(ctx, wd, mission.Issue); err != nil {
+					fmt.Fprintf(os.Stderr, "commandem: issue #%d close failed: %v\n", mission.Issue, err)
 				} else {
-					fmt.Printf("  Mission %d %q -> pushed to #%d and closed it\n", i+1, ph.Title, ph.Issue)
+					fmt.Printf("  Mission %d %q -> pushed to #%d and closed it\n", i+1, mission.Title, mission.Issue)
 				}
 			} else {
-				fmt.Printf("  Mission %d %q -> pushed to #%d\n", i+1, ph.Title, ph.Issue)
+				fmt.Printf("  Mission %d %q -> pushed to #%d\n", i+1, mission.Title, mission.Issue)
 			}
-			outcomes = append(outcomes, outcome{issue: ph.Issue, act: act, pushedAgainst: roadmap.PhaseFingerprint(ph)})
+			outcomes = append(outcomes, outcome{issue: mission.Issue, act: act, pushedAgainst: roadmap.MissionFingerprint(mission)})
 			continue
 		}
 		if act.Changed {
 			if act.MarkDone {
-				fmt.Printf("  Mission %d %q -> done (issue #%d closed)\n", i+1, ph.Title, ph.Issue)
+				fmt.Printf("  Mission %d %q -> done (issue #%d closed)\n", i+1, mission.Title, mission.Issue)
 			}
 			if act.Tasks != nil {
-				fmt.Printf("  Mission %d %q <- task states from #%d\n", i+1, ph.Title, ph.Issue)
+				fmt.Printf("  Mission %d %q <- task states from #%d\n", i+1, mission.Title, mission.Issue)
 			}
-			outcomes = append(outcomes, outcome{issue: ph.Issue, act: act})
+			outcomes = append(outcomes, outcome{issue: mission.Issue, act: act})
 		}
 	}
 	if len(outcomes) == 0 {
@@ -146,14 +146,14 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 	}
 
 	// Fresh-state write-back: apply pulls + stamps onto the manifest as it is
-	// NOW, keyed by issue number. A phase edited since our snapshot skips its
+	// NOW, keyed by issue number. A mission edited since our snapshot skips its
 	// write-back (that edit's own auto-sync re-runs the reconcile).
 	fresh, err := registry.LoadManifest(wd)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: re-read for write-back: %v\n", err)
 		return 1
 	}
-	fp := fresh.Phases
+	fp := fresh.Missions
 	wrote := false
 	now := time.Now().Format(time.RFC3339)
 	for _, oc := range outcomes {
@@ -161,7 +161,7 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 			if fp[i].Issue != oc.issue {
 				continue
 			}
-			cur := roadmap.PhaseFingerprint(fp[i])
+			cur := roadmap.MissionFingerprint(fp[i])
 			switch {
 			case oc.pushedAgainst != "":
 				if cur != oc.pushedAgainst {
@@ -170,7 +170,7 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 				fp[i].SyncHash, fp[i].SyncedAt = oc.act.NewStamp, now
 				wrote = true
 			default:
-				// A pull applies only while the phase is STILL untouched
+				// A pull applies only while the mission is STILL untouched
 				// since its stamp (or unstamped) -- app wins to the last
 				// millisecond.
 				if fp[i].SyncHash != "" && cur != fp[i].SyncHash {
@@ -192,7 +192,7 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 		}
 	}
 	if wrote {
-		if err := registry.WritePhases(wd, fp); err != nil {
+		if err := registry.WriteMissions(wd, fp); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
 		}
@@ -205,17 +205,17 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 // a roadmap mutation (push the edit through promptly) and on a plain roadmap
 // read (the app's tab open; debounced to stay bounded + quiet). It never
 // blocks, never errors, and is a no-op when nothing is linked or gh is absent.
-func maybeAutoSyncRoadmap(wd, project string, phases []registry.Phase, afterMutation bool) {
+func maybeAutoSyncRoadmap(wd, project string, missions []registry.Mission, afterMutation bool) {
 	if os.Getenv(noAutoSyncEnv) == "1" || project == "" {
 		return
 	}
 	linked, dirty := false, false
-	for _, ph := range phases {
-		if ph.Issue <= 0 {
+	for _, mission := range missions {
+		if mission.Issue <= 0 {
 			continue
 		}
 		linked = true
-		if roadmap.PhaseFingerprint(ph) != ph.SyncHash {
+		if roadmap.MissionFingerprint(mission) != mission.SyncHash {
 			dirty = true
 		}
 	}
@@ -352,7 +352,7 @@ func ghIssueEdit(ctx context.Context, workingDir string, number int, title, body
 	return c.Run()
 }
 
-// ghIssueClose closes a linked issue (a phase marked done in the app).
+// ghIssueClose closes a linked issue (a mission marked done in the app).
 func ghIssueClose(ctx context.Context, workingDir string, number int) error {
 	c := exec.CommandContext(ctx, "gh", "issue", "close", strconv.Itoa(number))
 	c.Dir = workingDir

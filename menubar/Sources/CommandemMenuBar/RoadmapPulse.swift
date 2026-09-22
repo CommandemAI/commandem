@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The roadmap read the way a PROJECT MANAGER reads one.
 ///
-/// The pane used to answer "what phases exist?" -- a list, in status order,
+/// The pane used to answer "what missions exist?" -- a list, in status order,
 /// with edit affordances. That is a task inventory, not a roadmap. A PM opens
 /// a roadmap to answer four different questions, in this order: what is in
 /// flight right now, is any of it at risk, are we actually moving, and how far
@@ -13,22 +13,22 @@ import SwiftUI
 /// stored state, nothing for a user to maintain. A number a PM has to keep
 /// up to date by hand is a number that is wrong by Thursday.
 struct RoadmapPulse: Equatable {
-    /// Phases in `now`. The single most useful number on a roadmap and the one
+    /// Missions in `now`. The single most useful number on a roadmap and the one
     /// most consistently missing.
     var inFlight: Int = 0
     var queued: Int = 0
     var shipped: Int = 0
     var later: Int = 0
-    /// Milestones past their due date and not done.
+    /// Campaigns past their due date and not done.
     var overdue: [String] = []
-    /// Milestones due inside dueSoonDays and not done.
+    /// Campaigns due inside dueSoonDays and not done.
     var dueSoon: [String] = []
-    /// Open phases with no milestone: work that supports no stated goal. A PM
+    /// Open missions with no campaign: work that supports no stated goal. A PM
     /// treats this as a question, not an error -- sometimes the goal is just
     /// unstated, and sometimes the work genuinely should not be happening.
     var unanchored: Int = 0
-    /// Tasks across in-flight phases, so progress reads inside a phase and not
-    /// only between phases.
+    /// Tasks across in-flight missions, so progress reads inside a mission and not
+    /// only between missions.
     var taskDone: Int = 0
     var taskTotal: Int = 0
 
@@ -46,7 +46,7 @@ struct RoadmapPulse: Equatable {
     var atRisk: Int { overdue.count + dueSoon.count }
     var openTotal: Int { inFlight + queued + later }
 
-    /// Fraction of all phases that are done. Coarse on purpose: phase counts
+    /// Fraction of all missions that are done. Coarse on purpose: mission counts
     /// are not effort estimates, and dressing them up as a percentage complete
     /// would be the kind of false precision a PM learns to distrust.
     var shippedFraction: Double {
@@ -85,15 +85,15 @@ struct RoadmapPulse: Equatable {
     /// `today` is injected so the date arithmetic is testable -- an overdue
     /// calculation that can only be checked by waiting for Tuesday is not
     /// checked at all.
-    static func compute(phases: [RoadmapPhase],
-                        milestones: [RoadmapMilestone],
+    static func compute(missions: [RoadmapMission],
+                        campaigns: [RoadmapCampaign],
                         today: Date = Date()) -> RoadmapPulse {
         var p = RoadmapPulse()
-        for ph in phases {
-            switch ph.status {
+        for mission in missions {
+            switch mission.status {
             case "now":
                 p.inFlight += 1
-                for t in ph.tasks ?? [] {
+                for t in mission.tasks ?? [] {
                     p.taskTotal += 1
                     if t.effectiveState == "done" { p.taskDone += 1 }
                 }
@@ -101,27 +101,27 @@ struct RoadmapPulse: Equatable {
             case "done": p.shipped += 1
             default: p.later += 1
             }
-            if ph.status != "done",
-               (ph.milestone ?? "").trimmingCharacters(in: .whitespaces).isEmpty {
+            if mission.status != "done",
+               (mission.campaign ?? "").trimmingCharacters(in: .whitespaces).isEmpty {
                 p.unanchored += 1
             }
         }
-        // PHASE due dates count too. This was milestone-only, which made the
-        // at-risk number quietly narrower than it looked: a phase can carry
-        // `roadmap --set N --due` and RoadmapPhase has always decoded it, so a
+        // PHASE due dates count too. This was campaign-only, which made the
+        // at-risk number quietly narrower than it looked: a mission can carry
+        // `roadmap --set N --due` and RoadmapMission has always decoded it, so a
         // roadmap could have overdue WORK while the strip read "0 at risk".
-        // Phases are named as "#N title" so the headline can point at one.
-        for (i, ph) in phases.enumerated() {
-            guard ph.status != "done", let due = ph.due, !due.isEmpty,
+        // Missions are named as "#N title" so the headline can point at one.
+        for (i, mission) in missions.enumerated() {
+            guard mission.status != "done", let due = mission.due, !due.isEmpty,
                   let d = isoDay(due) else { continue }
             let days = Calendar.current.dateComponents([.day],
                                                        from: startOfDay(today),
                                                        to: startOfDay(d)).day ?? 0
-            let label = "#\(i + 1) " + String(ph.title.prefix(40))
+            let label = "#\(i + 1) " + String(mission.title.prefix(40))
             if days < 0 { p.overdue.append(label) }
             else if days <= dueSoonDays { p.dueSoon.append(label) }
         }
-        for m in milestones {
+        for m in campaigns {
             guard (m.status ?? "") != "done",
                   let due = m.due, !due.isEmpty,
                   let d = isoDay(due) else { continue }
@@ -157,7 +157,7 @@ struct RoadmapPulse: Equatable {
 /// The status strip: four numbers and, when it matters, one sentence.
 ///
 /// Reads as a dashboard rather than a list header because that is the job --
-/// a PM should get the state of the project before reading a single phase
+/// a PM should get the state of the project before reading a single mission
 /// title. Attention is spent, not sprayed: exactly one stat can be tinted at
 /// a time (the one that needs you), and the headline appears only when there
 /// is genuinely something to say.
@@ -254,7 +254,7 @@ struct RoadmapPulseStrip: View, Equatable {
     }
 
     /// Shipped vs everything, as one quiet bar. Deliberately unlabelled with a
-    /// percentage: phase counts are not effort, and a "62% complete" would be
+    /// percentage: mission counts are not effort, and a "62% complete" would be
     /// read as a schedule when it is really a tally.
     @ViewBuilder private var progress: some View {
         let total = pulse.shipped + pulse.openTotal

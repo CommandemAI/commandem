@@ -3,17 +3,17 @@ import SwiftUI
 // HomeRoadmapSummary is the command center's roadmap: a LIGHTWEIGHT kanban of
 // the full cross-project roadmap. Now / Next / Later render as columns; Done is
 // a condensed one-line strip (count + the most recent finishes) because a
-// finished phase earns a glance, not a card. Read-only and loaded ONCE (no
+// finished mission earns a glance, not a card. Read-only and loaded ONCE (no
 // poll, no drag, no per-project task fan-out) -- the perf lesson from the full
 // The full Plan workspace is one tap away via onBoard.
 struct HomeRoadmapSummary: View {
     let model: CommandemModel
     let onBoard: () -> Void
 
-    @State private var cards: [CommandemRoadmapBoard.Card] = []
+    @State private var cards: [CommandemRoadmapBoard.Mission] = []
     @State private var loaded = false
 
-    private func lane(_ status: String) -> [CommandemRoadmapBoard.Card] {
+    private func lane(_ status: String) -> [CommandemRoadmapBoard.Mission] {
         cards.filter { $0.status == status }.sorted { $0.project < $1.project }
     }
     private let laneCap = 5
@@ -42,7 +42,7 @@ struct HomeRoadmapSummary: View {
                 // Refresh on every home visit (each .task fire = a view
                 // appearance), but never poll -- the board super-pane is the
                 // live surface. Change-detected assign so an unchanged roadmap
-                // doesn't re-render home. (Load-ONCE was too stale: a phase
+                // doesn't re-render home. (Load-ONCE was too stale: a mission
                 // added mid-session never showed until the view tore down.)
                 let fresh = await CommandemRoadmapBoard.load(commandemPath: model.commandemPath)
                 if fresh != cards { cards = fresh }
@@ -83,7 +83,7 @@ struct HomeRoadmapSummary: View {
                        in: RoundedRectangle(cornerRadius: Radius.md))
     }
 
-    /// Recent phase comments across the fleet (phase 289: they lived only in
+    /// Recent mission comments across the fleet (mission 289: they lived only in
     /// the roadmap detail). Five flat rows, newest first -- the short-shallow
     /// list the scrolled-region doctrine explicitly exempts. Tapping a row
     /// opens the board, where the full thread lives.
@@ -126,7 +126,7 @@ struct HomeRoadmapSummary: View {
                 Text("Done \(done.count)").font(.caption).fontWeight(.semibold)
                     .foregroundStyle(.secondary)
                 // suffix(3): the board JSON is manifest order, so the LAST done
-                // phases are the newest finishes.
+                // missions are the newest finishes.
                 ForEach(done.suffix(3), id: \.id) { card in
                     Text(card.title)
                         .font(.caption2).lineLimit(1).truncationMode(.tail)
@@ -154,8 +154,8 @@ struct HomeRoadmapSummary: View {
 struct HomeRoadmapSummaryRow: View, Equatable {
     let title: String
     let project: String
-    // The phase's STORED 1-based index -- the stable address `roadmap --set N`
-    // edits and conversation references ("phase 38") use. Shown as a subtle
+    // The mission's STORED 1-based index -- the stable address `roadmap --set N`
+    // edits and conversation references ("mission 38") use. Shown as a subtle
     // #N so the app views correlate with the CLI; it reads out-of-sequence in
     // workflow-sorted lanes by design (an address, not a rank).
     let index: Int
@@ -173,7 +173,7 @@ struct HomeRoadmapSummaryRow: View, Equatable {
 
     var body: some View {
         // A card tap navigates PRECISELY (272 leg 3): the commandem://roadmap
-        // deep link lands on THIS phase (project -> Roadmap tab -> phase),
+        // deep link lands on THIS mission (project -> Roadmap tab -> mission),
         // not the generic board.
         Button {
             if let url = URL(string: "commandem://roadmap/\(project)/\(index)") {
@@ -200,7 +200,7 @@ struct HomeRoadmapSummaryRow: View, Equatable {
         .contextMenu {
             Button("Open in Plan") { onBoard() }
             if issue > 0 {
-                // A promoted phase's canonical shared copy (gh-backed; the
+                // A promoted mission's canonical shared copy (gh-backed; the
                 // browser is the confirm surface, nothing mutates).
                 Button("Open issue #\(issue) on GitHub") {
                     let p = Process()

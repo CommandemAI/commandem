@@ -846,7 +846,7 @@ header h1 a#brand-home:hover { opacity: 0.75; }
         h += '</div>';
       }
       h += '<div class="qhead">' + d.active + ' active &middot; ' + d.missions_done + '/' + d.missions_total + ' Missions overall</div>';
-      // Read-only kanban board of every phase, grouped by status.
+      // Read-only kanban board of every mission, grouped by status.
       var cards = d.missions || [];
       if (cards.length) {
         var cols = ['later', 'next', 'now', 'done'];

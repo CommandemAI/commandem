@@ -153,17 +153,17 @@ final class TickCostProbeTests: XCTestCase {
     func testWhatATickCostsForTheRoadmapPaneVersusTheGlance() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
                           "set COMMANDEM_PROBES=1 to run the tick-cost probe")
-        let phases: [RoadmapPhase] = (0..<40).map { i in
-            RoadmapPhase(title: "Phase \(i): a realistic roadmap title of the length these run to",
+        let missions: [RoadmapMission] = (0..<40).map { i in
+            RoadmapMission(title: "Mission \(i): a realistic roadmap title of the length these run to",
                          status: ["now", "next", "later", "done"][i % 4], note: nil,
-                         milestone: i % 2 == 0 ? "Ship publicly" : nil,
+                         campaign: i % 2 == 0 ? "Ship publicly" : nil,
                          tasks: [RoadmapTask(title: "a", done: true, state: nil),
                                  RoadmapTask(title: "b", done: false, state: nil)])
         }
-        let milestones = [RoadmapMilestone(title: "Ship publicly", why: "the growth channel",
+        let campaigns = [RoadmapCampaign(title: "Ship publicly", why: "the growth channel",
                                            status: "now", due: nil,
-                                           phases_done: 3, phases_total: 5)]
-        let order = Array(phases.indices.filter { phases[$0].status != "done" })
+                                           missions_done: 3, missions_total: 5)]
+        let order = Array(missions.indices.filter { missions[$0].status != "done" })
         let ticks = 30
 
         var docArm: [TimeInterval] = [], glanceArm: [TimeInterval] = []
@@ -173,10 +173,10 @@ final class TickCostProbeTests: XCTestCase {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         DecoratedDocInlineView(
-                            text: RoadmapView.milestonesDoc(milestones: milestones,
-                                                            display: [0], phases: phases))
+                            text: RoadmapView.campaignsDoc(campaigns: campaigns,
+                                                            display: [0], missions: missions))
                         DecoratedDocInlineView(
-                            text: RoadmapView.editorDoc(phases: phases, order: order,
+                            text: RoadmapView.editorDoc(missions: missions, order: order,
                                                         selected: nil))
                     }
                 }
@@ -186,7 +186,7 @@ final class TickCostProbeTests: XCTestCase {
             glanceArm.append(tickPass({ i in
                 ScrollView {
                     DecoratedDocInlineView(
-                        text: RoadmapView.glanceDoc(phases: phases, milestones: milestones,
+                        text: RoadmapView.glanceDoc(missions: missions, campaigns: campaigns,
                                                     order: Array(order.prefix(12)),
                                                     hiddenOpen: max(0, order.count - 12),
                                                     doneCount: 10))
@@ -233,11 +233,11 @@ final class TickCostProbeTests: XCTestCase {
     }
 
     /// WHERE does the pane's 17.5ms/tick go? First cut: does it SCALE with
-    /// phase count (per-item work -- documents, lazy lists) or stay FLAT
+    /// mission count (per-item work -- documents, lazy lists) or stay FLAT
     /// (fixed chrome -- the Picker, the banners, the panels)? Those are two
     /// very different fixes, and guessing between them is how this session
     /// already lost an evening to the mount probe.
-    func testRoadmapTickCostVersusPhaseCount() throws {
+    func testRoadmapTickCostVersusMissionCount() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
                           "set COMMANDEM_PROBES=1 to run the tick-cost probe")
         let m = CommandemModel()
@@ -254,25 +254,25 @@ final class TickCostProbeTests: XCTestCase {
             }
             let t = reps.min() ?? 0
             perTick[n] = Double(us(t)) / Double(ticks)
-            print("tick-scale: phases=\(n) per-tick=\(us(t) / ticks)us total=\(us(t))us")
+            print("tick-scale: missions=\(n) per-tick=\(us(t) / ticks)us total=\(us(t))us")
         }
 
         // THE PROPERTY THAT MAKES THE FULL PANE THE DEFAULT, asserted rather
         // than admired. Before DocMemo the pane rebuilt its whole attributed
         // string every render: ~4.1ms fixed plus ~71us PER PHASE PER TICK, so
         // the cost grew with the roadmap and a big roadmap wedged. Memoized,
-        // the per-tick cost is flat -- measured 2427us at 0 phases and 2685us
+        // the per-tick cost is flat -- measured 2427us at 0 missions and 2685us
         // at 120.
         //
         // A ratio, not an absolute: this runs on whatever machine and load is
         // going, and the question is not "is it fast" but "does it SCALE".
-        // A regression that reintroduces per-phase work (a new un-memoized doc
+        // A regression that reintroduces per-mission work (a new un-memoized doc
         // site, most likely) shows up here as growth even when the box is slow.
         let base = perTick[0] ?? 0, big = perTick[120] ?? 0
         XCTAssertGreaterThan(base, 0, "probe measured nothing")
         XCTAssertLessThan(big / max(base, 0.001), 2.0,
-                          "roadmap per-tick cost must stay FLAT with phase count "
-                          + "(0 phases \(Int(base))us -> 120 phases \(Int(big))us). Growth here "
+                          "roadmap per-tick cost must stay FLAT with mission count "
+                          + "(0 missions \(Int(base))us -> 120 missions \(Int(big))us). Growth here "
                           + "means a doc site stopped going through DocMemo, which is what made "
                           + "the full pane cheap enough to be the default.")
     }

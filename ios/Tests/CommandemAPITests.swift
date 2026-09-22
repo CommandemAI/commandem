@@ -257,14 +257,14 @@ final class CommandemAPITests: XCTestCase {
                        "Bearer test-token-test-token-test-token-xx")
     }
 
-    func testRoadmapDecodesRollupAndCards() async throws {
+    func testRoadmapDecodesRollupAndMissions() async throws {
         StubURLProtocol.reset(body: #"{"projects":[{"project":"commandem","now":"Mobile hardening","missions_done":3,"missions_total":5}],"active":1,"missions_done":3,"missions_total":5,"missions":[{"project":"commandem","working_dir":"/tmp/project","index":434,"title":"Mobile hardening","status":"now","tasks_done":3,"tasks_total":5,"last_comment":"shipped one rung"}]}"#)
         let api = freshAPI()
         let roadmap = try await api.roadmap()
         XCTAssertEqual(roadmap.active, 1)
         XCTAssertEqual(roadmap.projects[0].now, "Mobile hardening")
-        XCTAssertEqual(roadmap.cards[0].index, 434)
-        XCTAssertEqual(roadmap.cards[0].lastComment, "shipped one rung")
+        XCTAssertEqual(roadmap.missions[0].index, 434)
+        XCTAssertEqual(roadmap.missions[0].lastComment, "shipped one rung")
         let request = StubURLProtocol.captured[0].request
         XCTAssertEqual(request.url?.path, "/api/roadmap")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"),

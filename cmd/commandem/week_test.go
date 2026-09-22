@@ -18,9 +18,9 @@ func TestGatherWeekRunsSourcesConcurrentlyAndSortsStable(t *testing.T) {
 	pause := func() { time.Sleep(40 * time.Millisecond) }
 	c := weekCollectors{
 		inbox: func(context.Context, time.Time) []inboxItem { pause(); return []inboxItem{{Project: "z"}} },
-		roadmap: func() []roadmap.Card {
+		roadmap: func() []roadmap.MissionCard {
 			pause()
-			return []roadmap.Card{
+			return []roadmap.MissionCard{
 				{Project: "z", Index: 3, Status: "next"},
 				{Project: "b", Index: 2, Status: "now"},
 				{Project: "a", Index: 4, Status: "now"},
@@ -63,7 +63,7 @@ func TestGatherWeekRunsSourcesConcurrentlyAndSortsStable(t *testing.T) {
 func TestGatherWeekSurfacesCommitmentLoadError(t *testing.T) {
 	c := weekCollectors{
 		inbox:     func(context.Context, time.Time) []inboxItem { return nil },
-		roadmap:   func() []roadmap.Card { return nil },
+		roadmap:   func() []roadmap.MissionCard { return nil },
 		reminders: func(time.Time) []Reminder { return nil },
 		usage:     func(time.Time) fleetUsageReport { return fleetUsageReport{} },
 		digest:    func() json.RawMessage { return nil },
@@ -80,7 +80,7 @@ func TestWeekCommitmentStateRoundTripAndRemove(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	week := "2026-W38"
 	now := time.Date(2026, 9, 19, 12, 0, 0, 0, time.UTC)
-	item := weekCommitment{Ref: "Commandem#505", Project: "Commandem", Phase: 505, Title: "Power worker", CommittedAt: now}
+	item := weekCommitment{Ref: "Commandem#505", Project: "Commandem", Mission: 505, Title: "Power worker", CommittedAt: now}
 	if err := mutateWeekCommitment(week, item, false); err != nil {
 		t.Fatal(err)
 	}
@@ -133,9 +133,9 @@ func TestJoinWeekReceiptRefsUsesSessionIdentityAndKeepsUnlinkedEvidence(t *testi
 		{Project: "Commandem", Task: "too old", Reason: "verified", SessionID: "session-1", FinishedAt: now.AddDate(0, 0, -8)},
 	}
 	anchors := []sessiongraph.Anchor{
-		{Project: "Commandem", Session: "session-1", PhaseRef: "Commandem#505"},
-		{Project: "Commandem", Session: "session-1", PhaseRef: "Commandem#505"},
-		{Project: "Commandem", Session: "session-1", PhaseRef: "Other#12"},
+		{Project: "Commandem", Session: "session-1", MissionRef: "Commandem#505"},
+		{Project: "Commandem", Session: "session-1", MissionRef: "Commandem#505"},
+		{Project: "Commandem", Session: "session-1", MissionRef: "Other#12"},
 	}
 	got := joinWeekReceiptRefs(receipts, anchors, now.AddDate(0, 0, -7))
 	if len(got) != 3 {

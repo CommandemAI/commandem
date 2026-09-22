@@ -2,7 +2,7 @@ import XCTest
 import AppKit
 @testable import CommandemMenuBar
 
-/// The roadmap's open phases were drawn ON TOP of the "Done" header and its
+/// The roadmap's open missions were drawn ON TOP of the "Done" header and its
 /// rows -- reported three times before it was localized. The cause was not
 /// decoration geometry (two earlier fixes looked there and missed) but the
 /// DOCUMENT HEIGHT CONTRACT: sizeThatFits ignored textContainerInset in both
@@ -20,12 +20,12 @@ final class DocHeightTests: XCTestCase {
         return (lm, container)
     }
 
-    /// A long wrapping document, like a roadmap phase list.
+    /// A long wrapping document, like a roadmap mission list.
     private func longDoc() -> NSAttributedString {
         let out = NSMutableAttributedString()
         for i in 0..<12 {
             out.append(NSAttributedString(
-                string: "#\(i) A phase title long enough that it wraps across more than one line at the widths this pane actually uses in the app.\n",
+                string: "#\(i) A mission title long enough that it wraps across more than one line at the widths this pane actually uses in the app.\n",
                 attributes: [.font: NSFont.systemFont(ofSize: 12)]))
         }
         return out
@@ -79,26 +79,26 @@ final class DocHeightTests: XCTestCase {
     }
 }
 
-// Phase 318 closure evidence: the SPLICE's own content. The owner's
-// 2026-09-03 screenshot (selected-phase note over the adjacent phase's note,
+// Mission 318 closure evidence: the SPLICE's own content. The owner's
+// 2026-09-03 screenshot (selected-mission note over the adjacent mission's note,
 // narrow companion) predates the 191fb5e3 height fix; this test proves the
 // old formula UNDER-REPORTED for exactly the splice's document segments --
 // the long-note editorDoc content at companion width -- so the collision
-// class the fix closed is the one the phase reported. Static off-screen
+// class the fix closed is the one the mission reported. Static off-screen
 // renders were clean (21g, pre-fix) because NSHostingView snapshots do not
 // drive the live width-proposal negotiation -- the recorded off-screen
 // blind spot, which is why this pins the FORMULA rather than a picture.
 extension DocHeightTests {
     func testSpliceSegmentWasUnderMeasuredByTheOldFormula() {
         // The 21g fixture's shape: wrapping titles + paragraph notes.
-        let phases = (0..<3).map { i in
-            RoadmapPhase(
-                title: "Open phase \(i): voice commands (transcript to verb, cost-first routing) with a title long enough to wrap",
+        let missions = (0..<3).map { i in
+            RoadmapMission(
+                title: "Open mission \(i): voice commands (transcript to verb, cost-first routing) with a title long enough to wrap",
                 status: "now",
                 note: "decision \(i): a paragraph of decision history, roots, and incident references long enough to wrap across several lines and stress the document segment's measured height, which is exactly where the note overlap appeared in the field.",
-                milestone: nil)
+                campaign: nil)
         }
-        let doc = RoadmapView.editorDoc(phases: phases, order: [0, 1, 2], selected: nil)
+        let doc = RoadmapView.editorDoc(missions: missions, order: [0, 1, 2], selected: nil)
         let storage = NSTextStorage(attributedString: doc)
         let lm = DecoratedLayoutManager()
         let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))

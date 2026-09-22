@@ -4,15 +4,15 @@ import "testing"
 
 func TestTaskStateCollapse(t *testing.T) {
 	cases := []struct {
-		task PhaseTask
+		task MissionTask
 		want string
 	}{
-		{PhaseTask{}, TaskStatePending},
-		{PhaseTask{Done: true}, TaskStateDone},
-		{PhaseTask{State: TaskStateAsk}, TaskStateAsk},
-		{PhaseTask{State: TaskStateSkip}, TaskStateSkip},
+		{MissionTask{}, TaskStatePending},
+		{MissionTask{Done: true}, TaskStateDone},
+		{MissionTask{State: TaskStateAsk}, TaskStateAsk},
+		{MissionTask{State: TaskStateSkip}, TaskStateSkip},
 		// Done wins over a stray State (defensive).
-		{PhaseTask{Done: true, State: TaskStateAsk}, TaskStateDone},
+		{MissionTask{Done: true, State: TaskStateAsk}, TaskStateDone},
 	}
 	for _, c := range cases {
 		if got := c.task.TaskState(); got != c.want {
@@ -38,7 +38,7 @@ func TestNextTaskStateCycles(t *testing.T) {
 }
 
 func TestSetTaskStateConsistency(t *testing.T) {
-	var pt PhaseTask
+	var pt MissionTask
 	SetTaskState(&pt, TaskStateAsk)
 	if pt.Done || pt.State != TaskStateAsk {
 		t.Errorf("ask: got Done=%v State=%q", pt.Done, pt.State)
