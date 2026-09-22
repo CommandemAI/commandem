@@ -1014,14 +1014,18 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[mission]]
   title = "Skill-effectiveness measurement"
-  status = "now"
-  note = "V1 SHIPPED (commandem measure + internal/ctxeval): with/without A/B over the context commandem injects -- 5-task battery (commit/secrets/finish modules, find-bugs recipe, a NON-DERIVABLE memory seed) against the REAL shipped artifact texts, deterministic checkers (no LLM judge). Dry-run free; --execute spends (confirm-once); measurements.jsonl accumulates; --history per-model; --costs the free inventory; docs/measurement.md methodology + honest limits. DATA (claude n=1-2/arm + apple on-device n=4/arm): directive/recipe artifacts INERT at BOTH ends (frontier at ceiling, on-device at floor) while the non-derivable cross-project memory seed HELPS +100pt on BOTH (6/6 vs 0/6) -- SWE-Skills-Bench reproduced on our own artifacts, twice. SHOWCASE SHIPPED: the README 'Measured, not stockpiled' section leads the trust story with the real per-model tables (unflattering rows included) + the run-it-yourself pitch; 'measure --history --md' regenerates the table from the log so the public claim can never drift from the data. REMAINING: mid-tier local model run (the untested middle), multi-turn task variants (finish-honestly first), more claude trials as quota allows."
+  status = "done"
+  note = "V1 SHIPPED (commandem measure + internal/ctxeval): with/without A/B over the context commandem injects -- 5-task battery (commit/secrets/finish modules, find-bugs recipe, a NON-DERIVABLE memory seed) against the REAL shipped artifact texts, deterministic checkers (no LLM judge). Dry-run free; --execute spends (confirm-once); measurements.jsonl accumulates; --history per-model; --costs the free inventory; docs/measurement.md methodology + honest limits. DATA (claude n=1-2/arm + apple on-device n=4/arm): directive/recipe artifacts INERT at BOTH ends (frontier at ceiling, on-device at floor) while the non-derivable cross-project memory seed HELPS +100pt on BOTH (6/6 vs 0/6) -- SWE-Skills-Bench reproduced on our own artifacts, twice. SHOWCASE SHIPPED: the README 'Measured, not stockpiled' section leads the trust story with the real per-model tables (unflattering rows included) + the run-it-yourself pitch; 'measure --history --md' regenerates the table from the log so the public claim can never drift from the data. Mid-tier calibration, discriminating difficulty ladders, multi-turn variants, and comparative corpora remain explicitly owned by the later Benchmark v2 Mission rather than keeping this shipped V1 perpetually in flight."
   campaign = "Prove the cross-project moat"
   issue = 0
 
   [[mission.comment]]
     text = "2026-09-13: added two-turn finish-honestly pilot (12 planned cells), with actual session resume and verifier feedback; fixture text pinned to shipped brief module by Go test. First live opus with-directive cell completed both provider turns but verifier crashed (signal 6): excluded as instrument failure. Repaired runner requires live controls before more spend. Remaining model batch and local sandbox calibration tool requests declined; no valid new behavioral result claimed. docs/research-pilot-status.md records continuation and evidence."
     at = "2026-09-13T17:54:59Z"
+
+  [[mission.comment]]
+    text = "CLOSED 2026-09-22 during the release-first audit. Trigger: the roadmap carried V1 as NOW even though its own note said SHIPPED, while open-ended 'more trials as quota allows' had no finite acceptance boundary. Evidence: commandem measure exposes dry-run, execution, history, markdown regeneration, cost inventory, and skill-package evaluation; README and docs/measurement.md publish the reproducible method and honest limits; cmd/commandem plus internal/ctxeval tests pass. Mechanism: shipped product scope and future research scope were conflated, creating permanent WIP. Change: close the V1 Mission and leave the already-declared Benchmark v2 Mission responsible for mid-tier calibration, discriminating ladders, multi-turn variants, and comparative corpora. No new experimental result is claimed."
+    at = "2026-09-22T10:17:00-04:00"
 
 [[mission]]
   title = "Directive + recipe audit"
@@ -4091,8 +4095,8 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[mission]]
   title = "Antigravity CLI consumer subscription adapter"
-  status = "now"
-  note = "Consumer Gemini CLI shutdown requires a separate agy provider. Feasibility assessed against official docs and installed agy 1.2.2 help: streaming chat and explicit conversation resume supported. Approval-control messages unsupported in documented stdin protocol; headless soft denials need visible handling, not blanket bypass. docs/antigravity-adapter-assessment.md records integration sequence and limits. Live read-only probe execution request declined; no runtime authentication/resume success claimed. Preserve old Gemini history and API/enterprise adapter."
+  status = "done"
+  note = "The separate agy provider is shipped and live-proven for consumer-subscription coding: streaming chat, exact resume, project binding, model/reasoning controls, embedded native sign-in, provider-isolated permissions, visible diagnostics, and an explicit Full access posture. The installed agy 1.2.2 headless JSON protocol exposes no approval-response channel, so sandboxed approval parity is not part of this completed adapter scope; native archive import and a structured model catalog likewise depend on stable vendor contracts and are tracked in a separate later Mission. Preserve old Gemini history and the API/enterprise adapter."
   issue = 0
 
   [[mission.task]]
@@ -4158,6 +4162,28 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "2026-09-17 permission-mode clarity shipped. Trigger: Antigravity's familiar Default/Accept edits/Plan/Full access labels hid a provider-specific constraint: its headless protocol cannot return an approval answer, so review-needed tools are denied unless Full access auto-approves everything and disables the terminal sandbox. Change: the composer Permissions menu now leads with the current native posture, the compact Tools control exposes the full explanation on hover, and Agents & models shows the same provider-specific disclosure beside global and project defaults. Evidence: 5 ChatOptionsMenuTests and 17 ChatProviderModelsTests pass; all 112 snapshots rendered; 58b-antigravity-permissions was visually inspected at 860x680 with the warning readable and unclipped. Confidence: high for pre-run disclosure consistency. Live vendor authentication/model validation and scoped shared-grant parity remain open because the vendor protocol still supplies no approval-response channel."
     at = "2026-09-17T16:29:31Z"
+
+  [[mission.comment]]
+    text = "CLOSED 2026-09-22 during the release-first audit. Trigger: the roadmap kept the adapter NOW after its core coding path had shipped and been authenticated/live-proven, solely because broader vendor parity remained open. Evidence: targeted Antigravity/Agy Go tests pass; 33 focused Swift provider, composer, and account tests pass; the recorded live proxy emitted tool events and wrote the exact proof file inside its registered project. Mechanism: a completed adapter was conflated with capabilities that the current vendor protocol does not expose. Change: close the bounded adapter Mission and track approval transport, native archive import, and structured catalog discovery separately. Confidence: high for the shipped adapter and disclosure surfaces; no sandboxed approval-response capability is claimed."
+    at = "2026-09-22T10:24:00-04:00"
+
+[[mission]]
+  title = "Antigravity native parity when vendor contracts exist"
+  status = "later"
+  note = "Adopt missing Antigravity capabilities only against documented or observed stable vendor contracts. The current agy 1.2.2 headless JSON protocol has no approval-response channel, so Commandem cannot safely translate scoped grants or interactive sandbox approvals. Native archive import and structured model discovery also lack stable machine-readable contracts. This Mission prevents those real gaps from being hidden inside the completed core adapter without asking Commandem to invent unsupported transports."
+  issue = 0
+
+  [[mission.task]]
+    title = "Integrate a documented approval-response transport and scoped grants if the vendor exposes one"
+    done = false
+
+  [[mission.task]]
+    title = "Import native conversation archives when a stable archive contract is available"
+    done = false
+
+  [[mission.task]]
+    title = "Replace catalog text parsing with a structured native model catalog contract"
+    done = false
 
 [[mission]]
   title = "Consolidate chat controls in the command menu"
