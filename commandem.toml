@@ -6366,4 +6366,31 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "Implemented and verified 2026-09-22. Trigger: users could not clear the unified Notifications feed because its count represented unresolved source work, while mutating approvals, reviews, runs, or attention would be unsafe. Evidence: only board messages had canonical read state; every other row was a live work object. Mechanism: notification presentation was conflated with source lifecycle. Change: added a persistent, 500-entry seen-observation ledger keyed by SHA-256 hashes of stable source identity and revision; Clear All now clears the pane, title-bar, menu-bar, and Dock counts without altering source work, and offers exact Undo. Age is excluded from identity, while changed copy, changed attention snapshots, later installed builds, new IDs, and observations proven absent before recurring resurface automatically. Partial/offline refreshes never prune the ledger. Privacy: persisted values contain hashes, not notification text or commands. Evidence: 16 focused tests cover non-mutation, exact Undo, persistence, bounds, privacy, changed/new/recurring resurfacing, and age stability; the full Go suite and all 1,474 Swift tests pass with 31 intentional skips; 138 snapshots rendered and 43-notification-center.png was inspected at 620 points with the count, Clear All, refresh, row, and focused action unclipped. Confidence: high for state semantics, shared-count wiring, persistence, and production layout."
     at = "2026-09-22T18:17:02Z"
+
+[[mission]]
+  title = "Keep cleared notifications stable across source refreshes"
+  status = "done"
+  note = "Trigger: after Apple-style Clear All, the unified count returned as 10. Evidence: UserDefaults contained 10 persisted seen hashes, but a live reconstruction matched only one current row even though the underlying run/message identities remained the same. Mechanism: observation fingerprints included rendered title/detail copy, which source refreshes can reformat or truncate without creating new work. Change: key ordinary observations by stable source identity and reserve explicit semantic revisions for sources whose same identity can represent a new condition; prove refresh-copy stability while retaining new-ID and new-revision resurfacing."
+  campaign = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+  [[mission.task]]
+    title = "Replace presentation-derived fingerprints with stable source identity"
+    done = true
+
+  [[mission.task]]
+    title = "Bound attention revisions to actionable condition fields"
+    done = true
+
+  [[mission.task]]
+    title = "Restore the current policy-audit refresh contract"
+    done = true
+
+  [[mission.task]]
+    title = "Prove refresh stability and semantic resurfacing"
+    done = true
+
+  [[mission.comment]]
+    text = "Implemented and verified 2026-09-22. Trigger: after Clear All, the unified badge returned to 10. Live evidence: UserDefaults held all 10 SHA-256 seen hashes, but only one matched the refreshed rows although their run/message IDs were unchanged. Mechanism: the fingerprint mixed stable source identity with rendered title/detail/URL fields, so harmless reformatting or truncation minted a new observation; independently, Notifications still called removed policy-audit flag -n, making every refresh partial and preventing absent observations from reconciling. Change: fingerprints now use kind, stable source ID, project, ref, and an explicit semantic revision; attention revisions hash only actionable condition fields and ignore timestamps, ordering, and incidental project churn; policy audit now uses its positional 20 limit. Effect: presentation refreshes stay cleared, while new IDs, changed actionable conditions, later installed builds, and observations proven absent before recurring still resurface. Verification: 18 focused tests, current CLI audit contract with 20 returned rows, full Go suite, and all 1,476 Swift tests passed with 31 intentional skips; the visual suite rendered all 138 snapshots. Confidence: high for the reproduced failure mechanism and fixed refresh semantics. Migration limit: old persisted hashes are intentionally not reverse-mappable, so the installed fix requires one final Clear All to seed stable keys."
+    at = "2026-09-22T19:07:24Z"
 # <<< commandem roadmap <<<

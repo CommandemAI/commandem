@@ -75,7 +75,7 @@ struct NotifItem: Identifiable, Equatable {
     let node: String?      // remote Outpost origin, if any
     let pattern: String?   // approval always-allow pattern, or denial command pattern
     /// Stable source revision not necessarily rendered (for example, the
-    /// installed build date or full attention snapshot). Clear All keys the
+    /// installed build date or actionable attention condition). Clear All keys the
     /// observation, not merely the row's visible copy.
     var revision: String = ""
 }
@@ -89,6 +89,10 @@ struct NotifItem: Identifiable, Equatable {
 final class NotificationCenterStore {
     static let seenDefaultsKey = "commandem.notificationSeenObservations"
     static let seenLimit = 500
+    // `policy audit` takes its count positionally. Keep this visible to the
+    // contract test so a removed `-n` flag cannot silently make every refresh
+    // partial and prevent seen-observation reconciliation again.
+    static let denialArguments = ["policy", "audit", "20", "--json"]
 
     var inboxItems: [CommandemInbox.Item] = []
     var denials: [NotificationDenialRow] = []
@@ -222,11 +226,17 @@ final class NotificationCenterStore {
     static func observationKey(_ item: NotifItem) -> String {
         // Hash persisted identity so notification copy/commands never become a
         // second plaintext history inside UserDefaults.
-        let fields = [item.kind.rawValue, item.id, item.project, item.title,
-                      item.detail, item.ref, item.url ?? "", item.node ?? "",
-                      item.pattern ?? "", item.revision]
-        // JSON length-frames arbitrary user content, avoiding delimiter
-        // collisions while remaining deterministic for an array of strings.
+        //
+        // Rendered copy is deliberately excluded. Inbox titles may be
+        // re-truncated and details may be reformatted by a newer CLI or source
+        // refresh while the run/message/approval is still the SAME work. That
+        // presentation churn must not resurrect a notification the user just
+        // cleared. Sources whose stable id can represent a genuinely new
+        // condition provide an explicit semantic revision instead.
+        let fields = [item.kind.rawValue, item.id, item.project, item.ref,
+                      item.revision]
+        // JSON length-frames arbitrary values, avoiding delimiter collisions
+        // while remaining deterministic for an array of strings.
         let identity = (try? JSONEncoder().encode(fields)) ?? Data()
         return SHA256.hash(data: identity)
             .map { String(format: "%02x", $0) }.joined()
@@ -271,7 +281,7 @@ final class NotificationCenterStore {
 
     private static func fetchDenials(commandemPath: String?) async -> [NotificationDenialRow]? {
         let r = await CommandemExec.capture(commandemPath: commandemPath,
-                                            ["policy", "audit", "-n", "20", "--json"])
+                                            denialArguments)
         guard r.ok, let data = r.output.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let rows = obj["audit"] as? [[String: Any]] else { return nil }
@@ -784,17 +794,12 @@ struct NotificationCenterView: View {
         covered.formUnion(inbox.map(\.project))
         for p in attention where !covered.contains(p.name)
             && !dismissedAttention.contains(p.name) {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys]
-            let revision = (try? encoder.encode(p)).flatMap {
-                String(data: $0, encoding: .utf8)
-            } ?? ""
             out.append(NotifItem(
                 id: "attention:\(p.name)", kind: .attention, urgency: p.urgency ?? 40,
                 project: p.name,
                 title: p.suggest ?? "Needs attention",
                 detail: "", age: "", ref: p.name, url: nil, node: nil, pattern: nil,
-                revision: revision))
+                revision: attentionRevision(p)))
         }
 
         // Board messages use the canonical unread state shared with Home. The
@@ -829,6 +834,31 @@ struct NotificationCenterView: View {
             return $0.id < $1.id
         }
         return out
+    }
+
+    /// Only condition-bearing attention fields belong in notification
+    /// identity. Repository activity, board counts, icon metadata, and link
+    /// check timestamps can change while the same actionable condition remains
+    /// unresolved; including the whole project snapshot caused Clear All rows
+    /// to reappear after ordinary stream refreshes.
+    static func attentionRevision(_ project: CommandemProject) -> String {
+        let checks = (project.checkResults ?? [])
+            .sorted { $0.name < $1.name }
+            .map { "\($0.name)=\($0.ok)" }
+            .joined(separator: "\u{1e}")
+        let urgency = project.urgency.map { String($0) } ?? ""
+        let stalled = project.stalled.map { String($0) } ?? ""
+        let checkOK = project.checkOK.map { String($0) } ?? ""
+        let linksOK = project.links.map { String($0.ok) } ?? ""
+        let brokenCount = project.links?.brokenCount.map { String($0) } ?? ""
+        let linksErrored = project.links?.errored.map { String($0) } ?? ""
+        let fields = [
+            project.bucket ?? "", project.suggest ?? "",
+            urgency, stalled, project.error ?? "", checkOK, checks,
+            linksOK, brokenCount, linksErrored,
+        ]
+        guard let data = try? JSONEncoder().encode(fields) else { return "" }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     /// Keep an optimistic dismissal only while the live attention snapshot is
