@@ -262,6 +262,12 @@ commandem monitor [<pat>]       # synthetic HTTP checks: a [[check]] array
                               #   --watch, --interval 60s, --history. Down
                               #   (3+ consecutive) enters attention.
                               #   State in monitor.json.
+commandem observe --json       # versioned Monitor workspace snapshot over
+                              #   runs, approvals, fleet nodes, provider
+                              #   capacity, HTTP/project health, current
+                              #   notifications, and receipts. Collectors run
+                              #   concurrently; every source reports timing,
+                              #   freshness, count, and any partial error.
 commandem links [<pat>]         # run each project's links_check_command hook
                               #   + report broken links. --json, --install
                               #   (launchd, --interval 24h default),
