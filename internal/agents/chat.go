@@ -19,6 +19,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -283,6 +284,12 @@ type ChatEvent struct {
 	// window renders them as one collapsible call/result row.
 	ToolID    string `json:"tool_id,omitempty"`
 	ToolError bool   `json:"tool_error,omitempty"` // tool_result: is_error
+	// Images are bounded, local references materialized from base64 image
+	// blocks in a tool_result. The bytes stay out of the transcript protocol;
+	// clients that do not understand this additive field still render the
+	// [image] marker retained in Text. A temp-cache path can disappear between
+	// replay and paint, so the UI must treat every reference as optional.
+	Images []ChatImageReference `json:"images,omitempty"`
 	// ratelimit: claude's own rate_limit_event, the only live headroom
 	// signal Anthropic exposes through the CLI. Hard facts, not
 	// estimates — surfaced for the chat banner and persisted (see
@@ -352,6 +359,17 @@ type ChatEvent struct {
 	// chooses -- so this is the only place the actual model is known. Surfacing
 	// it fixes the "the picker says Default but what IS that?" confusion. Additive.
 	Model string `json:"model,omitempty"`
+}
+
+// ChatImageReference is the provider-neutral, bounded handoff for an image
+// emitted by a tool. Path names a private transient-cache file, never a remote
+// URL; MediaType and SizeBytes let the client explain what it is about to load
+// without reading untrusted metadata first.
+type ChatImageReference struct {
+	ID        string `json:"id"`
+	Path      string `json:"path"`
+	MediaType string `json:"media_type"`
+	SizeBytes int    `json:"size_bytes"`
 }
 
 // ChatOpts configures one proxy session.
@@ -837,23 +855,44 @@ func capText(s string) (string, bool) {
 	return s[:cut], true
 }
 
-// flattenToolResult renders a tool_result's `content` (a string, or
-// an array of typed blocks) to plain text. Best-effort: unknown
-// shapes fall back to the raw JSON so nothing is silently dropped.
-func flattenToolResult(raw json.RawMessage) string {
+const (
+	toolResultImageMaxBytes = 8 << 20
+	toolResultImageMaxCount = 4
+)
+
+func toolResultImageDir() string {
+	return filepath.Join(os.TempDir(), "commandem-chat-tool-images")
+}
+
+// flattenToolResult renders a tool_result's `content` (a string, or an array
+// of typed blocks) to plain text and materializes supported inline images into
+// a private transient cache. Best-effort is intentional: every image keeps a
+// textual [image] marker, so an unsupported type, invalid payload, missing
+// cache file, or old client degrades visibly instead of silently disappearing.
+func flattenToolResult(raw json.RawMessage) (string, []ChatImageReference) {
+	return flattenToolResultIn(raw, toolResultImageDir())
+}
+
+func flattenToolResultIn(raw json.RawMessage, imageDir string) (string, []ChatImageReference) {
 	if len(raw) == 0 {
-		return ""
+		return "", nil
 	}
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
-		return s
+		return s, nil
 	}
 	var arr []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
+		Type   string `json:"type"`
+		Text   string `json:"text"`
+		Source struct {
+			Type      string `json:"type"`
+			MediaType string `json:"media_type"`
+			Data      string `json:"data"`
+		} `json:"source"`
 	}
 	if json.Unmarshal(raw, &arr) == nil {
 		var parts []string
+		var images []ChatImageReference
 		for _, a := range arr {
 			switch a.Type {
 			case "text":
@@ -862,11 +901,72 @@ func flattenToolResult(raw json.RawMessage) string {
 				}
 			case "image":
 				parts = append(parts, "[image]")
+				if len(images) >= toolResultImageMaxCount {
+					continue
+				}
+				if ref, ok := materializeToolResultImage(
+					a.Source.Type, a.Source.MediaType, a.Source.Data, imageDir); ok {
+					images = append(images, ref)
+				}
 			}
 		}
-		return strings.Join(parts, "\n")
+		return strings.Join(parts, "\n"), images
 	}
-	return string(raw)
+	return string(raw), nil
+}
+
+func materializeToolResultImage(sourceType, mediaType, encoded, imageDir string) (ChatImageReference, bool) {
+	ext, ok := map[string]string{
+		"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif",
+	}[strings.ToLower(mediaType)]
+	if sourceType != "base64" || !ok || encoded == "" ||
+		base64.StdEncoding.DecodedLen(len(encoded)) > toolResultImageMaxBytes {
+		return ChatImageReference{}, false
+	}
+	b, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil || len(b) == 0 || len(b) > toolResultImageMaxBytes ||
+		!matchesImageSignature(strings.ToLower(mediaType), b) {
+		return ChatImageReference{}, false
+	}
+	sum := sha256.Sum256(b)
+	id := fmt.Sprintf("%x", sum[:12])
+	if err := os.MkdirAll(imageDir, 0700); err != nil {
+		return ChatImageReference{}, false
+	}
+	_ = os.Chmod(imageDir, 0700)
+	path := filepath.Join(imageDir, id+ext)
+	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() == int64(len(b)) {
+		return ChatImageReference{ID: id, Path: path, MediaType: strings.ToLower(mediaType), SizeBytes: len(b)}, true
+	}
+	tmp, err := os.CreateTemp(imageDir, ".image-*")
+	if err != nil {
+		return ChatImageReference{}, false
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	if err = tmp.Chmod(0600); err == nil {
+		_, err = tmp.Write(b)
+	}
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil || os.Rename(tmpPath, path) != nil {
+		return ChatImageReference{}, false
+	}
+	return ChatImageReference{ID: id, Path: path, MediaType: strings.ToLower(mediaType), SizeBytes: len(b)}, true
+}
+
+func matchesImageSignature(mediaType string, b []byte) bool {
+	switch mediaType {
+	case "image/png":
+		return len(b) >= 8 && bytes.Equal(b[:8], []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'})
+	case "image/jpeg":
+		return len(b) >= 3 && b[0] == 0xff && b[1] == 0xd8 && b[2] == 0xff
+	case "image/gif":
+		return len(b) >= 6 && (string(b[:6]) == "GIF87a" || string(b[:6]) == "GIF89a")
+	default:
+		return false
+	}
 }
 
 // mapClaudeEvent translates one claude stream-json line into zero or
@@ -1135,13 +1235,14 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 						})
 					}
 				case "tool_result":
-					txt, truncated := capText(flattenToolResult(c.Content))
+					txt, images := flattenToolResult(c.Content)
+					txt, truncated := capText(txt)
 					if truncated {
 						txt += "\n... (truncated; full output via commandem sessions --view)"
 					}
 					out = append(out, ChatEvent{
 						Event: "tool_result", Ts: ts,
-						ToolID: c.ToolUseID, ToolError: c.IsError, Text: txt,
+						ToolID: c.ToolUseID, ToolError: c.IsError, Text: txt, Images: images,
 					})
 					// A --disallowedTools denial lands here as an opaque claude
 					// error with no why and no next step (the gate tiers get

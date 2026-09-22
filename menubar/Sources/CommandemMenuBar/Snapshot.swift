@@ -1724,6 +1724,36 @@ enum Snapshot {
             .padding(Space.md)
         }
 
+        // Tool-generated image result (Mission 510): a scripted QR-like PNG
+        // exercises mixed text + preview at the real chat-row width. The fixture
+        // is generated locally so the snapshot has no network or checked-in
+        // binary dependency.
+        trace("30d-chat-tool-image")
+        let qrFixture = makeQRFixture(in: dir)
+        shot("30d-chat-tool-image", into: dir, size: CGSize(width: 460, height: 430)) {
+            let noop = ChatRowActions(
+                copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+                copyToComposer: { _ in }, resend: { _ in }, retry: {},
+                toggleTool: { _ in }, openFile: { _ in },
+                openImage: { _ in })
+            var result = CommandemChat.ChatMessage(
+                role: "tool", text: "", toolID: "qr1", toolName: "GenerateQRCode")
+            result.toolInput = "pair this device"
+            result.toolResult = "Pairing code ready\n[image]"
+            result.toolImages = [ChatImageReference(
+                id: "qr-fixture", path: qrFixture.path,
+                mediaType: "image/png", sizeBytes: 2_048),
+                ChatImageReference(
+                    id: "missing-fixture", path: qrFixture.deletingLastPathComponent()
+                        .appendingPathComponent("missing-result.png").path,
+                    mediaType: "image/png", sizeBytes: 512)]
+            return ChatMessageRow(
+                message: result, bubbleColorName: "Blue",
+                fontDesignName: "System", fontSizeName: "100",
+                busy: false, toolExpanded: true, userIndex: nil, actions: noop)
+                .padding(Space.md)
+        }
+
         // The roadmap GLANCE -- the companion's replacement for the full
         // RoadmapView (2026-08-19 causal readout: the full view's MOUNT wedged
         // launches). Fixture at the owner's shape so the cap + done-count
@@ -2571,6 +2601,42 @@ enum Snapshot {
     // real window, spin the runloop so layout + `.task`/`.onAppear`
     // settle, then cacheDisplay the actual rendered pixels — the real
     // SwiftUI pipeline, no Screen-Recording permission.
+    private static func makeQRFixture(in dir: String) -> URL {
+        let modules = 21
+        let scale = 6
+        let pixels = modules * scale
+        func finder(_ x: Int, _ y: Int) -> Bool {
+            for (fx, fy) in [(0, 0), (14, 0), (0, 14)]
+                where x >= fx && x < fx + 7 && y >= fy && y < fy + 7 {
+                let dx = x - fx, dy = y - fy
+                return dx == 0 || dx == 6 || dy == 0 || dy == 6
+                    || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4)
+            }
+            return false
+        }
+        let image = NSImage(size: NSSize(width: pixels, height: pixels))
+        image.lockFocus()
+        NSColor.white.setFill()
+        NSRect(x: 0, y: 0, width: pixels, height: pixels).fill()
+        NSColor.black.setFill()
+        for my in 0..<modules {
+            for mx in 0..<modules {
+                let black = finder(mx, my) || ((mx * 7 + my * 11 + mx * my) % 9 < 3)
+                if black {
+                    NSRect(x: mx * scale, y: my * scale, width: scale, height: scale).fill()
+                }
+            }
+        }
+        image.unlockFocus()
+        let url = URL(fileURLWithPath: dir).appendingPathComponent("fixture-tool-result-qr.png")
+        if let tiff = image.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: url, options: .atomic)
+        }
+        return url
+    }
+
     private static func shot(_ name: String, into dir: String,
                              size: CGSize,
                              @ViewBuilder _ view: () -> some View) {

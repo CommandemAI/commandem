@@ -233,6 +233,12 @@ final class TranscriptDocTests: XCTestCase {
         let many = (0..<20).map { _ in msg("user", "hi") }
         XCTAssertEqual(ChatTranscriptView.settledSplit(many),
                        20 - ChatTranscriptView.liveTailCount)
+
+        var withImage = many
+        withImage[3].toolImages = [ChatImageReference(
+            id: "img", path: "/tmp/image.png", mediaType: "image/png", sizeBytes: 42)]
+        XCTAssertEqual(ChatTranscriptView.settledSplit(withImage), 3,
+            "the earliest visible image row stays on the interactive SwiftUI path")
     }
 
     /// REGRESSION (2026-08-15): the transcript body reads `displayed[split]`

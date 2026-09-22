@@ -114,6 +114,60 @@ func TestChatArgsSafetyFloor(t *testing.T) {
 	}
 }
 
+func TestFlattenToolResultMaterializesBoundedImage(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "images")
+	// A real 1x1 PNG keeps this fixture deterministic while exercising the
+	// same base64 block shape used by Claude tool results.
+	png := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+	raw := json.RawMessage(`[{"type":"text","text":"scan ready"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + png + `"}}]`)
+
+	text, images := flattenToolResultIn(raw, dir)
+	if text != "scan ready\n[image]" {
+		t.Fatalf("text = %q", text)
+	}
+	if len(images) != 1 || images[0].MediaType != "image/png" || images[0].SizeBytes <= 0 {
+		t.Fatalf("images = %+v", images)
+	}
+	got, err := os.ReadFile(images[0].Path)
+	if err != nil || !matchesImageSignature("image/png", got) {
+		t.Fatalf("materialized PNG invalid: bytes=%d err=%v", len(got), err)
+	}
+	if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0700 {
+		t.Fatalf("cache permissions = %v err=%v", info, err)
+	}
+	if info, err := os.Stat(images[0].Path); err != nil || info.Mode().Perm() != 0600 {
+		t.Fatalf("image permissions = %v err=%v", info, err)
+	}
+}
+
+func TestFlattenToolResultRejectsUnsupportedInvalidAndOversizeImages(t *testing.T) {
+	png := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+	tests := []struct {
+		name, mediaType, data string
+	}{
+		{"unsupported type", "image/svg+xml", png},
+		{"signature mismatch", "image/jpeg", png},
+		{"invalid base64", "image/png", "not base64"},
+		{"over size cap", "image/png", strings.Repeat("A", toolResultImageMaxBytes*2)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := json.Marshal([]any{map[string]any{
+				"type": "image", "source": map[string]any{
+					"type": "base64", "media_type": tc.mediaType, "data": tc.data,
+				},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			text, images := flattenToolResultIn(raw, t.TempDir())
+			if text != "[image]" || len(images) != 0 {
+				t.Fatalf("text=%q images=%+v", text, images)
+			}
+		})
+	}
+}
+
 func contains(ss []string, want string) bool {
 	for _, s := range ss {
 		if s == want {

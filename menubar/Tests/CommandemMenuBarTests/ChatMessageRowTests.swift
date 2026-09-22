@@ -72,11 +72,26 @@ final class ChatMessageRowTests: XCTestCase {
         XCTAssertNotEqual(before, row(message: m),
                           "a tool result landing on the same message must re-render the row")
 
+        var imageResult = m
+        let beforeImage = row(message: imageResult)
+        imageResult.toolImages = [ChatImageReference(
+            id: "img", path: "/tmp/image.png", mediaType: "image/png", sizeBytes: 42)]
+        XCTAssertNotEqual(beforeImage, row(message: imageResult),
+            "an image reference landing on the same tool row must re-render it")
+
         var q = CommandemChat.ChatMessage(role: "user", text: "held", queued: true)
         let queued = row(message: q)
         q.queued = false
         XCTAssertNotEqual(queued, row(message: q),
                           "a queued turn being released must re-render the row")
+    }
+
+    func testToolResultDisplayTextReplacesOnlyStandaloneImageMarkers() {
+        let mixed = "scan ready\n[image]\nliteral [image] mention"
+        XCTAssertEqual(ChatMessageRow.toolResultDisplayText(mixed, hasImages: true),
+            "scan ready\nliteral [image] mention")
+        XCTAssertEqual(ChatMessageRow.toolResultDisplayText(mixed, hasImages: false), mixed,
+            "old clients and missing references retain the compatibility marker")
     }
 
     func testNotEqualWhenPerRowFlagsDiffer() {

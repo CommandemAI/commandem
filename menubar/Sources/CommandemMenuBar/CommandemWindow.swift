@@ -2891,6 +2891,11 @@ struct CommandemWindowView: View {
             secondaryContent = .file(req.project, req.relativePath)
             model.openFileRequest = nil
         }
+        .onChange(of: model.openImageRequest) { url in
+            guard let url else { return }
+            secondaryContent = .image(url)
+            model.openImageRequest = nil
+        }
         // Persist the 2nd-pane composition so it restores next launch -- but
         // ONLY a .project pane. A .file preview is a GLANCE, not layout: when
         // it persisted, one tap on a chat file chip silently became the

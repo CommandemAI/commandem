@@ -739,6 +739,10 @@ final class CommandemChat {
         var filePath = ""
         var toolResult: String? = nil
         var toolError = false
+        // Provider-neutral references to bounded image bytes materialized by the
+        // Go proxy. The local files are transient, so rendering always retains a
+        // visible fallback when one has disappeared.
+        var toolImages: [ChatImageReference] = []
         // A standalone result row created because its tool call hadn't
         // arrived yet. Identified by THIS flag, not by toolName (an
         // MCP tool may legitimately be named "result").
@@ -2408,6 +2412,7 @@ final class CommandemChat {
                 }) {
                     m.toolResult = list[i].toolResult
                     m.toolError = list[i].toolError
+                    m.toolImages = list[i].toolImages
                     list.remove(at: i)
                     return true
                 }
@@ -2425,6 +2430,7 @@ final class CommandemChat {
                 }) {
                     m.toolResult = messages[i].toolResult
                     m.toolError = messages[i].toolError
+                    m.toolImages = messages[i].toolImages
                     messages.remove(at: i)
                 }
             }
@@ -2440,6 +2446,7 @@ final class CommandemChat {
             attachToolResult(
                 id: ev.toolID ?? "", text: ev.text ?? "",
                 isError: ev.toolError ?? false,
+                images: ev.images ?? [],
                 historical: ev.historical ?? false)
         case "confirm":
             flushHistory()
@@ -2858,7 +2865,8 @@ final class CommandemChat {
 
     private func messagesMatch(_ a: [ChatMessage], _ b: [ChatMessage]) -> Bool {
         guard a.count == b.count else { return false }
-        for i in a.indices where a[i].role != b[i].role || a[i].text != b[i].text {
+        for i in a.indices where a[i].role != b[i].role || a[i].text != b[i].text
+            || a[i].toolImages != b[i].toolImages {
             return false
         }
         return true
@@ -2870,7 +2878,8 @@ final class CommandemChat {
     // standalone result row flagged isOrphanResult, which the matching
     // `tool` event later adopts; output is never silently dropped.
     private func attachToolResult(id: String, text: String,
-                                  isError: Bool, historical: Bool) {
+                                  isError: Bool, images: [ChatImageReference],
+                                  historical: Bool) {
         let put = { (list: inout [ChatMessage]) -> Bool in
             if !id.isEmpty, let i = list.lastIndex(where: {
                 $0.role == "tool" && $0.toolID == id
@@ -2878,6 +2887,7 @@ final class CommandemChat {
             }) {
                 list[i].toolResult = text
                 list[i].toolError = isError
+                list[i].toolImages = images
                 return true
             }
             return false
@@ -2891,12 +2901,14 @@ final class CommandemChat {
         }) {
             messages[i].toolResult = text
             messages[i].toolError = isError
+            messages[i].toolImages = images
             return
         }
         let orphan = ChatMessage(
             role: "tool", text: "", historical: historical,
             toolID: id, toolName: "result",
-            toolResult: text, toolError: isError, isOrphanResult: true)
+            toolResult: text, toolError: isError, toolImages: images,
+            isOrphanResult: true)
         if historical {
             historyBuffer.append(orphan)
         } else {
@@ -2959,6 +2971,7 @@ struct ChatEvent: Decodable {
     let contextWindow: Int?   // result: model's max context
     let toolID: String?      // tool/tool_result: correlation id
     let toolError: Bool?     // tool_result: is_error
+    let images: [ChatImageReference]? // tool_result: bounded transient local images
     let rateStatus: String?  // ratelimit: claude's status (e.g. "allowed")
     let rateType: String?    // ratelimit: window type (e.g. "five_hour")
     let resetsAt: String?    // ratelimit: RFC3339 UTC window reset
@@ -2995,6 +3008,7 @@ struct ChatEvent: Decodable {
         case filePath = "file_path"
         case toolID = "tool_id"
         case toolError = "tool_error"
+        case images
         case rateStatus = "rate_status"
         case rateType = "rate_type"
         case resetsAt = "resets_at"
@@ -3006,6 +3020,21 @@ struct ChatEvent: Decodable {
         // sidecar correlation id. The event's own "id" key (distinct from
         // session_id / tool_id / confirm_id), so it gets its own case.
         case sidecarID = "id"
+    }
+}
+
+struct ChatImageReference: Decodable, Hashable, Identifiable {
+    let id: String
+    let path: String
+    let mediaType: String
+    let sizeBytes: Int
+
+    var localURL: URL { URL(fileURLWithPath: path) }
+
+    enum CodingKeys: String, CodingKey {
+        case id, path
+        case mediaType = "media_type"
+        case sizeBytes = "size_bytes"
     }
 }
 

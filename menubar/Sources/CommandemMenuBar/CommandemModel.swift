@@ -140,6 +140,10 @@ final class CommandemModel {
     /// The bus that lets a deeply-nested chat view open a file in-app without
     /// threading a closure down to it.
     var openFileRequest: FileOpenRequest? = nil
+    /// A chat tool-result image to show in the existing transient image pane.
+    /// Kept separate from file requests because image cache paths do not belong
+    /// to a registered project and must never be persisted as workspace layout.
+    var openImageRequest: URL? = nil
     var pendingNavigation: String? = nil
     /// Why pendingNavigation was set, for the paths that are NOT a direct
     /// user click on the target (a commandem:// link, a deferred just-added

@@ -636,6 +636,18 @@ extension CommandemChatTests {
         XCTAssertEqual(c.messages.filter { $0.toolID == "tx" }.count, 1, "no orphan duplicate")
     }
 
+    func testToolResultImagesDecodeAndAttachIntoBuffer() throws {
+        let c = CommandemChat()
+        handleJSONHelper(c, #"{"event":"tool","tool":"Screenshot","tool_id":"img1"}"#)
+        handleJSONHelper(c, #"{"event":"tool_result","tool_id":"img1","text":"ready\n[image]","images":[{"id":"abc","path":"/tmp/fixture.png","media_type":"image/png","size_bytes":123}]}"#)
+        handleJSONHelper(c, #"{"event":"message","role":"assistant","text":"done"}"#)
+
+        let row = try XCTUnwrap(c.messages.first(where: { $0.toolID == "img1" }))
+        XCTAssertEqual(row.toolResult, "ready\n[image]")
+        XCTAssertEqual(row.toolImages, [ChatImageReference(
+            id: "abc", path: "/tmp/fixture.png", mediaType: "image/png", sizeBytes: 123)])
+    }
+
     // (send()-ordering isn't unit-testable headless: send() early-returns
     // without a live proxy. The commitLive()-first guarantee at each sync
     // point is covered structurally + by the two coalescing tests above,

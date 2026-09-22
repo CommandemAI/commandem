@@ -5491,19 +5491,22 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[mission]]
   design = "docs/design-509-tool-image-chat-rendering.md"
   title = "Render tool-generated images inside chat transcripts"
-  status = "next"
-  note = "Trigger: the physical pairing check generated a valid QR image, but the Commandem chat showed no image while Preview displayed the same PNG. Evidence: ChatEvent carries tool-result content only as Text and flattenToolResult replaces every typed image block with [image], so the Markdown image renderer never receives a payload or reference. The linked design keeps a safe fallback while adding bounded provider-neutral image references and lazy previews."
+  status = "done"
+  note = "Trigger: the physical pairing check generated a valid QR image, but Commandem chat showed no image while Preview displayed the same PNG. Evidence convicted the transport: ChatEvent carried only Text and flattenToolResult discarded recoverable image bytes behind [image]. Change: Mission 510 now validates and privately materializes bounded PNG/JPEG/GIF blocks, emits provider-neutral references while retaining [image], lazily previews them in interactive tool rows, opens them in the existing image pane, and adds Save a Copy. Effect: mixed text plus a QR-like PNG renders at the real chat-row width; missing, invalid, unsupported, and oversized payloads retain a visible fallback. Confidence: focused Go and Swift suites plus the scripted snapshot pass; this does not claim recovery from providers that emit only opaque strings."
   campaign = "Reach native parity across every surface"
   issue = 0
 
   [[mission.task]]
     title = "Preserve bounded image references in provider-neutral tool-result events"
+    done = true
 
   [[mission.task]]
     title = "Render lazy previews with fallback and open-in-image-pane actions"
+    done = true
 
   [[mission.task]]
     title = "Verify mixed content, size limits, missing files, and a scripted QR fixture"
+    done = true
 
 [[mission]]
   design = "docs/design-510-mobile-all-agent-history.md"

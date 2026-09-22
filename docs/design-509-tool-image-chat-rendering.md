@@ -49,3 +49,27 @@ content in the same result remain visible.
 Open the generated file in Preview or in Commandem's standalone image pane.
 This phase records a confirmed transport gap; it does not claim that every
 provider currently emits recoverable image bytes in its CLI event stream.
+
+## Implemented outcome
+
+Mission 510 adds an optional `images` collection to the provider-neutral
+`tool_result` event. Claude base64 PNG, JPEG, and GIF blocks are checked against
+an 8 MiB per-image limit, a four-image result limit, and their declared file
+signature before being atomically written into a private transient directory.
+The original `[image]` text marker stays in the event as the compatibility and
+missing-file fallback; neither base64 bytes nor remote URLs enter transcript
+text.
+
+Expanded tool rows decode referenced files lazily, show mixed text and bounded
+previews, and open the exact local artifact in Commandem's image pane. That pane
+now includes **Save a Copy…**. Image-bearing rows remain on the interactive
+SwiftUI transcript path while visible so the settled TextKit renderer cannot
+discard the preview; ordinary history keeps the existing fast path.
+
+Evidence: Go tests cover mixed blocks, permissions, media signatures, invalid
+base64, unsupported types, and oversize rejection. Swift tests cover wire
+decoding, tool correlation, fallback-marker behavior, row invalidation, and the
+settled-renderer seam. The deterministic `30d-chat-tool-image` fixture covers a
+visible QR-like PNG plus a missing reference at the real chat-row width. The
+claim boundary remains: providers that emit only an opaque string still show
+the fallback and cannot supply recoverable bytes.
