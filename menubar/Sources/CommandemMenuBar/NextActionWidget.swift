@@ -7,7 +7,7 @@ struct NextActionWidgetRow: Decodable, Equatable {
     let phases_done: Int
     let phases_total: Int
 
-    var draft: String { "Work on the current roadmap phase: \(now ?? "")." }
+    var draft: String { "Work on the current roadmap mission: \(now ?? "")." }
 }
 struct NextActionWidgetEnvelope: Decodable {
     let projects: [NextActionWidgetRow]?
@@ -18,10 +18,10 @@ enum NextActionWidgetDocument {
         guard !rows.isEmpty else { return AttributedString("No roadmap projects yet.") }
         var doc = AttributedString()
         for (index, row) in rows.enumerated() {
-            var heading = AttributedString("\(row.project) · \(row.phases_done)/\(row.phases_total) phases done\n")
+            var heading = AttributedString("\(row.project) · \(row.phases_done)/\(row.phases_total) missions done\n")
             heading.font = .system(size: 12, weight: .medium)
             doc.append(heading)
-            doc.append(AttributedString((row.now ?? "No current phase") + "\n"))
+            doc.append(AttributedString((row.now ?? "No current mission") + "\n"))
             if let phase = row.now, !phase.isEmpty {
                 HomeWidgetLink.append("Work on it", url: HomeWidgetLink.url("nextaction", index, "work"), to: &doc)
                 doc.append(AttributedString("\n"))

@@ -22,7 +22,7 @@ struct RoadmapView: View {
                                 HStack {
                                     Text("\(roadmap.active) active project\(roadmap.active == 1 ? "" : "s")")
                                     Spacer()
-                                    Text("\(roadmap.phasesDone) / \(roadmap.phasesTotal) phases")
+                                    Text("\(roadmap.phasesDone) / \(roadmap.phasesTotal) missions")
                                         .foregroundStyle(.secondary)
                                 }
                                 ProgressView(value: Double(roadmap.phasesDone),

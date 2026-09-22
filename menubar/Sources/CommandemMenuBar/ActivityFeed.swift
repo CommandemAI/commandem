@@ -518,7 +518,7 @@ enum ActivityRefLink {
         var out = attributed(s)
         guard !project.isEmpty,
               let re = try? NSRegularExpression(
-                  pattern: #"(?:Phase|Ticket):\s*([0-9]+)"#, options: [.caseInsensitive])
+                  pattern: #"(?:Mission|Phase|Ticket):\s*([0-9]+)"#, options: [.caseInsensitive])
         else { return out }
         let ns = s as NSString
         for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)) {

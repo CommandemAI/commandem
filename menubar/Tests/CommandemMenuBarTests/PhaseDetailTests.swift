@@ -45,7 +45,7 @@ final class PhaseDetailTests: XCTestCase {
                                    phases_done: nil, phases_total: nil)]
         let doc = RoadmapView.phaseDetailDoc(phase("t", milestone: "Ship v1"),
                                              index: 0, milestones: ms).string
-        XCTAssertTrue(doc.contains("supports M2 Ship v1"), doc)
+        XCTAssertTrue(doc.contains("supports C2 Ship v1"), doc)
     }
 
     func testEmptyPhaseExplainsItselfRatherThanRenderingBlank() {

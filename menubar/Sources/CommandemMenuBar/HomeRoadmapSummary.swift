@@ -145,7 +145,7 @@ struct HomeRoadmapSummary: View {
             .themedSurface(.elevated, fallback: Color.secondary.opacity(0.04),
                            in: RoundedRectangle(cornerRadius: Radius.sm))
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(done.count) phases done")
+            .accessibilityLabel("\(done.count) missions done")
         }
     }
 }
@@ -213,6 +213,6 @@ struct HomeRoadmapSummaryRow: View, Equatable {
                 }
             }
         }
-        .accessibilityLabel("\(title), \(project), phase \(index)")
+        .accessibilityLabel("\(title), \(project), mission \(index)")
     }
 }

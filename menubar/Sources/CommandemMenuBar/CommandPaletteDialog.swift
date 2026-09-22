@@ -168,7 +168,7 @@ struct CommandPaletteView: View {
         }
         out += roadmapCards.map { card in
             Item(title: "Roadmap \(card.project) #\(card.index): \(card.title)",
-                 hint: "phase · \(card.status)") {
+                 hint: "mission · \(card.status)") {
                 if let onOpenRoadmapPhase {
                     onOpenRoadmapPhase(card.project, card.index)
                 } else {
@@ -272,7 +272,7 @@ struct CommandPaletteView: View {
     var body: some View {
         let list = filtered
         VStack(spacing: 0) {
-            TextField("Find commands, projects, files, phases, runs, or ? conversations…", text: $query)
+            TextField("Find commands, projects, files, missions, runs, or ? conversations…", text: $query)
                 .textFieldStyle(.plain)
                 .font(.title3)
                 .padding(14)

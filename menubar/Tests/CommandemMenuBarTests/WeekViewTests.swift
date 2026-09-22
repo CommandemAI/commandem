@@ -38,9 +38,9 @@ final class WeekViewTests: XCTestCase {
     func testWorkDraftCarriesCanonicalPhaseIdentity() {
         XCTAssertEqual(CommandemWeek.workDraft(project: "Commandem", phase: 505,
                                                title: "Power-worker planning"),
-                       "Let's work on roadmap phase Commandem#505: Power-worker planning.")
+                       "Let's work on roadmap mission Commandem#505: Power-worker planning.")
         XCTAssertEqual(CommandemWeek.workRef(in:
-            "Let's work on roadmap phase Commandem#505: Power-worker planning."), "Commandem#505")
+            "Let's work on roadmap mission Commandem#505: Power-worker planning."), "Commandem#505")
         XCTAssertEqual(CommandemWeek.workRef(in:
             "Please work on roadmap phase API Server#12: Device flow."), "API Server#12")
         XCTAssertNil(CommandemWeek.workRef(in: "Let's work on roadmap phase Commandem#0: nope."))

@@ -23,7 +23,7 @@ final class RoadmapEditingTests: XCTestCase {
         let never = RoadmapPhase(title: "Never", status: "now", issue: 1)
         let synced = RoadmapPhase(title: "Synced", status: "next", issue: 2,
                                   synced_at: "2026-09-14T12:00:00Z")
-        XCTAssertEqual(RoadmapView.syncSummary([never]), "Linked phases have not synced yet")
+        XCTAssertEqual(RoadmapView.syncSummary([never]), "Linked missions have not synced yet")
         XCTAssertEqual(RoadmapView.syncSummary([never, synced]),
                        "Last successful sync 2026-09-14 · 1 never synced")
         XCTAssertEqual(RoadmapView.phaseSyncLabel(never), "#1 · never synced")

@@ -133,7 +133,7 @@ extension HelpView {
         ),
         HelpTopic(
             icon: "map",
-            title: "Roadmap: goals & phases",
+            title: "Roadmap: campaigns & missions",
             body: """
             A roadmap is organized around **milestones** (the goals you're working toward) and **phases** (the work). Each phase can declare which milestone it **supports**, so you can see whether a phase actually moves a goal — a phase tied to no goal is flagged *unaligned*.
 
