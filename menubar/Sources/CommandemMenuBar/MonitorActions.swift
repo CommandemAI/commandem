@@ -143,4 +143,25 @@ extension CommandemMonitor {
         if signal.references.contains(where: { $0.kind == "board" }) { return .board(project) }
         return .project(project)
     }
+
+    static func sourceRoute(for reference: Reference, project: String?) -> SourceRoute {
+        if let raw = reference.url,
+           let url = URL(string: raw), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+            return .externalURL(raw)
+        }
+        let cleanID = reference.id.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanProject = project?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let projectTarget = cleanProject.flatMap { $0.isEmpty ? nil : $0 }
+        switch reference.kind {
+        case "receipt": return cleanID.isEmpty ? .unavailable : .receipt(cleanID)
+        case "approval": return .approvals
+        case "run": return .runs
+        case "account": return .profiles
+        case "board":
+            return projectTarget.map(SourceRoute.board) ?? .unavailable
+        case "project":
+            return projectTarget.map(SourceRoute.project) ?? .unavailable
+        default: return .unavailable
+        }
+    }
 }

@@ -5867,6 +5867,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-21 design advance: Plan now treats the frozen gate revision as shared definition-of-done state. Evidence: current AgentRun verification is an opaque command string, so planning cannot show which claims or protected inputs a dispatch will rely on. The inspector and Table contract now expose missing/draft/preflighted/stale/failed readiness, scenario conflicts, evidence limits, and exact-revision dispatch without duplicating receipt state."
     at = "2026-09-21T21:40:05Z"
 
+  [[mission.comment]]
+    text = "2026-09-22 presentation polish advance. Trigger: Plan status and Week mutations worked but waited on a full refresh, failed without an in-workspace explanation, and an unavailable Plan refresh could render as an empty roadmap. Mechanism: transport success was coupled to presentation state with no reversible optimistic projection. Change: status and Week commit/uncommit now update immediately, serialize behind the existing mutation lock, refresh from the canonical store on success, restore the exact prior snapshot on failure, and show durable success/failure banners; failed refreshes retain the last successful Plan and partial-source errors are visible at full width. Evidence: 11 focused Plan tests and the complete 1,484-test Swift suite passed; 23-roadmap-board was visually inspected at 980x620 in a partial-source state without clipping. Boundary: shared planning fields and general per-project mutation queues remain open."
+    at = "2026-09-22T20:27:26Z"
+
 [[mission]]
   design = "docs/design-522-monitor-workspace.md"
   title = "Build the centralized Monitor workspace"
@@ -5916,6 +5920,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "Mission 523 action-layer advance. Trigger: Monitor listed safe-action names but did not execute them, and failed-run Retry had no guarded verb. Change: added typed source routing to exact Receipts, Agent Runs, Approvals, Profiles, Board, project, or validated HTTP targets; exact-target confirmation and in-workspace success/failure reporting for Approve, Deny, Stop, Retry, Snooze, Mark read, and rechecks; and commandem retry --run, which creates a distinct queued run while preserving the terminal source plus its agent/role/mode/model/effort/verify contract. Safety: retry is limited to failed/killed local ordinary runs and refuses fleet or orchestration records; nothing starts until the runner. Evidence: 11 focused Swift tests and focused Go command/action/golden tests pass; full Go test/vet/build pass; full Swift suite passes 1,470 tests with 31 intentional skips; all 137 snapshots rendered and the approval action layout was visually inspected at 1180x680 without clipping. Boundary: task 523.3 remains open because Reroute requires deterministic run-to-account correlation and an explicit destination profile/loadout choice; Monitor does not guess one from a quota warning."
     at = "2026-09-22T17:24:19Z"
+
+  [[mission.comment]]
+    text = "2026-09-22 presentation polish advance. Trigger: Monitor retained a last-good snapshot after refresh failure but hid that fact, and provenance references rendered as inert text beside mutation actions. Mechanism: evidence and operations were visually conflated, weakening the causal path from signal to source. Change: Monitor now presents partial/stale/failed-source detail in a visible banner, explicitly separates Open canonical source from guarded mutations, and routes each supported receipt/run/approval/account/board/project/HTTP reference to its exact surface. Evidence: 12 focused Monitor tests and the complete 1,484-test Swift suite passed; 14-monitor was visually inspected at 1180x680 with a failed source, retained signals, source link, reference route, and Approve/Deny controls all legible. Boundary: explicit-destination Reroute, stream deltas, and 10,000-event performance remain open."
+    at = "2026-09-22T20:27:27Z"
 
 [[mission]]
   design = "docs/design-523-clear-notifications.md"

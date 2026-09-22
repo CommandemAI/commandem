@@ -288,12 +288,17 @@ enum CommandemRoadmapBoard {
         }
     }
 
-    static func loadSnapshot(commandemPath: String?) async -> Snapshot {
+    static func loadSnapshotIfAvailable(commandemPath: String?) async -> Snapshot? {
         let r = await CommandemExec.capture(commandemPath: commandemPath, ["roadmap", "--board", "--json"])
         guard r.ok, let data = r.output.data(using: .utf8),
               let env = try? JSONDecoder().decode(Envelope.self, from: data)
-        else { return Snapshot(missions: [], campaigns: []) }
+        else { return nil }
         return Snapshot(missions: env.missions, campaigns: env.campaigns ?? [])
+    }
+
+    static func loadSnapshot(commandemPath: String?) async -> Snapshot {
+        await loadSnapshotIfAvailable(commandemPath: commandemPath)
+            ?? Snapshot(missions: [], campaigns: [])
     }
 
     static func loadPlanSnapshot(commandemPath: String?) async -> PlanSnapshot? {
@@ -313,6 +318,29 @@ enum CommandemRoadmapBoard {
 
     static func load(commandemPath: String?) async -> [Mission] {
         await loadSnapshot(commandemPath: commandemPath).missions
+    }
+
+    // Pure optimistic projections shared by the Plan UI and its tests. The
+    // canonical writer still decides whether the mutation commits; callers
+    // retain the prior value and restore it if the command fails.
+    static func replacingStatus(in missions: [Mission], id: String,
+                                with status: String) -> [Mission] {
+        missions.map { mission in
+            guard mission.id == id else { return mission }
+            return Mission(project: mission.project, workingDir: mission.workingDir,
+                           index: mission.index, title: mission.title, status: status,
+                           note: mission.note, issue: mission.issue,
+                           tasksDone: mission.tasksDone, tasksTotal: mission.tasksTotal,
+                           due: mission.due, lastComment: mission.lastComment,
+                           lastCommentAt: mission.lastCommentAt)
+        }
+    }
+
+    static func replacingCommitment(in refs: Set<String>, ref: String,
+                                    committed: Bool) -> Set<String> {
+        var next = refs
+        if committed { next.insert(ref) } else { next.remove(ref) }
+        return next
     }
 
     // move rewrites a card's mission status (the drag-to-restatus action).

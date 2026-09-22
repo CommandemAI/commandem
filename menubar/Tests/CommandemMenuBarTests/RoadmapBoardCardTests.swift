@@ -32,6 +32,30 @@ final class RoadmapBoardCardTests: XCTestCase {
         XCTAssertEqual(got.sourceErrors["inbox"], "offline")
     }
 
+    func testOptimisticStatusProjectionChangesOnlyTheExactMission() {
+        let original = [
+            card("Commandem", 522, "Plan", status: "now"),
+            card("Other", 522, "Same index", status: "next"),
+        ]
+        let changed = CommandemRoadmapBoard.replacingStatus(
+            in: original, id: "Commandem\t522", with: "done")
+
+        XCTAssertEqual(changed.map(\.status), ["done", "next"])
+        XCTAssertEqual(original.map(\.status), ["now", "next"],
+                       "the prior snapshot remains available for rollback")
+    }
+
+    func testOptimisticWeekProjectionAddsAndRemovesCanonicalReference() {
+        let original: Set<String> = ["Commandem#522", "Other#1"]
+        let removed = CommandemRoadmapBoard.replacingCommitment(
+            in: original, ref: "Commandem#522", committed: false)
+        let restored = CommandemRoadmapBoard.replacingCommitment(
+            in: removed, ref: "Commandem#522", committed: true)
+
+        XCTAssertEqual(removed, ["Other#1"])
+        XCTAssertEqual(restored, original)
+    }
+
 
     private func card(_ project: String, _ index: Int, _ title: String,
                       status: String = "done", note: String? = nil) -> CommandemRoadmapBoard.Mission {

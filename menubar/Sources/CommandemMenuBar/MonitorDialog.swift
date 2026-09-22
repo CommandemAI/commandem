@@ -61,6 +61,7 @@ struct MonitorView: View {
             header
             operationalStrip
             sourceLine
+            sourceHealthLine
             actionOutcomeLine
             Divider()
             if let lastError, snapshot == nil {
@@ -120,6 +121,33 @@ struct MonitorView: View {
                     : .default(Text(plan.title)) { Task { await execute(plan) } },
                 secondaryButton: .cancel())
         }
+    }
+
+    @ViewBuilder private var sourceHealthLine: some View {
+        if let lastError, snapshot != nil {
+            monitorBanner(
+                icon: "arrow.triangle.2.circlepath.circle.fill",
+                message: "Refresh failed — showing the last successful snapshot. \(lastError)",
+                color: StatusPalette.warn)
+        } else if !sourceErrors.isEmpty || !staleSources.isEmpty {
+            let details = sourceErrors.map { "\(sourceTitle($0.0)): \($0.1)" }
+                + staleSources.map { "\(sourceTitle($0)): stale" }
+            monitorBanner(
+                icon: "exclamationmark.triangle.fill",
+                message: "Monitor is partial — " + details.joined(separator: " · "),
+                color: StatusPalette.warn)
+        }
+    }
+
+    private func monitorBanner(icon: String, message: String, color: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+            Image(systemName: icon)
+            Text(message).lineLimit(2)
+            Spacer()
+        }
+        .font(.caption).foregroundStyle(color)
+        .padding(.horizontal, Space.lg).padding(.vertical, Space.xs)
+        .background(color.opacity(0.08))
     }
 
     private var header: some View {
@@ -400,20 +428,45 @@ struct MonitorView: View {
                         if let error = status.error { Text(error).foregroundStyle(StatusPalette.bad) }
                     }
                 }
+                if CommandemMonitor.sourceRoute(for: signal) != .unavailable {
+                    inspectorSection("SOURCE") {
+                        Button { open(signal) } label: {
+                            Label("Open canonical source", systemImage: "arrow.up.forward.app")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        Text("Review the object that produced this signal before acting.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
                 if !signal.references.isEmpty {
                     inspectorSection("REFERENCES") {
                         ForEach(signal.references) { ref in
-                            HStack {
-                                Text(sourceTitle(ref.kind)).foregroundStyle(.secondary)
-                                Text(ref.id).font(.caption.monospaced()).textSelection(.enabled)
+                            let route = CommandemMonitor.sourceRoute(for: ref, project: signal.project)
+                            if route == .unavailable {
+                                referenceLabel(ref)
+                            } else {
+                                Button { open(route, signalKind: signal.kind) } label: {
+                                    HStack {
+                                        referenceLabel(ref)
+                                        Spacer(minLength: Space.xs)
+                                        Image(systemName: "arrow.up.forward")
+                                            .font(.caption2).foregroundStyle(.tertiary)
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .help("Open this \(sourceTitle(ref.kind).lowercased()) reference")
                             }
                         }
                     }
                 }
-                if !signal.actions.isEmpty {
+                let mutationActions = signal.actions.filter { $0 != CommandemMonitor.ActionID.open.rawValue }
+                if !mutationActions.isEmpty {
                     inspectorSection("SAFE ACTIONS") {
                         let plans = CommandemMonitor.actionPlans(
                             for: signal, snoozeDuration: SnoozePrefs.defaultDuration)
+                            .filter { $0.action != .open }
                         if plans.isEmpty {
                             Text("No executable action has enough target information.")
                                 .font(.caption2).foregroundStyle(.secondary)
@@ -448,6 +501,13 @@ struct MonitorView: View {
         .frame(width: 310, alignment: .topLeading)
     }
 
+    private func referenceLabel(_ ref: CommandemMonitor.Reference) -> some View {
+        HStack {
+            Text(sourceTitle(ref.kind)).foregroundStyle(.secondary)
+            Text(ref.id).font(.caption.monospaced()).lineLimit(1)
+        }
+    }
+
     private func inspectorSection<Content: View>(_ title: String,
                                                   @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: Space.xs) {
@@ -477,7 +537,11 @@ struct MonitorView: View {
     }
 
     private func open(_ signal: CommandemMonitor.Signal) {
-        switch CommandemMonitor.sourceRoute(for: signal) {
+        open(CommandemMonitor.sourceRoute(for: signal), signalKind: signal.kind)
+    }
+
+    private func open(_ route: CommandemMonitor.SourceRoute, signalKind: String) {
+        switch route {
         case .receipt(let receipt):
             guard let onOpenReceipt else { return }
             dismiss()
@@ -498,10 +562,10 @@ struct MonitorView: View {
             onOpenProfiles()
         case .board(let project):
             ChatRegistry.shared.viewState(for: project).tab = .board
-            model.navigate(to: project, reason: "opened \(signal.kind) signal from Monitor")
+            model.navigate(to: project, reason: "opened \(signalKind) signal from Monitor")
             dismiss()
         case .project(let project):
-            model.navigate(to: project, reason: "opened \(signal.kind) signal from Monitor")
+            model.navigate(to: project, reason: "opened \(signalKind) signal from Monitor")
             dismiss()
         case .unavailable:
             actionOutcome = MonitorActionOutcome(
