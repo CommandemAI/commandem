@@ -6420,4 +6420,31 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "Implemented and verified 2026-09-22. Trigger: Home continued to show three Needs attention cards after their Dismiss buttons were clicked. Evidence: state.json contained fresh ack entries for Commandem, Quantem, and mids-capstone, but the live stream still labeled exactly those rows attention. Two mechanisms were proven: cmdAck rebuilt an incomplete record, omitting Git state and overwriting actionable AgentRun state before hashing, so each ack invalidated immediately; independently, the stream project snapshot emitted raw rules.Bucket even though its attention deltas applied ack/snooze state. Change: cmdAck now hashes the same fully merged snapshot consumed by status/stream; stream bucket serialization maps only muted attention to quiet; Home applies an optimistic dismissal immediately and rolls it back on subprocess failure, retiring it after quiet confirmation. Live effect: re-acking the same three actual projects with the repaired binary produced an empty attention array on the next stream snapshot. Verification: focused Go and Swift regressions pass; full Go suite and all 1,478 Swift tests pass with 31 intentional skips; all 138 snapshots rendered and 01-overview.png was inspected with all three Dismiss controls visible and unclipped. Confidence: high for the live mechanism, durability, immediate interaction, failure rollback, and later-episode resurfacing."
     at = "2026-09-22T19:30:12Z"
+
+[[mission]]
+  title = "Unify notification clearing across Home and Notifications"
+  status = "done"
+  note = "Trigger: Clear All removed rows and badge counts in Notifications while leaving the same project attention cards on Home. Mechanism: Notifications owned a second acknowledgement implementation and Clear All wrote only a pane presentation ledger. Consolidate safe clear effects behind app-lifetime model/store owners so every surface observes one state transition."
+  campaign = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+  [[mission.task]]
+    title = "Route Home and Notifications through one model-owned attention acknowledgement"
+    done = true
+
+  [[mission.task]]
+    title = "Make Clear All acknowledge every represented attention project"
+    done = true
+
+  [[mission.task]]
+    title = "Propagate durable board read IDs immediately across both surfaces"
+    done = true
+
+  [[mission.task]]
+    title = "Verify cross-view behavior, full suites, snapshots, and installed build"
+    done = true
+
+  [[mission.comment]]
+    text = "Trigger: Notifications Clear All removed its rows and badge while Home could retain the same three attention cards. Evidence: code inspection found Home calling CommandemModel.dismissAttention, Notifications maintaining a second dismissedAttention cache and subprocess implementation, and Clear All writing only seen hashes. Mechanism: view-local ownership let the same project observation transition independently on two surfaces. Change: CommandemModel now owns the only attention acknowledgement and snapshot-aware optimistic state; row Dismiss and bulk Clear All route through it; Clear All targets visible projects even when precise approval/review rows suppress generic attention; NotificationCenterStore publishes durable board read IDs so Home updates immediately; failures restore affected notification observations. Unresolved approvals, reviews, and runs remain in their owning work views because clearing cannot fabricate a decision. Effect: one acknowledgement removes the project from Home, Notifications, and shared badges immediately, while changed attention conditions rearm and command failures roll back. Verification: 32 focused cross-view tests and all 1,481 Swift tests passed with 31 intentional skips; full Go suite passed; all 138 snapshots rendered and 43-notification-center.png was inspected clean. Confidence: high for shared attention and board-read transitions and safe source semantics."
+    at = "2026-09-22T19:54:19Z"
 # <<< commandem roadmap <<<

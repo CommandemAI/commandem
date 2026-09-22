@@ -1030,6 +1030,13 @@ struct HomeFleetFeed: View {
                 try? await Task.sleep(nanoseconds: live ? liveInterval : 20_000_000_000)
             }
         }
+        .onChange(of: model.notificationCenter.readBoardMessageIDs) { _, ids in
+            // Notification Center and Home keep differently sized board caches,
+            // but read state has one app-lifetime owner. Apply its exact ids so
+            // Clear All updates this widget immediately instead of waiting for
+            // the next 20-second board poll.
+            boardMessages = CommandemBoard.applyingReadIDs(ids, to: boardMessages)
+        }
     }
 
     // MARK: sections
@@ -1528,6 +1535,7 @@ struct HomeFleetFeed: View {
             return
         }
         boardMessages = CommandemBoard.applyingReadIDs(ids, to: boardMessages)
+        model.notificationCenter.applyReadIDs(ids)
         model.refreshProjectsFromStatus()
         model.flash(ids.isEmpty
             ? "No unread board messages"

@@ -140,7 +140,7 @@ final class CommandemModelTests: XCTestCase {
         m.beginAttentionDismissal(attention)
         XCTAssertTrue(m.attentionProjects.isEmpty)
         XCTAssertTrue(m.attentionNames.isEmpty)
-        XCTAssertEqual(m.optimisticAttentionDismissals, ["att"])
+        XCTAssertEqual(Set(m.optimisticAttentionDismissals.keys), ["att"])
 
         // The state-aware stream confirms the durable acknowledgement by
         // moving the project to quiet, which retires the optimistic layer.
@@ -151,6 +151,21 @@ final class CommandemModelTests: XCTestCase {
         m.projects = [proj("att", bucket: "attention")]
         XCTAssertEqual(m.attentionProjects.map(\.name), ["att"])
         XCTAssertEqual(m.attentionNames, ["att"])
+    }
+
+    func testChangedAttentionConditionRearmsWithoutAQuietIntermediateSnapshot() {
+        let m = CommandemModel()
+        let first = proj("att", bucket: "attention", suggest: "checks failing")
+        m.projects = [first]
+        m.beginAttentionDismissal(first)
+        XCTAssertTrue(m.attentionProjects.isEmpty)
+
+        let changed = proj("att", bucket: "attention", suggest: "approval required")
+        m.projects = [changed]
+
+        XCTAssertTrue(m.optimisticAttentionDismissals.isEmpty)
+        XCTAssertEqual(m.attentionProjects.map(\.name), ["att"],
+                       "a genuinely changed condition must not inherit an older dismissal")
     }
 
     func testFailedHomeDismissalRollsBackPresentation() {
@@ -166,12 +181,13 @@ final class CommandemModelTests: XCTestCase {
 
     // MARK: - helper
 
-    private func proj(_ name: String, bucket: String?) -> CommandemProject {
+    private func proj(_ name: String, bucket: String?, suggest: String? = nil) -> CommandemProject {
         var fields = [
             "\"name\":\"\(name)\"",
             "\"working_dir\":\"/tmp/\(name)\"",
         ]
         if let bucket { fields.append("\"bucket\":\"\(bucket)\"") }
+        if let suggest { fields.append("\"suggest\":\"\(suggest)\"") }
         let json = "{" + fields.joined(separator: ",") + "}"
         return try! JSONDecoder().decode(
             CommandemProject.self, from: json.data(using: .utf8)!)

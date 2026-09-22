@@ -98,7 +98,11 @@ final class NotificationCenterStore {
     var denials: [NotificationDenialRow] = []
     var boardMessages: [CommandemBoard.Message] = []
     var dismissedDenials: Set<String> = []
-    var dismissedAttention: [String: CommandemProject] = [:]
+    /// App-lifetime acknowledgement bus for board rows cached by other views.
+    /// The durable source remains board_read.json; this set supplies the
+    /// immediate same-process transition so Home and Notifications cannot
+    /// disagree during the next polling interval.
+    private(set) var readBoardMessageIDs: Set<String> = []
     var loading = true
 
     private(set) var seenObservationKeys: Set<String>
@@ -126,7 +130,6 @@ final class NotificationCenterStore {
             fleet: model.fleetAttention,
             board: boardMessages,
             denials: denials,
-            dismissedAttention: Set(dismissedAttention.keys),
             dismissedDenials: dismissedDenials,
             updateAvailable: model.updateAvailable,
             updateRevision: model.updateObservationRevision)
@@ -261,13 +264,8 @@ final class NotificationCenterStore {
         return string
     }
 
-    func reconcileAttention(_ current: [CommandemProject]) {
-        let reconciled = NotificationCenterView.reconciledAttentionDismissals(
-            dismissedAttention, current: current)
-        if reconciled != dismissedAttention { dismissedAttention = reconciled }
-    }
-
     func applyReadIDs(_ ids: Set<String>) {
+        readBoardMessageIDs = ids
         boardMessages = CommandemBoard.applyingReadIDs(ids, to: boardMessages)
     }
 
@@ -360,9 +358,6 @@ struct NotificationCenterView: View {
         .task {
             if preview == nil { await store.refresh(model: model, force: true) }
         }
-        .onChange(of: model.attentionProjects) { _, current in
-            store.reconcileAttention(current)
-        }
     }
 
     private var toolbar: some View {
@@ -378,7 +373,7 @@ struct NotificationCenterView: View {
                 .accessibilityLabel("\(items.count) new notifications")
             Button("Clear All") { clearAllNotifications() }
                 .disabled(items.isEmpty)
-                .help("Clear these notifications without changing the underlying work")
+                .help("Clear notifications, acknowledge project attention, and mark messages read")
             Button {
                 Task { await refresh(force: true) }
             } label: {
@@ -619,28 +614,9 @@ struct NotificationCenterView: View {
     private func acknowledgeAttention(_ it: NotifItem, open: Bool) {
         guard let snapshot = model.attentionProjects.first(where: { $0.name == it.project })
         else { return }
-        store.dismissedAttention[it.project] = snapshot
-        reindex()
         if open { openProject(it.project) }
-        let path = model.commandemPath
-        Task {
-            let result = await CommandemExec.capture(
-                commandemPath: path,
-                CommandemDispatch.ackArgs(project: it.project, clear: false))
-            if result.ok {
-                model.flash(open
-                    ? "Opened \(it.project) and cleared its notification"
-                    : "Dismissed \(it.project)")
-                // The stream does not watch Commandem's ack-state file. Pull a
-                // fresh bucket snapshot now instead of leaving every other
-                // attention surface stale until an unrelated project event.
-                model.refreshProjectsFromStatus()
-            } else {
-                store.dismissedAttention.removeValue(forKey: it.project)
-                model.flash("Couldn't dismiss \(it.project): \(result.combined.prefix(80))")
-                reindex()
-            }
-        }
+        model.dismissAttention(snapshot)
+        reindex()
     }
 
     private func openMessage(_ it: NotifItem) {
@@ -653,12 +629,13 @@ struct NotificationCenterView: View {
         openProject(it.project)
     }
 
-    private func clearBoardMessages() async {
+    private func clearBoardMessages(restoringOnFailure keys: Set<String> = []) async {
         guard !clearingBoardMessages else { return }
         clearingBoardMessages = true
         defer { clearingBoardMessages = false }
         guard let ids = await CommandemBoard.markAllRead(commandemPath: model.commandemPath)
         else {
+            store.restore(keys)
             model.flash("Couldn't clear board-message notifications")
             return
         }
@@ -670,18 +647,49 @@ struct NotificationCenterView: View {
             : "Cleared \(ids.count) board-message notification\(ids.count == 1 ? "" : "s")")
     }
 
-    /// Apple-style Clear All affects the notification presentation layer only.
-    /// The operation is immediate across this pane and every shared count, and
-    /// the banner offers an exact undo without touching any source lifecycle.
+    /// Apple-style Clear All removes the delivered observations immediately.
+    /// Sources with a safe acknowledgement semantic also flow through their
+    /// shared owner: project attention is acknowledged through CommandemModel
+    /// (the same path Home uses), and board messages are durably marked read.
+    /// Approvals/reviews/runs remain unresolved in their owning work surfaces;
+    /// clearing a notification must never fabricate a decision or completion.
     private func clearAllNotifications() {
         let current = items
         guard !current.isEmpty else { return }
-        let inserted = store.markSeen(current)
+        _ = store.markSeen(current)
         highlight = 0
-        let count = current.count
-        model.showUndo("Cleared \(count) notification\(count == 1 ? "" : "s")") {
-            store.restore(inserted)
+
+        // A precise inbox row can suppress the generic attention row for the
+        // same project. Intersect by project name rather than `.attention` kind
+        // so Clear All cannot disappear from Notifications while the matching
+        // Home attention card remains behind.
+        let attention = Self.attentionClearTargets(
+            items: current, attention: model.attentionProjects)
+        for project in attention {
+            let keys = Set(current.filter { $0.project == project.name }
+                .map(NotificationCenterStore.observationKey))
+            model.dismissAttention(project) { succeeded in
+                if !succeeded { store.restore(keys) }
+            }
         }
+
+        let messages = current.filter { $0.kind == .message }
+        if !messages.isEmpty {
+            let keys = Set(messages.map(NotificationCenterStore.observationKey))
+            Task { await clearBoardMessages(restoringOnFailure: keys) }
+        }
+        let count = current.count
+        model.flash("Cleared \(count) notification\(count == 1 ? "" : "s")")
+    }
+
+    /// Compute model-owned acknowledgement targets independently of row kind.
+    /// A precise approval/review/run row may suppress a generic attention row,
+    /// but Clear All still represents that project observation on both Home and
+    /// Notifications and therefore must acknowledge it once.
+    static func attentionClearTargets(items: [NotifItem],
+                                      attention: [CommandemProject]) -> [CommandemProject] {
+        let visibleProjects = Set(items.map(\.project).filter { !$0.isEmpty })
+        return attention.filter { visibleProjects.contains($0.name) }
     }
 
     // openChangeSurface deep-links a run item to the CHANGE CARD (the intent-led
@@ -738,7 +746,6 @@ struct NotificationCenterView: View {
                       fleet: [FleetAttnItem],
                       board: [CommandemBoard.Message] = [],
                       denials: [DenialRow],
-                      dismissedAttention: Set<String> = [],
                       dismissedDenials: Set<String> = [],
                       updateAvailable: Bool,
                       updateRevision: String = "") -> [NotifItem] {
@@ -792,8 +799,7 @@ struct NotificationCenterView: View {
         // reasons the inbox does not carry.
         var covered = Set(approvals.map(\.project))
         covered.formUnion(inbox.map(\.project))
-        for p in attention where !covered.contains(p.name)
-            && !dismissedAttention.contains(p.name) {
+        for p in attention where !covered.contains(p.name) {
             out.append(NotifItem(
                 id: "attention:\(p.name)", kind: .attention, urgency: p.urgency ?? 40,
                 project: p.name,
@@ -861,17 +867,6 @@ struct NotificationCenterView: View {
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Keep an optimistic dismissal only while the live attention snapshot is
-    /// byte-for-byte the state the user dismissed. Leaving attention confirms
-    /// the ack; changing while still in attention represents a new condition
-    /// that deserves to surface again.
-    static func reconciledAttentionDismissals(
-        _ dismissed: [String: CommandemProject],
-        current: [CommandemProject]
-    ) -> [String: CommandemProject] {
-        let live = Dictionary(uniqueKeysWithValues: current.map { ($0.name, $0) })
-        return dismissed.filter { name, snapshot in live[name] == snapshot }
-    }
 }
 
 // NotifRow is a pure Equatable child struct (== over value data, no closures) so

@@ -40,7 +40,7 @@ final class CommandemModel {
     // stream interval for the durable CLI acknowledgement. A quiet snapshot
     // confirms and clears this transient layer; a command failure rolls it
     // back so the card cannot disappear on a lie.
-    private(set) var optimisticAttentionDismissals: Set<String> = []
+    private(set) var optimisticAttentionDismissals: [String: CommandemProject] = [:]
 
     private func recomputeBuckets() {
         var att = Set<String>()
@@ -48,7 +48,7 @@ final class CommandemModel {
         for p in projects {
             switch p.bucket {
             case AttentionBucket.attention.rawValue:
-                if !optimisticAttentionDismissals.contains(p.name) { att.insert(p.name) }
+                if optimisticAttentionDismissals[p.name] == nil { att.insert(p.name) }
             case AttentionBucket.active.rawValue: act.insert(p.name)
             default: break // quiet / nil -> neither set
             }
@@ -67,10 +67,13 @@ final class CommandemModel {
 
     private func reconcileOptimisticAttentionDismissals() {
         guard !optimisticAttentionDismissals.isEmpty else { return }
-        let rawAttention = Set(projects.compactMap {
-            $0.bucket == AttentionBucket.attention.rawValue ? $0.name : nil
+        let rawAttention = Dictionary(uniqueKeysWithValues: projects.compactMap { project in
+            project.bucket == AttentionBucket.attention.rawValue
+                ? (project.name, project) : nil
         })
-        optimisticAttentionDismissals.formIntersection(rawAttention)
+        optimisticAttentionDismissals = optimisticAttentionDismissals.filter {
+            name, dismissedSnapshot in rawAttention[name] == dismissedSnapshot
+        }
     }
 
     /// Begin the immediate presentation half of a Home dismissal. Kept
@@ -78,16 +81,22 @@ final class CommandemModel {
     /// testable without launching a user's CLI from a unit test.
     func beginAttentionDismissal(_ project: CommandemProject) {
         guard project.bucket == AttentionBucket.attention.rawValue else { return }
-        guard optimisticAttentionDismissals.insert(project.name).inserted else { return }
+        guard optimisticAttentionDismissals[project.name] == nil else { return }
+        optimisticAttentionDismissals[project.name] = project
         recomputeBuckets()
     }
 
     func cancelAttentionDismissal(_ project: String) {
-        guard optimisticAttentionDismissals.remove(project) != nil else { return }
+        guard optimisticAttentionDismissals.removeValue(forKey: project) != nil else { return }
         recomputeBuckets()
     }
 
-    func dismissAttention(_ project: CommandemProject) {
+    /// The single attention-dismissal boundary used by Home, Notifications,
+    /// and bulk Clear All. Views may observe completion only to reconcile
+    /// their own presentation state; the durable acknowledgement and shared
+    /// optimistic bucket transition live here.
+    func dismissAttention(_ project: CommandemProject,
+                          completion: ((Bool) -> Void)? = nil) {
         beginAttentionDismissal(project)
         let path = commandemPath
         Task {
@@ -96,11 +105,18 @@ final class CommandemModel {
                 CommandemDispatch.ackArgs(project: project.name, clear: false))
             if result.ok {
                 flash("Dismissed \(project.name)")
+                // Ack state is persisted outside the project registry watched
+                // by the stream. Pull once so every surface receives the quiet
+                // bucket promptly instead of relying indefinitely on the
+                // optimistic layer.
+                refreshProjectsFromStatus()
+                completion?(true)
             } else {
                 cancelAttentionDismissal(project.name)
                 let detail = result.combined.split(separator: "\n").first.map(String.init)
                     ?? "acknowledgement failed"
                 flash("Couldn't dismiss \(project.name): \(detail.prefix(90))")
+                completion?(false)
             }
         }
     }
@@ -364,7 +380,7 @@ final class CommandemModel {
         // `commandem status`.
         projects.filter {
             $0.bucket == AttentionBucket.attention.rawValue
-                && !optimisticAttentionDismissals.contains($0.name)
+                && optimisticAttentionDismissals[$0.name] == nil
         }
             .sorted {
                 let a = $0.urgency ?? 0, b = $1.urgency ?? 0
