@@ -930,26 +930,25 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 		enc.Error(err.Error())
 		return enc.Err()
 	}
-	var st streamState
-	initBytes := marshalProjectsWithBucket(snap.Projects)
-	st.snapSig = snapshotSig(initBytes, snap.Offline)
-	enc.SnapshotOffline(json.RawMessage(initBytes), snap.Offline)
-	st.snapAt = time.Now()
-	if err := enc.Err(); err != nil {
-		return err
-	}
-
 	state, serr := loadState()
-	if serr != nil {
-		// A broken state.json silently disables every ack/snooze --
-		// otherwise undiagnosable from the menubar ("my mutes stopped
-		// working"). Surface it once on connect as a stream error.
-		enc.Error(fmt.Sprintf("state load failed; acks/snoozes disabled until fixed: %v", serr))
-	}
 	if state == nil {
 		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 	}
-	st.attention = attentionSet(snap.Projects, state, time.Now())
+	now := time.Now()
+	var st streamState
+	initBytes := marshalProjectsWithBucket(snap.Projects, state, now)
+	st.snapSig = snapshotSig(initBytes, snap.Offline)
+	enc.SnapshotOffline(json.RawMessage(initBytes), snap.Offline)
+	st.snapAt = now
+	if err := enc.Err(); err != nil {
+		return err
+	}
+	if serr != nil {
+		// Preserve the hello -> snapshot protocol order, then explain that a
+		// broken state file disabled acknowledgement/snooze filtering.
+		enc.Error(fmt.Sprintf("state load failed; acks/snoozes disabled until fixed: %v", serr))
+	}
+	st.attention = attentionSet(snap.Projects, state, now)
 	st.apprSig = emitApprovals(enc, "") // initial inbox snapshot
 
 	// Start filesystem watcher on all project .git/index files. When
@@ -1067,7 +1066,7 @@ type projectWithBucket struct {
 // project's attention bucket attached. Used by both the initial stream
 // snapshot and every change tick so the wire bytes (and the dedup
 // signature derived from them) carry the bucket consistently.
-func marshalProjectsWithBucket(projects []project.Project) []byte {
+func marshalProjectsWithBucket(projects []project.Project, state *State, now time.Time) []byte {
 	// Smart-group filters load once per marshal (a small dir read); a
 	// failure just means no smart sections this tick, never an error.
 	filters := map[string]string{}
@@ -1081,6 +1080,17 @@ func marshalProjectsWithBucket(projects []project.Project) []byte {
 	wrapped := make([]projectWithBucket, len(projects))
 	for i, p := range projects {
 		b := rules.Bucket(p)
+		// Acknowledgement and snooze state governs every attention surface,
+		// including the snapshot field consumed by Home and the sidebar. The
+		// delta stream already applied this state, but the raw bucket did not;
+		// that split made Dismiss persist successfully while its card remained.
+		// Only suppress attention: an active project stays active even while an
+		// older attention episode is snoozed.
+		if b == rules.BucketAttention {
+			if muted, _ := isMuted(p, state, now); muted {
+				b = rules.BucketQuiet
+			}
+		}
 		wb := projectWithBucket{Project: p, Bucket: b, Stalled: rules.Stalled(p)}
 		if len(filters) > 0 {
 			sg := rules.SmartGroupsFor(p, filters)
@@ -1148,7 +1158,8 @@ func streamTick(ctx context.Context, enc *stream.Encoder, st streamState) (strea
 		st.fleetSig = string(fb)
 		st.fleetAt = time.Now()
 	}
-	projBytes := marshalProjectsWithBucket(next.Projects)
+	now := time.Now()
+	projBytes := marshalProjectsWithBucket(next.Projects, state, now)
 	// Smart-group memberships ride the snapshot so the live menubar renders
 	// the SAME sidebar sections as `commandem status --json`. Computed each
 	// change tick from the projects already in hand; its bytes join the dedup
@@ -1158,7 +1169,7 @@ func streamTick(ctx context.Context, enc *stream.Encoder, st streamState) (strea
 	sgItems := smartGroupMemberships(next.Projects)
 	sgBytes, _ := json.Marshal(sgItems)
 	sgSig := string(sgBytes)
-	if sig := snapshotSig(projBytes, next.Offline) + "|" + st.fleetSig + "|" + sgSig; shouldEmitSnapshot(sig, st, time.Now()) {
+	if sig := snapshotSig(projBytes, next.Offline) + "|" + st.fleetSig + "|" + sgSig; shouldEmitSnapshot(sig, st, now) {
 		var fleet any
 		if len(st.fleetItems) > 0 {
 			fleet = st.fleetItems
@@ -1169,9 +1180,9 @@ func streamTick(ctx context.Context, enc *stream.Encoder, st streamState) (strea
 		}
 		enc.SnapshotFull(json.RawMessage(projBytes), next.Offline, fleet, groups)
 		st.snapSig = sig
-		st.snapAt = time.Now()
+		st.snapAt = now
 	}
-	cur := attentionSet(next.Projects, state, time.Now())
+	cur := attentionSet(next.Projects, state, now)
 	enters, leaves := stream.Diff(st.attention, cur)
 	for _, name := range enters {
 		enc.AttentionEnter(name)

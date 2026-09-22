@@ -132,6 +132,38 @@ final class CommandemModelTests: XCTestCase {
         XCTAssertEqual(m.activeNames, ["act"])
     }
 
+    func testHomeDismissesImmediatelyThenRearmsAfterQuietConfirmation() {
+        let m = CommandemModel()
+        let attention = proj("att", bucket: "attention")
+        m.projects = [attention]
+
+        m.beginAttentionDismissal(attention)
+        XCTAssertTrue(m.attentionProjects.isEmpty)
+        XCTAssertTrue(m.attentionNames.isEmpty)
+        XCTAssertEqual(m.optimisticAttentionDismissals, ["att"])
+
+        // The state-aware stream confirms the durable acknowledgement by
+        // moving the project to quiet, which retires the optimistic layer.
+        m.projects = [proj("att", bucket: "quiet")]
+        XCTAssertTrue(m.optimisticAttentionDismissals.isEmpty)
+
+        // A genuinely later attention episode must be visible again.
+        m.projects = [proj("att", bucket: "attention")]
+        XCTAssertEqual(m.attentionProjects.map(\.name), ["att"])
+        XCTAssertEqual(m.attentionNames, ["att"])
+    }
+
+    func testFailedHomeDismissalRollsBackPresentation() {
+        let m = CommandemModel()
+        let attention = proj("att", bucket: "attention")
+        m.projects = [attention]
+        m.beginAttentionDismissal(attention)
+        m.cancelAttentionDismissal("att")
+
+        XCTAssertEqual(m.attentionProjects.map(\.name), ["att"])
+        XCTAssertEqual(m.attentionNames, ["att"])
+    }
+
     // MARK: - helper
 
     private func proj(_ name: String, bucket: String?) -> CommandemProject {
