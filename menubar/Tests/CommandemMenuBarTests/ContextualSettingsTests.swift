@@ -6,14 +6,16 @@ import XCTest
 final class ContextualSettingsTests: XCTestCase {
     func testSettingsSectionsHaveStableUniqueDestinations() {
         XCTAssertEqual(SettingsSection.allCases.map(\.rawValue), [
-            "agents", "work-modes", "chat-defaults", "audio", "appearance", "layout",
-            "projects", "mobile", "keyboard", "system",
+            "agents", "work-modes", "security", "chat-defaults", "audio", "appearance",
+            "layout", "projects", "mobile", "keyboard", "system",
         ])
         XCTAssertEqual(Set(SettingsSection.allCases.map(\.rawValue)).count,
                        SettingsSection.allCases.count)
         XCTAssertEqual(SettingsSection.mobile.title, "Mobile")
         XCTAssertEqual(SettingsSection.mobile.icon, "iphone")
         XCTAssertEqual(SettingsSection.agents.icon, "cpu")
+        XCTAssertEqual(SettingsSection.security.title, "Security")
+        XCTAssertEqual(SettingsSection.security.icon, "shield.lefthalf.filled")
     }
 
     func testOpenSettingsSelectsSectionBeforeRaisingWindowCommand() {
@@ -25,9 +27,9 @@ final class ContextualSettingsTests: XCTestCase {
         }
 
         let model = CommandemModel()
-        model.openSettings(.loadouts)
+        model.openSettings(.security)
 
-        XCTAssertEqual(UserDefaults.standard.string(forKey: key), "work-modes")
+        XCTAssertEqual(UserDefaults.standard.string(forKey: key), "security")
         XCTAssertEqual(model.pendingWindowCommand, "settings")
     }
 

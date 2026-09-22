@@ -547,11 +547,11 @@ struct ComposerControlsCluster: View, Equatable {
         let _ = RenderWatch.tick("ComposerControlsCluster")
         HStack(spacing: 6) {
             ModeMenu(mode: $mode, agent: chatAgent,
-                     onOpenSettings: { model.openSettings(.agents) })
+                     onOpenSettings: { model.openSettings(.security) })
                 .fixedSize()
                 .help((ProviderPermissionDisclosure.detail(agent: chatAgent, mode: mode)
                        ?? "Execution mode for \(ChatAgentPrefs.label(chatAgent))")
-                      + " Right-click for Agent Settings.")
+                      + " Right-click for Security Settings.")
             autoContinueToggle
             sessionMenu
         }
