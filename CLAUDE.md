@@ -133,6 +133,9 @@ commandem remove <pat>          # un-track a project (registry entry; in-repo to
 
 # Agent runtime (phase 15b full runtime). Guardrails before autonomy.
 commandem enqueue <pat> "<task>"  # queue a cross-project agent task (no run)
+commandem retry --run ID           # stage a NEW queued run from a failed/killed
+                                #   local run; preserves dispatch + verify settings
+                                #   and never rewrites the terminal source record
 commandem assist <pat> "<ask>"    # request ORCHESTRATOR HELP from inside a
                               #   project (phase 264): stages a plan-only
                               #   help run for owner approval + posts a

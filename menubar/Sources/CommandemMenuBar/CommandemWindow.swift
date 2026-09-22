@@ -2503,7 +2503,23 @@ struct CommandemWindowView: View {
                 HealthView(model: model)
             }
             .sheet(isPresented: $showMonitor) {
-                MonitorView(model: model)
+                MonitorView(model: model,
+                    onOpenRuns: {
+                        showMonitor = false
+                        showAgents = true
+                    },
+                    onOpenApprovals: {
+                        showMonitor = false
+                        showApprovals = true
+                    },
+                    onOpenReceipt: { runID in
+                        showMonitor = false
+                        openReceipts(filter: runID)
+                    },
+                    onOpenProfiles: {
+                        showMonitor = false
+                        showProfileManager = true
+                    })
             }
             .sheet(isPresented: $showApprovals) {
                 ApprovalsInboxView(model: model)

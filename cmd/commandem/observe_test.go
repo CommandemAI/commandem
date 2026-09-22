@@ -6,6 +6,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/agents"
 )
 
 func TestGatherObserveRunsAllSourcesConcurrentlyAndSortsSignals(t *testing.T) {
@@ -99,5 +101,20 @@ func TestGatherObserveReportsMissingCollectorWithoutDroppingOtherSources(t *test
 	}
 	if got.Signals[0].References == nil || got.Signals[0].Actions == nil || got.Signals[0].FreshUntil.IsZero() {
 		t.Fatalf("signal collections/freshness were not normalized: %#v", got.Signals[0])
+	}
+}
+
+func TestObserveRunActionsAdvertiseOnlyExecutableRetries(t *testing.T) {
+	local := &agents.AgentRun{Phase: agents.Failed}
+	if got := observeRunActions(local); len(got) != 2 || got[1] != "retry" {
+		t.Fatalf("local failed actions = %#v", got)
+	}
+	orchestrated := &agents.AgentRun{Phase: agents.Failed, Kind: "conduct"}
+	if got := observeRunActions(orchestrated); len(got) != 1 || got[0] != "open" {
+		t.Fatalf("orchestrated failed actions = %#v", got)
+	}
+	fleetRun := &agents.AgentRun{Phase: agents.Killed, Node: "lab"}
+	if got := observeRunActions(fleetRun); len(got) != 1 || got[0] != "open" {
+		t.Fatalf("fleet killed actions = %#v", got)
 	}
 }
