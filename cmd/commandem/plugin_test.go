@@ -285,6 +285,17 @@ func TestAgentSelfGate(t *testing.T) {
 			t.Errorf("%s: observation verb must stay allowed", verb)
 		}
 	}
+	if refused, code := agentSelfGate([]string{"gate", "preflight", "Commandem"}); !refused || code != 1 {
+		t.Errorf("gate preflight: not refused inside an agent run (refused=%v code=%d)", refused, code)
+	}
+	if refused, code := agentSelfGate([]string{"gate", "--id", "release", "preflight", "Commandem"}); !refused || code != 1 {
+		t.Errorf("gate preflight with leading flags: not refused (refused=%v code=%d)", refused, code)
+	}
+	for _, operation := range []string{"show", "validate", "resolve"} {
+		if refused, _ := agentSelfGate([]string{"gate", operation, "Commandem"}); refused {
+			t.Errorf("gate %s must stay available as a non-executing operation", operation)
+		}
+	}
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
 	if refused, _ := agentSelfGate([]string{"exec", "x"}); refused {
 		t.Error("gate fired outside an agent run")
@@ -297,5 +308,15 @@ func TestPluginRefusesExec(t *testing.T) {
 	t.Setenv("COMMANDEM_PLUGIN", "1")
 	if refused, code := pluginFleetGate([]string{"exec", "--all", "rm -rf /"}); !refused || code != 1 {
 		t.Errorf("plugin exec not refused (refused=%v code=%d)", refused, code)
+	}
+}
+
+func TestPluginRefusesGatePreflightButAllowsInspection(t *testing.T) {
+	t.Setenv("COMMANDEM_PLUGIN", "1")
+	if refused, code := pluginFleetGate([]string{"gate", "preflight", "Commandem"}); !refused || code != 1 {
+		t.Fatalf("plugin gate preflight not refused (refused=%v code=%d)", refused, code)
+	}
+	if refused, _ := pluginFleetGate([]string{"gate", "validate", "Commandem"}); refused {
+		t.Fatal("plugin gate validate should remain observable")
 	}
 }

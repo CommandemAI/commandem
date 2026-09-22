@@ -271,6 +271,13 @@ commandem observe --json       # versioned Monitor workspace snapshot over
                               #   notifications, and receipts. Collectors run
                               #   concurrently; every source reports timing,
                               #   freshness, count, and any partial error.
+commandem gate <operation> <project>
+                              # evidence-backed completion contracts:
+                              #   show, validate, resolve, or preflight one
+                              #   project-owned .commandem/gates/*.json file.
+                              #   Preflight runs declared controls without an
+                              #   agent and stores bounded, hashed evidence;
+                              #   --no-write previews and --json is available.
 commandem links [<pat>]         # run each project's links_check_command hook
                               #   + report broken links. --json, --install
                               #   (launchd, --interval 24h default),

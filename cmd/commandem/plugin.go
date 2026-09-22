@@ -173,7 +173,8 @@ func agentSelfGate(args []string) (bool, int) {
 		return false, 0
 	}
 	verb := firstPositional(args)
-	if verb == "" || (!agentSelfVerbs[verb] && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
+	gatePreflight := verb == "gate" && gateOperation(args) == "preflight"
+	if verb == "" || (!agentSelfVerbs[verb] && !gatePreflight && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
 		return false, 0
 	}
 	fmt.Fprintf(os.Stderr, "commandem: `%s` is refused inside an unattended agent run -- an agent may not shell past its own guardrails or rewrite the policy it runs under (committee audit C1/C2). Run it yourself.\n", verb)
@@ -208,6 +209,10 @@ func pluginFleetGate(args []string) (bool, int) {
 	if verb == "" {
 		return false, 0
 	}
+	if verb == "gate" && gateOperation(args) == "preflight" {
+		fmt.Fprintln(os.Stderr, "commandem: `gate preflight` is refused for a plugin-invoked commandem -- preflight executes the contract's shell checks. Run it yourself.")
+		return true, 1
+	}
 	if pluginExecutionVerbs[verb] {
 		fmt.Fprintf(os.Stderr, "commandem: `%s` is refused for a plugin-invoked commandem -- plugins may OBSERVE and stage-dispatch the fleet, not trigger unattended execution or outward actions (see docs/plugin-security.md). Run it yourself.\n", verb)
 		return true, 1
@@ -227,6 +232,31 @@ func firstPositional(args []string) string {
 			continue
 		}
 		return a
+	}
+	return ""
+}
+
+func gateOperation(args []string) string {
+	found := false
+	skipValue := false
+	for _, arg := range args {
+		if skipValue {
+			skipValue = false
+			continue
+		}
+		if arg == "" || strings.HasPrefix(arg, "-") {
+			if found && (arg == "--id" || arg == "--file" || arg == "--max-age") {
+				skipValue = true
+			}
+			continue
+		}
+		if !found {
+			if arg == "gate" {
+				found = true
+			}
+			continue
+		}
+		return arg
 	}
 	return ""
 }
