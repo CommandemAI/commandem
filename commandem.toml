@@ -78,7 +78,7 @@ metric = "false_completion"
 arms = ["with", "without"]
 results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
-# >>> commandem roadmap (managed: edit Missions in the Commandem app or `commandem roadmap`) >>>
+# >>> commandem roadmap (managed: edit missions in the Commandem app or `commandem roadmap`) >>>
 [[campaign]]
   title = "Ship v1.0 (public open-source release)"
   why = "DECISION (2026-09-11, reversing the 2026-09-06 friends-and-family call): this IS a public open-source release. The channel is OSS via GitHub (as the main Positioning section always said). The repo stays PRIVATE until ready -- flipping it public needs the owner explicit go-ahead, and the API key is rotated before any public announce. Trust matters (it runs agents on users machines) and so do correctness + easy install; the public-audience pressure is back on."
@@ -4175,15 +4175,12 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[mission.task]]
     title = "Integrate a documented approval-response transport and scoped grants if the vendor exposes one"
-    done = false
 
   [[mission.task]]
     title = "Import native conversation archives when a stable archive contract is available"
-    done = false
 
   [[mission.task]]
     title = "Replace catalog text parsing with a structured native model catalog contract"
-    done = false
 
 [[mission]]
   title = "Consolidate chat controls in the command menu"
@@ -5873,12 +5870,13 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[mission]]
   design = "docs/design-522-monitor-workspace.md"
   title = "Build the centralized Monitor workspace"
-  status = "next"
+  status = "now"
   note = "Trigger: live runs, endpoint monitoring, engineering health, fleet reachability, provider capacity, approvals, receipts, and notifications already work, but are split across sheets, widgets, and CLI verbs. Mechanism: operators must correlate related symptoms manually and cannot act from one causal view. The linked design makes Monitor the computed operational workspace over existing sources, with freshness, deterministic correlation, source evidence, and guarded actions; it does not create another task or incident database."
   issue = 0
 
   [[mission.task]]
     title = "Ship the concurrent commandem observe --json snapshot with timings, freshness, and partial-source errors"
+    done = true
 
   [[mission.task]]
     title = "Build the Monitor scope rail, operational strip, virtualized Signals table, and causal inspector"
@@ -5905,6 +5903,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "2026-09-21 causal navigation contract: Monitor signals open phase-527 Replay at the producing event; Replay can open phase-530 context provenance or a phase-528 controlled comparison. Monitor remains an operational projection and does not infer causation from correlated symptoms."
     at = "2026-09-21T22:31:48Z"
+
+  [[mission.comment]]
+    text = "2026-09-22 first Monitor contract shipped. Trigger: operational evidence was split across queue, approvals, fleet, usage, HTTP/project health, attention notifications, and receipts. Mechanism: consumers had to poll each store and could mistake a failed or stale source for health. Change: commandem observe --json now collects all eight sources concurrently into one schema-v1 signal projection with stable identities, evidence, references, guarded action identifiers, per-signal freshness, and per-source capture time/duration/count/error; empty arrays remain arrays and partial signals survive source errors. Live evidence: the local snapshot returned 558 signals (46 runs, 7 account-aware capacity rows, 3 current attention notifications, 3 services, 299 unresolved health findings, and 200 receipts) in 2.8s, dominated by the account quota probe, with no source errors. Verification: focused concurrency/error/race tests pass, CLI goldens pass, go vet ./... passes, and the complete Go/e2e suite passes. Confidence: high for the snapshot contract and failure isolation; deterministic cross-source correlation, stream deltas, UI rendering, and typed action execution remain separate open tasks."
+    at = "2026-09-22T16:20:28Z"
 
 [[mission]]
   design = "docs/design-523-clear-notifications.md"

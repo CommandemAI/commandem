@@ -1,0 +1,8 @@
+Concurrent operational snapshot for the Monitor workspace: runs, approvals, fleet, capacity, health, notifications, and receipts.
+
+Usage:
+  commandem observe [flags]
+
+Flags:
+  -h, --help   help for observe
+      --json   Emit the complete machine-readable Monitor snapshot.

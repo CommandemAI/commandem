@@ -173,7 +173,7 @@ var verbGroupID = map[string]string{
 	"status": "status", "log": "status", "stream": "status", "ui": "status",
 	"sessions": "status", "trace": "status", "config": "status", "stats": "status", "usage": "status",
 	"complexity": "status",
-	"history":    "status", "search": "status", "chatsearch": "status", "context": "status", "monitor": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
+	"history":    "status", "search": "status", "chatsearch": "status", "context": "status", "monitor": "status", "observe": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
 	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status", "gitguard": "status",
 	"board": "status",
 	"stash": "status", "reviews": "status", "inbox": "status", "deps": "status", "time": "status", "pr": "agent",
@@ -1029,6 +1029,11 @@ func subcommands() []*cobra.Command {
 				fs.String("interval", "60s", "Polling interval for --watch (floor 5s).")
 				fs.Bool("history", false, "Show recent check history for the matched project.")
 			}, cmdMonitor)),
+		leafCobra("observe",
+			"Concurrent operational snapshot for the Monitor workspace: runs, approvals, fleet, capacity, health, notifications, and receipts.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit the complete machine-readable Monitor snapshot.")
+			}, cmdObserve),
 		withProjectCompletion(leafCobra("links [pattern]",
 			"Run each project's links_check_command + report broken links (--install schedules it).",
 			func(fs *pflag.FlagSet) {
