@@ -13,9 +13,21 @@ final class ContextualSettingsTests: XCTestCase {
                        SettingsSection.allCases.count)
         XCTAssertEqual(SettingsSection.mobile.title, "Mobile")
         XCTAssertEqual(SettingsSection.mobile.icon, "iphone")
-        XCTAssertEqual(SettingsSection.agents.icon, "cpu")
+        XCTAssertEqual(SettingsSection.agents.icon, "person.crop.circle")
+        XCTAssertEqual(SettingsSection.agents.title, "Profiles")
         XCTAssertEqual(SettingsSection.security.title, "Security")
         XCTAssertEqual(SettingsSection.security.icon, "shield.lefthalf.filled")
+    }
+
+    func testConfigurationDestinationsStaySmallAndDirect() {
+        XCTAssertEqual(ConfigurationDestination.allCases.map(\.rawValue), [
+            "profiles", "loadouts", "security", "all-settings",
+        ])
+        XCTAssertEqual(ConfigurationDestination.allCases.map(\.windowCommand), [
+            "configure:profiles", "configure:loadouts", "configure:security",
+            "configure:all-settings",
+        ])
+        XCTAssertEqual(ConfigurationDestination.profiles.title, "Profiles")
     }
 
     func testOpenSettingsSelectsSectionBeforeRaisingWindowCommand() {
@@ -31,6 +43,12 @@ final class ContextualSettingsTests: XCTestCase {
 
         XCTAssertEqual(UserDefaults.standard.string(forKey: key), "security")
         XCTAssertEqual(model.pendingWindowCommand, "settings")
+    }
+
+    func testOpenConfigurationRaisesStableWindowCommand() {
+        let model = CommandemModel()
+        model.openConfiguration(.profiles)
+        XCTAssertEqual(model.pendingWindowCommand, "configure:profiles")
     }
 
     func testDeferredContextMenuStaysLazyAndRunsIndependentAction() {

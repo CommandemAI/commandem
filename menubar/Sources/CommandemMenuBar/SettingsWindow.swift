@@ -21,7 +21,7 @@ enum SettingsSection: String, CaseIterable {
         case .chat: "Chat"
         case .audio: "Audio"
         case .mobile: "Mobile"
-        case .agents: "Agents"
+        case .agents: "Profiles"
         case .loadouts: "Loadouts"
         case .security: "Security"
         case .appearance: "Appearance"
@@ -37,7 +37,7 @@ enum SettingsSection: String, CaseIterable {
         case .chat: "bubble.left.and.bubble.right"
         case .audio: "speaker.wave.2"
         case .mobile: "iphone"
-        case .agents: "cpu"
+        case .agents: "person.crop.circle"
         case .loadouts: "slider.horizontal.3"
         case .security: "shield.lefthalf.filled"
         case .appearance: "paintbrush"
@@ -49,6 +49,28 @@ enum SettingsSection: String, CaseIterable {
     }
 }
 
+/// The small, stable set of configuration surfaces that deserve one-click
+/// access from the window toolbar, macOS menu bar, and tray. Profiles and
+/// Loadouts open their full editors directly; Security and All Settings open
+/// the durable Settings destinations rather than inventing another editor.
+enum ConfigurationDestination: String, CaseIterable {
+    case profiles
+    case loadouts
+    case security
+    case allSettings = "all-settings"
+
+    var title: String {
+        switch self {
+        case .profiles: "Profiles"
+        case .loadouts: "Loadouts"
+        case .security: "Security"
+        case .allSettings: "All Settings"
+        }
+    }
+
+    var windowCommand: String { "configure:" + rawValue }
+}
+
 @MainActor
 extension CommandemModel {
     /// Select the destination before raising Settings so both an already-
@@ -57,6 +79,10 @@ extension CommandemModel {
     func openSettings(_ section: SettingsSection) {
         UserDefaults.standard.set(section.rawValue, forKey: "commandem.settingsTab")
         pendingWindowCommand = "settings"
+    }
+
+    func openConfiguration(_ destination: ConfigurationDestination) {
+        pendingWindowCommand = destination.windowCommand
     }
 }
 
@@ -241,7 +267,7 @@ struct SettingsWindowView: View {
                 }
                 .listStyle(.sidebar)
             }
-            .frame(width: 168)
+            .frame(width: 190)
             Divider()
             Form {
             if showsTab("work-modes") { Section("Loadouts") {
@@ -275,7 +301,7 @@ struct SettingsWindowView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             }
-            if showsTab("agents") { Section("Agents, accounts & models") {
+            if showsTab("agents") { Section("Profiles, agents & models") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Manage providers and routing")
@@ -285,7 +311,7 @@ struct SettingsWindowView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Accounts & Models…") { showAgentModelManager = true }
+                    Button("Manage Profiles…") { showAgentModelManager = true }
                 }
                 Text("Add and sign into account profiles, order or hide providers and models, and set global or per-project account, agent, model, effort, and tool defaults.")
                     .font(.caption).foregroundStyle(.secondary)

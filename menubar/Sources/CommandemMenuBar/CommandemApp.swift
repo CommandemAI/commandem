@@ -1038,16 +1038,36 @@ struct MenuContent: View {
 
         Divider()
 
-        // Identity - Docker's "scarcrux ›" pairing.
+        // Configuration hub: multi-provider account profiles and reusable
+        // Loadouts are first-class. The old single-Claude account actions stay
+        // available, but no longer pretend to be the app's account model.
         Menu {
-            Button("Switch account…") {
-                dispatch { CommandemDispatch.accountLogin(commandemPath: $0) }
+            Button {
+                openConfiguration(.profiles)
+            } label: {
+                Text(ConfigurationDestination.profiles.title + "…")
             }
-            Button("Log out") {
-                dispatch { CommandemDispatch.accountLogout(commandemPath: $0) }
+            Button {
+                openConfiguration(.loadouts)
+            } label: {
+                Text(ConfigurationDestination.loadouts.title + "…")
+            }
+            Button {
+                openConfiguration(.security)
+            } label: {
+                Text(ConfigurationDestination.security.title + " Settings…")
+            }
+            Divider()
+            Menu("Default \(ChatAgentPrefs.label("claude")) session") {
+                Button("Sign in or switch…") {
+                    dispatch { CommandemDispatch.accountLogin(commandemPath: $0) }
+                }
+                Button("Log out") {
+                    dispatch { CommandemDispatch.accountLogout(commandemPath: $0) }
+                }
             }
         } label: {
-            Label("Claude account", systemImage: "person.crop.circle")
+            Text("Profiles & Loadouts")
         }
 
         Divider()
@@ -1056,6 +1076,13 @@ struct MenuContent: View {
         // The inline pickers/toggle were the bulk of the "amateurish"
         // top-level clutter; they belong one level down.
         Menu {
+            Button {
+                openConfiguration(.allSettings)
+            } label: {
+                Text("Open All Settings…")
+            }
+            Divider()
+            Text("Quick controls")
             Toggle("Launch at Login", isOn: Binding(
                 get: { LoginItem.isEnabled },
                 set: { want in
@@ -1261,6 +1288,12 @@ struct MenuContent: View {
     private func dispatch(_ action: (String) -> Void) {
         guard let path = model.commandemPath else { return }
         action(path)
+    }
+
+    private func openConfiguration(_ destination: ConfigurationDestination) {
+        model.openConfiguration(destination)
+        CommandemAppControl.restoreFromTray()
+        CommandemApp.raiseOrOpen(openWindow)
     }
 }
 
@@ -1583,7 +1616,6 @@ struct CommandemCommands: Commands {
                     Task { _ = await ThemeStore.importAllVSCode(commandemPath: model.commandemPath); model.refreshThemes() }
                 }
             }
-            Button("Settings…") { run("settings") }
         }
         CommandMenu("Project") {
             Button("Open in \(ChatAgentPrefs.label(ChatAgentPrefs.agent(for: focusedProject ?? "")))") { run("openClaude") }
@@ -1605,6 +1637,21 @@ struct CommandemCommands: Commands {
             Button("Approvals") { run("approvals") }
             Button("Peer Reviews…") { run("reviews") }
             Button("Branch Review…") { run("reviewMerge") }
+        }
+        CommandMenu("Configure") {
+            Button(ConfigurationDestination.profiles.title + "…") {
+                run(ConfigurationDestination.profiles.windowCommand)
+            }
+            Button(ConfigurationDestination.loadouts.title + "…") {
+                run(ConfigurationDestination.loadouts.windowCommand)
+            }
+            Button(ConfigurationDestination.security.title + " Settings…") {
+                run(ConfigurationDestination.security.windowCommand)
+            }
+            Divider()
+            Button(ConfigurationDestination.allSettings.title + "…") {
+                run(ConfigurationDestination.allSettings.windowCommand)
+            }
         }
         CommandMenu("Tools") {
             Group {
