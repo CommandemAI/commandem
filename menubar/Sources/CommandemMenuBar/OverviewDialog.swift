@@ -291,10 +291,7 @@ struct OverviewView: View {
                         emoji: p.iconEmoji, imagePath: p.iconImage,
                         colorHex: p.iconColor, monogram: p.monogram,
                         onOpen: { onSelect(p.name) },
-                        onDismiss: {
-                            CommandemDispatch.ack(commandemPath: model.commandemPath, project: p.name)
-                            model.flash("Dismissed \(p.name)")
-                        },
+                        onDismiss: { model.dismissAttention(p) },
                         onSnooze: {
                             CommandemDispatch.snooze(commandemPath: model.commandemPath,
                                                      project: p.name, duration: SnoozePrefs.defaultDuration)
