@@ -169,7 +169,7 @@ func TestRoadmapNextAction(t *testing.T) {
 		{
 			name: "no milestones prompts to define goals",
 			road: registry.Roadmap{},
-			want: "Define the goals",
+			want: "Define the Campaigns",
 		},
 		{
 			name: "active milestone with a now phase",
@@ -195,7 +195,7 @@ func TestRoadmapNextAction(t *testing.T) {
 			road: registry.Roadmap{
 				Milestones: []registry.Milestone{{Title: "Ship", Status: "now"}},
 			},
-			want: "has no phases",
+			want: "has no Missions",
 		},
 	}
 	for _, c := range cases {

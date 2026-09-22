@@ -153,6 +153,22 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		}
 	}
 	tp.WorkingDir = abs
+	// Canonical fields win when a partially migrated manifest contains both
+	// spellings. Legacy fields are fallbacks, not a second roadmap to merge.
+	campaigns := append([]Milestone{}, tp.Campaign...)
+	if len(campaigns) == 0 {
+		campaigns = append(campaigns, tp.LegacyMilestone...)
+	}
+	missions := append([]Phase{}, tp.Missions...)
+	if len(missions) == 0 {
+		missions = append(missions, tp.LegacyPhases...)
+	}
+	for i := range missions {
+		if missions[i].Milestone == "" {
+			missions[i].Milestone = missions[i].LegacyMilestone
+		}
+		missions[i].LegacyMilestone = ""
+	}
 	cfg := ProjectConfig{
 		Name:                 tp.Name,
 		WorkingDir:           tp.WorkingDir,
@@ -172,8 +188,8 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		MemLimitMB:           tp.MemLimitMB,
 		Tags:                 tp.Tags,
 		Attention:            tp.Attention,
-		Milestones:           tp.Milestone,
-		Phases:               tp.Phases,
+		Milestones:           campaigns,
+		Phases:               missions,
 		RoadmapDoc:           tp.RoadmapDoc,
 		Roadmap:              tp.Roadmap,
 		Roles:                tp.Roles,
@@ -192,7 +208,7 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 }
 
 const (
-	phaseBlockStart = "# >>> commandem roadmap (managed: edit phases in the Commandem app or `commandem roadmap`) >>>"
+	phaseBlockStart = "# >>> commandem roadmap (managed: edit missions in the Commandem app or `commandem roadmap`) >>>"
 	phaseBlockEnd   = "# <<< commandem roadmap <<<"
 	// phaseBlockStartPrefix is the STABLE part of the start marker. Detection
 	// (strip/locate) keys on the prefix, not the full line, so the descriptive
@@ -225,7 +241,10 @@ func WritePhases(repoPath string, phases []Phase) error {
 func loadMilestones(repoPath string) []Milestone {
 	var tp tomlProject
 	_, _ = toml.DecodeFile(ManifestPath(repoPath), &tp)
-	return tp.Milestone
+	if len(tp.Campaign) > 0 {
+		return dedupeMilestones(tp.Campaign)
+	}
+	return dedupeMilestones(tp.LegacyMilestone)
 }
 
 // WriteRoadmap replaces the managed roadmap block at the end of
@@ -260,12 +279,12 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 	b.WriteString(body)
 	if len(r.Milestones) > 0 || len(r.Phases) > 0 {
 		var pb bytes.Buffer
-		// Both parts are emitted under array-of-table headers ([[milestone]],
-		// [[phase]]) so neither binds to a table that precedes the appended
-		// block. omitempty drops an absent milestones/phases entirely.
+		// Both parts use the canonical product vocabulary. The decoder still
+		// accepts legacy [[milestone]]/[[phase]] arrays, but every write migrates
+		// a manifest to [[campaign]]/[[mission]].
 		if err := toml.NewEncoder(&pb).Encode(struct {
-			Milestone []Milestone `toml:"milestone,omitempty"`
-			Phase     []Phase     `toml:"phase,omitempty"`
+			Campaign []Milestone `toml:"campaign,omitempty"`
+			Mission  []Phase     `toml:"mission,omitempty"`
 		}{r.Milestones, r.Phases}); err != nil {
 			return fmt.Errorf("encode roadmap: %w", err)
 		}
@@ -325,7 +344,7 @@ func stripManagedBlock(s string) string {
 	}
 }
 
-// stripStrayRoadmapArrays removes any [[phase]] / [[milestone]] array-of-table
+// stripStrayRoadmapArrays removes canonical and legacy roadmap arrays
 // (with their nested [[phase.task]] sub-tables) found in the given text --
 // intended to run on the manifest body AFTER stripManagedBlock, so it targets
 // only strays that leaked OUTSIDE the managed block. Such strays are contract
@@ -342,7 +361,9 @@ func stripStrayRoadmapArrays(s string) string {
 		t := strings.TrimSpace(ln)
 		if strings.HasPrefix(t, "[") {
 			switch {
-			case t == "[[phase]]" || t == "[[milestone]]" ||
+			case t == "[[mission]]" || t == "[[campaign]]" ||
+				t == "[[mission.task]]" || t == "[[mission.comment]]" || t == "[[campaign.comment]]" ||
+				t == "[[phase]]" || t == "[[milestone]]" ||
 				t == "[[phase.task]]" || t == "[[phase.comment]]" || t == "[[milestone.comment]]":
 				skipping = true
 				continue

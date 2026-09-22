@@ -275,7 +275,7 @@ func printWorkContext(name string) {
 		if c.Name != name {
 			continue
 		}
-		// The registry copy drops the [[phase]] block; the roadmap lives in the
+		// The registry copy drops the [[mission]] block; the roadmap lives in the
 		// in-repo commandem.toml. Read it the way the roadmap verb does.
 		wd := filepath.Clean(board.ExpandHome(c.WorkingDir))
 		cfg, lerr := registry.LoadManifest(wd)
@@ -300,11 +300,11 @@ func printWorkContext(name string) {
 			}
 		}
 		if nowPhase == "" {
-			nowPhase = "no current phase"
+			nowPhase = "no current Mission"
 		}
 		fmt.Printf("%s — working on: %s\n", name, nowPhase)
 		if milestone != "" {
-			fmt.Printf("  goal: %s\n", milestone)
+			fmt.Printf("  Campaign: %s\n", milestone)
 		}
 		fmt.Println()
 		return

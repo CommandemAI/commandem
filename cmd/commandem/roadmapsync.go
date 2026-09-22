@@ -73,7 +73,7 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 		}
 	}
 	if linked == 0 {
-		fmt.Println("No phases linked to GitHub issues (link one with `roadmap --promote N`).")
+		fmt.Println("No Missions linked to GitHub issues (link one with `roadmap --promote N`).")
 		return 0
 	}
 
@@ -106,7 +106,7 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 		act := roadmap.Reconcile(ph, gh)
 		if act.Push {
 			if mode == roadmapSyncPullOnly {
-				fmt.Printf("  phase %d %q has app-side edits (push them with --sync)\n", i+1, ph.Title)
+				fmt.Printf("  Mission %d %q has app-side edits (push them with --sync)\n", i+1, ph.Title)
 				continue // app wins; pushing is --sync's job, --pull stays read-only
 			}
 			body := roadmap.UpsertStatusFooter(roadmap.UpsertTaskBlock(gh.Body, ph.Tasks), ph.Status, ph.Due)
@@ -118,20 +118,20 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 				if err := ghIssueClose(ctx, wd, ph.Issue); err != nil {
 					fmt.Fprintf(os.Stderr, "commandem: issue #%d close failed: %v\n", ph.Issue, err)
 				} else {
-					fmt.Printf("  phase %d %q -> pushed to #%d and closed it\n", i+1, ph.Title, ph.Issue)
+					fmt.Printf("  Mission %d %q -> pushed to #%d and closed it\n", i+1, ph.Title, ph.Issue)
 				}
 			} else {
-				fmt.Printf("  phase %d %q -> pushed to #%d\n", i+1, ph.Title, ph.Issue)
+				fmt.Printf("  Mission %d %q -> pushed to #%d\n", i+1, ph.Title, ph.Issue)
 			}
 			outcomes = append(outcomes, outcome{issue: ph.Issue, act: act, pushedAgainst: roadmap.PhaseFingerprint(ph)})
 			continue
 		}
 		if act.Changed {
 			if act.MarkDone {
-				fmt.Printf("  phase %d %q -> done (issue #%d closed)\n", i+1, ph.Title, ph.Issue)
+				fmt.Printf("  Mission %d %q -> done (issue #%d closed)\n", i+1, ph.Title, ph.Issue)
 			}
 			if act.Tasks != nil {
-				fmt.Printf("  phase %d %q <- task states from #%d\n", i+1, ph.Title, ph.Issue)
+				fmt.Printf("  Mission %d %q <- task states from #%d\n", i+1, ph.Title, ph.Issue)
 			}
 			outcomes = append(outcomes, outcome{issue: ph.Issue, act: act})
 		}

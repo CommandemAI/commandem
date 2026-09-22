@@ -45,8 +45,8 @@ func Progress(workingDir string) (nowPhase string, done, total int) {
 type RollupRow struct {
 	Project string `json:"project"`
 	Now     string `json:"now,omitempty"`
-	Done    int    `json:"phases_done"`
-	Total   int    `json:"phases_total"`
+	Done    int    `json:"missions_done"`
+	Total   int    `json:"missions_total"`
 }
 
 // Rollup gathers every registered project's roadmap state, sorted active-first
@@ -116,8 +116,8 @@ type MilestoneCard struct {
 	Status      string `json:"status"`
 	Why         string `json:"why,omitempty"`
 	Due         string `json:"due,omitempty"`
-	PhasesDone  int    `json:"phases_done,omitempty"`
-	PhasesTotal int    `json:"phases_total,omitempty"`
+	PhasesDone  int    `json:"missions_done,omitempty"`
+	PhasesTotal int    `json:"missions_total,omitempty"`
 }
 
 // BoardData returns the phases and milestones across every registered project

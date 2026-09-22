@@ -61,7 +61,7 @@ Assistant / Plex apps), so reviewers evaluate it via demo mode + review notes.
 - **Fleet review**: the Fleet tab shows running work and completed receipts;
   receipts with a branch open the server-redacted, size-capped change diff.
 - **Roadmaps**: the Roadmap tab shows fleet progress, Now/Next work, task and
-  due metadata, recent phase notes, and per-project phase drill-downs.
+  due metadata, recent Mission notes, and per-project Mission drill-downs.
 
 The server-side read, streaming-turn, deduplication, and decision contracts are
 covered by hermetic Go integration tests using a fake Claude process. The iOS

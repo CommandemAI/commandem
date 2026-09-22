@@ -32,7 +32,7 @@ func cmdRename(args []string) int {
 		fmt.Fprintln(flagSet.Output(),
 			"  Renames a registered project. The entry's name is edited in place so")
 		fmt.Fprintln(flagSet.Output(),
-			"  the roadmap phases + comments survive; group memberships and ack/snooze")
+			"  the roadmap Missions + comments survive; group memberships and ack/snooze")
 		fmt.Fprintln(flagSet.Output(),
 			"  state migrate to the new name, and the in-repo manifest name is synced. Reversible.")
 	}

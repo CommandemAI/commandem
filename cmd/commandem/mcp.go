@@ -275,7 +275,7 @@ func mcpBuiltinToolDefinitions() []mcpToolDef {
 		},
 		{
 			Name:        "commandem_roadmap",
-			Description: "Cross-project roadmap rollup: each project's current \"now\" phase and done/total progress, active work first. Answers \"what's in flight everywhere\". Equivalent to `commandem roadmap --json`.",
+			Description: "Cross-project roadmap rollup: each project's current \"now\" Mission and done/total progress, active work first. Answers \"what's in flight everywhere\". Equivalent to `commandem roadmap --json`.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -382,7 +382,7 @@ func mcpBuiltinToolDefinitions() []mcpToolDef {
 		},
 		{
 			Name:        "commandem_saturate",
-			Description: "The quota-maximizing worker (READ-ONLY here): reads your remaining weekly Claude allowance and proposes roadmap-derived agent work (now-phases before next-phases) sized to that headroom. Answers \"what could I run to use the allowance I already pay for\". DRY-RUN only over MCP -- it proposes, it NEVER stages or spends (stage with the `commandem saturate --stage` CLI). Sizing is a flat-plan heuristic, not an invoice. Equivalent to `commandem saturate --json`.",
+			Description: "The quota-maximizing worker (READ-ONLY here): reads your remaining weekly Claude allowance and proposes roadmap-derived agent work (now Missions before next Missions) sized to that headroom. Answers \"what could I run to use the allowance I already pay for\". DRY-RUN only over MCP -- it proposes, it NEVER stages or spends (stage with the `commandem saturate --stage` CLI). Sizing is a flat-plan heuristic, not an invoice. Equivalent to `commandem saturate --json`.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -1387,7 +1387,7 @@ func mcpResourceDefinitions() []mcpResourceDef {
 		{
 			URI:         mcpURIRoadmap,
 			Name:        "Roadmap rollup",
-			Description: "Cross-project roadmap rollup: each project's current \"now\" phase and done/total progress, active work first.",
+			Description: "Cross-project roadmap rollup: each project's current \"now\" Mission and done/total progress, active work first.",
 			MimeType:    "application/json",
 		},
 		{
@@ -1411,7 +1411,7 @@ func mcpResourceDefinitions() []mcpResourceDef {
 		defs = append(defs, mcpResourceDef{
 			URI:         mcpURIRoadmapPre + c.Name,
 			Name:        fmt.Sprintf("Roadmap: %s", c.Name),
-			Description: fmt.Sprintf("The full roadmap (milestones + [[phase]] entries with tasks) for %s.", c.Name),
+			Description: fmt.Sprintf("The full roadmap (Campaigns + [[mission]] entries with tasks) for %s.", c.Name),
 			MimeType:    "application/json",
 		})
 	}
@@ -1567,9 +1567,9 @@ func mcpProjectRoadmapResource(project string) (any, *rpcError) {
 	if err != nil {
 		// No in-repo manifest is a valid empty roadmap, not an error.
 		return map[string]any{
-			"project":    cfg.Name,
-			"milestones": []registry.Milestone{},
-			"phases":     []registry.Phase{},
+			"project":   cfg.Name,
+			"campaigns": []registry.Milestone{},
+			"missions":  []registry.Phase{},
 		}, nil
 	}
 	milestones := manifest.Milestones
@@ -1581,9 +1581,9 @@ func mcpProjectRoadmapResource(project string) (any, *rpcError) {
 		phases = []registry.Phase{}
 	}
 	return map[string]any{
-		"project":    cfg.Name,
-		"milestones": milestones,
-		"phases":     phases,
+		"project":   cfg.Name,
+		"campaigns": milestones,
+		"missions":  phases,
 	}, nil
 }
 
