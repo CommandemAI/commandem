@@ -2029,6 +2029,15 @@ enum Snapshot {
                       url: "https://github.com/x/leakcheck/pull/42", node: nil, pattern: nil),
             ])
         }
+        trace("43c-notification-count-badge")
+        shot("43c-notification-count-badge", into: dir, size: CGSize(width: 120, height: 70)) {
+            HStack(spacing: 20) {
+                NotificationBadgeIcon(count: 7, active: false)
+                NotificationBadgeIcon(count: 128, active: true)
+                    .foregroundStyle(Color.accentColor)
+            }
+            .padding()
+        }
 
         // Mission 153: the check-findings bar (fixture findings -> jump chips).
         // Document-seam polish #1: the live streaming tail styled as a SETTLED

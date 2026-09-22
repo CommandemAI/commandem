@@ -627,6 +627,10 @@ struct CommandemApp: App {
                     s.start()
                     stream = s
                     CommandemStream.active = s
+                    // Keep the unified unread count alive even before the
+                    // Notifications pane opens and while all windows are
+                    // closed, so the Dock/menu-bar badges behave like Mail.
+                    model.notificationCenter.start(model: model)
                     // Render-storm watchdog (POLARIS_TRACE_RENDERS=1; no-op
                     // otherwise). Real-time surface is a background osascript
                     // notification (fires even while main is pegged); the flash
@@ -819,6 +823,10 @@ private struct MenuBarLabel: View {
     // small against neighbouring apps' icons. Adjustable because "big enough"
     // is a per-display, per-eyesight judgement, not something to hard-code.
     @AppStorage("commandem.trayIconSize") private var trayIconSize: Int = 20
+    private var notificationCount: Int {
+        model.notificationCenter.count(model: model)
+    }
+
     var body: some View {
         Label { Text(badgeText(model)) } icon: { menubarIcon }
             // TRAY layout-pass beacon (field wedge 39): the MenuBarExtra is
@@ -828,7 +836,13 @@ private struct MenuBarLabel: View {
             // refreshes on every model change (and never re-asserts the window),
             // so it is the right place to keep the Dock face in sync.
             .onChange(of: bearMood(model)) { _, mood in MascotDock.apply(mood) }
-            .onAppear { MascotDock.apply(bearMood(model)) }
+            .onChange(of: notificationCount) { _, count in
+                DockTile.apply(badge: count > 0 ? "\(count)" : nil)
+            }
+            .onAppear {
+                MascotDock.apply(bearMood(model))
+                DockTile.apply(badge: notificationCount > 0 ? "\(notificationCount)" : nil)
+            }
     }
 
     @ViewBuilder private var menubarIcon: some View {
@@ -882,14 +896,8 @@ private struct MenuBarLabel: View {
     }
 
     private func badgeText(_ m: CommandemModel) -> String {
-        // "Needs you" total: attention-bucket projects PLUS pending tool
-        // approvals whose project ISN'T already in attention. A pending-approval
-        // project now enters the attention bucket (Go-side rules.Bucket), so
-        // adding both counts whole would double it; an approval from an
-        // unregistered project still counts (it needs you too).
-        let attnNames = Set(m.attentionProjects.map(\.name))
-        let extraApprovals = m.pendingApprovals.filter { !attnNames.contains($0.project) }.count
-        let n = m.attentionProjects.count + extraApprovals
+        // The same deduplicated count shown on the in-app bell and Dock.
+        let n = m.notificationCenter.count(model: m)
         return n == 0 ? "" : "\(n)"
     }
 }
