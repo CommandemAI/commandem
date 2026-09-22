@@ -1,0 +1,9 @@
+Stage a new queued run from one failed or killed local AgentRun; preserves its dispatch and verify contract.
+
+Usage:
+  commandem retry [flags]
+
+Flags:
+  -h, --help         help for retry
+      --json         Emit the new queued run identity as JSON.
+      --run string   Failed or killed local AgentRun id to retry.

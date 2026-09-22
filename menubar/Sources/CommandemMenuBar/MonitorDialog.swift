@@ -7,6 +7,10 @@ import SwiftUI
 struct MonitorView: View {
     let model: CommandemModel
     var previewSnapshot: CommandemMonitor.Snapshot? = nil
+    var onOpenRuns: (() -> Void)? = nil
+    var onOpenApprovals: (() -> Void)? = nil
+    var onOpenReceipt: ((String) -> Void)? = nil
+    var onOpenProfiles: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     @State private var snapshot: CommandemMonitor.Snapshot?
@@ -15,6 +19,9 @@ struct MonitorView: View {
     @State private var selectedID: String?
     @State private var searchText = ""
     @State private var quickFilterRaw = ""
+    @State private var pendingAction: CommandemMonitor.ActionPlan?
+    @State private var actionInFlight: String?
+    @State private var actionOutcome: MonitorActionOutcome?
     @AppStorage("commandem.monitor.scope") private var scopeRaw = CommandemMonitor.Scope.all.rawValue
 
     private var scope: CommandemMonitor.Scope {
@@ -54,6 +61,7 @@ struct MonitorView: View {
             header
             operationalStrip
             sourceLine
+            actionOutcomeLine
             Divider()
             if let lastError, snapshot == nil {
                 ContentUnavailableCompat(
@@ -86,7 +94,10 @@ struct MonitorView: View {
         .task {
             if let previewSnapshot {
                 snapshot = previewSnapshot
-                selectedID = previewSnapshot.signals.first?.id
+                // The visual contract exercises the densest guarded-action
+                // state (approval/deny/open), not only a passive source link.
+                selectedID = previewSnapshot.signals.first(where: { $0.actions.count >= 3 })?.id
+                    ?? previewSnapshot.signals.first?.id
                 loading = false
                 return
             }
@@ -100,6 +111,15 @@ struct MonitorView: View {
         .onChange(of: scopeRaw) { _ in keepSelectionVisible() }
         .onChange(of: quickFilterRaw) { _ in keepSelectionVisible() }
         .onChange(of: searchText) { _ in keepSelectionVisible() }
+        .alert(item: $pendingAction) { plan in
+            Alert(
+                title: Text(plan.confirmationTitle),
+                message: Text(plan.detail + "\n\nTarget: " + plan.target),
+                primaryButton: plan.destructive
+                    ? .destructive(Text(plan.title)) { Task { await execute(plan) } }
+                    : .default(Text(plan.title)) { Task { await execute(plan) } },
+                secondaryButton: .cancel())
+        }
     }
 
     private var header: some View {
@@ -197,6 +217,22 @@ struct MonitorView: View {
         }
         .font(.caption2).foregroundStyle(.secondary)
         .padding(.horizontal, Space.lg).padding(.bottom, Space.sm)
+    }
+
+    @ViewBuilder private var actionOutcomeLine: some View {
+        if let outcome = actionOutcome {
+            HStack(spacing: Space.xs) {
+                Image(systemName: outcome.succeeded ? "checkmark.circle.fill" : "xmark.octagon.fill")
+                Text(outcome.message).lineLimit(2)
+                Spacer()
+                Button { actionOutcome = nil } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.plain).help("Dismiss action result")
+            }
+            .font(.caption)
+            .foregroundStyle(outcome.succeeded ? StatusPalette.good : StatusPalette.bad)
+            .padding(.horizontal, Space.lg).padding(.vertical, Space.xs)
+            .background((outcome.succeeded ? StatusPalette.good : StatusPalette.bad).opacity(0.08))
+        }
     }
 
     private var scopeRail: some View {
@@ -376,17 +412,34 @@ struct MonitorView: View {
                 }
                 if !signal.actions.isEmpty {
                     inspectorSection("SAFE ACTIONS") {
-                        Text(signal.actions.map(actionTitle).joined(separator: "  ·  "))
-                            .font(.caption).fontWeight(.medium)
-                        Text("Monitor names the actions this source supports. Guarded execution is not implied by observation and is wired in the next Mission 523 slice.")
+                        let plans = CommandemMonitor.actionPlans(
+                            for: signal, snoozeDuration: SnoozePrefs.defaultDuration)
+                        if plans.isEmpty {
+                            Text("No executable action has enough target information.")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        } else {
+                            ForEach(plans) { plan in
+                                Button {
+                                    request(plan, for: signal)
+                                } label: {
+                                    HStack {
+                                        Image(systemName: actionIcon(plan.action))
+                                        Text(plan.title)
+                                        Spacer()
+                                        Text(plan.target).font(.caption2.monospaced())
+                                            .foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(plan.destructive ? StatusPalette.bad : nil)
+                                .disabled(actionInFlight != nil)
+                                .help(plan.detail)
+                            }
+                        }
+                        Text("Mutations preview the exact target, use existing guarded commands, and report success or failure before Monitor refreshes.")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
-                }
-                if signal.project != nil || signal.references.contains(where: { $0.url != nil }) {
-                    Button { open(signal) } label: {
-                        Label("Open source", systemImage: "arrow.up.forward.app")
-                    }
-                    .buttonStyle(.borderedProminent)
                 }
             }
             .font(.callout)
@@ -424,14 +477,64 @@ struct MonitorView: View {
     }
 
     private func open(_ signal: CommandemMonitor.Signal) {
-        if let project = signal.project, !project.isEmpty {
+        switch CommandemMonitor.sourceRoute(for: signal) {
+        case .receipt(let receipt):
+            guard let onOpenReceipt else { return }
+            dismiss()
+            onOpenReceipt(receipt)
+        case .externalURL(let raw):
+            if let url = URL(string: raw) { NSWorkspace.shared.open(url) }
+        case .approvals:
+            guard let onOpenApprovals else { return }
+            dismiss()
+            onOpenApprovals()
+        case .runs:
+            guard let onOpenRuns else { return }
+            dismiss()
+            onOpenRuns()
+        case .profiles:
+            guard let onOpenProfiles else { return }
+            dismiss()
+            onOpenProfiles()
+        case .board(let project):
+            ChatRegistry.shared.viewState(for: project).tab = .board
             model.navigate(to: project, reason: "opened \(signal.kind) signal from Monitor")
             dismiss()
-            return
+        case .project(let project):
+            model.navigate(to: project, reason: "opened \(signal.kind) signal from Monitor")
+            dismiss()
+        case .unavailable:
+            actionOutcome = MonitorActionOutcome(
+                succeeded: false, message: "Open failed: this signal has no canonical source target.")
         }
-        if let raw = signal.references.compactMap(\.url).first,
-           let url = URL(string: raw), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-            NSWorkspace.shared.open(url)
+    }
+
+    private func request(_ plan: CommandemMonitor.ActionPlan,
+                         for signal: CommandemMonitor.Signal) {
+        switch plan.effect {
+        case .openSource:
+            open(signal)
+        case .command:
+            pendingAction = plan
+        }
+    }
+
+    @MainActor private func execute(_ plan: CommandemMonitor.ActionPlan) async {
+        guard actionInFlight == nil else { return }
+        guard case .command(let arguments) = plan.effect else { return }
+        actionInFlight = plan.id
+        defer { actionInFlight = nil }
+        let result = await CommandemExec.capture(commandemPath: model.commandemPath, arguments)
+        if result.ok {
+            actionOutcome = MonitorActionOutcome(
+                succeeded: true, message: "\(plan.title) succeeded for \(plan.target).")
+            model.flash("\(plan.title) succeeded for \(plan.target)")
+            await refresh()
+        } else {
+            let detail = result.combined.trimmingCharacters(in: .whitespacesAndNewlines)
+            actionOutcome = MonitorActionOutcome(
+                succeeded: false,
+                message: "\(plan.title) failed for \(plan.target): \(detail.isEmpty ? "command exited \(result.exitCode)" : String(detail.prefix(180)))")
         }
     }
 
@@ -447,6 +550,11 @@ struct MonitorView: View {
         }
         loading = false
     }
+}
+
+private struct MonitorActionOutcome: Equatable {
+    let succeeded: Bool
+    let message: String
 }
 
 func monitorAge(_ ts: String, now: Date = Date()) -> String {
@@ -501,6 +609,15 @@ private func resourceLabel(_ signal: CommandemMonitor.Signal) -> String {
     return signal.source
 }
 
-private func actionTitle(_ raw: String) -> String {
-    sourceTitle(raw)
+private func actionIcon(_ action: CommandemMonitor.ActionID) -> String {
+    switch action {
+    case .open: return "arrow.up.forward.app"
+    case .approve: return "checkmark.circle"
+    case .deny: return "xmark.circle"
+    case .stop: return "stop.fill"
+    case .retry: return "arrow.clockwise"
+    case .snooze: return "clock"
+    case .markRead: return "checkmark.message"
+    case .reroute: return "arrow.triangle.branch"
+    }
 }
