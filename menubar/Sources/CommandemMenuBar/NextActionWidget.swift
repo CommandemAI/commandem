@@ -4,25 +4,26 @@ import SwiftUI
 struct NextActionWidgetRow: Decodable, Equatable {
     let project: String
     var now: String? = nil
-    let phases_done: Int
-    let phases_total: Int
+    let missions_done: Int
+    let missions_total: Int
 
     var draft: String { "Work on the current roadmap mission: \(now ?? "")." }
 }
 
 extension NextActionWidgetRow {
     private enum CodingKeys: String, CodingKey {
-        case project, now, missions_done, missions_total, phases_done, phases_total
+        case project, now, missions_done, missions_total
+        case legacyMissionsDone = "phases_done", legacyMissionsTotal = "phases_total"
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         project = try c.decode(String.self, forKey: .project)
         now = try c.decodeIfPresent(String.self, forKey: .now)
-        phases_done = try c.decodeIfPresent(Int.self, forKey: .missions_done)
-            ?? c.decode(Int.self, forKey: .phases_done)
-        phases_total = try c.decodeIfPresent(Int.self, forKey: .missions_total)
-            ?? c.decode(Int.self, forKey: .phases_total)
+        missions_done = try c.decodeIfPresent(Int.self, forKey: .missions_done)
+            ?? c.decode(Int.self, forKey: .legacyMissionsDone)
+        missions_total = try c.decodeIfPresent(Int.self, forKey: .missions_total)
+            ?? c.decode(Int.self, forKey: .legacyMissionsTotal)
     }
 }
 struct NextActionWidgetEnvelope: Decodable {
@@ -34,7 +35,7 @@ enum NextActionWidgetDocument {
         guard !rows.isEmpty else { return AttributedString("No roadmap projects yet.") }
         var doc = AttributedString()
         for (index, row) in rows.enumerated() {
-            var heading = AttributedString("\(row.project) · \(row.phases_done)/\(row.phases_total) missions done\n")
+            var heading = AttributedString("\(row.project) · \(row.missions_done)/\(row.missions_total) missions done\n")
             heading.font = .system(size: 12, weight: .medium)
             doc.append(heading)
             doc.append(AttributedString((row.now ?? "No current mission") + "\n"))

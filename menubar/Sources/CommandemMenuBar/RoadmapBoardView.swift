@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 // RoadmapBoardView is the Plan workspace: a fleet-wide table and kanban of every
-// project's phases. Both are live views of the roadmap phases in each
+// project's missions. Both are live views of the roadmap missions in each
 // project's polaris.toml; a drag writes the new status back through the
 // comment-preserving `roadmap --set` writer. Single-user PM authoring over the
 // roadmap -- see the scope-evolution note in CLAUDE.md.
@@ -16,14 +16,14 @@ struct RoadmapBoardView: View {
     // In embedded mode, "Expand" pops the full-window super-pane.
     var onExpand: (() -> Void)? = nil
     // Injected fixture cards for the snapshot harness (skips the async load).
-    var previewCards: [CommandemRoadmapBoard.Card]? = nil
-    var previewMilestones: [CommandemRoadmapBoard.Milestone]? = nil
+    var previewCards: [CommandemRoadmapBoard.Mission]? = nil
+    var previewCampaigns: [CommandemRoadmapBoard.Campaign]? = nil
     var previewSearchText: String? = nil
     // Fixture checklists keyed by Card.id, for the same harness.
     var previewTasks: [String: [RoadmapTask]]? = nil
 
-    @State private var cards: [CommandemRoadmapBoard.Card] = []
-    @State private var milestones: [CommandemRoadmapBoard.Milestone] = []
+    @State private var cards: [CommandemRoadmapBoard.Mission] = []
+    @State private var campaigns: [CommandemRoadmapBoard.Campaign] = []
     // Per-card checklists keyed by Card.id. The board JSON carries only
     // done/total counts, so refresh() enriches from the single-project JSON.
     @State private var tasks: [String: [RoadmapTask]] = [:]
@@ -39,28 +39,28 @@ struct RoadmapBoardView: View {
     @State private var searchSelection = 0
     private enum Mode: String, CaseIterable { case table = "Table", board = "Board" }
     // Pending bulk-queue selection: non-nil drives the confirm dialog. Each card
-    // becomes a plan-only `commandem enqueue <project> "<phase title>"`.
+    // becomes a plan-only `commandem enqueue <project> "<mission title>"`.
     @State private var pendingQueue: QueueScope?
     private struct QueueScope: Identifiable {
-        let id = UUID(); let label: String; let cards: [CommandemRoadmapBoard.Card]
+        let id = UUID(); let label: String; let cards: [CommandemRoadmapBoard.Mission]
     }
 
     // Columns are CACHED, recomputed only when cards change (refresh already
     // change-detects the cards assign): as a per-call function this ran a
     // filter + sort once per column per body eval (perf-audit finding).
-    @State private var columnCache: [String: [CommandemRoadmapBoard.Card]] = [:]
-    private func column(_ status: String) -> [CommandemRoadmapBoard.Card] {
+    @State private var columnCache: [String: [CommandemRoadmapBoard.Mission]] = [:]
+    private func column(_ status: String) -> [CommandemRoadmapBoard.Mission] {
         columnCache[status] ?? []
     }
     private func recomputeColumns() {
-        var next: [String: [CommandemRoadmapBoard.Card]] = [:]
+        var next: [String: [CommandemRoadmapBoard.Mission]] = [:]
         for status in CommandemRoadmapBoard.columns {
             next[status] = CommandemRoadmapBoard.cards(scopedCards, in: status, matching: searchText)
         }
         columnCache = next
     }
 
-    private var scopedCards: [CommandemRoadmapBoard.Card] {
+    private var scopedCards: [CommandemRoadmapBoard.Mission] {
         switch scopeKey {
         case "active": return cards.filter { $0.status == "now" || $0.status == "next" }
         case "week": return cards.filter { committedRefs.contains("\($0.project)#\($0.index)") }
@@ -73,12 +73,12 @@ struct RoadmapBoardView: View {
         }
     }
 
-    private var selectedCard: CommandemRoadmapBoard.Card? {
+    private var selectedCard: CommandemRoadmapBoard.Mission? {
         guard let selectedCardID else { return nil }
         return cards.first { $0.id == selectedCardID }
     }
     private var searchHits: [CommandemRoadmapBoard.SearchHit] {
-        CommandemRoadmapBoard.search(cards: cards, milestones: milestones, query: searchText)
+        CommandemRoadmapBoard.search(cards: cards, campaigns: campaigns, query: searchText)
     }
 
     var body: some View {
@@ -135,7 +135,7 @@ struct RoadmapBoardView: View {
 
             if loading {
                 Spacer(); ProgressView("Loading roadmap…").frame(maxWidth: .infinity); Spacer()
-            } else if cards.isEmpty && milestones.isEmpty {
+            } else if cards.isEmpty && campaigns.isEmpty {
                 ContentUnavailableCompat(
                     title: "No roadmap items yet",
                     systemImage: "map",
@@ -204,7 +204,7 @@ struct RoadmapBoardView: View {
         .task {
             if let previewCards {
                 cards = previewCards
-                milestones = previewMilestones ?? []
+                campaigns = previewCampaigns ?? []
                 searchText = previewSearchText ?? ""
                 modeRaw = Mode.table.rawValue
                 scopeKey = "all"
@@ -250,7 +250,7 @@ struct RoadmapBoardView: View {
                             ForEach(Array(visible.enumerated()), id: \.element.id) { idx, hit in
                             Button { open(hit) } label: {
                                 HStack(spacing: Space.sm) {
-                                    Image(systemName: hit.kind == .phase ? "checklist" : "flag.checkered")
+                                    Image(systemName: hit.kind == .mission ? "checklist" : "flag.checkered")
                                         .foregroundStyle(statusColor(hit.status))
                                         .frame(width: 15)
                                     Text(hit.project).font(.caption).foregroundStyle(.secondary)
@@ -375,7 +375,7 @@ struct RoadmapBoardView: View {
     private var scopeRail: some View {
         ScrollView {
             // bounded-scroller: the rail is a finite index of scopes/projects,
-            // while phase rows live in the virtualized table beside it.
+            // while mission rows live in the virtualized table beside it.
             VStack(alignment: .leading, spacing: 2) {
                 Text("SCOPE").font(.caption2).fontWeight(.semibold)
                     .foregroundStyle(.tertiary).padding(.horizontal, Space.sm)
@@ -431,7 +431,7 @@ struct RoadmapBoardView: View {
         .buttonStyle(.plain).padding(.horizontal, 3)
     }
 
-    private func inspector(_ card: CommandemRoadmapBoard.Card) -> some View {
+    private func inspector(_ card: CommandemRoadmapBoard.Mission) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.md) {
                 HStack {
@@ -500,15 +500,15 @@ struct RoadmapBoardView: View {
         selectedCardID = rows[next].id
     }
 
-    private func open(_ card: CommandemRoadmapBoard.Card) {
+    private func open(_ card: CommandemRoadmapBoard.Mission) {
         let state = ChatRegistry.shared.viewState(for: card.project)
         state.tab = .roadmap
-        state.roadmapFocus = TranscriptDoc.RoadmapRef(phase: card.index)
+        state.roadmapFocus = TranscriptDoc.RoadmapRef(mission: card.index)
         model.navigate(to: card.project, reason: "opened \(card.project)#\(card.index) from Plan")
         if !embedded { dismiss() }
     }
 
-    private func toggleWeek(_ card: CommandemRoadmapBoard.Card) async {
+    private func toggleWeek(_ card: CommandemRoadmapBoard.Mission) async {
         working = true
         let ref = "\(card.project)#\(card.index)"
         let flag = committedRefs.contains(ref) ? "--uncommit" : "--commit"
@@ -523,11 +523,11 @@ struct RoadmapBoardView: View {
         let path = model.commandemPath
         let plan = await CommandemRoadmapBoard.loadPlanSnapshot(commandemPath: path)
         let fallback = plan == nil ? await CommandemRoadmapBoard.loadSnapshot(commandemPath: path) : nil
-        let loaded = plan?.cards ?? fallback?.cards ?? []
+        let loaded = plan?.missions ?? fallback?.missions ?? []
         // The board JSON carries only task counts; fetch the checklist detail
         // (title/done) per project -- in parallel, and only for the projects
         // whose cards actually have tasks.
-        // Table is the 2,000+-phase default and uses aggregate task counts from
+        // Table is the 2,000+-mission default and uses aggregate task counts from
         // the Plan snapshot. Only Board needs every checklist title; avoid one
         // subprocess per task-bearing project until the user opens that view.
         let projects: Set<String> = modeRaw == Mode.board.rawValue
@@ -549,8 +549,8 @@ struct RoadmapBoardView: View {
         // (every column + card) even when nothing moved. @State writes do
         // not equality-short-circuit on their own.
         if loaded != cards { cards = loaded; recomputeColumns() }
-        let loadedMilestones = plan?.milestones ?? fallback?.milestones ?? []
-        if loadedMilestones != milestones { milestones = loadedMilestones }
+        let loadedCampaigns = plan?.campaigns ?? fallback?.campaigns ?? []
+        if loadedCampaigns != campaigns { campaigns = loadedCampaigns }
         let nextCommitted = Set((plan?.committed ?? []).filter { $0.missing != true }.map(\.ref))
         if committedRefs != nextCommitted { committedRefs = nextCommitted; recomputeColumns() }
         if needsYouCount != (plan?.needsYouCount ?? 0) { needsYouCount = plan?.needsYouCount ?? 0 }
@@ -559,7 +559,7 @@ struct RoadmapBoardView: View {
         if loading { loading = false }
     }
 
-    private func toggleTask(_ card: CommandemRoadmapBoard.Card, _ task: Int) async {
+    private func toggleTask(_ card: CommandemRoadmapBoard.Mission, _ task: Int) async {
         working = true
         let ok = await CommandemRoadmapBoard.toggleTask(commandemPath: model.commandemPath, card: card, task: task)
         if ok { await refresh() }
@@ -574,7 +574,7 @@ struct RoadmapBoardView: View {
         working = false
     }
 
-    private func promote(_ card: CommandemRoadmapBoard.Card) async {
+    private func promote(_ card: CommandemRoadmapBoard.Mission) async {
         working = true
         let ok = await CommandemRoadmapBoard.promote(commandemPath: model.commandemPath, card: card)
         model.flash(ok ? "Created a GitHub issue from \(card.title)" : "Couldn't create the issue (is gh authed?)")
@@ -584,9 +584,9 @@ struct RoadmapBoardView: View {
 
     // MARK: bulk queue
 
-    // Only incomplete phases are ever queued -- a "done" phase is not work.
-    private var incomplete: [CommandemRoadmapBoard.Card] { cards.filter { $0.status != "done" } }
-    private func scoped(_ statuses: Set<String>) -> [CommandemRoadmapBoard.Card] {
+    // Only incomplete missions are ever queued -- a "done" mission is not work.
+    private var incomplete: [CommandemRoadmapBoard.Mission] { cards.filter { $0.status != "done" } }
+    private func scoped(_ statuses: Set<String>) -> [CommandemRoadmapBoard.Mission] {
         cards.filter { statuses.contains($0.status) }
     }
     private var projectsWithWork: [String] {
@@ -594,7 +594,7 @@ struct RoadmapBoardView: View {
     }
 
     // queueMenu is the "queue the whole roadmap" dispatch: enqueue a plan-only
-    // agent task per phase, scoped by all-projects / focus / a single project.
+    // agent task per mission, scoped by all-projects / focus / a single project.
     // Everything routes through the confirm dialog (pendingQueue) first.
     @ViewBuilder private var queueMenu: some View {
         Menu {
@@ -626,12 +626,12 @@ struct RoadmapBoardView: View {
         .help("Queue roadmap missions as plan-only agent tasks")
     }
 
-    private func queue(_ toQueue: [CommandemRoadmapBoard.Card]) async {
+    private func queue(_ toQueue: [CommandemRoadmapBoard.Mission]) async {
         guard !toQueue.isEmpty else { return }
         working = true
         var ok = 0
         // Bounded concurrency: enqueue is a quick state-only write, but a big
-        // fleet's roadmap can be dozens of phases -- run them in parallel.
+        // fleet's roadmap can be dozens of missions -- run them in parallel.
         await withTaskGroup(of: Bool.self) { group in
             for c in toQueue {
                 group.addTask {
@@ -697,12 +697,12 @@ private struct RoadmapSearchKeyHandler: NSViewRepresentable {
 // BoardColumn is one status lane: a header + its draggable cards + a drop zone.
 private struct BoardColumn: View {
     let status: String
-    let cards: [CommandemRoadmapBoard.Card]
+    let cards: [CommandemRoadmapBoard.Mission]
     let tasks: [String: [RoadmapTask]]
     let working: Bool
     let onDrop: (String) -> Void
-    let onPromote: (CommandemRoadmapBoard.Card) -> Void
-    let onToggleTask: (CommandemRoadmapBoard.Card, Int) -> Void
+    let onPromote: (CommandemRoadmapBoard.Mission) -> Void
+    let onToggleTask: (CommandemRoadmapBoard.Mission, Int) -> Void
     @State private var targeted = false
 
     var body: some View {
@@ -715,10 +715,10 @@ private struct BoardColumn: View {
                 Spacer()
             }
             ScrollView {
-                // LazyVStack: the "done" column accumulates every completed phase
+                // LazyVStack: the "done" column accumulates every completed mission
                 // across the whole fleet and grows without bound -- the same
                 // unbounded-list-in-a-ScrollView shape that froze the RoadmapView
-                // phase list (a plain VStack built + measured every card up front).
+                // mission list (a plain VStack built + measured every card up front).
                 // Materialize only the visible cards.
                 LazyVStack(alignment: .leading, spacing: Space.sm) {
                     ForEach(cards) { card in
@@ -765,8 +765,8 @@ private struct BoardColumn: View {
 }
 
 private struct BoardCard: View {
-    let card: CommandemRoadmapBoard.Card
-    // The phase's checklist (empty when the phase has none) + the toggle
+    let card: CommandemRoadmapBoard.Mission
+    // The mission's checklist (empty when the mission has none) + the toggle
     // action, which shells `roadmap <p> --set N --toggle-task T` upstream.
     var tasks: [RoadmapTask] = []
     var onToggleTask: (Int) -> Void = { _ in }
@@ -782,8 +782,8 @@ private struct BoardCard: View {
             HStack(spacing: 6) {
                 Text(card.project).font(.caption2).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.tail)
-                // The stored phase index -- the address `roadmap --set N` (and
-                // "phase N" in conversation) refers to. An address, not a rank.
+                // The stored mission index -- the address `roadmap --set N` (and
+                // "mission N" in conversation) refers to. An address, not a rank.
                 Text("#\(card.index)").font(.caption2.monospacedDigit())
                     .foregroundStyle(.tertiary)
                     .lineLimit(1).fixedSize()
@@ -915,7 +915,7 @@ private func statusColor(_ status: String) -> Color {
     }
 }
 
-// dueIsOverdue parses a YYYY-MM-DD phase date and reports whether it's before
+// dueIsOverdue parses a YYYY-MM-DD mission date and reports whether it's before
 // today (for the red-badge treatment).
 private let dueDateFormatter: DateFormatter = {
     let f = DateFormatter()

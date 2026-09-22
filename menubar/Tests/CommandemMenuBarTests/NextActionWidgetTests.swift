@@ -12,7 +12,7 @@ final class NextActionWidgetTests: XCTestCase {
         let doc = NextActionWidgetDocument.render(rows)
         let text = String(doc.characters)
         for row in rows {
-            for key in [row.project, row.now!, "\(row.phases_done)/\(row.phases_total)"] {
+            for key in [row.project, row.now!, "\(row.missions_done)/\(row.missions_total)"] {
                 XCTAssertTrue(text.contains(key), key)
             }
             XCTAssertTrue(row.draft.contains(row.now!))
@@ -23,7 +23,7 @@ final class NextActionWidgetTests: XCTestCase {
     }
 
     func testWireAllowsNoCurrentMission() throws {
-        let data = Data(#"{"projects":[{"project":"Library","phases_done":2,"phases_total":3}]}"#.utf8)
+        let data = Data(#"{"projects":[{"project":"Library","missions_done":2,"missions_total":3}]}"#.utf8)
         let rows = try XCTUnwrap(JSONDecoder().decode(NextActionWidgetEnvelope.self, from: data).projects)
         let doc = NextActionWidgetDocument.render(rows)
         XCTAssertTrue(String(doc.characters).contains("No current mission"))

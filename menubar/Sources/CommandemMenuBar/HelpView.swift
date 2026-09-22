@@ -135,9 +135,9 @@ extension HelpView {
             icon: "map",
             title: "Roadmap: campaigns & missions",
             body: """
-            A roadmap is organized around **milestones** (the goals you're working toward) and **phases** (the work). Each phase can declare which milestone it **supports**, so you can see whether a phase actually moves a goal — a phase tied to no goal is flagged *unaligned*.
+            A roadmap is organized around **Campaigns** (the goals you're working toward) and **Missions** (the work). Each Mission can declare which Campaign it **supports**, so you can see whether the work actually moves a goal — a Mission tied to no Campaign is flagged *unaligned*.
 
-            The **Next** banner names the single highest-leverage next step (deterministic, no AI). **Work on it** and the per-milestone / per-phase chat buttons tee that item up in the project's chat composer for you to review and send. **Next steps** (the ✦ button) is the AI version.
+            The **Next** banner names the single highest-leverage next step (deterministic, no AI). **Work on it** and the per-Campaign / per-Mission chat buttons tee that item up in the project's chat composer for you to review and send. **Next steps** (the ✦ button) is the AI version.
             """,
             commands: [
                 "commandem roadmap <project>",

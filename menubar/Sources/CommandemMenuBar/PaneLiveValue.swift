@@ -51,7 +51,7 @@ final class PaneProjectBox {
 // watchdog auto-restarted the app, the restart emptied the ChatRegistry, and
 // the next switch repeated it: the freeze-restart-freeze loop, self-sustained.
 // 7 of the day's 8 wedges line up launch -> first-visit switch -> wedge; the
-// 16:39Z one carries direct remount proof (views=PhaseTitleField x36,
+// 16:39Z one carries direct remount proof (views=MissionTitleField x36,
 // ChatPaneView x9, CommandemWindow x6 -- the pane's rows re-evaluating
 // mid-wedge).
 //

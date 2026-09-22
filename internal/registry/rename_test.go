@@ -13,7 +13,7 @@ func TestRenameProjectPreservesRoadmapAndComments(t *testing.T) {
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// An entry with a comment, an agent field, and a roadmap phase -- exactly
+	// An entry with a comment, an agent field, and a roadmap mission -- exactly
 	// the content Register() would drop but a line edit must keep.
 	body := `# my notes
 name = "Old Name"

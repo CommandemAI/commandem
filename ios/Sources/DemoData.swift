@@ -110,23 +110,23 @@ enum DemoData {
 
     static let roadmap = RoadmapResponse(
         projects: [
-            RoadmapProject(project: "commandem", now: "Make pair-once mobile control dependable", phasesDone: 31, phasesTotal: 40),
-            RoadmapProject(project: "beacon", now: "Repair flaky nightly alerts", phasesDone: 8, phasesTotal: 11),
-            RoadmapProject(project: "hearthsim", now: nil, phasesDone: 14, phasesTotal: 16),
+            RoadmapProject(project: "commandem", now: "Make pair-once mobile control dependable", missionsDone: 31, missionsTotal: 40),
+            RoadmapProject(project: "beacon", now: "Repair flaky nightly alerts", missionsDone: 8, missionsTotal: 11),
+            RoadmapProject(project: "hearthsim", now: nil, missionsDone: 14, missionsTotal: 16),
         ],
-        active: 2, phasesDone: 53, phasesTotal: 67,
-        cards: [
-            RoadmapCard(project: "commandem", index: 434,
+        active: 2, missionsDone: 53, missionsTotal: 67,
+        missions: [
+            RoadmapMission(project: "commandem", index: 434,
                         title: "Mobile usefulness hardening", status: "now",
                         note: "Make pair-once remote control dependable and give phone decisions enough evidence.",
                         issue: nil, tasksDone: 3, tasksTotal: 5, due: nil,
                         lastComment: "Approval inbox and Fleet diff review are live.", lastCommentAt: nil),
-            RoadmapCard(project: "beacon", index: 12,
+            RoadmapMission(project: "beacon", index: 12,
                         title: "Repair flaky nightly alerts", status: "now",
                         note: "Pin the failing schedule and prove the retry path.",
                         issue: 42, tasksDone: 1, tasksTotal: 3, due: "2026-09-18",
                         lastComment: nil, lastCommentAt: nil),
-            RoadmapCard(project: "commandem", index: 136,
+            RoadmapMission(project: "commandem", index: 136,
                         title: "CapBroker app-enforced floors", status: "next",
                         note: nil, issue: nil, tasksDone: nil, tasksTotal: nil,
                         due: nil, lastComment: nil, lastCommentAt: nil),

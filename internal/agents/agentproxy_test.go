@@ -49,7 +49,7 @@ func TestSessionRoadmapRecorderPairsSuccessfulTurnsInOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Session != "successful-session" || got[0].PhaseRef != "P#2" {
+	if len(got) != 1 || got[0].Session != "successful-session" || got[0].MissionRef != "P#2" {
 		t.Fatalf("roadmap turn pairing = %+v", got)
 	}
 }
@@ -359,7 +359,7 @@ func TestChatViaAgentLoop(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(anchors) != 1 || anchors[0].Project != "p" || anchors[0].Session != "S1" ||
-		anchors[0].Source != "fake" || anchors[0].PhaseRef != "p#505" {
+		anchors[0].Source != "fake" || anchors[0].MissionRef != "p#505" {
 		t.Fatalf("roadmap anchor = %+v", anchors)
 	}
 }

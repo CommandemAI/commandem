@@ -104,7 +104,7 @@ struct SaturateProposalRow: View, Equatable {
                 .foregroundStyle(p.status == "now" ? StatusPalette.info : .secondary)
                 .frame(width: 34, alignment: .leading)
             Text(p.project).font(.caption.weight(.semibold))
-            Text(p.phase).font(.caption).foregroundStyle(.secondary)
+            Text(p.mission).font(.caption).foregroundStyle(.secondary)
                 .lineLimit(1).truncationMode(.tail)
             Spacer()
             Text("~$\(p.est_cost_usd, specifier: "%.2f")")
@@ -126,22 +126,22 @@ struct SaturateResult: Decodable {
 
 struct SaturateProposal: Decodable, Identifiable, Equatable {
     let project: String
-    let phase: String
+    let mission: String
     let status: String
     let est_cost_usd: Double
-    var id: String { project + "\u{1}" + phase }
+    var id: String { project + "\u{1}" + mission }
 }
 
 extension SaturateProposal {
     private enum CodingKeys: String, CodingKey {
-        case project, mission, phase, status, est_cost_usd
+        case project, mission, legacyMission = "phase", status, est_cost_usd
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         project = try c.decode(String.self, forKey: .project)
-        phase = try c.decodeIfPresent(String.self, forKey: .mission)
-            ?? c.decode(String.self, forKey: .phase)
+        mission = try c.decodeIfPresent(String.self, forKey: .mission)
+            ?? c.decode(String.self, forKey: .legacyMission)
         status = try c.decode(String.self, forKey: .status)
         est_cost_usd = try c.decode(Double.self, forKey: .est_cost_usd)
     }

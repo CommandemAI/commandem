@@ -1037,7 +1037,7 @@ func checkPolarisManifest(workingDir string) Result {
 func checkRoadmap(workingDir string) Result {
 	r := Result{Name: "roadmap"}
 	hasPhases := false
-	if m, err := registry.LoadManifest(workingDir); err == nil && len(m.Phases) > 0 {
+	if m, err := registry.LoadManifest(workingDir); err == nil && len(m.Missions) > 0 {
 		hasPhases = true
 	}
 	hasDoc := false
@@ -1078,13 +1078,13 @@ func checkRoadmap(workingDir string) Result {
 func checkRoadmapCurrency(workingDir string) Result {
 	r := Result{Name: "roadmap_current"}
 	m, err := registry.LoadManifest(workingDir)
-	if err != nil || len(m.Phases) == 0 {
+	if err != nil || len(m.Missions) == 0 {
 		r.Status = StatusSkip
 		r.Message = "no [[mission]] roadmap to check currency of"
 		return r
 	}
 	active := 0
-	for _, p := range m.Phases {
+	for _, p := range m.Missions {
 		switch strings.ToLower(strings.TrimSpace(p.Status)) {
 		case "now", "next":
 			active++
@@ -1094,7 +1094,7 @@ func checkRoadmapCurrency(workingDir string) Result {
 		r.Status = StatusPass
 		r.Message = fmt.Sprintf("roadmap current (%d Mission(s) marked now/next)", active)
 		if pref, err := roadmap.DesignPreference(m); err == nil && pref == "approve" {
-			for i, p := range m.Phases {
+			for i, p := range m.Missions {
 				if p.Status != "now" {
 					continue
 				}
@@ -1199,19 +1199,19 @@ func applyFixPolarisManifest(workingDir string, c *Result) bool {
 }
 
 // applyFixRoadmap seeds a starter [[mission]] so the project has a roadmap the
-// app can surface. It ensures a manifest exists first (WritePhases edits it in
+// app can surface. It ensures a manifest exists first (WriteMissions edits it in
 // place), so it works even when run standalone.
 func applyFixRoadmap(workingDir string, c *Result) bool {
 	if err := scaffoldManifest(workingDir); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: seed roadmap for %s: %v\n", workingDir, err)
 		return false
 	}
-	starter := []registry.Phase{{
+	starter := []registry.Mission{{
 		Title:  "Define the roadmap",
 		Status: "now",
 		Note:   "Replace with real Missions: `commandem roadmap <project> --add ...`",
 	}}
-	if err := registry.WritePhases(workingDir, starter); err != nil {
+	if err := registry.WriteMissions(workingDir, starter); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: seed roadmap for %s: %v\n", workingDir, err)
 		return false
 	}

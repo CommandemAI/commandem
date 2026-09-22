@@ -155,19 +155,19 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 	tp.WorkingDir = abs
 	// Canonical fields win when a partially migrated manifest contains both
 	// spellings. Legacy fields are fallbacks, not a second roadmap to merge.
-	campaigns := append([]Milestone{}, tp.Campaign...)
+	campaigns := append([]Campaign{}, tp.Campaign...)
 	if len(campaigns) == 0 {
-		campaigns = append(campaigns, tp.LegacyMilestone...)
+		campaigns = append(campaigns, tp.LegacyCampaign...)
 	}
-	missions := append([]Phase{}, tp.Missions...)
+	missions := append([]Mission{}, tp.Missions...)
 	if len(missions) == 0 {
-		missions = append(missions, tp.LegacyPhases...)
+		missions = append(missions, tp.LegacyMissions...)
 	}
 	for i := range missions {
-		if missions[i].Milestone == "" {
-			missions[i].Milestone = missions[i].LegacyMilestone
+		if missions[i].Campaign == "" {
+			missions[i].Campaign = missions[i].LegacyCampaign
 		}
-		missions[i].LegacyMilestone = ""
+		missions[i].LegacyCampaign = ""
 	}
 	cfg := ProjectConfig{
 		Name:                 tp.Name,
@@ -188,8 +188,8 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		MemLimitMB:           tp.MemLimitMB,
 		Tags:                 tp.Tags,
 		Attention:            tp.Attention,
-		Milestones:           campaigns,
-		Phases:               missions,
+		Campaigns:            campaigns,
+		Missions:             missions,
 		RoadmapDoc:           tp.RoadmapDoc,
 		Roadmap:              tp.Roadmap,
 		Roles:                tp.Roles,
@@ -208,89 +208,89 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 }
 
 const (
-	phaseBlockStart = "# >>> commandem roadmap (managed: edit missions in the Commandem app or `commandem roadmap`) >>>"
-	phaseBlockEnd   = "# <<< commandem roadmap <<<"
-	// phaseBlockStartPrefix is the STABLE part of the start marker. Detection
+	missionBlockStart = "# >>> commandem roadmap (managed: edit missions in the Commandem app or `commandem roadmap`) >>>"
+	missionBlockEnd   = "# <<< commandem roadmap <<<"
+	// missionBlockStartPrefix is the STABLE part of the start marker. Detection
 	// (strip/locate) keys on the prefix, not the full line, so the descriptive
 	// parenthetical can change (e.g. "Commandem app" -> "Commandem app") without
 	// orphaning a block already written to a repo's manifest -- it's still found
 	// and rewritten with the current full marker.
-	phaseBlockStartPrefix = "# >>> commandem roadmap"
+	missionBlockStartPrefix = "# >>> commandem roadmap"
 	// Legacy (pre-rename) markers. A manifest written by an older Polaris-
-	// branded binary carries these. WritePhases MUST strip them too: otherwise
+	// branded binary carries these. WriteMissions MUST strip them too: otherwise
 	// it can't find "its" block, appends a NEW commandem-marked block instead of
 	// replacing, and LoadManifest then reads [[phase]] from BOTH blocks --
 	// runaway duplication that grows the roadmap on every single edit. Stripping
 	// the legacy block migrates the manifest to the current marker on first write.
-	legacyPhaseBlockStartPrefix = "# >>> polaris roadmap"
-	legacyPhaseBlockEnd         = "# <<< polaris roadmap <<<"
+	legacyMissionBlockStartPrefix = "# >>> polaris roadmap"
+	legacyMissionBlockEnd         = "# <<< polaris roadmap <<<"
 )
 
-// WritePhases replaces ONLY the phases in the managed roadmap block, preserving
-// any milestones already there. It's the back-compat entry point for callers
-// that mutate phases alone (promote/pull/adopt/health-scaffold). The manifest
+// WriteMissions replaces ONLY the missions in the managed roadmap block, preserving
+// any campaigns already there. It's the back-compat entry point for callers
+// that mutate missions alone (promote/pull/adopt/health-scaffold). The manifest
 // must already exist.
-func WritePhases(repoPath string, phases []Phase) error {
-	return WriteRoadmap(repoPath, Roadmap{Milestones: loadMilestones(repoPath), Phases: phases})
+func WriteMissions(repoPath string, missions []Mission) error {
+	return WriteRoadmap(repoPath, Roadmap{Campaigns: loadCampaigns(repoPath), Missions: missions})
 }
 
-// loadMilestones reads just the milestones currently in a manifest,
-// side-effect-free (no validation / working_dir resolution), so WritePhases can
-// preserve them when it rewrites only the phases. Best-effort: a missing or
+// loadCampaigns reads just the campaigns currently in a manifest,
+// side-effect-free (no validation / working_dir resolution), so WriteMissions can
+// preserve them when it rewrites only the missions. Best-effort: a missing or
 // malformed manifest yields nil (WriteRoadmap then writes what it was given).
-func loadMilestones(repoPath string) []Milestone {
+func loadCampaigns(repoPath string) []Campaign {
 	var tp tomlProject
 	_, _ = toml.DecodeFile(ManifestPath(repoPath), &tp)
 	if len(tp.Campaign) > 0 {
-		return dedupeMilestones(tp.Campaign)
+		return dedupeCampaigns(tp.Campaign)
 	}
-	return dedupeMilestones(tp.LegacyMilestone)
+	return dedupeCampaigns(tp.LegacyCampaign)
 }
 
 // WriteRoadmap replaces the managed roadmap block at the end of
-// <repoPath>/commandem.toml with the given milestones + phases, preserving
+// <repoPath>/commandem.toml with the given campaigns + missions, preserving
 // everything else byte-for-byte (the brief->CLAUDE.md managed-block pattern).
 // LoadManifest reads it back. The block content is commandem-managed: don't
-// hand-write [[milestone]]/[[phase]] outside it or they'll be read twice. The
+// hand-write roadmap arrays outside it or they'll be read twice. The
 // manifest must already exist.
 func WriteRoadmap(repoPath string, r Roadmap) error {
 	// Data-level de-dup backstop against the managed-block duplication class.
 	// stripManagedBlock removes duplicate BLOCKS, but the historical
 	// legacy-marker bug also left files with ONE block holding N copies of each
-	// phase (LoadManifest read two blocks -> duplicate slice -> a later write
+	// mission (LoadManifest read two blocks -> duplicate slice -> a later write
 	// consolidated to one block but kept the duplicated data, which then can't
-	// shrink). Collapsing exact-duplicate phases/milestones here means the next
+	// shrink). Collapsing exact-duplicate missions/campaigns here means the next
 	// write self-heals such a file to one copy each, and no read/write path can
-	// ever grow the roadmap again. See dedupePhases / phaseKey.
-	r.Phases = dedupePhases(r.Phases)
-	r.Milestones = dedupeMilestones(r.Milestones)
+	// ever grow the roadmap again. See dedupeMissions / missionKey.
+	r.Missions = dedupeMissions(r.Missions)
+	r.Campaigns = dedupeCampaigns(r.Campaigns)
 	mp := ManifestPath(repoPath)
 	raw, err := os.ReadFile(mp)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", mp, err)
 	}
 	// stripManagedBlock removes the marked block; stripStrayRoadmapArrays then
-	// removes any [[phase]]/[[milestone]] that leaked OUTSIDE the markers (the
-	// legacy-marker bug left files with free-floating phases in the body that
+	// removes any roadmap arrays that leaked OUTSIDE the markers (the
+	// legacy-marker bug left files with free-floating missions in the body that
 	// LoadManifest reads + re-appends on every edit). Together they guarantee
 	// the managed block is the sole home for roadmap arrays.
 	body := strings.TrimRight(stripStrayRoadmapArrays(stripManagedBlock(string(raw))), "\n")
 	var b strings.Builder
 	b.WriteString(body)
-	if len(r.Milestones) > 0 || len(r.Phases) > 0 {
+	if len(r.Campaigns) > 0 || len(r.Missions) > 0 {
 		var pb bytes.Buffer
 		// Both parts use the canonical product vocabulary. The decoder still
 		// accepts legacy [[milestone]]/[[phase]] arrays, but every write migrates
 		// a manifest to [[campaign]]/[[mission]].
 		if err := toml.NewEncoder(&pb).Encode(struct {
-			Campaign []Milestone `toml:"campaign,omitempty"`
-			Mission  []Phase     `toml:"mission,omitempty"`
-		}{r.Milestones, r.Phases}); err != nil {
+			Campaign []Campaign `toml:"campaign,omitempty"`
+			Mission  []Mission  `toml:"mission,omitempty"`
+		}{r.Campaigns, r.Missions}); err != nil {
 			return fmt.Errorf("encode roadmap: %w", err)
 		}
-		b.WriteString("\n\n" + phaseBlockStart + "\n")
+		b.WriteString("\n\n" + missionBlockStart + "\n")
 		b.WriteString(strings.TrimRight(pb.String(), "\n") + "\n")
-		b.WriteString(phaseBlockEnd + "\n")
+		b.WriteString(missionBlockEnd + "\n")
 	} else {
 		b.WriteString("\n")
 	}
@@ -302,16 +302,16 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 	return store.WriteAtomic(mp, []byte(b.String()), 0o644)
 }
 
-// stripManagedBlock removes EVERY previously-written phases block (current or
+// stripManagedBlock removes EVERY previously-written missions block (current or
 // legacy markers, and the blank line before each) from the manifest text. It
 // loops so a manifest that somehow holds more than one managed block -- e.g. a
 // file already corrupted by the legacy-marker bug, or one carrying both a
 // polaris and a commandem block -- self-heals to zero blocks here, and
-// WritePhases then writes exactly one. No-op if none present.
+// WriteMissions then writes exactly one. No-op if none present.
 func stripManagedBlock(s string) string {
 	families := [...]struct{ startPrefix, end string }{
-		{phaseBlockStartPrefix, phaseBlockEnd},
-		{legacyPhaseBlockStartPrefix, legacyPhaseBlockEnd},
+		{missionBlockStartPrefix, missionBlockEnd},
+		{legacyMissionBlockStartPrefix, legacyMissionBlockEnd},
 	}
 	for {
 		stripped := false
@@ -345,10 +345,10 @@ func stripManagedBlock(s string) string {
 }
 
 // stripStrayRoadmapArrays removes canonical and legacy roadmap arrays
-// (with their nested [[phase.task]] sub-tables) found in the given text --
+// (with their nested task/comment sub-tables) found in the given text --
 // intended to run on the manifest body AFTER stripManagedBlock, so it targets
 // only strays that leaked OUTSIDE the managed block. Such strays are contract
-// violations (phases/milestones live only in the managed block) that the
+// violations (missions/campaigns live only in the managed block) that the
 // historical marker bug left free-floating in the body; LoadManifest decodes
 // the whole file and re-appends them on every edit, so they must be dropped
 // here. Any OTHER table ([attention], [[check]], [hooks], ...) ends the skip
@@ -379,20 +379,20 @@ func stripStrayRoadmapArrays(s string) string {
 	return strings.Join(out, "\n")
 }
 
-// dedupePhases drops exact-duplicate phases (identical in every content field),
+// dedupeMissions drops exact-duplicate missions (identical in every content field),
 // preserving first-occurrence order. Volatile sync stamps (SyncHash/SyncedAt)
 // are excluded from identity so a duplicate that differs only in a stamp is
 // still collapsed. This is the data-level half of the managed-block
 // duplication fix: WriteRoadmap calls it so a file already corrupted by the
 // legacy-marker bug self-heals on the next write, and no path can regrow it.
-func dedupePhases(in []Phase) []Phase {
+func dedupeMissions(in []Mission) []Mission {
 	if len(in) < 2 {
 		return in
 	}
 	seen := make(map[string]struct{}, len(in))
-	out := make([]Phase, 0, len(in))
+	out := make([]Mission, 0, len(in))
 	for _, p := range in {
-		k := phaseKey(p)
+		k := missionKey(p)
 		if _, ok := seen[k]; ok {
 			continue
 		}
@@ -402,12 +402,12 @@ func dedupePhases(in []Phase) []Phase {
 	return out
 }
 
-// phaseKey is a phase's content identity for de-dup: every authored field
+// missionKey is a mission's content identity for de-dup: every authored field
 // except the sync stamps. Fields are NUL-joined so distinct field boundaries
 // can't collide.
-func phaseKey(p Phase) string {
+func missionKey(p Mission) string {
 	var b strings.Builder
-	for _, s := range []string{p.Title, p.Status, p.Note, p.Milestone, p.Due, p.Design} {
+	for _, s := range []string{p.Title, p.Status, p.Note, p.Campaign, p.Due, p.Design} {
 		b.WriteString(s)
 		b.WriteByte(0)
 	}
@@ -430,17 +430,17 @@ func phaseKey(p Phase) string {
 	return b.String()
 }
 
-// dedupeMilestones drops exact-duplicate milestones (same title/why/status/due),
-// preserving first-occurrence order -- the milestone counterpart to
-// dedupePhases.
-func dedupeMilestones(in []Milestone) []Milestone {
+// dedupeCampaigns drops exact-duplicate campaigns (same title/why/status/due),
+// preserving first-occurrence order -- the campaign counterpart to
+// dedupeMissions.
+func dedupeCampaigns(in []Campaign) []Campaign {
 	if len(in) < 2 {
 		return in
 	}
 	seen := make(map[string]struct{}, len(in))
-	out := make([]Milestone, 0, len(in))
+	out := make([]Campaign, 0, len(in))
 	for _, m := range in {
-		// The comment thread is part of identity: two milestones with the same
+		// The comment thread is part of identity: two campaigns with the same
 		// title/why/status/due but different threads are NOT duplicates, and
 		// collapsing them would silently destroy one thread.
 		k := m.Title + "\x00" + m.Why + "\x00" + m.Status + "\x00" + m.Due + "\x00" + m.Design

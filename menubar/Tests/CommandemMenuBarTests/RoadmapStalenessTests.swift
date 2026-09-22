@@ -4,10 +4,10 @@ import XCTest
 /// A refetch must actually reach the screen.
 ///
 /// TWO FIELD REPORTS, one root cause: "the reload button doesn't seem to be
-/// working", and phases an agent completes never moving to done. Both were
+/// working", and missions an agent completes never moving to done. Both were
 /// the roadmap's document memo. `dataGen` is the memo's key; the full pane's
 /// applyPayload updated the DATA and left the generation alone, so every
-/// memoized document -- milestones, the open editor, the done tail -- kept
+/// memoized document -- campaigns, the open editor, the done tail -- kept
 /// serving its previous build. The data was fresh and the pixels were not.
 ///
 /// These pin the key's CONTRACT rather than the loader's internals, because
@@ -16,7 +16,7 @@ import XCTest
 final class RoadmapStalenessTests: XCTestCase {
 
     func testGenerationChangesEveryDocumentKey() {
-        // Milestones (site 1), done tail (site 3), open editor (editorKey).
+        // Campaigns (site 1), done tail (site 3), open editor (editorKey).
         XCTAssertNotEqual(RoadmapView.genKey(1, 1, 0), RoadmapView.genKey(2, 1, 0),
                           "milestones must rebuild on a new generation")
         XCTAssertNotEqual(RoadmapView.genKey(1, 3, 0), RoadmapView.genKey(2, 3, 0),

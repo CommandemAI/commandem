@@ -1,7 +1,7 @@
 package main
 
 // `commandem plan` is the fleet-wide planning read model. Roadmaps remain the
-// source of truth; this command joins their phase and milestone identities to
+// source of truth; this command joins their mission and campaign identities to
 // the current Week commitments, needs-you inbox, and provider capacity in one
 // concurrent snapshot. The app can therefore render Plan without launching a
 // subprocess per project or inventing a second task store.
@@ -22,20 +22,20 @@ import (
 const planSchemaVersion = 1
 
 type planSnapshot struct {
-	SchemaVersion int                     `json:"schema_version"`
-	GeneratedAt   time.Time               `json:"generated_at"`
-	Week          string                  `json:"week"`
-	Phases        []roadmap.Card          `json:"missions"`
-	Milestones    []roadmap.MilestoneCard `json:"campaigns"`
-	Committed     []weekCommitment        `json:"committed"`
-	NeedsYou      []inboxItem             `json:"needs_you"`
-	Usage         fleetUsageReport        `json:"usage"`
-	SourceMS      map[string]int64        `json:"source_ms"`
-	SourceErrors  map[string]string       `json:"source_errors,omitempty"`
+	SchemaVersion int                    `json:"schema_version"`
+	GeneratedAt   time.Time              `json:"generated_at"`
+	Week          string                 `json:"week"`
+	Missions      []roadmap.MissionCard  `json:"missions"`
+	Campaigns     []roadmap.CampaignCard `json:"campaigns"`
+	Committed     []weekCommitment       `json:"committed"`
+	NeedsYou      []inboxItem            `json:"needs_you"`
+	Usage         fleetUsageReport       `json:"usage"`
+	SourceMS      map[string]int64       `json:"source_ms"`
+	SourceErrors  map[string]string      `json:"source_errors,omitempty"`
 }
 
 type planCollectors struct {
-	roadmaps  func() ([]roadmap.Card, []roadmap.MilestoneCard, error)
+	roadmaps  func() ([]roadmap.MissionCard, []roadmap.CampaignCard, error)
 	committed func() ([]weekCommitment, error)
 	inbox     func(context.Context, time.Time) ([]inboxItem, error)
 	usage     func(time.Time) (fleetUsageReport, error)
@@ -43,9 +43,9 @@ type planCollectors struct {
 
 func defaultPlanCollectors(now time.Time) planCollectors {
 	return planCollectors{
-		roadmaps: func() ([]roadmap.Card, []roadmap.MilestoneCard, error) {
-			phases, milestones := roadmap.BoardData()
-			return phases, milestones, nil
+		roadmaps: func() ([]roadmap.MissionCard, []roadmap.CampaignCard, error) {
+			missions, campaigns := roadmap.BoardData()
+			return missions, campaigns, nil
 		},
 		committed: func() ([]weekCommitment, error) {
 			state, err := loadWeekState(isoWeekID(now))
@@ -68,8 +68,8 @@ func gatherPlan(ctx context.Context, now time.Time, collectors planCollectors) p
 		SchemaVersion: planSchemaVersion,
 		GeneratedAt:   now.UTC(),
 		Week:          isoWeekID(now),
-		Phases:        []roadmap.Card{},
-		Milestones:    []roadmap.MilestoneCard{},
+		Missions:      []roadmap.MissionCard{},
+		Campaigns:     []roadmap.CampaignCard{},
 		Committed:     []weekCommitment{},
 		NeedsYou:      []inboxItem{},
 		SourceMS:      map[string]int64{},
@@ -94,12 +94,12 @@ func gatherPlan(ctx context.Context, now time.Time, collectors planCollectors) p
 	}
 
 	run("roadmaps", func() error {
-		phases, milestones, err := collectors.roadmaps()
-		if phases != nil {
-			snapshot.Phases = phases
+		missions, campaigns, err := collectors.roadmaps()
+		if missions != nil {
+			snapshot.Missions = missions
 		}
-		if milestones != nil {
-			snapshot.Milestones = milestones
+		if campaigns != nil {
+			snapshot.Campaigns = campaigns
 		}
 		return err
 	})
@@ -124,23 +124,23 @@ func gatherPlan(ctx context.Context, now time.Time, collectors planCollectors) p
 	})
 	wg.Wait()
 
-	sort.Slice(snapshot.Phases, func(i, j int) bool {
-		if snapshot.Phases[i].Project != snapshot.Phases[j].Project {
-			return snapshot.Phases[i].Project < snapshot.Phases[j].Project
+	sort.Slice(snapshot.Missions, func(i, j int) bool {
+		if snapshot.Missions[i].Project != snapshot.Missions[j].Project {
+			return snapshot.Missions[i].Project < snapshot.Missions[j].Project
 		}
-		return snapshot.Phases[i].Index < snapshot.Phases[j].Index
+		return snapshot.Missions[i].Index < snapshot.Missions[j].Index
 	})
-	sort.Slice(snapshot.Milestones, func(i, j int) bool {
-		if snapshot.Milestones[i].Project != snapshot.Milestones[j].Project {
-			return snapshot.Milestones[i].Project < snapshot.Milestones[j].Project
+	sort.Slice(snapshot.Campaigns, func(i, j int) bool {
+		if snapshot.Campaigns[i].Project != snapshot.Campaigns[j].Project {
+			return snapshot.Campaigns[i].Project < snapshot.Campaigns[j].Project
 		}
-		return snapshot.Milestones[i].Index < snapshot.Milestones[j].Index
+		return snapshot.Campaigns[i].Index < snapshot.Campaigns[j].Index
 	})
 	sort.Slice(snapshot.Committed, func(i, j int) bool {
 		if snapshot.Committed[i].Project != snapshot.Committed[j].Project {
 			return snapshot.Committed[i].Project < snapshot.Committed[j].Project
 		}
-		return snapshot.Committed[i].Phase < snapshot.Committed[j].Phase
+		return snapshot.Committed[i].Mission < snapshot.Committed[j].Mission
 	})
 	return snapshot
 }
@@ -159,7 +159,7 @@ func cmdPlan(cmd *cobra.Command, args []string) int {
 		return emitJSON(snapshot)
 	}
 	fmt.Printf("Plan: %d Missions across the Fleet, %d Campaigns, %d committed to %s, %d need you.\n",
-		len(snapshot.Phases), len(snapshot.Milestones), len(snapshot.Committed), snapshot.Week, len(snapshot.NeedsYou))
+		len(snapshot.Missions), len(snapshot.Campaigns), len(snapshot.Committed), snapshot.Week, len(snapshot.NeedsYou))
 	fmt.Println("Use `commandem plan --json` for the complete planning snapshot.")
 	return 0
 }
