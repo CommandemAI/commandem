@@ -72,6 +72,7 @@ final class SnapshotTests: XCTestCase {
             "18c-theme-import-light.png",
             "18d-theme-overview-dark.png",
             "18e-theme-overview-light.png",
+            "20c-matrix.png",
             "21-roadmap.png",
             "22-source-editor.png",
         ]

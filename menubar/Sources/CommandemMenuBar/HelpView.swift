@@ -161,11 +161,11 @@ extension HelpView {
         ),
         HelpTopic(
             icon: "rectangle.split.2x1",
-            title: "Panes, tabs & the command center",
+            title: "Panes, tabs & the Command Center",
             body: """
             The **sidebar** lists projects grouped by attention. Selecting one opens its **detail** — the tabs (Chat, Diff, Roadmap, Files, Trace, …) switch with ⌘1–⌘9 or ⌘⇧[ / ⌘⇧]. The window can show **two panes** at once (⌘\\); the free pane defaults to the project's roadmap.
 
-            **Home** (the house button, ⌘⇧H) opens the **command center** over your panes: broadcast a goal or a command across projects, message any project, and watch the live fleet. Opening a project closes it.
+            **Home** (the house button, ⌘⇧H) opens the **Command Center** over your panes: broadcast a goal or a command across projects, message any project, and watch the live Fleet. **Matrix** connects conversations and handoffs across projects and agents while preserving the source session behind every node. Opening a project closes the Command Center.
             """,
             commands: ["commandem ui   # the same, in a terminal"]
         ),

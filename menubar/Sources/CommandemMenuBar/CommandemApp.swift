@@ -1007,7 +1007,7 @@ struct MenuContent: View {
             CommandemApp.raiseOrOpen(openWindow)
             model.pendingMonitor = true
         } label: {
-            Label("Monitor & Links", systemImage: "antenna.radiowaves.left.and.right")
+            Label(ProductWorkspace.monitor.title, systemImage: ProductWorkspace.monitor.systemImage)
         }
         .keyboardShortcut("m")
 
@@ -1623,6 +1623,7 @@ struct CommandemCommands: Commands {
                 Button("Search") { run("tab:Search") }
                 Button("Activity") { run("tab:Activity") }
                 Button("History") { run("tab:History") }
+                Button(ProductWorkspace.matrix.title) { run("tab:Graph") }
                 Button("Config") { run("tab:Config") }
                 Button("Stats") { run("tab:Stats") }
             }
@@ -1660,7 +1661,7 @@ struct CommandemCommands: Commands {
                 Button("Queue Runner…") { run("runner") }
                 Button("Run Monitor…") { run("runMonitor") }
                 Button("Receipts…") { run("receipts") }
-                Button("Command Center…") { run("commandCenter") }
+                Button(ProductWorkspace.commandCenter.title + "…") { run("commandCenter") }
             }
             Divider()
             Button("Approvals") { run("approvals") }
@@ -1686,13 +1687,13 @@ struct CommandemCommands: Commands {
             Group {
                 Button("Usage") { run("usage") }
                 Button("Health") { run("health") }
-                Button("Monitor") { run("monitor") }
+                Button(ProductWorkspace.monitor.title) { run("monitor") }
                 Button("Activity") { run("activity") }
                 Button("Git Rollup…") { run("gitRollup") }
             }
             Divider()
             Group {
-                Button("Session Graph…") { run("allGraph") }
+                Button(ProductWorkspace.matrix.title + "…") { run("allGraph") }
                 Button("Insights…") { run("insights") }
                 Button("Roadmap Board…") { run("roadmapBoard") }
                 Button("Discover Recipes / Plugins…") { run("discover") }
