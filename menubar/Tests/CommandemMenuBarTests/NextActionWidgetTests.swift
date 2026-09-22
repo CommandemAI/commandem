@@ -22,11 +22,11 @@ final class NextActionWidgetTests: XCTestCase {
         ])
     }
 
-    func testWireAllowsNoCurrentPhase() throws {
+    func testWireAllowsNoCurrentMission() throws {
         let data = Data(#"{"projects":[{"project":"Library","phases_done":2,"phases_total":3}]}"#.utf8)
         let rows = try XCTUnwrap(JSONDecoder().decode(NextActionWidgetEnvelope.self, from: data).projects)
         let doc = NextActionWidgetDocument.render(rows)
-        XCTAssertTrue(String(doc.characters).contains("No current phase"))
+        XCTAssertTrue(String(doc.characters).contains("No current mission"))
         XCTAssertTrue(doc.runs.compactMap(\.link).isEmpty)
         XCTAssertFalse(NextActionWidgetDocument.render([]).characters.isEmpty)
     }

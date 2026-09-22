@@ -92,7 +92,7 @@ struct RoadmapBoardView: View {
                 Spacer()
                 HStack(spacing: Space.xs) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Find phase or milestone", text: $searchText)
+                    TextField("Find mission or campaign", text: $searchText)
                         .textFieldStyle(.plain)
                         .onSubmit {
                             let visible = Array(searchHits.prefix(8))
@@ -139,7 +139,7 @@ struct RoadmapBoardView: View {
                 ContentUnavailableCompat(
                     title: "No roadmap items yet",
                     systemImage: "map",
-                    description: "Add phases or milestones from a project's Roadmap tab.")
+                    description: "Add missions or campaigns from a project's Roadmap tab.")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 HStack(spacing: 0) {
@@ -160,7 +160,7 @@ struct RoadmapBoardView: View {
         .frame(minWidth: embedded ? nil : 980, idealWidth: embedded ? nil : 1160,
                minHeight: embedded ? 340 : 560, idealHeight: embedded ? 440 : 620,
                maxHeight: embedded ? 520 : nil)
-        .confirmationDialog(pendingQueue.map { "Queue \($0.cards.count) phase\($0.cards.count == 1 ? "" : "s") as agent tasks?" } ?? "",
+        .confirmationDialog(pendingQueue.map { "Queue \($0.cards.count) mission\($0.cards.count == 1 ? "" : "s") as agent tasks?" } ?? "",
                             isPresented: Binding(get: { pendingQueue != nil },
                                                  set: { if !$0 { pendingQueue = nil } }),
                             titleVisibility: .visible) {
@@ -173,7 +173,7 @@ struct RoadmapBoardView: View {
                 Button("Cancel", role: .cancel) { pendingQueue = nil }
             }
         } message: {
-            Text("Each phase becomes a plan-only queued run (kind=enqueue, --mode plan). Nothing executes until you start the runner.")
+            Text("Each mission becomes a plan-only queued run (kind=enqueue, --mode plan). Nothing executes until you start the runner.")
         }
         .onChange(of: searchText) { _ in
             searchSelection = 0
@@ -239,7 +239,7 @@ struct RoadmapBoardView: View {
                 }
             }
             if visible.isEmpty {
-                Text("No phase or milestone matches “\(searchText)”.")
+                Text("No mission or campaign matches “\(searchText)”.")
                     .font(.caption).foregroundStyle(.secondary)
                     .padding(.vertical, Space.xs)
             } else {
@@ -356,7 +356,7 @@ struct RoadmapBoardView: View {
         HStack(spacing: Space.sm) {
             Text("").frame(width: 7)
             Text("Project").frame(width: 130, alignment: .leading)
-            Text("Phase").frame(width: 44, alignment: .leading)
+            Text("Mission").frame(width: 52, alignment: .leading)
             Text("Status").frame(width: 58, alignment: .leading)
             Text("Work")
             Spacer()
@@ -469,7 +469,7 @@ struct RoadmapBoardView: View {
                 Button {
                     open(card)
                 } label: {
-                    Label("Open phase", systemImage: "arrow.up.forward.app")
+                    Label("Open mission", systemImage: "arrow.up.forward.app")
                 }
                 .buttonStyle(.borderedProminent)
                 Button {
@@ -602,10 +602,10 @@ struct RoadmapBoardView: View {
                 pendingQueue = .init(label: "the Now lane", cards: scoped(["now"]))
             }
             Button("All active — now + next (\(scoped(["now", "next"]).count))") {
-                pendingQueue = .init(label: "all active phases", cards: scoped(["now", "next"]))
+                pendingQueue = .init(label: "all active missions", cards: scoped(["now", "next"]))
             }
             Button("Everything incomplete (\(incomplete.count))") {
-                pendingQueue = .init(label: "every incomplete phase", cards: incomplete)
+                pendingQueue = .init(label: "every incomplete mission", cards: incomplete)
             }
             if !projectsWithWork.isEmpty {
                 Divider()
@@ -623,7 +623,7 @@ struct RoadmapBoardView: View {
         }
         .menuStyle(.borderlessButton).fixedSize()
         .disabled(incomplete.isEmpty || working)
-        .help("Queue roadmap phases as plan-only agent tasks")
+        .help("Queue roadmap missions as plan-only agent tasks")
     }
 
     private func queue(_ toQueue: [CommandemRoadmapBoard.Card]) async {
@@ -644,7 +644,7 @@ struct RoadmapBoardView: View {
             for await done in group { if done { ok += 1 } }
         }
         working = false
-        model.flash("Queued \(ok)/\(toQueue.count) roadmap phase\(toQueue.count == 1 ? "" : "s") (plan-only)")
+        model.flash("Queued \(ok)/\(toQueue.count) roadmap mission\(toQueue.count == 1 ? "" : "s") (plan-only)")
     }
 }
 

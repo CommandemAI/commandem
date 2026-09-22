@@ -554,7 +554,7 @@ struct SettingsWindowView: View {
             }
             if showsTab("layout") { Section("Layout") {
                 Toggle("Full roadmap in the companion pane", isOn: $companionFullPane)
-                Text("The full companion adds milestone rows, the health strip and the next-action banner. Turn this off for the compact glance, which draws less beside a busy chat.")
+                Text("The full companion adds campaign rows, the health strip and the next-action banner. Turn this off for the compact glance, which draws less beside a busy chat.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Picker("Project sidebar", selection: $sidebarCollapsed) {

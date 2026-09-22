@@ -50,14 +50,14 @@ final class MilestoneDetailTests: XCTestCase {
         let phases = [phase("a", "now", milestone: "Ship v1"),
                       phase("b", "done", milestone: "Ship v1")]
         let doc = RoadmapView.milestoneDetailDoc(m, index: 0, phases: phases).string
-        XCTAssertTrue(doc.contains("1/2 phases complete"), "used stale counters: \(doc)")
+        XCTAssertTrue(doc.contains("1/2 missions complete"), "used stale counters: \(doc)")
         XCTAssertFalse(doc.contains("99"), "stale stored counter leaked into the view")
     }
 
     func testEmptyMilestoneExplainsItselfInsteadOfRenderingBlank() {
         let doc = RoadmapView.milestoneDetailDoc(m, index: 2, phases: []).string
-        XCTAssertTrue(doc.contains("No phases are aligned"), doc)
-        XCTAssertTrue(doc.contains("M3"), "milestone number should be 1-based: \(doc)")
+        XCTAssertTrue(doc.contains("No missions are aligned"), doc)
+        XCTAssertTrue(doc.contains("C3"), "campaign number should be 1-based: \(doc)")
     }
 
     /// The "a lot more detail" the request asked for: task progress + the

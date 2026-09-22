@@ -33,7 +33,7 @@ struct HomeSaturatePanel: View {
             if let r = result {
                 let props = r.proposed ?? []
                 if props.isEmpty {
-                    Text("No now/next roadmap phases to propose right now.")
+                    Text("No Now/Next roadmap missions to propose right now.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     ForEach(props.prefix(6)) { p in SaturateProposalRow(p: p).equatable() }
