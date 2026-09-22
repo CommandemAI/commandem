@@ -1,0 +1,130 @@
+package gatecontract
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+)
+
+type envelope struct {
+	Format        string `json:"format"`
+	SchemaVersion int    `json:"schema_version"`
+}
+
+// DecodeContract decodes the fields understood by this version. Unknown
+// additive fields and future schema versions are retained as compatible input;
+// callers can still validate the known safety invariants.
+func DecodeContract(data []byte) (GateContract, error) {
+	var header envelope
+	if err := decodeJSON(data, &header); err != nil {
+		return GateContract{}, err
+	}
+	if header.Format != ContractFormat {
+		return GateContract{}, fmt.Errorf("gate contract format %q is not %q", header.Format, ContractFormat)
+	}
+	if header.SchemaVersion < SchemaVersion {
+		return GateContract{}, fmt.Errorf("gate contract schema_version %d is older than supported version %d", header.SchemaVersion, SchemaVersion)
+	}
+	var contract GateContract
+	if err := decodeJSON(data, &contract); err != nil {
+		return GateContract{}, err
+	}
+	return contract, nil
+}
+
+func DecodePreflight(data []byte) (GatePreflight, error) {
+	var preflight GatePreflight
+	if err := decodeJSON(data, &preflight); err != nil {
+		return GatePreflight{}, err
+	}
+	if preflight.SchemaVersion < SchemaVersion {
+		return GatePreflight{}, fmt.Errorf("gate preflight schema_version %d is older than supported version %d", preflight.SchemaVersion, SchemaVersion)
+	}
+	return preflight, nil
+}
+
+// DecodeResult projects legacy flat verifier receipts into an explicitly
+// non-evidence-backed result when the format discriminator is absent.
+func DecodeResult(data []byte) (GateResult, error) {
+	var header envelope
+	if err := decodeJSON(data, &header); err != nil {
+		return GateResult{}, err
+	}
+	if header.Format == "" {
+		return decodeLegacyResult(data)
+	}
+	if header.Format != ResultFormat {
+		return GateResult{}, fmt.Errorf("gate result format %q is not %q", header.Format, ResultFormat)
+	}
+	if header.SchemaVersion < SchemaVersion {
+		return GateResult{}, fmt.Errorf("gate result schema_version %d is older than supported version %d", header.SchemaVersion, SchemaVersion)
+	}
+	var result GateResult
+	if err := decodeJSON(data, &result); err != nil {
+		return GateResult{}, err
+	}
+	return result, nil
+}
+
+func decodeLegacyResult(data []byte) (GateResult, error) {
+	var legacy struct {
+		VerifyFails   int    `json:"verify_fails"`
+		TestsRestored int    `json:"tests_restored"`
+		VacuousVerify bool   `json:"vacuous_verify"`
+		Graded        string `json:"graded"`
+	}
+	if err := decodeJSON(data, &legacy); err != nil {
+		return GateResult{}, err
+	}
+	status := ResultInconclusive
+	detail := "Legacy verifier receipt has no claim-level contract or evidence."
+	switch {
+	case legacy.TestsRestored > 0:
+		status = ResultTampered
+		detail = "Legacy receipt reports protected tests were restored after mutation."
+	case legacy.VacuousVerify:
+		status = ResultVacuous
+		detail = "Legacy receipt reports a vacuous verifier."
+	case legacy.VerifyFails > 0 || strings.EqualFold(legacy.Graded, "fail") || strings.EqualFold(legacy.Graded, "failed"):
+		status = ResultRejected
+		detail = "Legacy verifier reported failure without a named completion claim."
+	}
+	projection := LegacyProjection{
+		VerifyFails:   legacy.VerifyFails,
+		TestsRestored: legacy.TestsRestored,
+		VacuousVerify: legacy.VacuousVerify,
+		Graded:        legacy.Graded,
+	}
+	return GateResult{
+		Format:           ResultFormat,
+		SchemaVersion:    SchemaVersion,
+		ContractID:       "legacy/unknown-contract",
+		ContractRevision: "legacy/unknown-revision",
+		Status:           status,
+		Aggregation:      AggregateAll,
+		Claims: []ClaimResult{{
+			ClaimID:   "legacy/outcome",
+			Statement: "Legacy verifier outcome",
+			Status:    status,
+			Detail:    detail,
+		}},
+		Limitations: []string{"The legacy receipt cannot prove which completion claim was tested or which evidence supported it."},
+		Legacy:      &projection,
+	}, nil
+}
+
+func decodeJSON(data []byte, dst any) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	if err := decoder.Decode(dst); err != nil {
+		return err
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err == nil {
+		return fmt.Errorf("multiple JSON values")
+	} else if err != io.EOF {
+		return err
+	}
+	return nil
+}

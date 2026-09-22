@@ -1,0 +1,70 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "named-account-history",
+  "revision": "sha256:c12cacc89c20d9ae92c4090d43a001e6fb7d8ff0e514bb1a5a4ec57ff27132c3",
+  "title": "Named-account history remains visible",
+  "project": "Commandem",
+  "mission_ref": "Aggregate named-account chat history and GNN",
+  "goal": "Every configured Codex account contributes its local sessions to History.",
+  "base_revision": "46831504",
+  "claims": [
+    {
+      "id": "history-enumerates-accounts",
+      "statement": "History enumerates sessions from every configured Codex account.",
+      "evidence": [
+        {
+          "id": "account-fixture-result",
+          "kind": "test",
+          "path": "internal/sources/codex/testdata",
+          "description": "A mixed default and named-account fixture is enumerated without changing ownership."
+        }
+      ],
+      "checks": [
+        {
+          "id": "named-account-test",
+          "kind": "test",
+          "evidence_ids": ["account-fixture-result"],
+          "command": "go test ./internal/sources/codex -run TestNamedAccountHistory",
+          "working_directory": ".",
+          "timeout_seconds": 120,
+          "expected": {"exit_code": 0, "test_state": "passed"},
+          "negative_control": {
+            "fixture": "testdata/gate/controls/history-missing-account.json",
+            "fixture_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "expected": "red"
+          },
+          "positive_control": {
+            "fixture": "testdata/gate/controls/history-all-accounts.json",
+            "fixture_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "expected": "green"
+          }
+        }
+      ]
+    }
+  ],
+  "protected_inputs": [
+    {
+      "kind": "test",
+      "path": "internal/sources/codex/source_test.go",
+      "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    {"kind": "base-revision", "revision": "46831504"}
+  ],
+  "mutation_policy": {
+    "add": ["internal/sources/codex/**"],
+    "change": ["internal/sources/codex/**"],
+    "rename": [],
+    "delete": []
+  },
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "This gate proves fixture enumeration, not access to remote provider history."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true,
+    "reviewed_at": "2026-09-22T15:00:00Z"
+  }
+}
