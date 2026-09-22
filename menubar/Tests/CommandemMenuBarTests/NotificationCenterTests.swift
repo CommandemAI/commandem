@@ -10,13 +10,15 @@ final class NotificationCenterTests: XCTestCase {
 
     // MARK: fixtures
 
-    static func attn(_ name: String, urgency: Int, suggest: String) -> CommandemProject {
+    static func attn(_ name: String, urgency: Int, suggest: String,
+                     links: LinksInfo? = nil,
+                     checks: [CheckResult]? = nil) -> CommandemProject {
         var p = CommandemProject(
             name: name, workingDir: "/tmp/\(name)", isPeriodic: true,
-            checkOK: false, checkResults: nil, error: nil, runningPID: nil,
+            checkOK: false, checkResults: checks, error: nil, runningPID: nil,
             lastCompletion: nil, git: nil, gh: nil, agent: nil, claude: nil,
             vscodeOpen: nil, tags: nil, group: nil, bucket: "attention",
-            suggest: suggest, links: nil)
+            suggest: suggest, links: links)
         p.urgency = urgency
         return p
     }
@@ -183,7 +185,7 @@ final class NotificationCenterTests: XCTestCase {
     }
 
     @MainActor
-    func testChangedObservationResurfacesButAgeAloneDoesNot() {
+    func testPresentationRefreshStaysClearedButSemanticRevisionResurfaces() {
         let (store, defaults, suite) = isolatedStore()
         defer { defaults.removePersistentDomain(forName: suite) }
         let original = Self.notif("42", age: "1m", revision: "build-1")
@@ -193,14 +195,18 @@ final class NotificationCenterTests: XCTestCase {
             [Self.notif("42", age: "9m", revision: "build-1")],
             seen: store.seenObservationKeys).isEmpty,
             "time passing alone must not turn cleared work into new activity")
-        XCTAssertEqual(NotificationCenterStore.visibleItems(
+        XCTAssertTrue(NotificationCenterStore.visibleItems(
             [Self.notif("42", title: "Review updated", age: "9m", revision: "build-1")],
-            seen: store.seenObservationKeys).count, 1,
-            "changed work must resurface")
+            seen: store.seenObservationKeys).isEmpty,
+            "reformatted or re-truncated copy must not resurrect the same source item")
         XCTAssertEqual(NotificationCenterStore.visibleItems(
             [Self.notif("42", age: "9m", revision: "build-2")],
             seen: store.seenObservationKeys).count, 1,
             "a new hidden source revision must resurface even with identical copy")
+        XCTAssertEqual(NotificationCenterStore.visibleItems(
+            [Self.notif("43", age: "9m", revision: "build-1")],
+            seen: store.seenObservationKeys).count, 1,
+            "a new stable source id must resurface")
     }
 
     @MainActor
@@ -255,6 +261,14 @@ final class NotificationCenterTests: XCTestCase {
         XCTAssertEqual(Self.denial("git push origin main").pattern, "git push")
         XCTAssertEqual(Self.denial("gh pr merge 5").pattern, "gh pr")
         XCTAssertEqual(Self.denial("curl https://x").pattern, "curl")
+    }
+
+    @MainActor
+    func testPolicyAuditUsesCurrentPositionalLimitContract() {
+        XCTAssertEqual(NotificationCenterStore.denialArguments,
+                       ["policy", "audit", "20", "--json"])
+        XCTAssertFalse(NotificationCenterStore.denialArguments.contains("-n"),
+                       "the removed -n flag makes a notification refresh partial")
     }
 
     // MARK: row boundary (== excludes nothing here -- the row is display-only)
@@ -322,5 +336,31 @@ extension NotificationCenterTests {
         XCTAssertTrue(NotificationCenterView.reconciledAttentionDismissals(
             ["demo": old], current: []).isEmpty,
             "leaving attention confirms the acknowledgement")
+    }
+
+    func testAttentionRevisionTracksConditionNotIncidentalProjectChurn() {
+        let old = Self.attn(
+            "demo", urgency: 40, suggest: "repair two links",
+            links: LinksInfo(ok: false, brokenCount: 2,
+                             lastChecked: "2026-09-22T10:00:00Z", errored: false),
+            checks: [CheckResult(name: "build", ok: false),
+                     CheckResult(name: "lint", ok: true)])
+        let refreshed = Self.attn(
+            "demo", urgency: 40, suggest: "repair two links",
+            links: LinksInfo(ok: false, brokenCount: 2,
+                             lastChecked: "2026-09-22T11:00:00Z", errored: false),
+            checks: [CheckResult(name: "lint", ok: true),
+                     CheckResult(name: "build", ok: false)])
+        let changed = Self.attn(
+            "demo", urgency: 40, suggest: "repair three links",
+            links: LinksInfo(ok: false, brokenCount: 3,
+                             lastChecked: "2026-09-22T11:00:00Z", errored: false))
+
+        XCTAssertEqual(NotificationCenterView.attentionRevision(old),
+                       NotificationCenterView.attentionRevision(refreshed),
+                       "timestamps and check ordering must not resurrect the same condition")
+        XCTAssertNotEqual(NotificationCenterView.attentionRevision(old),
+                          NotificationCenterView.attentionRevision(changed),
+                          "a changed actionable condition must resurface")
     }
 }
