@@ -665,8 +665,31 @@ enum Snapshot {
         }
 
         trace("14-monitor")
-        shot("14-monitor", into: dir, size: CGSize(width: 720, height: 480)) {
-            MonitorView(model: m)
+        let monitorFixture = try! JSONDecoder().decode(CommandemMonitor.Snapshot.self, from: Data("""
+        {
+          "schema_version":1,"generated_at":"2099-09-22T16:30:00Z",
+          "signals":[
+            {"id":"node:studio","source":"fleet","kind":"node","state":"offline","severity":"critical","summary":"studio is offline","evidence":"dial tcp: connection timed out after 5s","observed_at":"2099-09-22T16:29:40Z","fresh_until":"2099-09-22T16:31:00Z","node":"studio","correlation_key":"node:studio","references":[{"kind":"node","id":"studio","url":"https://studio.tailnet.test"}],"actions":["open"]},
+            {"id":"run:failed","source":"runs","kind":"run","state":"failed","severity":"critical","summary":"Release verification failed","evidence":"snapshot comparison found 2 changed views","observed_at":"2099-09-22T16:28:00Z","fresh_until":"2020-09-22T17:00:00Z","project":"Commandem","correlation_key":"project:Commandem","references":[{"kind":"run","id":"run-2263"}],"actions":["open","retry"]},
+            {"id":"capacity:codex","source":"capacity","kind":"capacity","state":"constrained","severity":"warning","summary":"Codex · work · 5-hour","evidence":"86.0% used; account quota RPC","observed_at":"2099-09-22T16:29:00Z","fresh_until":"2099-09-22T16:35:00Z","provider":"codex","account":"work","correlation_key":"account:codex:work","references":[{"kind":"account","id":"codex:work"}],"actions":["open"]},
+            {"id":"approval:a1","source":"approvals","kind":"approval","state":"waiting","severity":"warning","summary":"Approval required for Bash","evidence":"make install","observed_at":"2099-09-22T16:29:20Z","fresh_until":"2099-09-22T16:31:00Z","project":"Atlas","references":[{"kind":"approval","id":"a1"}],"actions":["approve","deny","open"]},
+            {"id":"run:live","source":"runs","kind":"run","state":"executing","severity":"info","summary":"Build context provenance inspector","evidence":"queue phase executing","observed_at":"2099-09-22T16:29:50Z","fresh_until":"2099-09-22T16:31:00Z","project":"Commandem","references":[{"kind":"run","id":"run-live"}],"actions":["open","stop"]},
+            {"id":"service:web","source":"services","kind":"service","state":"up","severity":"healthy","summary":"Web console service is up","evidence":"0 consecutive down; last persisted HTTP sample","observed_at":"2099-09-22T16:29:35Z","fresh_until":"2099-09-22T16:35:00Z","project":"Commandem","references":[{"kind":"project","id":"Commandem"}],"actions":["open","retry"]}
+          ],
+          "sources":{
+            "approvals":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":1,"count":1},
+            "capacity":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:35:00Z","duration_ms":2810,"count":1},
+            "fleet":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":5001,"count":1},
+            "health":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:45:00Z","duration_ms":2,"count":0},
+            "notifications":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":3,"count":0},
+            "receipts":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":2,"count":0},
+            "runs":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":4,"count":2},
+            "services":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":1,"count":1}
+          }
+        }
+        """.utf8))
+        shot("14-monitor", into: dir, size: CGSize(width: 1180, height: 680)) {
+            MonitorView(model: m, previewSnapshot: monitorFixture)
         }
 
         shot("07-sidebar", into: dir, size: CGSize(width: 264, height: 700)) {
