@@ -5880,6 +5880,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[mission.task]]
     title = "Build the Monitor scope rail, operational strip, virtualized Signals table, and causal inspector"
+    done = true
 
   [[mission.task]]
     title = "Route source links and guarded Stop, Approve, Retry, Snooze, Open, and Reroute actions"
@@ -5907,6 +5908,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "2026-09-22 first Monitor contract shipped. Trigger: operational evidence was split across queue, approvals, fleet, usage, HTTP/project health, attention notifications, and receipts. Mechanism: consumers had to poll each store and could mistake a failed or stale source for health. Change: commandem observe --json now collects all eight sources concurrently into one schema-v1 signal projection with stable identities, evidence, references, guarded action identifiers, per-signal freshness, and per-source capture time/duration/count/error; empty arrays remain arrays and partial signals survive source errors. Live evidence: the local snapshot returned 558 signals (46 runs, 7 account-aware capacity rows, 3 current attention notifications, 3 services, 299 unresolved health findings, and 200 receipts) in 2.8s, dominated by the account quota probe, with no source errors. Verification: focused concurrency/error/race tests pass, CLI goldens pass, go vet ./... passes, and the complete Go/e2e suite passes. Confidence: high for the snapshot contract and failure isolation; deterministic cross-source correlation, stream deltas, UI rendering, and typed action execution remain separate open tasks."
     at = "2026-09-22T16:20:28Z"
+
+  [[mission.comment]]
+    text = "Trigger: the unified observe contract existed, but Monitor still exposed only HTTP endpoints and forced operators to patrol separate views. Change: replaced that sheet with a full operational workspace: eight metric filters, persisted scopes, search, source freshness and error state, a lazy keyboard-navigable signal table, and a causal inspector that separates observation, correlation, and unknown cause. Evidence: 8 focused Monitor tests passed; the complete Swift suite passed 1,467 tests with 31 intentional skips; all 137 snapshots rendered and 14-monitor was visually inspected at 1180x680 without clipping; go test ./..., go vet ./..., and go build ./... passed. Boundary: guarded mutations, broader entry-point folding, temporal deltas, and deeper correlation remain open."
+    at = "2026-09-22T16:55:09Z"
 
 [[mission]]
   design = "docs/design-523-clear-notifications.md"

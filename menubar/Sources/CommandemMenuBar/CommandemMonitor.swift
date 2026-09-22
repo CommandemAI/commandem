@@ -44,6 +44,140 @@ enum CommandemMonitor {
         let results: [CheckResult]
     }
 
+    // Snapshot is the additive, versioned contract behind the full Monitor
+    // workspace. Timestamps stay as RFC3339 strings at the transport boundary;
+    // ISODateCache parses them only when a row is rendered or classified.
+    struct Snapshot: Decodable, Equatable {
+        let schemaVersion: Int
+        let generatedAt: String
+        let signals: [Signal]
+        let sources: [String: SourceStatus]
+
+        enum CodingKeys: String, CodingKey {
+            case signals, sources
+            case schemaVersion = "schema_version"
+            case generatedAt = "generated_at"
+        }
+    }
+
+    struct Signal: Decodable, Identifiable, Equatable {
+        let id: String
+        let source: String
+        let kind: String
+        let state: String
+        let severity: String
+        let summary: String
+        let evidence: String
+        let observedAt: String
+        let freshUntil: String
+        let project: String?
+        let agent: String?
+        let provider: String?
+        let account: String?
+        let node: String?
+        let correlationKey: String?
+        let references: [Reference]
+        let actions: [String]
+
+        enum CodingKeys: String, CodingKey {
+            case id, source, kind, state, severity, summary, evidence, project
+            case agent, provider, account, node, references, actions
+            case observedAt = "observed_at"
+            case freshUntil = "fresh_until"
+            case correlationKey = "correlation_key"
+        }
+
+        func isStale(at now: Date) -> Bool {
+            guard let deadline = ISODateCache.parse(freshUntil) else { return true }
+            return deadline < now
+        }
+    }
+
+    struct Reference: Decodable, Identifiable, Equatable {
+        let kind: String
+        let id: String
+        let url: String?
+    }
+
+    struct SourceStatus: Decodable, Equatable {
+        let capturedAt: String
+        let freshUntil: String
+        let durationMS: Int64
+        let count: Int
+        let error: String?
+
+        enum CodingKeys: String, CodingKey {
+            case count, error
+            case capturedAt = "captured_at"
+            case freshUntil = "fresh_until"
+            case durationMS = "duration_ms"
+        }
+    }
+
+    enum Scope: String, CaseIterable {
+        case all, action, runs, providers, fleet, services, projects
+    }
+
+    enum QuickFilter: String {
+        case running, queued, approval, failed, offline, down, limited, stale
+    }
+
+    struct OperationalCounts: Equatable {
+        let running: Int
+        let queued: Int
+        let approval: Int
+        let failed: Int
+        let offline: Int
+        let down: Int
+        let limited: Int
+        let stale: Int
+    }
+
+    static func scoped(_ signals: [Signal], scope: Scope, quickFilter: QuickFilter? = nil,
+                       query: String = "", now: Date = Date()) -> [Signal] {
+        signals.filter { signal in
+            let scopeMatch: Bool
+            switch scope {
+            case .all: scopeMatch = true
+            case .action: scopeMatch = signal.severity == "critical" || signal.severity == "warning"
+            case .runs: scopeMatch = signal.kind == "run"
+            case .providers: scopeMatch = signal.kind == "capacity"
+            case .fleet: scopeMatch = signal.kind == "node" || signal.source == "fleet"
+            case .services: scopeMatch = signal.kind == "service"
+            case .projects: scopeMatch = signal.kind == "project-health"
+            }
+            guard scopeMatch else { return false }
+            if let quickFilter {
+                let match: Bool
+                switch quickFilter {
+                case .running: match = ["running", "planning", "executing"].contains(signal.state)
+                case .queued: match = signal.state == "queued"
+                case .approval: match = signal.kind == "approval" || ["planned", "awaiting-approval"].contains(signal.state)
+                case .failed: match = signal.state == "failed"
+                case .offline: match = signal.kind == "node" && signal.state == "offline"
+                case .down: match = signal.kind == "service" && signal.state == "down"
+                case .limited: match = signal.kind == "capacity" && ["limited", "constrained"].contains(signal.state)
+                case .stale: match = signal.isStale(at: now)
+                }
+                guard match else { return false }
+            }
+            let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !needle.isEmpty else { return true }
+            return [signal.summary, signal.evidence, signal.project ?? "", signal.provider ?? "",
+                    signal.account ?? "", signal.node ?? "", signal.state, signal.source]
+                .contains { $0.lowercased().contains(needle) }
+        }
+    }
+
+    static func operationalCounts(_ signals: [Signal], now: Date = Date()) -> OperationalCounts {
+        func count(_ filter: QuickFilter) -> Int {
+            scoped(signals, scope: .all, quickFilter: filter, now: now).count
+        }
+        return OperationalCounts(running: count(.running), queued: count(.queued), approval: count(.approval),
+                                 failed: count(.failed), offline: count(.offline), down: count(.down),
+                                 limited: count(.limited), stale: count(.stale))
+    }
+
     static func fetch(commandemPath: String?) async -> Report? {
         let r = await CommandemExec.capture(commandemPath: commandemPath,
                                           ["monitor", "--json"])
@@ -52,6 +186,13 @@ enum CommandemMonitor {
         // endpoint is still a valid check, not an error).
         guard let data = r.output.data(using: .utf8) else { return nil }
         return decodeJSON(Report.self, from: data, context: "monitor")
+    }
+
+    static func fetchSnapshot(commandemPath: String?) async -> Snapshot? {
+        let result = await CommandemExec.capture(commandemPath: commandemPath,
+                                                  ["observe", "--json"])
+        guard let data = result.output.data(using: .utf8) else { return nil }
+        return decodeJSON(Snapshot.self, from: data, context: "observe")
     }
 }
 

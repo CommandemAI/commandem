@@ -870,7 +870,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Git across projects") { showGitRollup = true },
             PaletteCommand(title: "Standing directives (brief)") { showBrief = true },
             PaletteCommand(title: "Engineering health") { showHealth = true },
-            PaletteCommand(title: "HTTP monitor") { showMonitor = true },
+            PaletteCommand(title: ProductWorkspace.monitor.title) { showMonitor = true },
             PaletteCommand(title: ProductWorkspace.matrix.title + " (cross-project relationships)") {
                 showAllGraph = true
             },

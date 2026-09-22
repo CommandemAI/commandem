@@ -186,7 +186,7 @@ struct KBCommandAction: Identifiable, Equatable {
         .init("gitRollup", "Git across projects", "gitRollup"),
         .init("brief", "Standing directives", "brief"),
         .init("health", "Engineering health", "health"),
-        .init("monitor", "HTTP monitor", "monitor"),
+        .init("monitor", ProductWorkspace.monitor.title, "monitor"),
         .init("matrix", ProductWorkspace.matrix.title, "allGraph"),
         .init("usage", "Provider usage", "usage"),
         .init("settings", "Settings", "settings"),

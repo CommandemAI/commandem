@@ -1,10 +1,63 @@
 import XCTest
 @testable import CommandemMenuBar
 
-// Tests for CommandemMonitor: decodes `commandem monitor --json` for
-// the toolbar Monitor sheet. Pure data shape; the Go side owns
-// the health checking and state persistence.
+// Tests for CommandemMonitor: keeps the legacy HTTP-check decoder compatible
+// while pinning the fleet-wide `commandem observe --json` workspace contract.
 final class CommandemMonitorTests: XCTestCase {
+
+    private let observeJSON = """
+    {
+      "schema_version": 1,
+      "generated_at": "2026-09-22T12:00:00Z",
+      "signals": [
+        {"id":"run:live","source":"runs","kind":"run","state":"executing","severity":"info","summary":"Build release","evidence":"queue phase executing","observed_at":"2026-09-22T11:59:00Z","fresh_until":"2026-09-22T12:10:00Z","project":"Commandem","correlation_key":"project:Commandem","references":[{"kind":"run","id":"live"}],"actions":["open","stop"]},
+        {"id":"approval:a1","source":"approvals","kind":"approval","state":"waiting","severity":"warning","summary":"Approval required","evidence":"Bash: make install","observed_at":"2026-09-22T11:58:00Z","fresh_until":"2026-09-22T12:10:00Z","project":"Commandem","references":[{"kind":"approval","id":"a1"}],"actions":["approve","deny"]},
+        {"id":"run:failed","source":"runs","kind":"run","state":"failed","severity":"critical","summary":"Tests failed","evidence":"exit 1","observed_at":"2026-09-22T11:57:00Z","fresh_until":"2026-09-22T12:10:00Z","project":"App","references":[],"actions":["retry"]},
+        {"id":"node:lab","source":"fleet","kind":"node","state":"offline","severity":"critical","summary":"lab is offline","evidence":"timeout","observed_at":"2026-09-22T11:56:00Z","fresh_until":"2026-09-22T12:10:00Z","node":"lab","references":[{"kind":"node","id":"lab","url":"https://lab.test"}],"actions":["open"]},
+        {"id":"service:web","source":"services","kind":"service","state":"down","severity":"critical","summary":"web service is down","evidence":"3 consecutive down","observed_at":"2026-09-22T11:55:00Z","fresh_until":"2026-09-22T12:10:00Z","project":"Web","references":[],"actions":["retry"]},
+        {"id":"capacity:codex","source":"capacity","kind":"capacity","state":"limited","severity":"critical","summary":"codex work 5-hour","evidence":"99% used","observed_at":"2026-09-22T11:54:00Z","fresh_until":"2026-09-22T12:10:00Z","provider":"codex","account":"work","references":[],"actions":["open"]},
+        {"id":"health:old","source":"health","kind":"project-health","state":"fail","severity":"warning","summary":"Old audit","evidence":"missing hook","observed_at":"2026-09-20T11:00:00Z","fresh_until":"2026-09-22T11:59:00Z","project":"Old","references":[],"actions":["open"]}
+      ],
+      "sources": {
+        "runs":{"captured_at":"2026-09-22T12:00:00Z","fresh_until":"2026-09-22T12:00:15Z","duration_ms":4,"count":2},
+        "fleet":{"captured_at":"2026-09-22T12:00:00Z","fresh_until":"2026-09-22T12:00:30Z","duration_ms":85,"count":1,"error":"one node unavailable"}
+      }
+    }
+    """
+
+    func testDecodeObserveSnapshotPreservesEvidenceFreshnessAndSourceErrors() throws {
+        let snapshot = try JSONDecoder().decode(CommandemMonitor.Snapshot.self,
+                                                from: Data(observeJSON.utf8))
+        XCTAssertEqual(snapshot.schemaVersion, 1)
+        XCTAssertEqual(snapshot.signals.count, 7)
+        XCTAssertEqual(snapshot.signals[0].references.first?.kind, "run")
+        XCTAssertEqual(snapshot.signals[0].actions, ["open", "stop"])
+        XCTAssertEqual(snapshot.sources["fleet"]?.durationMS, 85)
+        XCTAssertEqual(snapshot.sources["fleet"]?.error, "one node unavailable")
+    }
+
+    func testObserveScopesMetricsSearchAndStalenessReconcileToSignals() throws {
+        let snapshot = try JSONDecoder().decode(CommandemMonitor.Snapshot.self,
+                                                from: Data(observeJSON.utf8))
+        let now = try XCTUnwrap(ISODateCache.parse("2026-09-22T12:05:00Z"))
+        let counts = CommandemMonitor.operationalCounts(snapshot.signals, now: now)
+        XCTAssertEqual(counts, .init(running: 1, queued: 0, approval: 1, failed: 1,
+                                     offline: 1, down: 1, limited: 1, stale: 1))
+        XCTAssertEqual(CommandemMonitor.scoped(snapshot.signals, scope: .providers, now: now).map(\.id),
+                       ["capacity:codex"])
+        XCTAssertEqual(CommandemMonitor.scoped(snapshot.signals, scope: .all, quickFilter: .stale,
+                                                now: now).map(\.id), ["health:old"])
+        XCTAssertEqual(CommandemMonitor.scoped(snapshot.signals, scope: .all, query: "make install",
+                                                now: now).map(\.id), ["approval:a1"])
+    }
+
+    func testMonitorAgeUsesInjectedClock() throws {
+        let now = try XCTUnwrap(ISODateCache.parse("2026-09-22T12:05:00Z"))
+        XCTAssertEqual(monitorAge("2026-09-22T12:03:00Z", now: now), "2m")
+        XCTAssertEqual(monitorAgo("2026-09-22T12:03:00Z", now: now), "2m ago")
+        XCTAssertEqual(monitorAgo("2026-09-22T12:05:00Z", now: now), "now")
+        XCTAssertEqual(monitorAge("not-a-date", now: now), "?")
+    }
 
     func testDecodeReportWithResults() throws {
         let json = """
