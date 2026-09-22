@@ -41,6 +41,30 @@ func TestProjectStateSummary(t *testing.T) {
 	}
 }
 
+func TestProjectForAckKeepsTheCompleteAttentionSnapshot(t *testing.T) {
+	pid := 42
+	full := project.Project{
+		Name: "demo", LastCompletion: "run.log",
+		Agent: &project.AgentStatus{Phase: "killed", Task: "ship it"},
+		Git: &project.GitStatus{
+			Branch: "main", DirtyFileCount: 3,
+			LastCommitTime: time.Date(2026, 9, 22, 15, 0, 0, 0, time.UTC),
+		},
+		RunningPID: &pid,
+	}
+	got, ok := projectForAck("demo", []project.Project{full})
+	if !ok {
+		t.Fatal("projectForAck did not find the full snapshot row")
+	}
+	if got.Agent == nil || got.Agent.Phase != "killed" || got.Git == nil || got.Git.DirtyFileCount != 3 {
+		t.Fatalf("projectForAck dropped attention inputs: %#v", got)
+	}
+	partial := project.Project{Name: "demo"}
+	if rules.Hash(*got) == rules.Hash(partial) {
+		t.Fatal("full snapshot hash unexpectedly equals the incomplete registry-only hash")
+	}
+}
+
 func TestProjectStateSummary_RunningWithProgress(t *testing.T) {
 	p := project.Project{
 		RunningPID:     intp(7),

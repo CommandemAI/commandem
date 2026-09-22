@@ -6393,4 +6393,31 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "Implemented and verified 2026-09-22. Trigger: after Clear All, the unified badge returned to 10. Live evidence: UserDefaults held all 10 SHA-256 seen hashes, but only one matched the refreshed rows although their run/message IDs were unchanged. Mechanism: the fingerprint mixed stable source identity with rendered title/detail/URL fields, so harmless reformatting or truncation minted a new observation; independently, Notifications still called removed policy-audit flag -n, making every refresh partial and preventing absent observations from reconciling. Change: fingerprints now use kind, stable source ID, project, ref, and an explicit semantic revision; attention revisions hash only actionable condition fields and ignore timestamps, ordering, and incidental project churn; policy audit now uses its positional 20 limit. Effect: presentation refreshes stay cleared, while new IDs, changed actionable conditions, later installed builds, and observations proven absent before recurring still resurface. Verification: 18 focused tests, current CLI audit contract with 20 returned rows, full Go suite, and all 1,476 Swift tests passed with 31 intentional skips; the visual suite rendered all 138 snapshots. Confidence: high for the reproduced failure mechanism and fixed refresh semantics. Migration limit: old persisted hashes are intentionally not reverse-mappable, so the installed fix requires one final Clear All to seed stable keys."
     at = "2026-09-22T19:07:24Z"
+
+[[mission]]
+  title = "Make Home attention dismissals immediate and durable"
+  status = "done"
+  note = "Trigger: Home still showed three Needs attention cards after Dismiss and appeared inert. Live evidence: state.json contained fresh acknowledgement hashes for Commandem, Quantem, and mids-capstone, while a live stream snapshot still labeled exactly those three projects bucket=attention. Mechanism: stream attention delta calculation applied ack/snooze state, but the project snapshot's bucket field used raw rules.Bucket; Home derives its cards only from that raw field. Change: make stream snapshots state-aware and optimistically remove a Home card while the durable ack runs, rolling back on failure."
+  campaign = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+  [[mission.task]]
+    title = "Use the fully merged snapshot when hashing acknowledgements"
+    done = true
+
+  [[mission.task]]
+    title = "Apply acknowledgement and snooze state to stream project buckets"
+    done = true
+
+  [[mission.task]]
+    title = "Remove Home cards immediately and roll back failed dismissals"
+    done = true
+
+  [[mission.task]]
+    title = "Verify the actual three-card state and full release gates"
+    done = true
+
+  [[mission.comment]]
+    text = "Implemented and verified 2026-09-22. Trigger: Home continued to show three Needs attention cards after their Dismiss buttons were clicked. Evidence: state.json contained fresh ack entries for Commandem, Quantem, and mids-capstone, but the live stream still labeled exactly those rows attention. Two mechanisms were proven: cmdAck rebuilt an incomplete record, omitting Git state and overwriting actionable AgentRun state before hashing, so each ack invalidated immediately; independently, the stream project snapshot emitted raw rules.Bucket even though its attention deltas applied ack/snooze state. Change: cmdAck now hashes the same fully merged snapshot consumed by status/stream; stream bucket serialization maps only muted attention to quiet; Home applies an optimistic dismissal immediately and rolls it back on subprocess failure, retiring it after quiet confirmation. Live effect: re-acking the same three actual projects with the repaired binary produced an empty attention array on the next stream snapshot. Verification: focused Go and Swift regressions pass; full Go suite and all 1,478 Swift tests pass with 31 intentional skips; all 138 snapshots rendered and 01-overview.png was inspected with all three Dismiss controls visible and unclipped. Confidence: high for the live mechanism, durability, immediate interaction, failure rollback, and later-episode resurfacing."
+    at = "2026-09-22T19:30:12Z"
 # <<< commandem roadmap <<<

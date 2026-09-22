@@ -29,7 +29,6 @@ import (
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/snapshot"
-	"github.com/Scarcrux/commandem/internal/sources/gh"
 	"github.com/Scarcrux/commandem/internal/support"
 	notionsink "github.com/Scarcrux/commandem/internal/sync/notion"
 	"github.com/Scarcrux/commandem/internal/tui"
@@ -233,25 +232,22 @@ func cmdAck(cmd *cobra.Command, args []string) int {
 		return code
 	}
 
-	// Enrich with gh, agent, and monitor state before hashing so the
-	// ack hash reflects every attention-driving source at ack time.
-	// Without this, the first status that picks up the missing data
-	// would compute a different hash and auto-invalidate the ack.
+	// Hash the SAME fully merged project snapshot that status/stream use.
+	// Reconstructing selected sources here used to omit Git + long-run state
+	// and overwrite the actionable AgentRun with the legacy agent pointer;
+	// the saved ack therefore invalidated on the very next stream tick.
 	ctx := context.Background()
-	ghData := gh.Snapshot(ctx, []string{match.WorkingDir})
-	if hs, ok := ghData[match.WorkingDir]; ok {
-		match.GH = &hs
+	snap, err := snapshot.Fetch(ctx)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: could not read current state for ack: %v\n", err)
+		return 1
 	}
-	if as, aerr := agents.LoadStore(); aerr == nil {
-		if st := as.Get(match.Name); st != nil {
-			match.Agent = &project.AgentStatus{
-				Task:      st.Task,
-				Phase:     string(st.Phase),
-				UpdatedAt: st.UpdatedAt,
-			}
-		}
+	current, ok := projectForAck(match.Name, snap.Projects)
+	if !ok {
+		fmt.Fprintf(os.Stderr, "commandem: %s disappeared while acknowledging it; try again.\n", match.Name)
+		return 1
 	}
-	snapshot.MergeMonitorStateForProject(match)
+	match = current
 
 	if clear {
 		var existed bool
@@ -286,6 +282,19 @@ func cmdAck(cmd *cobra.Command, args []string) int {
 	fmt.Printf("commandem: acked %s (state: %s).\n",
 		match.Name, projectStateSummary(*match))
 	return 0
+}
+
+// projectForAck selects a value-copy from the fully merged snapshot. Keeping
+// this boundary pure pins the regression where cmdAck reconstructed only a
+// subset of fields and immediately produced a stale rules.Hash.
+func projectForAck(name string, projects []project.Project) (*project.Project, bool) {
+	for i := range projects {
+		if projects[i].Name == name {
+			p := projects[i]
+			return &p, true
+		}
+	}
+	return nil, false
 }
 
 // ----- snooze -------------------------------------------------------

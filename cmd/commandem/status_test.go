@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -260,6 +261,43 @@ func TestAttentionSet_AckedInvalidatedByStateChange(t *testing.T) {
 
 	if _, ok := got["broken"]; !ok {
 		t.Error("attentionSet should include 'broken' (ack invalidated by state change)")
+	}
+}
+
+func TestStreamSnapshotBucketAppliesAckAndSnoozeState(t *testing.T) {
+	now := time.Now()
+	acked := project.Project{Name: "acked", Error: "build failed"}
+	changed := project.Project{Name: "changed", Error: "new failure"}
+	snoozed := project.Project{Name: "snoozed", Error: "tests failed"}
+	active := project.Project{Name: "active", RunningPID: intPtr(42)}
+	state := &State{
+		Acked: map[string]AckEntry{
+			"acked":   {TS: now, Hash: rules.Hash(acked)},
+			"changed": {TS: now, Hash: rules.Hash(project.Project{Name: "changed", Error: "old failure"})},
+		},
+		Snoozed: map[string]SnoozeEntry{
+			"snoozed": {Until: now.Add(time.Hour)},
+			"active":  {Until: now.Add(time.Hour)},
+		},
+	}
+
+	var rows []projectWithBucket
+	if err := json.Unmarshal(marshalProjectsWithBucket(
+		[]project.Project{acked, changed, snoozed, active}, state, now), &rows); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, row := range rows {
+		got[row.Name] = row.Bucket
+	}
+	if got["acked"] != rules.BucketQuiet || got["snoozed"] != rules.BucketQuiet {
+		t.Fatalf("muted attention buckets = %#v, want quiet", got)
+	}
+	if got["changed"] != rules.BucketAttention {
+		t.Fatalf("changed ack bucket = %q, want attention", got["changed"])
+	}
+	if got["active"] != rules.BucketActive {
+		t.Fatalf("active snoozed bucket = %q, want active", got["active"])
 	}
 }
 

@@ -15,6 +15,7 @@ final class CommandemModel {
 
     var projects: [CommandemProject] = [] {
         didSet {
+            reconcileOptimisticAttentionDismissals()
             reconcileGroupOverrides()
             recomputeBuckets()
             // Feed the transcript linkifier so <project>#<n> mission refs in chat
@@ -35,13 +36,19 @@ final class CommandemModel {
     // re-filter all projects AND .contains(where:) per row (was O(N^2)).
     private(set) var attentionNames: Set<String> = []
     private(set) var activeNames: Set<String> = []
+    // Home removes a dismissed card on click instead of waiting up to one
+    // stream interval for the durable CLI acknowledgement. A quiet snapshot
+    // confirms and clears this transient layer; a command failure rolls it
+    // back so the card cannot disappear on a lie.
+    private(set) var optimisticAttentionDismissals: Set<String> = []
 
     private func recomputeBuckets() {
         var att = Set<String>()
         var act = Set<String>()
         for p in projects {
             switch p.bucket {
-            case AttentionBucket.attention.rawValue: att.insert(p.name)
+            case AttentionBucket.attention.rawValue:
+                if !optimisticAttentionDismissals.contains(p.name) { att.insert(p.name) }
             case AttentionBucket.active.rawValue: act.insert(p.name)
             default: break // quiet / nil -> neither set
             }
@@ -56,6 +63,46 @@ final class CommandemModel {
         // case and CommandemChat.flushRender.
         if attentionNames != att { attentionNames = att }
         if activeNames != act { activeNames = act }
+    }
+
+    private func reconcileOptimisticAttentionDismissals() {
+        guard !optimisticAttentionDismissals.isEmpty else { return }
+        let rawAttention = Set(projects.compactMap {
+            $0.bucket == AttentionBucket.attention.rawValue ? $0.name : nil
+        })
+        optimisticAttentionDismissals.formIntersection(rawAttention)
+    }
+
+    /// Begin the immediate presentation half of a Home dismissal. Kept
+    /// separate from the subprocess call so the state transition is directly
+    /// testable without launching a user's CLI from a unit test.
+    func beginAttentionDismissal(_ project: CommandemProject) {
+        guard project.bucket == AttentionBucket.attention.rawValue else { return }
+        guard optimisticAttentionDismissals.insert(project.name).inserted else { return }
+        recomputeBuckets()
+    }
+
+    func cancelAttentionDismissal(_ project: String) {
+        guard optimisticAttentionDismissals.remove(project) != nil else { return }
+        recomputeBuckets()
+    }
+
+    func dismissAttention(_ project: CommandemProject) {
+        beginAttentionDismissal(project)
+        let path = commandemPath
+        Task {
+            let result = await CommandemExec.capture(
+                commandemPath: path,
+                CommandemDispatch.ackArgs(project: project.name, clear: false))
+            if result.ok {
+                flash("Dismissed \(project.name)")
+            } else {
+                cancelAttentionDismissal(project.name)
+                let detail = result.combined.split(separator: "\n").first.map(String.init)
+                    ?? "acknowledgement failed"
+                flash("Couldn't dismiss \(project.name): \(detail.prefix(90))")
+            }
+        }
     }
     var streamConnected: Bool = false
     var lastError: String? = nil
@@ -315,7 +362,10 @@ final class CommandemModel {
         // Ranked most-urgent-first (rules.Urgency, Go-computed), stable by name
         // within a tier -- so the "what needs me" list reads top-down, matching
         // `commandem status`.
-        projects.filter { $0.bucket == AttentionBucket.attention.rawValue }
+        projects.filter {
+            $0.bucket == AttentionBucket.attention.rawValue
+                && !optimisticAttentionDismissals.contains($0.name)
+        }
             .sorted {
                 let a = $0.urgency ?? 0, b = $1.urgency ?? 0
                 if a != b { return a > b }
