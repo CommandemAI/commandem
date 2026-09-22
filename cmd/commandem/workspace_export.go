@@ -13,7 +13,7 @@ import (
 
 // A workspace bundle is a portable, self-describing snapshot of ONE workspace's
 // coordination state: the workspace definition, each member project's registry
-// entry (name/dir/tags/commands/icon) and full roadmap (milestones + phases +
+// entry (name/dir/tags/commands/icon) and full roadmap (Campaigns + Missions +
 // comment threads), and the cross-project memory lessons scoped to those
 // projects. It is JSON (git-friendly, diffable, small) -- the "hand a client
 // their workspace / archive a finished set / move one workspace to another
@@ -33,15 +33,17 @@ type workspaceBundle struct {
 }
 
 type bundleProject struct {
-	Name          string               `json:"name"`
-	WorkingDir    string               `json:"working_dir"`
-	IconEmoji     string               `json:"icon_emoji,omitempty"`
-	Tags          []string             `json:"tags,omitempty"`
-	CheckCommand  string               `json:"check_command,omitempty"`
-	RunCommand    string               `json:"run_command,omitempty"`
-	DeployCommand string               `json:"deploy_command,omitempty"`
-	Milestones    []registry.Milestone `json:"milestones,omitempty"`
-	Phases        []registry.Phase     `json:"phases,omitempty"`
+	Name             string               `json:"name"`
+	WorkingDir       string               `json:"working_dir"`
+	IconEmoji        string               `json:"icon_emoji,omitempty"`
+	Tags             []string             `json:"tags,omitempty"`
+	CheckCommand     string               `json:"check_command,omitempty"`
+	RunCommand       string               `json:"run_command,omitempty"`
+	DeployCommand    string               `json:"deploy_command,omitempty"`
+	Milestones       []registry.Milestone `json:"campaigns,omitempty"`
+	Phases           []registry.Phase     `json:"missions,omitempty"`
+	LegacyMilestones []registry.Milestone `json:"milestones,omitempty"`
+	LegacyPhases     []registry.Phase     `json:"phases,omitempty"`
 }
 
 // workspaceExport gathers the bundle for the named workspace and writes it as
@@ -74,7 +76,7 @@ func workspaceExport(name, output string, memInclude, jsonOnly bool) int {
 			Milestones: c.Milestones, Phases: c.Phases,
 		}
 		// The registry entry may not carry the in-repo roadmap; the manifest is
-		// authoritative for phases + comment threads. Prefer it when readable.
+		// authoritative for Missions + comment threads. Prefer it when readable.
 		if m, mErr := registry.LoadManifest(c.WorkingDir); mErr == nil {
 			if len(m.Phases) > 0 || len(m.Milestones) > 0 {
 				bp.Milestones, bp.Phases = m.Milestones, m.Phases
@@ -124,7 +126,7 @@ func workspaceExport(name, output string, memInclude, jsonOnly bool) int {
 // workspace definition, registers member projects whose working_dir EXISTS on
 // this machine (a missing path is skipped with a note -- clone the repo, re-import
 // to restore its roadmap), writes a member's roadmap back ONLY when that project
-// has no roadmap yet (never clobbering existing phases/comments), and merges only
+// has no roadmap yet (never clobbering existing Missions/comments), and merges only
 // memory lessons not already present (dedup by project+text). Mutating, so it
 // confirms unless jsonOnly (the app path passes --yes).
 func workspaceImport(file string, jsonOnly bool) int {
@@ -159,6 +161,12 @@ func workspaceImport(file string, jsonOnly bool) int {
 	}
 	var registered, roadmaps, skipped []string
 	for _, p := range bundle.Projects {
+		if len(p.Milestones) == 0 {
+			p.Milestones = p.LegacyMilestones
+		}
+		if len(p.Phases) == 0 {
+			p.Phases = p.LegacyPhases
+		}
 		if p.WorkingDir == "" {
 			continue
 		}

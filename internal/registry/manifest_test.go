@@ -19,7 +19,7 @@ func TestRoadmapTrailingCommentDoesNotPrecedePhaseArray(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = f.WriteString("\n[[phase.comment]]\ntext = \"completed after marker\"\n")
+	_, err = f.WriteString("\n[[mission.comment]]\ntext = \"completed after marker\"\n")
 	f.Close()
 	if err != nil {
 		t.Fatal(err)
@@ -35,7 +35,7 @@ func TestRoadmapTrailingCommentDoesNotPrecedePhaseArray(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Index(string(b), "[[phase.comment]]") < strings.Index(string(b), "[[phase]]") {
+	if strings.Index(string(b), "[[mission.comment]]") < strings.Index(string(b), "[[mission]]") {
 		t.Fatal("orphaned comment moved ahead of phase array")
 	}
 	if strings.Count(string(b), "completed after marker") != 1 {

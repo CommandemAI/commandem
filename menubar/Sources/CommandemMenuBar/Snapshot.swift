@@ -1225,7 +1225,7 @@ enum Snapshot {
                 check_command = "go test ./..."
                 tags = ["go", "cli"]
 
-                [[phase]]
+                [[mission]]
                 title = "Deployment lifecycle"
                 status = "now"  # git-clean + tests gate
                 """)

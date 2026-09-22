@@ -49,6 +49,6 @@ require_recent_commit = "72h"       # flag if no commit within this Go duration
 # --- Broken-link checking (`polaris links`) ---
 # links_check_command = "npx linkinator ./public --recurse"
 
-# NOTE: the roadmap [[phase]] block is polaris-MANAGED. Don't hand-write it here;
-# edit phases with `polaris roadmap <project>` or the Polaris app, which own the
+# NOTE: the roadmap [[mission]] block is Commandem-managed. Don't hand-write it here;
+# edit Missions with `commandem roadmap <project>` or the Commandem app, which own the
 # delimited block at the end of this file.

@@ -178,8 +178,8 @@ func TestWritePhasesMigratesLegacyBlock(t *testing.T) {
 	if n := strings.Count(string(s), phaseBlockStart); n != 1 {
 		t.Errorf("expected exactly 1 commandem block, got %d", n)
 	}
-	if n := strings.Count(string(s), "[[phase]]"); n != 3 {
-		t.Errorf("expected 3 [[phase]] after migration, got %d (duplication!)\n%s", n, s)
+	if n := strings.Count(string(s), "[[mission]]"); n != 3 {
+		t.Errorf("expected 3 [[mission]] after migration, got %d (duplication!)\n%s", n, s)
 	}
 	// The bug's signature: LoadManifest would read 2(legacy)+3(new)=5 if unfixed.
 	cfg2, _ := LoadManifest(dir)
@@ -192,6 +192,44 @@ func TestWritePhasesMigratesLegacyBlock(t *testing.T) {
 	}
 	if cfg3, _ := LoadManifest(dir); len(cfg3.Phases) != 4 {
 		t.Fatalf("second add = %d phases, want 4", len(cfg3.Phases))
+	}
+}
+
+// Canonical Mission/Campaign fields are authoritative in a partially migrated
+// manifest. The legacy spellings remain read fallbacks, never additive arrays.
+func TestLoadManifestPrefersCanonicalRoadmapFields(t *testing.T) {
+	dir := t.TempDir()
+	fixture := `name = "demo"
+working_dir = "."
+
+[[campaign]]
+title = "Canonical campaign"
+
+[[milestone]]
+title = "Legacy campaign"
+
+[[mission]]
+title = "Canonical mission"
+status = "now"
+campaign = "Canonical campaign"
+
+[[phase]]
+title = "Legacy mission"
+status = "later"
+milestone = "Legacy campaign"
+`
+	if err := os.WriteFile(filepath.Join(dir, ManifestName), []byte(fixture), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Milestones) != 1 || cfg.Milestones[0].Title != "Canonical campaign" {
+		t.Fatalf("canonical Campaign must win: %+v", cfg.Milestones)
+	}
+	if len(cfg.Phases) != 1 || cfg.Phases[0].Title != "Canonical mission" || cfg.Phases[0].Milestone != "Canonical campaign" {
+		t.Fatalf("canonical Mission must win: %+v", cfg.Phases)
 	}
 }
 

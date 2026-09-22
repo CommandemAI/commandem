@@ -47,8 +47,8 @@ func designRun(t *testing.T, args ...string) string {
 }
 
 type designPayload struct {
-	Phases     []roadmap.PhaseView     `json:"phases"`
-	Milestones []roadmap.MilestoneView `json:"milestones"`
+	Phases     []roadmap.PhaseView     `json:"missions"`
+	Milestones []roadmap.MilestoneView `json:"campaigns"`
 }
 
 func designJSON(t *testing.T) designPayload {
@@ -63,7 +63,7 @@ func designJSON(t *testing.T) designPayload {
 func TestRoadmapDesignLinkRoundTrip(t *testing.T) {
 	wd := designFixture(t, "off")
 	designRun(t, "--set", "1", "--design", "docs/plan.md")
-	designRun(t, "--set-milestone", "1", "--design", "https://example.com/design")
+	designRun(t, "--set-campaign", "1", "--design", "https://example.com/design")
 	got := designJSON(t)
 	if got.Phases[0].Design != "docs/plan.md" || got.Phases[0].DesignResolved != filepath.Join(wd, "docs/plan.md") || got.Phases[0].DesignStatus != "draft" {
 		t.Fatalf("phase: %+v", got.Phases[0])
@@ -148,7 +148,7 @@ func TestRoadmapDesignAutoScaffold(t *testing.T) {
 			t.Errorf("missing %s", section)
 		}
 	}
-	designRun(t, "--add-milestone", "Ship the goal")
+	designRun(t, "--add-campaign", "Ship the goal")
 	ms := designJSON(t).Milestones[1]
 	if ms.Design == "" {
 		t.Fatal("milestone missing link")

@@ -113,7 +113,7 @@ final class RoadmapGlanceDocTests: XCTestCase {
         XCTAssertTrue(urls.contains("commandem://status/1"))
         XCTAssertTrue(urls.contains("commandem://task/0/0"), "each task glyph cycles that task")
         XCTAssertTrue(urls.contains("commandem://task/0/1"))
-        XCTAssertTrue(urls.contains("commandem://phase/0"), "the number still opens the editor")
+        XCTAssertTrue(urls.contains("commandem://mission/0"), "the number still opens the editor")
     }
 
     func testTheTaskTITLEIsNotATargetOnlyItsGlyph() {
@@ -202,7 +202,7 @@ final class RoadmapEditorDocTests: XCTestCase {
             phases: [phase("p", "now", tasks: [RoadmapTask(title: "t")])],
             order: [0], selected: nil)
         let urls = Set(links(doc))
-        for expected in ["commandem://status/0", "commandem://phase/0", "commandem://up/0",
+        for expected in ["commandem://status/0", "commandem://mission/0", "commandem://up/0",
                          "commandem://down/0", "commandem://rmphase/0",
                          "commandem://task/0/0", "commandem://rmtask/0/0"] {
             XCTAssertTrue(urls.contains(expected), "missing action: \(expected)")

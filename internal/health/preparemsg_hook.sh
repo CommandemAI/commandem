@@ -2,8 +2,8 @@
 # commandem prepare-commit-msg: ticket stamp.
 #
 # Stamps `Ticket: <repo-slug>#<issue>` onto feat/fix/perf commit messages,
-# sourced from the project's ACTIVE promoted roadmap phase -- the first
-# status="now" [[phase]] carrying a promoted issue number (`issue = <n>`,
+# sourced from the project's ACTIVE promoted roadmap Mission -- the first
+# status="now" [[mission]] carrying a promoted issue number (`issue = <n>`,
 # written by `commandem roadmap --promote`) in commandem.toml / polaris.toml
 # -- falling back to `git config commandem.ticket` (used verbatim). The
 # roadmap-binding pre-push gate accepts this trailer, so an auto-stamped
@@ -29,12 +29,12 @@ printf '%s' "$subject" | grep -qE '^(feat|fix|perf)([(!]|:)' || exit 0
 # Never duplicate an existing trailer.
 grep -qE '^Ticket:' "$msgfile" && exit 0
 
-# Manifest -> the first now-status phase with a promoted issue number.
+# Manifest -> the first now-status Mission with a promoted issue number.
 issue=""
 for m in commandem.toml polaris.toml; do
     [ -f "$m" ] || continue
     issue="$(awk '
-        /^\[\[phase\]\][[:space:]]*$/ {
+        /^\[\[(mission|phase)\]\][[:space:]]*$/ {
             if (st == "now" && iss > 0 && !found) { print iss; found = 1 }
             st = ""; iss = 0; next
         }
@@ -58,7 +58,7 @@ if [ -n "$issue" ]; then
     fi
     ticket="${slug}#${issue}"
 else
-    # No active promoted phase: the per-repo override, used verbatim.
+    # No active promoted Mission: the per-repo override, used verbatim.
     ticket="$(git config --get commandem.ticket 2>/dev/null || true)"
 fi
 [ -z "$ticket" ] && exit 0

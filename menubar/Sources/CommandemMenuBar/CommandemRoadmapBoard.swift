@@ -51,11 +51,42 @@ enum CommandemRoadmapBoard {
 
         var id: String { "\(project)\tmilestone\t\(index)" }
 
+        init(project: String, workingDir: String, index: Int, title: String,
+             status: String, why: String?, due: String?, phasesDone: Int?,
+             phasesTotal: Int?) {
+            self.project = project
+            self.workingDir = workingDir
+            self.index = index
+            self.title = title
+            self.status = status
+            self.why = why
+            self.due = due
+            self.phasesDone = phasesDone
+            self.phasesTotal = phasesTotal
+        }
+
         enum CodingKeys: String, CodingKey {
             case project, index, title, status, why, due
             case workingDir = "working_dir"
-            case phasesDone = "phases_done"
-            case phasesTotal = "phases_total"
+            case phasesDone = "missions_done"
+            case phasesTotal = "missions_total"
+            case legacyPhasesDone = "phases_done"
+            case legacyPhasesTotal = "phases_total"
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            project = try c.decode(String.self, forKey: .project)
+            workingDir = try c.decode(String.self, forKey: .workingDir)
+            index = try c.decode(Int.self, forKey: .index)
+            title = try c.decode(String.self, forKey: .title)
+            status = try c.decode(String.self, forKey: .status)
+            why = try c.decodeIfPresent(String.self, forKey: .why)
+            due = try c.decodeIfPresent(String.self, forKey: .due)
+            phasesDone = try c.decodeIfPresent(Int.self, forKey: .phasesDone)
+                ?? c.decodeIfPresent(Int.self, forKey: .legacyPhasesDone)
+            phasesTotal = try c.decodeIfPresent(Int.self, forKey: .phasesTotal)
+                ?? c.decodeIfPresent(Int.self, forKey: .legacyPhasesTotal)
         }
     }
 
@@ -71,6 +102,21 @@ enum CommandemRoadmapBoard {
         let title: String
         let status: String?
         let missing: Bool?
+
+        private enum CodingKeys: String, CodingKey {
+            case ref, project, mission, phase, title, status, missing
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            ref = try c.decode(String.self, forKey: .ref)
+            project = try c.decode(String.self, forKey: .project)
+            phase = try c.decodeIfPresent(Int.self, forKey: .mission)
+                ?? c.decode(Int.self, forKey: .phase)
+            title = try c.decode(String.self, forKey: .title)
+            status = try c.decodeIfPresent(String.self, forKey: .status)
+            missing = try c.decodeIfPresent(Bool.self, forKey: .missing)
+        }
     }
 
     struct PlanSnapshot {
@@ -103,6 +149,19 @@ enum CommandemRoadmapBoard {
     private struct Envelope: Decodable {
         let cards: [Card]
         let milestones: [Milestone]?
+
+        enum CodingKeys: String, CodingKey {
+            case missions, campaigns
+            case cards, milestones // legacy CLI compatibility
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            cards = try c.decodeIfPresent([Card].self, forKey: .missions)
+                ?? c.decodeIfPresent([Card].self, forKey: .cards) ?? []
+            milestones = try c.decodeIfPresent([Milestone].self, forKey: .campaigns)
+                ?? c.decodeIfPresent([Milestone].self, forKey: .milestones)
+        }
     }
 
     private struct PlanEnvelope: Decodable {
@@ -114,10 +173,22 @@ enum CommandemRoadmapBoard {
         let sourceErrors: [String: String]?
 
         enum CodingKeys: String, CodingKey {
-            case phases, milestones, committed
+            case missions, campaigns, phases, milestones, committed
             case needsYou = "needs_you"
             case sourceMS = "source_ms"
             case sourceErrors = "source_errors"
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            phases = try c.decodeIfPresent([Card].self, forKey: .missions)
+                ?? c.decodeIfPresent([Card].self, forKey: .phases) ?? []
+            milestones = try c.decodeIfPresent([Milestone].self, forKey: .campaigns)
+                ?? c.decodeIfPresent([Milestone].self, forKey: .milestones) ?? []
+            committed = try c.decode([PlanCommitment].self, forKey: .committed)
+            needsYou = try c.decode([PlanNeedsYou].self, forKey: .needsYou)
+            sourceMS = try c.decode([String: Int].self, forKey: .sourceMS)
+            sourceErrors = try c.decodeIfPresent([String: String].self, forKey: .sourceErrors)
         }
     }
 
@@ -129,7 +200,16 @@ enum CommandemRoadmapBoard {
     // reusing RoadmapView's RoadmapPhase/RoadmapTask decode types. The board
     // JSON carries only tasks_done/tasks_total counts, so the checklist detail
     // (title + done per task) comes from here.
-    private struct PhasesEnvelope: Decodable { let phases: [RoadmapPhase] }
+    private struct PhasesEnvelope: Decodable {
+        let phases: [RoadmapPhase]
+
+        enum CodingKeys: String, CodingKey { case missions, phases }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            phases = try c.decodeIfPresent([RoadmapPhase].self, forKey: .missions)
+                ?? c.decodeIfPresent([RoadmapPhase].self, forKey: .phases) ?? []
+        }
+    }
 
     // The columns, in backlog->done reading order.
     static let columns = ["later", "next", "now", "done"]
@@ -181,7 +261,7 @@ enum CommandemRoadmapBoard {
             let haystack = [
                 hit.project, hit.address, String(hit.index), hit.title,
                 hit.status, hit.detail ?? "",
-                hit.kind == .phase ? "mission phase" : "campaign milestone",
+                hit.kind == .phase ? "Mission" : "Campaign",
                 hit.kind == .milestone ? "M\(hit.index)" : ""
             ].joined(separator: " ")
             return terms.allSatisfy {

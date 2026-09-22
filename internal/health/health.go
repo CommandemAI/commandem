@@ -1032,8 +1032,8 @@ func checkPolarisManifest(workingDir string) Result {
 }
 
 // checkRoadmap verifies the project has a roadmap the app can surface: either
-// structured [[phase]] entries in commandem.toml OR a ROADMAP.md doc (root or
-// docs/). Fixable by seeding a starter phase.
+// structured [[mission]] entries in commandem.toml OR a ROADMAP.md doc (root or
+// docs/). Fixable by seeding a starter Mission.
 func checkRoadmap(workingDir string) Result {
 	r := Result{Name: "roadmap"}
 	hasPhases := false
@@ -1050,28 +1050,28 @@ func checkRoadmap(workingDir string) Result {
 	switch {
 	case hasPhases && hasDoc:
 		r.Status = StatusPass
-		r.Message = "roadmap present ([[phase]] + ROADMAP.md)"
+		r.Message = "roadmap present ([[mission]] + ROADMAP.md)"
 	case hasPhases:
 		r.Status = StatusPass
-		r.Message = "roadmap present ([[phase]] entries)"
+		r.Message = "roadmap present ([[mission]] entries)"
 	case hasDoc:
 		r.Status = StatusPass
 		r.Message = "roadmap present (ROADMAP.md)"
 	default:
 		r.Status = StatusFail
-		r.Message = "no roadmap (no [[phase]] entries and no ROADMAP.md)"
+		r.Message = "no roadmap (no [[mission]] entries and no ROADMAP.md)"
 		r.Fixable = true
 		r.FixHint = "seed one: `commandem roadmap <p> --add ...` (or health --apply)"
 	}
 	return r
 }
 
-// checkRoadmapCurrency flags a [[phase]] roadmap that names NO current work --
-// no phase in `now` or `next`. A maintained roadmap always points at what's
+// checkRoadmapCurrency flags a [[mission]] roadmap that names NO current work --
+// no Mission in `now` or `next`. A maintained roadmap always points at what's
 // being done and what's next; an all-`done`/`later` (or status-less) roadmap is
 // the signature of one nobody updates as work ships. This is the audit half of
 // "keep the roadmap current" (the CLAUDE.md standing directive is the rule).
-// Deliberately SKIPS a project with no [[phase]] roadmap -- the presence check
+// Deliberately SKIPS a project with no [[mission]] roadmap -- the presence check
 // (checkRoadmap) owns that, and a ROADMAP.md-only project has no machine-
 // readable status to judge. Not auto-fixable: which phase is current is a human
 // call, so the hint points at the one command to run.
@@ -1080,7 +1080,7 @@ func checkRoadmapCurrency(workingDir string) Result {
 	m, err := registry.LoadManifest(workingDir)
 	if err != nil || len(m.Phases) == 0 {
 		r.Status = StatusSkip
-		r.Message = "no [[phase]] roadmap to check currency of"
+		r.Message = "no [[mission]] roadmap to check currency of"
 		return r
 	}
 	active := 0
@@ -1092,7 +1092,7 @@ func checkRoadmapCurrency(workingDir string) Result {
 	}
 	if active > 0 {
 		r.Status = StatusPass
-		r.Message = fmt.Sprintf("roadmap current (%d phase(s) marked now/next)", active)
+		r.Message = fmt.Sprintf("roadmap current (%d Mission(s) marked now/next)", active)
 		if pref, err := roadmap.DesignPreference(m); err == nil && pref == "approve" {
 			for i, p := range m.Phases {
 				if p.Status != "now" {
@@ -1100,15 +1100,15 @@ func checkRoadmapCurrency(workingDir string) Result {
 				}
 				d, err := roadmap.ReadDesign(workingDir, p.Design, i+1)
 				if err != nil || d.Status != "approved" {
-					r.Message += fmt.Sprintf("; phase %d design unapproved", i+1)
+					r.Message += fmt.Sprintf("; Mission %d design unapproved", i+1)
 				}
 			}
 		}
 		return r
 	}
 	r.Status = StatusFail
-	r.Message = "roadmap names no current work (no phase is now/next) -- update it as you finish and plan phases"
-	r.FixHint = "mark what you're on: `commandem roadmap <p> --set N --status now` (or `--add` the next phase)"
+	r.Message = "roadmap names no current work (no Mission is now/next) -- update it as you finish and plan Missions"
+	r.FixHint = "mark what you're on: `commandem roadmap <p> --set N --status now` (or `--add` the next Mission)"
 	return r
 }
 
@@ -1198,7 +1198,7 @@ func applyFixPolarisManifest(workingDir string, c *Result) bool {
 	return true
 }
 
-// applyFixRoadmap seeds a starter [[phase]] so the project has a roadmap the
+// applyFixRoadmap seeds a starter [[mission]] so the project has a roadmap the
 // app can surface. It ensures a manifest exists first (WritePhases edits it in
 // place), so it works even when run standalone.
 func applyFixRoadmap(workingDir string, c *Result) bool {
@@ -1209,15 +1209,15 @@ func applyFixRoadmap(workingDir string, c *Result) bool {
 	starter := []registry.Phase{{
 		Title:  "Define the roadmap",
 		Status: "now",
-		Note:   "Replace with real phases: `commandem roadmap <project> --add ...`",
+		Note:   "Replace with real Missions: `commandem roadmap <project> --add ...`",
 	}}
 	if err := registry.WritePhases(workingDir, starter); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: seed roadmap for %s: %v\n", workingDir, err)
 		return false
 	}
 	c.Status = StatusPass
-	c.Message = "seeded a starter [[phase]] (edit via `commandem roadmap`)"
-	fmt.Printf("    (applied) seeded a starter roadmap phase in %s\n", workingDir)
+	c.Message = "seeded a starter [[mission]] (edit via `commandem roadmap`)"
+	fmt.Printf("    (applied) seeded a starter roadmap Mission in %s\n", workingDir)
 	return true
 }
 

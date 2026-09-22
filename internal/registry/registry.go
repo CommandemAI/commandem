@@ -96,7 +96,10 @@ type Phase struct {
 	// Milestone is the title of the milestone/goal this phase serves ("" = not
 	// yet aligned to one). The link is by title, not index, so reordering
 	// milestones never re-points a phase.
-	Milestone string `toml:"milestone,omitempty" json:"milestone,omitempty"`
+	Milestone string `toml:"campaign,omitempty" json:"campaign,omitempty"`
+	// LegacyMilestone is accepted only while decoding pre-Mission manifests.
+	// Writers and JSON output never emit it.
+	LegacyMilestone string `toml:"milestone,omitempty" json:"-"`
 	// Issue is the GitHub issue number this phase was promoted to (0 = none).
 	// The canonical link once a phase is pushed up: GitHub stays the shared
 	// tracker, the phase is the local authoring surface (see the roadmap-PM
@@ -361,8 +364,10 @@ type tomlProject struct {
 	PinnedLinks          []string        `toml:"pinned_links"`
 	Attention            AttentionConfig `toml:"attention"`
 	Agent                string          `toml:"agent"`     // preferred agent CLI for `open` (P1)
-	Milestone            []Milestone     `toml:"milestone"` // [[milestone]] goals array
-	Phases               []Phase         `toml:"phase"`     // [[phase]] roadmap array
+	Campaign             []Milestone     `toml:"campaign"`  // [[campaign]] outcome array
+	Missions             []Phase         `toml:"mission"`   // [[mission]] roadmap array
+	LegacyMilestone      []Milestone     `toml:"milestone"` // deprecated read alias
+	LegacyPhases         []Phase         `toml:"phase"`     // deprecated read alias
 	Roadmap              RoadmapConfig   `toml:"roadmap"`
 	RoadmapDoc           string          `toml:"roadmap_doc"` // markdown roadmap companion (path)
 	Forge                string          `toml:"forge"`       // "github" (default) | "none"

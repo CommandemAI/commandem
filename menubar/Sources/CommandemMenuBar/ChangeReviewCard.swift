@@ -349,12 +349,13 @@ struct ChangeReviewCard: View {
                 project: project)
         }
 
-        // WHY: the roadmap phase currently in flight.
+        // WHY: the roadmap Mission currently in flight.
         let rm = await CommandemExec.capture(
             commandemPath: model.commandemPath, ["roadmap", project, "--json"])
         if rm.ok, let obj = try? JSONSerialization.jsonObject(
             with: Data(rm.output.utf8)) as? [String: Any] {
-            let phases = (obj["phases"] as? [[String: Any]]) ?? []
+            let phases = (obj["missions"] as? [[String: Any]])
+                ?? (obj["phases"] as? [[String: Any]]) ?? []
             if let now = phases.first(where: { ($0["status"] as? String) == "now" }),
                let title = now["title"] as? String {
                 d.whyPhase = "Roadmap now: \(String(title.prefix(140)))"

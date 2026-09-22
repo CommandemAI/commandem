@@ -9,9 +9,9 @@
 # atomic commits stay cheap and nobody is pushed toward mega-commits.
 #
 # Behavior: refuse a push whose OUTGOING commits include a feat/fix/perf
-# subject unless (a) the outgoing diff changes the managed [[phase]] block
+# subject unless (a) the outgoing diff changes the managed [[mission]] block
 # in commandem.toml / polaris.toml, or (b) some outgoing commit message
-# carries a trailer line `Phase: <n>` naming a phase that exists in the
+# carries a trailer line `Mission: <n>` naming a Mission that exists in the
 # manifest. chore/docs/test/style/refactor-only pushes pass untouched.
 # A repo with NO manifest passes silently (the hook is fleet-distributable
 # via `commandem health --apply` later; it must be safe to drop anywhere).
@@ -50,7 +50,7 @@ fi
 
 zero=0000000000000000000000000000000000000000
 
-# block_of prints the managed roadmap block ([[phase]] lives inside it) of
+# block_of prints the managed roadmap block ([[mission]] lives inside it) of
 # <file> as committed at <sha>; empty when the file or block is absent.
 # Recognizes the legacy pre-rename polaris markers too.
 block_of() {
@@ -91,7 +91,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     # No manifest: pass silently. The hook must be droppable into any repo.
     [ -z "$manifest" ] && continue
 
-    # (a) Does the outgoing diff touch the managed [[phase]] block?
+    # (a) Does the outgoing diff touch the managed [[mission]] block?
     # Compare the block's content at the push base vs the pushed tip --
     # exact, and independent of hunk-context luck in a text diff.
     if [ "$remote_sha" != "$zero" ]; then
@@ -109,21 +109,26 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 
     # (b) Does some outgoing commit carry a trailer binding it to the
     # roadmap? Two accepted forms:
-    #   `Phase: <n>`  -- stored 1-based [[phase]] index (the `commandem
-    #                    roadmap --set N` contract): 1 <= n <= phase count.
+    #   `Mission: <n>` -- stored 1-based [[mission]] index (the `commandem
+    #                    roadmap --set N` contract): 1 <= n <= Mission count.
+    #   `Phase: <n>`   -- deprecated trailer alias, accepted for old commits.
     #   `Ticket: <anything>#<n>` -- a GitHub issue number that some
-    #                    promoted phase carries (`issue = <n>`, written by
+    #                    promoted Mission carries (`issue = <n>`, written by
     #                    `roadmap --promote`); this is what a
     #                    prepare-commit-msg ticket stamp emits, so an
     #                    auto-stamped commit satisfies the gate.
     count="$(git show "$local_sha:$manifest" 2>/dev/null \
-        | grep -cE '^[[:space:]]*\[\[phase\]\]' || true)"
+        | grep -cE '^[[:space:]]*\[\[mission\]\]' || true)"
+    if [ "$count" -eq 0 ]; then
+        count="$(git show "$local_sha:$manifest" 2>/dev/null \
+            | grep -cE '^[[:space:]]*\[\[phase\]\]' || true)"
+    fi
     issues="$(git show "$local_sha:$manifest" 2>/dev/null \
         | grep -E '^[[:space:]]*issue[[:space:]]*=[[:space:]]*[1-9][0-9]*[[:space:]]*$' \
         | grep -oE '[0-9]+' || true)"
     body="$(git log --format='%B' "${range[@]}" 2>/dev/null || true)"
     trailers="$(printf '%s\n' "$body" \
-        | grep -E '^Phase:[[:space:]]*[0-9]+[[:space:]]*$' \
+        | grep -E '^(Mission|Phase):[[:space:]]*[0-9]+[[:space:]]*$' \
         | grep -oE '[0-9]+' || true)"
     tickets="$(printf '%s\n' "$body" \
         | grep -E '^Ticket:.*#[0-9]+[[:space:]]*$' \
@@ -160,23 +165,23 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     {
         echo "pre-push REFUSED ($local_ref): roadmap-commit binding."
         echo "feat/fix/perf commits are outgoing, but this push neither updates the"
-        echo "managed [[phase]] block in $manifest nor carries a trailer binding it"
-        echo "to the roadmap ('Phase: <n>' naming a real phase, or 'Ticket: <repo>#<n>'"
-        echo "naming a promoted phase's issue number)."
+        echo "managed [[mission]] block in $manifest nor carries a trailer binding it"
+        echo "to the roadmap ('Mission: <n>' naming a real Mission, or 'Ticket: <repo>#<n>'"
+        echo "naming a promoted Mission's issue number)."
         for bad in $invalid; do
-            echo "  trailer 'Phase: $bad' names no existing phase (valid: 1..$count)."
+            echo "  trailer 'Mission: $bad' names no existing Mission (valid: 1..$count)."
         done
         for bad in $badtickets; do
-            echo "  trailer 'Ticket: ...#$bad' matches no promoted phase's issue number."
+            echo "  trailer 'Ticket: ...#$bad' matches no promoted Mission's issue number."
         done
         echo ""
         echo "Offending commits:"
         echo "$offending" | sed 's/^/  /'
         echo ""
         echo "Fix, any ONE of:"
-        echo "  commandem roadmap $proj --set <N> --status now   # mark the phase this work advances (N: 1..$count)"
-        echo "  commandem roadmap $proj --add \"<title>\"          # or record the work as a new phase"
-        echo "  git commit --amend                              # add a trailer: Phase: <N>, or Ticket: <repo>#<issue>"
+        echo "  commandem roadmap $proj --set <N> --status now   # mark the Mission this work advances (N: 1..$count)"
+        echo "  commandem roadmap $proj --add \"<title>\"          # or record the work as a new Mission"
+        echo "  git commit --amend                              # add a trailer: Mission: <N>, or Ticket: <repo>#<issue>"
         echo "  COMMANDEM_SKIP_ROADMAP_CHECK=1 git push ...     # escape hatch (disclosed on stderr)"
     } >&2
 done

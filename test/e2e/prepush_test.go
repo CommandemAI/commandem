@@ -226,7 +226,7 @@ func TestPrePushRoadmapBinding(t *testing.T) {
 		"feat: add gadget",
 		"commandem roadmap hookproj --set",
 		"--add",
-		"Phase: <N>",
+		"Mission: <N>",
 		"Ticket: <repo>#<issue>",
 		"COMMANDEM_SKIP_ROADMAP_CHECK=1",
 	} {
@@ -235,20 +235,28 @@ func TestPrePushRoadmapBinding(t *testing.T) {
 		}
 	}
 
-	// (2) same push after a [[phase]] edit lands in the same push -> passes
+	// (2) same push after a legacy [[phase]] edit lands in the same push -> passes
 	// (the aggregate outgoing diff now touches the managed block).
 	touched := strings.Replace(prePushManifest, `  status = "next"`, `  status = "now"`, 1)
 	commitFile(t, home, work, "commandem.toml", touched, "chore: roadmap")
 	if out, errb, code := hookGit(t, home, work, nil, "push", "-q", "origin", "main"); code != 0 {
-		t.Fatalf("feat push WITH phase-block edit refused (exit %d)\nstdout: %s\nstderr: %s", code, out, errb)
+		t.Fatalf("feat push WITH Mission-block edit refused (exit %d)\nstdout: %s\nstderr: %s", code, out, errb)
 	}
 
-	// (3) `Phase: N` trailer naming a real phase -> passes.
+	// (3) `Mission: N` trailer naming a real Mission -> passes.
 	writeF(t, filepath.Join(work, "widget.go"), "package main\n")
 	mustHookGit(t, home, work, "add", "-A")
-	mustHookGit(t, home, work, "commit", "-q", "-m", "feat: add widget\n\nPhase: 2")
+	mustHookGit(t, home, work, "commit", "-q", "-m", "feat: add widget\n\nMission: 2")
 	if out, errb, code := hookGit(t, home, work, nil, "push", "-q", "origin", "main"); code != 0 {
-		t.Fatalf("feat push with valid Phase trailer refused (exit %d)\nstdout: %s\nstderr: %s", code, out, errb)
+		t.Fatalf("feat push with valid Mission trailer refused (exit %d)\nstdout: %s\nstderr: %s", code, out, errb)
+	}
+
+	// (3a) The deprecated `Phase: N` trailer remains an accepted input alias.
+	writeF(t, filepath.Join(work, "legacy-widget.go"), "package main\n")
+	mustHookGit(t, home, work, "add", "-A")
+	mustHookGit(t, home, work, "commit", "-q", "-m", "feat: add legacy widget\n\nPhase: 2")
+	if out, errb, code := hookGit(t, home, work, nil, "push", "-q", "origin", "main"); code != 0 {
+		t.Fatalf("feat push with legacy Phase trailer refused (exit %d)\nstdout: %s\nstderr: %s", code, out, errb)
 	}
 
 	// (3b) `Ticket: <anything>#<n>` trailer naming a PROMOTED phase's issue
@@ -262,16 +270,16 @@ func TestPrePushRoadmapBinding(t *testing.T) {
 		t.Fatalf("feat push with valid Ticket trailer refused (exit %d)\nstdout: %s\nstderr: %s", code, out, errb)
 	}
 
-	// (4) trailer naming a NONEXISTENT phase -> refused, and the refusal
+	// (4) trailer naming a NONEXISTENT Mission -> refused, and the refusal
 	// says which trailer was bad (no dead ends: name the actual problem).
 	writeF(t, filepath.Join(work, "doohickey.go"), "package main\n")
 	mustHookGit(t, home, work, "add", "-A")
-	mustHookGit(t, home, work, "commit", "-q", "-m", "fix: doohickey\n\nPhase: 99")
+	mustHookGit(t, home, work, "commit", "-q", "-m", "fix: doohickey\n\nMission: 99")
 	_, errb, code = hookGit(t, home, work, nil, "push", "-q", "origin", "main")
 	if code == 0 {
-		t.Fatalf("push with nonexistent Phase trailer was ACCEPTED; want refused")
+		t.Fatalf("push with nonexistent Mission trailer was ACCEPTED; want refused")
 	}
-	if !strings.Contains(errb, "'Phase: 99' names no existing phase") {
+	if !strings.Contains(errb, "'Mission: 99' names no existing Mission") {
 		t.Errorf("refusal stderr does not name the bad trailer\nstderr: %s", errb)
 	}
 
@@ -284,7 +292,7 @@ func TestPrePushRoadmapBinding(t *testing.T) {
 	if code == 0 {
 		t.Fatalf("push with unpromoted Ticket number was ACCEPTED; want refused")
 	}
-	if !strings.Contains(errb, "'Ticket: ...#42' matches no promoted phase's issue number") {
+	if !strings.Contains(errb, "'Ticket: ...#42' matches no promoted Mission's issue number") {
 		t.Errorf("refusal stderr does not name the bad ticket\nstderr: %s", errb)
 	}
 
