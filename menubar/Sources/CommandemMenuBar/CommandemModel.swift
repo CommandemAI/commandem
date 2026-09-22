@@ -8,6 +8,11 @@ import SwiftUI
 @Observable
 @MainActor
 final class CommandemModel {
+    // App-lifetime unified notification state. It is deliberately owned by the
+    // model rather than the Notifications pane so unread counts exist before
+    // that pane is opened and remain available when every window is closed.
+    let notificationCenter = NotificationCenterStore()
+
     var projects: [CommandemProject] = [] {
         didSet {
             reconcileGroupOverrides()

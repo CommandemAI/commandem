@@ -48,6 +48,7 @@ struct BoardPaneView: View {
                 // Opening the tab clears this project's unread, like a chat.
                 CommandemDispatch.markBoardRead(
                     commandemPath: model.commandemPath, project: project)
+                model.notificationCenter.markBoardProjectRead(project)
             } else if messages.isEmpty {
                 failed = true
             }
