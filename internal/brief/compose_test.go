@@ -246,6 +246,7 @@ func TestComposeForProjectLessons(t *testing.T) {
 		{Project: "proj", Text: "middle lesson", CreatedAt: base.Add(time.Hour)},
 		{Project: "other", Text: "foreign lesson", CreatedAt: base.Add(2 * time.Hour)},
 		{Project: "proj", Text: "newest lesson", CreatedAt: base.Add(3 * time.Hour)},
+		{Project: "proj", Text: "docs(brief): sync generated mirrors", CreatedAt: base.Add(4 * time.Hour)},
 	}
 	for _, e := range seed {
 		if _, err := memory.Add(e); err != nil {
@@ -259,6 +260,9 @@ func TestComposeForProjectLessons(t *testing.T) {
 	}
 	if !strings.Contains(got, "newest lesson") || strings.Contains(got, "foreign lesson") {
 		t.Errorf("wrong lessons composed:\n%s", got)
+	}
+	if strings.Contains(got, "sync generated mirrors") {
+		t.Errorf("generated brief sync must not feed itself back as a lesson:\n%s", got)
 	}
 	// Newest first.
 	if strings.Index(got, "newest lesson") > strings.Index(got, "middle lesson") {

@@ -273,15 +273,27 @@ func truncateAtWord(s string, max int) string {
 // render is deterministic, so re-apply stays in-sync). Best-effort: a
 // memory read error renders no section rather than failing brief.
 func ProjectLessons(project string) []string {
-	entries, err := memory.TopForProject(project, MaxLessons)
+	// Read the full project stream before applying the display cap so filtered
+	// generator artifacts do not crowd out real lessons.
+	entries, err := memory.TopForProject(project, 0)
 	if err != nil {
 		return nil
 	}
 	var out []string
 	for _, e := range entries {
+		if isGeneratedBriefSyncLesson(e.Text) {
+			continue
+		}
 		out = append(out, "["+e.CreatedAt.UTC().Format("2006-01-02")+"; "+e.ID+"] "+e.Text)
+		if len(out) == MaxLessons {
+			break
+		}
 	}
 	return out
+}
+
+func isGeneratedBriefSyncLesson(text string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(text)), "docs(brief): sync ")
 }
 
 // ComposeInput carries everything project-specific the managed block
